@@ -335,9 +335,9 @@ final class WallpaperCatalogManager: ObservableObject {
 
     func install(_ wallpaper: EagleWallpaper) async {
         guard installingID == nil else { return }
-        // Prepared access, or PosterBoard's saved UUID (Coconut's way, no preparing each time).
+        let engine = EagleWallpaperEngines.selected
         let prepared = laramgr.shared.sbxready
-        guard prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else {
+        guard engine.canAttemptAccess else {
             resultMessage = LaraL10n.text(
                 en: "Prepare Eagle before installing a wallpaper.",
                 es: "Prepara el acceso de Eagle antes de instalar un fondo."
@@ -352,20 +352,26 @@ final class WallpaperCatalogManager: ObservableObject {
         installingID = wallpaper.id
         resultMessage = nil
         didInstall = false
+        globallogger.log("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
 
         do {
             let data = try await EagleWallpaperService.download(wallpaper)
             let result = try await Task.detached(priority: .userInitiated) {
-                try TendiesInstaller.install(data: data)
+                try TendiesInstaller.install(data: data, engine: engine)
             }.value
             // Coconut never refreshes collections or changes the language; Eagle keeps its refresh
             // only on the prepared route, where it can write PosterBoard's preferences.
-            if prepared {
+            if prepared && engine.identifier == "darksword" {
                 let refreshed = PosterBoardWriter.refreshCollections()
                 globallogger.log("(wallpaper) collection refresh requested, success=\(refreshed)")
             }
             didInstall = true
-            if !prepared {
+            if engine.identifier == "kamui" {
+                resultMessage = LaraL10n.text(
+                    en: "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.",
+                    es: "Se copió y verificó la lectura de un fondo de prueba. Compruébalo en Fondos; el botón de restauración de la galería retira este elemento de prueba."
+                )
+            } else if !prepared {
                 // Saved-UUID route: the copy cannot be read back, so no "verified" claim (as Coconut).
                 resultMessage = LaraL10n.text(
                     en: "Eagle sent \(wallpaper.displayName) to Wallpapers. If it is not there yet, close Wallpapers from the app switcher and look in Collections.",
@@ -434,6 +440,7 @@ struct WallpaperGalleryView: View {
 
     @State private var searchText = ""
     @State private var showsFavoritesOnly = false
+    @State private var kamuiResult: String?
 
     init(matchingWallpaperID: String? = nil) {
         self.matchingWallpaperID = matchingWallpaperID
@@ -523,6 +530,71 @@ struct WallpaperGalleryView: View {
                 .accessibilityValue(showsFavoritesOnly
                     ? LaraL10n.text(en: "Favorites only", es: "Solo favoritos")
                     : LaraL10n.text(en: "All wallpapers", es: "Todos los fondos"))
+            }
+            if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        checkKamuiAccess()
+                    } label: {
+                        Image(systemName: "checkmark.shield")
+                    }
+                    .accessibilityLabel(LaraL10n.text(
+                        en: "Check Kamui wallpaper access",
+                        es: "Comprobar acceso de Kamui a Fondos"
+                    ))
+                }
+            }
+            if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
+               EagleKamuiWallpaperEngine.latestInstalledDestination != nil {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        restoreLatestKamuiWallpaper()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward.circle")
+                    }
+                    .accessibilityLabel(LaraL10n.text(
+                        en: "Restore last Kamui test wallpaper",
+                        es: "Restaurar el último fondo de prueba de Kamui"
+                    ))
+                }
+            }
+        }
+        .alert(LaraL10n.text(en: "Kamui wallpaper test", es: "Prueba de fondo Kamui"),
+               isPresented: Binding(get: { kamuiResult != nil },
+                                    set: { if !$0 { kamuiResult = nil } })) {
+            Button("OK", role: .cancel) { kamuiResult = nil }
+        } message: {
+            Text(kamuiResult ?? "")
+        }
+    }
+
+    private func checkKamuiAccess() {
+        Task {
+            do {
+                let access = try await Task.detached(priority: .userInitiated) {
+                    try EagleKamuiWallpaperEngine().access()
+                }.value
+                kamuiResult = access.detail
+            } catch {
+                kamuiResult = error.localizedDescription
+            }
+        }
+    }
+
+    private func restoreLatestKamuiWallpaper() {
+        guard let destination = EagleKamuiWallpaperEngine.latestInstalledDestination else { return }
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    let engine = EagleKamuiWallpaperEngine()
+                    let before = try engine.access()
+                    try engine.restore(destination: destination)
+                    let after = try engine.access()
+                    return "Removed \(destination.lastPathComponent). Before: \(before.detail). After: \(after.detail)."
+                }.value
+                kamuiResult = result
+            } catch {
+                kamuiResult = error.localizedDescription
             }
         }
     }
@@ -767,7 +839,10 @@ private struct EagleWallpaperDetail: View {
 
     /// Prepared access, or PosterBoard's saved UUID: Prepare is only needed while neither exists.
     private var canInstall: Bool {
-        mgr.sbxready || (!savedPosterBoardUUID.isEmpty && EaglePosterBoardUUID.allowsInstallWithoutPreparing)
+        EagleWallpaperEngines.selected.canAttemptAccess
+    }
+    private var isKamuiExperiment: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
     }
     @State private var shareImage: EagleWallpaperShareImage?
 
@@ -853,13 +928,25 @@ private struct EagleWallpaperDetail: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
+                if isKamuiExperiment {
+                    Label(
+                        canInstall
+                            ? LaraL10n.text(en: "Experimental wallpaper test: check access in the gallery before adding one item.",
+                                            es: "Prueba experimental de fondos: comprueba el acceso en la galería antes de agregar un elemento.")
+                            : LaraL10n.text(en: "This test requires an App Group in the installed app's signature.",
+                                            es: "Esta prueba requiere un App Group en la firma de la app instalada."),
+                        systemImage: "checkmark.shield"
+                    )
+                    .font(.footnote)
+                    .padding(12)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
         // "Add to Wallpapers" stays fixed at the bottom; Prepare takes its place until Eagle is ready.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            EagleApplyBar(ready: canInstall) {
+            EagleApplyBar(ready: canInstall || isKamuiExperiment) {
                 Button {
                     Task { await gallery.install(wallpaper) }
                 } label: {
@@ -1065,7 +1152,10 @@ nonisolated enum TendiesInstaller {
     private static let maximumExpandedSize: UInt64 = 1_200 * 1024 * 1024
     private static let maximumDescriptors = 64
 
-    static func install(data: Data) throws -> TendiesInstallResult {
+    static func install(
+        data: Data,
+        engine: any EagleWallpaperEngine = EagleDarkSwordWallpaperEngine()
+    ) throws -> TendiesInstallResult {
         guard data.count <= maximumCompressedSize else {
             throw EagleWallpaperError.packageTooLarge
         }
@@ -1093,6 +1183,13 @@ nonisolated enum TendiesInstaller {
         guard descriptors.count <= maximumDescriptors else {
             throw EagleWallpaperError.tooManyDescriptors
         }
+        // The first Kamui experiment is deliberately one wallpaper at a time.
+        guard engine.identifier != "kamui" || descriptors.count == 1 else {
+            throw EagleWallpaperError.tooManyDescriptors
+        }
+
+        let access = try engine.access()
+        log("(wallpaper) engine=\(engine.identifier), access=\(access.detail)")
 
         var installed: [URL] = []
         var existingCount = 0
@@ -1107,11 +1204,8 @@ nonisolated enum TendiesInstaller {
                 // item as an already-known poster and it may never appear in
                 // Collections.
                 try randomize(descriptor: descriptor.url)
-                let result = try PosterBoardWriter.install(
-                    descriptor: descriptor.url,
-                    extensionIdentifier: descriptor.extensionIdentifier,
-                    preserveDescriptorName: false
-                )
+                let result = try engine.install(descriptor: descriptor.url,
+                                                provider: descriptor.extensionIdentifier)
                 log(
                     "(wallpaper) verified descriptor at \(result.destination.lastPathComponent), created=\(result.wasCreated)"
                 )
@@ -1128,7 +1222,7 @@ nonisolated enum TendiesInstaller {
             )
         } catch {
             for destination in installed {
-                try? fm.removeItem(at: destination)
+                try? engine.restore(destination: destination)
             }
             throw error
         }

@@ -121,6 +121,12 @@ enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.": "Один тестовый фон скопирован и проверен повторным чтением. Проверьте его в «Обоях»; кнопка восстановления в галерее удалит только этот тестовый элемент.",
+        "Check Kamui wallpaper access": "Проверить доступ Kamui к обоям",
+        "Restore last Kamui test wallpaper": "Восстановить после последнего теста Kamui",
+        "Kamui wallpaper test": "Тест обоев Kamui",
+        "Experimental wallpaper test: check access in the gallery before adding one item.": "Экспериментальный тест обоев: перед добавлением одного элемента проверьте доступ в галерее.",
+        "This test requires an App Group in the installed app's signature.": "Для этого теста App Group должна присутствовать в подписи установленного приложения.",
         "Now in Russian and Vietnamese": "Теперь на русском и вьетнамском",
         "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.": "Выберите «Русский» или Tiếng Việt в Настройках → «Язык». Теперь Eagle говорит на английском, испанском, китайском, русском и вьетнамском.",
         "Text me": "Напиши мне",

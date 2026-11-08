@@ -121,6 +121,12 @@ enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.": "Đã sao chép và đọc lại để xác minh một hình nền thử nghiệm. Hãy kiểm tra trong Hình nền; nút khôi phục ở thư viện chỉ gỡ mục thử nghiệm này.",
+        "Check Kamui wallpaper access": "Kiểm tra quyền truy cập hình nền của Kamui",
+        "Restore last Kamui test wallpaper": "Khôi phục hình nền thử nghiệm Kamui gần nhất",
+        "Kamui wallpaper test": "Thử nghiệm hình nền Kamui",
+        "Experimental wallpaper test: check access in the gallery before adding one item.": "Thử nghiệm hình nền: hãy kiểm tra quyền truy cập trong thư viện trước khi thêm một mục.",
+        "This test requires an App Group in the installed app's signature.": "Thử nghiệm này cần App Group trong chữ ký của ứng dụng đã cài đặt.",
         "Now in Russian and Vietnamese": "Giờ có tiếng Nga và tiếng Việt",
         "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.": "Chọn Русский hoặc Tiếng Việt trong Cài đặt → Ngôn ngữ. Eagle giờ có tiếng Anh, Tây Ban Nha, Trung, Nga và Việt.",
         "Text me": "Nhắn cho tôi",

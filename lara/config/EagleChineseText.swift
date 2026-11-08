@@ -143,6 +143,12 @@ enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.": "已复制并回读验证一个测试壁纸。请在“壁纸”中检查；图库中的恢复按钮只移除此测试项目。",
+        "Check Kamui wallpaper access": "检查 Kamui 壁纸访问权限",
+        "Restore last Kamui test wallpaper": "恢复上一个 Kamui 测试壁纸",
+        "Kamui wallpaper test": "Kamui 壁纸测试",
+        "Experimental wallpaper test: check access in the gallery before adding one item.": "实验性壁纸测试：添加一个项目之前，请先在图库中检查访问权限。",
+        "This test requires an App Group in the installed app's signature.": "此测试要求已安装应用的签名包含 App Group。",
         "Text me": "联系我",
         "Cleanup required": "需要清理",
         "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.": "守护在稳定通道中依然可用。只有选择进阶或实验室通道时，才会显示场景和胶囊。",
