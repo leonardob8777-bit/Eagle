@@ -569,11 +569,6 @@ final class AnimatedWallpaperInstaller: ObservableObject {
 
 }
 
-struct PosterBoardInstallResult {
-    let destination: URL
-    let wasCreated: Bool
-}
-
 nonisolated enum PosterBoardWriter {
     static let collectionsExtension = "com.apple.WallpaperKit.CollectionsPoster"
     static let mercuryExtension = "com.apple.MercuryPoster"

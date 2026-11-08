@@ -10,6 +10,7 @@
 #import <unistd.h>
 #import <errno.h>
 #import <string.h>
+#import <CommonCrypto/CommonDigest.h>
 
 static NSString * const EagleKamuiErrorDomain = @"EagleKamui";
 static NSString * const PBRoot = @"/var/mobile/Containers/Data/Application";
@@ -39,29 +40,34 @@ static NSRecursiveLock *EKLock(void) {
     return lock;
 }
 
-static NSString *EKGroupID(void) {
+static NSArray<NSString *> *EKEntitledGroups(void) {
     void *security = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW);
-    if (!security) return nil;
+    if (!security) return @[];
     CFTypeRef (*create)(CFAllocatorRef) = dlsym(security, "SecTaskCreateFromSelf");
     CFTypeRef (*copy)(CFTypeRef, CFStringRef, CFErrorRef *) = dlsym(security, "SecTaskCopyValueForEntitlement");
-    if (!create || !copy) return nil;
+    if (!create || !copy) return @[];
     CFTypeRef task = create(kCFAllocatorDefault);
-    if (!task) return nil;
+    if (!task) return @[];
     CFTypeRef groups = copy(task, CFSTR("com.apple.security.application-groups"), NULL);
     CFRelease(task);
-    if (!groups) return nil;
-    NSString *found = nil;
+    if (!groups) return @[];
+    NSMutableArray<NSString *> *found = [NSMutableArray array];
     if (CFGetTypeID(groups) == CFArrayGetTypeID()) {
         for (NSString *group in (__bridge NSArray *)groups) {
-            if (![group isKindOfClass:NSString.class]) continue;
-            if ([[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:group]) {
-                found = group;
-                break;
-            }
+            if ([group isKindOfClass:NSString.class] && group.length) [found addObject:group];
         }
     }
     CFRelease(groups);
     return found;
+}
+
+static NSString *EKGroupID(void) {
+    for (NSString *group in EKEntitledGroups()) {
+        if ([[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:group]) {
+            return group;
+        }
+    }
+    return nil;
 }
 
 static BOOL EKRestoreCaches(NSString *caches, NSString *backup, NSError **error) {
@@ -197,17 +203,20 @@ static NSString *EKPosterBoardContainer(NSError **error) {
     } else {
         [candidates addObjectsFromArray:EKCandidateContainers()];
     }
+    NSError *lastLeaseError = nil;
     for (NSString *candidate in candidates) {
         __block BOOL found = NO;
+        NSError *leaseError = nil;
         EKWithLease(candidate, ^BOOL(NSString *link, NSError **localError) {
             NSString *store = [link stringByAppendingPathComponent:@"Library/Application Support/PRBPosterExtensionDataStore"];
             NSString *metadata = [link stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
             NSDictionary *values = [NSDictionary dictionaryWithContentsOfFile:metadata];
             NSString *identifier = values[@"MCMMetadataIdentifier"];
             found = [NSFileManager.defaultManager fileExistsAtPath:store] &&
-                (!identifier || [identifier isEqualToString:@"com.apple.PosterBoard"]);
+                [identifier isEqualToString:@"com.apple.PosterBoard"];
             return found;
-        }, NULL);
+        }, &leaseError);
+        if (leaseError) lastLeaseError = leaseError;
         if (found) {
             [NSUserDefaults.standardUserDefaults setObject:candidate forKey:@"eagle.kamui.posterBoardContainer"];
             return candidate;
@@ -217,7 +226,11 @@ static NSString *EKPosterBoardContainer(NSError **error) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eagle.kamui.posterBoardContainer"];
         return EKPosterBoardContainer(error);
     }
-    if (error) *error = EKError(8, @"PosterBoard container was not found through Kamui");
+    if (error) {
+        *error = lastLeaseError
+            ? EKError(8, [NSString stringWithFormat:@"PosterBoard path candidates found, but Kamui did not verify access: %@", lastLeaseError.localizedDescription])
+            : EKError(8, @"No accessible container with PosterBoard metadata and descriptor storage was found");
+    }
     return nil;
 }
 
@@ -226,39 +239,89 @@ static NSArray<NSString *> *EKProviders(void) {
              @"com.apple.PhotosUIPrivate.PhotosPosterProvider"];
 }
 
-static BOOL EKFilesEqual(NSString *source, NSString *copy) {
-    int a = open(source.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
-    int b = open(copy.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
-    if (a < 0 || b < 0) {
-        if (a >= 0) close(a);
-        if (b >= 0) close(b);
-        return NO;
+static NSString *EKFileHash(NSString *path) {
+    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return nil;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return nil;
     }
-    struct stat sa, sb;
-    BOOL same = fstat(a, &sa) == 0 && fstat(b, &sb) == 0 &&
-        S_ISREG(sa.st_mode) && S_ISREG(sb.st_mode) && sa.st_size == sb.st_size;
-    char original[65536], installed[65536];
-    for (off_t offset = 0; same && offset < sa.st_size; ) {
-        size_t amount = (size_t)MIN((off_t)sizeof(original), sa.st_size - offset);
-        ssize_t readA = pread(a, original, amount, offset);
-        ssize_t readB = pread(b, installed, amount, offset);
-        same = readA > 0 && readA == readB && memcmp(original, installed, (size_t)readA) == 0;
-        if (same) offset += readA;
+    CC_SHA256_CTX context;
+    CC_SHA256_Init(&context);
+    unsigned char buffer[65536];
+    ssize_t count;
+    do {
+        count = read(fd, buffer, sizeof(buffer));
+        if (count > 0) CC_SHA256_Update(&context, buffer, (CC_LONG)count);
+    } while (count > 0 || (count < 0 && errno == EINTR));
+    close(fd);
+    if (count < 0) return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &context);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", digest[i]];
+    return hex;
+}
+
+static NSDictionary<NSString *, NSString *> *EKManifest(NSString *root) {
+    struct stat rootStat;
+    if (lstat(root.fileSystemRepresentation, &rootStat) != 0 || !S_ISDIR(rootStat.st_mode)) return nil;
+    NSDirectoryEnumerator *entries = [NSFileManager.defaultManager enumeratorAtPath:root];
+    if (!entries) return nil;
+    NSMutableDictionary<NSString *, NSString *> *manifest = [NSMutableDictionary dictionary];
+    for (NSString *child in entries) {
+        NSString *path = [root stringByAppendingPathComponent:child];
+        struct stat st;
+        if (lstat(path.fileSystemRepresentation, &st) != 0) return nil;
+        if (S_ISDIR(st.st_mode)) {
+            manifest[child] = @"directory";
+        } else if (S_ISREG(st.st_mode)) {
+            NSString *hash = EKFileHash(path);
+            if (!hash) return nil;
+            manifest[child] = [@"sha256:" stringByAppendingString:hash];
+        } else {
+            return nil; // No links or special files in a removable test descriptor.
+        }
     }
-    close(a);
-    close(b);
-    return same;
+    return manifest;
+}
+
+static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
+                               NSDictionary<NSString *, NSString *> *expected) {
+    for (NSString *path in observed) {
+        if (![observed[path] isEqualToString:expected[path]]) return NO;
+    }
+    return YES;
 }
 
 @implementation EagleKamuiBridge
 
-+ (BOOL)hasUsableAppGroup {
-    return [NSProcessInfo.processInfo operatingSystemVersion].majorVersion == 27 && EKGroupID() != nil;
++ (NSDictionary<NSString *,id> *)diagnosticSnapshot {
+    // No token query, App Group path lookup, PosterBoard read, or file write.
+    NSArray<NSString *> *candidates = EKCandidateContainers();
+    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"eagle.kamui.posterBoardContainer"];
+    if (saved.length && ![candidates containsObject:saved]) {
+        candidates = [@[saved] arrayByAddingObjectsFromArray:candidates];
+    }
+    return @{ @"appGroups": EKEntitledGroups(), @"candidatePaths": candidates };
 }
 
-+ (NSDictionary<NSString *,id> *)accessWithError:(NSError **)error {
++ (BOOL)hasUsableAppGroup {
+    return [self hasSignedAppGroupEntitlement] && EKGroupID() != nil;
+}
+
++ (BOOL)hasSignedAppGroupEntitlement {
+    NSOperatingSystemVersion version = NSProcessInfo.processInfo.operatingSystemVersion;
+    BOOL declaredRange = version.majorVersion == 27 &&
+        ((version.minorVersion == 0 && version.patchVersion >= 1) ||
+         version.minorVersion == 1 || version.minorVersion == 2);
+    return declaredRange && EKEntitledGroups().count > 0;
+}
+
++ (NSDictionary<NSString *,id> *)verifyAccessWithError:(NSError **)error {
     if (![self hasUsableAppGroup]) {
-        if (error) *error = EKError(9, @"Kamui experiment requires iOS 27 and a signed App Group");
+        if (error) *error = EKError(9, @"Kamui experiment requires its declared iOS 27.0.1-27.2 range and a signed, usable App Group");
         return nil;
     }
     NSString *container = EKPosterBoardContainer(error);
@@ -294,20 +357,31 @@ static BOOL EKFilesEqual(NSString *source, NSString *copy) {
 }
 
 + (NSString *)installDescriptor:(NSURL *)descriptor provider:(NSString *)provider error:(NSError **)error {
+    if ([NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].count > 0) {
+        if (error) *error = EKError(23, @"Restore the recorded Kamui test item before starting another wallpaper test");
+        return nil;
+    }
     if (![EKProviders() containsObject:provider]) {
         if (error) *error = EKError(10, @"Unknown PosterBoard provider");
         return nil;
     }
-    if (![self accessWithError:error]) return nil;
+    if (![self verifyAccessWithError:error]) return nil;
     NSString *container = EKPosterBoardContainer(error);
     if (!container) return nil;
     NSString *name = NSUUID.UUID.UUIDString;
     NSString *relative = [[PBStore stringByAppendingPathComponent:provider]
                           stringByAppendingPathComponent:[@"descriptors" stringByAppendingPathComponent:name]];
     NSString *destination = [container stringByAppendingPathComponent:relative];
+    NSDictionary<NSString *, NSString *> *manifest = EKManifest(descriptor.path);
+    NSUInteger fileCount = 0;
+    for (NSString *entry in manifest) if ([manifest[entry] hasPrefix:@"sha256:"]) fileCount++;
+    if (!manifest || fileCount < 4) {
+        if (error) *error = EKError(13, @"Test descriptor is incomplete or contains unsafe file types");
+        return nil;
+    }
     // Journal before the write, so an interrupted copy can still be removed by exact path.
     NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
-    [receipts addObject:destination];
+    [receipts addObject:@{ @"path": destination, @"manifest": manifest }];
     [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
     [NSUserDefaults.standardUserDefaults synchronize];
     __block BOOL created = NO;
@@ -320,24 +394,9 @@ static BOOL EKFilesEqual(NSString *source, NSString *copy) {
         NSString *target = [parent stringByAppendingPathComponent:name];
         if (![NSFileManager.defaultManager copyItemAtPath:descriptor.path toPath:target error:localError]) return NO;
         created = YES;
-        NSDirectoryEnumerator *source = [NSFileManager.defaultManager enumeratorAtPath:descriptor.path];
-        NSUInteger files = 0;
-        for (NSString *child in source) {
-            NSString *from = [descriptor.path stringByAppendingPathComponent:child];
-            NSString *to = [target stringByAppendingPathComponent:child];
-            BOOL directory = NO;
-            if ([NSFileManager.defaultManager fileExistsAtPath:from isDirectory:&directory] && !directory) {
-                if (!EKFilesEqual(from, to)) {
-                    if (localError) *localError = EKError(12, @"PosterBoard readback differed from source");
-                    [NSFileManager.defaultManager removeItemAtPath:target error:nil];
-                    created = NO;
-                    return NO;
-                }
-                files++;
-            }
-        }
-        if (files < 4) {
-            if (localError) *localError = EKError(13, @"Descriptor has too few files");
+        NSDictionary *copiedManifest = EKManifest(target);
+        if (![copiedManifest isEqualToDictionary:manifest]) {
+            if (localError) *localError = EKError(12, @"PosterBoard readback differed from source");
             [NSFileManager.defaultManager removeItemAtPath:target error:nil];
             created = NO;
             return NO;
@@ -349,13 +408,25 @@ static BOOL EKFilesEqual(NSString *source, NSString *copy) {
 }
 
 + (NSString *)latestInstalledDescriptorPath {
-    return [NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].lastObject;
+    id last = [NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].lastObject;
+    return [last isKindOfClass:NSDictionary.class] ? last[@"path"] :
+        ([last isKindOfClass:NSString.class] ? last : nil);
 }
 
 + (BOOL)restoreDescriptorAtPath:(NSString *)path error:(NSError **)error {
     NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
-    if (![receipts containsObject:path]) {
+    NSUInteger receiptIndex = [receipts indexOfObjectPassingTest:^BOOL(id entry, NSUInteger idx, BOOL *stop) {
+        NSString *storedPath = [entry isKindOfClass:NSDictionary.class] ? entry[@"path"] : entry;
+        return [storedPath isKindOfClass:NSString.class] && [storedPath isEqualToString:path];
+    }];
+    if (receiptIndex == NSNotFound) {
         if (error) *error = EKError(14, @"Only a recorded Kamui installation can be restored");
+        return NO;
+    }
+    id receipt = receipts[receiptIndex];
+    NSDictionary *expectedManifest = [receipt isKindOfClass:NSDictionary.class] ? receipt[@"manifest"] : nil;
+    if (![expectedManifest isKindOfClass:NSDictionary.class]) {
+        if (error) *error = EKError(19, @"Legacy receipt has no file fingerprint; manual review is required before removal");
         return NO;
     }
     NSString *container = EKPosterBoardContainer(error);
@@ -373,12 +444,30 @@ static BOOL EKFilesEqual(NSString *source, NSString *copy) {
     }
     BOOL ok = EKWithLease(container, ^BOOL(NSString *link, NSError **localError) {
         NSString *target = [link stringByAppendingString:[path substringFromIndex:container.length]];
-        if (![NSFileManager.defaultManager fileExistsAtPath:target]) return YES;
+        struct stat targetStat;
+        if (lstat(target.fileSystemRepresentation, &targetStat) != 0) {
+            if (errno == ENOENT) return YES;
+            if (localError) *localError = EKError(22, @"Could not inspect the recorded test descriptor");
+            return NO;
+        }
+        NSDictionary *observed = EKManifest(target);
+        if (!observed || !EKManifestIsSubset(observed, expectedManifest)) {
+            if (localError) *localError = EKError(20, @"Test descriptor changed after installation; refusing to remove it");
+            return NO;
+        }
+        NSString *parent = [target stringByDeletingLastPathComponent];
+        NSArray *before = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:localError];
+        if (!before) return NO;
         if (![NSFileManager.defaultManager removeItemAtPath:target error:localError]) return NO;
-        return ![NSFileManager.defaultManager fileExistsAtPath:target];
+        NSArray *after = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:localError];
+        NSMutableSet *expected = [NSMutableSet setWithArray:before];
+        [expected removeObject:target.lastPathComponent];
+        BOOL preserved = after && [expected isEqualToSet:[NSSet setWithArray:after]];
+        if (!preserved && localError) *localError = EKError(21, @"Test item was removed, but other PosterBoard entries changed; preserve logs and backup");
+        return preserved;
     }, error);
     if (ok) {
-        [receipts removeObject:path];
+        [receipts removeObjectAtIndex:receiptIndex];
         [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
     }
     return ok;

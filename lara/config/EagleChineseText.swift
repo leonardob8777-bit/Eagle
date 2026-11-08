@@ -143,6 +143,13 @@ enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Record the installation method with the gallery information button before the Kamui test.": "测试 Kamui 前，请使用图库中的信息按钮记录安装方式。",
+        "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "无法启动 Kamui：此测试需要 iOS 27.0.1–27.2，且 Eagle 的签名中必须包含可用的 App Group。请先运行图库诊断。",
+        "Record read-only PosterBoard diagnosis": "记录 PosterBoard 只读诊断",
+        "Verify Kamui wallpaper access": "验证 Kamui 壁纸访问权限",
+        "Installation method": "安装方式",
+        "Record read-only diagnosis": "记录只读诊断",
+        "PosterBoard diagnosis": "PosterBoard 诊断",
         "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.": "已复制并回读验证一个测试壁纸。请在“壁纸”中检查；图库中的恢复按钮只移除此测试项目。",
         "Check Kamui wallpaper access": "检查 Kamui 壁纸访问权限",
         "Restore last Kamui test wallpaper": "恢复上一个 Kamui 测试壁纸",

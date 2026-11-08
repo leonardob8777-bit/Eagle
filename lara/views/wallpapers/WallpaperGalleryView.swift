@@ -335,13 +335,26 @@ final class WallpaperCatalogManager: ObservableObject {
 
     func install(_ wallpaper: EagleWallpaper) async {
         guard installingID == nil else { return }
-        let engine = EagleWallpaperEngines.selected
+        let engine = EaglePosterBoardAccesses.selected
         let prepared = laramgr.shared.sbxready
-        guard engine.canAttemptAccess else {
+        if engine.identifier == "kamui",
+           (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
             resultMessage = LaraL10n.text(
-                en: "Prepare Eagle before installing a wallpaper.",
-                es: "Prepara el acceso de Eagle antes de instalar un fondo."
+                en: "Record the installation method with the gallery information button before the Kamui test.",
+                es: "Registra el método de instalación con el botón de información antes de probar Kamui."
             )
+            return
+        }
+        guard engine.canAttemptAccess else {
+            resultMessage = engine.identifier == "kamui"
+                ? LaraL10n.text(
+                    en: "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.",
+                    es: "Kamui no puede iniciar: esta prueba requiere iOS 27.0.1–27.2 y un App Group válido en la firma de Eagle. Ejecuta primero el diagnóstico de la galería."
+                )
+                : LaraL10n.text(
+                    en: "Prepare Eagle before installing a wallpaper.",
+                    es: "Prepara el acceso de Eagle antes de instalar un fondo."
+                )
             return
         }
         if !wallpaper.isCompatibleWithCurrentIOS {
@@ -441,6 +454,8 @@ struct WallpaperGalleryView: View {
     @State private var searchText = ""
     @State private var showsFavoritesOnly = false
     @State private var kamuiResult: String?
+    @State private var choosingKamuiInstallMethod = false
+    @AppStorage("eagle.posterBoard.installationMethod") private var kamuiInstallMethod = "unknown"
 
     init(matchingWallpaperID: String? = nil) {
         self.matchingWallpaperID = matchingWallpaperID
@@ -534,18 +549,30 @@ struct WallpaperGalleryView: View {
             if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
+                        choosingKamuiInstallMethod = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel(LaraL10n.text(
+                        en: "Record read-only PosterBoard diagnosis",
+                        es: "Registrar diagnóstico de PosterBoard sin cambios"
+                    ))
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
                         checkKamuiAccess()
                     } label: {
                         Image(systemName: "checkmark.shield")
                     }
                     .accessibilityLabel(LaraL10n.text(
-                        en: "Check Kamui wallpaper access",
-                        es: "Comprobar acceso de Kamui a Fondos"
+                        en: "Verify Kamui wallpaper access",
+                        es: "Verificar acceso de Kamui a Fondos"
                     ))
+                    .disabled(kamuiInstallMethod == "unknown")
                 }
             }
             if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
-               EagleKamuiWallpaperEngine.latestInstalledDestination != nil {
+               EagleKamuiPosterBoardAccess().latestInstalledDestination != nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         restoreLatestKamuiWallpaper()
@@ -566,34 +593,85 @@ struct WallpaperGalleryView: View {
         } message: {
             Text(kamuiResult ?? "")
         }
+        .sheet(isPresented: $choosingKamuiInstallMethod) {
+            NavigationStack {
+                Form {
+                    TextField(
+                        LaraL10n.text(en: "Installation method", es: "Método de instalación"),
+                        text: $kamuiInstallMethod
+                    )
+                    .textInputAutocapitalization(.never)
+                    Button(LaraL10n.text(en: "Record read-only diagnosis", es: "Registrar diagnóstico sin cambios")) {
+                        let method = kamuiInstallMethod.trimmingCharacters(in: .whitespacesAndNewlines)
+                        kamuiInstallMethod = method
+                        choosingKamuiInstallMethod = false
+                        diagnoseKamuiAccess(method: method)
+                    }
+                    .disabled(kamuiInstallMethod.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              kamuiInstallMethod == "unknown")
+                }
+                .navigationTitle(LaraL10n.text(en: "PosterBoard diagnosis", es: "Diagnóstico de PosterBoard"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(LaraL10n.text(en: "Cancel", es: "Cancelar")) {
+                            choosingKamuiInstallMethod = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func diagnoseKamuiAccess(method: String) {
+        Task {
+            let diagnosis = await Task.detached(priority: .userInitiated) {
+                EagleKamuiPosterBoardAccess().diagnose(installationMethod: method)
+            }.value
+            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
+            kamuiResult = diagnosis.report
+        }
     }
 
     private func checkKamuiAccess() {
         Task {
+            let method = kamuiInstallMethod
+            let diagnosis = await Task.detached(priority: .userInitiated) {
+                EagleKamuiPosterBoardAccess().diagnose(installationMethod: method)
+            }.value
+            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
             do {
-                let access = try await Task.detached(priority: .userInitiated) {
-                    try EagleKamuiWallpaperEngine().access()
+                let proof = try await Task.detached(priority: .userInitiated) {
+                    try EagleKamuiPosterBoardAccess().verifyAccess()
                 }.value
-                kamuiResult = access.detail
+                globallogger.log("(posterboard access) engine=kamui verified=YES \(proof.detail)")
+                kamuiResult = proof.detail
             } catch {
+                globallogger.log("(posterboard access) engine=kamui verified=NO error=\(error.localizedDescription)")
                 kamuiResult = error.localizedDescription
             }
         }
     }
 
     private func restoreLatestKamuiWallpaper() {
-        guard let destination = EagleKamuiWallpaperEngine.latestInstalledDestination else { return }
+        guard let destination = EagleKamuiPosterBoardAccess().latestInstalledDestination else { return }
         Task {
+            let method = kamuiInstallMethod
+            let diagnosis = await Task.detached(priority: .userInitiated) {
+                EagleKamuiPosterBoardAccess().diagnose(installationMethod: method)
+            }.value
+            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    let engine = EagleKamuiWallpaperEngine()
-                    let before = try engine.access()
-                    try engine.restore(destination: destination)
-                    let after = try engine.access()
+                    let engine = EagleKamuiPosterBoardAccess()
+                    let before = try engine.verifyAccess()
+                    try engine.restoreDescriptor(at: destination)
+                    let after = try engine.verifyAccess()
                     return "Removed \(destination.lastPathComponent). Before: \(before.detail). After: \(after.detail)."
                 }.value
+                globallogger.log("(posterboard restore) \(result)")
                 kamuiResult = result
             } catch {
+                globallogger.log("(posterboard restore) failed=\(error.localizedDescription)")
                 kamuiResult = error.localizedDescription
             }
         }
@@ -839,7 +917,7 @@ private struct EagleWallpaperDetail: View {
 
     /// Prepared access, or PosterBoard's saved UUID: Prepare is only needed while neither exists.
     private var canInstall: Bool {
-        EagleWallpaperEngines.selected.canAttemptAccess
+        EaglePosterBoardAccesses.selected.canAttemptAccess
     }
     private var isKamuiExperiment: Bool {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
@@ -1154,7 +1232,7 @@ nonisolated enum TendiesInstaller {
 
     static func install(
         data: Data,
-        engine: any EagleWallpaperEngine = EagleDarkSwordWallpaperEngine()
+        engine: any EaglePosterBoardAccess = EagleDarkSwordPosterBoardAccess()
     ) throws -> TendiesInstallResult {
         guard data.count <= maximumCompressedSize else {
             throw EagleWallpaperError.packageTooLarge
@@ -1184,12 +1262,17 @@ nonisolated enum TendiesInstaller {
             throw EagleWallpaperError.tooManyDescriptors
         }
         // The first Kamui experiment is deliberately one wallpaper at a time.
-        guard engine.identifier != "kamui" || descriptors.count == 1 else {
+        guard descriptors.count <= engine.maximumDescriptorsPerInstall else {
             throw EagleWallpaperError.tooManyDescriptors
         }
 
-        let access = try engine.access()
-        log("(wallpaper) engine=\(engine.identifier), access=\(access.detail)")
+        let method = UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown"
+        let diagnosis = engine.diagnose(installationMethod: method)
+        log("(posterboard diagnosis) \(diagnosis.report)")
+        let access = try engine.verifyAccess()
+        guard access.canWrite else { throw AnimatedWallpaperError.posterBoardUnavailable }
+        log("(wallpaper) engine=\(engine.identifier), writeProbeVerified=\(access.writeProbeVerified), " +
+            "access=\(access.detail)")
 
         var installed: [URL] = []
         var existingCount = 0
@@ -1204,11 +1287,10 @@ nonisolated enum TendiesInstaller {
                 // item as an already-known poster and it may never appear in
                 // Collections.
                 try randomize(descriptor: descriptor.url)
-                let result = try engine.install(descriptor: descriptor.url,
-                                                provider: descriptor.extensionIdentifier)
-                log(
-                    "(wallpaper) verified descriptor at \(result.destination.lastPathComponent), created=\(result.wasCreated)"
-                )
+                let result = try engine.installDescriptor(descriptor.url,
+                                                          provider: descriptor.extensionIdentifier)
+                log("(wallpaper) descriptor sent to \(result.destination.lastPathComponent), " +
+                    "accessCanRead=\(access.canRead), created=\(result.wasCreated)")
                 if result.wasCreated {
                     installed.append(result.destination)
                 } else {
@@ -1222,7 +1304,7 @@ nonisolated enum TendiesInstaller {
             )
         } catch {
             for destination in installed {
-                try? engine.restore(destination: destination)
+                try? engine.restoreDescriptor(at: destination)
             }
             throw error
         }

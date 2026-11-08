@@ -2,6 +2,8 @@
 
 Branch: `experiment/kamui-tendies`, created from tag `v1.0.7` (`a49db9b`).
 This is a single-function experiment, not an iOS 27 support declaration.
+The current access comparison and tester procedure are in
+[`posterboard-access-comparison.md`](posterboard-access-comparison.md).
 
 ## What was reusable before implementation
 
@@ -36,10 +38,10 @@ This is a single-function experiment, not an iOS 27 support declaration.
 
 ## Eagle interface and actual capabilities
 
-`EagleWallpaperEngine` has `canAttemptAccess`, `access`, `install` and
-`restore`. `EagleDarkSwordWallpaperEngine` delegates installation to the
+`EaglePosterBoardAccess` has diagnosis, verified access, descriptor install and
+selective restore operations. `EagleDarkSwordPosterBoardAccess` delegates installation to the
 existing `PosterBoardWriter`; readable prepared access is needed for restore.
-The saved-UUID route remains write-only. `EagleKamuiWallpaperEngine` uses a
+The saved-UUID route remains write-only. `EagleKamuiPosterBoardAccess` uses a
 class-7 App Group lease only on iOS 27. It reports read/write access only after
 finding PosterBoard, reading its provider folders, and completing a temporary
 write/remove probe. It accepts one descriptor
@@ -83,7 +85,8 @@ iOS version and build, Eagle commit, signing method, effective entitlement,
 the three original descriptor counts, and a screenshot of the wallpaper picker.
 Keep an independent backup of the original PosterBoard state.
 
-1. Run the gallery shield check. Record the provider counts and access error or
+1. Use the gallery information button to record the installation method and
+   read-only diagnosis. Then run the shield check. Record the provider counts and access error or
    success. If it fails, stop before installation.
 2. Install only the one test wallpaper. Record the new descriptor UUID, copied
    file readback result, updated count, and whether the new wallpaper appears
@@ -104,7 +107,7 @@ before restoration because the journal is app-local.
 | --- | --- | --- |
 | Stable reference | `v1.0.7` tag, build 102 | Confirmed locally |
 | Source integration | Eagle iOS device target, arm64e, unsigned Debug and Release builds | Compiled |
-| Existing feature scope | Only PosterBoard bridge, wallpaper gallery and bridging header changed | Checked in branch diff |
+| Existing feature scope | PosterBoard interface/adapter, wallpaper gallery, localized diagnostic text, and nonisolated device facts changed; Prepare matrix and Dock/Island/Aura implementation stayed unchanged | Checked in branch diff and verifier results |
 | Paired physical device | iPhone 16 Pro (`iPhone17,1`), iOS 18.6.2 (`22G100`) | Identified; not an iOS 27 test device |
 | Signature | `CODE_SIGNING_ALLOWED=NO`; no App Group profile used | No signed test build |
 | Local provisioning inventory | The one available profile authorizes a different bundle ID, not Eagle's | Cannot sign this experiment with that profile |

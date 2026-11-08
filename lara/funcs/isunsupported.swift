@@ -120,7 +120,7 @@ enum EaglePrepareExecutionRoute: String, Equatable {
     }
 }
 
-func devicemachine() -> String {
+nonisolated func devicemachine() -> String {
     var sysinfo = utsname()
     uname(&sysinfo)
 
@@ -144,7 +144,7 @@ func hasmie() -> Bool {
 /// Darwin build identifier for the running OS (for example, `22G100`).
 /// Compatibility exceptions must use this value instead of treating every
 /// release with the same marketing version as identical.
-func eagleSystemBuild() -> String? {
+nonisolated func eagleSystemBuild() -> String? {
     var size = 0
     guard sysctlbyname("kern.osversion", nil, &size, nil, 0) == 0,
           size > 1 else {

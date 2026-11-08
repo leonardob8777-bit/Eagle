@@ -121,6 +121,13 @@ enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Record the installation method with the gallery information button before the Kamui test.": "Ghi lại phương thức cài đặt bằng nút thông tin trong thư viện trước khi thử Kamui.",
+        "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Không thể khởi chạy Kamui: thử nghiệm này cần iOS 27.0.1–27.2 và App Group hợp lệ trong chữ ký Eagle. Hãy chạy chẩn đoán trong thư viện trước.",
+        "Record read-only PosterBoard diagnosis": "Ghi chẩn đoán PosterBoard chỉ đọc",
+        "Verify Kamui wallpaper access": "Xác minh quyền truy cập hình nền của Kamui",
+        "Installation method": "Phương thức cài đặt",
+        "Record read-only diagnosis": "Ghi chẩn đoán chỉ đọc",
+        "PosterBoard diagnosis": "Chẩn đoán PosterBoard",
         "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.": "Đã sao chép và đọc lại để xác minh một hình nền thử nghiệm. Hãy kiểm tra trong Hình nền; nút khôi phục ở thư viện chỉ gỡ mục thử nghiệm này.",
         "Check Kamui wallpaper access": "Kiểm tra quyền truy cập hình nền của Kamui",
         "Restore last Kamui test wallpaper": "Khôi phục hình nền thử nghiệm Kamui gần nhất",
