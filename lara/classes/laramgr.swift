@@ -409,8 +409,14 @@ final class laramgr: ObservableObject {
             return
         }
         #endif
-        let support = eagleSupportAssessment()
-        guard support.allowsPrepare else {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let machine = devicemachine()
+        let systemBuild = eagleSystemBuild()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = EagleAccessContext(version: version, machine: machine, systemBuild: systemBuild)
+        guard let accessRoute = EagleAccessComposition.select(for: context),
+              accessRoute.engineID == EagleLegacyDarkSwordRoute.engineID,
+              accessRoute.scope == .fullPrepare else {
+            let support = eagleSupportAssessment(version: version, machine: machine, systemBuild: systemBuild)
             globallogger.log("(prepare) blocked before DarkSword: \(support.reason.rawValue)")
             completion?(false)
             return
@@ -421,12 +427,8 @@ final class laramgr: ObservableObject {
         let previousRemoteCallSession = detachRemoteCallStateForPrepareStart()
         #endif
 
-        let systemBuild = eagleSystemBuild()?.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
-        let machine = devicemachine()
         let route = eaglePrepareExecutionRoute(
-            version: ProcessInfo.processInfo.operatingSystemVersion,
+            version: version,
             machine: machine,
             systemBuild: systemBuild
         )

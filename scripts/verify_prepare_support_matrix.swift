@@ -279,6 +279,56 @@ private enum VerifyPrepareSupportMatrix {
             print("PASS: \(test.name)")
         }
 
+        let available = EagleAccessContext(
+            version: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2),
+            machine: "iPhone17,1",
+            systemBuild: "22G100"
+        )
+        let unavailable = EagleAccessContext(
+            version: .init(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+            machine: "iPhone17,1",
+            systemBuild: "24B115"
+        )
+        let currentRoute = EagleAccessComposition.select(for: available)
+        if currentRoute != EagleAccessRoute(engineID: "darksword", scope: .fullPrepare) {
+            failures += 1
+            fputs("FAIL: current device must select the existing full DarkSword route\n", stderr)
+        }
+        if EagleAccessComposition.select(for: unavailable) != nil {
+            failures += 1
+            fputs("FAIL: iOS 27 must not gain a full Prepare route without an engine\n", stderr)
+        }
+        let fieldContext = EagleAccessContext(
+            version: .init(majorVersion: 18, minorVersion: 5, patchVersion: 0),
+            machine: "iPhone17,3",
+            systemBuild: "22F76"
+        )
+#if EAGLE_A18_PREPARE_LAB
+        let expectedFieldScope: EagleAccessScope = .kernelStageOnly
+#else
+        let expectedFieldScope: EagleAccessScope = .fullPrepare
+#endif
+        if EagleAccessComposition.select(for: fieldContext)?.scope != expectedFieldScope {
+            failures += 1
+            fputs("FAIL: the A18 field route changed its allowed scope\n", stderr)
+        }
+        let futureCandidate = EagleAccessCandidate { context in
+            context.version.majorVersion == 27
+                ? EagleAccessRoute(engineID: "future-test", scope: .fullPrepare) : nil
+        }
+        if EagleAccessRouter.select(for: unavailable, from: [
+            EagleLegacyDarkSwordRoute.candidate, futureCandidate
+        ]) != EagleAccessRoute(engineID: "future-test", scope: .fullPrepare) {
+            failures += 1
+            fputs("FAIL: a future engine must be selectable by its own compatibility rule\n", stderr)
+        }
+        if EagleAccessRouter.select(for: available, from: [
+            EagleLegacyDarkSwordRoute.candidate, futureCandidate
+        ]) != currentRoute {
+            failures += 1
+            fputs("FAIL: a future engine must not displace an admitted existing route\n", stderr)
+        }
+
         if failures > 0 {
             exit(1)
         }
