@@ -143,6 +143,12 @@ enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Record the installation method with the gallery information button before the adapter test.": "测试访问适配器前，请使用图库中的信息按钮记录安装方式。",
+        "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.": "无法启动 worse_query：此比较需要 iOS 27.2，且 Eagle 的签名中必须包含可用的 App Group。",
+        "Verify experimental wallpaper access": "验证实验性壁纸访问权限",
+        "Restore last adapter test wallpaper": "恢复上一个适配器测试壁纸",
+        "PosterBoard adapter test": "PosterBoard 适配器测试",
+        "Access adapter": "访问适配器",
         "Record the installation method with the gallery information button before the Kamui test.": "测试 Kamui 前，请使用图库中的信息按钮记录安装方式。",
         "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "无法启动 Kamui：此测试需要 iOS 27.0.1–27.2，且 Eagle 的签名中必须包含可用的 App Group。请先运行图库诊断。",
         "Record read-only PosterBoard diagnosis": "记录 PosterBoard 只读诊断",

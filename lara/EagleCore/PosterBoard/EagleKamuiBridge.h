@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Experimental, iOS 27 only. Every operation restores the App Group directory.
+/// Experimental class-7 PosterBoard lease. Every operation restores the App Group directory.
 @interface EagleKamuiBridge : NSObject
 + (BOOL)hasUsableAppGroup;
 + (BOOL)hasSignedAppGroupEntitlement;
@@ -10,11 +10,17 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 /// Consumes a sandbox token, reads PosterBoard, and writes/removes one probe file.
 + (nullable NSDictionary<NSString *, id> *)verifyAccessWithError:(NSError **)error;
++ (nullable NSDictionary<NSString *, id> *)verifyWorseQueryAccessWithError:(NSError **)error;
 + (nullable NSString *)installDescriptor:(NSURL *)descriptor
                                  provider:(NSString *)provider
                                     error:(NSError **)error;
++ (nullable NSString *)installWorseQueryDescriptor:(NSURL *)descriptor
+                                           provider:(NSString *)provider
+                                              error:(NSError **)error;
 + (BOOL)restoreDescriptorAtPath:(NSString *)path error:(NSError **)error;
++ (BOOL)restoreWorseQueryDescriptorAtPath:(NSString *)path error:(NSError **)error;
 + (nullable NSString *)latestInstalledDescriptorPath;
++ (nullable NSString *)latestInstalledAdapterIdentifier;
 @end
 
 NS_ASSUME_NONNULL_END

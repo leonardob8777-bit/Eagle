@@ -121,6 +121,12 @@ enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "Record the installation method with the gallery information button before the adapter test.": "Перед проверкой адаптера укажите способ установки с помощью кнопки информации в галерее.",
+        "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.": "Не удаётся запустить worse_query: для сравнения нужны iOS 27.2 и действующая App Group в подписи Eagle.",
+        "Verify experimental wallpaper access": "Проверить экспериментальный доступ к обоям",
+        "Restore last adapter test wallpaper": "Восстановить после последнего теста адаптера",
+        "PosterBoard adapter test": "Тест адаптера PosterBoard",
+        "Access adapter": "Адаптер доступа",
         "Record the installation method with the gallery information button before the Kamui test.": "Перед проверкой Kamui укажите способ установки с помощью кнопки информации в галерее.",
         "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Не удаётся запустить Kamui: для теста нужны iOS 27.0.1–27.2 и действующая App Group в подписи Eagle. Сначала запустите диагностику в галерее.",
         "Record read-only PosterBoard diagnosis": "Записать диагностику PosterBoard без изменений",

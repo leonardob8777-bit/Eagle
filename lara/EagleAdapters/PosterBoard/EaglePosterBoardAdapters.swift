@@ -1,8 +1,13 @@
 import Foundation
 
 nonisolated enum EaglePosterBoardAccesses {
+    static let experimentalPreferenceKey = "eagle.posterBoard.experimentalAdapter"
+
     static var selected: any EaglePosterBoardAccess {
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+            let choice = EagleKamuiBridge.latestInstalledAdapterIdentifier()
+                ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)
+            if choice == "worse_query" { return EagleWorseQueryPosterBoardAccess() }
             return EagleKamuiPosterBoardAccess()
         }
         return EagleDarkSwordPosterBoardAccess()
@@ -93,6 +98,54 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
 
     func restoreDescriptor(at destination: URL) throws {
         _ = try EagleKamuiBridge.restoreDescriptor(atPath: destination.path)
+    }
+
+    var latestInstalledDestination: URL? {
+        EagleKamuiBridge.latestInstalledDescriptorPath().map { URL(fileURLWithPath: $0) }
+    }
+}
+
+/// Explicit iOS 27.2 comparison of worse_query's class-7 query flags. This is
+/// the same underlying App Group symlink primitive as Kamui, not an independent
+/// fallback. Eagle owns the shared PosterBoard install and recovery logic.
+nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
+    let identifier = "worse_query"
+    let sourceCommit = "d1540e20cd82b974d891e0551ced6d6aeb570ac2"
+    let maximumDescriptorsPerInstall = 1
+
+    @MainActor var canAttemptAccess: Bool {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return version.majorVersion == 27 && version.minorVersion == 2 &&
+            EagleKamuiBridge.hasSignedAppGroupEntitlement()
+    }
+
+    func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
+        let snapshot = EagleKamuiBridge.diagnosticSnapshot()
+        return EaglePosterBoardDiagnosis(
+            engine: identifier, sourceCommit: sourceCommit, machine: devicemachine(),
+            version: ProcessInfo.processInfo.operatingSystemVersionString,
+            build: eagleSystemBuild() ?? "unknown", installationMethod: installationMethod,
+            appGroups: snapshot["appGroups"] as? [String] ?? [],
+            candidatePaths: snapshot["candidatePaths"] as? [String] ?? [],
+            detail: "Class-7 flag variant; entitlements and paths only; token not requested"
+        )
+    }
+
+    func verifyAccess() throws -> EaglePosterBoardAccessResult {
+        let probe = try EagleKamuiBridge.verifyWorseQueryAccess()
+        let counts = probe["descriptorCounts"] as? [String: Int] ?? [:]
+        let summary = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ", ")
+        return EaglePosterBoardAccessResult(canRead: true, canWrite: true,
+            writeProbeVerified: true, detail: "worse_query class-7 flag variant; \(summary)")
+    }
+
+    func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
+        let path = try EagleKamuiBridge.installWorseQueryDescriptor(descriptor, provider: provider)
+        return PosterBoardInstallResult(destination: URL(fileURLWithPath: path), wasCreated: true)
+    }
+
+    func restoreDescriptor(at destination: URL) throws {
+        _ = try EagleKamuiBridge.restoreWorseQueryDescriptor(atPath: destination.path)
     }
 
     var latestInstalledDestination: URL? {

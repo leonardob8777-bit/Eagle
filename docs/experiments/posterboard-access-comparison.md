@@ -1,45 +1,66 @@
 # PosterBoard access experiment: Kamui and worse_query
 
-Reference commit before this change: `59238aa418d314513cdee585dce77abbff01649a`
-on `experiment/kamui-tendies`. This work does not change the DarkSword Prepare
+Original reference commit: `59238aa418d314513cdee585dce77abbff01649a`.
+Reference before the optional worse_query variant: `b8485ea` on
+`experiment/kamui-tendies`. This work does not change the DarkSword Prepare
 matrix or publish iOS 27 support.
 
 ## Source and provenance
 
-| Item | Integrated Kamui route | worse_query candidate |
+| Item | Integrated Kamui route | Optional worse_query flag variant |
 | --- | --- | --- |
 | Reviewed source | [Kamui `4023876`](https://github.com/murk-sus/kamui-escape/commit/4023876e9578e9241363782c30ec665c1839f01d), KAMUI 2.3.1 | [worse_query `d1540e2`](https://github.com/forcequitOS/worse_query/commit/d1540e20cd82b974d891e0551ced6d6aeb570ac2) |
-| License | MIT; notice and full license are in `lara/licenses/` | Source header says GPL-3.0-or-later; repository `LICENSE` contains GPLv3. Eagle is AGPL-3.0; the licenses can be combined under their section-13 terms, with notices and corresponding source preserved. No worse_query code was copied here. |
+| License | MIT; notice and full license are in `lara/licenses/` | Source header says GPL-3.0-or-later; repository `LICENSE` contains GPLv3. Eagle is AGPL-3.0; the licenses can be combined under their section-13 terms. Eagle's variant retains attribution and full license in `lara/licenses/`. |
 | Declared OS | iOS 27.0.1 through 27.2; published example is 27.2 build `24B115` | iOS 26.0 through 26.7.2 and 27.2; repository does not provide a PosterBoard-specific device result |
 | Entry | Class-7 query through a signed App Group; the Eagle adapter uses only this route | Class-7 query through an App Group; its demo hardcodes `group.cc.forcequit.worse-query`, though the native function takes a group parameter |
 | Reach | One MCM container at a time, subject to ordinary file permissions; no kernel or root access | Lists several MCM container families; no kernel or root access |
-| PosterBoard | Eagle's adapter discovers the container, probes descriptor read/write, copies one descriptor with readback, and records a selective restore receipt | General path/token proof of concept. It has no `.tendies` installer, descriptor readback, or selective restore |
-| Recovery of App Group cache | Eagle's Kamui bridge moves `Library/Caches` to a backup and restores it, including after an interrupted prior operation | `clean_symlink` removes `Library/Caches` and recreates an empty directory; the original cache is not backed up, and cleanup errors are ignored |
+| PosterBoard | Eagle discovers the container, probes descriptor read/write, copies one descriptor with readback, and records a selective restore receipt | Upstream is a generic path/token PoC. Eagle applies its alternate query flags to the **same** discovery, probe, installer, and selective restore code. No physical result yet. |
+| Recovery of App Group cache | Eagle moves `Library/Caches` to a backup and restores it, including after an interrupted prior operation | Upstream `clean_symlink` deletes the original cache. Eagle's variant uses the same backup and restoration as Kamui instead. |
 
-The two native implementations use the same class-7 part-directory symlink idea
-for iOS 27. Kamui's broader upstream app also contains MobileGestalt and reset
+The two source projects use the same class-7 part-directory symlink idea
+for iOS 27. Eagle varies the query flags (`0x8100000000` for Kamui,
+`0x8000000000` for worse_query) while keeping the rest of the PosterBoard
+pipeline identical. This is a comparison of two configurations of one access
+primitive, **not two independent escape mechanisms**. Kamui's broader upstream
+app also contains MobileGestalt and reset
 features, but Eagle did not import or invoke them. The current upstream Kamui
 HEAD is newer than the integrated source commit; this experiment does not
 silently replace the pinned implementation.
 
 The GPL/AGPL compatibility statement follows [GNU's license FAQ](https://www.gnu.org/licenses/gpl-faq.en.html#v3Notwithstanding).
-It does not remove the need to preserve worse_query's copyright and GPL source
-obligations if its code is later incorporated.
+The variant's attribution and GPL text are included in `lara/licenses/`.
 
-**Decision:** postpone choosing a base or adding a worse_query adapter. It does
-not currently provide a safer PosterBoard operation or a demonstrated advantage
-on the same device/build. Its cache cleanup must be redesigned and independently
-verified before it is allowed to modify Eagle's App Group. Kamui remains the
-sole experimental iOS 27 PosterBoard candidate, not a public compatibility
-claim.
+**Decision:** allow the worse_query flag variant as a manual iOS 27.2
+comparison. It is never an automatic fallback. Kamui remains the default;
+neither is a proven winner in Eagle until a signed, same-device physical
+comparison establishes PosterBoard access, picker visibility, and recovery.
+No public compatibility claim follows from compiling either variant.
+
+## Other candidates reviewed
+
+- [AirCard-iOS / AirLift](https://github.com/Mak5er/AirCard-iOS/blob/main/README.md)
+  uses pairing, a local VPN, and AirTraffic. Its stated wallpaper range is
+  iOS 27.0–27.0.1 and 27.2 beta 1–2; it says 27.2 beta 3 and later are patched.
+  This is a genuinely different transport but not a 27.2 stable fallback.
+- [bad_query](https://github.com/forcequitOS/bad_query/blob/main/README.md)
+  declares iOS 26.0–26.6.1 and iOS 27.0 beta 1–4. Apps such as
+  [Placard](https://github.com/frs0n/placard) add a wallpaper workflow on top;
+  they do not establish a newer independent access primitive for 27.2.
+- [3105](https://github.com/YangJiiii/3105) lists specific early iOS 27 beta
+  builds and a PosterBoard lab, but its documented enterprise signing and
+  required `com.apple.mobile.MobileHouseArrest` bundle identity prevent a
+  drop-in Eagle adapter. It does not list 27.2 as verified.
 
 ## Eagle boundary and safeguards
 
 `EaglePosterBoardAccess` is Eagle-owned. The shared `.tendies` installer expands
 and validates a package once, then calls the selected adapter for diagnosis,
 access verification, descriptor installation, and exact-path restoration.
-Kamui lives in `EagleAdapters/PosterBoard`; its native bridge is limited to
-PosterBoard. DarkSword continues through its existing `PosterBoardWriter` path.
+The two class-7 adapters live in `EagleAdapters/PosterBoard`; their native
+bridge is limited to PosterBoard. DarkSword continues through its existing
+`PosterBoardWriter` path. The picker selects the variant manually on iOS 27.2.
+While a receipt is pending, Eagle pins the recorded adapter and disables
+switching until the test item is restored.
 
 The read-only diagnostic records the device model, OS version/build, upstream
 adapter commit, tester-selected installation method, App Group entitlements, and
@@ -49,14 +70,14 @@ three provider directories, and creates/removes one temporary probe. Only that
 second step can report verified access. Missing entitlement, token, metadata,
 directory, or write permission stops the install with an error.
 
-Kamui installation is limited to one descriptor. The receipt is written before
+Each experimental installation is limited to one descriptor. The receipt is written before
 copy and contains the exact destination plus a SHA-256 manifest of every file
-and directory. After copy, Eagle compares a readback manifest. Restore accepts
+and directory plus the adapter identifier. After copy, Eagle compares a readback manifest. Restore accepts
 only a recorded path whose current content matches that manifest (or a subset
 if a copy was interrupted), then checks that sibling entries remain. Old
 path-only receipts fail closed and require manual review. No general reset,
 foreign-descriptor deletion, MobileGestalt edit, or automatic respring is used.
-Eagle blocks another Kamui wallpaper attempt while a test receipt is pending.
+Eagle blocks another wallpaper attempt while a test receipt is pending.
 
 ## Reproducible physical test
 
@@ -66,8 +87,9 @@ Eagle blocks another Kamui wallpaper attempt while a test receipt is pending.
    experimental App ID and App Group. The example entitlement plist alone is
    not evidence of this.
 2. Keep an independent backup and screenshot of the original Wallpaper picker.
-   In the gallery, tap the information button, enter the installation method,
-   and save the read-only diagnostic. A candidate path is **not** access proof.
+   In the gallery, tap the information button, select **Kamui**, enter the
+   installation method, and save the read-only diagnostic. A candidate path is
+   **not** access proof.
 3. Tap the shield button. Save the result and provider counts. If the token,
    read, or temporary write/remove probe fails, stop without installing.
 4. Apply one known `.tendies` with exactly one descriptor. Save the copy/readback
@@ -76,9 +98,18 @@ Eagle blocks another Kamui wallpaper attempt while a test receipt is pending.
 5. Use Eagle's restore control. Save the exact UUID, post-removal counts, and
    picker screenshot. Confirm the original items remain and the test item is
    gone. If verification fails, preserve the app, receipt, logs, and backup.
-6. For any future second adapter, use the same device, OS build, signing profile,
-   App Group and package. Restore and verify the baseline before switching.
-   Never run the next adapter over a partly modified state.
+6. On an iOS 27.2 test build only, restore and verify the baseline, then select
+   **worse_query** in the same information sheet. Repeat steps 2–5 with the same
+   device, OS build, signing profile, App Group, and package. Save both logs
+   with the exact adapter commit and outcome. Never switch over a partly
+   modified state; Eagle blocks selection while a receipt is pending.
+
+Choose a base only after repeating a successful full cycle. A token without
+read/write proof, a copy absent from the system picker, or a failed selective
+restore is a failed wallpaper result. If both variants pass equally, there is
+no demonstrated reason to replace Kamui. If only worse_query passes, limit any
+decision to that exact model/build/signature and repeat it before widening the
+gate. If neither passes, keep the feature disabled for that build.
 
 ## Evidence boundary on this Mac
 

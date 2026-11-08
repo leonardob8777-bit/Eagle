@@ -1,6 +1,8 @@
 // The class-7 App Group lease and fsgetpath discovery are adapted from
 // KAMUI by KAMUI contributors (MIT), commit 4023876e9578e9241363782c30ec665c1839f01d.
-// See licenses/NOTICE_Kamui.md. No MobileGestalt, class-2, traversal or reset code.
+// A second explicit flag variant follows worse_query by Taj C (GPL-3.0-or-later),
+// commit d1540e20cd82b974d891e0551ced6d6aeb570ac2. See licenses/ notices.
+// No MobileGestalt, class-2, traversal or reset code.
 #import "EagleKamuiBridge.h"
 #import <dlfcn.h>
 #import <sys/fsgetpath.h>
@@ -16,6 +18,8 @@ static NSString * const EagleKamuiErrorDomain = @"EagleKamui";
 static NSString * const PBRoot = @"/var/mobile/Containers/Data/Application";
 static NSString * const PBStore = @"Library/Application Support/PRBPosterExtensionDataStore/61/Extensions";
 static NSString * const ReceiptKey = @"eagle.kamui.wallpaperReceipts";
+static NSString * const KamuiStrategy = @"kamui";
+static NSString * const WorseQueryStrategy = @"worse_query";
 
 static NSError *EKError(NSInteger code, NSString *message) {
     return [NSError errorWithDomain:EagleKamuiErrorDomain code:code
@@ -94,13 +98,14 @@ static BOOL EKRestoreCaches(NSString *caches, NSString *backup, NSError **error)
     return YES;
 }
 
-static BOOL EKWithLease(NSString *target, BOOL (^operation)(NSString *, NSError **), NSError **error) {
+static BOOL EKWithLease(NSString *target, NSString *strategy,
+                        BOOL (^operation)(NSString *, NSError **), NSError **error) {
     [EKLock() lock];
     @try {
         NSString *group = EKGroupID();
         NSURL *root = group ? [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:group] : nil;
         if (!root) {
-            if (error) *error = EKError(5, @"A signed App Group is required for Kamui access");
+            if (error) *error = EKError(5, @"A signed App Group is required for this PosterBoard access test");
             return NO;
         }
         NSString *caches = [root.path stringByAppendingPathComponent:@"Library/Caches"];
@@ -140,7 +145,11 @@ static BOOL EKWithLease(NSString *target, BOOL (^operation)(NSString *, NSError 
                 setClass(query, 7);
                 setGroups(query, identifier);
                 setPart(query, 3);
-                setFlags(query, 0x8100000000ULL);
+                // worse_query uses 0x8000000000 on iOS 27. Its alternate
+                // 0x800000000 flag is documented for iOS 26 App Group targets,
+                // which this PosterBoard-only experiment does not request.
+                setFlags(query, [strategy isEqualToString:WorseQueryStrategy]
+                          ? 0x8000000000ULL : 0x8100000000ULL);
                 xpcRelease(identifier);
                 void *container = getOne(query);
                 char *token = container ? copyToken(container) : NULL;
@@ -156,11 +165,11 @@ static BOOL EKWithLease(NSString *target, BOOL (^operation)(NSString *, NSError 
             if (handle >= 0) {
                 result = operation(caches, error);
             } else if (error) {
-                *error = EKError(7, @"Kamui class-7 query returned no usable sandbox token");
+                *error = EKError(7, [NSString stringWithFormat:@"%@ class-7 query returned no usable sandbox token", strategy]);
             }
         } @catch (NSException *exception) {
             result = NO;
-            if (error) *error = EKError(18, [NSString stringWithFormat:@"Kamui operation stopped: %@", exception.reason ?: exception.name]);
+            if (error) *error = EKError(18, [NSString stringWithFormat:@"%@ operation stopped: %@", strategy, exception.reason ?: exception.name]);
         } @finally {
             if (handle >= 0) release(handle);
             EKRestoreCaches(caches, backup, &restoreError);
@@ -195,7 +204,7 @@ static NSArray<NSString *> *EKCandidateContainers(void) {
     return paths;
 }
 
-static NSString *EKPosterBoardContainer(NSError **error) {
+static NSString *EKPosterBoardContainer(NSString *strategy, NSError **error) {
     NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"eagle.kamui.posterBoardContainer"];
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
     if (saved.length) {
@@ -207,7 +216,7 @@ static NSString *EKPosterBoardContainer(NSError **error) {
     for (NSString *candidate in candidates) {
         __block BOOL found = NO;
         NSError *leaseError = nil;
-        EKWithLease(candidate, ^BOOL(NSString *link, NSError **localError) {
+        EKWithLease(candidate, strategy, ^BOOL(NSString *link, NSError **localError) {
             NSString *store = [link stringByAppendingPathComponent:@"Library/Application Support/PRBPosterExtensionDataStore"];
             NSString *metadata = [link stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
             NSDictionary *values = [NSDictionary dictionaryWithContentsOfFile:metadata];
@@ -224,11 +233,11 @@ static NSString *EKPosterBoardContainer(NSError **error) {
     }
     if (saved.length) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eagle.kamui.posterBoardContainer"];
-        return EKPosterBoardContainer(error);
+        return EKPosterBoardContainer(strategy, error);
     }
     if (error) {
         *error = lastLeaseError
-            ? EKError(8, [NSString stringWithFormat:@"PosterBoard path candidates found, but Kamui did not verify access: %@", lastLeaseError.localizedDescription])
+            ? EKError(8, [NSString stringWithFormat:@"PosterBoard path candidates found, but %@ did not verify access: %@", strategy, lastLeaseError.localizedDescription])
             : EKError(8, @"No accessible container with PosterBoard metadata and descriptor storage was found");
     }
     return nil;
@@ -320,14 +329,27 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 }
 
 + (NSDictionary<NSString *,id> *)verifyAccessWithError:(NSError **)error {
-    if (![self hasUsableAppGroup]) {
-        if (error) *error = EKError(9, @"Kamui experiment requires its declared iOS 27.0.1-27.2 range and a signed, usable App Group");
+    return [self verifyAccessForStrategy:KamuiStrategy error:error];
+}
+
++ (NSDictionary<NSString *,id> *)verifyWorseQueryAccessWithError:(NSError **)error {
+    return [self verifyAccessForStrategy:WorseQueryStrategy error:error];
+}
+
++ (NSDictionary<NSString *,id> *)verifyAccessForStrategy:(NSString *)strategy error:(NSError **)error {
+    NSOperatingSystemVersion version = NSProcessInfo.processInfo.operatingSystemVersion;
+    BOOL allowed = [strategy isEqualToString:KamuiStrategy]
+        ? [self hasSignedAppGroupEntitlement]
+        : ([strategy isEqualToString:WorseQueryStrategy] &&
+           version.majorVersion == 27 && version.minorVersion == 2 && EKEntitledGroups().count > 0);
+    if (!allowed || EKGroupID() == nil) {
+        if (error) *error = EKError(9, [NSString stringWithFormat:@"%@ test requires its declared iOS range and a signed, usable App Group", strategy]);
         return nil;
     }
-    NSString *container = EKPosterBoardContainer(error);
+    NSString *container = EKPosterBoardContainer(strategy, error);
     if (!container) return nil;
     __block NSMutableDictionary *counts = [NSMutableDictionary dictionary];
-    BOOL ok = EKWithLease(container, ^BOOL(NSString *link, NSError **localError) {
+    BOOL ok = EKWithLease(container, strategy, ^BOOL(NSString *link, NSError **localError) {
         for (NSString *provider in EKProviders()) {
             NSString *path = [[link stringByAppendingPathComponent:PBStore]
                               stringByAppendingPathComponent:[provider stringByAppendingPathComponent:@"descriptors"]];
@@ -338,7 +360,7 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
         NSString *probe = [[[[link stringByAppendingPathComponent:PBStore]
                              stringByAppendingPathComponent:EKProviders().firstObject]
                             stringByAppendingPathComponent:@"descriptors"]
-                           stringByAppendingPathComponent:[@".eagle-kamui-probe-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+                           stringByAppendingPathComponent:[@".eagle-pb-probe-" stringByAppendingString:NSUUID.UUID.UUIDString]];
         int fd = open(probe.fileSystemRepresentation, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
         if (fd < 0) {
             if (localError) *localError = EKError(16, [NSString stringWithFormat:@"PosterBoard write probe failed (%d)", errno]);
@@ -357,16 +379,25 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 }
 
 + (NSString *)installDescriptor:(NSURL *)descriptor provider:(NSString *)provider error:(NSError **)error {
+    return [self installDescriptor:descriptor provider:provider strategy:KamuiStrategy error:error];
+}
+
++ (NSString *)installWorseQueryDescriptor:(NSURL *)descriptor provider:(NSString *)provider error:(NSError **)error {
+    return [self installDescriptor:descriptor provider:provider strategy:WorseQueryStrategy error:error];
+}
+
++ (NSString *)installDescriptor:(NSURL *)descriptor provider:(NSString *)provider
+                       strategy:(NSString *)strategy error:(NSError **)error {
     if ([NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].count > 0) {
-        if (error) *error = EKError(23, @"Restore the recorded Kamui test item before starting another wallpaper test");
+        if (error) *error = EKError(23, @"Restore the recorded wallpaper test item before starting another adapter test");
         return nil;
     }
     if (![EKProviders() containsObject:provider]) {
         if (error) *error = EKError(10, @"Unknown PosterBoard provider");
         return nil;
     }
-    if (![self verifyAccessWithError:error]) return nil;
-    NSString *container = EKPosterBoardContainer(error);
+    if (![self verifyAccessForStrategy:strategy error:error]) return nil;
+    NSString *container = EKPosterBoardContainer(strategy, error);
     if (!container) return nil;
     NSString *name = NSUUID.UUID.UUIDString;
     NSString *relative = [[PBStore stringByAppendingPathComponent:provider]
@@ -381,11 +412,11 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
     }
     // Journal before the write, so an interrupted copy can still be removed by exact path.
     NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
-    [receipts addObject:@{ @"path": destination, @"manifest": manifest }];
+    [receipts addObject:@{ @"path": destination, @"manifest": manifest, @"engine": strategy }];
     [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
     [NSUserDefaults.standardUserDefaults synchronize];
     __block BOOL created = NO;
-    BOOL ok = EKWithLease(container, ^BOOL(NSString *link, NSError **localError) {
+    BOOL ok = EKWithLease(container, strategy, ^BOOL(NSString *link, NSError **localError) {
         NSString *parent = [[link stringByAppendingPathComponent:relative] stringByDeletingLastPathComponent];
         if (![NSFileManager.defaultManager fileExistsAtPath:parent]) {
             if (localError) *localError = EKError(11, @"PosterBoard descriptor folder is absent");
@@ -413,23 +444,44 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
         ([last isKindOfClass:NSString.class] ? last : nil);
 }
 
++ (NSString *)latestInstalledAdapterIdentifier {
+    id last = [NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].lastObject;
+    if (!last) return nil;
+    NSString *engine = [last isKindOfClass:NSDictionary.class] ? last[@"engine"] : nil;
+    return [engine isEqualToString:WorseQueryStrategy] ? WorseQueryStrategy : KamuiStrategy;
+}
+
 + (BOOL)restoreDescriptorAtPath:(NSString *)path error:(NSError **)error {
+    return [self restoreDescriptorAtPath:path strategy:KamuiStrategy error:error];
+}
+
++ (BOOL)restoreWorseQueryDescriptorAtPath:(NSString *)path error:(NSError **)error {
+    return [self restoreDescriptorAtPath:path strategy:WorseQueryStrategy error:error];
+}
+
++ (BOOL)restoreDescriptorAtPath:(NSString *)path strategy:(NSString *)strategy error:(NSError **)error {
     NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
     NSUInteger receiptIndex = [receipts indexOfObjectPassingTest:^BOOL(id entry, NSUInteger idx, BOOL *stop) {
         NSString *storedPath = [entry isKindOfClass:NSDictionary.class] ? entry[@"path"] : entry;
         return [storedPath isKindOfClass:NSString.class] && [storedPath isEqualToString:path];
     }];
     if (receiptIndex == NSNotFound) {
-        if (error) *error = EKError(14, @"Only a recorded Kamui installation can be restored");
+        if (error) *error = EKError(14, @"Only a recorded experimental installation can be restored");
         return NO;
     }
     id receipt = receipts[receiptIndex];
+    NSString *receiptStrategy = [receipt isKindOfClass:NSDictionary.class] ? receipt[@"engine"] : nil;
+    if (!receiptStrategy) receiptStrategy = KamuiStrategy;
+    if (![receiptStrategy isEqualToString:strategy]) {
+        if (error) *error = EKError(24, @"Recorded test item belongs to a different access adapter");
+        return NO;
+    }
     NSDictionary *expectedManifest = [receipt isKindOfClass:NSDictionary.class] ? receipt[@"manifest"] : nil;
     if (![expectedManifest isKindOfClass:NSDictionary.class]) {
         if (error) *error = EKError(19, @"Legacy receipt has no file fingerprint; manual review is required before removal");
         return NO;
     }
-    NSString *container = EKPosterBoardContainer(error);
+    NSString *container = EKPosterBoardContainer(strategy, error);
     if (!container) return NO;
     BOOL valid = NO;
     for (NSString *allowed in EKProviders()) {
@@ -442,7 +494,7 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
         if (error) *error = EKError(15, @"Recorded path is outside PosterBoard descriptors");
         return NO;
     }
-    BOOL ok = EKWithLease(container, ^BOOL(NSString *link, NSError **localError) {
+    BOOL ok = EKWithLease(container, strategy, ^BOOL(NSString *link, NSError **localError) {
         NSString *target = [link stringByAppendingString:[path substringFromIndex:container.length]];
         struct stat targetStat;
         if (lstat(target.fileSystemRepresentation, &targetStat) != 0) {

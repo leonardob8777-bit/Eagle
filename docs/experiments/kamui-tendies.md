@@ -107,11 +107,12 @@ before restoration because the journal is app-local.
 | --- | --- | --- |
 | Stable reference | `v1.0.7` tag, build 102 | Confirmed locally |
 | Source integration | Eagle iOS device target, arm64e, unsigned Debug and Release builds | Compiled |
+| Optional worse_query comparison | Manual iOS 27.2 class-7 flag variant; shared PosterBoard install and recovery; see `posterboard-access-comparison.md` | Source-reviewed and compiled; physical comparison pending |
 | Existing feature scope | PosterBoard interface/adapter, wallpaper gallery, localized diagnostic text, and nonisolated device facts changed; Prepare matrix and Dock/Island/Aura implementation stayed unchanged | Checked in branch diff and verifier results |
 | Paired physical device | iPhone 16 Pro (`iPhone17,1`), iOS 18.6.2 (`22G100`) | Identified; not an iOS 27 test device |
 | Signature | `CODE_SIGNING_ALLOWED=NO`; no App Group profile used | No signed test build |
 | Local provisioning inventory | The one available profile authorizes a different bundle ID, not Eagle's | Cannot sign this experiment with that profile |
-| Kamui access, test install, picker appearance, restore | No iOS 27 device or effective signed App Group available in this session | **Not tested** |
+| Kamui and worse_query access, test install, picker appearance, restore | No iOS 27 device or effective signed App Group available in this session | **Not tested** |
 
 The build and source review do not establish iOS 27 support. Fill this table
 with exact device-side evidence after the volunteer test; keep each gate
