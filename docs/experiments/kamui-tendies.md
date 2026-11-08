@@ -107,6 +107,7 @@ before restoration because the journal is app-local.
 | Existing feature scope | Only PosterBoard bridge, wallpaper gallery and bridging header changed | Checked in branch diff |
 | Paired physical device | iPhone 16 Pro (`iPhone17,1`), iOS 18.6.2 (`22G100`) | Identified; not an iOS 27 test device |
 | Signature | `CODE_SIGNING_ALLOWED=NO`; no App Group profile used | No signed test build |
+| Local provisioning inventory | The one available profile authorizes a different bundle ID, not Eagle's | Cannot sign this experiment with that profile |
 | Kamui access, test install, picker appearance, restore | No iOS 27 device or effective signed App Group available in this session | **Not tested** |
 
 The build and source review do not establish iOS 27 support. Fill this table
