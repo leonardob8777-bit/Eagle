@@ -74,6 +74,86 @@ def inline_aura_animation_visuals(source):
 
 
 def inline_dock_apply_visuals(source):
+    # Eagle 1.0.7 added the shared likes presentation after this verifier's
+    # frozen Dock baseline. Project only those counted additions away before
+    # applying the older visual-base projection below.
+    source = replace_once(source, "    @ObservedObject private var likes = EagleLikes.shared\n", "")
+    source = replace_once(source, '''        .task {
+            await EagleLikes.shared.refresh(.dock, favorites: favoriteIDs)
+        }
+''', "")
+    source = replace_once(source, r'''            HStack(spacing: 8) {
+                Text(theme.localizedTitle)
+                    .font(.title3.bold())
+                    .lineLimit(2)
+                if active {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(theme.color)
+                }
+                if theme.id == likes.hottest(.dock, among: visibleRemoteThemes.map(\.id)) {
+                    EagleHotBadge()
+                }
+                Spacer(minLength: 6)
+                EagleLikeButton(kind: .dock, id: theme.id, isLiked: favoriteIDs.contains(theme.id), onArtwork: false) {
+                    toggleFavorite(theme)
+                }
+                .disabled(isApplying || remoteGallery.downloadingID != nil)
+            }
+''', '''            HStack(spacing: 8) {
+                Text(theme.localizedTitle)
+                    .font(.title3.bold())
+                    .lineLimit(2)
+                if active {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(theme.color)
+                }
+                Spacer(minLength: 6)
+                Button {
+                    toggleFavorite(theme)
+                } label: {
+                    Image(systemName: favoriteIDs.contains(theme.id) ? "heart.fill" : "heart")
+                        .font(.system(size: 16))
+                        .foregroundStyle(favoriteIDs.contains(theme.id) ? Color.pink : .primary)
+                        .eagleSymbolPop(favoriteIDs.contains(theme.id))
+                        .frame(width: 44, height: 44)
+                        .background(Color.primary.opacity(0.05), in: Circle())
+                }
+                .buttonStyle(EaglePressableStyle(kind: .swatch))
+                .disabled(isApplying || remoteGallery.downloadingID != nil)
+                .accessibilityLabel(favoriteIDs.contains(theme.id)
+                    ? LaraL10n.text(en: "Remove from favorites", es: "Quitar de favoritos")
+                    : LaraL10n.text(en: "Add to favorites", es: "Añadir a favoritos"))
+                .accessibilityValue(theme.localizedTitle)
+            }
+''')
+    source = replace_once(source, r'''        // Most liked first; themes nobody liked yet keep this visit's shuffled order.
+        return likes.sortedByLikes(EagleDockGalleryCollection.visible(
+            themes: remoteGallery.themes,
+            orderedIDs: shuffledRemoteIDs,
+            filter: mediaFilter,
+            favorites: favorites
+        ), .dock, id: \.id)''', '''        return EagleDockGalleryCollection.visible(
+            themes: remoteGallery.themes,
+            orderedIDs: shuffledRemoteIDs,
+            filter: mediaFilter,
+            favorites: favorites
+        )''')
+    source = replace_once(source, '''    private func toggleFavorite(_ theme: RemoteDockGalleryTheme) {
+        let wasLiked = favoriteIDs.contains(theme.id)
+        defer {
+            let liked = favoriteIDs.contains(theme.id)
+            if liked != wasLiked { EagleLikes.shared.setLiked(.dock, theme.id, liked: liked) }
+        }
+        EagleDockGalleryInteractions.toggleFavorite(''', '''    private func toggleFavorite(_ theme: RemoteDockGalleryTheme) {
+        EagleDockGalleryInteractions.toggleFavorite(''')
+    source = counted(
+        source,
+        'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock")',
+        'title: "Dock Gallery"',
+        3,
+    )
     # Island-style layout (16 Oct): no header card, refresh in the bar, title row, counter, halo label.
     source = replace_once(source, '                Label(LaraL10n.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")\n                    .font(.subheadline.weight(.semibold))\n                Spacer()\n                Text(glowIntensity <= 0.005\n                    ? LaraL10n.text(en: "Off", es: "Sin sombra")\n                    : "\\(Int((glowIntensity * 100).rounded()))%")', '                Label(LaraL10n.text(en: "Dock light", es: "Luz del Dock"), systemImage: "sun.max.fill")\n                    .font(.subheadline.weight(.semibold))\n                Spacer()\n                Text("\\(Int((glowIntensity * 100).rounded()))%")')
     source = replace_once(source, '                    .frame(minWidth: 54)\n                remoteArrowButton(symbol: "chevron.right", step: 1)', '                    .frame(minWidth: 46)\n                remoteArrowButton(symbol: "chevron.right", step: 1)')

@@ -136,7 +136,13 @@ def verify_sources(repo):
     method = declaration(public, MARKER)
     assert replace_once(method, PUBLIC_REQUEST, REQUEST_CALL) == PREVIOUS_METHOD, \
         "Pre-extraction remote Apply no longer matches the fixed public baseline"
-    return method, declaration(view, MARKER)
+    screen = declaration(view, MARKER)
+    screen = replace_once(
+        screen,
+        'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock")',
+        'title: "Dock Gallery"',
+    )
+    return method, screen
 
 
 def negatives(repo):
@@ -144,7 +150,8 @@ def negatives(repo):
     cases = (
         ("view", "intensity: { glowIntensity }", "intensity: { 1.0 }"),
         ("view", "isApplying = $0", "isApplying = false"),
-        ("view", 'title: "Dock Gallery", message: $1', 'title: "Dock", message: $1'),
+        ("view", 'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1',
+         'title: "Dock", message: $1'),
         ("core", "!isApplying(), downloadingID() == nil", "downloadingID() == nil, !isApplying()"),
         ("core", "if result.succeeded", "if !result.succeeded"),
         ("core", "intensity: requestedIntensity", "intensity: intensity()"),

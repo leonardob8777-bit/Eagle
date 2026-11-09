@@ -86,7 +86,13 @@ def verify_sources(repo):
                             check=True, capture_output=True, text=True, timeout=55).stdout
     method = declaration(public, MARKER)
     assert method == PREVIOUS_METHOD, "Built-in Apply no longer matches the fixed public baseline"
-    return method, declaration(view, MARKER)
+    screen = declaration(view, MARKER)
+    screen = replace_once(
+        screen,
+        'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock")',
+        'title: "Dock Gallery"',
+    )
+    return method, screen
 
 
 def negatives(repo):
@@ -102,7 +108,8 @@ def negatives(repo):
         ("view", "apply($0, intensity: $1)", "apply($0, intensity: 0.0)"),
         ("view", "succeeded: result.succeeded", "succeeded: true"),
         ("view", "message: result.message", 'message: "Applied"'),
-        ("view", 'title: "Dock Gallery", message: $1', 'title: "Dock", message: $1'),
+        ("view", 'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1',
+         'title: "Dock", message: $1'),
         ("core", "guard !isApplying()", "guard isApplying()"),
         ("core", "selectStyle(style.rawValue)\n        setApplying(true)", "setApplying(true)\n        selectStyle(style.rawValue)"),
         ("core", "Task { @MainActor in", "Task.detached { @MainActor in"),
