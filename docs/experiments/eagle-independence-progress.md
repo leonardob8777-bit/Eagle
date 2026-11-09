@@ -16,6 +16,8 @@ The background-lifecycle cut starts from engine `3ef58b6` and integration
 `999f012`, after the safety-lock verification checkpoint.
 The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
 `b8527d4`, preserving the background-lifecycle checkpoint.
+The VFS/sandbox stage cut starts from engine `bb266de` and integration
+`34ea78a`, after verifying admitted Prepare execution.
 
 ## Completed source boundaries
 
@@ -30,8 +32,9 @@ The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
 - DarkSword native entry, primitive verification and stage callbacks live in
   `EagleDarkSwordPrepareEngine`. `EaglePrepareEngineRegistry` resolves the
   selected full-Prepare route, rejects unknown engines and rejects
-  kernel-stage-only routes. The legacy manager still coordinates the existing
-  UI state, attempt ordering and RemoteCall teardown.
+  kernel-stage-only routes. The legacy manager retains device admission,
+  attempt creation and UI composition; execution and its preceding RemoteCall
+  teardown now use the Eagle coordinator.
 - VFS initialization, sandbox opening, directory and file reads, VFS writes,
   sandbox file writes, token calls and kernel primitive calls now cross Eagle
   access ports. `laramgr` retains the existing stage gates and user-facing
@@ -109,6 +112,11 @@ The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
   retains the old session and locks retry before returning failure. Every
   journal event uses the captured attempt ID, including completion, so a later
   manager value cannot redirect the result to another attempt.
+- `EaglePrepareSubsystemCoordinator` owns VFS/sandbox stage admission,
+  diagnostic callbacks, worker dispatch, readiness verification and completion.
+  The manager retains the existing `vfsinit`/`sbxescape` facades. The existing
+  engine methods and stage gates are unchanged. Sandbox completion uses the
+  attempt ID captured when the stage began, rather than a later manager value.
 
 ## Proof boundary
 
@@ -203,7 +211,19 @@ attempt-ID ownership. Unknown and kernel-stage-only routes remain rejected.
 Membership rejects 315 invalid cases; the engine-free module still passes
 Debug and Release with 87 Core sources and 24 benign adapters. Prepare
 matrices, pointer guards, localization and background lifecycle checks pass.
-The project-membership gate covers 137
+The VFS/sandbox cut at `cd28eab` passed unsigned Debug and Release arm64e
+builds. The expanded Prepare harness passes 15 scenarios. VFS and sandbox work are
+suspended independently to verify duplicate-stage rejection; missing primitive
+readiness or compatibility data rejects both stages before native calls or
+journal changes. Callbacks complete once on the main thread, progress reaches
+the existing final value, and sandbox completion retains its captured attempt
+ID. Run `python3 scripts/verify_prepare_cleanup.py` to reproduce these checks
+with simulated native functions. The background, fresh-session and exclusive
+ownership checks also pass. Project membership rejects 318 invalid cases;
+the engine-free module passes Debug and Release with the same 87 Core sources
+and 24 benign adapters. Compatibility, pointer-guard and localization gates
+were rerun successfully after the stage extraction.
+The project-membership gate covers 138
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -219,9 +239,9 @@ second test iPhone is currently available, and this branch was not installed.
 
 1. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
-2. Move remaining Prepare orchestration, legacy tool and product state out of
-   the manager, keeping persisted preferences, attempt guards and restoration
-   behavior intact.
+2. Move remaining Prepare selection, attempt setup, displayed-state reset and
+   diagnostic batching out of the manager, followed by remaining legacy tool
+   and product state. Preserve preferences, attempt guards and restoration.
 3. Migrate the remaining target and scheme names with explicit storage and
    signing compatibility. Keep the installed bundle identifier and preference
    keys until migration and data readback are tested.
