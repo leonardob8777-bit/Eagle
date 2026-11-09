@@ -14,6 +14,8 @@ integration `56d9f1f` after verification of the fresh-session cut.
 The safety-lock cut starts from engine `81262d4` and integration `f4e5241`.
 The background-lifecycle cut starts from engine `3ef58b6` and integration
 `999f012`, after the safety-lock verification checkpoint.
+The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
+`b8527d4`, preserving the background-lifecycle checkpoint.
 
 ## Completed source boundaries
 
@@ -100,6 +102,13 @@ The background-lifecycle cut starts from engine `3ef58b6` and integration
   Each reservation has its own generation, so a callback from an ended
   reservation cannot lock or end its successor. The simulated regression
   reproduced that stale-callback failure before adding the generation guard.
+- `EaglePrepareRunCoordinator` owns the worker for an already-admitted attempt:
+  old-session cleanup, engine entry, primitive verification and result/journal
+  publication. The manager still selects the engine, creates the attempt,
+  resets displayed state and wires diagnostic callbacks. Cleanup failure
+  retains the old session and locks retry before returning failure. Every
+  journal event uses the captured attempt ID, including completion, so a later
+  manager value cannot redirect the result to another attempt.
 
 ## Proof boundary
 
@@ -184,7 +193,17 @@ The module without the native engine still passes Debug and Release with 87
 Core sources and 24 benign adapters; project membership rejects 312 invalid
 cases. Fresh/exclusive-session, Prepare cleanup, ordinary/daemon setup,
 compatibility matrices, pointer guards and localization checks passed.
-The project-membership gate covers 136
+The Prepare execution cut at `0d0387c` passed unsigned Debug and Release
+arm64e builds. The existing native-session Sendable capture warning remains.
+The Prepare execution harness compiles the production manager facade,
+coordinator, registry and engine adapter against simulated native functions.
+It checks cleanup before entry, concurrent-attempt rejection, native return
+and readiness verification, worker/main-thread boundaries, one completion and
+attempt-ID ownership. Unknown and kernel-stage-only routes remain rejected.
+Membership rejects 315 invalid cases; the engine-free module still passes
+Debug and Release with 87 Core sources and 24 benign adapters. Prepare
+matrices, pointer guards, localization and background lifecycle checks pass.
+The project-membership gate covers 137
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
