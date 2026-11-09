@@ -1197,39 +1197,12 @@ final class laramgr: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.rcdestroy(completion: completion) }
             return
         }
-        guard remoteCallAdmission.allowsDestroy else {
-            rcLastError = "A serialized or quarantined RemoteCall operation is still running"
-            completion?()
-            return
-        }
-        let generation = remoteSessions.advanceGeneration()
-        guard rcready || remoteSessions.session != nil else {
-            rcready = false
-            completion?()
-            return
-        }
-        
-        logmsg("destroying remote call session...")
-        let session = remoteSessions.detachSession()
-        let factory = remoteFactory
-        rcready = false
-        rcrunning = true
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = factory.destroy(session)
-            
-            DispatchQueue.main.async {
-                if self?.remoteSessions.isCurrent(generation: generation) == true {
-                    self?.rcrunning = false
-                    if result != 0 {
-                        self?.remoteSessions.replaceSession(session)
-                        self?.quarantineRemoteCall(reason: "Remote session teardown did not finish safely")
-                    }
-                }
-                self?.logmsg(result == 0 ? "remote call session destroyed" : "remote call cleanup failed; further changes are locked")
-                completion?()
-            }
-        }
+        EagleRemoteCallTeardownCoordinator().destroy(
+            admission: remoteCallAdmission,
+            store: remoteSessions,
+            host: self,
+            completion: completion
+        )
     }
 
     func stashKRWToLaunchd(completion: ((Bool) -> Void)? = nil) {
@@ -1293,5 +1266,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost {}
 #endif
