@@ -1,0 +1,100 @@
+import Foundation
+
+struct EagleRemoteCallDaemonRequest {
+    let serviceName: String
+    let framework: String?
+    let process: String
+    let migbypass: Bool
+    let completion: ((RemoteCall?) -> Void)?
+}
+
+enum EagleRemoteCallExclusiveEnd: Equatable {
+    case finished
+    case notRunning
+    case labelMismatch(active: String?)
+}
+
+/// Owns the live RemoteCall object and its serialized lifecycle state.
+/// UI-facing readiness and error values remain in the manager while callers
+/// migrate, but the manager no longer stores or independently sequences the
+/// native transport.
+final class EagleRemoteCallSessionStore {
+    private(set) var session: RemoteCall?
+    private(set) var generation: UInt64 = 0
+    private(set) var freshSessionInFlight = false
+    private(set) var nativeCallInFlight = false
+    private(set) var nativeCallLabel: String?
+    private(set) var daemonRunning = false
+    private var daemonQueue: [EagleRemoteCallDaemonRequest] = []
+
+    @discardableResult
+    func advanceGeneration() -> UInt64 {
+        generation &+= 1
+        return generation
+    }
+
+    func isCurrent(generation candidate: UInt64) -> Bool {
+        generation == candidate
+    }
+
+    func replaceSession(_ replacement: RemoteCall?) {
+        session = replacement
+    }
+
+    @discardableResult
+    func detachSession() -> RemoteCall? {
+        let detached = session
+        session = nil
+        return detached
+    }
+
+    func resetTransientLifecycle() {
+        freshSessionInFlight = false
+        nativeCallInFlight = false
+        nativeCallLabel = nil
+    }
+
+    func beginFreshSession() {
+        precondition(!freshSessionInFlight)
+        freshSessionInFlight = true
+    }
+
+    func endFreshSession() {
+        freshSessionInFlight = false
+    }
+
+    func beginExclusiveCall(label: String) -> Bool {
+        guard !nativeCallInFlight else { return false }
+        nativeCallInFlight = true
+        nativeCallLabel = label
+        return true
+    }
+
+    func endExclusiveCall(label: String) -> EagleRemoteCallExclusiveEnd {
+        guard nativeCallInFlight else { return .notRunning }
+        guard nativeCallLabel == label else {
+            return .labelMismatch(active: nativeCallLabel)
+        }
+        nativeCallInFlight = false
+        nativeCallLabel = nil
+        return .finished
+    }
+
+    func beginDaemon() {
+        precondition(!daemonRunning)
+        daemonRunning = true
+    }
+
+    func endDaemon() {
+        daemonRunning = false
+    }
+
+    func enqueueDaemon(_ request: EagleRemoteCallDaemonRequest) {
+        daemonQueue.append(request)
+    }
+
+    func dequeueDaemon() -> EagleRemoteCallDaemonRequest? {
+        guard !daemonQueue.isEmpty else { return nil }
+        return daemonQueue.removeFirst()
+    }
+}

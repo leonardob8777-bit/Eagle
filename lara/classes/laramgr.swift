@@ -28,13 +28,6 @@ private final class RemoteCallPreparationState {
     }
 }
 
-private struct RemoteCallDaemonRequest {
-    let serviceName: String
-    let framework: String?
-    let process: String
-    let migbypass: Bool
-    let completion: ((RemoteCall?) -> Void)?
-}
 #endif
 
 final class laramgr: ObservableObject {
@@ -42,6 +35,7 @@ final class laramgr: ObservableObject {
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     private let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
+    private let remoteSessions = EagleRemoteCallSessionStore()
     #if !DISABLE_REMOTECALL
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()
     private let remoteFactory = EagleRemoteCallFactory()
@@ -136,13 +130,12 @@ final class laramgr: ObservableObject {
     
     @Published var showLogs: Bool = false
     
-    private var storedSBProc: RemoteCall?
     var sbProc: RemoteCall? {
         get {
             #if !DISABLE_REMOTECALL
             guard Thread.isMainThread, rcready,
-                  let storedSBProc else {
-                return storedSBProc
+                  let storedSBProc = remoteSessions.session else {
+                return remoteSessions.session
             }
             if let issue = remoteCallSessionIssue(storedSBProc, process: "SpringBoard") {
                 rcLastError = issue
@@ -152,19 +145,15 @@ final class laramgr: ObservableObject {
                 logmsg("invalid SpringBoard session awaiting serialized cleanup: \(issue)")
                 return nil
             }
-            #endif
             return storedSBProc
+            #else
+            return remoteSessions.session
+            #endif
         }
         set {
-            storedSBProc = newValue
+            remoteSessions.replaceSession(newValue)
         }
     }
-    private var rcGeneration: UInt64 = 0
-    private var rcFreshSessionInFlight = false
-    private var rcNativeCallInFlight = false
-    private var rcNativeCallLabel: String?
-    private var rcDaemonRunning = false
-    private var rcDaemonQueue: [RemoteCallDaemonRequest] = []
     private var remoteBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var remoteCleanupPending = false
     private var appIsBackgrounded = false
@@ -173,8 +162,8 @@ final class laramgr: ObservableObject {
         EagleRemoteCallAdmission(
             fileOperationInProgress: fileopinprogress,
             remoteRunning: rcrunning,
-            freshSessionInFlight: rcFreshSessionInFlight,
-            nativeCallInFlight: rcNativeCallInFlight,
+            freshSessionInFlight: remoteSessions.freshSessionInFlight,
+            nativeCallInFlight: remoteSessions.nativeCallInFlight,
             safetyLocked: rcSafetyLocked
         )
     }
@@ -183,7 +172,7 @@ final class laramgr: ObservableObject {
         precondition(Thread.isMainThread)
         appIsBackgrounded = true
         remoteCleanupPending = true
-        if storedSBProc != nil || rcrunning || dsrunning { beginRemoteBackgroundTask() }
+        if remoteSessions.session != nil || rcrunning || dsrunning { beginRemoteBackgroundTask() }
         finishRemoteWorkIfIdle()
     }
 
@@ -204,7 +193,7 @@ final class laramgr: ObservableObject {
             guard let self else { return }
             // Expiration cannot cancel an in-flight native call. Do not race
             // its teardown or allow another operation to reuse this session.
-            if self.fileopinprogress || self.dsrunning || self.rcrunning || self.rcNativeCallInFlight || self.rcFreshSessionInFlight {
+            if self.fileopinprogress || self.dsrunning || self.rcrunning || self.remoteSessions.nativeCallInFlight || self.remoteSessions.freshSessionInFlight {
                 self.quarantineRemoteCall(reason: "Background time expired before the remote operation completed")
             }
             self.endRemoteBackgroundTask()
@@ -220,12 +209,14 @@ final class laramgr: ObservableObject {
 
     private func finishRemoteWorkIfIdle() {
         precondition(Thread.isMainThread)
-        guard !fileopinprogress, !dsrunning, !rcrunning, !rcFreshSessionInFlight, !rcNativeCallInFlight,
-              !rcDaemonRunning else { return }
+        guard !fileopinprogress, !dsrunning, !rcrunning,
+              !remoteSessions.freshSessionInFlight,
+              !remoteSessions.nativeCallInFlight,
+              !remoteSessions.daemonRunning else { return }
         if appIsBackgrounded, remoteCleanupPending, !rcSafetyLocked {
             remoteCleanupPending = false
             // Read the stored object even when validation has marked it stale.
-            if storedSBProc != nil {
+            if remoteSessions.session != nil {
                 rcdestroy { [weak self] in self?.finishRemoteWorkIfIdle() }
                 return
             }
@@ -325,15 +316,12 @@ final class laramgr: ObservableObject {
     }
 
     private func detachRemoteCallStateForPrepareStart() -> RemoteCall? {
-        rcGeneration &+= 1
-        let previousSession = storedSBProc
-        sbProc = nil
+        remoteSessions.advanceGeneration()
+        let previousSession = remoteSessions.detachSession()
         rcready = false
         rcfailed = false
         rcLastError = nil
-        rcFreshSessionInFlight = false
-        rcNativeCallInFlight = false
-        rcNativeCallLabel = nil
+        remoteSessions.resetTransientLifecycle()
         return previousSession
     }
     #endif
@@ -418,7 +406,7 @@ final class laramgr: ObservableObject {
                         guard let self else { return }
                         self.dsrunning = false
                         self.dsfailed = true
-                        self.storedSBProc = previousRemoteCallSession
+                        self.remoteSessions.replaceSession(previousRemoteCallSession)
                         self.quarantineRemoteCall(reason: "Previous remote session could not be cleaned up before Prepare")
                         completion?(false)
                     }
@@ -816,8 +804,8 @@ final class laramgr: ObservableObject {
             completion?(false)
             return
         }
-        guard !rcrunning, !rcFreshSessionInFlight,
-              !rcNativeCallInFlight else {
+        guard !rcrunning, !remoteSessions.freshSessionInFlight,
+              !remoteSessions.nativeCallInFlight else {
             rcLastError = "Another RemoteCall operation is still running"
             completion?(false)
             return
@@ -826,8 +814,7 @@ final class laramgr: ObservableObject {
             if let issue = remoteCallSessionIssue(sbProc, process: process) {
                 rcLastError = issue
                 logmsg("discarding stale remote call session: \(issue)")
-                rcGeneration &+= 1
-                let repairGeneration = rcGeneration
+                let repairGeneration = remoteSessions.advanceGeneration()
                 let staleSession = sbProc
                 sbProc = nil
                 rcready = false
@@ -839,14 +826,14 @@ final class laramgr: ObservableObject {
                             completion?(false)
                             return
                         }
-                        guard self.rcGeneration == repairGeneration else {
+                        guard self.remoteSessions.isCurrent(generation: repairGeneration) else {
                             self.rcrunning = false
                             completion?(false)
                             return
                         }
                         self.rcrunning = false
                         guard cleanupResult == 0 else {
-                            self.storedSBProc = staleSession
+                            self.remoteSessions.replaceSession(staleSession)
                             self.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
                             completion?(false)
                             return
@@ -869,9 +856,8 @@ final class laramgr: ObservableObject {
         // Repair split state left by an interrupted RemoteCall lifecycle before
         // creating another session. Never overwrite a live object and leak its
         // exception ports/thread state.
-        if let staleSession = storedSBProc {
-            rcGeneration &+= 1
-            let repairGeneration = rcGeneration
+        if let staleSession = remoteSessions.session {
+            let repairGeneration = remoteSessions.advanceGeneration()
             sbProc = nil
             rcready = false
             rcrunning = true
@@ -883,14 +869,14 @@ final class laramgr: ObservableObject {
                         completion?(false)
                         return
                     }
-                    guard self.rcGeneration == repairGeneration else {
+                    guard self.remoteSessions.isCurrent(generation: repairGeneration) else {
                         self.rcrunning = false
                         completion?(false)
                         return
                     }
                     self.rcrunning = false
                     guard cleanupResult == 0 else {
-                        self.storedSBProc = staleSession
+                        self.remoteSessions.replaceSession(staleSession)
                         self.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
                         completion?(false)
                         return
@@ -907,8 +893,7 @@ final class laramgr: ObservableObject {
         rcready = false
         
         rcrunning = true
-        rcGeneration &+= 1
-        let generation = rcGeneration
+        let generation = remoteSessions.advanceGeneration()
         rcLastError = nil
         logmsg("initializing remote call on \(process)...")
         let factory = remoteFactory
@@ -918,7 +903,7 @@ final class laramgr: ObservableObject {
             
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                guard self.rcGeneration == generation else {
+                guard self.remoteSessions.isCurrent(generation: generation) else {
                     self.rcrunning = false
                     if let candidate {
                         DispatchQueue.global(qos: .utility).async {
@@ -1008,19 +993,17 @@ final class laramgr: ObservableObject {
             return
         }
 
-        rcFreshSessionInFlight = true
+        remoteSessions.beginFreshSession()
         rcrunning = true
         rcready = false
         rcfailed = false
         rcLastError = nil
-        rcGeneration &+= 1
-        let generation = rcGeneration
+        let generation = remoteSessions.advanceGeneration()
         let preparation = RemoteCallPreparationState(
             generation: generation,
             process: process
         )
-        let previousSession = storedSBProc
-        sbProc = nil
+        let previousSession = remoteSessions.detachSession()
 
         func complete(_ session: RemoteCall?, _ error: String?) {
             precondition(Thread.isMainThread)
@@ -1033,7 +1016,7 @@ final class laramgr: ObservableObject {
                 return
             }
             preparation.completed = true
-            rcFreshSessionInFlight = false
+            remoteSessions.endFreshSession()
             rcrunning = false
             let elapsed = Date().timeIntervalSince(preparation.startedAt)
             if let session {
@@ -1060,10 +1043,10 @@ final class laramgr: ObservableObject {
         let deadline = max(4, timeout)
         DispatchQueue.main.asyncAfter(deadline: .now() + deadline) { [weak self] in
             guard let self,
-                  self.rcGeneration == generation,
+                  self.remoteSessions.isCurrent(generation: generation),
                   !preparation.completed else { return }
             let reason = "Fresh SpringBoard session timed out after \(Int(deadline)) seconds"
-            self.rcGeneration &+= 1
+            self.remoteSessions.advanceGeneration()
             complete(nil, reason)
             // A timeout does not cancel Objective-C/native work. Keep all
             // retries locked for this process; a late candidate is discarded
@@ -1077,11 +1060,11 @@ final class laramgr: ObservableObject {
             let cleanupResult = previousSession?.destroy() ?? 0
             DispatchQueue.main.async {
                 guard let self,
-                      self.rcGeneration == generation,
+                      self.remoteSessions.isCurrent(generation: generation),
                       !preparation.completed else { return }
                 guard cleanupResult == 0 else {
                     let reason = "Previous remote session cleanup failed"
-                    self.storedSBProc = previousSession
+                    self.remoteSessions.replaceSession(previousSession)
                     complete(nil, reason)
                     self.quarantineRemoteCall(reason: reason)
                     return
@@ -1090,7 +1073,7 @@ final class laramgr: ObservableObject {
                     let candidate = factory.make(process: process, migbypass: migbypass)
                     DispatchQueue.main.async {
                         guard let self,
-                              self.rcGeneration == generation,
+                              self.remoteSessions.isCurrent(generation: generation),
                               !preparation.completed else {
                             if let candidate {
                                 DispatchQueue.global(qos: .utility).async {
@@ -1141,8 +1124,8 @@ final class laramgr: ObservableObject {
             }
             return
         }
-        rcGeneration &+= 1
-        rcFreshSessionInFlight = false
+        remoteSessions.advanceGeneration()
+        remoteSessions.endFreshSession()
         rcrunning = false
         rcready = false
         rcfailed = true
@@ -1159,7 +1142,7 @@ final class laramgr: ObservableObject {
         // Awaiting preparation yields the main actor. Another caller may have
         // replaced (and destroyed) that session before this caller resumes.
         // Compare identity before reading any native session properties.
-        guard let session = storedSBProc, session === expectedSession,
+        guard let session = remoteSessions.session, session === expectedSession,
               rcready, remoteCallAdmission.allowsExclusiveCall else {
             return false
         }
@@ -1169,8 +1152,7 @@ final class laramgr: ObservableObject {
             logmsg("remote call operation rejected: \(issue)")
             return false
         }
-        rcNativeCallInFlight = true
-        rcNativeCallLabel = label
+        guard remoteSessions.beginExclusiveCall(label: label) else { return false }
         rcrunning = true
         logmsg("remote call operation started: \(label)")
         return true
@@ -1178,25 +1160,25 @@ final class laramgr: ObservableObject {
 
     func endExclusiveRemoteCall(label: String) {
         precondition(Thread.isMainThread)
-        guard rcNativeCallInFlight else {
+        switch remoteSessions.endExclusiveCall(label: label) {
+        case .notRunning:
             logmsg("ignored duplicate remote call completion: \(label)")
             return
-        }
-        guard rcNativeCallLabel == label else {
+        case .labelMismatch(let active):
             logmsg(
                 "remote call completion label mismatch: " +
-                "active=\(rcNativeCallLabel ?? "none"), finishing=\(label)"
+                "active=\(active ?? "none"), finishing=\(label)"
             )
             return
+        case .finished:
+            break
         }
-        rcNativeCallInFlight = false
-        rcNativeCallLabel = nil
         rcrunning = false
         logmsg("remote call operation finished: \(label)")
     }
     
     func rcinitDaemon(serviceName: String, framework: String? = nil, process: String, migbypass: Bool = false, completion: ((RemoteCall?) -> Void)? = nil) {
-        let request = RemoteCallDaemonRequest(
+        let request = EagleRemoteCallDaemonRequest(
             serviceName: serviceName,
             framework: framework,
             process: process,
@@ -1209,14 +1191,15 @@ final class laramgr: ObservableObject {
             return
         }
 
-        guard !rcFreshSessionInFlight, !rcNativeCallInFlight else {
+        guard !remoteSessions.freshSessionInFlight,
+              !remoteSessions.nativeCallInFlight else {
             rcLastError = "A serialized RemoteCall operation is still running"
             completion?(nil)
             return
         }
 
-        if rcDaemonRunning {
-            rcDaemonQueue.append(request)
+        if remoteSessions.daemonRunning {
+            remoteSessions.enqueueDaemon(request)
             logmsg("queued remote call daemon session on \(process)")
             return
         }
@@ -1230,13 +1213,13 @@ final class laramgr: ObservableObject {
         startRemoteCallDaemon(request)
     }
 
-    private func startRemoteCallDaemon(_ request: RemoteCallDaemonRequest) {
+    private func startRemoteCallDaemon(_ request: EagleRemoteCallDaemonRequest) {
         guard dsready, !rcrunning, !rcSafetyLocked, let sbProc else {
             request.completion?(nil)
             return
         }
 
-        rcDaemonRunning = true
+        remoteSessions.beginDaemon()
         rcrunning = true
         logmsg("initializing remote call on \(request.process)...")
         let factory = remoteFactory
@@ -1267,10 +1250,9 @@ final class laramgr: ObservableObject {
                 }
 
                 self.rcrunning = false
-                self.rcDaemonRunning = false
+                self.remoteSessions.endDaemon()
 
-                if !self.rcDaemonQueue.isEmpty {
-                    let next = self.rcDaemonQueue.removeFirst()
+                if let next = self.remoteSessions.dequeueDaemon() {
                     self.startRemoteCallDaemon(next)
                 }
             }
@@ -1287,17 +1269,15 @@ final class laramgr: ObservableObject {
             completion?()
             return
         }
-        rcGeneration &+= 1
-        let generation = rcGeneration
-        guard rcready || storedSBProc != nil else {
+        let generation = remoteSessions.advanceGeneration()
+        guard rcready || remoteSessions.session != nil else {
             rcready = false
             completion?()
             return
         }
         
         logmsg("destroying remote call session...")
-        let session = storedSBProc
-        sbProc = nil
+        let session = remoteSessions.detachSession()
         rcready = false
         rcrunning = true
         
@@ -1305,10 +1285,10 @@ final class laramgr: ObservableObject {
             let result = session?.destroy() ?? 0
             
             DispatchQueue.main.async {
-                if self?.rcGeneration == generation {
+                if self?.remoteSessions.isCurrent(generation: generation) == true {
                     self?.rcrunning = false
                     if result != 0 {
-                        self?.storedSBProc = session
+                        self?.remoteSessions.replaceSession(session)
                         self?.quarantineRemoteCall(reason: "Remote session teardown did not finish safely")
                     }
                 }
