@@ -29,9 +29,13 @@ branch combines their reviewed commits and has not been merged into main.
   `EagleCore/Access`.
 - Plist preparation and the optional Pocket Poster hash helper now live in
   Eagle services; their existing writer and device-container behavior remain.
+- Passcode backup, verification and rollback now use an Eagle file-access
+  service. The feature no longer reads or writes through `laramgr` directly.
 - RemoteCall process/PID validation, native session creation, daemon wake and
   symbol invocation live in Eagle adapters. Admission decisions live in
-  `EagleCore`; session ownership and native effect calls have not yet moved.
+  `EagleCore`; an Eagle session store owns the live object, generations,
+  exclusive-call state and daemon queue. Teardown sequencing and native effect
+  calls have not yet moved.
 
 ## Proof boundary
 
@@ -40,8 +44,9 @@ membership, compatibility gates, cleanup ordering, callbacks, VFS stage
 outcomes, file writing, token string ownership, plist preservation, Pocket
 Poster hashes, RemoteCall validation, native call arguments and localization.
 The combined unsigned Debug and Release arm64e builds passed at source commit
-`bdf98aa`. The project-membership gate, Prepare matrices (50/50), kernel
-pointer guards, localization gates and focused access tests also passed.
+`de982dc`. The project-membership gate (124 approved sources), Prepare matrices
+(50/50), kernel pointer guards, RemoteCall session-store tests and Passcode
+apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
 
 A paired iPhone 16 Pro on iOS 18.6.2 (22G100) currently has Eagle 1.0.7
@@ -51,8 +56,8 @@ device validation needs a protected handoff with app data accounted for.
 
 ## Remaining independence work
 
-1. Move RemoteCall session ownership, teardown and native effect
-   execution out of `laramgr` while keeping its timing and safety lock.
+1. Move RemoteCall teardown sequencing and native effect execution out of
+   `laramgr` while keeping its timing and safety lock.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
 3. Move remaining legacy tool and product state out of the manager, keeping
