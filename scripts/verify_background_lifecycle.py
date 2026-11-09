@@ -22,7 +22,7 @@ def block(marker):
 
 methods = "\n".join(block(marker) for marker in [
     "func remoteAppDidEnterBackground()", "func remoteAppDidBecomeActive()",
-    "private func beginRemoteBackgroundTask()", "private func endRemoteBackgroundTask()",
+    "private func beginRemoteBackgroundTask()",
     "private func finishRemoteWorkIfIdle()", "private var remoteCallAdmission:",
     "func quarantineRemoteCall(", "func publishRemoteCallSafetyLock(", "func rcdestroy(",
 ])
@@ -40,11 +40,16 @@ final class UIApplication {
     static let shared = UIApplication()
     var serial = 0
     var handlers: [Int: () -> Void] = [:]
+    var failNextRegistration = false
+    var ended: [Int] = []
     func beginBackgroundTask(withName: String, expirationHandler: @escaping () -> Void) -> UIBackgroundTaskIdentifier {
+        precondition(withName == "EagleRemoteOperation")
+        if failNextRegistration { failNextRegistration = false; return .invalid }
         serial += 1; handlers[serial] = expirationHandler
         return UIBackgroundTaskIdentifier(value: serial)
     }
     func endBackgroundTask(_ task: UIBackgroundTaskIdentifier) {
+        ended.append(task.value)
         precondition(handlers.removeValue(forKey: task.value) != nil, "Duplicate task end")
     }
     func expire() { Array(handlers.values).forEach { $0() } }
@@ -64,16 +69,14 @@ nonisolated final class RemoteCall: Sendable {
 nonisolated struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
 }
-final class Manager: ObservableObject, EagleRemoteCallTeardownHost, EagleRemoteCallSafetyHost {
+final class Manager: ObservableObject, EagleRemoteCallTeardownHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {
     var fileopinprogress = false
     let remoteSessions = EagleRemoteCallSessionStore()
     var dsrunning = false
     var rcready = false
     var rcfailed = false
     var rcLastError: String?
-    private var remoteBackgroundTask = UIBackgroundTaskIdentifier.invalid
-    private var remoteCleanupPending = false
-    private var appIsBackgrounded = false
+    private let remoteBackground = EagleRemoteCallBackgroundCoordinator()
     private(set) var messages: [String] = []
     func logmsg(_ message: String) { messages.append(message) }
 '''
@@ -91,6 +94,52 @@ func session(_ manager: Manager, result: Int32 = 0) -> RemoteCall {
 }
 '''
 scenarios = r'''
+// Failed OS registration produces no token and never ends an invalid assertion.
+do {
+    let m = Manager(); let ended = UIApplication.shared.ended.count
+    UIApplication.shared.failNextRegistration = true
+    m.rcrunning = true
+    check(UIApplication.shared.handlers.isEmpty, "Rejected registration must not create a token")
+    m.rcrunning = false; drain()
+    check(UIApplication.shared.ended.count == ended, "Invalid registration must not be ended")
+    m.rcrunning = true
+    check(UIApplication.shared.handlers.count == 1, "Later registration must still succeed")
+    m.rcrunning = false; drain()
+}
+// An expiration callback from a closed reservation cannot affect its successor.
+do {
+    let m = Manager(); m.rcrunning = true
+    let oldExpiration = UIApplication.shared.handlers.values.first!
+    m.rcrunning = false; drain()
+    m.rcrunning = true
+    let currentID = UIApplication.shared.handlers.keys.first!
+    oldExpiration()
+    check(!m.rcSafetyLocked && m.rcrunning, "Old expiration must not lock new work")
+    check(UIApplication.shared.handlers[currentID] != nil, "Old expiration must not end the new reservation")
+    m.rcrunning = false; drain()
+    oldExpiration()
+    check(UIApplication.shared.handlers.isEmpty, "Repeated old expiration must be ignored")
+}
+// Expiration must protect each active stage without destroying its session.
+for kind in 0..<4 {
+    let m = Manager(); let remote = session(m)
+    switch kind {
+    case 0: m.fileopinprogress = true
+    case 1: m.dsrunning = true
+    case 2: check(m.remoteSessions.beginExclusiveCall(label: "pending"), "Exclusive setup failed")
+    default: m.remoteSessions.beginFreshSession()
+    }
+    m.remoteAppDidEnterBackground()
+    let expiration = UIApplication.shared.handlers.values.first!
+    expiration(); expiration()
+    check(m.rcSafetyLocked && UIApplication.shared.handlers.isEmpty,
+          "Expiration must lock all in-flight lifecycle stages and release its assertion once")
+    check(m.remoteSessions.session === remote && remote.entered.wait(timeout: .now()) == .timedOut,
+          "Expired native or file work must not be destroyed")
+    m.fileopinprogress = false; m.dsrunning = false
+    _ = m.remoteSessions.endExclusiveCall(label: "pending")
+    m.rcrunning = false; drain()
+}
 // Quarantine publishes the lock, invalidates preparation and retains active ownership.
 do {
     let m = Manager(); let remote = session(m)
@@ -211,9 +260,15 @@ do {
     remote.proceed.signal(); drain()
     check(UIApplication.shared.handlers.isEmpty, "Late preparation leaves no assertion")
 }
-print("PASS: background Apply, foreground return, duplicate events, expiration, teardown failure and stale completion, late preparation")
+print("PASS: safety publication, failed registration, stale/duplicate expiration, background Apply, foreground return, active-stage expiration, teardown failure and late preparation")
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
+    # Compile the real UIKit wrapper against the simulated OS API. Only its
+    # import changes; token creation, invalid-ID handling and end calls are real.
+    adapter = (repo / "lara/EagleAdapters/Access/EagleRemoteBackgroundTasks.swift").read_text()
+    assert adapter.count("import UIKit") == 1
+    ui_adapter = Path(temp) / "BackgroundTasks.swift"
+    ui_adapter.write_text(adapter.replace("import UIKit", ""))
     swift = Path(temp) / "main.swift"
     swift.write_text(
         prefix + safety + running + "\n" + methods + tests
@@ -228,6 +283,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift"),
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift"),
+        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift"),
+        str(ui_adapter),
         str(swift), "-o", str(binary),
     ], check=True, timeout=55)
     subprocess.run([str(binary)], check=True, timeout=15)

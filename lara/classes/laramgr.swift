@@ -138,9 +138,7 @@ final class laramgr: ObservableObject {
             remoteSessions.replaceSession(newValue)
         }
     }
-    private var remoteBackgroundTask: UIBackgroundTaskIdentifier = .invalid
-    private var remoteCleanupPending = false
-    private var appIsBackgrounded = false
+    private let remoteBackground = EagleRemoteCallBackgroundCoordinator()
 
     private var remoteCallAdmission: EagleRemoteCallAdmission {
         EagleRemoteCallAdmission(
@@ -153,18 +151,11 @@ final class laramgr: ObservableObject {
     }
 
     func remoteAppDidEnterBackground() {
-        precondition(Thread.isMainThread)
-        appIsBackgrounded = true
-        remoteCleanupPending = true
-        if remoteSessions.session != nil || rcrunning || dsrunning { beginRemoteBackgroundTask() }
-        finishRemoteWorkIfIdle()
+        remoteBackground.appDidEnterBackground(store: remoteSessions, host: self)
     }
 
     func remoteAppDidBecomeActive() {
-        precondition(Thread.isMainThread)
-        appIsBackgrounded = false
-        remoteCleanupPending = false
-        finishRemoteWorkIfIdle()
+        remoteBackground.appDidBecomeActive(store: remoteSessions, host: self)
     }
 
     private func beginRemoteBackgroundTask() {
@@ -172,40 +163,11 @@ final class laramgr: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.beginRemoteBackgroundTask() }
             return
         }
-        guard remoteBackgroundTask == .invalid else { return }
-        remoteBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "EagleRemoteOperation") { [weak self] in
-            guard let self else { return }
-            // Expiration cannot cancel an in-flight native call. Do not race
-            // its teardown or allow another operation to reuse this session.
-            if self.fileopinprogress || self.dsrunning || self.rcrunning || self.remoteSessions.nativeCallInFlight || self.remoteSessions.freshSessionInFlight {
-                self.quarantineRemoteCall(reason: "Background time expired before the remote operation completed")
-            }
-            self.endRemoteBackgroundTask()
-        }
-    }
-
-    private func endRemoteBackgroundTask() {
-        guard remoteBackgroundTask != .invalid else { return }
-        let task = remoteBackgroundTask
-        remoteBackgroundTask = .invalid
-        UIApplication.shared.endBackgroundTask(task)
+        remoteBackground.begin(store: remoteSessions, host: self)
     }
 
     private func finishRemoteWorkIfIdle() {
-        precondition(Thread.isMainThread)
-        guard !fileopinprogress, !dsrunning, !rcrunning,
-              !remoteSessions.freshSessionInFlight,
-              !remoteSessions.nativeCallInFlight,
-              !remoteSessions.daemonRunning else { return }
-        if appIsBackgrounded, remoteCleanupPending, !rcSafetyLocked {
-            remoteCleanupPending = false
-            // Read the stored object even when validation has marked it stale.
-            if remoteSessions.session != nil {
-                rcdestroy { [weak self] in self?.finishRemoteWorkIfIdle() }
-                return
-            }
-        }
-        endRemoteBackgroundTask()
+        remoteBackground.finishIfIdle(store: remoteSessions, host: self)
     }
     // YouTube is optional. Constructing this at manager startup used to probe
     // for a process that often is not installed (and before Prepare was ready),
@@ -931,5 +893,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
 #endif
