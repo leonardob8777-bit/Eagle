@@ -11,6 +11,7 @@ import Darwin
 struct RemoteView: View {
     @ObservedObject var mgr: laramgr
     private let remoteFactory = EagleRemoteCallFactory()
+    private let springBoardEffects = EagleRemoteSpringBoardEffects()
     @State private var statusBarTimeFormat: String = "HH:mm"
     @State private var running: Bool = false
     @State private var columns: Int = 5
@@ -38,7 +39,10 @@ struct RemoteView: View {
 
                 Button {
                     run("Status Bar Time Format") {
-                        status_bar_time_format(mgr.sbProc, statusBarTimeFormat)
+                        springBoardEffects.setStatusBarTimeFormat(
+                            session: mgr.sbProc,
+                            format: statusBarTimeFormat
+                        )
                         return "status_bar_time_format() done"
                     }
                 } label: {
@@ -53,7 +57,7 @@ struct RemoteView: View {
             Section {
                 Button {
                     run("Hide Icon Labels") {
-                        let hidden = hide_icon_labels(mgr.sbProc)
+                        let hidden = springBoardEffects.hideIconLabels(session: mgr.sbProc)
                         return "hide_icon_labels() -> \(hidden)"
                     }
                 } label: {
@@ -86,7 +90,11 @@ struct RemoteView: View {
 
                 Button {
                     run("Patch Home Screen Grid \(hsColumns)x\(hsRows)") {
-                        return patch_homescreen_grid(mgr.sbProc, Int32(hsColumns), Int32(hsRows))
+                        return springBoardEffects.patchHomeScreenGrid(
+                            session: mgr.sbProc,
+                            columns: Int32(hsColumns),
+                            rows: Int32(hsRows)
+                        )
                             ? "patch_homescreen_grid(\(hsColumns), \(hsRows)) -> ok"
                             : "patch_homescreen_grid(\(hsColumns), \(hsRows)) -> failed"
                     }
@@ -113,7 +121,10 @@ struct RemoteView: View {
 
                 Button {
                     run("Apply Dock Columns=\(columns)") {
-                        let result = set_dock_icon_count(mgr.sbProc, Int32(columns))
+                        let result = springBoardEffects.setDockIconCount(
+                            session: mgr.sbProc,
+                            count: Int32(columns)
+                        )
                         return result == 0
                             ? "set_dock_icon_count(\(columns)) -> ok"
                             : "set_dock_icon_count(\(columns)) -> failed (\(result))"
@@ -126,7 +137,7 @@ struct RemoteView: View {
             Section {
                 Button {
                     run("Enable Upside Down") {
-                        let result = enable_upside_down(mgr.sbProc)
+                        let result = springBoardEffects.enableUpsideDown(session: mgr.sbProc)
                         return result == 0
                             ? "enable_upside_down() -> ok"
                             : "enable_upside_down() -> failed (\(result))"
@@ -139,7 +150,7 @@ struct RemoteView: View {
             Section {
                 Button {
                     run("Enable Floating Dock") {
-                        let result = enable_floating_dock(mgr.sbProc)
+                        let result = springBoardEffects.enableFloatingDock(session: mgr.sbProc)
                         return result == 0
                             ? "enable_floating_dock() -> ok"
                             : "enable_floating_dock() -> failed (\(result))"
@@ -150,7 +161,7 @@ struct RemoteView: View {
                 
                 Button {
                     run("Enable Grid App Switcher") {
-                        let result = enable_grid_app_switcher(mgr.sbProc)
+                        let result = springBoardEffects.enableGridAppSwitcher(session: mgr.sbProc)
                         return result == 0
                             ? "enable_grid_app_switcher() -> ok"
                             : "enable_grid_app_switcher() -> failed (\(result))"
@@ -161,7 +172,7 @@ struct RemoteView: View {
                 
                 Button {
                     run("Enable UIKit Debug Overlay") {
-                        let result = enable_debug_overlay(mgr.sbProc)
+                        let result = springBoardEffects.enableDebugOverlay(session: mgr.sbProc)
                         return result == 0
                             ? "enable_debug_overlay() -> ok"
                             : "enable_debug_overlay() -> failed (\(result))"
@@ -195,11 +206,14 @@ struct RemoteView: View {
                     Text("Memory Bandwidth").tag(10)
                 }
                 .onChange(of: performanceHUD) { newValue in
-                    set_performance_hud(mgr.sbProc, Int32(newValue))
+                    springBoardEffects.setPerformanceHUD(
+                        session: mgr.sbProc,
+                        selection: Int32(newValue)
+                    )
                 }
                 .onAppear {
                     if mgr.rcrunning {
-                        performanceHUD = Int(get_performance_hud(mgr.sbProc))
+                        performanceHUD = Int(springBoardEffects.performanceHUD(session: mgr.sbProc))
                     }
                 }
             } footer: {
