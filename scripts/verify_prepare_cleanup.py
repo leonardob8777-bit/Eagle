@@ -27,7 +27,7 @@ final class Events {
     var all: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }
 enum EaglePrepareAttemptJournal {
-    enum Stage: String { case armed, darkSwordRunning, darkSwordReady }
+    enum Stage: String { case armed, darkSwordRunning, darkSwordReady, sandboxOpening }
     static func beginLatest(route: String, machine: String, systemBuild: String) -> String? { Events.shared.append("armed"); return "attempt" }
     static func mark(_ id: String?, stage: Stage, detail: String? = nil) { if id != nil { Events.shared.append(stage.rawValue) } }
     static func finish(_ id: String?, succeeded: Bool, detail: String? = nil) { if id != nil { Events.shared.append(succeeded ? "completed" : "failed") } }
@@ -55,6 +55,9 @@ final class Logger { func log(_ message: String) {}; func divider() {} }
 let globallogger = Logger()
 var kernelResult: Int32 = 0
 var primitiveReady = true
+var vfsResult: Int32 = 0
+var vfsReady = true
+var sandboxResult: Int32 = 0
 var nativeLogCallback: ((UnsafePointer<CChar>?) -> Void)?
 var nativeProgressCallback: ((Double) -> Void)?
 func ds_run() -> Int32 {
@@ -68,6 +71,12 @@ func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
 func ds_get_kernel_base() -> UInt64 { 1 }
 func ds_get_kernel_slide() -> UInt64 { 1 }
+func vfs_init() -> Int32 { Events.shared.append("vfs_init"); return vfsResult }
+func vfs_isready() -> Bool { vfsReady }
+func sbx_escape(_ proc: UInt64) -> Int32 { Events.shared.append("sbx_escape"); return sandboxResult }
+func vfs_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) {}
+func vfs_setprogresscallback(_ callback: @escaping (Double) -> Void) {}
+func sbx_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) {}
 func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) { nativeLogCallback = callback }
 func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativeProgressCallback = callback }
 final class RemoteCall {
@@ -80,11 +89,18 @@ final class RemoteCall {
     }
 }
 final class laramgr {
+    private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     var fileopinprogress = false
     static let shared = laramgr()
     var dsrunning = false, rcrunning = false, rcFreshSessionInFlight = false
     var rcNativeCallInFlight = false, rcSafetyLocked = false
     var dsready = false, dsfailed = false, dsattempted = false
+    var hasOffsets = false
+    var vfsready = false, vfsattempted = false, vfsfailed = false, vfsrunning = false
+    var sbxready = false, sbxattempted = false, sbxfailed = false, sbxrunning = false
+    var vfsprogress = 0.0, vfsinitlog = ""
+    static let vfslogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { _ in }
+    static let sbxlogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { _ in }
     var rcready = false, rcfailed = false
     var rcLastError: String?, rcSafetyReason: String?, rcNativeCallLabel: String?
     var dsprogress = 0.0
@@ -108,7 +124,9 @@ engine_sources = "\n".join(
 )
 swift = swift.replace("final class laramgr {", engine_sources + "\nfinal class laramgr {")
 swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
-swift += block("func run(completion:") + "\n}\n"
+swift += block("func run(completion:") + "\n"
+swift += block("func vfsinit(completion:") + "\n"
+swift += block("func sbxescape(completion:") + "\n}\n"
 swift += r'''
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
@@ -121,6 +139,9 @@ if scenario != "no-session" { manager.storedSBProc = remote }
 if scenario == "cleanup-failure" { remote.result = -1 }
 if scenario == "kernel-failure" { kernelResult = -1 }
 if scenario == "invalid-primitive" { primitiveReady = false }
+if scenario == "vfs-failure" { vfsResult = -1 }
+if scenario == "vfs-not-ready" { vfsReady = false }
+if scenario == "sandbox-failure" { sandboxResult = -1 }
 manager.run { completion = $0 }
 if scenario != "no-session" {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
@@ -150,6 +171,27 @@ if scenario == "cleanup-failure" {
     let expected = scenario != "kernel-failure" && scenario != "invalid-primitive"
     require(completion == expected && manager.dsready == expected && manager.dsfailed != expected, "Kernel result and primitive verification both matter")
     require(events.last == (expected ? "darkSwordReady" : "failed"), "Journal matches actual result")
+    if expected {
+        manager.hasOffsets = true
+        var vfsCompletion: Bool?
+        manager.vfsinit { vfsCompletion = $0 }
+        let vfsDeadline = Date().addingTimeInterval(3)
+        while vfsCompletion == nil && Date() < vfsDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+        let expectVFS = scenario != "vfs-failure" && scenario != "vfs-not-ready"
+        require(vfsCompletion == expectVFS && manager.vfsready == expectVFS && manager.vfsfailed != expectVFS, "VFS return code and readiness both matter")
+        require(Events.shared.all.contains("vfs_init"), "VFS native entry is reached")
+        if expectVFS {
+            var sandboxCompletion: Bool?
+            manager.sbxescape { sandboxCompletion = $0 }
+            let sandboxDeadline = Date().addingTimeInterval(3)
+            while sandboxCompletion == nil && Date() < sandboxDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+            let expectSandbox = scenario != "sandbox-failure"
+            require(sandboxCompletion == expectSandbox && manager.sbxready == expectSandbox && manager.sbxfailed != expectSandbox, "Sandbox result controls readiness")
+            let stageEvents = Events.shared.all
+            require(stageEvents.firstIndex(of: "sandboxOpening")! < stageEvents.firstIndex(of: "sbx_escape")!, "Sandbox checkpoint precedes native entry")
+            require(stageEvents.last == (expectSandbox ? "completed" : "failed"), "Sandbox journal records actual result")
+        }
+    }
 }
 print("PASS: \(scenario)")
 '''
@@ -159,5 +201,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure"]:
         subprocess.run([str(binary), scenario], check=True)

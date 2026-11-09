@@ -76,6 +76,7 @@ private struct RemoteCallDaemonRequest {
 #endif
 
 final class laramgr: ObservableObject {
+    private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -444,7 +445,7 @@ final class laramgr: ObservableObject {
             )
         }
         let attemptID = prepareAttemptID
-        let engine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+        let engine = prepareEngine
         dsrunning = true
         dsready = false
         dsfailed = false
@@ -585,12 +586,13 @@ final class laramgr: ObservableObject {
         vfsfailed = false
         vfsrunning = true
         vfsprogress = 0.0
+        let engine = prepareEngine
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let r = vfs_init()
+            let r = engine.initializeVFS()
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.vfsready = (r == 0 && vfs_isready())
+                self.vfsready = engine.verifyVFS(returnCode: r)
                 if self.vfsready {
                     self.vfsfailed = false
                     self.logmsg("\nvfs ready!\n")
@@ -620,12 +622,13 @@ final class laramgr: ObservableObject {
         sbxrunning = true
         
         sbx_setlogcallback(laramgr.sbxlogcallback)
+        let engine = prepareEngine
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let r = sbx_escape(ds_get_our_proc())
+            let r = engine.openSandbox()
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.sbxready = (r == 0)
+                self.sbxready = engine.verifySandbox(returnCode: r)
                 if self.sbxready {
                     self.sbxfailed = false
                     self.logmsg("\nsandbox escape ready!\n")

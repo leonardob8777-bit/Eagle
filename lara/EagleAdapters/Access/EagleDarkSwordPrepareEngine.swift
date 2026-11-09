@@ -69,4 +69,20 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
             kernelSlide: ds_get_kernel_slide()
         )
     }
+
+    func initializeVFS() -> Int32 {
+        vfs_init()
+    }
+
+    func verifyVFS(returnCode: Int32) -> Bool {
+        returnCode == 0 && vfs_isready()
+    }
+
+    func openSandbox() -> Int32 {
+        sbx_escape(ds_get_our_proc())
+    }
+
+    func verifySandbox(returnCode: Int32) -> Bool {
+        returnCode == 0
+    }
 }

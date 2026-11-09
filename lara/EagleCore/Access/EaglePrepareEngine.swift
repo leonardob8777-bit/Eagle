@@ -10,6 +10,10 @@ nonisolated protocol EaglePrepareEngine: Sendable {
     )
     func enterNative() -> Int32
     func verifyNativeEntry(returnCode: Int32) -> EaglePrepareNativeResult
+    func initializeVFS() -> Int32
+    func verifyVFS(returnCode: Int32) -> Bool
+    func openSandbox() -> Int32
+    func verifySandbox(returnCode: Int32) -> Bool
 }
 
 nonisolated struct EaglePrepareNativeResult: Sendable {
