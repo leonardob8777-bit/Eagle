@@ -41,6 +41,9 @@ final class laramgr: ObservableObject {
     private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
+    #if !DISABLE_REMOTECALL
+    private let remoteSessionValidator = EagleRemoteCallSessionValidator()
+    #endif
     private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -302,40 +305,11 @@ final class laramgr: ObservableObject {
     }
 
     #if !DISABLE_REMOTECALL
-    private func runningPID(for process: String) -> Int32 {
-        process.withCString { pointer in
-            Int32(find_process_pid(pointer))
-        }
-    }
-
     private func remoteCallSessionIssue(
         _ session: RemoteCall?,
         process: String
     ) -> String? {
-        guard let session else {
-            return "missing \(process) RemoteCall object"
-        }
-        guard session.isHealthy else {
-            return session.lastError?.isEmpty == false
-                ? session.lastError
-                : "\(process) RemoteCall is unhealthy"
-        }
-        guard !session.lastCallTimedOut else {
-            return "\(process) RemoteCall timed out"
-        }
-        guard session.pid > 0 else {
-            return "\(process) RemoteCall has no verified pid"
-        }
-
-        let currentPID = runningPID(for: process)
-        guard currentPID > 0 else {
-            return "\(process) is not running"
-        }
-        guard currentPID == session.pid else {
-            return "\(process) pid changed from \(session.pid) to \(currentPID)"
-        }
-
-        return nil
+        remoteSessionValidator.issue(session, process: process)
     }
 
     private func detachRemoteCallStateForPrepareStart() -> RemoteCall? {
