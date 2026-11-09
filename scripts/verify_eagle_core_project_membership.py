@@ -133,6 +133,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/EagleRemoteMediaPreview.swift",
 )
 APP_SERVICE_RELATIVE_PATHS = (
+    "lara/EagleServices/Preferences/EaglePropertyListService.swift",
     "lara/config/EagleGalleryServices.swift",
     "lara/config/EagleAppDiagnostics.swift",
     "lara/EagleServices/Diagnostics/EagleDiagnosticLogger.swift",

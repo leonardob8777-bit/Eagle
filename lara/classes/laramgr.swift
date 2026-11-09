@@ -12,20 +12,6 @@ import notify
 import UIKit
 import WebKit
 
-private func loadMutablePropertyListDictionary(from url: URL) throws -> NSMutableDictionary {
-    let data = try Data(contentsOf: url)
-    var format = PropertyListSerialization.PropertyListFormat.binary
-    let plist = try PropertyListSerialization.propertyList(
-        from: data,
-        options: [.mutableContainersAndLeaves],
-        format: &format
-    )
-    guard let dict = plist as? NSMutableDictionary else {
-        throw "Property list root is not a dictionary."
-    }
-    return dict
-}
-
 #if !DISABLE_REMOTECALL
 /// Main-thread-owned state for one asynchronous RemoteCall preparation. A
 /// reference token avoids sharing a stack `Bool` between timeout and late
@@ -905,54 +891,13 @@ final class laramgr: ObservableObject {
     }
     
     func setplistvalue(path: String, key: (key: String, value: Any?), force: Bool = false) -> (ok: Bool, message: String) {
-        do {
-            let fm = FileManager.default
-            var dict = NSMutableDictionary()
-            if !fm.fileExists(atPath: path) {
-                if !force { return (false, "file at \(path) does not exist or couldn't be found") }
-            } else {
-                dict = try loadMutablePropertyListDictionary(from: URL(fileURLWithPath: path))
-            }
-            if let value = key.value {
-                dict[key.key] = value
-            } else {
-                dict.removeObject(forKey: key.key)
-            }
-            let data = try PropertyListSerialization.data(
-                fromPropertyList: dict,
-                format: .binary,
-                options: 0
-            )
-            let result = self.lara_overwritefile(
-                target: path,
-                data: data
-            )
-            if result.ok {
-                return (true, "overwrote plist at path \(path)")
-            } else {
-                return(false, "overwrite failed: \(result.message)")
-            }
-        } catch {
-            return (false, "an error occurred: \(error)")
+        EaglePropertyListService.set(path: path, key: key, force: force) { target, data in
+            self.lara_overwritefile(target: target, data: data)
         }
     }
 
     func getplistvalue(path: String, key: String) -> (ok: Bool, message: String, value: Any?) {
-        do {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: path) {
-                let dict = try loadMutablePropertyListDictionary(from: URL(fileURLWithPath: path))
-                if let value = dict[key] {
-                    return (true, "success", value)
-                } else {
-                    return (false, "key \(key) not found", nil)
-                }
-            } else {
-                return (false, "file at \(path) does not exist or couldn't be found", nil)
-            }
-        } catch {
-            return (false, "an error occurred: \(error)", nil)
-        }
+        EaglePropertyListService.get(path: path, key: key)
     }
 
     @discardableResult
