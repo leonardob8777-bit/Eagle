@@ -41,6 +41,7 @@ final class laramgr: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
+    private let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
     #if !DISABLE_REMOTECALL
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()
     private let remoteFactory = EagleRemoteCallFactory()
@@ -755,17 +756,7 @@ final class laramgr: ObservableObject {
     }
     
     func isapfs(_ path: String) -> Bool {
-        var s = statfs()
-        guard path.withCString({ statfs($0, &s) }) == 0 else {
-            return false
-        }
-        
-        let fstypename = s.f_fstypename
-        return withUnsafePointer(to: fstypename) { ptr in
-            ptr.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: fstypename)) {
-                String(cString: $0) == "apfs"
-            }
-        }
+        apfsOwnership.isAPFS(path: path)
     }
 
     func PPHelper() -> Bool {
@@ -791,11 +782,7 @@ final class laramgr: ObservableObject {
             print("\(path) is apfs!")
         }
         
-        let result = path.withCString { cPath in
-            apfs_own(cPath, uid_t(uid), gid_t(gid))
-        }
-        
-        if result != 0 {
+        if !apfsOwnership.changeOwner(path: path, uid: uid, gid: gid) {
             print("failed to chown \(path)")
             return false
         }
