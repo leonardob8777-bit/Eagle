@@ -1,0 +1,202 @@
+import Foundation
+
+#if !DISABLE_REMOTECALL
+@MainActor
+protocol EagleRemoteCallSetupHost: AnyObject, Sendable {
+    var fileopinprogress: Bool { get }
+    var dsready: Bool { get }
+    var rcSafetyLocked: Bool { get }
+    var rcSafetyReason: String? { get }
+    var rcLastError: String? { get set }
+    var rcrunning: Bool { get set }
+    var rcready: Bool { get set }
+    var sbProc: RemoteCall? { get set }
+    func logmsg(_ message: String)
+    func quarantineRemoteCall(reason: String)
+}
+
+/// Owns ordinary session admission, reuse and serialized repair. The host
+/// publishes app state; the factory retains the existing native transport.
+@MainActor
+struct EagleRemoteCallSetupCoordinator {
+    private let factory = EagleRemoteCallFactory()
+    private let validator = EagleRemoteCallSessionValidator()
+
+    func start(
+        process: String,
+        migbypass: Bool,
+        store: EagleRemoteCallSessionStore,
+        host: any EagleRemoteCallSetupHost,
+        isAppActive: @escaping @MainActor () -> Bool,
+        completion: ((Bool) -> Void)?
+    ) {
+        let factory = self.factory
+        let coordinator = self
+        guard !host.fileopinprogress else { completion?(false); return }
+        guard isAppActive() else {
+            completion?(false)
+            return
+        }
+        guard host.dsready else {
+            completion?(false)
+            return
+        }
+        guard !host.rcSafetyLocked else {
+            host.rcLastError = host.rcSafetyReason ?? "RemoteCall is safety locked for this app run"
+            completion?(false)
+            return
+        }
+        guard !host.rcrunning, !store.freshSessionInFlight,
+              !store.nativeCallInFlight else {
+            host.rcLastError = "Another RemoteCall operation is still running"
+            completion?(false)
+            return
+        }
+        if host.rcready, host.sbProc != nil {
+            if let issue = validator.issue(host.sbProc, process: process) {
+                host.rcLastError = issue
+                host.logmsg("discarding stale remote call session: \(issue)")
+                let repairGeneration = store.advanceGeneration()
+                let staleSession = host.sbProc
+                host.sbProc = nil
+                host.rcready = false
+                host.rcrunning = true
+                DispatchQueue.global(qos: .utility).async { [weak host] in
+                    let cleanupResult = factory.destroy(staleSession)
+                    DispatchQueue.main.async {
+                        guard let host else {
+                            completion?(false)
+                            return
+                        }
+                        guard store.isCurrent(generation: repairGeneration) else {
+                            completion?(false)
+                            return
+                        }
+                        host.rcrunning = false
+                        guard cleanupResult == 0 else {
+                            store.replaceSession(staleSession)
+                            host.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
+                            completion?(false)
+                            return
+                        }
+                        coordinator.start(
+                            process: process,
+                            migbypass: migbypass,
+                            store: store, host: host, isAppActive: isAppActive,
+                            completion: completion
+                        )
+                    }
+                }
+                return
+            }
+            completion?(true)
+            return
+        }
+        if host.rcready {
+            host.rcready = false
+        }
+        // Repair split state left by an interrupted RemoteCall lifecycle before
+        // creating another session. Never overwrite a live object and leak its
+        // exception ports/thread state.
+        if let staleSession = store.session {
+            let repairGeneration = store.advanceGeneration()
+            host.sbProc = nil
+            host.rcready = false
+            host.rcrunning = true
+            host.logmsg("repairing incomplete remote call session...")
+            DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+                let cleanupResult = factory.destroy(staleSession)
+                DispatchQueue.main.async {
+                    guard let host else {
+                        completion?(false)
+                        return
+                    }
+                    guard store.isCurrent(generation: repairGeneration) else {
+                        completion?(false)
+                        return
+                    }
+                    host.rcrunning = false
+                    guard cleanupResult == 0 else {
+                        store.replaceSession(staleSession)
+                        host.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
+                        completion?(false)
+                        return
+                    }
+                    coordinator.start(
+                        process: process,
+                        migbypass: migbypass,
+                        store: store, host: host, isAppActive: isAppActive,
+                        completion: completion
+                    )
+                }
+            }
+            return
+        }
+        host.rcready = false
+
+        host.rcrunning = true
+        let generation = store.advanceGeneration()
+        host.rcLastError = nil
+        host.logmsg("initializing remote call on \(process)...")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+            let candidate = factory.make(process: process, migbypass: migbypass)
+
+            DispatchQueue.main.async {
+                guard let host else {
+                    if let candidate {
+                        DispatchQueue.global(qos: .utility).async {
+                            _ = factory.destroy(candidate)
+                        }
+                    }
+                    completion?(false)
+                    return
+                }
+                guard store.isCurrent(generation: generation) else {
+                    if let candidate {
+                        DispatchQueue.global(qos: .utility).async {
+                            _ = factory.destroy(candidate)
+                        }
+                    }
+                    completion?(false)
+                    return
+                }
+                if let candidate,
+                   let issue = coordinator.validator.issue(
+                    candidate,
+                    process: process
+                ) {
+                    host.rcLastError = issue
+                    host.logmsg("remote call verification failed on \(process): \(issue)")
+                    host.rcrunning = false
+                    host.quarantineRemoteCall(reason: issue)
+                    DispatchQueue.global(qos: .utility).async {
+                        _ = factory.destroy(candidate)
+                    }
+                    completion?(false)
+                    return
+                }
+                host.sbProc = candidate
+                let success = candidate != nil
+                if success {
+                    host.logmsg("remote call initialized on \(process)")
+                    host.rcLastError = nil
+                    host.rcrunning = false
+                    host.rcready = true
+                } else {
+                    host.logmsg("remote call init failed on \(process)")
+                    let error = factory.lastError()
+                    host.rcLastError = error
+                    if let error, !error.isEmpty {
+                        host.logmsg("remote call init failed on \(process): \(error)")
+                    } else {
+                        host.logmsg("remote call init failed on \(process)")
+                    }
+                    host.rcrunning = false
+                }
+                completion?(success)
+            }
+        }
+    }
+}
+#endif

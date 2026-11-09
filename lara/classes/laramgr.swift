@@ -793,165 +793,12 @@ final class laramgr: ObservableObject {
     
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
-        let factory = remoteFactory
-        guard !fileopinprogress else { completion?(false); return }
-        guard UIApplication.shared.applicationState == .active else {
-            completion?(false)
-            return
-        }
-        guard dsready else {
-            completion?(false)
-            return
-        }
-        guard !rcSafetyLocked else {
-            rcLastError = rcSafetyReason ?? "RemoteCall is safety locked for this app run"
-            completion?(false)
-            return
-        }
-        guard !rcrunning, !remoteSessions.freshSessionInFlight,
-              !remoteSessions.nativeCallInFlight else {
-            rcLastError = "Another RemoteCall operation is still running"
-            completion?(false)
-            return
-        }
-        if rcready, sbProc != nil {
-            if let issue = remoteCallSessionIssue(sbProc, process: process) {
-                rcLastError = issue
-                logmsg("discarding stale remote call session: \(issue)")
-                let repairGeneration = remoteSessions.advanceGeneration()
-                let staleSession = sbProc
-                sbProc = nil
-                rcready = false
-                rcrunning = true
-                DispatchQueue.global(qos: .utility).async { [weak self] in
-                    let cleanupResult = factory.destroy(staleSession)
-                    DispatchQueue.main.async {
-                        guard let self else {
-                            completion?(false)
-                            return
-                        }
-                        guard self.remoteSessions.isCurrent(generation: repairGeneration) else {
-                            self.rcrunning = false
-                            completion?(false)
-                            return
-                        }
-                        self.rcrunning = false
-                        guard cleanupResult == 0 else {
-                            self.remoteSessions.replaceSession(staleSession)
-                            self.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
-                            completion?(false)
-                            return
-                        }
-                        self.rcinit(
-                            process: process,
-                            migbypass: migbypass,
-                            completion: completion
-                        )
-                    }
-                }
-                return
-            }
-            completion?(true)
-            return
-        }
-        if rcready {
-            rcready = false
-        }
-        // Repair split state left by an interrupted RemoteCall lifecycle before
-        // creating another session. Never overwrite a live object and leak its
-        // exception ports/thread state.
-        if let staleSession = remoteSessions.session {
-            let repairGeneration = remoteSessions.advanceGeneration()
-            sbProc = nil
-            rcready = false
-            rcrunning = true
-            logmsg("repairing incomplete remote call session...")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let cleanupResult = factory.destroy(staleSession)
-                DispatchQueue.main.async {
-                    guard let self else {
-                        completion?(false)
-                        return
-                    }
-                    guard self.remoteSessions.isCurrent(generation: repairGeneration) else {
-                        self.rcrunning = false
-                        completion?(false)
-                        return
-                    }
-                    self.rcrunning = false
-                    guard cleanupResult == 0 else {
-                        self.remoteSessions.replaceSession(staleSession)
-                        self.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
-                        completion?(false)
-                        return
-                    }
-                    self.rcinit(
-                        process: process,
-                        migbypass: migbypass,
-                        completion: completion
-                    )
-                }
-            }
-            return
-        }
-        rcready = false
-        
-        rcrunning = true
-        let generation = remoteSessions.advanceGeneration()
-        rcLastError = nil
-        logmsg("initializing remote call on \(process)...")
-
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let candidate = factory.make(process: process, migbypass: migbypass)
-            
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                guard self.remoteSessions.isCurrent(generation: generation) else {
-                    self.rcrunning = false
-                    if let candidate {
-                        DispatchQueue.global(qos: .utility).async {
-                            factory.destroy(candidate)
-                        }
-                    }
-                    completion?(false)
-                    return
-                }
-                if let candidate,
-                   let issue = self.remoteCallSessionIssue(
-                    candidate,
-                    process: process
-                ) {
-                    self.rcLastError = issue
-                    self.logmsg("remote call verification failed on \(process): \(issue)")
-                    self.rcrunning = false
-                    self.quarantineRemoteCall(reason: issue)
-                    DispatchQueue.global(qos: .utility).async {
-                        factory.destroy(candidate)
-                    }
-                    completion?(false)
-                    return
-                }
-                self.sbProc = candidate
-                let success = candidate != nil
-                if success {
-                    self.logmsg("remote call initialized on \(process)")
-                    self.rcLastError = nil
-                    self.rcrunning = false
-                    self.rcready = true
-                } else {
-                    self.logmsg("remote call init failed on \(process)")
-                    let error = self.remoteFactory.lastError()
-                    self.rcLastError = error
-                    if let error, !error.isEmpty {
-                        self.logmsg("remote call init failed on \(process): \(error)")
-                    } else {
-                        self.logmsg("remote call init failed on \(process)")
-                    }
-                    self.rcrunning = false
-                }
-                completion?(success)
-            }
-        }
+        EagleRemoteCallSetupCoordinator().start(
+            process: process, migbypass: migbypass,
+            store: remoteSessions, host: self,
+            isAppActive: { UIApplication.shared.applicationState == .active },
+            completion: completion
+        )
     }
 
     /// Builds a brand-new RemoteCall session without ever overlapping teardown
@@ -1266,5 +1113,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost {}
 #endif
