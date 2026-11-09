@@ -38,8 +38,9 @@ branch combines their reviewed commits and has not been merged into main.
   the adapter for its custom session creation, resolved-pointer invocation and
   teardown instead of handling RemoteCall argument buffers itself. Its basic
   SpringBoard controls also use `EagleRemoteSpringBoardEffects` instead of
-  calling nine C bridge functions from the view. High-level lifecycle
-  sequencing and the remaining native effect calls have not yet moved.
+  calling nine C bridge functions from the view. Marketplace daemon operations
+  use their own adapter and preserve the existing progress callbacks. High-level
+  lifecycle sequencing and the remaining native effect calls have not yet moved.
 
 ## Proof boundary
 
@@ -51,8 +52,9 @@ The combined unsigned Debug and Release arm64e builds passed at source commit
 `e86b999`; unsigned Debug and Release arm64e builds and the focused RemoteCall
 adapter test passed again for the `RemoteView` transport cut at `1a34d9e`.
 Debug and Release also passed for the SpringBoard effect adapter cut at
-`5df63a5`, together with its argument/result-forwarding test. The
-project-membership gate now covers 125 approved sources; Prepare matrices (50/50),
+`5df63a5`, together with its argument/result-forwarding test. Both builds and
+the callback-forwarding test passed for the Marketplace cut at `1d6830e`. The
+project-membership gate now covers 126 approved sources; Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
