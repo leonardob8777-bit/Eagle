@@ -1,4 +1,4 @@
-# Eagle independence progress — 2026-11-08
+# Eagle independence progress — 2026-11-09
 
 ## Review point
 
@@ -42,8 +42,11 @@ branch combines their reviewed commits and has not been merged into main.
   calling nine C bridge functions from the view. Marketplace daemon operations
   use their own adapter and preserve the existing progress callbacks. The
   YouTube operation and the disabled experimental overlay no longer call their
-  native bridges from `RemoteView`. High-level lifecycle sequencing and native
-  effects outside this screen have not yet moved.
+  native bridges from `RemoteView`.
+- `EagleRemoteCallDaemonCoordinator` handles admission, FIFO startup and
+  completion of daemon sessions. The worker calls each request's completion
+  before the coordinator starts the next request. `laramgr` keeps the published
+  app state and the facade used by Marketplace.
 
 ## Proof boundary
 
@@ -60,8 +63,11 @@ the callback-forwarding test passed for the Marketplace cut at `1d6830e`. The
 opaque target-resolution cut at `ea57212` passed its focused test plus Debug
 and Release builds. The final `RemoteView` native-effect cut at `9f0e7d6`
 passed its application, SpringBoard, Marketplace and transport tests plus
-Debug and Release builds. The
-project-membership gate now covers 127 approved sources; Prepare matrices (50/50),
+Debug and Release builds. The daemon coordinator at `cc844c2` passed
+unsigned Debug and Release arm64e builds. Its fake-transport test exercises
+daemon admission, worker callbacks, FIFO ordering and continued processing
+after a failed initialization. The project-membership gate covers 128
+approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
@@ -74,8 +80,8 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move the remaining RemoteCall lifecycle sequencing and native effect
-   execution out of `laramgr` while keeping its timing and safety lock.
+1. Move standard and fresh SpringBoard session setup and teardown out of
+   `laramgr`, preserving timeout, generation and safety-lock behavior.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
 3. Move remaining legacy tool and product state out of the manager, keeping
