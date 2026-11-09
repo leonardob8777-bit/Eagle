@@ -145,6 +145,7 @@ APP_SERVICE_RELATIVE_PATHS = (
     "lara/config/EagleGalleryServices.swift",
     "lara/config/EagleAppDiagnostics.swift",
     "lara/EagleServices/Diagnostics/EagleDiagnosticLogger.swift",
+    "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift",
 )
 APP_VALIDATION_RELATIVE_PATHS = APP_CORE_RELATIVE_PATHS + APP_ADAPTER_RELATIVE_PATHS + APP_SERVICE_RELATIVE_PATHS
 

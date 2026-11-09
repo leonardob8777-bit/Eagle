@@ -100,5 +100,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     code = work / "main.swift"
     code.write_text(swift)
     executable = work / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(executable)], check=True)
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5",
+        str(root / "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift"),
+        str(code), "-o", str(executable),
+    ], check=True)
     subprocess.run([str(executable), str(work)], check=True)

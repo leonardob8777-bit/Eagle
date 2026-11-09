@@ -63,6 +63,11 @@ final class PasscodeThemeManager: ObservableObject {
     @Published var message = ""
 
     private let fm = FileManager.default
+    private let fileAccess: EaglePasscodeFileAccess
+
+    init(fileAccess: EaglePasscodeFileAccess = .live) {
+        self.fileAccess = fileAccess
+    }
 
     func createDirectoriesIfNeeded() {
         try? fm.createDirectory(
@@ -77,8 +82,7 @@ final class PasscodeThemeManager: ObservableObject {
         let backupURL = backupURLFor(targetPath: targetPath)
 
         guard !hasBackup(targetPath: targetPath) else { return }
-        let original = (try? Data(contentsOf: URL(fileURLWithPath: targetPath), options: .mappedIfSafe))
-            ?? laramgr.shared.vfsread(path: targetPath, maxSize: 8 * 1024 * 1024)
+        let original = fileAccess.read(targetPath, 8 * 1024 * 1024)
         guard let original, !original.isEmpty else { return }
         try? original.write(to: backupURL, options: .atomic)
     }
@@ -105,17 +109,13 @@ final class PasscodeThemeManager: ObservableObject {
             ])
         }
         
-        let overwrite = laramgr.shared.lara_overwritefile(
-            target: targetPath,
-            data: data
-        )
+        let overwrite = fileAccess.write(targetPath, data)
         
         if !overwrite.ok {
             throw NSError(domain: "PasscodeTheme", code: 1, userInfo: [ NSLocalizedDescriptionKey: overwrite.message ]
             )
         }
-        let restored = (try? Data(contentsOf: URL(fileURLWithPath: targetPath), options: .mappedIfSafe))
-            ?? laramgr.shared.vfsread(path: targetPath, maxSize: 8 * 1024 * 1024)
+        let restored = fileAccess.read(targetPath, 8 * 1024 * 1024)
         guard restored == data else {
             throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
                 NSLocalizedDescriptionKey: LaraL10n.text(
@@ -193,8 +193,7 @@ final class PasscodeThemeManager: ObservableObject {
         // Roll back to the current theme on failure, while keeping the original
         // digit backup available for an explicit Restore.
         func readCurrent() -> Data? {
-            (try? Data(contentsOf: URL(fileURLWithPath: targetPath)))
-                ?? laramgr.shared.vfsread(path: targetPath, maxSize: 8 * 1024 * 1024)
+            fileAccess.read(targetPath, 8 * 1024 * 1024)
         }
         guard let previous = readCurrent(), !previous.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
@@ -204,12 +203,12 @@ final class PasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        let overwrite = laramgr.shared.lara_overwritefile(target: targetPath, data: data)
+        let overwrite = fileAccess.write(targetPath, data)
         let applied = readCurrent()
         guard overwrite.ok, applied == data else {
             var recovered = applied == previous
             if !recovered {
-                let rollback = laramgr.shared.lara_overwritefile(target: targetPath, data: previous)
+                let rollback = fileAccess.write(targetPath, previous)
                 recovered = rollback.ok && readCurrent() == previous
             }
             let detail = recovered
