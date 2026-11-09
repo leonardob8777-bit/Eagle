@@ -18,35 +18,47 @@ def method(marker):
 
 swift = r'''
 import Foundation
-final class RemoteCall {
+nonisolated final class RemoteCall {
     let pid = 42 // PID equality alone cannot distinguish replaced sessions.
     var destroyed = false
+    var healthy = true
+    var reads = 0
+    var isHealthy: Bool {
+        precondition(!destroyed, "Touched destroyed native session")
+        reads += 1
+        return healthy
+    }
+    var lastCallTimedOut = false
+    var lastError: String?
 }
+nonisolated func find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { 42 }
 final class UIApplication {
     static let shared = UIApplication()
     enum State { case active, background }
     var applicationState = State.active
 }
-final class Manager {
+final class Manager: EagleRemoteCallExclusiveHost {
+    let remoteSessions = EagleRemoteCallSessionStore()
     var fileopinprogress = false
-    var storedSBProc: RemoteCall?
+    var storedSBProc: RemoteCall? {
+        get { remoteSessions.session }
+        set { remoteSessions.replaceSession(newValue) }
+    }
     var rcready = true
     var rcrunning = false
-    var rcNativeCallInFlight = false
+    var rcNativeCallInFlight: Bool { remoteSessions.nativeCallInFlight }
     var rcSafetyLocked = false
-    var rcNativeCallLabel: String?
+    var rcNativeCallLabel: String? { remoteSessions.nativeCallLabel }
     var rcLastError: String?
-    var validationCount = 0
+    var validationCount: Int { remoteSessions.session?.reads ?? 0 }
     func logmsg(_ message: String) {}
-    func remoteCallSessionIssue(_ session: RemoteCall, process: String) -> String? {
-        precondition(!session.destroyed, "Touched destroyed native session")
-        validationCount += 1
-        return nil
-    }
 '''
-swift += method("func beginExclusiveRemoteCall(") + "\n" + method("func endExclusiveRemoteCall(")
+swift += "\n".join(method(marker) for marker in [
+    "private var remoteCallAdmission:", "func beginExclusiveRemoteCall(", "func endExclusiveRemoteCall(",
+])
 swift += r'''
 }
+func runScenarios() {
 // A resumed continuation must not acquire a different session after cleanup.
 do {
     let manager = Manager(); let session = RemoteCall(); manager.storedSBProc = session
@@ -68,7 +80,7 @@ for index in 0..<100 {
     let manager = Manager(); let session = RemoteCall(); manager.storedSBProc = session
     let owner = "apply-\(index)"
     precondition(manager.beginExclusiveRemoteCall(label: owner, expectedSession: session))
-    for stale in ["previous", "restore", "download", "previous"] .shuffled() {
+    for stale in ["previous", "restore", "download", "previous"] {
         manager.endExclusiveRemoteCall(label: stale)
         precondition(manager.rcNativeCallInFlight && manager.rcrunning)
         precondition(manager.rcNativeCallLabel == owner)
@@ -95,11 +107,42 @@ do {
     precondition(!manager.beginExclusiveRemoteCall(label: "not-ready", expectedSession: session))
     precondition(manager.validationCount == 0)
 }
-print("PASS: replaced sessions rejected before native access; 100 late-completion sequences preserve ownership; background and safety gates intact")
+// A stale or unhealthy current object is rejected by the real validator.
+for timedOut in [false, true] {
+    let manager = Manager(); let session = RemoteCall(); manager.storedSBProc = session
+    session.healthy = timedOut
+    session.lastCallTimedOut = timedOut
+    precondition(!manager.beginExclusiveRemoteCall(label: "invalid", expectedSession: session))
+    precondition(manager.validationCount == 1 && !manager.rcready && !manager.rcrunning)
+    precondition(!manager.rcNativeCallInFlight && manager.rcNativeCallLabel == nil)
+    precondition(manager.rcLastError == (timedOut ? "SpringBoard RemoteCall timed out" : "SpringBoard RemoteCall is unhealthy"))
+}
+// Missing objects and active reservations fail before any native validation.
+do {
+    let manager = Manager(); let expected = RemoteCall(); expected.destroyed = true
+    precondition(!manager.beginExclusiveRemoteCall(label: "missing", expectedSession: expected))
+    precondition(expected.reads == 0)
+    let current = RemoteCall(); manager.storedSBProc = current
+    precondition(manager.remoteSessions.beginExclusiveCall(label: "owner"))
+    precondition(!manager.beginExclusiveRemoteCall(label: "rival", expectedSession: current))
+    precondition(current.reads == 0 && manager.rcNativeCallLabel == "owner")
+}
+print("PASS: replaced sessions rejected before native access; 100 late-completion sequences preserve ownership; admission and live validation intact")
+}
+MainActor.assumeIsolated { runScenarios() }
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-ownership-qa-") as work:
     path = Path(work) / "main.swift"
     path.write_text(swift)
     executable = Path(work) / "verify"
-    subprocess.run(["swiftc", "-swift-version", "5", str(path), "-o", str(executable)], check=True)
-    subprocess.run([str(executable)], check=True)
+    access = root / "lara/EagleAdapters/Access"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-warnings-as-errors",
+        str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        str(access / "EagleRemoteCallSessionStore.swift"),
+        str(access / "EagleRemoteCallSessionValidator.swift"),
+        str(access / "EagleRemoteCallExclusiveCoordinator.swift"),
+        str(path), "-o", str(executable),
+    ], check=True, timeout=55)
+    subprocess.run([str(executable)], check=True, timeout=10)

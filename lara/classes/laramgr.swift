@@ -837,47 +837,17 @@ final class laramgr: ObservableObject {
     }
 
     func beginExclusiveRemoteCall(label: String, expectedSession: RemoteCall) -> Bool {
-        precondition(Thread.isMainThread)
-        guard !fileopinprogress else { return false }
-        guard UIApplication.shared.applicationState == .active else { return false }
-        // Awaiting preparation yields the main actor. Another caller may have
-        // replaced (and destroyed) that session before this caller resumes.
-        // Compare identity before reading any native session properties.
-        guard let session = remoteSessions.session, session === expectedSession,
-              rcready, remoteCallAdmission.allowsExclusiveCall else {
-            return false
-        }
-        if let issue = remoteCallSessionIssue(session, process: "SpringBoard") {
-            rcLastError = issue
-            rcready = false
-            logmsg("remote call operation rejected: \(issue)")
-            return false
-        }
-        guard remoteSessions.beginExclusiveCall(label: label) else { return false }
-        rcrunning = true
-        logmsg("remote call operation started: \(label)")
-        return true
+        EagleRemoteCallExclusiveCoordinator().begin(
+            label: label, expectedSession: expectedSession,
+            admission: remoteCallAdmission, store: remoteSessions, host: self,
+            isAppActive: UIApplication.shared.applicationState == .active
+        )
     }
 
     func endExclusiveRemoteCall(label: String) {
-        precondition(Thread.isMainThread)
-        switch remoteSessions.endExclusiveCall(label: label) {
-        case .notRunning:
-            logmsg("ignored duplicate remote call completion: \(label)")
-            return
-        case .labelMismatch(let active):
-            logmsg(
-                "remote call completion label mismatch: " +
-                "active=\(active ?? "none"), finishing=\(label)"
-            )
-            return
-        case .finished:
-            break
-        }
-        rcrunning = false
-        logmsg("remote call operation finished: \(label)")
+        EagleRemoteCallExclusiveCoordinator().end(label: label, store: remoteSessions, host: self)
     }
-    
+
     func rcinitDaemon(serviceName: String, framework: String? = nil, process: String, migbypass: Bool = false, completion: ((RemoteCall?) -> Void)? = nil) {
         let request = EagleRemoteCallDaemonRequest(
             serviceName: serviceName,
@@ -964,5 +934,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost {}
 #endif
