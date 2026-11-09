@@ -38,7 +38,7 @@ private struct RemoteCallDaemonRequest {
 #endif
 
 final class laramgr: ObservableObject {
-    private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     #if !DISABLE_REMOTECALL
@@ -346,14 +346,14 @@ final class laramgr: ObservableObject {
         let systemBuild = eagleSystemBuild()?.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = EagleAccessContext(version: version, machine: machine, systemBuild: systemBuild)
         guard let accessRoute = EagleAccessComposition.select(for: context),
-              accessRoute.engineID == EagleLegacyDarkSwordRoute.engineID,
-              accessRoute.scope == .fullPrepare else {
+              let engine = EaglePrepareEngineRegistry.make(for: accessRoute) else {
             let support = eagleSupportAssessment(version: version, machine: machine, systemBuild: systemBuild)
             globallogger.log("(prepare) blocked before DarkSword: \(support.reason.rawValue)")
             completion?(false)
             return
         }
 
+        prepareEngine = engine
         resetPreparedSubsystemStateForNewRun()
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteCallStateForPrepareStart()
@@ -376,7 +376,6 @@ final class laramgr: ObservableObject {
             )
         }
         let attemptID = prepareAttemptID
-        let engine = prepareEngine
         dsrunning = true
         dsready = false
         dsfailed = false

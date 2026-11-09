@@ -43,12 +43,14 @@ struct EagleAccessContext {
     let machine: String
     let systemBuild: String?
 }
-enum EagleAccessScope { case fullPrepare }
+enum EagleAccessScope { case fullPrepare, kernelStageOnly }
 struct EagleAccessRoute { let engineID: String; let scope: EagleAccessScope }
 enum EagleLegacyDarkSwordRoute { static let engineID = "darksword" }
+var selectedEngineID = EagleLegacyDarkSwordRoute.engineID
+var selectedScope = EagleAccessScope.fullPrepare
 enum EagleAccessComposition {
     static func select(for context: EagleAccessContext) -> EagleAccessRoute? {
-        EagleAccessRoute(engineID: EagleLegacyDarkSwordRoute.engineID, scope: .fullPrepare)
+        EagleAccessRoute(engineID: selectedEngineID, scope: selectedScope)
     }
 }
 final class Logger { func log(_ message: String) {}; func divider() {} }
@@ -131,7 +133,7 @@ final class RemoteCall {
     }
 }
 final class laramgr {
-    private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     var fileopinprogress = false
     static let shared = laramgr()
     var dsrunning = false, rcrunning = false, rcFreshSessionInFlight = false
@@ -166,6 +168,7 @@ engine_sources = "\n".join(
         "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
+        "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
     )
 )
 swift = swift.replace("final class laramgr {", engine_sources + "\nfinal class laramgr {")
@@ -188,6 +191,9 @@ func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
 }
 let scenario = CommandLine.arguments[1]
+let blockedRoute = scenario == "unknown-engine" || scenario == "kernel-stage"
+if scenario == "unknown-engine" { selectedEngineID = "unregistered" }
+if scenario == "kernel-stage" { selectedScope = .kernelStageOnly }
 let manager = laramgr.shared
 require(manager.kread64(address: 10) == 0 && manager.kread32(address: 10) == 0, "Reads require Prepare")
 manager.kwrite64(address: 10, value: 20)
@@ -195,7 +201,7 @@ manager.kwrite32(address: 10, value: 20)
 require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("write32"), "Writes require Prepare")
 var completion: Bool?
 let remote = RemoteCall()
-if scenario != "no-session" { manager.storedSBProc = remote }
+if scenario != "no-session" && !blockedRoute { manager.storedSBProc = remote }
 if scenario == "cleanup-failure" { remote.result = -1 }
 if scenario == "kernel-failure" { kernelResult = -1 }
 if scenario == "invalid-primitive" { primitiveReady = false }
@@ -203,7 +209,7 @@ if scenario == "vfs-failure" { vfsResult = -1 }
 if scenario == "vfs-not-ready" { vfsReady = false }
 if scenario == "sandbox-failure" { sandboxResult = -1 }
 manager.run { completion = $0 }
-if scenario != "no-session" {
+if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
     require(!Events.shared.all.contains("ds_run"), "Kernel entry must wait for cleanup")
     if scenario == "pending" {
@@ -218,7 +224,9 @@ let deadline = Date().addingTimeInterval(3)
 while completion == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
 require(completion != nil && !manager.dsrunning, "Completion must leave no running flag")
 let events = Events.shared.all
-if scenario == "cleanup-failure" {
+if blockedRoute {
+    require(completion == false && !events.contains("ds_run") && !events.contains("armed"), "Unregistered or limited route entered Prepare")
+} else if scenario == "cleanup-failure" {
     require(completion == false && manager.rcSafetyLocked && manager.storedSBProc === remote, "Failed cleanup remains quarantined")
     require(!events.contains("ds_run"), "Failed cleanup never enters DarkSword")
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
@@ -279,5 +287,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage"]:
         subprocess.run([str(binary), scenario], check=True)
