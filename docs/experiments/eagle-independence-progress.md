@@ -40,8 +40,10 @@ branch combines their reviewed commits and has not been merged into main.
   buffers itself. Its basic
   SpringBoard controls also use `EagleRemoteSpringBoardEffects` instead of
   calling nine C bridge functions from the view. Marketplace daemon operations
-  use their own adapter and preserve the existing progress callbacks. High-level
-  lifecycle sequencing and the remaining native effect calls have not yet moved.
+  use their own adapter and preserve the existing progress callbacks. The
+  YouTube operation and the disabled experimental overlay no longer call their
+  native bridges from `RemoteView`. High-level lifecycle sequencing and native
+  effects outside this screen have not yet moved.
 
 ## Proof boundary
 
@@ -56,8 +58,10 @@ Debug and Release also passed for the SpringBoard effect adapter cut at
 `5df63a5`, together with its argument/result-forwarding test. Both builds and
 the callback-forwarding test passed for the Marketplace cut at `1d6830e`. The
 opaque target-resolution cut at `ea57212` passed its focused test plus Debug
-and Release builds. The
-project-membership gate now covers 126 approved sources; Prepare matrices (50/50),
+and Release builds. The final `RemoteView` native-effect cut at `9f0e7d6`
+passed its application, SpringBoard, Marketplace and transport tests plus
+Debug and Release builds. The
+project-membership gate now covers 127 approved sources; Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
@@ -65,7 +69,8 @@ These checks do not prove signed installation or behavior on a physical device.
 A paired iPhone 16 Pro on iOS 18.6.2 (22G100) currently has Eagle 1.0.7
 build 96 installed under `com.leonardobaptiste.laracustom`. Installing this
 experimental branch under that identity would replace the installed app, so
-device validation needs a protected handoff with app data accounted for.
+device validation needs a protected handoff with app data accounted for. No
+second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
