@@ -12,6 +12,8 @@ reference `7a37970`, also retained in history.
 The subsequent exclusive-operation cut starts from engine `9c77619` and
 integration `56d9f1f` after verification of the fresh-session cut.
 The safety-lock cut starts from engine `81262d4` and integration `f4e5241`.
+The background-lifecycle cut starts from engine `3ef58b6` and integration
+`999f012`, after the safety-lock verification checkpoint.
 
 ## Completed source boundaries
 
@@ -90,6 +92,14 @@ The safety-lock cut starts from engine `81262d4` and integration `f4e5241`.
   projected publishers. The lifecycle test verifies that Combine observers
   still receive changes, repeated failures remain locked and an empty reason
   cannot unlock the session.
+- `EagleRemoteCallBackgroundCoordinator` owns foreground/background state,
+  deferred cleanup and the current OS time reservation. UIKit registration
+  and release live in `EagleRemoteBackgroundTasks`. The manager forwards scene
+  events and its existing work-state notifications. Expiration locks active
+  work without destroying it; foreground return cancels pending cleanup.
+  Each reservation has its own generation, so a callback from an ended
+  reservation cannot lock or end its successor. The simulated regression
+  reproduced that stale-callback failure before adding the generation guard.
 
 ## Proof boundary
 
@@ -158,7 +168,23 @@ checks and Prepare cleanup tests. The module without the native engine passed
 Debug and Release with 87 Core sources and 24 benign adapters. Membership
 rejected 306 invalid cases. Prepare matrices, pointer guards and localization
 also passed. Native transport concurrency warnings remain outside this cut.
-The project-membership gate covers 134
+The final background-lifecycle source at `e0383f7` passed unsigned Debug and
+Release arm64e builds. The extracted UIKit callback adds no sendability warning
+after matching the SDK contract; existing native transport warnings remain.
+The background lifecycle test compiles the real coordinator and UIKit wrapper
+against a simulated OS API (only the UIKit import is replaced). It covers
+failed registration, repeated/old expiration, every active-work expiration
+gate, foreground return, deferred cleanup, failed teardown and late preparation.
+Its fake callback uses UIKit's MainActor/Sendable contract, and the harness
+compiles with warnings treated as errors. The UIKit wrapper also passed a
+separate arm64e iOS SDK typecheck with warnings treated as errors. Run
+`python3 scripts/verify_background_lifecycle.py` to reproduce the lifecycle
+and safety-notification checks without touching a device.
+The module without the native engine still passes Debug and Release with 87
+Core sources and 24 benign adapters; project membership rejects 312 invalid
+cases. Fresh/exclusive-session, Prepare cleanup, ordinary/daemon setup,
+compatibility matrices, pointer guards and localization checks passed.
+The project-membership gate covers 136
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -172,16 +198,15 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move the remaining background lifecycle
-   coordination out of `laramgr`, preserving session ownership and recovery.
-2. Replace direct inherited manager and native calls in Dock, Island, Aura,
+1. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
-3. Move remaining legacy tool and product state out of the manager, keeping
-   each persisted preference and restoration behavior intact.
-4. Migrate the remaining target and scheme names with explicit storage and
+2. Move remaining Prepare orchestration, legacy tool and product state out of
+   the manager, keeping persisted preferences, attempt guards and restoration
+   behavior intact.
+3. Migrate the remaining target and scheme names with explicit storage and
    signing compatibility. Keep the installed bundle identifier and preference
    keys until migration and data readback are tested.
-5. Validate signed installation, launch, exact effects, readback and selective
+4. Validate signed installation, launch, exact effects, readback and selective
    restore on a physical device. Kamui and worse_query remain wallpaper-only
    experiments without a public compatibility claim.
 
