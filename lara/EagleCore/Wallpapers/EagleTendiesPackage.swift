@@ -28,14 +28,14 @@ nonisolated enum EagleTendiesPackage {
     static func withDescriptors<Result>(
         data: Data,
         maximumDescriptorsPerInstall: Int,
-        log: (String) -> Void,
+        log: @escaping @Sendable (String) -> Void,
         _ body: ([EagleTendiesDescriptor]) throws -> Result
     ) throws -> Result {
         guard data.count <= maximumCompressedSize else {
             throw EagleTendiesPackageError.packageTooLarge
         }
 
-        let archive = try ZipArchive(data: data)
+        let archive = try ZipArchive(data: data, log: log)
         let expandedSize = archive.entries.reduce(UInt64(0)) { partial, entry in
             partial.addingReportingOverflow(entry.uncompressedSize).overflow
                 ? UInt64.max
