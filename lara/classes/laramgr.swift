@@ -12,23 +12,6 @@ import notify
 import UIKit
 import WebKit
 
-#if !DISABLE_REMOTECALL
-/// Main-thread-owned state for one asynchronous RemoteCall preparation. A
-/// reference token avoids sharing a stack `Bool` between timeout and late
-/// completion closures and makes stale completions easy to identify.
-private final class RemoteCallPreparationState {
-    let generation: UInt64
-    let process: String
-    let startedAt = Date()
-    var completed = false
-
-    init(generation: UInt64, process: String) {
-        self.generation = generation
-        self.process = process
-    }
-}
-
-#endif
 
 final class laramgr: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
@@ -823,144 +806,12 @@ final class laramgr: ObservableObject {
             }
             return
         }
-        guard dsready else {
-            completion(nil, "Eagle access is not ready")
-            return
-        }
-        guard UIApplication.shared.applicationState == .active else {
-            completion(nil, "Return to Eagle before applying a change")
-            return
-        }
-        guard !rcSafetyLocked else {
-            completion(
-                nil,
-                rcSafetyReason ?? "RemoteCall is safety locked for this app run"
-            )
-            return
-        }
-        guard remoteCallAdmission.allowsFreshSession else {
-            completion(nil, "Another RemoteCall lifecycle operation is still running")
-            return
-        }
-
-        remoteSessions.beginFreshSession()
-        rcrunning = true
-        rcready = false
-        rcfailed = false
-        rcLastError = nil
-        let generation = remoteSessions.advanceGeneration()
-        let preparation = RemoteCallPreparationState(
-            generation: generation,
-            process: process
+        EagleRemoteCallFreshSessionCoordinator().start(
+            process: process, migbypass: migbypass, timeout: timeout,
+            admission: remoteCallAdmission, store: remoteSessions, host: self,
+            isAppActive: UIApplication.shared.applicationState == .active,
+            completion: completion
         )
-        let previousSession = remoteSessions.detachSession()
-        let factory = remoteFactory
-
-        func complete(_ session: RemoteCall?, _ error: String?) {
-            precondition(Thread.isMainThread)
-            guard !preparation.completed else {
-                if let session {
-                    DispatchQueue.global(qos: .utility).async {
-                        factory.destroy(session)
-                    }
-                }
-                return
-            }
-            preparation.completed = true
-            remoteSessions.endFreshSession()
-            rcrunning = false
-            let elapsed = Date().timeIntervalSince(preparation.startedAt)
-            if let session {
-                sbProc = session
-                rcready = true
-                rcfailed = false
-                rcLastError = nil
-            } else {
-                rcready = false
-                rcfailed = true
-                rcLastError = error
-            }
-            logmsg(
-                String(
-                    format: "remote call preparation finished on %@ in %.3fs (%@)",
-                    preparation.process,
-                    elapsed,
-                    session == nil ? "failed" : "ready"
-                )
-            )
-            completion(session, error)
-        }
-
-        let deadline = max(4, timeout)
-        DispatchQueue.main.asyncAfter(deadline: .now() + deadline) { [weak self] in
-            guard let self,
-                  self.remoteSessions.isCurrent(generation: generation),
-                  !preparation.completed else { return }
-            let reason = "Fresh SpringBoard session timed out after \(Int(deadline)) seconds"
-            self.remoteSessions.advanceGeneration()
-            complete(nil, reason)
-            // A timeout does not cancel Objective-C/native work. Keep all
-            // retries locked for this process; a late candidate is discarded
-            // by the generation check and can never become the active session.
-            self.quarantineRemoteCall(reason: reason)
-        }
-
-        logmsg("preparing a fresh remote call session on \(process)...")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let cleanupResult = factory.destroy(previousSession)
-            DispatchQueue.main.async {
-                guard let self,
-                      self.remoteSessions.isCurrent(generation: generation),
-                      !preparation.completed else { return }
-                guard cleanupResult == 0 else {
-                    let reason = "Previous remote session cleanup failed"
-                    self.remoteSessions.replaceSession(previousSession)
-                    complete(nil, reason)
-                    self.quarantineRemoteCall(reason: reason)
-                    return
-                }
-                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                    let candidate = factory.make(process: process, migbypass: migbypass)
-                    DispatchQueue.main.async {
-                        guard let self,
-                              self.remoteSessions.isCurrent(generation: generation),
-                              !preparation.completed else {
-                            if let candidate {
-                                DispatchQueue.global(qos: .utility).async {
-                                    factory.destroy(candidate)
-                                }
-                            }
-                            return
-                        }
-                        if let candidate,
-                           let issue = self.remoteCallSessionIssue(
-                            candidate,
-                            process: process
-                        ) {
-                            self.logmsg("fresh remote call verification failed on \(process): \(issue)")
-                            self.quarantineRemoteCall(reason: issue)
-                            DispatchQueue.global(qos: .utility).async {
-                                factory.destroy(candidate)
-                            }
-                            complete(nil, issue)
-                        } else if let candidate {
-                            self.logmsg("fresh remote call initialized on \(process)")
-                            complete(candidate, nil)
-                        } else {
-                            let detail = self.remoteFactory.lastError()
-                            let error: String
-                            if let detail, !detail.isEmpty {
-                                error = detail
-                            } else {
-                                error = "Fresh RemoteCall initialization failed on \(process)"
-                            }
-                            self.logmsg(error)
-                            complete(nil, error)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /// Prevents any retry after an unverified native mutation. The live object
@@ -1113,5 +964,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost {}
 #endif
