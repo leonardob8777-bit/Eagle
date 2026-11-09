@@ -10,6 +10,7 @@ import Darwin
 
 struct RemoteView: View {
     @ObservedObject var mgr: laramgr
+    private let remoteFactory = EagleRemoteCallFactory()
     @State private var statusBarTimeFormat: String = "HH:mm"
     @State private var running: Bool = false
     @State private var columns: Int = 5
@@ -224,7 +225,7 @@ struct RemoteView: View {
                                 mgr.eligibilitystate = succeeded
                                 mgr.logmsg("overwrite_eligibility() returned: \(succeeded ? "success" : "failure")")
                             }
-                            proc.destroy()
+                            _ = remoteFactory.destroy(proc)
                         }
                     } label: {
                         HStack {
@@ -260,7 +261,7 @@ struct RemoteView: View {
                                     self.mgr.eu1progress = progress
                                 }
                             }
-                            proc.destroy()
+                            _ = remoteFactory.destroy(proc)
                             DispatchQueue.main.async {
                                 mgr.eu1running = false
                             }
@@ -278,7 +279,7 @@ struct RemoteView: View {
                                     self.mgr.eu2progress = progress
                                 }
                             }
-                            proc.destroy()
+                            _ = remoteFactory.destroy(proc)
                             DispatchQueue.main.async {
                                 mgr.eu2running = false
                             }
@@ -385,23 +386,18 @@ struct RemoteView: View {
                             return "custom: failed to resolve \(function)"
                         }
 
-                        guard let proc = RemoteCall(process: process, useMigFilterBypass: customMigBypass) else {
+                        guard let proc = remoteFactory.make(process: process, migbypass: customMigBypass) else {
                             return "custom: RemoteCall init failed for \(process)"
                         }
-                        defer { proc.destroy() }
+                        defer { _ = remoteFactory.destroy(proc) }
 
-                        var argsCopy = args
-                        let ret = function.withCString { (cName: UnsafePointer<CChar>) -> UInt64 in
-                            UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
-                                proc.doStable(
-                                    withTimeout: Int32(customTimeoutMs),
-                                    functionName: UnsafeMutablePointer(mutating: cName),
-                                    functionPointer: ptr,
-                                    args: buffer.baseAddress,
-                                    argCount: UInt(args.count)
-                                )
-                            })
-                        }
+                        let ret = remoteFactory.call(
+                            session: proc,
+                            name: function,
+                            functionPointer: ptr,
+                            args: args,
+                            timeout: Int32(customTimeoutMs)
+                        )
 
                         let err = proc.lastError ?? ""
                         let suffix = err.isEmpty ? "" : " (err: \(err))"

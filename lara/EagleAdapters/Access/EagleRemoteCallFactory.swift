@@ -44,13 +44,31 @@ nonisolated struct EagleRemoteCallFactory {
     ) -> UInt64? {
         let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
         guard let pointer = dlsym(defaultHandle, name) else { return nil }
+        return call(
+            session: session,
+            name: name,
+            functionPointer: pointer,
+            args: args,
+            timeout: timeout
+        )
+    }
+
+    /// Invoke an already resolved pointer. This keeps raw RemoteCall buffer
+    /// handling out of presentation code while preserving address-based tools.
+    func call(
+        session: RemoteCall,
+        name: String,
+        functionPointer: UnsafeMutableRawPointer,
+        args: [UInt64],
+        timeout: Int32
+    ) -> UInt64 {
         var argsCopy = args
         return name.withCString { cName in
             UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
                 session.doStable(
                     withTimeout: timeout,
                     functionName: UnsafeMutablePointer(mutating: cName),
-                    functionPointer: pointer,
+                    functionPointer: functionPointer,
                     args: buffer.baseAddress,
                     argCount: UInt(args.count)
                 )

@@ -74,6 +74,15 @@ require(factory.destroy(session) == 17 && session!.destroyCount == 1,
         "Session teardown result changed")
 require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 45,
         "Native result changed")
+nativeCallResult = 77
+let explicitPointer = UnsafeMutableRawPointer(bitPattern: 1)!
+require(factory.call(
+    session: session!,
+    name: "getpid",
+    functionPointer: explicitPointer,
+    args: [11, 22],
+    timeout: 123
+) == 77, "Explicit pointer result changed")
 nativeCallResult = 0
 require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 0,
         "Native zero result must stay distinct from a missing symbol")
@@ -92,3 +101,13 @@ print("PASS: RemoteCall factory, daemon wake, transfer, teardown and native call
         check=True,
     )
     subprocess.run([str(binary)], check=True)
+
+remote_view = (root / "lara/views/tweaks/RemoteView.swift").read_text()
+for forbidden in (
+    "RemoteCall(process:",
+    "proc.doStable(",
+    "proc.destroy()",
+):
+    if forbidden in remote_view:
+        raise SystemExit(f"RemoteView bypasses EagleRemoteCallFactory: {forbidden}")
+print("PASS: RemoteView routes creation, invocation and teardown through the adapter")
