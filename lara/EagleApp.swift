@@ -1,6 +1,6 @@
 //
-//  lara.swift
-//  lara
+//  EagleApp.swift
+//  Eagle
 //
 //  Created by ruter on 23.03.26.
 //
@@ -12,7 +12,7 @@ let g_isunsupported: Bool = isunsupported()
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main
-struct LaraCustomApp: App {
+struct EagleApp: App {
     @StateObject private var mgr = laramgr.shared
     @Environment(\.scenePhase) var scenephase
     @AppStorage("keepAlive") private var keepalive: Bool = false

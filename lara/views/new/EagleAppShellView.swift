@@ -27,7 +27,7 @@ struct EagleAppShellView: View {
                 }
                 .tag(EagleAppSection.access)
 
-            LaraHomeView()
+            EagleHomeView()
                 .id(language)
                 .environment(\.laraMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)

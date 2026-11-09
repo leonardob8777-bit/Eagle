@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct LaraHomeView: View {
+struct EagleHomeView: View {
     @ObservedObject private var mgr = laramgr.shared
     /// NEW on Wallpapers and Passcode only while their galleries hold something really new.
     @ObservedObject private var newItems = EagleNewItems.shared
