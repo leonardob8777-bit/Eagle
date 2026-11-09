@@ -5,6 +5,8 @@
 The reference before this work is `bda9558` (shared source baseline
 `f7b5ef5`). The app and engine worktrees remain separate. This integration
 branch combines their reviewed commits and has not been merged into main.
+The ordinary-session setup cut starts from engine reference `d19ebaa` and
+integration reference `545c5f6`; both remain in history.
 
 ## Completed source boundaries
 
@@ -52,6 +54,14 @@ branch combines their reviewed commits and has not been merged into main.
   invokes the app's safety lock. A stale result completes the callback while
   leaving the newer generation's state intact. Background cleanup still
   enters through `laramgr.rcdestroy`.
+- `EagleRemoteCallSetupCoordinator` owns ordinary admission, valid-session
+  reuse, stale/incomplete-session cleanup and initialization. `laramgr.rcinit`
+  supplies the app-active check and remains the existing caller facade.
+  Cleanup must finish before initialization; admission is checked again after
+  cleanup. A failed cleanup retains the original session and safety-locks
+  retries. Late results preserve the newer generation's state. If the host
+  disappears during initialization, the candidate is cleaned up and the
+  completion reports failure.
 
 ## Proof boundary
 
@@ -74,7 +84,20 @@ daemon admission, worker callbacks, FIFO ordering and continued processing
 after a failed initialization. The teardown coordinator at `f6113d5` passed
 unsigned Debug and Release arm64e builds. The background lifecycle test uses
 simulated transport to verify a failed teardown and a stale completion.
-The project-membership gate covers 129
+The ordinary-session coordinator at `b309998` also passed unsigned Debug and
+Release arm64e builds. Its production facade, session getter, validator and
+coordinator are exercised by `scripts/verify_remote_call_setup_coordinator.py`
+against a simulated transport. The checks cover admission, valid reuse,
+incomplete/unhealthy/wrong-target repair, failed-cleanup retry locking,
+foreground rechecks, invalid and failed initialization, and late/ownerless
+completion. Background lifecycle and Prepare cleanup checks also passed.
+The existing native `RemoteCall` non-Sendable capture warnings remain in the
+extracted worker closures; this cut does not claim Swift 6 concurrency safety.
+The separate engine-free module gate passed Debug and Release with 86 Core
+sources and 24 benign adapters. The current project-membership test rejected
+297 invalid cases. Prepare matrices, kernel pointer guards and localization
+were rerun successfully after this cut.
+The project-membership gate covers 130
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -88,7 +111,7 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move standard and fresh SpringBoard session setup out of
+1. Move fresh SpringBoard session setup out of
    `laramgr`, preserving timeout, generation and safety-lock behavior.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
