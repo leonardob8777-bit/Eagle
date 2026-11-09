@@ -186,11 +186,11 @@ final class laramgr: ObservableObject {
         }
     }
 
-    private func enqueueDSLog(_ message: String) {
+    func enqueueDSLog(_ message: String) {
         scheduleDSUIFlush(logLine: message, progress: nil)
     }
 
-    private func enqueueDSProgress(_ progress: Double) {
+    func enqueueDSProgress(_ progress: Double) {
         scheduleDSUIFlush(logLine: nil, progress: progress)
     }
 
@@ -236,22 +236,6 @@ final class laramgr: ObservableObject {
         }
     }
 
-    private func resetPreparedSubsystemStateForNewRun() {
-        kaccessready = false
-        kaccesserror = nil
-        testresult = nil
-        vfsready = false
-        vfsattempted = false
-        vfsfailed = false
-        vfsrunning = false
-        vfsprogress = 0.0
-        sbxready = false
-        sbxattempted = false
-        sbxfailed = false
-        sbxrunning = false
-        kernbase = 0
-        kernslide = 0
-    }
 
     #if !DISABLE_REMOTECALL
     private func remoteCallSessionIssue(
@@ -261,83 +245,21 @@ final class laramgr: ObservableObject {
         remoteSessionValidator.issue(session, process: process)
     }
 
-    private func detachRemoteCallStateForPrepareStart() -> RemoteCall? {
-        remoteSessions.advanceGeneration()
-        let previousSession = remoteSessions.detachSession()
-        rcready = false
-        rcfailed = false
-        rcLastError = nil
-        remoteSessions.resetTransientLifecycle()
-        return previousSession
-    }
     #endif
 
     func run(completion: ((Bool) -> Void)? = nil) {
-        guard !dsrunning, !fileopinprogress else {
-            completion?(false)
-            return
-        }
-        #if !DISABLE_REMOTECALL
-        guard remoteCallAdmission.allowsPrepare else {
-            rcLastError = rcSafetyReason ??
-                "Finish or reopen Eagle before running Prepare again"
-            completion?(false)
-            return
-        }
-        #endif
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        let machine = devicemachine()
-        let systemBuild = eagleSystemBuild()?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let context = EagleAccessContext(version: version, machine: machine, systemBuild: systemBuild)
-        guard let accessRoute = EagleAccessComposition.select(for: context),
-              let engine = EaglePrepareEngineRegistry.make(for: accessRoute) else {
-            let support = eagleSupportAssessment(version: version, machine: machine, systemBuild: systemBuild)
-            globallogger.log("(prepare) blocked before DarkSword: \(support.reason.rawValue)")
-            completion?(false)
-            return
-        }
+        EaglePrepareStartCoordinator().start(
+            admission: remoteCallAdmission, store: remoteSessions,
+            host: self, completion: completion
+        )
+    }
 
+    func installPrepareEngine(_ engine: any EaglePrepareEngine) {
         prepareEngine = engine
-        resetPreparedSubsystemStateForNewRun()
-        #if !DISABLE_REMOTECALL
-        let previousRemoteCallSession = detachRemoteCallStateForPrepareStart()
-        #else
-        let previousRemoteCallSession: RemoteCall? = nil
-        #endif
+    }
 
-        let route = eaglePrepareExecutionRoute(
-            version: version,
-            machine: machine,
-            systemBuild: systemBuild
-        )
-        if route == .a18KernelStageLab {
-            // The private lab owns its deliberately one-shot journal record.
-            // Do not replace it with the rolling public-attempt record.
-            prepareAttemptID = nil
-        } else {
-            prepareAttemptID = EaglePrepareAttemptJournal.beginLatest(
-                route: route.rawValue,
-                machine: machine,
-                systemBuild: systemBuild.flatMap { $0.isEmpty ? nil : $0 } ?? "unknown"
-            )
-        }
-        let attemptID = prepareAttemptID
-        dsrunning = true
-        dsready = false
-        dsfailed = false
-        dsattempted = true
-        dsprogress = 0.0
-        log = ""
-        
-        engine.configureCallbacks(
-            log: { [weak self] message in self?.enqueueDSLog(message) },
-            progress: { [weak self] progress in self?.enqueueDSProgress(progress) }
-        )
-        EaglePrepareRunCoordinator().start(
-            engine: engine, previousSession: previousRemoteCallSession,
-            attemptID: attemptID, store: remoteSessions, host: self,
-            completion: completion
-        )
+    func installPrepareAttempt(_ attemptID: String?) {
+        prepareAttemptID = attemptID
     }
     
 
@@ -756,4 +678,4 @@ final class laramgr: ObservableObject {
 extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
 #endif
 
-extension laramgr: EaglePrepareRunHost, EaglePrepareSubsystemHost {}
+extension laramgr: EaglePrepareStartHost {}

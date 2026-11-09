@@ -1,0 +1,131 @@
+import Foundation
+
+@MainActor
+protocol EaglePrepareStartHost: EaglePrepareRunHost, EaglePrepareSubsystemHost {
+    var fileopinprogress: Bool { get }
+    var rcSafetyReason: String? { get }
+    var rcLastError: String? { get set }
+    var rcready: Bool { get set }
+    var rcfailed: Bool { get set }
+    var dsattempted: Bool { get set }
+    var kaccessready: Bool { get set }
+    var kaccesserror: String? { get set }
+    var testresult: String? { get set }
+    var log: String { get set }
+    func installPrepareEngine(_ engine: any EaglePrepareEngine)
+    func installPrepareAttempt(_ attemptID: String?)
+    func enqueueDSLog(_ message: String)
+    func enqueueDSProgress(_ progress: Double)
+}
+
+/// Admits and configures one Prepare attempt before handing it to the execution
+/// coordinator. Compatibility selection and the private lab journal policy are
+/// preserved; a rejected request never resets state or starts a new journal.
+@MainActor
+struct EaglePrepareStartCoordinator {
+    func start(
+        admission: EagleRemoteCallAdmission,
+        store: EagleRemoteCallSessionStore,
+        host: any EaglePrepareStartHost,
+        completion: ((Bool) -> Void)?
+    ) {
+        guard !host.dsrunning, !host.fileopinprogress else {
+            completion?(false)
+            return
+        }
+        #if !DISABLE_REMOTECALL
+        guard admission.allowsPrepare else {
+            host.rcLastError = host.rcSafetyReason ??
+                "Finish or reopen Eagle before running Prepare again"
+            completion?(false)
+            return
+        }
+        #endif
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let machine = devicemachine()
+        let systemBuild = eagleSystemBuild()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = EagleAccessContext(version: version, machine: machine, systemBuild: systemBuild)
+        guard let accessRoute = EagleAccessComposition.select(for: context),
+              let engine = EaglePrepareEngineRegistry.make(for: accessRoute) else {
+            let support = eagleSupportAssessment(version: version, machine: machine, systemBuild: systemBuild)
+            globallogger.log("(prepare) blocked before DarkSword: \(support.reason.rawValue)")
+            completion?(false)
+            return
+        }
+
+        host.installPrepareEngine(engine)
+        resetSubsystemState(host: host)
+        #if !DISABLE_REMOTECALL
+        let previousRemoteCallSession = detachRemoteState(store: store, host: host)
+        #else
+        let previousRemoteCallSession: RemoteCall? = nil
+        #endif
+
+        let route = eaglePrepareExecutionRoute(
+            version: version,
+            machine: machine,
+            systemBuild: systemBuild
+        )
+        let attemptID: String?
+        if route == .a18KernelStageLab {
+            // The private lab owns its deliberately one-shot journal record.
+            // Do not replace it with the rolling public-attempt record.
+            attemptID = nil
+        } else {
+            attemptID = EaglePrepareAttemptJournal.beginLatest(
+                route: route.rawValue,
+                machine: machine,
+                systemBuild: systemBuild.flatMap { $0.isEmpty ? nil : $0 } ?? "unknown"
+            )
+        }
+        host.installPrepareAttempt(attemptID)
+        host.dsrunning = true
+        host.dsready = false
+        host.dsfailed = false
+        host.dsattempted = true
+        host.dsprogress = 0.0
+        host.log = ""
+
+        engine.configureCallbacks(
+            log: { [weak host] message in host?.enqueueDSLog(message) },
+            progress: { [weak host] progress in host?.enqueueDSProgress(progress) }
+        )
+        EaglePrepareRunCoordinator().start(
+            engine: engine, previousSession: previousRemoteCallSession,
+            attemptID: attemptID, store: store, host: host,
+            completion: completion
+        )
+    }
+
+    private func resetSubsystemState(host: any EaglePrepareStartHost) {
+        host.kaccessready = false
+        host.kaccesserror = nil
+        host.testresult = nil
+        host.vfsready = false
+        host.vfsattempted = false
+        host.vfsfailed = false
+        host.vfsrunning = false
+        host.vfsprogress = 0.0
+        host.sbxready = false
+        host.sbxattempted = false
+        host.sbxfailed = false
+        host.sbxrunning = false
+        host.kernbase = 0
+        host.kernslide = 0
+    }
+
+    #if !DISABLE_REMOTECALL
+    private func detachRemoteState(
+        store: EagleRemoteCallSessionStore,
+        host: any EaglePrepareStartHost
+    ) -> RemoteCall? {
+        store.advanceGeneration()
+        let previousSession = store.detachSession()
+        host.rcready = false
+        host.rcfailed = false
+        host.rcLastError = nil
+        store.resetTransientLifecycle()
+        return previousSession
+    }
+    #endif
+}

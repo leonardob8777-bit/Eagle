@@ -26,9 +26,14 @@ final class Events {
     func append(_ event: String) { lock.lock(); defer { lock.unlock() }; values.append(event) }
     var all: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }
+var journalAvailable = true
 enum EaglePrepareAttemptJournal {
     enum Stage: String { case armed, darkSwordRunning, darkSwordReady, sandboxOpening }
-    static func beginLatest(route: String, machine: String, systemBuild: String) -> String? { Events.shared.append("armed"); return "attempt" }
+    static func beginLatest(route: String, machine: String, systemBuild: String) -> String? {
+        Events.shared.append("journal-begin:\(route):\(machine):\(systemBuild)")
+        guard journalAvailable else { return nil }
+        Events.shared.append("armed"); return "attempt"
+    }
     static func mark(_ id: String?, stage: Stage, detail: String? = nil) {
         if let id { Events.shared.append("journal-owner:\(id)"); Events.shared.append(stage.rawValue) }
     }
@@ -38,10 +43,14 @@ enum EaglePrepareAttemptJournal {
 }
 struct Support { var allowsPrepare = true; var reason = Reason(); struct Reason { let rawValue = "supported" } }
 enum Route: String { case stableLegacy, a18KernelStageLab }
+var executionRoute = Route.stableLegacy
+var systemBuildInput: String? = "22F76"
+var observedBuild: String?
+var routeAvailable = true
 func eagleSupportAssessment(version: OperatingSystemVersion, machine: String, systemBuild: String?) -> Support { Support() }
-func eagleSystemBuild() -> String? { "22F76" }
+func eagleSystemBuild() -> String? { systemBuildInput }
 func devicemachine() -> String { "iPhone17,3" }
-func eaglePrepareExecutionRoute(version: OperatingSystemVersion, machine: String, systemBuild: String?) -> Route { .stableLegacy }
+func eaglePrepareExecutionRoute(version: OperatingSystemVersion, machine: String, systemBuild: String?) -> Route { executionRoute }
 struct EagleAccessContext {
     let version: OperatingSystemVersion
     let machine: String
@@ -54,7 +63,8 @@ var selectedEngineID = EagleLegacyDarkSwordRoute.engineID
 var selectedScope = EagleAccessScope.fullPrepare
 enum EagleAccessComposition {
     static func select(for context: EagleAccessContext) -> EagleAccessRoute? {
-        EagleAccessRoute(engineID: selectedEngineID, scope: selectedScope)
+        observedBuild = context.systemBuild
+        return routeAvailable ? EagleAccessRoute(engineID: selectedEngineID, scope: selectedScope) : nil
     }
 }
 final class Logger { func log(_ message: String) {}; func divider() {} }
@@ -166,6 +176,8 @@ final class laramgr {
         )
     }
     var dsready = false, dsfailed = false, dsattempted = false
+    var kaccessready = false
+    var kaccesserror: String?, testresult: String?
     var hasOffsets = false
     var vfsready = false, vfsattempted = false, vfsfailed = false, vfsrunning = false
     var sbxready = false, sbxattempted = false, sbxfailed = false, sbxrunning = false
@@ -183,7 +195,6 @@ final class laramgr {
         get { remoteSessions.session }
         set { remoteSessions.replaceSession(newValue) }
     }
-    func resetPreparedSubsystemStateForNewRun() {}
     func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
     func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
     func logmsg(_ message: String) { Events.shared.append("app-log:\(message)") }
@@ -202,10 +213,12 @@ engine_sources = "\n".join(
         "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
         "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
         "lara/EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
+        "lara/EagleAdapters/Access/EaglePrepareStartCoordinator.swift",
     )
 )
-swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareRunHost, EaglePrepareSubsystemHost {")
-swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
+swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareStartHost {")
+swift += block("func installPrepareEngine(") + "\n"
+swift += block("func installPrepareAttempt(") + "\n"
 swift += block("func run(completion:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
 swift += block("func sbxescape(completion:") + "\n"
@@ -225,9 +238,15 @@ func require(_ value: @autoclosure () -> Bool, _ message: String) {
 }
 @MainActor func runScenario() {
 let scenario = CommandLine.arguments[1]
-let blockedRoute = scenario == "unknown-engine" || scenario == "kernel-stage"
+let blockedRoute = ["unknown-engine", "kernel-stage", "no-route"].contains(scenario)
 if scenario == "unknown-engine" { selectedEngineID = "unregistered" }
 if scenario == "kernel-stage" { selectedScope = .kernelStageOnly }
+if scenario == "no-route" { routeAvailable = false }
+if scenario == "lab-journal" { executionRoute = .a18KernelStageLab }
+if scenario == "journal-unavailable" { journalAvailable = false }
+if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
+if scenario == "build-empty" { systemBuildInput = " \n " }
+if scenario == "build-nil" { systemBuildInput = nil }
 let manager = laramgr.shared
 func rejectUnpreparedStages() {
     let eventCount = Events.shared.all.count
@@ -248,7 +267,29 @@ manager.kwrite32(address: 10, value: 20)
 require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("write32"), "Writes require Prepare")
 var completion: Bool?
 let remote = RemoteCall()
-if scenario != "no-session" && !blockedRoute { manager.sbProc = remote }
+if scenario != "no-session" { manager.sbProc = remote }
+if blockedRoute || scenario.hasPrefix("admission-") {
+    manager.kaccessready = true; manager.log = "keep log"
+    manager.prepareAttemptID = "previous"
+}
+switch scenario {
+case "admission-busy": manager.dsrunning = true
+case "admission-file": manager.fileopinprogress = true
+case "admission-remote": manager.rcrunning = true
+case "admission-fresh": manager.remoteSessions.beginFreshSession()
+case "admission-native": require(manager.remoteSessions.beginExclusiveCall(label: "owner"), "Missing native reservation")
+case "admission-locked": manager.rcSafetyLocked = true; manager.rcSafetyReason = "locked reason"
+default: break
+}
+if scenario == "state-reset" {
+    manager.kaccessready = true; manager.kaccesserror = "old"; manager.testresult = "old"
+    manager.vfsready = true; manager.vfsattempted = true; manager.vfsfailed = true
+    manager.vfsrunning = true; manager.vfsprogress = 0.8; manager.vfsinitlog = "keep VFS log"
+    manager.sbxready = true; manager.sbxattempted = true; manager.sbxfailed = true; manager.sbxrunning = true
+    manager.kernbase = 99; manager.kernslide = 99; manager.hasOffsets = true
+    manager.rcready = true; manager.rcfailed = true; manager.rcLastError = "old"
+    manager.dsready = true; manager.dsfailed = true; manager.dsprogress = 0.8; manager.log = "old"
+}
 if scenario == "cleanup-failure" { remote.result = -1 }
 if scenario == "kernel-failure" { kernelResult = -1 }
 if scenario == "invalid-primitive" { primitiveReady = false }
@@ -262,6 +303,27 @@ manager.run {
     precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
     completions += 1
     completion = $0
+}
+if blockedRoute || scenario.hasPrefix("admission-") {
+    require(completion == false && completions == 1, "Rejected request must complete synchronously once")
+    require(manager.kaccessready && manager.log == "keep log" && manager.prepareAttemptID == "previous",
+            "Rejected request must not reset state or replace the attempt")
+    require(manager.sbProc === remote && manager.remoteSessions.generation == 0,
+            "Rejected request must not detach or invalidate the session")
+    require(!manager.dsattempted && !Events.shared.all.contains("armed") && !Events.shared.all.contains("ds_run"),
+            "Rejected request must not record or enter Prepare")
+    require(remote.entered.wait(timeout: .now()) == .timedOut, "Rejected request must not start cleanup")
+    if scenario == "admission-locked" { require(manager.rcLastError == "locked reason", "Lock diagnostic changed") }
+    print("PASS: \(scenario)")
+    return
+}
+if scenario == "state-reset" {
+    require(!manager.kaccessready && manager.kaccesserror == nil && manager.testresult == nil, "Access state was not reset")
+    require(!manager.vfsready && !manager.vfsattempted && !manager.vfsfailed && !manager.vfsrunning && manager.vfsprogress == 0, "VFS state was not reset")
+    require(!manager.sbxready && !manager.sbxattempted && !manager.sbxfailed && !manager.sbxrunning, "Sandbox state was not reset")
+    require(manager.kernbase == 0 && manager.kernslide == 0 && !manager.rcready && !manager.rcfailed && manager.rcLastError == nil, "Native session state was not reset")
+    require(manager.dsrunning && !manager.dsready && !manager.dsfailed && manager.dsattempted && manager.dsprogress == 0, "New attempt status changed")
+    require(manager.log.isEmpty && manager.vfsinitlog == "keep VFS log" && manager.hasOffsets, "Unrelated state was cleared")
 }
 if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
@@ -280,6 +342,17 @@ while completion == nil && Date() < deadline { RunLoop.current.run(until: Date()
 require(completion != nil && !manager.dsrunning, "Completion must leave no running flag")
 require(completions == 1, "Prepare must complete once")
 let events = Events.shared.all
+if scenario == "lab-journal" || scenario == "journal-unavailable" {
+    require(completion == true && manager.dsready && manager.prepareAttemptID == nil, "Nil journal ID must preserve execution behavior")
+    require(!events.contains("armed") && !events.contains("darkSwordRunning") && !events.contains("darkSwordReady"), "No public journal record may be modified without an attempt ID")
+    require(events.filter { $0.hasPrefix("journal-begin:") }.count == (scenario == "lab-journal" ? 0 : 1), "Private lab journal must not be replaced")
+    print("PASS: \(scenario)")
+    return
+}
+let expectedBuild: String? = scenario == "build-nil" ? nil : (scenario == "build-empty" ? "" : "22F76")
+require(observedBuild == expectedBuild, "Build normalization changed before route selection")
+require(events.contains("journal-begin:stableLegacy:iPhone17,3:\(expectedBuild?.isEmpty == false ? expectedBuild! : "unknown")"), "Journal build fallback changed")
+if scenario == "state-reset" { manager.hasOffsets = false }
 require(!events.contains("journal-owner:replacement"), "Completion must not write another attempt's journal")
 if scenario == "journal-ownership" { manager.prepareAttemptID = "attempt" }
 if blockedRoute {
@@ -379,5 +452,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True, timeout=55)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
         subprocess.run([str(binary), scenario], check=True, timeout=15)
