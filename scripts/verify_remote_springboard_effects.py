@@ -37,6 +37,24 @@ func get_performance_hud(_ session: RemoteCall?) -> Int32 { lastCall = "getHUD";
 func set_performance_hud(_ session: RemoteCall?, _ selection: Int32) -> Int32 {
     lastCall = "setHUD"; integerArguments = [selection]; return 18
 }
+func enable_freaky_dog_overlay(_ session: RemoteCall) -> UInt64 {
+    lastCall = "enableDog"; return 0x1234
+}
+func move_freaky_dog_overlay(
+    _ session: RemoteCall,
+    _ view: UInt64,
+    _ x: Int32,
+    _ y: Int32,
+    _ width: Int32,
+    _ height: Int32
+) -> Int32 {
+    lastCall = "moveDog"
+    integerArguments = [Int32(view), x, y, width, height]
+    return 19
+}
+func disable_freaky_dog_overlay(_ session: RemoteCall) -> Int32 {
+    lastCall = "disableDog"; return 20
+}
 
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { fatalError(message) }
@@ -58,6 +76,15 @@ require(effects.enableDebugOverlay(session: session) == 16 && lastCall == "overl
 require(effects.performanceHUD(session: session) == 17 && lastCall == "getHUD", "HUD read changed")
 require(effects.setPerformanceHUD(session: session, selection: 8) == 18, "HUD write result changed")
 require(lastCall == "setHUD" && integerArguments == [8], "HUD selection changed")
+require(effects.enableFreakyDogOverlay(session: session) == 0x1234 && lastCall == "enableDog",
+        "Overlay creation changed")
+require(effects.moveFreakyDogOverlay(
+    session: session, view: 7, x: 10, y: 20, width: 30, height: 40
+) == 19, "Overlay move result changed")
+require(lastCall == "moveDog" && integerArguments == [7, 10, 20, 30, 40],
+        "Overlay move arguments changed")
+require(effects.disableFreakyDogOverlay(session: session) == 20 && lastCall == "disableDog",
+        "Overlay teardown changed")
 print("PASS: SpringBoard effect arguments and native results are preserved")
 '''
     )
@@ -84,6 +111,9 @@ for forbidden in (
     "enable_debug_overlay(mgr.",
     "get_performance_hud(mgr.",
     "set_performance_hud(mgr.",
+    "enable_freaky_dog_overlay(proc)",
+    "move_freaky_dog_overlay(proc",
+    "disable_freaky_dog_overlay(proc)",
 ):
     if forbidden in remote_view:
         raise SystemExit(f"RemoteView bypasses SpringBoard effect adapter: {forbidden}")

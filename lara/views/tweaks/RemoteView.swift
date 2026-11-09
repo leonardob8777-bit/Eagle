@@ -10,6 +10,7 @@ import Darwin
 
 struct RemoteView: View {
     @ObservedObject var mgr: laramgr
+    private let applicationEffects = EagleRemoteApplicationEffects()
     private let remoteFactory = EagleRemoteCallFactory()
     private let marketplaceEffects = EagleRemoteMarketplaceEffects()
     private let springBoardEffects = EagleRemoteSpringBoardEffects()
@@ -330,7 +331,7 @@ struct RemoteView: View {
             
             Section {
                 Button {
-                    youtube_tweak(mgr.ytProc)
+                    applicationEffects.applyYouTubeTweaks(session: mgr.ytProc)
                 } label: {
                     Text("Generic Youtube Tweaks")
                 }
@@ -424,7 +425,7 @@ struct RemoteView: View {
             } header: {
                 Text("Custom RemoteCall")
             } footer: {
-                Text("Calls a symbol (via dlsym) or an absolute address. Numeric args are passed as x0-x7 then stack.")
+                Text("Resolves a symbol or an absolute address. Numeric args are passed as x0-x7 then stack.")
             }
             .disabled(!mgr.rcready || running)
 
@@ -561,7 +562,7 @@ struct RemoteView: View {
             return
         }
 
-        let view = enable_freaky_dog_overlay(proc)
+        let view = springBoardEffects.enableFreakyDogOverlay(session: proc)
         guard view != 0 else {
             mgr.logmsg("(rc) enable_freaky_dog_overlay() failed")
             return
@@ -588,7 +589,14 @@ struct RemoteView: View {
                 let size = Int.random(in: 110...220)
                 let x = Int.random(in: 0...max(maxw - size, 0))
                 let y = Int.random(in: 40...max(maxh - size, 40))
-                let result = move_freaky_dog_overlay(proc, view, Int32(x), Int32(y), Int32(size), Int32(size))
+                let result = springBoardEffects.moveFreakyDogOverlay(
+                    session: proc,
+                    view: view,
+                    x: Int32(x),
+                    y: Int32(y),
+                    width: Int32(size),
+                    height: Int32(size)
+                )
                 if result != 0 {
                     DispatchQueue.main.async {
                         self.mgr.logmsg("(rc) move_freaky_dog_overlay() failed: \(result)")
@@ -605,7 +613,7 @@ struct RemoteView: View {
     private func stopfreakydog(_ proc: RemoteCall) {
         freakyrunning = false
         freakyseq += 1
-        let result = disable_freaky_dog_overlay(proc)
+        let result = springBoardEffects.disableFreakyDogOverlay(session: proc)
         mgr.logmsg("(rc) disable_freaky_dog_overlay() -> \(result)")
     }
 

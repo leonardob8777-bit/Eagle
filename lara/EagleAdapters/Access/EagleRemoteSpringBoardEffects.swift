@@ -43,5 +43,24 @@ nonisolated struct EagleRemoteSpringBoardEffects {
     func setPerformanceHUD(session: RemoteCall?, selection: Int32) -> Int32 {
         set_performance_hud(session, selection)
     }
+
+    func enableFreakyDogOverlay(session: RemoteCall) -> UInt64 {
+        enable_freaky_dog_overlay(session)
+    }
+
+    func moveFreakyDogOverlay(
+        session: RemoteCall,
+        view: UInt64,
+        x: Int32,
+        y: Int32,
+        width: Int32,
+        height: Int32
+    ) -> Int32 {
+        move_freaky_dog_overlay(session, view, x, y, width, height)
+    }
+
+    func disableFreakyDogOverlay(session: RemoteCall) -> Int32 {
+        disable_freaky_dog_overlay(session)
+    }
 }
 #endif
