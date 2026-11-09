@@ -29,8 +29,12 @@ final class Events {
 enum EaglePrepareAttemptJournal {
     enum Stage: String { case armed, darkSwordRunning, darkSwordReady, sandboxOpening }
     static func beginLatest(route: String, machine: String, systemBuild: String) -> String? { Events.shared.append("armed"); return "attempt" }
-    static func mark(_ id: String?, stage: Stage, detail: String? = nil) { if id != nil { Events.shared.append(stage.rawValue) } }
-    static func finish(_ id: String?, succeeded: Bool, detail: String? = nil) { if id != nil { Events.shared.append(succeeded ? "completed" : "failed") } }
+    static func mark(_ id: String?, stage: Stage, detail: String? = nil) {
+        if let id { Events.shared.append("journal-owner:\(id)"); Events.shared.append(stage.rawValue) }
+    }
+    static func finish(_ id: String?, succeeded: Bool, detail: String? = nil) {
+        if let id { Events.shared.append("journal-owner:\(id)"); Events.shared.append(succeeded ? "completed" : "failed") }
+    }
 }
 struct Support { var allowsPrepare = true; var reason = Reason(); struct Reason { let rawValue = "supported" } }
 enum Route: String { case stableLegacy, a18KernelStageLab }
@@ -66,6 +70,7 @@ var nativeVFSLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
 var nativeVFSProgressCallback: ((Double) -> Void)?
 var nativeSandboxLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
 func ds_run() -> Int32 {
+    precondition(!Thread.isMainThread, "Native entry must stay on its worker")
     Events.shared.append("ds_run")
     "native callback".withCString { nativeLogCallback?($0) }
     nativeProgressCallback?(0.5)
@@ -128,6 +133,7 @@ final class RemoteCall {
     let proceed = DispatchSemaphore(value: 0)
     var result: Int32 = 0
     func destroy() -> Int32 {
+        precondition(!Thread.isMainThread, "Old-session cleanup must stay on its worker")
         Events.shared.append("destroy.begin"); entered.signal(); proceed.wait()
         Events.shared.append("destroy.end"); return result
     }
@@ -186,9 +192,10 @@ engine_sources = "\n".join(
         "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
         "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
+        "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
     )
 )
-swift = swift.replace("final class laramgr {", engine_sources + "\nfinal class laramgr {")
+swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareRunHost {")
 swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
 swift += block("func run(completion:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
@@ -207,6 +214,7 @@ swift += r'''
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
 }
+@MainActor func runScenario() {
 let scenario = CommandLine.arguments[1]
 let blockedRoute = scenario == "unknown-engine" || scenario == "kernel-stage"
 if scenario == "unknown-engine" { selectedEngineID = "unregistered" }
@@ -225,7 +233,12 @@ if scenario == "invalid-primitive" { primitiveReady = false }
 if scenario == "vfs-failure" { vfsResult = -1 }
 if scenario == "vfs-not-ready" { vfsReady = false }
 if scenario == "sandbox-failure" { sandboxResult = -1 }
-manager.run { completion = $0 }
+var completions = 0
+manager.run {
+    precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
+    completions += 1
+    completion = $0
+}
 if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
     require(!Events.shared.all.contains("ds_run"), "Kernel entry must wait for cleanup")
@@ -235,12 +248,16 @@ if scenario != "no-session" && !blockedRoute {
     var rival: Bool?
     manager.run { rival = $0 }
     require(rival == false && manager.dsrunning, "Concurrent Prepare rejected during cleanup")
+    if scenario == "journal-ownership" { manager.prepareAttemptID = "replacement" }
     remote.proceed.signal()
 }
 let deadline = Date().addingTimeInterval(3)
 while completion == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
 require(completion != nil && !manager.dsrunning, "Completion must leave no running flag")
+require(completions == 1, "Prepare must complete once")
 let events = Events.shared.all
+require(!events.contains("journal-owner:replacement"), "Completion must not write another attempt's journal")
+if scenario == "journal-ownership" { manager.prepareAttemptID = "attempt" }
 if blockedRoute {
     require(completion == false && !events.contains("ds_run") && !events.contains("armed"), "Unregistered or limited route entered Prepare")
 } else if scenario == "cleanup-failure" {
@@ -297,6 +314,8 @@ if blockedRoute {
     }
 }
 print("PASS: \(scenario)")
+}
+MainActor.assumeIsolated { runScenario() }
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as directory:
     work = Path(directory)
@@ -304,5 +323,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership"]:
         subprocess.run([str(binary), scenario], check=True)

@@ -301,6 +301,8 @@ final class laramgr: ObservableObject {
         resetPreparedSubsystemStateForNewRun()
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteCallStateForPrepareStart()
+        #else
+        let previousRemoteCallSession: RemoteCall? = nil
         #endif
 
         let route = eaglePrepareExecutionRoute(
@@ -331,84 +333,14 @@ final class laramgr: ObservableObject {
             log: { [weak self] message in self?.enqueueDSLog(message) },
             progress: { [weak self] progress in self?.enqueueDSProgress(progress) }
         )
-        #if !DISABLE_REMOTECALL
-        let remoteFactoryAdapter = remoteFactory
-        #endif
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            #if !DISABLE_REMOTECALL
-            // Finish the old transport before Prepare changes shared kernel
-            // state. Previously these ran on two unrelated global workers.
-            if let previousRemoteCallSession {
-                EaglePrepareAttemptJournal.mark(
-                    attemptID,
-                    stage: .armed,
-                    detail: "cleaning previous remote session before DarkSword"
-                )
-                if remoteFactoryAdapter.destroy(previousRemoteCallSession) != 0 {
-                    EaglePrepareAttemptJournal.finish(
-                        attemptID,
-                        succeeded: false,
-                        detail: "previous remote session cleanup failed; DarkSword was not entered"
-                    )
-                    DispatchQueue.main.async {
-                        guard let self else { return }
-                        self.dsrunning = false
-                        self.dsfailed = true
-                        self.remoteSessions.replaceSession(previousRemoteCallSession)
-                        self.quarantineRemoteCall(reason: "Previous remote session could not be cleaned up before Prepare")
-                        completion?(false)
-                    }
-                    return
-                }
-            }
-            #endif
-            EaglePrepareAttemptJournal.mark(
-                attemptID,
-                stage: .darkSwordRunning,
-                detail: "native exploit entered"
-            )
-            let result = engine.enterNative()
-            
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.dsrunning = false
-                let nativeResult = engine.verifyNativeEntry(returnCode: result)
-                let success = nativeResult.primitiveVerified
-                if success {
-                    self.dsready = true
-                    self.dsfailed = false
-                    self.kernbase = nativeResult.kernelBase
-                    self.kernslide = nativeResult.kernelSlide
-                    self.logmsg("\n(ds) exploit success!")
-                    self.logmsg(String(format: "(ds) kernel_base:  0x%llx", self.kernbase))
-                    self.logmsg(String(format: "(ds) kernel_slide: 0x%llx\n", self.kernslide))
-                    globallogger.log("(ds) exploit success!")
-                    globallogger.log(String(format: "(ds) kernel_base:  0x%llx", self.kernbase))
-                    globallogger.log(String(format: "(ds) kernel_slide: 0x%llx", self.kernslide))
-                    globallogger.divider()
-                    EaglePrepareAttemptJournal.mark(
-                        self.prepareAttemptID,
-                        stage: .darkSwordReady,
-                        detail: "kernel primitive verified"
-                    )
-                } else {
-                    self.dsfailed = true
-                    self.logmsg("\nexploit failed.\n")
-                    globallogger.log("exploit failed.")
-                    globallogger.divider()
-                    EaglePrepareAttemptJournal.finish(
-                        self.prepareAttemptID,
-                        succeeded: false,
-                        detail: "DarkSword returned without a verified primitive"
-                    )
-                }
-                self.dsprogress = 1.0
-                completion?(success)
-            }
-        }
+        EaglePrepareRunCoordinator().start(
+            engine: engine, previousSession: previousRemoteCallSession,
+            attemptID: attemptID, store: remoteSessions, host: self,
+            completion: completion
+        )
     }
     
+
     func logmsg(_ message: String) {
         diagnostics.enqueue(message, retaining: self)
     }
@@ -895,3 +827,5 @@ final class laramgr: ObservableObject {
 #if !DISABLE_REMOTECALL
 extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
 #endif
+
+extension laramgr: EaglePrepareRunHost {}
