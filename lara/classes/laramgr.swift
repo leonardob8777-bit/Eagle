@@ -444,6 +444,7 @@ final class laramgr: ObservableObject {
             )
         }
         let attemptID = prepareAttemptID
+        let engine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
         dsrunning = true
         dsready = false
         dsfailed = false
@@ -493,21 +494,18 @@ final class laramgr: ObservableObject {
                 stage: .darkSwordRunning,
                 detail: "native exploit entered"
             )
-            let result = ds_run()
+            let result = engine.enterNative()
             
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.dsrunning = false
-                let success = result == 0 &&
-                    ds_is_ready() &&
-                    ds_get_our_proc() != 0 &&
-                    ds_get_our_task() != 0 &&
-                    ds_get_kernel_base() != 0
+                let nativeResult = engine.verifyNativeEntry(returnCode: result)
+                let success = nativeResult.primitiveVerified
                 if success {
                     self.dsready = true
                     self.dsfailed = false
-                    self.kernbase = ds_get_kernel_base()
-                    self.kernslide = ds_get_kernel_slide()
+                    self.kernbase = nativeResult.kernelBase
+                    self.kernslide = nativeResult.kernelSlide
                     self.logmsg("\n(ds) exploit success!")
                     self.logmsg(String(format: "(ds) kernel_base:  0x%llx", self.kernbase))
                     self.logmsg(String(format: "(ds) kernel_slide: 0x%llx\n", self.kernslide))

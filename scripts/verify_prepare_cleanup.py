@@ -34,10 +34,23 @@ enum EaglePrepareAttemptJournal {
 }
 struct Support { var allowsPrepare = true; var reason = Reason(); struct Reason { let rawValue = "supported" } }
 enum Route: String { case stableLegacy, a18KernelStageLab }
-func eagleSupportAssessment() -> Support { Support() }
+func eagleSupportAssessment(version: OperatingSystemVersion, machine: String, systemBuild: String?) -> Support { Support() }
 func eagleSystemBuild() -> String? { "22F76" }
 func devicemachine() -> String { "iPhone17,3" }
 func eaglePrepareExecutionRoute(version: OperatingSystemVersion, machine: String, systemBuild: String?) -> Route { .stableLegacy }
+struct EagleAccessContext {
+    let version: OperatingSystemVersion
+    let machine: String
+    let systemBuild: String?
+}
+enum EagleAccessScope { case fullPrepare }
+struct EagleAccessRoute { let engineID: String; let scope: EagleAccessScope }
+enum EagleLegacyDarkSwordRoute { static let engineID = "darksword" }
+enum EagleAccessComposition {
+    static func select(for context: EagleAccessContext) -> EagleAccessRoute? {
+        EagleAccessRoute(engineID: EagleLegacyDarkSwordRoute.engineID, scope: .fullPrepare)
+    }
+}
 final class Logger { func log(_ message: String) {}; func divider() {} }
 let globallogger = Logger()
 var kernelResult: Int32 = 0
@@ -79,6 +92,14 @@ final class laramgr {
     func logmsg(_ message: String) {}
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcready = false }
 '''.replace('get { storedSBProc }; set', 'get { storedSBProc } set')
+engine_sources = "\n".join(
+    (root / path).read_text()
+    for path in (
+        "lara/EagleCore/Access/EaglePrepareEngine.swift",
+        "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
+    )
+)
+swift = swift.replace("final class laramgr {", engine_sources + "\nfinal class laramgr {")
 swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
 swift += block("func run(completion:") + "\n}\n"
 swift += r'''
