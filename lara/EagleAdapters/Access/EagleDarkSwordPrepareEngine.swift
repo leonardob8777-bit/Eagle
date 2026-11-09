@@ -180,4 +180,33 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     func fileSize(path: String) -> Int64 {
         vfs_filesize(path)
     }
+
+    func writeFile(path: String, data: Data) -> Bool {
+        var written = 0
+        return data.withUnsafeBytes { pointer -> Bool in
+            guard let base = pointer.baseAddress else { return data.isEmpty }
+            while written < data.count {
+                let count = vfs_write(
+                    path,
+                    base.advanced(by: written),
+                    data.count - written,
+                    off_t(written)
+                )
+                if count <= 0 { return false }
+                written += Int(count)
+            }
+            return true
+        }
+    }
+
+    func overwriteFile(target: String, source: String) -> Int32 {
+        vfs_overwritefile(target, source)
+    }
+
+    func zeroFile(path: String, entireFile: Bool) -> Int32 {
+        if entireFile {
+            return path.withCString { vfs_zerofile($0) }
+        }
+        return path.withCString { vfs_zeropage($0, 0) }
+    }
 }

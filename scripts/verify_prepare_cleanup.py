@@ -91,6 +91,22 @@ func vfs_read(_ path: String, _ buffer: inout [UInt8], _ size: Int, _ offset: In
     for index in bytes.indices { buffer[index] = bytes[index] }
     return bytes.count
 }
+func vfs_write(_ path: String, _ buffer: UnsafeRawPointer, _ size: Int, _ offset: off_t) -> Int64 {
+    Events.shared.append("vfs_write")
+    return Int64(size)
+}
+func vfs_overwritefile(_ target: String, _ source: String) -> Int32 {
+    Events.shared.append("vfs_overwritefile")
+    return 0
+}
+func vfs_zerofile(_ path: UnsafePointer<CChar>) -> Int32 {
+    Events.shared.append("vfs_zerofile")
+    return 0
+}
+func vfs_zeropage(_ path: UnsafePointer<CChar>, _ offset: off_t) -> Int32 {
+    Events.shared.append("vfs_zeropage")
+    return 0
+}
 func sbx_escape(_ proc: UInt64) -> Int32 {
     Events.shared.append("sbx_escape")
     "sandbox callback".withCString { nativeSandboxLogCallback?($0) }
@@ -142,6 +158,7 @@ engine_sources = "\n".join(
     (root / path).read_text()
     for path in (
         "lara/EagleCore/Access/EagleVFSReadAccess.swift",
+        "lara/EagleCore/Access/EagleVFSWriteAccess.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
     )
@@ -153,7 +170,10 @@ swift += block("func vfsinit(completion:") + "\n"
 swift += block("func sbxescape(completion:") + "\n"
 swift += block("func vfslistdir(path:") + "\n"
 swift += block("func vfsread(path:") + "\n"
-swift += block("func vfssize(path:") + "\n}\n"
+swift += block("func vfssize(path:") + "\n"
+swift += block("func vfswrite(path:") + "\n"
+swift += block("func vfsoverwritefromlocalpath(target:") + "\n"
+swift += block("func vfszeropage(at ") + "\n}\n"
 swift += r'''
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
@@ -214,6 +234,13 @@ if scenario == "cleanup-failure" {
             let read = manager.vfsread(path: "test-file", maxSize: 3)
             require(read == Data("hel".utf8), "Bounded VFS read uses engine access")
             require(manager.vfslistdir(path: "missing") == nil, "Failed directory listing remains nil")
+            require(manager.vfswrite(path: "test-file", data: Data("ok".utf8)), "VFS write uses engine access")
+            let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try! Data("ok".utf8).write(to: source)
+            require(manager.vfsoverwritefromlocalpath(target: "target", source: source.path), "VFS overwrite uses engine access")
+            try? FileManager.default.removeItem(at: source)
+            require(manager.vfszeropage(at: "target", dumb: true), "Full-file zero uses engine access")
+            require(manager.vfszeropage(at: "target", dumb: false), "First-page zero uses engine access")
             var sandboxCompletion: Bool?
             manager.sbxescape { sandboxCompletion = $0 }
             let sandboxDeadline = Date().addingTimeInterval(3)

@@ -680,21 +680,7 @@ final class laramgr: ObservableObject {
     
     func vfswrite(path: String, data: Data) -> Bool {
         guard vfsready else { return false }
-        var written = 0
-        return data.withUnsafeBytes { ptr -> Bool in
-            guard let base = ptr.baseAddress else { return data.isEmpty }
-            while written < data.count {
-                let n = vfs_write(
-                    path,
-                    base.advanced(by: written),
-                    data.count - written,
-                    off_t(written)
-                )
-                if n <= 0 { return false }
-                written += Int(n)
-            }
-            return true
-        }
+        return prepareEngine.writeFile(path: path, data: data)
     }
     
     func vfssize(path: String) -> Int64 {
@@ -715,7 +701,7 @@ final class laramgr: ObservableObject {
             return false
         }
         
-        let r = vfs_overwritefile(target, source)
+        let r = prepareEngine.overwriteFile(target: target, source: source)
         
         print("(vfs) vfs_overwritefile returned: \(r)")
         
@@ -828,7 +814,7 @@ final class laramgr: ObservableObject {
         }
 
         if dumb {
-            let ok = path.withCString { vfs_zerofile($0) } == 0
+            let ok = prepareEngine.zeroFile(path: path, entireFile: true) == 0
 
             if !ok {
                 self.logmsg("(vfs) zerofile failed")
@@ -838,9 +824,7 @@ final class laramgr: ObservableObject {
             self.logmsg("(vfs) zeroed \(path)")
             return true
         } else {
-            let result = path.withCString { cpath in
-                vfs_zeropage(cpath, 0)
-            }
+            let result = prepareEngine.zeroFile(path: path, entireFile: false)
 
             if result != 0 {
                 self.logmsg("(vfs) zeropage failed")
