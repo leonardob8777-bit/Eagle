@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-protocol EagleRemoteCallBackgroundHost: AnyObject {
+protocol EagleRemoteCallBackgroundHost: AnyObject, Sendable {
     var fileopinprogress: Bool { get }
     var dsrunning: Bool { get }
     var rcrunning: Bool { get }

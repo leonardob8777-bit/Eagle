@@ -39,10 +39,10 @@ struct UIBackgroundTaskIdentifier: Equatable {
 final class UIApplication {
     static let shared = UIApplication()
     var serial = 0
-    var handlers: [Int: () -> Void] = [:]
+    var handlers: [Int: @MainActor @Sendable () -> Void] = [:]
     var failNextRegistration = false
     var ended: [Int] = []
-    func beginBackgroundTask(withName: String, expirationHandler: @escaping () -> Void) -> UIBackgroundTaskIdentifier {
+    func beginBackgroundTask(withName: String, expirationHandler: @escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier {
         precondition(withName == "EagleRemoteOperation")
         if failNextRegistration { failNextRegistration = false; return .invalid }
         serial += 1; handlers[serial] = expirationHandler
@@ -277,7 +277,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
     )
     binary = Path(temp) / "verify"
     subprocess.run([
-        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor", "-warnings-as-errors",
         str(repo / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
         str(repo / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift"),
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift"),

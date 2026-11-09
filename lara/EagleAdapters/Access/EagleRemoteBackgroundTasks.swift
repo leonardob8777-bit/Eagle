@@ -7,7 +7,7 @@ struct EagleRemoteBackgroundTask {
 /// The UIKit boundary for the time reservation used by remote operations.
 @MainActor
 struct EagleRemoteBackgroundTasks {
-    func begin(expiration: @escaping () -> Void) -> EagleRemoteBackgroundTask? {
+    func begin(expiration: @escaping @MainActor @Sendable () -> Void) -> EagleRemoteBackgroundTask? {
         let identifier = UIApplication.shared.beginBackgroundTask(
             withName: "EagleRemoteOperation", expirationHandler: expiration
         )
