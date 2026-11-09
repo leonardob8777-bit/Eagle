@@ -8,6 +8,11 @@ nonisolated protocol EaglePrepareEngine: Sendable {
         log: @escaping (String) -> Void,
         progress: @escaping (Double) -> Void
     )
+    func configureVFSCallbacks(
+        log: @escaping (String) -> Void,
+        progress: @escaping (Double) -> Void
+    )
+    func configureSandboxCallback(log: @escaping (String) -> Void)
     func enterNative() -> Int32
     func verifyNativeEntry(returnCode: Int32) -> EaglePrepareNativeResult
     func initializeVFS() -> Int32

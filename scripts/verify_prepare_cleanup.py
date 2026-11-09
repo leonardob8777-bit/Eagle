@@ -60,6 +60,9 @@ var vfsReady = true
 var sandboxResult: Int32 = 0
 var nativeLogCallback: ((UnsafePointer<CChar>?) -> Void)?
 var nativeProgressCallback: ((Double) -> Void)?
+var nativeVFSLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
+var nativeVFSProgressCallback: ((Double) -> Void)?
+var nativeSandboxLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
 func ds_run() -> Int32 {
     Events.shared.append("ds_run")
     "native callback".withCString { nativeLogCallback?($0) }
@@ -71,12 +74,21 @@ func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
 func ds_get_kernel_base() -> UInt64 { 1 }
 func ds_get_kernel_slide() -> UInt64 { 1 }
-func vfs_init() -> Int32 { Events.shared.append("vfs_init"); return vfsResult }
+func vfs_init() -> Int32 {
+    Events.shared.append("vfs_init")
+    "vfs callback".withCString { nativeVFSLogCallback?($0) }
+    nativeVFSProgressCallback?(0.5)
+    return vfsResult
+}
 func vfs_isready() -> Bool { vfsReady }
-func sbx_escape(_ proc: UInt64) -> Int32 { Events.shared.append("sbx_escape"); return sandboxResult }
-func vfs_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) {}
-func vfs_setprogresscallback(_ callback: @escaping (Double) -> Void) {}
-func sbx_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) {}
+func sbx_escape(_ proc: UInt64) -> Int32 {
+    Events.shared.append("sbx_escape")
+    "sandbox callback".withCString { nativeSandboxLogCallback?($0) }
+    return sandboxResult
+}
+func vfs_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) { nativeVFSLogCallback = callback }
+func vfs_setprogresscallback(_ callback: @escaping (Double) -> Void) { nativeVFSProgressCallback = callback }
+func sbx_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) { nativeSandboxLogCallback = callback }
 func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) { nativeLogCallback = callback }
 func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativeProgressCallback = callback }
 final class RemoteCall {
@@ -98,7 +110,8 @@ final class laramgr {
     var hasOffsets = false
     var vfsready = false, vfsattempted = false, vfsfailed = false, vfsrunning = false
     var sbxready = false, sbxattempted = false, sbxfailed = false, sbxrunning = false
-    var vfsprogress = 0.0, vfsinitlog = ""
+    var vfsprogress = 0.0 { didSet { Events.shared.append("vfs-progress:\(vfsprogress)") } }
+    var vfsinitlog = ""
     static let vfslogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { _ in }
     static let sbxlogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { _ in }
     var rcready = false, rcfailed = false
@@ -112,7 +125,7 @@ final class laramgr {
     func resetPreparedSubsystemStateForNewRun() {}
     func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
     func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
-    func logmsg(_ message: String) {}
+    func logmsg(_ message: String) { Events.shared.append("app-log:\(message)") }
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcready = false }
 '''.replace('get { storedSBProc }; set', 'get { storedSBProc } set')
 engine_sources = "\n".join(
@@ -180,6 +193,8 @@ if scenario == "cleanup-failure" {
         let expectVFS = scenario != "vfs-failure" && scenario != "vfs-not-ready"
         require(vfsCompletion == expectVFS && manager.vfsready == expectVFS && manager.vfsfailed != expectVFS, "VFS return code and readiness both matter")
         require(Events.shared.all.contains("vfs_init"), "VFS native entry is reached")
+        require(manager.vfsinitlog.contains("(vfs) vfs callback"), "VFS log reaches Eagle")
+        require(Events.shared.all.contains("vfs-progress:0.5"), "VFS progress reaches Eagle")
         if expectVFS {
             var sandboxCompletion: Bool?
             manager.sbxescape { sandboxCompletion = $0 }
@@ -188,6 +203,7 @@ if scenario == "cleanup-failure" {
             let expectSandbox = scenario != "sandbox-failure"
             require(sandboxCompletion == expectSandbox && manager.sbxready == expectSandbox && manager.sbxfailed != expectSandbox, "Sandbox result controls readiness")
             let stageEvents = Events.shared.all
+            require(stageEvents.contains("app-log:(sbx) sandbox callback"), "Sandbox log reaches Eagle")
             require(stageEvents.firstIndex(of: "sandboxOpening")! < stageEvents.firstIndex(of: "sbx_escape")!, "Sandbox checkpoint precedes native entry")
             require(stageEvents.last == (expectSandbox ? "completed" : "failed"), "Sandbox journal records actual result")
         }

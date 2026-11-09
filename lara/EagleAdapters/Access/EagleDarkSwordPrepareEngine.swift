@@ -8,6 +8,9 @@ private final class EagleDarkSwordCallbackSink: @unchecked Sendable {
     private let lock = NSLock()
     private var logHandler: ((String) -> Void)?
     private var progressHandler: ((Double) -> Void)?
+    private var vfsLogHandler: ((String) -> Void)?
+    private var vfsProgressHandler: ((Double) -> Void)?
+    private var sandboxLogHandler: ((String) -> Void)?
 
     func configure(log: @escaping (String) -> Void, progress: @escaping (Double) -> Void) {
         lock.lock()
@@ -29,6 +32,40 @@ private final class EagleDarkSwordCallbackSink: @unchecked Sendable {
         lock.unlock()
         handler?(value)
     }
+
+    func configureVFS(log: @escaping (String) -> Void, progress: @escaping (Double) -> Void) {
+        lock.lock()
+        vfsLogHandler = log
+        vfsProgressHandler = progress
+        lock.unlock()
+    }
+
+    func configureSandbox(log: @escaping (String) -> Void) {
+        lock.lock()
+        sandboxLogHandler = log
+        lock.unlock()
+    }
+
+    func emitVFSLog(_ message: String) {
+        lock.lock()
+        let handler = vfsLogHandler
+        lock.unlock()
+        handler?(message)
+    }
+
+    func emitVFSProgress(_ value: Double) {
+        lock.lock()
+        let handler = vfsProgressHandler
+        lock.unlock()
+        handler?(value)
+    }
+
+    func emitSandboxLog(_ message: String) {
+        lock.lock()
+        let handler = sandboxLogHandler
+        lock.unlock()
+        handler?(message)
+    }
 }
 
 /// Preserves the existing DarkSword native entry and readiness checks while
@@ -48,6 +85,28 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
         }
         ds_set_progress_callback { value in
             EagleDarkSwordCallbackSink.shared.emitProgress(value)
+        }
+    }
+
+    func configureVFSCallbacks(
+        log: @escaping (String) -> Void,
+        progress: @escaping (Double) -> Void
+    ) {
+        EagleDarkSwordCallbackSink.shared.configureVFS(log: log, progress: progress)
+        vfs_setlogcallback { messageCStr in
+            guard let messageCStr else { return }
+            EagleDarkSwordCallbackSink.shared.emitVFSLog(String(cString: messageCStr))
+        }
+        vfs_setprogresscallback { value in
+            EagleDarkSwordCallbackSink.shared.emitVFSProgress(value)
+        }
+    }
+
+    func configureSandboxCallback(log: @escaping (String) -> Void) {
+        EagleDarkSwordCallbackSink.shared.configureSandbox(log: log)
+        sbx_setlogcallback { messageCStr in
+            guard let messageCStr else { return }
+            EagleDarkSwordCallbackSink.shared.emitSandboxLog(String(cString: messageCStr))
         }
     }
 

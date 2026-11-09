@@ -576,17 +576,19 @@ final class laramgr: ObservableObject {
             completion?(false)
             return
         }
-        vfs_setlogcallback(laramgr.vfslogcallback)
-        vfs_setprogresscallback { progress in
+        let engine = prepareEngine
+        engine.configureVFSCallbacks(log: { [weak self] message in
             DispatchQueue.main.async {
-                laramgr.shared.vfsprogress = progress
+                self?.vfsinitlog += "(vfs) " + message + "\n"
+                self?.logmsg("(vfs) " + message)
             }
-        }
+        }, progress: { [weak self] progress in
+            DispatchQueue.main.async { self?.vfsprogress = progress }
+        })
         vfsattempted = true
         vfsfailed = false
         vfsrunning = true
         vfsprogress = 0.0
-        let engine = prepareEngine
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = engine.initializeVFS()
@@ -621,8 +623,10 @@ final class laramgr: ObservableObject {
         sbxfailed = false
         sbxrunning = true
         
-        sbx_setlogcallback(laramgr.sbxlogcallback)
         let engine = prepareEngine
+        engine.configureSandboxCallback(log: { [weak self] message in
+            DispatchQueue.main.async { self?.logmsg("(sbx) " + message) }
+        })
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = engine.openSandbox()
@@ -649,23 +653,6 @@ final class laramgr: ObservableObject {
                 self.sbxrunning = false
                 completion?(self.sbxready)
             }
-        }
-    }
-    
-    private static let sbxlogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { msg in
-        guard let msg = msg else { return }
-        let s = String(cString: msg)
-        DispatchQueue.main.async {
-            laramgr.shared.logmsg("(sbx) " + s)
-        }
-    }
-    
-    private static let vfslogcallback: @convention(c) (UnsafePointer<CChar>?) -> Void = { msg in
-        guard let msg = msg else { return }
-        let s = String(cString: msg)
-        DispatchQueue.main.async {
-            laramgr.shared.vfsinitlog += "(vfs) " + s + "\n"
-            laramgr.shared.logmsg("(vfs) " + s)
         }
     }
     
