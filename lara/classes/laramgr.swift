@@ -661,36 +661,21 @@ final class laramgr: ObservableObject {
             logmsg(" listdir: not ready (\(path))")
             return nil
         }
-        var ptr: UnsafeMutablePointer<vfs_entry_t>?
-        var count: Int32 = 0
-        let r = vfs_listdir(path, &ptr, &count)
-        guard r == 0, let entries = ptr else {
-            logmsg(" listdir failed (\(path)) r=\(r)")
+        let result = prepareEngine.listDirectory(path: path)
+        guard case .listed(let entries) = result else {
+            if case .failed(let code) = result {
+                logmsg(" listdir failed (\(path)) r=\(code)")
+            }
             return nil
         }
-        defer { vfs_freelisting(entries) }
-        
-        var items: [(String, Bool)] = []
-        for i in 0..<Int(count) {
-            let e = entries[i]
-            let name = withUnsafePointer(to: e.name) { p in
-                p.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
-            }
-            items.append((name, e.d_type == 4))
-        }
-        logmsg(" listdir \(path) -> \(items.count)")
-        return items.sorted { $0.0.lowercased() < $1.0.lowercased() }
+        logmsg(" listdir \(path) -> \(entries.count)")
+        return entries.map { (name: $0.name, isDir: $0.isDirectory) }
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
     
     func vfsread(path: String, maxSize: Int = 512 * 1024) -> Data? {
         guard vfsready else { return nil }
-        let fsz = vfs_filesize(path)
-        if fsz <= 0 { return nil }
-        let toRead = min(Int(fsz), maxSize)
-        var buf = [UInt8](repeating: 0, count: toRead)
-        let n = vfs_read(path, &buf, toRead, 0)
-        if n <= 0 { return nil }
-        return Data(buf.prefix(Int(n)))
+        return prepareEngine.readFile(path: path, maxSize: maxSize)
     }
     
     func vfswrite(path: String, data: Data) -> Bool {
@@ -714,7 +699,7 @@ final class laramgr: ObservableObject {
     
     func vfssize(path: String) -> Int64 {
         guard vfsready else { return -1 }
-        return vfs_filesize(path)
+        return prepareEngine.fileSize(path: path)
     }
     
     func vfsoverwritefromlocalpath(target: String, source: String) -> Bool {

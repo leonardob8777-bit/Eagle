@@ -81,6 +81,16 @@ func vfs_init() -> Int32 {
     return vfsResult
 }
 func vfs_isready() -> Bool { vfsReady }
+struct vfs_entry_t { var name: [CChar]; var d_type: UInt8 }
+func vfs_listdir(_ path: String, _ pointer: inout UnsafeMutablePointer<vfs_entry_t>?, _ count: inout Int32) -> Int32 { -1 }
+func vfs_freelisting(_ pointer: UnsafeMutablePointer<vfs_entry_t>) {}
+func vfs_filesize(_ path: String) -> Int64 { path == "test-file" ? 5 : -1 }
+func vfs_read(_ path: String, _ buffer: inout [UInt8], _ size: Int, _ offset: Int) -> Int {
+    guard path == "test-file" else { return -1 }
+    let bytes = Array("hello".utf8.prefix(size))
+    for index in bytes.indices { buffer[index] = bytes[index] }
+    return bytes.count
+}
 func sbx_escape(_ proc: UInt64) -> Int32 {
     Events.shared.append("sbx_escape")
     "sandbox callback".withCString { nativeSandboxLogCallback?($0) }
@@ -131,6 +141,7 @@ final class laramgr {
 engine_sources = "\n".join(
     (root / path).read_text()
     for path in (
+        "lara/EagleCore/Access/EagleVFSReadAccess.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
     )
@@ -139,7 +150,10 @@ swift = swift.replace("final class laramgr {", engine_sources + "\nfinal class l
 swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
 swift += block("func run(completion:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
-swift += block("func sbxescape(completion:") + "\n}\n"
+swift += block("func sbxescape(completion:") + "\n"
+swift += block("func vfslistdir(path:") + "\n"
+swift += block("func vfsread(path:") + "\n"
+swift += block("func vfssize(path:") + "\n}\n"
 swift += r'''
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
@@ -196,6 +210,10 @@ if scenario == "cleanup-failure" {
         require(manager.vfsinitlog.contains("(vfs) vfs callback"), "VFS log reaches Eagle")
         require(Events.shared.all.contains("vfs-progress:0.5"), "VFS progress reaches Eagle")
         if expectVFS {
+            require(manager.vfssize(path: "test-file") == 5, "File size uses engine read access")
+            let read = manager.vfsread(path: "test-file", maxSize: 3)
+            require(read == Data("hel".utf8), "Bounded VFS read uses engine access")
+            require(manager.vfslistdir(path: "missing") == nil, "Failed directory listing remains nil")
             var sandboxCompletion: Bool?
             manager.sbxescape { sandboxCompletion = $0 }
             let sandboxDeadline = Date().addingTimeInterval(3)

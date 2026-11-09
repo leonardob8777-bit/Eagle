@@ -144,4 +144,40 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     func verifySandbox(returnCode: Int32) -> Bool {
         returnCode == 0
     }
+
+    func listDirectory(path: String) -> EagleVFSListResult {
+        var pointer: UnsafeMutablePointer<vfs_entry_t>?
+        var count: Int32 = 0
+        let result = vfs_listdir(path, &pointer, &count)
+        guard result == 0, let entries = pointer else {
+            return .failed(result)
+        }
+        defer { vfs_freelisting(entries) }
+
+        var items: [EagleVFSDirectoryEntry] = []
+        for index in 0..<Int(count) {
+            let entry = entries[index]
+            let name = withUnsafePointer(to: entry.name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: 256) {
+                    String(cString: $0)
+                }
+            }
+            items.append(EagleVFSDirectoryEntry(name: name, isDirectory: entry.d_type == 4))
+        }
+        return .listed(items)
+    }
+
+    func readFile(path: String, maxSize: Int) -> Data? {
+        let size = vfs_filesize(path)
+        if size <= 0 { return nil }
+        let toRead = min(Int(size), maxSize)
+        var buffer = [UInt8](repeating: 0, count: toRead)
+        let count = vfs_read(path, &buffer, toRead, 0)
+        if count <= 0 { return nil }
+        return Data(buffer.prefix(Int(count)))
+    }
+
+    func fileSize(path: String) -> Int64 {
+        vfs_filesize(path)
+    }
 }
