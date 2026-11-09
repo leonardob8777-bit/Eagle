@@ -26,30 +26,6 @@ private func loadMutablePropertyListDictionary(from url: URL) throws -> NSMutabl
     return dict
 }
 
-private func clearImmutableForOverwriteIfNeeded(path: String) -> String? {
-    let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-    guard majorVersion == 16 else { return nil }
-
-    let fm = FileManager.default
-    guard let attributes = try? fm.attributesOfItem(atPath: path) else { return nil }
-
-    var updates: [FileAttributeKey: Any] = [:]
-    if (attributes[.immutable] as? NSNumber)?.boolValue == true {
-        updates[.immutable] = false
-    }
-    if (attributes[.appendOnly] as? NSNumber)?.boolValue == true {
-        updates[.appendOnly] = false
-    }
-    guard !updates.isEmpty else { return nil }
-
-    do {
-        try fm.setAttributes(updates, ofItemAtPath: path)
-        return nil
-    } catch {
-        return "clear immutable failed: \(error.localizedDescription)"
-    }
-}
-
 #if !DISABLE_REMOTECALL
 /// Main-thread-owned state for one asynchronous RemoteCall preparation. A
 /// reference token avoids sharing a stack `Bool` between timeout and late
@@ -77,6 +53,7 @@ private struct RemoteCallDaemonRequest {
 
 final class laramgr: ObservableObject {
     private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -723,37 +700,6 @@ final class laramgr: ObservableObject {
         return ok
     }
     
-    private func sbxoverwrite(path: String, data: Data) -> (ok: Bool, message: String) {
-        let immutableMessage = clearImmutableForOverwriteIfNeeded(path: path)
-        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        if fd == -1 {
-            let prefix = immutableMessage.map { "\($0), " } ?? ""
-            return (false, "\(prefix)sbx open failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-        defer { close(fd) }
-        
-        var total = 0
-        let wroteAll = data.withUnsafeBytes { ptr -> Bool in
-            guard let base = ptr.baseAddress else { return ptr.count == 0 }
-            while total < ptr.count {
-                let n = write(fd, base.advanced(by: total), ptr.count - total)
-                if n <= 0 { return false }
-                total += n
-            }
-            return true
-        }
-        
-        if !wroteAll {
-            return (false, "sbx write failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-
-        if ftruncate(fd, off_t(total)) != 0 {
-            return (false, "sbx truncate failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-        
-        return (true, "ok (\(total) bytes)")
-    }
-    
     @discardableResult
     func lara_overwritefile(target: String, source: String, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
         guard FileManager.default.fileExists(atPath: source) else {
@@ -764,7 +710,7 @@ final class laramgr: ObservableObject {
         if sbxready {
             do {
                 let data = try Data(contentsOf: URL(fileURLWithPath: source))
-                result = sbxoverwrite(path: target, data: data)
+                result = sandboxFileAccess.overwrite(path: target, data: data)
             } catch {
                 result = (false, "sbx read source failed: \(error.localizedDescription)")
             }
@@ -790,7 +736,7 @@ final class laramgr: ObservableObject {
     
     @discardableResult
     func lara_overwritefile(target: String, data: Data, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
-        let result = sbxready ? sbxoverwrite(path: target, data: data) : (false, "sbx not ready")
+        let result = sbxready ? sandboxFileAccess.overwrite(path: target, data: data) : (false, "sbx not ready")
         if result.0 {
             return result
         }
