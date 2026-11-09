@@ -14,8 +14,8 @@ protocol EaglePrepareStartHost: EaglePrepareRunHost, EaglePrepareSubsystemHost {
     var log: String { get set }
     func installPrepareEngine(_ engine: any EaglePrepareEngine)
     func installPrepareAttempt(_ attemptID: String?)
-    func enqueueDSLog(_ message: String)
-    func enqueueDSProgress(_ progress: Double)
+    nonisolated func enqueueDSLog(_ message: String)
+    nonisolated func enqueueDSProgress(_ progress: Double)
 }
 
 /// Admits and configures one Prepare attempt before handing it to the execution

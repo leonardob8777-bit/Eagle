@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",
     "lara/EagleCore/Access/EaglePrepareEngine.swift",
     "lara/EagleCore/Access/EaglePrepareAttemptJournal.swift",
     "lara/EagleCore/Access/EagleVFSReadAccess.swift",

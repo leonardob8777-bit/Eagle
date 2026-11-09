@@ -195,8 +195,8 @@ final class laramgr {
         get { remoteSessions.session }
         set { remoteSessions.replaceSession(newValue) }
     }
-    func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
-    func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
+    nonisolated func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
+    nonisolated func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
     func logmsg(_ message: String) { Events.shared.append("app-log:\(message)") }
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcready = false }
 '''.replace('get { storedSBProc }; set', 'get { storedSBProc } set')

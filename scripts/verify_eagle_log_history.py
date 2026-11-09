@@ -133,7 +133,17 @@ def verify_manager_sources(repo):
     ):
         expected = replace_once(expected, old, new)
     current = (repo / MANAGER_PATH).read_text()
-    assert current == expected, "Manager changed beyond history/delivery ownership and binding"
+    # Engine lifecycle now evolves independently. Verify the exact history
+    # boundaries instead of freezing unrelated manager code to the old commit.
+    assert current.count(HISTORY_BRIDGE) == 1
+    assert current.count(OBSERVATION_INIT) == 1
+    assert declaration(current, "    func logmsg(_ message: String)") == declaration(expected, "    func logmsg(_ message: String)")
+    previous_flush = declaration(expected, "    private func flushPendingDSUI()")
+    expected_consumer = '''    private func consumePrepareDiagnostics(_ batch: EaglePrepareDiagnosticBatch) {
+        let lines = batch.lines
+        let progress = batch.progress
+''' + previous_flush[previous_flush.index("        if !lines.isEmpty {"):]
+    assert declaration(current, "    private func consumePrepareDiagnostics(") == expected_consumer, "Prepare history/progress consumption changed"
     assert (repo / HISTORY_PATH).read_text() == EXPECTED_HISTORY, "History state/append policy changed"
     assert (repo / DELIVERY_PATH).read_text() == EXPECTED_DELIVERY, "Delivery order, lifetime or queue changed"
     assert (repo / BINDING_PATH).read_text() == EXPECTED_BINDING, "Shared/private history or lazy logger wiring changed"
@@ -163,26 +173,29 @@ def host_source(source, name, owned):
     storage = HISTORY_BRIDGE if owned else '    @Published var log: String = ""'
     initialization = OBSERVATION_INIT if owned else '    init() {}'
     shared = f"    static let shared = {name}(diagnostics: EagleAppDiagnostics.shared)" if owned else f"    static let shared = {name}()"
-    # These are the exact methods after whole-file source parity is verified.
+    # These are the exact methods after focused history source parity is verified.
     methods = "\n".join(declaration(source, marker) for marker in (
-        "    func logmsg(_ message: String)", "    private func flushPendingDSUI()",
+        "    func logmsg(_ message: String)",
+        "    private func consumePrepareDiagnostics(" if owned else "    private func flushPendingDSUI()",
     ))
+    pending_state = "" if owned else '''    private let dsUICallbackLock = NSLock()
+    private var pendingDSLogLines: [String] = []
+    private var pendingDSProgress: Double?
+    private var dsUIFlushScheduled = false'''
+    flush = '        consumePrepareDiagnostics(EaglePrepareDiagnosticBatch(lines: lines, progress: progress))' if owned else '''        pendingDSLogLines = lines
+        pendingDSProgress = progress
+        dsUIFlushScheduled = true
+        flushPendingDSUI()
+        precondition(pendingDSLogLines.isEmpty && pendingDSProgress == nil && !dsUIFlushScheduled)'''
     return f'''@MainActor final class {name}: ObservableObject, HistoryHost {{
 {storage}
 {shared}
     @Published var dsprogress: Double = 0
-    private let dsUICallbackLock = NSLock()
-    private var pendingDSLogLines: [String] = []
-    private var pendingDSProgress: Double?
-    private var dsUIFlushScheduled = false
+{pending_state}
 {initialization}
 {methods}
     func flush(lines: [String], progress: Double?) {{
-        pendingDSLogLines = lines
-        pendingDSProgress = progress
-        dsUIFlushScheduled = true
-        flushPendingDSUI()
-        precondition(pendingDSLogLines.isEmpty && pendingDSProgress == nil && !dsUIFlushScheduled)
+{flush}
     }}
 }}
 '''
@@ -213,6 +226,7 @@ def main():
             "-default-isolation", "MainActor", "-strict-concurrency=complete",
             "-warnings-as-errors", "-parse-as-library", str(repo / HISTORY_PATH),
             str(repo / DELIVERY_PATH), str(repo / BINDING_PATH),
+            str(repo / "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift"),
             str(source), str(repo / "scripts/verify_eagle_log_history.swift"), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary)], check=True, timeout=55)

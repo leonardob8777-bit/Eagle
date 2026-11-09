@@ -30,14 +30,7 @@ final class laramgr: ObservableObject {
         get { logHistory.text }
         set { logHistory.text = newValue }
     }
-    // DarkSword can emit bursts of native log and progress callbacks while its
-    // race is active. Sending every callback to the main queue individually
-    // can starve SwiftUI even though the exploit itself runs in the background.
-    // Coalesce those callbacks into a single UI update per display interval.
-    private let dsUICallbackLock = NSLock()
-    private var pendingDSLogLines: [String] = []
-    private var pendingDSProgress: Double?
-    private var dsUIFlushScheduled = false
+    nonisolated private let prepareDiagnostics = EaglePrepareDiagnosticBuffer()
     @Published var hasOffsets: Bool = false {
         didSet {
             if hasOffsets {
@@ -186,46 +179,21 @@ final class laramgr: ObservableObject {
         }
     }
 
-    func enqueueDSLog(_ message: String) {
-        scheduleDSUIFlush(logLine: message, progress: nil)
-    }
-
-    func enqueueDSProgress(_ progress: Double) {
-        scheduleDSUIFlush(logLine: nil, progress: progress)
-    }
-
-    private func scheduleDSUIFlush(logLine: String?, progress: Double?) {
-        dsUICallbackLock.lock()
-        if let logLine {
-            pendingDSLogLines.append(String(logLine.prefix(8192)))
-            if pendingDSLogLines.count > 400 {
-                pendingDSLogLines.removeFirst(pendingDSLogLines.count - 400)
-            }
-        }
-        if let progress {
-            pendingDSProgress = progress
-        }
-        let shouldSchedule = !dsUIFlushScheduled
-        if shouldSchedule {
-            dsUIFlushScheduled = true
-        }
-        dsUICallbackLock.unlock()
-
-        guard shouldSchedule else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            self?.flushPendingDSUI()
+    nonisolated func enqueueDSLog(_ message: String) {
+        prepareDiagnostics.enqueue(logLine: message, progress: nil) { [weak self] batch in
+            self?.consumePrepareDiagnostics(batch)
         }
     }
 
-    private func flushPendingDSUI() {
-        dsUICallbackLock.lock()
-        let lines = pendingDSLogLines
-        let progress = pendingDSProgress
-        pendingDSLogLines.removeAll(keepingCapacity: true)
-        pendingDSProgress = nil
-        dsUIFlushScheduled = false
-        dsUICallbackLock.unlock()
+    nonisolated func enqueueDSProgress(_ progress: Double) {
+        prepareDiagnostics.enqueue(logLine: nil, progress: progress) { [weak self] batch in
+            self?.consumePrepareDiagnostics(batch)
+        }
+    }
 
+    private func consumePrepareDiagnostics(_ batch: EaglePrepareDiagnosticBatch) {
+        let lines = batch.lines
+        let progress = batch.progress
         if !lines.isEmpty {
             let batch = lines.joined(separator: "\n")
             logHistory.append(batch)
