@@ -18,6 +18,7 @@ The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
 `b8527d4`, preserving the background-lifecycle checkpoint.
 The VFS/sandbox stage cut starts from engine `bb266de` and integration
 `34ea78a`, after verifying admitted Prepare execution.
+The Prepare start cut starts from engine `6da35ec` and integration `bef0447`.
 
 ## Completed source boundaries
 
@@ -32,9 +33,9 @@ The VFS/sandbox stage cut starts from engine `bb266de` and integration
 - DarkSword native entry, primitive verification and stage callbacks live in
   `EagleDarkSwordPrepareEngine`. `EaglePrepareEngineRegistry` resolves the
   selected full-Prepare route, rejects unknown engines and rejects
-  kernel-stage-only routes. The legacy manager retains device admission,
-  attempt creation and UI composition; execution and its preceding RemoteCall
-  teardown now use the Eagle coordinator.
+  kernel-stage-only routes. Eagle coordinators now own admission, attempt
+  creation, displayed-state reset, execution and its preceding RemoteCall
+  teardown; the legacy manager publishes the state used by existing screens.
 - VFS initialization, sandbox opening, directory and file reads, VFS writes,
   sandbox file writes, token calls and kernel primitive calls now cross Eagle
   access ports. `laramgr` retains the existing stage gates and user-facing
@@ -107,7 +108,7 @@ The VFS/sandbox stage cut starts from engine `bb266de` and integration
   reproduced that stale-callback failure before adding the generation guard.
 - `EaglePrepareRunCoordinator` owns the worker for an already-admitted attempt:
   old-session cleanup, engine entry, primitive verification and result/journal
-  publication. The manager still selects the engine, creates the attempt,
+  publication. The start coordinator selects the engine, creates the attempt,
   resets displayed state and wires diagnostic callbacks. Cleanup failure
   retains the old session and locks retry before returning failure. Every
   journal event uses the captured attempt ID, including completion, so a later
@@ -117,6 +118,12 @@ The VFS/sandbox stage cut starts from engine `bb266de` and integration
   The manager retains the existing `vfsinit`/`sbxescape` facades. The existing
   engine methods and stage gates are unchanged. Sandbox completion uses the
   attempt ID captured when the stage began, rather than a later manager value.
+- `EaglePrepareStartCoordinator` owns existing busy/safety admission, device
+  context normalization, route/registry selection, subsystem reset, session
+  detachment, journal policy and initial attempt state. Rejected requests
+  preserve prior state, session ownership and the existing attempt. The private
+  lab does not replace its journal with the public latest-attempt record, and
+  an unavailable public journal preserves the previous execution behavior.
 
 ## Proof boundary
 
@@ -223,7 +230,15 @@ ownership checks also pass. Project membership rejects 318 invalid cases;
 the engine-free module passes Debug and Release with the same 87 Core sources
 and 24 benign adapters. Compatibility, pointer-guard and localization gates
 were rerun successfully after the stage extraction.
-The project-membership gate covers 138
+The Prepare start cut at `3c50280` passed unsigned Debug and Release arm64e
+builds. The expanded Prepare harness passes 28 scenarios, including six busy/safety
+admission cases, unavailable routes, reset of existing state, build trimming
+and nil/empty build fallback, private-lab journal ownership and unavailable
+journal handling. The lab-journal case isolates that policy with simulated
+route selection; it is not evidence of native lab compatibility. Membership
+rejects 321 invalid cases, and the engine-free module passes Debug and Release
+with 87 Core sources and 24 benign adapters.
+The project-membership gate covers 139
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -239,9 +254,9 @@ second test iPhone is currently available, and this branch was not installed.
 
 1. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
-2. Move remaining Prepare selection, attempt setup, displayed-state reset and
-   diagnostic batching out of the manager, followed by remaining legacy tool
-   and product state. Preserve preferences, attempt guards and restoration.
+2. Move Prepare diagnostic batching out of the manager, followed by remaining
+   legacy tool and product state. Preserve preferences, attempt guards and
+   restoration.
 3. Migrate the remaining target and scheme names with explicit storage and
    signing compatibility. Keep the installed bundle identifier and preference
    keys until migration and data readback are tested.
