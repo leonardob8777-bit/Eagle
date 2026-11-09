@@ -22,6 +22,12 @@ final class RemoteCall {
         self.migbypass = useMigFilterBypass
     }
     static func lastInitError() -> String? { "native error" }
+    var destroyResult: Int32 = 0
+    var destroyCount = 0
+    func destroy() -> Int32 {
+        destroyCount += 1
+        return destroyResult
+    }
     func doStable(
         withTimeout timeout: Int32,
         functionName: UnsafeMutablePointer<CChar>,
@@ -62,6 +68,10 @@ require(wakeCount == 1, "Missing daemon was not woken")
 require(factory.transferKRWToLaunchd(), "Successful transfer changed")
 transferResult = false
 require(!factory.transferKRWToLaunchd(), "Failed transfer changed")
+require(factory.destroy(nil) == 0, "Nil teardown must remain a success")
+session!.destroyResult = 17
+require(factory.destroy(session) == 17 && session!.destroyCount == 1,
+        "Session teardown result changed")
 require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 45,
         "Native result changed")
 nativeCallResult = 0
@@ -69,7 +79,7 @@ require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout:
         "Native zero result must stay distinct from a missing symbol")
 require(factory.call(session: session!, name: "eagle_missing_test_symbol_7426", args: [], timeout: 123) == nil,
         "Missing symbol was invoked")
-print("PASS: RemoteCall factory, daemon wake, transfer and native call results")
+print("PASS: RemoteCall factory, daemon wake, transfer, teardown and native call results")
 '''
     )
     binary = work / "verify"

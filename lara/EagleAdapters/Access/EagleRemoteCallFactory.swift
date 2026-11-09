@@ -29,6 +29,10 @@ nonisolated struct EagleRemoteCallFactory {
         transfer_krw_to_launchd()
     }
 
+    func destroy(_ session: RemoteCall?) -> Int32 {
+        session?.destroy() ?? 0
+    }
+
     /// Resolve and invoke a symbol through the existing verified session.
     /// A nil result means that the symbol was unavailable; a native zero
     /// return remains a successful invocation with a zero value.

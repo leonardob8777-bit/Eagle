@@ -385,6 +385,9 @@ final class laramgr: ObservableObject {
             log: { [weak self] message in self?.enqueueDSLog(message) },
             progress: { [weak self] progress in self?.enqueueDSProgress(progress) }
         )
+        #if !DISABLE_REMOTECALL
+        let remoteFactoryAdapter = remoteFactory
+        #endif
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             #if !DISABLE_REMOTECALL
@@ -396,7 +399,7 @@ final class laramgr: ObservableObject {
                     stage: .armed,
                     detail: "cleaning previous remote session before DarkSword"
                 )
-                if previousRemoteCallSession.destroy() != 0 {
+                if remoteFactoryAdapter.destroy(previousRemoteCallSession) != 0 {
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
@@ -790,6 +793,7 @@ final class laramgr: ObservableObject {
     
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        let factory = remoteFactory
         guard !fileopinprogress else { completion?(false); return }
         guard UIApplication.shared.applicationState == .active else {
             completion?(false)
@@ -820,7 +824,7 @@ final class laramgr: ObservableObject {
                 rcready = false
                 rcrunning = true
                 DispatchQueue.global(qos: .utility).async { [weak self] in
-                    let cleanupResult = staleSession?.destroy() ?? 0
+                    let cleanupResult = factory.destroy(staleSession)
                     DispatchQueue.main.async {
                         guard let self else {
                             completion?(false)
@@ -863,7 +867,7 @@ final class laramgr: ObservableObject {
             rcrunning = true
             logmsg("repairing incomplete remote call session...")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let cleanupResult = staleSession.destroy()
+                let cleanupResult = factory.destroy(staleSession)
                 DispatchQueue.main.async {
                     guard let self else {
                         completion?(false)
@@ -896,8 +900,7 @@ final class laramgr: ObservableObject {
         let generation = remoteSessions.advanceGeneration()
         rcLastError = nil
         logmsg("initializing remote call on \(process)...")
-        let factory = remoteFactory
-        
+
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let candidate = factory.make(process: process, migbypass: migbypass)
             
@@ -907,7 +910,7 @@ final class laramgr: ObservableObject {
                     self.rcrunning = false
                     if let candidate {
                         DispatchQueue.global(qos: .utility).async {
-                            candidate.destroy()
+                            factory.destroy(candidate)
                         }
                     }
                     completion?(false)
@@ -923,7 +926,7 @@ final class laramgr: ObservableObject {
                     self.rcrunning = false
                     self.quarantineRemoteCall(reason: issue)
                     DispatchQueue.global(qos: .utility).async {
-                        candidate.destroy()
+                        factory.destroy(candidate)
                     }
                     completion?(false)
                     return
@@ -1004,13 +1007,14 @@ final class laramgr: ObservableObject {
             process: process
         )
         let previousSession = remoteSessions.detachSession()
+        let factory = remoteFactory
 
         func complete(_ session: RemoteCall?, _ error: String?) {
             precondition(Thread.isMainThread)
             guard !preparation.completed else {
                 if let session {
                     DispatchQueue.global(qos: .utility).async {
-                        session.destroy()
+                        factory.destroy(session)
                     }
                 }
                 return
@@ -1055,9 +1059,8 @@ final class laramgr: ObservableObject {
         }
 
         logmsg("preparing a fresh remote call session on \(process)...")
-        let factory = remoteFactory
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let cleanupResult = previousSession?.destroy() ?? 0
+            let cleanupResult = factory.destroy(previousSession)
             DispatchQueue.main.async {
                 guard let self,
                       self.remoteSessions.isCurrent(generation: generation),
@@ -1077,7 +1080,7 @@ final class laramgr: ObservableObject {
                               !preparation.completed else {
                             if let candidate {
                                 DispatchQueue.global(qos: .utility).async {
-                                    candidate.destroy()
+                                    factory.destroy(candidate)
                                 }
                             }
                             return
@@ -1090,7 +1093,7 @@ final class laramgr: ObservableObject {
                             self.logmsg("fresh remote call verification failed on \(process): \(issue)")
                             self.quarantineRemoteCall(reason: issue)
                             DispatchQueue.global(qos: .utility).async {
-                                candidate.destroy()
+                                factory.destroy(candidate)
                             }
                             complete(nil, issue)
                         } else if let candidate {
@@ -1278,11 +1281,12 @@ final class laramgr: ObservableObject {
         
         logmsg("destroying remote call session...")
         let session = remoteSessions.detachSession()
+        let factory = remoteFactory
         rcready = false
         rcrunning = true
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = session?.destroy() ?? 0
+            let result = factory.destroy(session)
             
             DispatchQueue.main.async {
                 if self?.remoteSessions.isCurrent(generation: generation) == true {

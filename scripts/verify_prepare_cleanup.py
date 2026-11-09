@@ -126,24 +126,28 @@ func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativePr
 final class RemoteCall {
     let entered = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
-    var result = 0
-    func destroy() -> Int {
+    var result: Int32 = 0
+    func destroy() -> Int32 {
         Events.shared.append("destroy.begin"); entered.signal(); proceed.wait()
         Events.shared.append("destroy.end"); return result
     }
 }
+struct EagleRemoteCallFactory {
+    func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
+}
 final class laramgr {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    let remoteSessions = EagleRemoteCallSessionStore()
+    let remoteFactory = EagleRemoteCallFactory()
     var fileopinprogress = false
     static let shared = laramgr()
-    var dsrunning = false, rcrunning = false, rcFreshSessionInFlight = false
-    var rcNativeCallInFlight = false, rcSafetyLocked = false
+    var dsrunning = false, rcrunning = false, rcSafetyLocked = false
     var remoteCallAdmission: EagleRemoteCallAdmission {
         EagleRemoteCallAdmission(
             fileOperationInProgress: fileopinprogress,
             remoteRunning: rcrunning,
-            freshSessionInFlight: rcFreshSessionInFlight,
-            nativeCallInFlight: rcNativeCallInFlight,
+            freshSessionInFlight: remoteSessions.freshSessionInFlight,
+            nativeCallInFlight: remoteSessions.nativeCallInFlight,
             safetyLocked: rcSafetyLocked
         )
     }
@@ -158,11 +162,13 @@ final class laramgr {
     var rcready = false, rcfailed = false
     var rcLastError: String?, rcSafetyReason: String?, rcNativeCallLabel: String?
     var dsprogress = 0.0
-    var kernbase: UInt64 = 0, kernslide: UInt64 = 0, rcGeneration: UInt64 = 0
+    var kernbase: UInt64 = 0, kernslide: UInt64 = 0
     var prepareAttemptID: String?
     var log = ""
-    var storedSBProc: RemoteCall?
-    var sbProc: RemoteCall? { get { storedSBProc }; set { storedSBProc = newValue } }
+    var sbProc: RemoteCall? {
+        get { remoteSessions.session }
+        set { remoteSessions.replaceSession(newValue) }
+    }
     func resetPreparedSubsystemStateForNewRun() {}
     func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
     func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
@@ -177,6 +183,7 @@ engine_sources = "\n".join(
         "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
         "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
+        "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
         "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
     )
@@ -211,7 +218,7 @@ manager.kwrite32(address: 10, value: 20)
 require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("write32"), "Writes require Prepare")
 var completion: Bool?
 let remote = RemoteCall()
-if scenario != "no-session" && !blockedRoute { manager.storedSBProc = remote }
+if scenario != "no-session" && !blockedRoute { manager.sbProc = remote }
 if scenario == "cleanup-failure" { remote.result = -1 }
 if scenario == "kernel-failure" { kernelResult = -1 }
 if scenario == "invalid-primitive" { primitiveReady = false }
@@ -237,7 +244,7 @@ let events = Events.shared.all
 if blockedRoute {
     require(completion == false && !events.contains("ds_run") && !events.contains("armed"), "Unregistered or limited route entered Prepare")
 } else if scenario == "cleanup-failure" {
-    require(completion == false && manager.rcSafetyLocked && manager.storedSBProc === remote, "Failed cleanup remains quarantined")
+    require(completion == false && manager.rcSafetyLocked && manager.sbProc === remote, "Failed cleanup remains quarantined")
     require(!events.contains("ds_run"), "Failed cleanup never enters DarkSword")
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
 } else {
