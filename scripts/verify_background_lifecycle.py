@@ -24,11 +24,14 @@ methods = "\n".join(block(marker) for marker in [
     "func remoteAppDidEnterBackground()", "func remoteAppDidBecomeActive()",
     "private func beginRemoteBackgroundTask()", "private func endRemoteBackgroundTask()",
     "private func finishRemoteWorkIfIdle()", "private var remoteCallAdmission:",
-    "func quarantineRemoteCall(", "func rcdestroy(",
+    "func quarantineRemoteCall(", "func publishRemoteCallSafetyLock(", "func rcdestroy(",
 ])
 running = block("@Published var rcrunning:").replace("@Published ", "")
+safety = source[source.index("@Published private var remoteSafety ="):
+                source.index("    @Published var showrespring:")]
 prefix = r'''
 import Foundation
+import Combine
 struct UIBackgroundTaskIdentifier: Equatable {
     let value: Int
     static let invalid = Self(value: -1)
@@ -61,14 +64,12 @@ nonisolated final class RemoteCall: Sendable {
 nonisolated struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
 }
-final class Manager: EagleRemoteCallTeardownHost {
+final class Manager: ObservableObject, EagleRemoteCallTeardownHost, EagleRemoteCallSafetyHost {
     var fileopinprogress = false
     let remoteSessions = EagleRemoteCallSessionStore()
     var dsrunning = false
     var rcready = false
     var rcfailed = false
-    var rcSafetyLocked = false
-    var rcSafetyReason: String?
     var rcLastError: String?
     private var remoteBackgroundTask = UIBackgroundTaskIdentifier.invalid
     private var remoteCleanupPending = false
@@ -90,6 +91,34 @@ func session(_ manager: Manager, result: Int32 = 0) -> RemoteCall {
 }
 '''
 scenarios = r'''
+// Quarantine publishes the lock, invalidates preparation and retains active ownership.
+do {
+    let m = Manager(); let remote = session(m)
+    check(!m.rcSafetyLocked && m.rcSafetyReason == nil, "New process starts unlocked")
+    let generation = m.remoteSessions.advanceGeneration()
+    m.remoteSessions.beginFreshSession()
+    check(m.remoteSessions.beginExclusiveCall(label: "pending"), "Exclusive setup failed")
+    m.rcrunning = true
+    var notifications = 0
+    let observer = m.objectWillChange.sink { notifications += 1 }
+    m.quarantineRemoteCall(reason: "timed out")
+    check(m.rcSafetyLocked && m.rcSafetyReason == "timed out", "Lock state was not published")
+    check(notifications > 0, "SwiftUI manager observers must still receive lock changes")
+    check(!m.remoteSessions.isCurrent(generation: generation), "Late preparation was not invalidated")
+    check(!m.remoteSessions.freshSessionInFlight && m.rcfailed && !m.rcready && !m.rcrunning,
+          "Quarantine status was not updated")
+    check(m.remoteSessions.nativeCallInFlight && m.remoteSessions.nativeCallLabel == "pending",
+          "Quarantine must not release in-flight native ownership")
+    check(m.remoteSessions.session === remote && remote.entered.wait(timeout: .now()) == .timedOut,
+          "Quarantine must retain the native session without teardown")
+    m.quarantineRemoteCall(reason: "")
+    check(m.rcSafetyLocked && m.rcSafetyReason == "" && m.rcLastError == "",
+          "Even an empty diagnostic must not clear the lock")
+    observer.cancel()
+    _ = m.remoteSessions.endExclusiveCall(label: "pending")
+    m.rcrunning = false; drain()
+    check(UIApplication.shared.handlers.isEmpty, "Quarantine leaves no idle assertion")
+}
 // Going home while Apply is running must wait, then clean exactly once.
 do {
     let m = Manager(); let remote = session(m)
@@ -187,7 +216,7 @@ print("PASS: background Apply, foreground return, duplicate events, expiration, 
 with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
     swift = Path(temp) / "main.swift"
     swift.write_text(
-        prefix + running + "\n" + methods + tests
+        prefix + safety + running + "\n" + methods + tests
         + "\n@MainActor func runScenarios() {\n" + indent(scenarios, "    ")
         + "}\nMainActor.assumeIsolated { runScenarios() }\n"
     )
@@ -195,6 +224,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         str(repo / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        str(repo / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift"),
+        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift"),
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
         str(repo / "lara/EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift"),
         str(swift), "-o", str(binary),

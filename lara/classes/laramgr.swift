@@ -107,8 +107,9 @@ final class laramgr: ObservableObject {
     @Published var sbxrunning: Bool = false
     @Published var rcready: Bool = false
     @Published var rcfailed: Bool = false
-    @Published private(set) var rcSafetyLocked: Bool = false
-    @Published private(set) var rcSafetyReason: String?
+    @Published private var remoteSafety = EagleRemoteCallSafetyState()
+    var rcSafetyLocked: Bool { remoteSafety.isLocked }
+    var rcSafetyReason: String? { remoteSafety.reason }
     @Published var showrespring: Bool = false
     
     @Published var showLogs: Bool = false
@@ -825,15 +826,11 @@ final class laramgr: ObservableObject {
             }
             return
         }
-        remoteSessions.advanceGeneration()
-        remoteSessions.endFreshSession()
-        rcrunning = false
-        rcready = false
-        rcfailed = true
-        rcSafetyLocked = true
-        rcSafetyReason = reason
-        rcLastError = reason
-        logmsg("remote call safety lock: \(reason)")
+        EagleRemoteCallSafetyCoordinator().quarantine(reason: reason, store: remoteSessions, host: self)
+    }
+
+    func publishRemoteCallSafetyLock(reason: String) {
+        remoteSafety.lock(reason: reason)
     }
 
     func beginExclusiveRemoteCall(label: String, expectedSession: RemoteCall) -> Bool {
@@ -934,5 +931,5 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost {}
+extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost {}
 #endif

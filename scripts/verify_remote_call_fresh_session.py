@@ -84,13 +84,14 @@ nonisolated struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
     func lastError() -> String? { Self.plan.lastError() }
 }
-final class Host: EagleRemoteCallFreshSessionHost {
+final class Host: EagleRemoteCallFreshSessionHost, EagleRemoteCallSafetyHost {
     let remoteSessions = EagleRemoteCallSessionStore()
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()
     var fileopinprogress = false
     var dsready = true
-    var rcSafetyLocked = false
-    var rcSafetyReason: String?
+    private var remoteSafety = EagleRemoteCallSafetyState()
+    var rcSafetyLocked: Bool { remoteSafety.isLocked }
+    var rcSafetyReason: String? { remoteSafety.reason }
     var rcLastError: String?
     var rcrunning = false
     var rcready = false
@@ -131,7 +132,7 @@ func runScenarios() {
         switch gate {
         case 0: h.dsready = false
         case 1: UIApplication.shared.applicationState = .background
-        case 2: h.rcSafetyLocked = true; h.rcSafetyReason = "already locked"
+        case 2: h.quarantineRemoteCall(reason: "already locked")
         case 3: h.fileopinprogress = true
         case 4: h.rcrunning = true
         case 5: h.remoteSessions.beginFreshSession()
@@ -267,7 +268,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-fresh-") as directory:
     methods = "\n".join(block(marker) for marker in [
         "private var remoteCallAdmission:", "var sbProc: RemoteCall?",
         "private func remoteCallSessionIssue(", "func prepareFreshRemoteCall(",
-        "func quarantineRemoteCall(",
+        "func quarantineRemoteCall(", "func publishRemoteCallSafetyLock(",
     ])
     harness.write_text(prefix + methods + tests)
     binary = Path(directory) / "verify"
@@ -275,6 +276,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-fresh-") as directory:
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-warnings-as-errors",
         str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        str(root / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift"),
+        str(access / "EagleRemoteCallSafetyCoordinator.swift"),
         str(access / "EagleRemoteCallSessionStore.swift"),
         str(access / "EagleRemoteCallSessionValidator.swift"),
         str(access / "EagleRemoteCallFreshSessionCoordinator.swift"),
