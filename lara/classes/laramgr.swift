@@ -54,6 +54,7 @@ private struct RemoteCallDaemonRequest {
 final class laramgr: ObservableObject {
     private let prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
+    private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -783,34 +784,20 @@ final class laramgr: ObservableObject {
     }
     
     func sbxgettoken(pid: Int32) -> UInt64? {
-        let addr = sbx_gettoken(pid)
-
-        guard addr != 0 else {
-            return nil
-        }
-
-        return addr
+        sandboxTokens.tokenAddress(pid: pid)
     }
 
     func sbxgettokenstring(pid: Int32) -> String? {
-        guard let cstr = sbx_copytoken(pid) else {
-            return nil
-        }
-        defer { sbx_freestr(cstr) }
-        return String(cString: cstr)
+        sandboxTokens.copyToken(pid: pid)
     }
 
     func sbxissuetoken(extClass: String, path: String) -> String? {
-        guard let cstr = sbx_issue_token(extClass, path) else {
-            return nil
-        }
-        defer { sbx_freestr(cstr) }
-        return String(cString: cstr)
+        sandboxTokens.issueToken(extensionClass: extClass, path: path)
     }
     
     func sbxelevate() {
         DispatchQueue.main.async {
-            sbx_elevate();
+            self.sandboxTokens.elevate()
         }
     }
     
