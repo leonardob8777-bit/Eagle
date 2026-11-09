@@ -11,6 +11,7 @@ import Darwin
 struct RemoteView: View {
     @ObservedObject var mgr: laramgr
     private let remoteFactory = EagleRemoteCallFactory()
+    private let marketplaceEffects = EagleRemoteMarketplaceEffects()
     private let springBoardEffects = EagleRemoteSpringBoardEffects()
     @State private var statusBarTimeFormat: String = "HH:mm"
     @State private var running: Bool = false
@@ -234,7 +235,7 @@ struct RemoteView: View {
                                 return
                             }
                             mgr.logmsg("rc init succeeded!")
-                            let succeeded = euenabler_overwrite_eligibility(proc) == 0
+                            let succeeded = marketplaceEffects.overwriteEligibility(session: proc) == 0
                             DispatchQueue.main.async {
                                 mgr.eligibilitystate = succeeded
                                 mgr.logmsg("overwrite_eligibility() returned: \(succeeded ? "success" : "failure")")
@@ -270,7 +271,7 @@ struct RemoteView: View {
                                 return
                             }
                             mgr.logmsg("rc init succeeded!")
-                            euenabler_override_country_code(proc) { progress in
+                            marketplaceEffects.overrideCountryCode(session: proc) { progress in
                                 DispatchQueue.main.async {
                                     self.mgr.eu1progress = progress
                                 }
@@ -288,7 +289,7 @@ struct RemoteView: View {
                                 return
                             }
                             mgr.logmsg("rc init succeeded!")
-                            euenabler_override_country_code(proc) { progress in
+                            marketplaceEffects.overrideCountryCode(session: proc) { progress in
                                 DispatchQueue.main.async {
                                     self.mgr.eu2progress = progress
                                 }
