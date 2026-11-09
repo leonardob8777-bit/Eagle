@@ -7,6 +7,8 @@ The reference before this work is `bda9558` (shared source baseline
 branch combines their reviewed commits and has not been merged into main.
 The ordinary-session setup cut starts from engine reference `d19ebaa` and
 integration reference `545c5f6`; both remain in history.
+The fresh-session cut starts from engine reference `2d1d90e` and integration
+reference `7a37970`, also retained in history.
 
 ## Completed source boundaries
 
@@ -62,6 +64,14 @@ integration reference `545c5f6`; both remain in history.
   retries. Late results preserve the newer generation's state. If the host
   disappears during initialization, the candidate is cleaned up and the
   completion reports failure.
+- `EagleRemoteCallFreshSessionCoordinator` now owns Aura's fresh-session
+  admission, preparation token, serialized teardown/creation, deadline and
+  candidate validation. `laramgr.prepareFreshRemoteCall` retains its caller
+  signature and main-thread dispatch. The existing minimum four-second
+  deadline, twelve-second default and late-candidate cleanup remain. Cleanup
+  failure and timeout now publish the safety lock before invoking completion,
+  so a callback cannot synchronously start another attempt. A regression test
+  reproduced the prior unlocked callback before this ordering was fixed.
 
 ## Proof boundary
 
@@ -94,25 +104,41 @@ completion. Background lifecycle and Prepare cleanup checks also passed.
 The existing native `RemoteCall` non-Sendable capture warnings remain in the
 extracted worker closures; this cut does not claim Swift 6 concurrency safety.
 The separate engine-free module gate passed Debug and Release with 86 Core
-sources and 24 benign adapters. The current project-membership test rejected
+sources and 24 benign adapters. That cut's project-membership test rejected
 297 invalid cases. Prepare matrices, kernel pointer guards and localization
 were rerun successfully after this cut.
-The project-membership gate covers 130
+The fresh-session cut at `81aa337` passed unsigned Debug and Release arm64e
+builds. Native `RemoteCall` capture warnings remain in its worker closures.
+The fresh-session tests run the production facade, admission, validator,
+quarantine method and coordinator with a simulated transport. They cover
+admission rejection, replacement with/without an existing session, cleanup
+failure, invalid candidates, native error/fallback text, external generation
+changes and both real four-second minimum-deadline paths. A callback retries
+synchronously after cleanup failure, invalid-candidate failure and timeout;
+the safety lock rejects every retry. Completed preparations ignore their later
+deadline. Run `python3 scripts/verify_remote_call_fresh_session.py` to reproduce
+these checks without device access.
+The Aura step-flow gate also passed its 108 entry cases, 265 clock/result
+journeys and 12 mutation rejections. Background lifecycle, Prepare cleanup,
+Prepare matrices (50/50), kernel pointer guards and localization passed again.
+The updated membership test rejects 300 invalid cases; the engine-free module
+still builds in Debug and Release with 86 Core sources and 24 benign adapters.
+The project-membership gate covers 131
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
 
-A paired iPhone 16 Pro on iOS 18.6.2 (22G100) currently has Eagle 1.0.7
-build 96 installed under `com.leonardobaptiste.laracustom`. Installing this
+The previously inspected paired iPhone 16 Pro on iOS 18.6.2 (22G100) had Eagle
+1.0.7 build 96 installed under `com.leonardobaptiste.laracustom`. Installing this
 experimental branch under that identity would replace the installed app, so
 device validation needs a protected handoff with app data accounted for. No
 second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move fresh SpringBoard session setup out of
-   `laramgr`, preserving timeout, generation and safety-lock behavior.
+1. Move the remaining exclusive-call, safety-lock and background lifecycle
+   coordination out of `laramgr`, preserving session ownership and recovery.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
 3. Move remaining legacy tool and product state out of the manager, keeping
