@@ -9,6 +9,8 @@ The ordinary-session setup cut starts from engine reference `d19ebaa` and
 integration reference `545c5f6`; both remain in history.
 The fresh-session cut starts from engine reference `2d1d90e` and integration
 reference `7a37970`, also retained in history.
+The subsequent exclusive-operation cut starts from engine `9c77619` and
+integration `56d9f1f` after verification of the fresh-session cut.
 
 ## Completed source boundaries
 
@@ -72,6 +74,13 @@ reference `7a37970`, also retained in history.
   failure and timeout now publish the safety lock before invoking completion,
   so a callback cannot synchronously start another attempt. A regression test
   reproduced the prior unlocked callback before this ordering was fixed.
+- `EagleRemoteCallExclusiveCoordinator` owns the reservation of a verified
+  session for an operation and release by its matching completion label.
+  Session identity is checked before native health/PID reads, preserving
+  protection against a resumed caller using a replaced object. Background,
+  safety-lock, readiness and competing-operation gates remain; late or
+  duplicate completion cannot unlock another operation. The existing manager
+  methods remain caller-compatible facades.
 
 ## Proof boundary
 
@@ -123,7 +132,18 @@ journeys and 12 mutation rejections. Background lifecycle, Prepare cleanup,
 Prepare matrices (50/50), kernel pointer guards and localization passed again.
 The updated membership test rejects 300 invalid cases; the engine-free module
 still builds in Debug and Release with 86 Core sources and 24 benign adapters.
-The project-membership gate covers 131
+The exclusive-operation cut at `ba5e079` passed unsigned Debug and Release
+arm64e builds. For this cut, `scripts/verify_remote_operation_ownership.py`
+now compiles the production facades, admission model, session store, validator
+and coordinator together. Its old harness still referred to pre-store manager
+fields; it now checks the actual shared state. It verifies rejection before
+reading a replaced/destroyed object, 100 late-completion sequences, admission
+gates, missing sessions, active reservations and unhealthy/timed-out sessions.
+Fresh-session and background lifecycle regressions passed again, along with
+ordinary/daemon setup, Prepare matrices, pointer guards and localization.
+Project membership now rejects 303 invalid cases, and the engine-free module
+gate still passes Debug and Release.
+The project-membership gate covers 132
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -137,7 +157,7 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move the remaining exclusive-call, safety-lock and background lifecycle
+1. Move the remaining safety-lock and background lifecycle
    coordination out of `laramgr`, preserving session ownership and recovery.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
