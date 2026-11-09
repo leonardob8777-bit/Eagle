@@ -1,0 +1,68 @@
+# Eagle independence progress — 2026-11-08
+
+## Review point
+
+The reference before this work is `bda9558` (shared source baseline
+`f7b5ef5`). The app and engine worktrees remain separate. This integration
+branch combines their reviewed commits and has not been merged into main.
+
+## Completed source boundaries
+
+- `.tendies` archive validation, descriptor discovery, provider identifiers
+  and identity preparation now live in `EagleCore/Wallpapers`. The gallery
+  coordinator still checks PosterBoard access and installs through
+  `EaglePosterBoardAccess`, preserving its selective rollback.
+- The bundled and remote wallpaper catalogs now accept a declared iOS 27
+  minimum. `EagleFeatureProfile` owns the app feature names and availability
+  paths without changing the capability requirements or stored keys. The app
+  entry and customize home view are named `EagleApp` and `EagleHomeView`.
+- DarkSword native entry, primitive verification and stage callbacks live in
+  `EagleDarkSwordPrepareEngine`. `EaglePrepareEngineRegistry` resolves the
+  selected full-Prepare route, rejects unknown engines and rejects
+  kernel-stage-only routes. The legacy manager still coordinates the existing
+  UI state, attempt ordering and RemoteCall teardown.
+- VFS initialization, sandbox opening, directory and file reads, VFS writes,
+  sandbox file writes, token calls and kernel primitive calls now cross Eagle
+  access ports. `laramgr` retains the existing stage gates and user-facing
+  method names as compatibility facades.
+- The crash-resilient Prepare journal was moved without format changes into
+  `EagleCore/Access`.
+- Plist preparation and the optional Pocket Poster hash helper now live in
+  Eagle services; their existing writer and device-container behavior remain.
+- RemoteCall process/PID validation, native session creation, daemon wake and
+  symbol invocation live in Eagle adapters. Admission decisions live in
+  `EagleCore`; session ownership and native effect calls have not yet moved.
+
+## Proof boundary
+
+The unsigned arm64e iOS Debug builds and focused source tests verify project
+membership, compatibility gates, cleanup ordering, callbacks, VFS stage
+outcomes, file writing, token string ownership, plist preservation, Pocket
+Poster hashes, RemoteCall validation, native call arguments and localization.
+The combined unsigned Debug and Release arm64e builds passed at source commit
+`bdf98aa`. The project-membership gate, Prepare matrices (50/50), kernel
+pointer guards, localization gates and focused access tests also passed.
+These checks do not prove signed installation or behavior on a physical device.
+
+A paired iPhone 16 Pro on iOS 18.6.2 (22G100) currently has Eagle 1.0.7
+build 96 installed under `com.leonardobaptiste.laracustom`. Installing this
+experimental branch under that identity would replace the installed app, so
+device validation needs a protected handoff with app data accounted for.
+
+## Remaining independence work
+
+1. Move RemoteCall session ownership, teardown and native effect
+   execution out of `laramgr` while keeping its timing and safety lock.
+2. Replace direct inherited manager and native calls in Dock, Island, Aura,
+   passcode, Wallet, file manager and legacy tools one feature at a time.
+3. Move remaining legacy tool and product state out of the manager, keeping
+   each persisted preference and restoration behavior intact.
+4. Migrate the remaining target and scheme names with explicit storage and
+   signing compatibility. Keep the installed bundle identifier and preference
+   keys until migration and data readback are tested.
+5. Validate signed installation, launch, exact effects, readback and selective
+   restore on a physical device. Kamui and worse_query remain wallpaper-only
+   experiments without a public compatibility claim.
+
+Eagle remains a derivative of Lara in source provenance. Preserve AGPL,
+contributor history and third-party notices throughout this work.
