@@ -32,10 +32,10 @@ branch combines their reviewed commits and has not been merged into main.
 - Passcode backup, verification and rollback now use an Eagle file-access
   service. The feature no longer reads or writes through `laramgr` directly.
 - RemoteCall process/PID validation, native session creation, daemon wake and
-  symbol invocation live in Eagle adapters. Admission decisions live in
+  destruction and symbol invocation live in Eagle adapters. Admission decisions live in
   `EagleCore`; an Eagle session store owns the live object, generations,
-  exclusive-call state and daemon queue. Teardown sequencing and native effect
-  calls have not yet moved.
+  exclusive-call state and daemon queue. High-level lifecycle sequencing and
+  native effect calls have not yet moved.
 
 ## Proof boundary
 
@@ -44,7 +44,7 @@ membership, compatibility gates, cleanup ordering, callbacks, VFS stage
 outcomes, file writing, token string ownership, plist preservation, Pocket
 Poster hashes, RemoteCall validation, native call arguments and localization.
 The combined unsigned Debug and Release arm64e builds passed at source commit
-`de982dc`. The project-membership gate (124 approved sources), Prepare matrices
+`e86b999`. The project-membership gate (124 approved sources), Prepare matrices
 (50/50), kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
@@ -56,8 +56,8 @@ device validation needs a protected handoff with app data accounted for.
 
 ## Remaining independence work
 
-1. Move RemoteCall teardown sequencing and native effect execution out of
-   `laramgr` while keeping its timing and safety lock.
+1. Move the remaining RemoteCall lifecycle sequencing and native effect
+   execution out of `laramgr` while keeping its timing and safety lock.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
 3. Move remaining legacy tool and product state out of the manager, keeping
