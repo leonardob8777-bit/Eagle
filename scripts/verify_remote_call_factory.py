@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test Eagle's native RemoteCall creation and daemon wake adapter."""
+"""Test Eagle's RemoteCall creation, daemon wake and symbol-call adapter."""
 
 from pathlib import Path
 import subprocess
@@ -22,11 +22,24 @@ final class RemoteCall {
         self.migbypass = useMigFilterBypass
     }
     static func lastInitError() -> String? { "native error" }
+    func doStable(
+        withTimeout timeout: Int32,
+        functionName: UnsafeMutablePointer<CChar>,
+        functionPointer: UnsafeMutableRawPointer,
+        args: UnsafeMutablePointer<UInt64>?,
+        argCount: UInt
+    ) -> UInt64 {
+        require(timeout == 123, "Call timeout changed")
+        require(String(cString: functionName) == "getpid", "Symbol name changed")
+        require(argCount == 2 && args?[0] == 11 && args?[1] == 22, "Call arguments changed")
+        return nativeCallResult
+    }
 }
 
 var targetExists = true
 var wakeCount = 0
 var transferResult = true
+var nativeCallResult: UInt64 = 45
 func proc_find_by_name(_ process: UnsafePointer<CChar>) -> Int32 { targetExists ? 1 : 0 }
 func wake_up_daemon(_ session: RemoteCall, _ serviceName: String, _ framework: String?) {
     wakeCount += 1
@@ -49,7 +62,14 @@ require(wakeCount == 1, "Missing daemon was not woken")
 require(factory.transferKRWToLaunchd(), "Successful transfer changed")
 transferResult = false
 require(!factory.transferKRWToLaunchd(), "Failed transfer changed")
-print("PASS: RemoteCall factory, daemon wake and transfer results")
+require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 45,
+        "Native result changed")
+nativeCallResult = 0
+require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 0,
+        "Native zero result must stay distinct from a missing symbol")
+require(factory.call(session: session!, name: "eagle_missing_test_symbol_7426", args: [], timeout: 123) == nil,
+        "Missing symbol was invoked")
+print("PASS: RemoteCall factory, daemon wake, transfer and native call results")
 '''
     )
     binary = work / "verify"

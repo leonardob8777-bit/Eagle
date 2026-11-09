@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 #if !DISABLE_REMOTECALL
 /// Transitional native transport adapter. Lifecycle ordering and safety
@@ -26,6 +27,31 @@ nonisolated struct EagleRemoteCallFactory {
 
     func transferKRWToLaunchd() -> Bool {
         transfer_krw_to_launchd()
+    }
+
+    /// Resolve and invoke a symbol through the existing verified session.
+    /// A nil result means that the symbol was unavailable; a native zero
+    /// return remains a successful invocation with a zero value.
+    func call(
+        session: RemoteCall,
+        name: String,
+        args: [UInt64],
+        timeout: Int32
+    ) -> UInt64? {
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let pointer = dlsym(defaultHandle, name) else { return nil }
+        var argsCopy = args
+        return name.withCString { cName in
+            UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
+                session.doStable(
+                    withTimeout: timeout,
+                    functionName: UnsafeMutablePointer(mutating: cName),
+                    functionPointer: pointer,
+                    args: buffer.baseAddress,
+                    argCount: UInt(args.count)
+                )
+            })
+        }
     }
 }
 #endif

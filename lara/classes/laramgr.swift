@@ -1363,24 +1363,17 @@ final class laramgr: ObservableObject {
               remoteCallSessionIssue(session, process: "SpringBoard") == nil else {
             return 0
         }
-        let RTLD_DEFAULT = UnsafeMutableRawPointer(bitPattern: -2)
-        guard let ptr = dlsym(RTLD_DEFAULT, name) else {
+        guard let result = remoteFactory.call(
+            session: session,
+            name: name,
+            args: args,
+            timeout: timeout
+        ) else {
             rcLastError = "RemoteCall symbol not found: \(name)"
             logmsg("(rc) symbol not found: \(name)")
             return 0
         }
-        var argsCopy = args
-        return name.withCString { (cName: UnsafePointer<CChar>) -> UInt64 in
-            UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
-                session.doStable(
-                    withTimeout: timeout,
-                    functionName: UnsafeMutablePointer(mutating: cName),
-                    functionPointer: ptr,
-                    args: buffer.baseAddress,
-                    argCount: UInt(args.count)
-                )
-            })
-        }
+        return result
     }
     #endif
 }
