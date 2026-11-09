@@ -36,9 +36,12 @@ the installed bundle ID and storage keys until an explicit migration is tested.
   and uses paths such as `Documents/lara.log` and the persisted
   `lara.interfaceLanguage` key. These need deliberate compatibility handling.
 
-## Parallel ownership
+## Worktree ownership
 
-### App worktree — other AI
+### App worktree — Codex
+
+The delegated Claude Code session was blocked before producing changes. Codex
+continues this worktree directly; its branch remains separate from engine work.
 
 Work only in `Eagle-Independence-App` on branch `independence/app`. Own product
 models, UI composition, galleries, localization, diagnostics, non-native
@@ -60,6 +63,12 @@ receipt, visual messages and current DarkSword wallpaper behavior. This is
 file/package logic, not an access-engine change. Then inventory remaining
 non-native direct calls from Dock, Island, Aura, passcode, Wallet, file manager
 and legacy screens; migrate one feature's non-native state at a time.
+
+First slice completed locally: `EagleTendiesPackage` now owns archive limits,
+extraction, descriptor discovery, provider identifiers and ID randomization.
+`TendiesInstaller` still performs access verification, adapter installation and
+selective rollback. The unsigned arm64e Debug build and source gates pass;
+installation, visible selection and restore on a signed device remain pending.
 
 Do not replace working flows with empty facades. For every slice, name the
 inherited dependency actually removed, preserve stored user data and public

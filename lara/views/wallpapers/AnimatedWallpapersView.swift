@@ -570,9 +570,9 @@ final class AnimatedWallpaperInstaller: ObservableObject {
 }
 
 nonisolated enum PosterBoardWriter {
-    static let collectionsExtension = "com.apple.WallpaperKit.CollectionsPoster"
-    static let mercuryExtension = "com.apple.MercuryPoster"
-    static let photosExtension = "com.apple.PhotosUIPrivate.PhotosPosterProvider"
+    static let collectionsExtension = EagleTendiesProvider.collections
+    static let mercuryExtension = EagleTendiesProvider.mercury
+    static let photosExtension = EagleTendiesProvider.photos
 
     @discardableResult
     static func install(
