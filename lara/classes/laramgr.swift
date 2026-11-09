@@ -43,6 +43,7 @@ final class laramgr: ObservableObject {
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     #if !DISABLE_REMOTECALL
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()
+    private let remoteFactory = EagleRemoteCallFactory()
     #endif
     private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
@@ -223,7 +224,7 @@ final class laramgr: ObservableObject {
     // YouTube is optional. Constructing this at manager startup used to probe
     // for a process that often is not installed (and before Prepare was ready),
     // producing a misleading RemoteCall failure in every diagnostic report.
-    lazy var ytProc = RemoteCall(process: "youtube", useMigFilterBypass: false)
+    lazy var ytProc = remoteFactory.make(process: "youtube", migbypass: false)
     private var prepareAttemptID: String?
     
     static let shared = laramgr(diagnostics: EagleAppDiagnostics.shared)
@@ -915,12 +916,10 @@ final class laramgr: ObservableObject {
         let generation = rcGeneration
         rcLastError = nil
         logmsg("initializing remote call on \(process)...")
+        let factory = remoteFactory
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let candidate: RemoteCall? = RemoteCall(
-                process: process,
-                useMigFilterBypass: migbypass
-            )
+            let candidate = factory.make(process: process, migbypass: migbypass)
             
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -958,7 +957,7 @@ final class laramgr: ObservableObject {
                     self.rcready = true
                 } else {
                     self.logmsg("remote call init failed on \(process)")
-                    let error = RemoteCall.lastInitError()
+                    let error = self.remoteFactory.lastError()
                     self.rcLastError = error
                     if let error, !error.isEmpty {
                         self.logmsg("remote call init failed on \(process): \(error)")
@@ -1079,6 +1078,7 @@ final class laramgr: ObservableObject {
         }
 
         logmsg("preparing a fresh remote call session on \(process)...")
+        let factory = remoteFactory
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let cleanupResult = previousSession?.destroy() ?? 0
             DispatchQueue.main.async {
@@ -1093,10 +1093,7 @@ final class laramgr: ObservableObject {
                     return
                 }
                 DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                    let candidate = RemoteCall(
-                        process: process,
-                        useMigFilterBypass: migbypass
-                    )
+                    let candidate = factory.make(process: process, migbypass: migbypass)
                     DispatchQueue.main.async {
                         guard let self,
                               self.rcGeneration == generation,
@@ -1123,7 +1120,7 @@ final class laramgr: ObservableObject {
                             self.logmsg("fresh remote call initialized on \(process)")
                             complete(candidate, nil)
                         } else {
-                            let detail = RemoteCall.lastInitError()
+                            let detail = self.remoteFactory.lastError()
                             let error: String
                             if let detail, !detail.isEmpty {
                                 error = detail
@@ -1249,18 +1246,18 @@ final class laramgr: ObservableObject {
         rcDaemonRunning = true
         rcrunning = true
         logmsg("initializing remote call on \(request.process)...")
+        let factory = remoteFactory
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            if request.process.withCString({ proc_find_by_name($0) == 0 }) {
-                wake_up_daemon(sbProc, request.serviceName, request.framework)
-                sleep(1) // give the daemon some time to start up
-            }
-            
-            let proc = RemoteCall(
-                process: request.process,
-                useMigFilterBypass: request.migbypass
+            factory.wakeIfNeeded(
+                session: sbProc,
+                serviceName: request.serviceName,
+                framework: request.framework,
+                process: request.process
             )
-            let initError = RemoteCall.lastInitError()
+
+            let proc = factory.make(process: request.process, migbypass: request.migbypass)
+            let initError = factory.lastError()
             request.completion?(proc)
 
             DispatchQueue.main.async { [weak self] in
@@ -1338,9 +1335,10 @@ final class laramgr: ObservableObject {
         rcrunning = true
         rcLastError = nil
         logmsg("(persist) manually transferring KRW primitives to launchd...")
+        let factory = remoteFactory
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let success = transfer_krw_to_launchd()
+            let success = factory.transferKRWToLaunchd()
 
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -1349,7 +1347,7 @@ final class laramgr: ObservableObject {
                     self.rcLastError = nil
                     self.logmsg("(persist) manual KRW transfer to launchd succeeded")
                 } else {
-                    let error = RemoteCall.lastInitError()
+                    let error = self.remoteFactory.lastError()
                     self.rcLastError = error
                     if let error, !error.isEmpty {
                         self.logmsg("(persist) manual KRW transfer to launchd failed: \(error)")

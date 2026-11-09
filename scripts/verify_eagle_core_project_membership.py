@@ -107,6 +107,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Access/EagleSandboxFileWriter.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",
     "lara/EagleAdapters/Access/EagleRemoteCallSessionValidator.swift",
+    "lara/EagleAdapters/Access/EagleRemoteCallFactory.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
     "lara/views/new/EagleTouchPoint.swift",
     "lara/EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift",
