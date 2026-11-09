@@ -138,6 +138,15 @@ final class laramgr {
     static let shared = laramgr()
     var dsrunning = false, rcrunning = false, rcFreshSessionInFlight = false
     var rcNativeCallInFlight = false, rcSafetyLocked = false
+    var remoteCallAdmission: EagleRemoteCallAdmission {
+        EagleRemoteCallAdmission(
+            fileOperationInProgress: fileopinprogress,
+            remoteRunning: rcrunning,
+            freshSessionInFlight: rcFreshSessionInFlight,
+            nativeCallInFlight: rcNativeCallInFlight,
+            safetyLocked: rcSafetyLocked
+        )
+    }
     var dsready = false, dsfailed = false, dsattempted = false
     var hasOffsets = false
     var vfsready = false, vfsattempted = false, vfsfailed = false, vfsrunning = false
@@ -166,6 +175,7 @@ engine_sources = "\n".join(
         "lara/EagleCore/Access/EagleVFSReadAccess.swift",
         "lara/EagleCore/Access/EagleVFSWriteAccess.swift",
         "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
+        "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
         "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",

@@ -169,6 +169,16 @@ final class laramgr: ObservableObject {
     private var remoteCleanupPending = false
     private var appIsBackgrounded = false
 
+    private var remoteCallAdmission: EagleRemoteCallAdmission {
+        EagleRemoteCallAdmission(
+            fileOperationInProgress: fileopinprogress,
+            remoteRunning: rcrunning,
+            freshSessionInFlight: rcFreshSessionInFlight,
+            nativeCallInFlight: rcNativeCallInFlight,
+            safetyLocked: rcSafetyLocked
+        )
+    }
+
     func remoteAppDidEnterBackground() {
         precondition(Thread.isMainThread)
         appIsBackgrounded = true
@@ -334,8 +344,7 @@ final class laramgr: ObservableObject {
             return
         }
         #if !DISABLE_REMOTECALL
-        guard !rcrunning, !rcFreshSessionInFlight,
-              !rcNativeCallInFlight, !rcSafetyLocked else {
+        guard remoteCallAdmission.allowsPrepare else {
             rcLastError = rcSafetyReason ??
                 "Finish or reopen Eagle before running Prepare again"
             completion?(false)
@@ -994,8 +1003,7 @@ final class laramgr: ObservableObject {
             )
             return
         }
-        guard !fileopinprogress, !rcFreshSessionInFlight, !rcrunning,
-              !rcNativeCallInFlight else {
+        guard remoteCallAdmission.allowsFreshSession else {
             completion(nil, "Another RemoteCall lifecycle operation is still running")
             return
         }
@@ -1152,8 +1160,7 @@ final class laramgr: ObservableObject {
         // replaced (and destroyed) that session before this caller resumes.
         // Compare identity before reading any native session properties.
         guard let session = storedSBProc, session === expectedSession,
-              rcready, !rcrunning,
-              !rcNativeCallInFlight, !rcSafetyLocked else {
+              rcready, remoteCallAdmission.allowsExclusiveCall else {
             return false
         }
         if let issue = remoteCallSessionIssue(session, process: "SpringBoard") {
@@ -1275,8 +1282,7 @@ final class laramgr: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.rcdestroy(completion: completion) }
             return
         }
-        guard !rcrunning, !rcFreshSessionInFlight,
-              !rcNativeCallInFlight, !rcSafetyLocked else {
+        guard remoteCallAdmission.allowsDestroy else {
             rcLastError = "A serialized or quarantined RemoteCall operation is still running"
             completion?()
             return

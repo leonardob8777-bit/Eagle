@@ -26,6 +26,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Access/EagleSandboxTokenAccess.swift",
     "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
     "lara/EagleCore/Access/EagleAPFSOwnershipAccess.swift",
+    "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
     "lara/EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift",
     "lara/EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift",
     "lara/EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift",
