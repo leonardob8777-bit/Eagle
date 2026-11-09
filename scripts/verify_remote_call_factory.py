@@ -14,6 +14,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-factory-qa-") as directory
         r'''
 import Foundation
 
+var expectedFunctionName = "getpid"
+
 final class RemoteCall {
     let process: String
     let migbypass: Bool
@@ -36,7 +38,7 @@ final class RemoteCall {
         argCount: UInt
     ) -> UInt64 {
         require(timeout == 123, "Call timeout changed")
-        require(String(cString: functionName) == "getpid", "Symbol name changed")
+        require(String(cString: functionName) == expectedFunctionName, "Function name changed")
         require(argCount == 2 && args?[0] == 11 && args?[1] == 22, "Call arguments changed")
         return nativeCallResult
     }
@@ -74,6 +76,20 @@ require(factory.destroy(session) == 17 && session!.destroyCount == 1,
         "Session teardown result changed")
 require(factory.call(session: session!, name: "getpid", args: [11, 22], timeout: 123) == 45,
         "Native result changed")
+let symbolTarget = factory.resolve(nameOrAddress: "getpid")
+require(symbolTarget != nil, "Known symbol did not resolve")
+nativeCallResult = 76
+require(factory.call(session: session!, target: symbolTarget!, args: [11, 22], timeout: 123) == 76,
+        "Resolved symbol target changed")
+let addressTarget = factory.resolve(nameOrAddress: " 0x1 ")
+require(addressTarget != nil, "Valid address did not resolve")
+expectedFunctionName = "0x1"
+nativeCallResult = 78
+require(factory.call(session: session!, target: addressTarget!, args: [11, 22], timeout: 123) == 78,
+        "Resolved address target changed")
+expectedFunctionName = "getpid"
+require(factory.resolve(nameOrAddress: "0xnothex") == nil, "Invalid address resolved")
+require(factory.resolve(nameOrAddress: "0x0") == nil, "Null address resolved")
 nativeCallResult = 77
 let explicitPointer = UnsafeMutableRawPointer(bitPattern: 1)!
 require(factory.call(
@@ -107,7 +123,10 @@ for forbidden in (
     "RemoteCall(process:",
     "proc.doStable(",
     "proc.destroy()",
+    "dlsym(",
+    "parseAddress(",
+    "UnsafeMutableRawPointer(bitPattern:",
 ):
     if forbidden in remote_view:
         raise SystemExit(f"RemoteView bypasses EagleRemoteCallFactory: {forbidden}")
-print("PASS: RemoteView routes creation, invocation and teardown through the adapter")
+print("PASS: RemoteView routes target resolution, creation, invocation and teardown through the adapter")

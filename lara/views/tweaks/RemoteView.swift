@@ -389,15 +389,7 @@ struct RemoteView: View {
                             return "custom: args parse error: \(parseError)"
                         }
 
-                        let ptr: UnsafeMutableRawPointer?
-                        if let addr = parseAddress(function) {
-                            ptr = UnsafeMutableRawPointer(bitPattern: UInt(addr))
-                        } else {
-                            let RTLD_DEFAULT = UnsafeMutableRawPointer(bitPattern: -2)
-                            ptr = function.withCString { dlsym(RTLD_DEFAULT, $0) }
-                        }
-
-                        guard let ptr else {
+                        guard let target = remoteFactory.resolve(nameOrAddress: function) else {
                             return "custom: failed to resolve \(function)"
                         }
 
@@ -408,8 +400,7 @@ struct RemoteView: View {
 
                         let ret = remoteFactory.call(
                             session: proc,
-                            name: function,
-                            functionPointer: ptr,
+                            target: target,
                             args: args,
                             timeout: Int32(customTimeoutMs)
                         )
@@ -663,11 +654,4 @@ struct RemoteView: View {
         return UInt64(token)
     }
 
-    private func parseAddress(_ functionField: String) -> UInt64? {
-        let s = functionField.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard s.lowercased().hasPrefix("0x") else { return nil }
-        guard let value = UInt64(s.dropFirst(2), radix: 16) else { return nil }
-        guard value <= UInt64(UInt.max) else { return nil }
-        return value
-    }
 }

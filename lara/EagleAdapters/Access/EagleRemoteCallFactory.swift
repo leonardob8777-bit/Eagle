@@ -2,6 +2,11 @@ import Foundation
 import Darwin
 
 #if !DISABLE_REMOTECALL
+nonisolated struct EagleRemoteCallTarget {
+    fileprivate let name: String
+    fileprivate let functionPointer: UnsafeMutableRawPointer
+}
+
 /// Transitional native transport adapter. Lifecycle ordering and safety
 /// locking remain in the manager until their state can move together.
 nonisolated struct EagleRemoteCallFactory {
@@ -33,6 +38,23 @@ nonisolated struct EagleRemoteCallFactory {
         session?.destroy() ?? 0
     }
 
+    /// Resolve either a symbol or the existing 0x-address syntax without
+    /// exposing dlsym or raw pointers to presentation code.
+    func resolve(nameOrAddress value: String) -> EagleRemoteCallTarget? {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pointer: UnsafeMutableRawPointer?
+        if name.lowercased().hasPrefix("0x") {
+            guard let address = UInt64(name.dropFirst(2), radix: 16),
+                  address <= UInt64(UInt.max) else { return nil }
+            pointer = UnsafeMutableRawPointer(bitPattern: UInt(address))
+        } else {
+            let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+            pointer = dlsym(defaultHandle, name)
+        }
+        guard let pointer else { return nil }
+        return EagleRemoteCallTarget(name: name, functionPointer: pointer)
+    }
+
     /// Resolve and invoke a symbol through the existing verified session.
     /// A nil result means that the symbol was unavailable; a native zero
     /// return remains a successful invocation with a zero value.
@@ -42,12 +64,20 @@ nonisolated struct EagleRemoteCallFactory {
         args: [UInt64],
         timeout: Int32
     ) -> UInt64? {
-        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
-        guard let pointer = dlsym(defaultHandle, name) else { return nil }
+        guard let target = resolve(nameOrAddress: name) else { return nil }
+        return call(session: session, target: target, args: args, timeout: timeout)
+    }
+
+    func call(
+        session: RemoteCall,
+        target: EagleRemoteCallTarget,
+        args: [UInt64],
+        timeout: Int32
+    ) -> UInt64 {
         return call(
             session: session,
-            name: name,
-            functionPointer: pointer,
+            name: target.name,
+            functionPointer: target.functionPointer,
             args: args,
             timeout: timeout
         )
