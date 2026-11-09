@@ -11,6 +11,7 @@ The fresh-session cut starts from engine reference `2d1d90e` and integration
 reference `7a37970`, also retained in history.
 The subsequent exclusive-operation cut starts from engine `9c77619` and
 integration `56d9f1f` after verification of the fresh-session cut.
+The safety-lock cut starts from engine `81262d4` and integration `f4e5241`.
 
 ## Completed source boundaries
 
@@ -81,6 +82,14 @@ integration `56d9f1f` after verification of the fresh-session cut.
   safety-lock, readiness and competing-operation gates remain; late or
   duplicate completion cannot unlock another operation. The existing manager
   methods remain caller-compatible facades.
+- `EagleRemoteCallSafetyState` owns the lock and its reason with no reset
+  operation. `EagleRemoteCallSafetyCoordinator` invalidates preparation and
+  publishes the lock before marking work idle, retaining the session and any
+  in-flight exclusive-call reservation. The manager exposes the same read-only
+  safety properties from one published snapshot; no call sites use their old
+  projected publishers. The lifecycle test verifies that Combine observers
+  still receive changes, repeated failures remain locked and an empty reason
+  cannot unlock the session.
 
 ## Proof boundary
 
@@ -143,7 +152,13 @@ Fresh-session and background lifecycle regressions passed again, along with
 ordinary/daemon setup, Prepare matrices, pointer guards and localization.
 Project membership now rejects 303 invalid cases, and the engine-free module
 gate still passes Debug and Release.
-The project-membership gate covers 132
+The safety-lock cut at `428d6a1` passed unsigned Debug and Release arm64e
+builds, lifecycle/Combine notification checks, real fresh-session deadline
+checks and Prepare cleanup tests. The module without the native engine passed
+Debug and Release with 87 Core sources and 24 benign adapters. Membership
+rejected 306 invalid cases. Prepare matrices, pointer guards and localization
+also passed. Native transport concurrency warnings remain outside this cut.
+The project-membership gate covers 134
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -157,7 +172,7 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move the remaining safety-lock and background lifecycle
+1. Move the remaining background lifecycle
    coordination out of `laramgr`, preserving session ownership and recovery.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
