@@ -4,6 +4,10 @@ import Foundation
 /// verify its own primitive before the app can report that stage as ready.
 nonisolated protocol EaglePrepareEngine: Sendable {
     var identifier: String { get }
+    func configureCallbacks(
+        log: @escaping (String) -> Void,
+        progress: @escaping (Double) -> Void
+    )
     func enterNative() -> Int32
     func verifyNativeEntry(returnCode: Int32) -> EaglePrepareNativeResult
 }

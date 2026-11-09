@@ -55,14 +55,21 @@ final class Logger { func log(_ message: String) {}; func divider() {} }
 let globallogger = Logger()
 var kernelResult: Int32 = 0
 var primitiveReady = true
-func ds_run() -> Int32 { Events.shared.append("ds_run"); return kernelResult }
+var nativeLogCallback: ((UnsafePointer<CChar>?) -> Void)?
+var nativeProgressCallback: ((Double) -> Void)?
+func ds_run() -> Int32 {
+    Events.shared.append("ds_run")
+    "native callback".withCString { nativeLogCallback?($0) }
+    nativeProgressCallback?(0.5)
+    return kernelResult
+}
 func ds_is_ready() -> Bool { primitiveReady }
 func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
 func ds_get_kernel_base() -> UInt64 { 1 }
 func ds_get_kernel_slide() -> UInt64 { 1 }
-func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) {}
-func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) {}
+func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) { nativeLogCallback = callback }
+func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativeProgressCallback = callback }
 final class RemoteCall {
     let entered = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
@@ -87,8 +94,8 @@ final class laramgr {
     var storedSBProc: RemoteCall?
     var sbProc: RemoteCall? { get { storedSBProc }; set { storedSBProc = newValue } }
     func resetPreparedSubsystemStateForNewRun() {}
-    func enqueueDSLog(_ message: String) {}
-    func enqueueDSProgress(_ progress: Double) {}
+    func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
+    func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
     func logmsg(_ message: String) {}
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcready = false }
 '''.replace('get { storedSBProc }; set', 'get { storedSBProc } set')
@@ -136,6 +143,8 @@ if scenario == "cleanup-failure" {
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
 } else {
     require(events.filter { $0 == "ds_run" }.count == 1, "Exactly one kernel call")
+    require(events.contains("log:(ds) native callback"), "Native log callback reaches Eagle")
+    require(events.contains("progress:0.5"), "Native progress callback reaches Eagle")
     require(events.firstIndex(of: "darkSwordRunning")! < events.firstIndex(of: "ds_run")!, "Checkpoint immediately precedes kernel entry")
     if scenario != "no-session" { require(events.firstIndex(of: "destroy.end")! < events.firstIndex(of: "ds_run")!, "Cleanup ordering preserved") }
     let expected = scenario != "kernel-failure" && scenario != "invalid-primitive"

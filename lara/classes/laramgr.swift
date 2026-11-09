@@ -452,14 +452,10 @@ final class laramgr: ObservableObject {
         dsprogress = 0.0
         log = ""
         
-        ds_set_log_callback { messageCStr in
-            guard let messageCStr else { return }
-            let message = String(cString: messageCStr)
-            laramgr.shared.enqueueDSLog("(ds) \(message)")
-        }
-        ds_set_progress_callback { progress in
-            laramgr.shared.enqueueDSProgress(progress)
-        }
+        engine.configureCallbacks(
+            log: { [weak self] message in self?.enqueueDSLog(message) },
+            progress: { [weak self] progress in self?.enqueueDSProgress(progress) }
+        )
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             #if !DISABLE_REMOTECALL

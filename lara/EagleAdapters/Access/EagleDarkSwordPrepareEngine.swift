@@ -1,9 +1,55 @@
 import Foundation
 
+/// The C callbacks cannot capture a Swift closure. Keep the current listener
+/// behind a lock and call it outside the lock so native bursts cannot block
+/// registration or re-enter the lock through app logging.
+private final class EagleDarkSwordCallbackSink: @unchecked Sendable {
+    static let shared = EagleDarkSwordCallbackSink()
+    private let lock = NSLock()
+    private var logHandler: ((String) -> Void)?
+    private var progressHandler: ((Double) -> Void)?
+
+    func configure(log: @escaping (String) -> Void, progress: @escaping (Double) -> Void) {
+        lock.lock()
+        logHandler = log
+        progressHandler = progress
+        lock.unlock()
+    }
+
+    func emitLog(_ message: String) {
+        lock.lock()
+        let handler = logHandler
+        lock.unlock()
+        handler?(message)
+    }
+
+    func emitProgress(_ value: Double) {
+        lock.lock()
+        let handler = progressHandler
+        lock.unlock()
+        handler?(value)
+    }
+}
+
 /// Preserves the existing DarkSword native entry and readiness checks while
 /// moving the engine-specific decision out of the app's legacy manager.
 nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     let identifier = EagleLegacyDarkSwordRoute.engineID
+
+    func configureCallbacks(
+        log: @escaping (String) -> Void,
+        progress: @escaping (Double) -> Void
+    ) {
+        EagleDarkSwordCallbackSink.shared.configure(log: log, progress: progress)
+        ds_set_log_callback { messageCStr in
+            guard let messageCStr else { return }
+            let message = String(cString: messageCStr)
+            EagleDarkSwordCallbackSink.shared.emitLog("(ds) \(message)")
+        }
+        ds_set_progress_callback { value in
+            EagleDarkSwordCallbackSink.shared.emitProgress(value)
+        }
+    }
 
     func enterNative() -> Int32 {
         ds_run()
