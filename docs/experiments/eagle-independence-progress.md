@@ -19,6 +19,8 @@ The admitted-Prepare execution cut starts from engine `4a6aacc` and integration
 The VFS/sandbox stage cut starts from engine `bb266de` and integration
 `34ea78a`, after verifying admitted Prepare execution.
 The Prepare start cut starts from engine `6da35ec` and integration `bef0447`.
+The diagnostic batching cut starts from engine `939ba96` and integration
+`e7e32b6`, after the admission/setup verification checkpoint.
 
 ## Completed source boundaries
 
@@ -124,6 +126,13 @@ The Prepare start cut starts from engine `6da35ec` and integration `bef0447`.
   preserve prior state, session ownership and the existing attempt. The private
   lab does not replace its journal with the public latest-attempt record, and
   an unavailable public journal preserves the previous execution behavior.
+- `EaglePrepareDiagnosticBuffer` owns the locked pending-message/progress
+  state, one scheduled delivery and the existing 50 ms interval, 400-line cap
+  and 8,192-character line limit. The manager's native callback receivers are
+  explicitly nonisolated and enqueue only into this buffer; history, logger
+  and displayed progress are updated by its MainActor delivery. Mutable buffer
+  state is protected by its lock and delivery occurs outside the lock. Its
+  Sendable conformance does not cover native objects or engine state.
 
 ## Proof boundary
 
@@ -238,7 +247,23 @@ journal handling. The lab-journal case isolates that policy with simulated
 route selection; it is not evidence of native lab compatibility. Membership
 rejects 321 invalid cases, and the engine-free module passes Debug and Release
 with 87 Core sources and 24 benign adapters.
-The project-membership gate covers 139
+The final diagnostic batching source at `2cb99f6` passed unsigned Debug and
+Release arm64e builds. The engine-free module passes both configurations with
+88 Core sources and 24 benign adapters. Membership rejects 321 invalid cases;
+Prepare's 28 scenarios, background lifecycle, compatibility matrices, pointer
+guards and localization also pass. Native transport warnings remain.
+The diagnostic-buffer harness passes with strict concurrency and warnings as
+errors, covering Unicode truncation, latest progress, eight concurrent
+producers, reentrant delivery, owner release and the actual manager callbacks.
+The history gate now checks exact history bindings and consumption rather than
+freezing unrelated manager code to its old public commit. On the integration
+branch it passes the nine public-reference scenarios and 334 ordered events,
+plus shared/private histories, observer order, queue timing, limits and direct
+icon/ZIP writes. Its full Gallery check requires the app-side changes present
+in integration; the engine-only checkout lacks those unrelated visual changes.
+Run `python3 scripts/verify_prepare_diagnostic_buffer.py` and
+`python3 scripts/verify_eagle_log_history.py` from integration to reproduce.
+The project-membership gate covers 140
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -254,9 +279,8 @@ second test iPhone is currently available, and this branch was not installed.
 
 1. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
-2. Move Prepare diagnostic batching out of the manager, followed by remaining
-   legacy tool and product state. Preserve preferences, attempt guards and
-   restoration.
+2. Move remaining legacy tool and product state out of the manager. Preserve
+   preferences, attempt guards and restoration.
 3. Migrate the remaining target and scheme names with explicit storage and
    signing compatibility. Keep the installed bundle identifier and preference
    keys until migration and data readback are tested.
