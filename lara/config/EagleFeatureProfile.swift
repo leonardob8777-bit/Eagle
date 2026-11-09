@@ -1,20 +1,20 @@
 //
-//  LaraCustomProfile.swift
-//  Lara Custom
+//  EagleFeatureProfile.swift
+//  Eagle
 //
-//  Central feature profile for the custom Lara fork.
+//  Feature availability for Eagle's app surfaces.
 //
 
 import Foundation
 
-enum LaraCapability: String, CaseIterable {
+enum EagleCapability: String, CaseIterable {
     case exploit
     case vfs
     case sandbox
     case remoteCall
 }
 
-enum LaraFeature: String, CaseIterable {
+enum EagleFeature: String, CaseIterable {
     // SpringBoard
     case remoteCallCustomizer
     case liquidGlass
@@ -51,7 +51,7 @@ enum LaraFeature: String, CaseIterable {
 
     /// Each set is a valid capability path. A feature with more than one path
     /// can run when any one of those paths is ready.
-    var supportedCapabilityPaths: [Set<LaraCapability>] {
+    var supportedCapabilityPaths: [Set<EagleCapability>] {
         switch self {
         case .remoteCallCustomizer:
             return [[.exploit, .remoteCall]]
@@ -72,12 +72,11 @@ enum LaraFeature: String, CaseIterable {
     }
 }
 
-enum LaraCustomProfile {
-    /// Add a case here to hide that option from Lara Custom.
-    /// The original Lara project remains unchanged.
-    static let disabledFeatures: Set<LaraFeature> = []
+enum EagleFeatureProfile {
+    /// Keep feature visibility separate from engine readiness.
+    static let disabledFeatures: Set<EagleFeature> = []
 
-    static func includes(_ feature: LaraFeature) -> Bool {
+    static func includes(_ feature: EagleFeature) -> Bool {
         !disabledFeatures.contains(feature)
     }
 }

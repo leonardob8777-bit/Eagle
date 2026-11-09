@@ -262,13 +262,13 @@ struct ContentView: View {
     
     private var ActionsSection: some View {
         Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver")) {
-            if LaraCustomProfile.includes(.respringAction) {
+            if EagleFeatureProfile.includes(.respringAction) {
                 Button("Respring", action: {
                     mgr.respring()
                 })
             }
             
-            if LaraCustomProfile.includes(.panicAction) {
+            if EagleFeatureProfile.includes(.panicAction) {
                 Button("Panic!", action: {
                     mgr.panic()
                 })

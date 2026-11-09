@@ -14,89 +14,89 @@ struct TweaksView: View {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
-                    if LaraCustomProfile.includes(.remoteCallCustomizer) {
+                    if EagleFeatureProfile.includes(.remoteCallCustomizer) {
                         NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
                             .disabled(!mgr.rcready)
                     }
-                    if LaraCustomProfile.includes(.liquidGlass) {
+                    if EagleFeatureProfile.includes(.liquidGlass) {
                         NavigationLink("Liquid Glass", destination: LiquidGlassView())
                             .disabled(!mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.springBoardCustomizer) {
+                    if EagleFeatureProfile.includes(.springBoardCustomizer) {
                         NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
                             .disabled(!mgr.vfsready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
-                    if LaraCustomProfile.includes(.passcodeTheme) {
+                    if EagleFeatureProfile.includes(.passcodeTheme) {
                         NavigationLink("Passcode Theme", destination: PasscodeView(mgr: mgr))
                             .disabled(!mgr.sbxready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "Apps", icon: "app")) {
-                    if LaraCustomProfile.includes(.cardOverwrite) {
+                    if EagleFeatureProfile.includes(.cardOverwrite) {
                         NavigationLink("Card Overwrite", destination: CardView())
                             .disabled(!mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.appDecrypt) {
+                    if EagleFeatureProfile.includes(.appDecrypt) {
                         NavigationLink("App Decrypt", destination: DecryptView())
                             .disabled(!mgr.sbxready)
                     }
-                    if LaraCustomProfile.includes(.threeAppBypass) {
+                    if EagleFeatureProfile.includes(.threeAppBypass) {
                         NavigationLink("3 App Bypass", destination: AppsView())
                             .disabled(!mgr.sbxready)
                     }
-                    if LaraCustomProfile.includes(.unblacklist) {
+                    if EagleFeatureProfile.includes(.unblacklist) {
                         NavigationLink("Unblacklist", destination: WhitelistView())
                             .disabled(!mgr.sbxready)
                     }
-                    if LaraCustomProfile.includes(.jitEnabler) {
+                    if EagleFeatureProfile.includes(.jitEnabler) {
                         NavigationLink("JIT Enabler", destination: JitView())
                             .disabled(!mgr.sbxready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "User Interface", icon: "eye")) {
-                    if LaraCustomProfile.includes(.dirtyZero) {
+                if EagleFeatureProfile.includes(.dirtyZero) {
                         NavigationLink("dirtyZero", destination: dirtyZeroView())
                             .disabled(!mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.showHiddenIcons) {
+                if EagleFeatureProfile.includes(.showHiddenIcons) {
                         NavigationLink("Show Hidden Icons", destination: ShowHiddenIconsView(mgr: mgr))
                             .disabled(!mgr.sbxready && !mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.mobileGestalt) {
+                if EagleFeatureProfile.includes(.mobileGestalt) {
                         NavigationLink("MobileGestalt", destination: GestaltView(mgr: mgr))
                             .disabled(!mgr.sbxready)
                     }
-                    if LaraCustomProfile.includes(.fontOverwrite) {
+                if EagleFeatureProfile.includes(.fontOverwrite) {
                         NavigationLink("Font Overwrite", destination: FontPicker(mgr: mgr))
                             .disabled(!mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.systemColorPatcher) {
+                if EagleFeatureProfile.includes(.systemColorPatcher) {
                         NavigationLink("SystemColor Patcher", destination: SystemColor(mgr: mgr))
                             .disabled(!mgr.sbxready || !mgr.vfsready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "System", icon: "gear")) {
-                    if LaraCustomProfile.includes(.varClean) {
+                if EagleFeatureProfile.includes(.varClean) {
                         NavigationLink("VarClean", destination: VarCleanView())
                             .disabled(!mgr.sbxready)
                     }
-                    if LaraCustomProfile.includes(.customOverwrite) {
+                if EagleFeatureProfile.includes(.customOverwrite) {
                         NavigationLink("Custom Overwrite", destination: CustomView(mgr: mgr))
                             .disabled(!mgr.vfsready)
                     }
-                    if LaraCustomProfile.includes(.otaUpdates) {
+                if EagleFeatureProfile.includes(.otaUpdates) {
                         NavigationLink(
                             LaraL10n.text(en: "OTA Updates", es: "Actualizaciones OTA"),
                             destination: OTAView(mgr: mgr)
                         )
                     }
-                    if LaraCustomProfile.includes(.screenTime) {
+                if EagleFeatureProfile.includes(.screenTime) {
                         NavigationLink(
                             LaraL10n.text(en: "Screen Time", es: "Tiempo en Pantalla"),
                             destination: ScreenTimeView(mgr: mgr)
@@ -104,7 +104,7 @@ struct TweaksView: View {
                     }
                 }
                 
-                if LaraCustomProfile.includes(.extraTools) {
+                if EagleFeatureProfile.includes(.extraTools) {
                     NavigationLink("Extra Tools", destination: ToolsView())
                 }
             }
