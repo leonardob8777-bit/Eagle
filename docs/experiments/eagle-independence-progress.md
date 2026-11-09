@@ -36,9 +36,10 @@ branch combines their reviewed commits and has not been merged into main.
   decisions live in `EagleCore`; an Eagle session store owns the live object,
   generations, exclusive-call state and daemon queue. `RemoteView` now uses
   the adapter for its custom session creation, resolved-pointer invocation and
-  teardown instead of handling RemoteCall argument buffers itself. High-level
-  lifecycle sequencing and the remaining native effect calls have not yet
-  moved.
+  teardown instead of handling RemoteCall argument buffers itself. Its basic
+  SpringBoard controls also use `EagleRemoteSpringBoardEffects` instead of
+  calling nine C bridge functions from the view. High-level lifecycle
+  sequencing and the remaining native effect calls have not yet moved.
 
 ## Proof boundary
 
@@ -47,9 +48,11 @@ membership, compatibility gates, cleanup ordering, callbacks, VFS stage
 outcomes, file writing, token string ownership, plist preservation, Pocket
 Poster hashes, RemoteCall validation, native call arguments and localization.
 The combined unsigned Debug and Release arm64e builds passed at source commit
-`e86b999`; an unsigned Debug arm64e build and the focused RemoteCall adapter
-test passed again for the `RemoteView` transport cut at `1a34d9e`. The
-project-membership gate (124 approved sources), Prepare matrices (50/50),
+`e86b999`; unsigned Debug and Release arm64e builds and the focused RemoteCall
+adapter test passed again for the `RemoteView` transport cut at `1a34d9e`.
+Debug and Release also passed for the SpringBoard effect adapter cut at
+`5df63a5`, together with its argument/result-forwarding test. The
+project-membership gate now covers 125 approved sources; Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
 These checks do not prove signed installation or behavior on a physical device.
