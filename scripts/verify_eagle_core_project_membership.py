@@ -114,6 +114,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift",
     "lara/EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift",
     "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
+    "lara/EagleAdapters/Access/EagleRemoteCallDaemonCoordinator.swift",
     "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",

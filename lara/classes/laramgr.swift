@@ -1189,77 +1189,7 @@ final class laramgr: ObservableObject {
             completion: completion
         )
 
-        guard !fileopinprogress, dsready, !rcSafetyLocked, sbProc != nil else {
-            completion?(nil)
-            return
-        }
-
-        guard !remoteSessions.freshSessionInFlight,
-              !remoteSessions.nativeCallInFlight else {
-            rcLastError = "A serialized RemoteCall operation is still running"
-            completion?(nil)
-            return
-        }
-
-        if remoteSessions.daemonRunning {
-            remoteSessions.enqueueDaemon(request)
-            logmsg("queued remote call daemon session on \(process)")
-            return
-        }
-
-        guard !rcrunning else {
-            rcLastError = "Another RemoteCall operation is still running"
-            completion?(nil)
-            return
-        }
-
-        startRemoteCallDaemon(request)
-    }
-
-    private func startRemoteCallDaemon(_ request: EagleRemoteCallDaemonRequest) {
-        guard dsready, !rcrunning, !rcSafetyLocked, let sbProc else {
-            request.completion?(nil)
-            return
-        }
-
-        remoteSessions.beginDaemon()
-        rcrunning = true
-        logmsg("initializing remote call on \(request.process)...")
-        let factory = remoteFactory
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            factory.wakeIfNeeded(
-                session: sbProc,
-                serviceName: request.serviceName,
-                framework: request.framework,
-                process: request.process
-            )
-
-            let proc = factory.make(process: request.process, migbypass: request.migbypass)
-            let initError = factory.lastError()
-            request.completion?(proc)
-
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                let success = proc != nil
-                if success {
-                    self.logmsg("remote call initialized on \(request.process)")
-                } else {
-                    if let error = initError, !error.isEmpty {
-                        self.logmsg("remote call init failed on \(request.process): \(error)")
-                    } else {
-                        self.logmsg("remote call init failed on \(request.process)")
-                    }
-                }
-
-                self.rcrunning = false
-                self.remoteSessions.endDaemon()
-
-                if let next = self.remoteSessions.dequeueDaemon() {
-                    self.startRemoteCallDaemon(next)
-                }
-            }
-        }
+        EagleRemoteCallDaemonCoordinator().submit(request, store: remoteSessions, host: self)
     }
     
     func rcdestroy(completion: (() -> Void)? = nil) {
@@ -1361,3 +1291,7 @@ final class laramgr: ObservableObject {
     }
     #endif
 }
+
+#if !DISABLE_REMOTECALL
+extension laramgr: EagleRemoteCallDaemonHost {}
+#endif
