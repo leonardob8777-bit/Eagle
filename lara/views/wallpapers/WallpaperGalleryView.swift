@@ -228,7 +228,7 @@ private enum EagleWallpaperService {
                   item.isBundled && !item.id.isEmpty &&
                   item.id.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-").contains($0) }) &&
                   item.byteCount > 0 && item.byteCount <= TendiesInstaller.maximumCompressedSize &&
-                  (16...26).contains(item.minimumIOSMajor) &&
+                  (16...27).contains(item.minimumIOSMajor) &&
                   item.sha256.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil &&
                   item.downloadURL?.isFileURL == true &&
                   item.previewURL?.isFileURL == true &&
@@ -269,7 +269,7 @@ private enum EagleWallpaperService {
                   !item.id.isEmpty &&
                   item.id.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-").contains($0) }) &&
                   item.byteCount > 0 && item.byteCount <= TendiesInstaller.maximumCompressedSize &&
-                  (16...26).contains(item.minimumIOSMajor) &&
+                  (16...27).contains(item.minimumIOSMajor) &&
                   item.sha256.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil &&
                   !item.isBundled && item.downloadURL?.scheme == "https" && item.previewURL?.scheme == "https" &&
                   (item.stillPreview == nil || isGalleryPreview(item.stillPreviewURL)) &&
