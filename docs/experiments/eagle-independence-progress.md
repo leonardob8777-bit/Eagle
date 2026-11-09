@@ -47,6 +47,11 @@ branch combines their reviewed commits and has not been merged into main.
   completion of daemon sessions. The worker calls each request's completion
   before the coordinator starts the next request. `laramgr` keeps the published
   app state and the facade used by Marketplace.
+- `EagleRemoteCallTeardownCoordinator` detaches the managed SpringBoard session
+  and tears it down on a worker. A current failure retains the session and
+  invokes the app's safety lock. A stale result completes the callback while
+  leaving the newer generation's state intact. Background cleanup still
+  enters through `laramgr.rcdestroy`.
 
 ## Proof boundary
 
@@ -66,7 +71,10 @@ passed its application, SpringBoard, Marketplace and transport tests plus
 Debug and Release builds. The daemon coordinator at `cc844c2` passed
 unsigned Debug and Release arm64e builds. Its fake-transport test exercises
 daemon admission, worker callbacks, FIFO ordering and continued processing
-after a failed initialization. The project-membership gate covers 128
+after a failed initialization. The teardown coordinator at `f6113d5` passed
+unsigned Debug and Release arm64e builds. The background lifecycle test uses
+simulated transport to verify a failed teardown and a stale completion.
+The project-membership gate covers 129
 approved sources. Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
@@ -80,7 +88,7 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Move standard and fresh SpringBoard session setup and teardown out of
+1. Move standard and fresh SpringBoard session setup out of
    `laramgr`, preserving timeout, generation and safety-lock behavior.
 2. Replace direct inherited manager and native calls in Dock, Island, Aura,
    passcode, Wallet, file manager and legacy tools one feature at a time.
