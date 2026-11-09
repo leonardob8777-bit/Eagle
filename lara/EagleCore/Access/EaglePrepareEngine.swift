@@ -2,7 +2,7 @@ import Foundation
 
 /// A successful native entry is only one stage of Prepare. Each engine must
 /// verify its own primitive before the app can report that stage as ready.
-nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess {
+nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess, EagleKernelPrimitiveAccess {
     var identifier: String { get }
     func configureCallbacks(
         log: @escaping (String) -> Void,

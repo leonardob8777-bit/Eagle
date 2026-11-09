@@ -516,32 +516,33 @@ final class laramgr: ObservableObject {
     
     func kread64(address: UInt64) -> UInt64 {
         guard dsready else { return 0 }
-        return ds_kread64(address)
+        return prepareEngine.read64(address: address)
     }
     
     func kwrite64(address: UInt64, value: UInt64) {
         guard dsready else { return }
-        ds_kwrite64(address, value)
+        prepareEngine.write64(address: address, value: value)
     }
     
     func kread32(address: UInt64) -> UInt32 {
         guard dsready else { return 0 }
-        return ds_kread32(address)
+        return prepareEngine.read32(address: address)
     }
     
     func kwrite32(address: UInt64, value: UInt32) {
         guard dsready else { return }
-        ds_kwrite32(address, value)
+        prepareEngine.write32(address: address, value: value)
     }
     
     func panic() {
         guard dsready else { return }
         
         globallogger.log("triggering panic")
+        let engine = prepareEngine
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            let kernbase = ds_get_kernel_base()
+            let kernbase = engine.currentKernelBase()
             globallogger.log("writing to read-only memory at kernel base")
-            ds_kwrite64(kernbase, 0xDEADBEEF)
+            engine.write64(address: kernbase, value: 0xDEADBEEF)
         }
     }
     

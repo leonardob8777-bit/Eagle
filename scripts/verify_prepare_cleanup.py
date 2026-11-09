@@ -74,6 +74,10 @@ func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
 func ds_get_kernel_base() -> UInt64 { 1 }
 func ds_get_kernel_slide() -> UInt64 { 1 }
+func ds_kread64(_ address: UInt64) -> UInt64 { Events.shared.append("read64"); return address + 1 }
+func ds_kread32(_ address: UInt64) -> UInt32 { Events.shared.append("read32"); return UInt32(address + 2) }
+func ds_kwrite64(_ address: UInt64, _ value: UInt64) { Events.shared.append("write64") }
+func ds_kwrite32(_ address: UInt64, _ value: UInt32) { Events.shared.append("write32") }
 func vfs_init() -> Int32 {
     Events.shared.append("vfs_init")
     "vfs callback".withCString { nativeVFSLogCallback?($0) }
@@ -159,6 +163,7 @@ engine_sources = "\n".join(
     for path in (
         "lara/EagleCore/Access/EagleVFSReadAccess.swift",
         "lara/EagleCore/Access/EagleVFSWriteAccess.swift",
+        "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
         "lara/EagleCore/Access/EaglePrepareEngine.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
     )
@@ -173,13 +178,21 @@ swift += block("func vfsread(path:") + "\n"
 swift += block("func vfssize(path:") + "\n"
 swift += block("func vfswrite(path:") + "\n"
 swift += block("func vfsoverwritefromlocalpath(target:") + "\n"
-swift += block("func vfszeropage(at ") + "\n}\n"
+swift += block("func vfszeropage(at ") + "\n"
+swift += block("func kread64(address:") + "\n"
+swift += block("func kwrite64(address:") + "\n"
+swift += block("func kread32(address:") + "\n"
+swift += block("func kwrite32(address:") + "\n}\n"
 swift += r'''
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { print("FAIL: \(message) — \(Events.shared.all)"); exit(1) }
 }
 let scenario = CommandLine.arguments[1]
 let manager = laramgr.shared
+require(manager.kread64(address: 10) == 0 && manager.kread32(address: 10) == 0, "Reads require Prepare")
+manager.kwrite64(address: 10, value: 20)
+manager.kwrite32(address: 10, value: 20)
+require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("write32"), "Writes require Prepare")
 var completion: Bool?
 let remote = RemoteCall()
 if scenario != "no-session" { manager.storedSBProc = remote }
@@ -219,6 +232,10 @@ if scenario == "cleanup-failure" {
     require(completion == expected && manager.dsready == expected && manager.dsfailed != expected, "Kernel result and primitive verification both matter")
     require(events.last == (expected ? "darkSwordReady" : "failed"), "Journal matches actual result")
     if expected {
+        require(manager.kread64(address: 10) == 11 && manager.kread32(address: 10) == 12, "Verified reads use engine")
+        manager.kwrite64(address: 10, value: 20)
+        manager.kwrite32(address: 10, value: 20)
+        require(Events.shared.all.contains("write64") && Events.shared.all.contains("write32"), "Verified writes use engine")
         manager.hasOffsets = true
         var vfsCompletion: Bool?
         manager.vfsinit { vfsCompletion = $0 }

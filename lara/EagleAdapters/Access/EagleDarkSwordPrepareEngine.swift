@@ -209,4 +209,24 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
         }
         return path.withCString { vfs_zeropage($0, 0) }
     }
+
+    func read64(address: UInt64) -> UInt64 {
+        ds_kread64(address)
+    }
+
+    func read32(address: UInt64) -> UInt32 {
+        ds_kread32(address)
+    }
+
+    func write64(address: UInt64, value: UInt64) {
+        ds_kwrite64(address, value)
+    }
+
+    func write32(address: UInt64, value: UInt32) {
+        ds_kwrite32(address, value)
+    }
+
+    func currentKernelBase() -> UInt64 {
+        ds_get_kernel_base()
+    }
 }
