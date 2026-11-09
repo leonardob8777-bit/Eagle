@@ -35,8 +35,9 @@ branch combines their reviewed commits and has not been merged into main.
   destruction and symbol invocation live in Eagle adapters. Admission
   decisions live in `EagleCore`; an Eagle session store owns the live object,
   generations, exclusive-call state and daemon queue. `RemoteView` now uses
-  the adapter for its custom session creation, resolved-pointer invocation and
-  teardown instead of handling RemoteCall argument buffers itself. Its basic
+  the adapter for custom target resolution, session creation, invocation and
+  teardown instead of handling dlsym, raw pointers or RemoteCall argument
+  buffers itself. Its basic
   SpringBoard controls also use `EagleRemoteSpringBoardEffects` instead of
   calling nine C bridge functions from the view. Marketplace daemon operations
   use their own adapter and preserve the existing progress callbacks. High-level
@@ -54,6 +55,8 @@ adapter test passed again for the `RemoteView` transport cut at `1a34d9e`.
 Debug and Release also passed for the SpringBoard effect adapter cut at
 `5df63a5`, together with its argument/result-forwarding test. Both builds and
 the callback-forwarding test passed for the Marketplace cut at `1d6830e`. The
+opaque target-resolution cut at `ea57212` passed its focused test plus Debug
+and Release builds. The
 project-membership gate now covers 126 approved sources; Prepare matrices (50/50),
 kernel pointer guards, RemoteCall session-store tests and Passcode
 apply/rollback/restore tests also passed.
