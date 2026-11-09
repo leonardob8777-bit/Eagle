@@ -125,6 +125,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Access/EagleRemoteBackgroundTasks.swift",
     "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
     "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
+    "lara/EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
     "lara/views/new/EagleTouchPoint.swift",

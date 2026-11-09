@@ -382,90 +382,18 @@ final class laramgr: ObservableObject {
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
-        guard dsready, hasOffsets, !vfsrunning else {
-            completion?(false)
-            return
-        }
-        let engine = prepareEngine
-        engine.configureVFSCallbacks(log: { [weak self] message in
-            DispatchQueue.main.async {
-                self?.vfsinitlog += "(vfs) " + message + "\n"
-                self?.logmsg("(vfs) " + message)
-            }
-        }, progress: { [weak self] progress in
-            DispatchQueue.main.async { self?.vfsprogress = progress }
-        })
-        vfsattempted = true
-        vfsfailed = false
-        vfsrunning = true
-        vfsprogress = 0.0
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let r = engine.initializeVFS()
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.vfsready = engine.verifyVFS(returnCode: r)
-                if self.vfsready {
-                    self.vfsfailed = false
-                    self.logmsg("\nvfs ready!\n")
-                } else {
-                    self.vfsfailed = true
-                    self.logmsg("\nvfs init failed.\n")
-                }
-                self.vfsrunning = false
-                self.vfsprogress = 1.0
-                completion?(self.vfsready)
-            }
-        }
-    }
-    
-    func sbxescape(completion: ((Bool) -> Void)? = nil) {
-        guard dsready, hasOffsets, !sbxrunning else {
-            completion?(false)
-            return
-        }
-        EaglePrepareAttemptJournal.mark(
-            prepareAttemptID,
-            stage: .sandboxOpening,
-            detail: "sandbox escape entered"
+        EaglePrepareSubsystemCoordinator().initializeVFS(
+            engine: prepareEngine, host: self, completion: completion
         )
-        sbxattempted = true
-        sbxfailed = false
-        sbxrunning = true
-        
-        let engine = prepareEngine
-        engine.configureSandboxCallback(log: { [weak self] message in
-            DispatchQueue.main.async { self?.logmsg("(sbx) " + message) }
-        })
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let r = engine.openSandbox()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.sbxready = engine.verifySandbox(returnCode: r)
-                if self.sbxready {
-                    self.sbxfailed = false
-                    self.logmsg("\nsandbox escape ready!\n")
-                    EaglePrepareAttemptJournal.finish(
-                        self.prepareAttemptID,
-                        succeeded: true,
-                        detail: "kernel primitive, compatibility data, and sandbox verified"
-                    )
-                } else {
-                    self.sbxfailed = true
-                    self.logmsg("\nsandbox escape failed.\n")
-                    EaglePrepareAttemptJournal.finish(
-                        self.prepareAttemptID,
-                        succeeded: false,
-                        detail: "sandbox escape returned failure"
-                    )
-                }
-                self.sbxrunning = false
-                completion?(self.sbxready)
-            }
-        }
     }
-    
+
+    func sbxescape(completion: ((Bool) -> Void)? = nil) {
+        EaglePrepareSubsystemCoordinator().openSandbox(
+            engine: prepareEngine, attemptID: prepareAttemptID,
+            host: self, completion: completion
+        )
+    }
+
     func vfslistdir(path: String) -> [(name: String, isDir: Bool)]? {
         guard vfsready else {
             logmsg(" listdir: not ready (\(path))")
@@ -828,4 +756,4 @@ final class laramgr: ObservableObject {
 extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
 #endif
 
-extension laramgr: EaglePrepareRunHost {}
+extension laramgr: EaglePrepareRunHost, EaglePrepareSubsystemHost {}

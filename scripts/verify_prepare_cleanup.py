@@ -64,6 +64,10 @@ var primitiveReady = true
 var vfsResult: Int32 = 0
 var vfsReady = true
 var sandboxResult: Int32 = 0
+var suspendVFS = false
+var suspendSandbox = false
+let stageEntered = DispatchSemaphore(value: 0)
+let stageProceed = DispatchSemaphore(value: 0)
 var nativeLogCallback: ((UnsafePointer<CChar>?) -> Void)?
 var nativeProgressCallback: ((Double) -> Void)?
 var nativeVFSLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
@@ -86,7 +90,9 @@ func ds_kread32(_ address: UInt64) -> UInt32 { Events.shared.append("read32"); r
 func ds_kwrite64(_ address: UInt64, _ value: UInt64) { Events.shared.append("write64") }
 func ds_kwrite32(_ address: UInt64, _ value: UInt32) { Events.shared.append("write32") }
 func vfs_init() -> Int32 {
+    precondition(!Thread.isMainThread, "VFS initialization must stay on its worker")
     Events.shared.append("vfs_init")
+    if suspendVFS { stageEntered.signal(); stageProceed.wait() }
     "vfs callback".withCString { nativeVFSLogCallback?($0) }
     nativeVFSProgressCallback?(0.5)
     return vfsResult
@@ -119,7 +125,9 @@ func vfs_zeropage(_ path: UnsafePointer<CChar>, _ offset: off_t) -> Int32 {
     return 0
 }
 func sbx_escape(_ proc: UInt64) -> Int32 {
+    precondition(!Thread.isMainThread, "Sandbox opening must stay on its worker")
     Events.shared.append("sbx_escape")
+    if suspendSandbox { stageEntered.signal(); stageProceed.wait() }
     "sandbox callback".withCString { nativeSandboxLogCallback?($0) }
     return sandboxResult
 }
@@ -193,9 +201,10 @@ engine_sources = "\n".join(
         "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
         "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
         "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
+        "lara/EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
     )
 )
-swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareRunHost {")
+swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareRunHost, EaglePrepareSubsystemHost {")
 swift += block("private func detachRemoteCallStateForPrepareStart()") + "\n"
 swift += block("func run(completion:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
@@ -220,6 +229,19 @@ let blockedRoute = scenario == "unknown-engine" || scenario == "kernel-stage"
 if scenario == "unknown-engine" { selectedEngineID = "unregistered" }
 if scenario == "kernel-stage" { selectedScope = .kernelStageOnly }
 let manager = laramgr.shared
+func rejectUnpreparedStages() {
+    let eventCount = Events.shared.all.count
+    var vfs: Bool?, sandbox: Bool?
+    manager.vfsinit { vfs = $0 }
+    manager.sbxescape { sandbox = $0 }
+    require(vfs == false && sandbox == false, "Unprepared stages must reject synchronously")
+    require(Events.shared.all.count == eventCount && !manager.vfsattempted && !manager.sbxattempted,
+            "Rejected stages must not enter native work or alter the journal")
+}
+rejectUnpreparedStages()
+manager.hasOffsets = true
+rejectUnpreparedStages()
+manager.hasOffsets = false
 require(manager.kread64(address: 10) == 0 && manager.kread32(address: 10) == 0, "Reads require Prepare")
 manager.kwrite64(address: 10, value: 20)
 manager.kwrite32(address: 10, value: 20)
@@ -233,6 +255,8 @@ if scenario == "invalid-primitive" { primitiveReady = false }
 if scenario == "vfs-failure" { vfsResult = -1 }
 if scenario == "vfs-not-ready" { vfsReady = false }
 if scenario == "sandbox-failure" { sandboxResult = -1 }
+suspendVFS = scenario == "vfs-pending"
+suspendSandbox = scenario == "sandbox-pending" || scenario == "sandbox-journal"
 var completions = 0
 manager.run {
     precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
@@ -278,13 +302,29 @@ if blockedRoute {
         manager.kwrite64(address: 10, value: 20)
         manager.kwrite32(address: 10, value: 20)
         require(Events.shared.all.contains("write64") && Events.shared.all.contains("write32"), "Verified writes use engine")
+        rejectUnpreparedStages()
         manager.hasOffsets = true
         var vfsCompletion: Bool?
-        manager.vfsinit { vfsCompletion = $0 }
+        var vfsCompletions = 0
+        manager.vfsinit {
+            precondition(Thread.isMainThread)
+            vfsCompletions += 1; vfsCompletion = $0
+        }
+        if suspendVFS {
+            require(stageEntered.wait(timeout: .now() + 2) == .success, "VFS worker did not reach checkpoint")
+            var rival: Bool?
+            manager.vfsinit { rival = $0 }
+            require(rival == false && manager.vfsrunning && vfsCompletion == nil,
+                    "Concurrent VFS initialization must be rejected while the first is pending")
+            stageProceed.signal()
+        }
         let vfsDeadline = Date().addingTimeInterval(3)
         while vfsCompletion == nil && Date() < vfsDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
         let expectVFS = scenario != "vfs-failure" && scenario != "vfs-not-ready"
         require(vfsCompletion == expectVFS && manager.vfsready == expectVFS && manager.vfsfailed != expectVFS, "VFS return code and readiness both matter")
+        require(vfsCompletions == 1 && !manager.vfsrunning && manager.vfsprogress == 1,
+                "VFS must finish once and clear its running status")
+        require(Events.shared.all.filter { $0 == "vfs_init" }.count == 1, "Only one VFS worker may enter")
         require(Events.shared.all.contains("vfs_init"), "VFS native entry is reached")
         require(manager.vfsinitlog.contains("(vfs) vfs callback"), "VFS log reaches Eagle")
         require(Events.shared.all.contains("vfs-progress:0.5"), "VFS progress reaches Eagle")
@@ -301,12 +341,28 @@ if blockedRoute {
             require(manager.vfszeropage(at: "target", dumb: true), "Full-file zero uses engine access")
             require(manager.vfszeropage(at: "target", dumb: false), "First-page zero uses engine access")
             var sandboxCompletion: Bool?
-            manager.sbxescape { sandboxCompletion = $0 }
+            var sandboxCompletions = 0
+            manager.sbxescape {
+                precondition(Thread.isMainThread)
+                sandboxCompletions += 1; sandboxCompletion = $0
+            }
+            if suspendSandbox {
+                require(stageEntered.wait(timeout: .now() + 2) == .success, "Sandbox worker did not reach checkpoint")
+                var rival: Bool?
+                manager.sbxescape { rival = $0 }
+                require(rival == false && manager.sbxrunning && sandboxCompletion == nil,
+                        "Concurrent sandbox opening must be rejected while the first is pending")
+                if scenario == "sandbox-journal" { manager.prepareAttemptID = "replacement" }
+                stageProceed.signal()
+            }
             let sandboxDeadline = Date().addingTimeInterval(3)
             while sandboxCompletion == nil && Date() < sandboxDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
             let expectSandbox = scenario != "sandbox-failure"
             require(sandboxCompletion == expectSandbox && manager.sbxready == expectSandbox && manager.sbxfailed != expectSandbox, "Sandbox result controls readiness")
+            require(sandboxCompletions == 1 && !manager.sbxrunning, "Sandbox must complete once and clear running status")
             let stageEvents = Events.shared.all
+            require(stageEvents.filter { $0 == "sbx_escape" }.count == 1, "Only one sandbox worker may enter")
+            require(!stageEvents.contains("journal-owner:replacement"), "Sandbox completion must keep its original attempt ID")
             require(stageEvents.contains("app-log:(sbx) sandbox callback"), "Sandbox log reaches Eagle")
             require(stageEvents.firstIndex(of: "sandboxOpening")! < stageEvents.firstIndex(of: "sbx_escape")!, "Sandbox checkpoint precedes native entry")
             require(stageEvents.last == (expectSandbox ? "completed" : "failed"), "Sandbox journal records actual result")
@@ -322,6 +378,6 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code = work / "main.swift"
     code.write_text(swift)
     binary = work / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership"]:
-        subprocess.run([str(binary), scenario], check=True)
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True, timeout=55)
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal"]:
+        subprocess.run([str(binary), scenario], check=True, timeout=15)
