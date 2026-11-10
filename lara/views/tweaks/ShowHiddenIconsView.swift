@@ -8,9 +8,6 @@ import SwiftUI
 struct ShowHiddenIconsView: View {
     @ObservedObject var access: EagleHiddenIconsAccess
 
-    private let key = "SBIconVisibility"
-    private let path = fileloc.globalprefs.rawValue
-
     @State private var isEnabled = false
     @State private var isLoading = false
     @State private var status: String?
@@ -129,7 +126,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = access.getPreference(path: path, key: key)
+        let result = access.getVisibilityPreference()
         if result.ok, let value = result.value as? Bool {
             isEnabled = value
         } else {
@@ -146,11 +143,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = access.setPreference(
-            path: path,
-            key: (key, enabled ? true : nil),
-            force: true
-        )
+        let result = access.setVisibilityPreference(enabled)
 
         if result.ok {
             isEnabled = enabled
@@ -176,15 +169,8 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let dbPaths = [
-            "/var/mobile/Library/FrontBoard/applicationState.db",
-            "/var/mobile/Library/FrontBoard/applicationState.db-wal",
-            "/var/mobile/Library/FrontBoard/applicationState.db-shm",
-        ]
-
         var failures: [String] = []
-        for dbPath in dbPaths {
-            let result = access.clearApplicationStateFile(path: dbPath)
+        for (dbPath, result) in access.clearApplicationStateDatabase() {
             if !result.ok {
                 failures.append("\(dbPath): \(result.message)")
             }

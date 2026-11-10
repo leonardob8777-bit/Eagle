@@ -5,33 +5,33 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = "3ce1850"
+reference = "441e208"
 view_path = "lara/views/tweaks/ShowHiddenIconsView.swift"
 before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
 substitutions = [
-    ("@ObservedObject var mgr: laramgr", "@ObservedObject var access: EagleHiddenIconsAccess", 1),
-    ("mgr.sbxready || mgr.vfsready", "access.isReady", 1),
-    ("mgr.getplistvalue(path: path, key: key)", "access.getPreference(path: path, key: key)", 1),
-    ("mgr.setplistvalue(", "access.setPreference(", 1),
-    ("mgr.lara_overwritefile(target: dbPath, data: Data())", "access.clearApplicationStateFile(path: dbPath)", 1),
-    ("ShowHiddenIconsView(mgr: laramgr.shared)", "ShowHiddenIconsView(access: .legacy(manager: laramgr.shared))", 1),
+    ('    private let key = "SBIconVisibility"\n    private let path = fileloc.globalprefs.rawValue\n\n', '', 1),
+    ('access.getPreference(path: path, key: key)', 'access.getVisibilityPreference()', 1),
+    ('access.setPreference(\n            path: path,\n            key: (key, enabled ? true : nil),\n            force: true\n        )', 'access.setVisibilityPreference(enabled)', 1),
+    ('        let dbPaths = [\n            "/var/mobile/Library/FrontBoard/applicationState.db",\n            "/var/mobile/Library/FrontBoard/applicationState.db-wal",\n            "/var/mobile/Library/FrontBoard/applicationState.db-shm",\n        ]\n\n', '', 1),
+    ('for dbPath in dbPaths {\n            let result = access.clearApplicationStateFile(path: dbPath)',
+     'for (dbPath, result) in access.clearApplicationStateDatabase() {', 1),
 ]
 for old, new, count in substitutions:
     assert before.count(old) == count, old
     before = before.replace(old, new)
 current = (root / view_path).read_text()
-assert current == before, "Hidden Icons UI, confirmation, paths or error handling changed"
+assert current == before, "Hidden Icons UI, confirmation or error handling changed"
 assert "laramgr" not in current[:current.index("#Preview")]
 host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
-old = 'ShowHiddenIconsView(mgr: mgr)'
-new = 'ShowHiddenIconsView(access: .legacy(manager: mgr))'
-assert host.count(old) == 1
-assert host.replace(old, new) == (root / host_path).read_text(), "Hidden Icons host gate changed"
-assert current.count('"/var/mobile/Library/FrontBoard/applicationState.db"') == 1
-assert current.count('"/var/mobile/Library/FrontBoard/applicationState.db-wal"') == 1
-assert current.count('"/var/mobile/Library/FrontBoard/applicationState.db-shm"') == 1
-print("PASS: exact Hidden Icons screen/host parity outside access substitutions", flush=True)
+assert host.count('ShowHiddenIconsView(access: .legacy(manager: mgr))') == 1
+assert host == (root / host_path).read_text(), "Hidden Icons host gate changed"
+service = (root / "lara/EagleServices/Preferences/EagleHiddenIconsAccess.swift").read_text()
+assert 'fileloc' not in current and 'fileloc' not in service
+assert '"/var/Managed Preferences/mobile/.GlobalPreferences.plist"' in service
+for suffix in ("", "-wal", "-shm"):
+    assert f'"/var/mobile/Library/FrontBoard/applicationState.db{suffix}"' in service
+print("PASS: exact Hidden Icons screen/host parity outside Eagle target substitutions", flush=True)
 
 swift = r'''
 import Combine
@@ -56,7 +56,19 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         try originalBytes.write(to: plist)
         let manager = laramgr()
         let unrelated = laramgr()
-        let access = EagleHiddenIconsAccess.legacy(manager: manager)
+        let dbPaths = ["applicationState.db", "applicationState.db-wal", "applicationState.db-shm"]
+            .map { root.appendingPathComponent($0).path }
+        let targets = EagleHiddenIconsTargets(
+            preferencePath: plist.path, preferenceKey: "SBIconVisibility", databasePaths: dbPaths)
+        let access = EagleHiddenIconsAccess.legacy(manager: manager, targets: targets)
+        let live = EagleHiddenIconsTargets.live
+        require(live.preferencePath == "/var/Managed Preferences/mobile/.GlobalPreferences.plist" &&
+                live.preferenceKey == "SBIconVisibility", "Live preference target preserved")
+        require(live.databasePaths == [
+            "/var/mobile/Library/FrontBoard/applicationState.db",
+            "/var/mobile/Library/FrontBoard/applicationState.db-wal",
+            "/var/mobile/Library/FrontBoard/applicationState.db-shm",
+        ], "Live DB targets and order preserved")
         require(!access.isReady && manager.writes.isEmpty, "Construction must not write or claim readiness")
         require(access.objectWillChange === manager.objectWillChange, "Existing observation publisher forwarded")
         manager.sbxready = true
@@ -66,33 +78,36 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(access.isReady, "VFS readiness observed live")
         manager.vfsready = false
         require(!access.isReady, "Readiness can fall")
-        let read = access.getPreference(path: plist.path, key: "SBIconVisibility")
+        let read = access.getVisibilityPreference()
         require(read.ok && read.value as? Bool == true && manager.writes.isEmpty, "Preference read does not write")
-        let removed = access.setPreference(path: plist.path, key: ("SBIconVisibility", nil), force: true)
+        let removed = access.setVisibilityPreference(false)
         require(removed.ok && manager.writes.count == 1, "Preference removal reaches writer once")
         require(manager.writes[0].0 == plist.path && manager.writes[0].2, "Preference keeps VFS fallback")
         let changed = try PropertyListSerialization.propertyList(from: manager.writes[0].1, options: [], format: nil) as! [String: Any]
         require(changed["SBIconVisibility"] == nil && changed["Unrelated"] as? Data == Data([1, 2]),
                 "Removal preserves other values")
-        let added = access.setPreference(path: plist.path, key: ("SBIconVisibility", true), force: true)
+        let added = access.setVisibilityPreference(true)
         require(added.ok && manager.writes.count == 2, "Enable value forwarded")
         let enabled = try PropertyListSerialization.propertyList(from: manager.writes[1].1, options: [], format: nil) as! [String: Any]
         require(enabled["SBIconVisibility"] as? Bool == true, "Enable writes true")
-        let dbPath = root.appendingPathComponent("applicationState.db").path
         require(manager.writes.count == 2, "Database is never cleared automatically")
-        let cleared = access.clearApplicationStateFile(path: dbPath)
-        require(cleared.ok && manager.writes.count == 3, "Explicit database clear forwards one write")
-        require(manager.writes[2].0 == dbPath && manager.writes[2].1.isEmpty && manager.writes[2].2,
-                "Database clear forwards exact path, zero bytes and fallback")
+        let cleared = access.clearApplicationStateDatabase()
+        require(cleared.count == 3 && cleared.allSatisfy { $0.result.ok } && manager.writes.count == 5,
+                "Explicit database clear forwards all three writes")
+        for (index, path) in dbPaths.enumerated() {
+            require(cleared[index].path == path && manager.writes[index + 2].0 == path &&
+                    manager.writes[index + 2].1.isEmpty && manager.writes[index + 2].2,
+                    "Database clear forwards ordered path, zero bytes and fallback")
+        }
         manager.result = (false, "denied")
-        let denied = access.clearApplicationStateFile(path: dbPath)
-        require(!denied.ok && denied.message == "denied" && manager.writes.count == 4,
-                "Database clear failure forwarded without retry")
+        let denied = access.clearApplicationStateDatabase()
+        require(denied.count == 3 && denied.allSatisfy { !$0.result.ok && $0.result.message == "denied" } &&
+                manager.writes.count == 8, "Database failures forwarded without retry")
         require(unrelated.writes.isEmpty, "Supplied manager isolated")
         let unchanged = try Data(contentsOf: plist)
-        require(unchanged == originalBytes && !FileManager.default.fileExists(atPath: dbPath),
+        require(unchanged == originalBytes && dbPaths.allSatisfy { !FileManager.default.fileExists(atPath: $0) },
                 "Fake writer never changes temporary files")
-        print("PASS: live readiness, plist preservation, VFS policy, explicit-only DB clear and failure forwarding")
+        print("PASS: live readiness, target paths, plist preservation, VFS policy, explicit-only ordered DB clear and failures")
     }
 }
 '''

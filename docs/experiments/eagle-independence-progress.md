@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Hidden Icons targets and operation boundary — 2026-11-10
+
+Reference before this cut: `441e208`. `EagleHiddenIconsAccess` now owns the
+GlobalPreferences path, `SBIconVisibility` key, and the existing ordered
+FrontBoard database paths. The screen asks for the visibility preference or an
+explicit database rebuild without importing the MobileGestalt screen's
+`fileloc` enum or enumerating native file paths. The destructive confirmation,
+readiness gate, status text, force-write and VFS fallback policies remain the
+same. The compatibility adapter still forwards native writes to the injected
+`laramgr`; this is a feature boundary, not a new access engine.
+
+`scripts/verify_hidden_icons_access.py` checks screen and host parity outside
+the target substitutions. Its temporary-file fixture verifies the live target
+constants, preference preservation, no automatic database write, the three
+explicit writes in their original order, and failure forwarding. The plist
+service, MobileGestalt and Liquid Glass boundary tests pass; project membership
+remains 150 sources and rejects 351 invalid cases. Unsigned arm64e iOS Debug
+and Release builds pass. No physical device, database rebuild, installation or
+effect validation was performed in this cut.
+
 Device follow-up on 2026-11-10: the user tested the experimental IPA and reported
 fast Prepare, intermittent package errors/slower applying and freezes with
 Island themes/Aura Studio Island. The confirmed false restore-failure gate is
