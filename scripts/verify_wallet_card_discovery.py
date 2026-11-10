@@ -29,6 +29,19 @@ start = "    private func scancards() -> [carditem] {"
 end = "    private func previewimg(for card: carditem) -> UIImage? {"
 assert before.count(start) == before.count(end) == 1
 before = before[:before.index(start)] + before[before.index(end):]
+old_property = "    @ObservedObject private var mgr = laramgr.shared\n"
+assert before.count(old_property) == 1
+before = before.replace(old_property, old_property + "    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }\n", 1)
+old_preview = "if mgr.vfsready, let data = mgr.vfsread(path: card.imgpath, maxSize: 8 * 1024 * 1024) {"
+assert before.count(old_preview) == 1
+before = before.replace(old_preview, "if let data = fileAccess.readVFS(path: card.imgpath, maximumSize: 8 * 1024 * 1024) {", 1)
+access_start = "    private func readprefersbx(path: String, maxsize: Int) -> Data? {"
+access_end = "\n}\n\nstruct CardImageDocumentPicker"
+assert before.count(access_start) == before.count(access_end) == 1
+before = before[:before.index(access_start)] + before[before.index(access_end, before.index(access_start)):]
+before = before.replace("readprefersbx(path: ", "fileAccess.readPreferLocal(path: ")
+before = before.replace(", maxsize: ", ", maximumSize: ")
+before = before.replace("writeprefersbx(path: ", "fileAccess.writePreferLocal(path: ")
 current = (root / view_path).read_text()
 assert current == before, "Card UI, access, editing, backup or restore changed outside discovery"
 print("PASS: Card view parity outside read-only discovery extraction", flush=True)

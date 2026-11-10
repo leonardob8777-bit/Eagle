@@ -199,6 +199,27 @@ Unsigned arm64e iOS Debug and Release app builds pass. Project membership
 includes 145 approved sources and rejects 336 invalid cases. No Wallet data
 was modified or device installation performed.
 
+## Wallet card file access — 2026-11-10
+
+Reference before this cut: `024d517`. Card preview VFS reads and the local-first
+card/pass.json read and write paths now use `EagleWalletCardFileAccess`. The
+temporary legacy adapter captures the supplied manager for VFS readiness,
+read and write operations. The service retains local mapped reads and their
+size limit, atomic local writes, the existing log line and VFS fallback only
+after a local failure. It performs no operation during construction.
+
+`CardView` still owns image conversion, original backups, cache invalidation,
+restore decisions, readiness observation and explicit respring confirmation.
+Its source is compared against the reference outside the counted file-access
+substitutions. The focused test checks local and VFS paths, size forwarding,
+result propagation, no fallback on local success and manager isolation using
+temporary files and a recording fake. This is a partial access boundary; the
+view still observes `laramgr` for readiness and user-triggered respring.
+Unsigned arm64e iOS Debug and Release app builds pass. The discovery and file
+access tests pass; project membership includes 146 approved sources and
+rejects 339 invalid cases. No device installation or Wallet mutation was
+performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

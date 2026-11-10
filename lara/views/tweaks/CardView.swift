@@ -18,6 +18,7 @@ enum replaceoption: String, CaseIterable, Identifiable {
 
 struct CardView: View {
     @ObservedObject private var mgr = laramgr.shared
+    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }
     @State private var cards: [carditem] = []
     @State private var status: String?
     @State private var working = false
@@ -385,7 +386,7 @@ struct CardView: View {
             return img
         }
 
-        if mgr.vfsready, let data = mgr.vfsread(path: card.imgpath, maxSize: 8 * 1024 * 1024) {
+        if let data = fileAccess.readVFS(path: card.imgpath, maximumSize: 8 * 1024 * 1024) {
             if lower.hasSuffix(".pdf") {
                 if let doc = PDFDocument(data: data),
                    let page = doc.page(at: 0) {
@@ -424,7 +425,7 @@ struct CardView: View {
         }
 
         backupifneeded(card: card)
-        if writeprefersbx(path: card.imgpath, data: data) {
+        if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
             clearcache(for: card)
             promptforrespring = true
             status = LaraL10n.text(en: "The card was updated. Restart the interface now?", es: "La tarjeta se actualizó. ¿Quieres reiniciar la interfaz ahora?")
@@ -437,8 +438,8 @@ struct CardView: View {
         let backuppath = card.imgpath + ".backup"
         let fm = FileManager.default
         if fm.fileExists(atPath: backuppath) { return }
-        if let data = readprefersbx(path: card.imgpath, maxsize: 16 * 1024 * 1024) {
-            _ = writeprefersbx(path: backuppath, data: data)
+        if let data = fileAccess.readPreferLocal(path: card.imgpath, maximumSize: 16 * 1024 * 1024) {
+            _ = fileAccess.writePreferLocal(path: backuppath, data: data)
         }
     }
 
@@ -448,11 +449,11 @@ struct CardView: View {
             status = LaraL10n.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
             return
         }
-        guard let data = readprefersbx(path: backuppath, maxsize: 16 * 1024 * 1024) else {
+        guard let data = fileAccess.readPreferLocal(path: backuppath, maximumSize: 16 * 1024 * 1024) else {
             status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
-        if writeprefersbx(path: card.imgpath, data: data) {
+        if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
             clearcache(for: card)
             promptforrespring = true
             status = LaraL10n.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")
@@ -474,7 +475,7 @@ struct CardView: View {
     }
 
     private func readpassjson(for card: carditem) -> Data? {
-        if let data = readprefersbx(path: passjsonpath(for: card), maxsize: 512 * 1024) {
+        if let data = fileAccess.readPreferLocal(path: passjsonpath(for: card), maximumSize: 512 * 1024) {
             return data
         }
         return nil
@@ -493,8 +494,8 @@ struct CardView: View {
         let src = passjsonpath(for: card)
         let backup = passjsonbackuppath(for: card)
         guard !FileManager.default.fileExists(atPath: backup) else { return }
-        guard let data = readprefersbx(path: src, maxsize: 512 * 1024) else { return }
-        _ = writeprefersbx(path: backup, data: data)
+        guard let data = fileAccess.readPreferLocal(path: src, maximumSize: 512 * 1024) else { return }
+        _ = fileAccess.writePreferLocal(path: backup, data: data)
     }
 
     private func applycardnum(card: carditem, newsuffix: String) {
@@ -513,7 +514,7 @@ struct CardView: View {
             status = LaraL10n.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
             return
         }
-        if writeprefersbx(path: passjsonpath(for: card), data: data) {
+        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: data) {
             clearcache(for: card)
             currentcardnum = trimmed
             status = LaraL10n.text(en: "The card ending was updated.", es: "La terminación se actualizó.")
@@ -528,11 +529,11 @@ struct CardView: View {
             status = LaraL10n.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
             return
         }
-        guard let data = readprefersbx(path: backup, maxsize: 512 * 1024) else {
+        guard let data = fileAccess.readPreferLocal(path: backup, maximumSize: 512 * 1024) else {
             status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
-        if writeprefersbx(path: passjsonpath(for: card), data: data) {
+        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: data) {
             clearcache(for: card)
             currentcardnum = readcardnum(for: card) ?? ""
             status = LaraL10n.text(en: "The original card ending was restored.", es: "Se restauró la terminación original.")
@@ -555,26 +556,7 @@ struct CardView: View {
         }
     }
 
-    private func readprefersbx(path: String, maxsize: Int) -> Data? {
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
-            return data.count > maxsize ? data.prefix(maxsize) : data
-        }
-        if mgr.vfsready {
-            return mgr.vfsread(path: path, maxSize: maxsize)
-        }
-        return nil
-    }
 
-    private func writeprefersbx(path: String, data: Data) -> Bool {
-        do {
-            print("(card) writing to \(path)")
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-            return true
-        } catch {
-            guard mgr.vfsready else { return false }
-            return mgr.vfsoverwritewithdata(target: path, data: data)
-        }
-    }
 }
 
 struct CardImageDocumentPicker: UIViewControllerRepresentable {
