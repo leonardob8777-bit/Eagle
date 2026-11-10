@@ -6,27 +6,28 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/tweaks/CardView.swift"
-before = subprocess.check_output(["git", "show", f"ccc70c4:{view_path}"], cwd=root, text=True)
+before = subprocess.check_output(["git", "show", f"e4b535e:{view_path}"], cwd=root, text=True)
 current = (root / view_path).read_text()
-property_marker = "    private var fileAccess: EagleWalletCardFileAccess { access.files }\n"
-assert before.count(property_marker) == current.count(property_marker) == 1
-current = current.replace(property_marker + "    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }\n", property_marker, 1)
+image_apply = current.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
+json_apply = current.split("    private func applycardnum(", 1)[1].split("    private func restorepassjson(", 1)[0]
+assert image_apply.index("guard backupifneeded(card: card) else") < image_apply.index("fileAccess.writePreferLocal(")
+assert json_apply.index("guard backuppassjsonifneeded(card: card) else") < json_apply.index("document.settingSuffix(newsuffix)")
+assert "promptforrespring = false" in image_apply.split("guard backupifneeded(card: card) else", 1)[1].split("fileAccess.writePreferLocal(", 1)[0]
+assert "return" in image_apply.split("guard backupifneeded(card: card) else", 1)[1].split("fileAccess.writePreferLocal(", 1)[0]
+assert "return" in json_apply.split("guard backuppassjsonifneeded(card: card) else", 1)[1].split("document.settingSuffix(newsuffix)", 1)[0]
+assert "No changes were made." in image_apply and "No changes were made." in json_apply
 for start, end in [
-    ("    private func backupifneeded(card: carditem) {", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(card: carditem) {", "    private func applycardnum("),
+    ("    private func applyreplace(", "    private func backupifneeded("),
+    ("    private func backupifneeded(", "    private func restoreimg("),
+    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
+    ("    private func applycardnum(", "    private func restorepassjson("),
 ]:
     old_body = before.split(start, 1)[1].split(end, 1)[0]
     new_body = current.split(start, 1)[1].split(end, 1)[0]
-    assert "backupService.saveIfMissing(" in new_body
-    if "backuppassjson" in start:
-        assert "passjsonpath(for: card)" in new_body and "passjsonbackuppath(for: card)" in new_body
-        assert "maximumSize: 512 * 1024" in new_body
-    else:
-        assert 'card.imgpath + ".backup"' in new_body and "maximumSize: 16 * 1024 * 1024" in new_body
-    before = before.replace(start + old_body, start + "<backup seam>\n", 1)
-    current = current.replace(start + new_body, start + "<backup seam>\n", 1)
-assert before == current, "Wallet apply, restore, cache or alerts changed outside backup seams"
-print("PASS: Wallet view parity outside first-copy backup substitutions", flush=True)
+    before = before.replace(start + old_body, "    <backup safety seam>\n", 1)
+    current = current.replace(start + new_body, "    <backup safety seam>\n", 1)
+assert before == current, "Wallet restore, cache or UI changed outside backup safety seams"
+print("PASS: Wallet view parity outside backup safety gates; backup precedes writes", flush=True)
 
 swift = r'''
 import Foundation
@@ -57,31 +58,40 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Construction has no file operation")
         let original = Data([1, 2, 3])
         try original.write(to: source)
-        service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
+        let first = service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
+        require(first == .created, "First backup reports success")
         let firstBackup = try Data(contentsOf: backup)
         require(firstBackup == original, "First backup preserves original bytes")
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Local backup avoids VFS")
         try Data([4, 5]).write(to: source)
-        service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
+        let existing = service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
+        require(existing == .existing, "Existing backup reports preserved state")
         let savedAfterChange = try Data(contentsOf: backup)
         require(savedAfterChange == original, "Existing backup never overwritten")
         let missing = root.appendingPathComponent("missing.png")
         let missingBackup = root.appendingPathComponent("missing.png.backup")
-        service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
+        let unreadable = service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
+        require(unreadable == .failed, "Unreadable source fails backup")
         require(!FileManager.default.fileExists(atPath: missingBackup.path), "Missing source creates no backup")
         manager.vfsready = true
-        service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
+        let fromVFS = service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
+        require(fromVFS == .created, "VFS source can create backup")
         require(manager.reads.count == 1 && manager.reads[0].0 == missing.path && manager.reads[0].1 == 512 * 1024,
                 "VFS source path and limit forwarded")
         let vfsBackup = try Data(contentsOf: missingBackup)
         require(vfsBackup == Data([8, 9]), "VFS source can be backed up locally")
         let deniedBackup = root.appendingPathComponent("absent-parent/card.png.backup")
-        service.saveIfMissing(source: source.path, backup: deniedBackup.path, maximumSize: 16 * 1024 * 1024)
+        let denied = service.saveIfMissing(source: source.path, backup: deniedBackup.path, maximumSize: 16 * 1024 * 1024)
+        require(denied == .failed, "Failed local and VFS write fails backup")
         require(manager.writes.count == 1 && manager.writes[0].0 == deniedBackup.path && manager.writes[0].1 == Data([4, 5]),
                 "Failed local backup reaches VFS once")
         require(!FileManager.default.fileExists(atPath: deniedBackup.path),
-                "A failed VFS write leaves no local backup; caller still owns the follow-up decision")
-        print("PASS: first-copy bytes, no overwrite, missing source, VFS fallback and ignored write failure preserved")
+                "Failed write leaves no local backup")
+        manager.writeResult = true
+        let vfsWritten = service.saveIfMissing(source: source.path, backup: deniedBackup.path, maximumSize: 16 * 1024 * 1024)
+        require(vfsWritten == .created && manager.writes.count == 2,
+                "Successful VFS fallback allows backup completion")
+        print("PASS: first-copy bytes, existing backup, read/write failures and VFS fallback results")
     }
 }
 '''

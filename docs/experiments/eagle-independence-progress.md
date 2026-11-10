@@ -278,6 +278,26 @@ Unsigned arm64e iOS Debug and Release app builds pass. The five Wallet tests
 pass; project membership includes 149 approved sources and rejects 348 invalid
 cases. No installation or physical Wallet backup was performed.
 
+## Wallet backup safety gate — 2026-11-10
+
+Reference before this cut: `e4b535e`. The backup service now reports
+`existing`, `created` or `failed`. A missing/unreadable original or a failed
+local and VFS backup write reports failure. Artwork and `pass.json` edits now
+stop before writing their targets when this happens, show a localized error,
+and do not offer respring. An existing backup and a successful backup retain
+their earlier path. Restore actions and cache invalidation are unchanged.
+
+`scripts/verify_wallet_card_backup_service.py` exercises all three outcomes,
+including VFS success and failure, and checks that the view's failure guards
+return before edit preparation and target writes. The older Wallet source
+parity checks allow only this documented safety gate. The service still
+accepts an existing backup based on file existence and does not verify VFS
+readback; those limits remain for physical-device validation. No device Wallet
+operation was performed.
+Unsigned arm64e iOS Debug and Release app builds pass, as do the five Wallet
+tests and the 149-source membership check. No installation or physical card
+edit was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

@@ -19,7 +19,7 @@ for start, end in seams:
     if "applycardnum" in start:
         old_statuses = [line.strip() for line in old_body.splitlines() if "status = LaraL10n.text(" in line]
         new_statuses = [line.strip() for line in new_body.splitlines() if "status = LaraL10n.text(" in line]
-        assert old_statuses == new_statuses, "Card number alerts changed"
+        assert new_statuses == old_statuses[:1] + ["status = LaraL10n.text("] + old_statuses[1:], "Existing card number alerts changed"
         assert new_body.index("readpassjson(for: card)") < new_body.index("backuppassjsonifneeded(card: card)")
         assert new_body.index("backuppassjsonifneeded(card: card)") < new_body.index("document.settingSuffix(newsuffix)")
         assert new_body.index("document.settingSuffix(newsuffix)") < new_body.index("fileAccess.writePreferLocal(")
@@ -29,8 +29,9 @@ backup_property = "    private var backupService: EagleWalletCardBackupService {
 assert current.count(backup_property) == 1
 current = current.replace(backup_property, "", 1)
 for start, end in [
-    ("    private func backupifneeded(card: carditem) {", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(card: carditem) {", "    private func applycardnum("),
+    ("    private func applyreplace(", "    private func backupifneeded("),
+    ("    private func backupifneeded(", "    private func restoreimg("),
+    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
 ]:
     old_body = before.split(start, 1)[1].split(end, 1)[0]
     new_body = current.split(start, 1)[1].split(end, 1)[0]

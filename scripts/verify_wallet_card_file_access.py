@@ -41,8 +41,9 @@ backup_property = "    private var backupService: EagleWalletCardBackupService {
 assert current.count(backup_property) == 1
 current = current.replace(backup_property, "", 1)
 for start, end in [
-    ("    private func backupifneeded(card: carditem) {", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(card: carditem) {", "    private func applycardnum("),
+    ("    private func applyreplace(", "    private func backupifneeded("),
+    ("    private func backupifneeded(", "    private func restoreimg("),
+    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
 ]:
     old_body = before.split(start, 1)[1].split(end, 1)[0]
     new_body = current.split(start, 1)[1].split(end, 1)[0]

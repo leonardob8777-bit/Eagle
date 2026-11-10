@@ -425,7 +425,14 @@ struct CardView: View {
             return
         }
 
-        backupifneeded(card: card)
+        guard backupifneeded(card: card) else {
+            promptforrespring = false
+            status = LaraL10n.text(
+                en: "The original card design could not be backed up. No changes were made.",
+                es: "No se pudo guardar una copia del diseño original. No se realizó ningún cambio."
+            )
+            return
+        }
         if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
             clearcache(for: card)
             promptforrespring = true
@@ -435,12 +442,12 @@ struct CardView: View {
         }
     }
 
-    private func backupifneeded(card: carditem) {
+    private func backupifneeded(card: carditem) -> Bool {
         backupService.saveIfMissing(
             source: card.imgpath,
             backup: card.imgpath + ".backup",
             maximumSize: 16 * 1024 * 1024
-        )
+        ) != .failed
     }
 
     private func restoreimg(card: carditem) {
@@ -489,12 +496,12 @@ struct CardView: View {
         return suffix
     }
 
-    private func backuppassjsonifneeded(card: carditem) {
+    private func backuppassjsonifneeded(card: carditem) -> Bool {
         backupService.saveIfMissing(
             source: passjsonpath(for: card),
             backup: passjsonbackuppath(for: card),
             maximumSize: 512 * 1024
-        )
+        ) != .failed
     }
 
     private func applycardnum(card: carditem, newsuffix: String) {
@@ -502,7 +509,13 @@ struct CardView: View {
             status = LaraL10n.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
             return
         }
-        backuppassjsonifneeded(card: card)
+        guard backuppassjsonifneeded(card: card) else {
+            status = LaraL10n.text(
+                en: "The original card information could not be backed up. No changes were made.",
+                es: "No se pudo guardar una copia de la información original. No se realizó ningún cambio."
+            )
+            return
+        }
         guard let edited = document.settingSuffix(newsuffix) else {
             status = LaraL10n.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
             return
