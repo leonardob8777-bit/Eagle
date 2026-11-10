@@ -141,6 +141,23 @@ Unsigned arm64e iOS Debug and Release app builds pass, as do the access,
 document, plist-preservation and 144-source membership checks. No device
 installation or preference write was performed for this cut.
 
+## Liquid Glass Boolean draft edits — 2026-11-10
+
+Reference before this cut: `4bd3e48`. `EagleLiquidGlassDocumentStore` now owns
+the existing Boolean read and draft-edit rule for every Liquid Glass toggle.
+Enabling writes the configured value; disabling removes that key. The
+`SolariumAllowHDR` inverted default and value are preserved. The view still
+invalidates its SwiftUI binding on each change and uses the same validation,
+write, backup and restore flow.
+
+The document-store test covers ordinary and inverted values, missing-key
+defaults, removal and preservation of unrelated values. The access parity
+test confirms the rest of the view and host are unchanged outside documented
+seams. No preference write occurs during draft editing.
+Unsigned arm64e iOS Debug and Release app builds pass, as do the 144-source
+membership and property-list preservation checks. No installation or physical
+Liquid Glass effect was tested for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

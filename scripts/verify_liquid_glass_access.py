@@ -51,6 +51,16 @@ def write_flow(body: str) -> list[str]:
 assert write_flow(old_restore) == write_flow(new_restore), "Restore validation, write or state change altered"
 before = mask(before, restore_start, restore_end)
 current = mask(current, restore_start, restore_end)
+binding_start = "    private func gpKeyBinding("
+binding_end = "#Preview {"
+old_binding = before.split(binding_start, 1)[1].split(binding_end, 1)[0]
+new_binding = current.split(binding_start, 1)[1].split(binding_end, 1)[0]
+assert old_binding.count("dumbassToggleThatMakesTheViewUpdate.toggle()") == 2
+assert new_binding.count("dumbassToggleThatMakesTheViewUpdate.toggle()") == 1
+assert "_ = dumbassToggleThatMakesTheViewUpdate" in new_binding
+assert "documentStore.isEnabled(" in new_binding and "documentStore.setEnabled(" in new_binding
+before = mask(before, binding_start, binding_end)
+current = mask(current, binding_start, binding_end)
 assert before == current, "Liquid Glass UI, apply or other flow changed"
 assert "mgr." not in current[:current.index("#Preview")]
 

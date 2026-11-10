@@ -116,16 +116,10 @@ struct LiquidGlassView: View {
     private func gpKeyBinding(_ key: String, default defaultValue: Bool = false, enable: Bool = true) -> Binding<Bool> {
         return Binding(get: {
             _ = dumbassToggleThatMakesTheViewUpdate
-            let value = (gpCurrentDict[key] as? Bool) ?? defaultValue
-            return value == enable
+            return documentStore.isEnabled(in: gpCurrentDict, key: key, defaultValue: defaultValue, enableValue: enable)
         }, set: { enabled in
-            if enabled {
-                dumbassToggleThatMakesTheViewUpdate.toggle()
-                gpCurrentDict[key] = enable
-            } else {
-                dumbassToggleThatMakesTheViewUpdate.toggle()
-                gpCurrentDict.removeObject(forKey: key)
-            }
+            dumbassToggleThatMakesTheViewUpdate.toggle()
+            documentStore.setEnabled(enabled, in: gpCurrentDict, key: key, enableValue: enable)
         })
     }
 }

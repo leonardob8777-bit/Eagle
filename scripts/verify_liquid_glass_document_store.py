@@ -11,6 +11,8 @@ assert screen.count("documentStore.restorationDraft()") == 1
 assert "let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)" in screen
 assert "gpCurrentDict = restored" in screen
 assert "FileManager.default.copyItem" not in screen
+assert "documentStore.isEnabled(in: gpCurrentDict, key: key, defaultValue: defaultValue, enableValue: enable)" in screen
+assert "documentStore.setEnabled(enabled, in: gpCurrentDict, key: key, enableValue: enable)" in screen
 
 test = r'''
 import Foundation
@@ -52,7 +54,24 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         try FileManager.default.removeItem(at: current)
         do { _ = try store.loadCurrentPreservingOriginal(); fatalError("Missing current accepted") }
         catch { require(!FileManager.default.fileExists(atPath: saved.path), "Missing source does not create snapshot") }
-        print("PASS: original snapshot bytes and permissions, mutable drafts, corrupt/missing backups and no device writes")
+        let draft = NSMutableDictionary(dictionary: ["Unrelated": ["flag": true]])
+        require(!store.isEnabled(in: draft, key: "Normal"), "Missing normal key defaults off")
+        store.setEnabled(true, in: draft, key: "Normal")
+        require(store.isEnabled(in: draft, key: "Normal") && draft["Normal"] as? Bool == true,
+                "Normal enabled value is true")
+        store.setEnabled(false, in: draft, key: "Normal")
+        require(draft["Normal"] == nil && !store.isEnabled(in: draft, key: "Normal"),
+                "Disabling normal key removes it")
+        require(!store.isEnabled(in: draft, key: "SolariumAllowHDR", defaultValue: true, enableValue: false),
+                "Missing inverted key defaults off")
+        store.setEnabled(true, in: draft, key: "SolariumAllowHDR", enableValue: false)
+        require(store.isEnabled(in: draft, key: "SolariumAllowHDR", defaultValue: true, enableValue: false)
+                && draft["SolariumAllowHDR"] as? Bool == false, "Inverted enabled value is false")
+        store.setEnabled(false, in: draft, key: "SolariumAllowHDR", enableValue: false)
+        require(draft["SolariumAllowHDR"] == nil && !store.isEnabled(in: draft, key: "SolariumAllowHDR", defaultValue: true, enableValue: false),
+                "Disabling inverted key restores missing-key default")
+        require((draft["Unrelated"] as? [String: Bool])?["flag"] == true, "Unrelated values preserved")
+        print("PASS: original snapshot, mutable drafts, corrupt/missing backups, Boolean defaults/inversion/removal and no device writes")
     }
 }
 '''

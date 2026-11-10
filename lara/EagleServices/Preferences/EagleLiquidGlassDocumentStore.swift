@@ -22,4 +22,30 @@ struct EagleLiquidGlassDocumentStore {
         }
         return try NSMutableDictionary(contentsOf: savedURL, error: ())
     }
+
+    /// Reads the view's Boolean preference convention, including inverted
+    /// values such as SolariumAllowHDR (missing means enabled by default).
+    func isEnabled(
+        in document: NSDictionary,
+        key: String,
+        defaultValue: Bool = false,
+        enableValue: Bool = true
+    ) -> Bool {
+        let value = (document[key] as? Bool) ?? defaultValue
+        return value == enableValue
+    }
+
+    /// Disabling removes only this key, preserving the prior default behavior.
+    func setEnabled(
+        _ enabled: Bool,
+        in document: NSMutableDictionary,
+        key: String,
+        enableValue: Bool = true
+    ) {
+        if enabled {
+            document[key] = enableValue
+        } else {
+            document.removeObject(forKey: key)
+        }
+    }
 }
