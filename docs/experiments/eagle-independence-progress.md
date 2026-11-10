@@ -259,6 +259,25 @@ Unsigned arm64e iOS Debug and Release app builds pass. Project membership
 includes 148 approved sources and rejects 345 invalid cases. No device
 installation or physical Wallet edit was performed for this cut.
 
+## Wallet first-copy backup service — 2026-11-10
+
+Reference before this cut: `ccc70c4`. Artwork and `pass.json` backups now use
+`EagleWalletCardBackupService` for the existing first-copy rule. The view still
+chooses each source, backup path and size limit (16 MiB for artwork, 512 KiB
+for JSON), and attempts the backup at the same point before editing. The
+service checks for an existing backup, reads through Eagle's local-first file
+adapter and attempts one write without replacing a prior copy.
+
+`scripts/verify_wallet_card_backup_service.py` checks byte preservation,
+non-overwrite, missing source, VFS fallback, both view call sites and unchanged
+apply/restore flow. Earlier Wallet tests still pass. The historical behavior
+ignores a failed backup write and may proceed with an edit; this extraction
+preserves that behavior for review as a separate safety fix. No device Wallet
+operation was performed.
+Unsigned arm64e iOS Debug and Release app builds pass. The five Wallet tests
+pass; project membership includes 149 approved sources and rejects 348 invalid
+cases. No installation or physical Wallet backup was performed.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

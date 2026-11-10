@@ -19,6 +19,7 @@ enum replaceoption: String, CaseIterable, Identifiable {
 struct CardView: View {
     @ObservedObject private var access = EagleWalletCardAccess.live
     private var fileAccess: EagleWalletCardFileAccess { access.files }
+    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }
     @State private var cards: [carditem] = []
     @State private var status: String?
     @State private var working = false
@@ -435,12 +436,11 @@ struct CardView: View {
     }
 
     private func backupifneeded(card: carditem) {
-        let backuppath = card.imgpath + ".backup"
-        let fm = FileManager.default
-        if fm.fileExists(atPath: backuppath) { return }
-        if let data = fileAccess.readPreferLocal(path: card.imgpath, maximumSize: 16 * 1024 * 1024) {
-            _ = fileAccess.writePreferLocal(path: backuppath, data: data)
-        }
+        backupService.saveIfMissing(
+            source: card.imgpath,
+            backup: card.imgpath + ".backup",
+            maximumSize: 16 * 1024 * 1024
+        )
     }
 
     private func restoreimg(card: carditem) {
@@ -490,11 +490,11 @@ struct CardView: View {
     }
 
     private func backuppassjsonifneeded(card: carditem) {
-        let src = passjsonpath(for: card)
-        let backup = passjsonbackuppath(for: card)
-        guard !FileManager.default.fileExists(atPath: backup) else { return }
-        guard let data = fileAccess.readPreferLocal(path: src, maximumSize: 512 * 1024) else { return }
-        _ = fileAccess.writePreferLocal(path: backup, data: data)
+        backupService.saveIfMissing(
+            source: passjsonpath(for: card),
+            backup: passjsonbackuppath(for: card),
+            maximumSize: 512 * 1024
+        )
     }
 
     private func applycardnum(card: carditem, newsuffix: String) {

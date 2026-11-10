@@ -23,7 +23,18 @@ for start, end in [
     new_body = current.split(start, 1)[1].split(end, 1)[0]
     before = before.replace(start + old_body, start + "<pass document seam>\n", 1)
     current = current.replace(start + new_body, start + "<pass document seam>\n", 1)
-assert before == current, "Wallet UI, backup, restore or respring confirmation changed"
+backup_property = "    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }\n"
+assert current.count(backup_property) == 1
+current = current.replace(backup_property, "", 1)
+for start, end in [
+    ("    private func backupifneeded(card: carditem) {", "    private func restoreimg("),
+    ("    private func backuppassjsonifneeded(card: carditem) {", "    private func applycardnum("),
+]:
+    old_body = before.split(start, 1)[1].split(end, 1)[0]
+    new_body = current.split(start, 1)[1].split(end, 1)[0]
+    before = before.replace(start + old_body, start + "<backup seam>\n", 1)
+    current = current.replace(start + new_body, start + "<backup seam>\n", 1)
+assert before == current, "Wallet UI, restore or respring confirmation changed outside documented seams"
 assert "laramgr" not in current and "mgr." not in current
 print("PASS: Card view parity outside observable access substitutions", flush=True)
 

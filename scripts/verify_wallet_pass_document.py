@@ -25,7 +25,18 @@ for start, end in seams:
         assert new_body.index("document.settingSuffix(newsuffix)") < new_body.index("fileAccess.writePreferLocal(")
     before = before.replace(start + old_body, start + "<pass document seam>\n", 1)
     current = current.replace(start + new_body, start + "<pass document seam>\n", 1)
-assert before == current, "Wallet UI, file access, backup, restore or cache flow changed"
+backup_property = "    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }\n"
+assert current.count(backup_property) == 1
+current = current.replace(backup_property, "", 1)
+for start, end in [
+    ("    private func backupifneeded(card: carditem) {", "    private func restoreimg("),
+    ("    private func backuppassjsonifneeded(card: carditem) {", "    private func applycardnum("),
+]:
+    old_body = before.split(start, 1)[1].split(end, 1)[0]
+    new_body = current.split(start, 1)[1].split(end, 1)[0]
+    before = before.replace(start + old_body, start + "<backup seam>\n", 1)
+    current = current.replace(start + new_body, start + "<backup seam>\n", 1)
+assert before == current, "Wallet UI, file access, restore or cache flow changed outside documented seams"
 print("PASS: Card view parity outside pass.json seams; backup and write ordering preserved", flush=True)
 
 swift = r'''

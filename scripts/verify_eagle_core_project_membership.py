@@ -156,6 +156,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/EagleRemoteMediaPreview.swift",
 )
 APP_SERVICE_RELATIVE_PATHS = (
+    "lara/EagleServices/Wallet/EagleWalletCardBackupService.swift",
     "lara/EagleServices/Wallet/EagleWalletPassDocument.swift",
     "lara/EagleServices/Wallet/EagleWalletCardAccess.swift",
     "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift",
