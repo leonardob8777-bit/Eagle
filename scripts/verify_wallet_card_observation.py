@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Verify Wallet readiness observation and explicit respring through Eagle."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+view_path = "lara/views/tweaks/CardView.swift"
+before = subprocess.check_output(["git", "show", f"006930a:{view_path}"], cwd=root, text=True)
+old_observation = "    @ObservedObject private var mgr = laramgr.shared\n    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }"
+new_observation = "    @ObservedObject private var access = EagleWalletCardAccess.live\n    private var fileAccess: EagleWalletCardFileAccess { access.files }"
+assert before.count(old_observation) == 1
+assert before.count("mgr.sbxready") == 4 and before.count("mgr.respring()") == 1
+before = before.replace(old_observation, new_observation)
+before = before.replace("mgr.sbxready", "access.sandboxReady")
+before = before.replace("mgr.respring()", "access.respring()")
+current = (root / view_path).read_text()
+assert before == current, "Wallet UI, backup, restore or respring confirmation changed"
+assert "laramgr" not in current and "mgr." not in current
+print("PASS: Card view parity outside observable access substitutions", flush=True)
+
+swift = r'''
+import Combine
+import Foundation
+@MainActor final class laramgr: ObservableObject {
+    static let shared = laramgr()
+    @Published var sbxready = false
+    var vfsready = false
+    var restarts = 0
+    var reads = 0
+    var writes = 0
+    func respring() { restarts += 1 }
+    func vfsread(path: String, maxSize: Int) -> Data? {
+        reads += 1
+        return Data([7])
+    }
+    func vfsoverwritewithdata(target: String, data: Data) -> Bool {
+        writes += 1
+        return true
+    }
+}
+func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
+@main struct Tests {
+    @MainActor static func main() {
+        let manager = laramgr()
+        let other = laramgr()
+        let access = EagleWalletCardAccess.legacy(manager: manager)
+        require(!access.sandboxReady && manager.restarts == 0 && manager.reads == 0 && manager.writes == 0,
+                "Construction has no native operation")
+        require(access.objectWillChange === manager.objectWillChange,
+                "Eagle access forwards the exact existing observation publisher")
+        require(access.files.readVFS(path: "/card", maximumSize: 10) == nil && manager.reads == 0,
+                "Unavailable VFS is not called")
+        manager.sbxready = true
+        require(access.sandboxReady && manager.restarts == 0, "Readiness updates without restarting")
+        manager.sbxready = false
+        require(!access.sandboxReady, "Readiness can fall")
+        manager.vfsready = true
+        require(access.files.readVFS(path: "/card", maximumSize: 10) == Data([7]) && manager.reads == 1,
+                "File access uses the supplied manager")
+        require(manager.restarts == 0 && other.restarts == 0, "No automatic respring")
+        access.respring()
+        require(manager.restarts == 1 && other.restarts == 0, "Explicit respring uses supplied manager only")
+        print("PASS: live readiness, forwarded observation, supplied file adapter and explicit-only respring")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-wallet-observation-") as directory:
+    folder = Path(directory)
+    source = folder / "Tests.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift"),
+        str(root / "lara/EagleServices/Wallet/EagleWalletCardAccess.swift"),
+        str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)

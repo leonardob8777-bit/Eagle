@@ -17,8 +17,8 @@ enum replaceoption: String, CaseIterable, Identifiable {
 }
 
 struct CardView: View {
-    @ObservedObject private var mgr = laramgr.shared
-    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }
+    @ObservedObject private var access = EagleWalletCardAccess.live
+    private var fileAccess: EagleWalletCardFileAccess { access.files }
     @State private var cards: [carditem] = []
     @State private var status: String?
     @State private var working = false
@@ -203,7 +203,7 @@ struct CardView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
-                if !mgr.sbxready {
+                if !access.sandboxReady {
                     LaraAccessView(compact: true)
                 } else if working && cards.isEmpty {
                     HStack(spacing: 12) {
@@ -292,7 +292,7 @@ struct CardView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .disabled(working || !mgr.sbxready)
+                .disabled(working || !access.sandboxReady)
                 .accessibilityLabel(LaraL10n.text(en: "Search for cards", es: "Buscar tarjetas"))
             }
         }
@@ -309,7 +309,7 @@ struct CardView: View {
                 Button(LaraL10n.text(en: "Restart interface", es: "Reiniciar interfaz")) {
                     status = nil
                     promptforrespring = false
-                    mgr.respring()
+                    access.respring()
                 }
                 Button(LaraL10n.text(en: "Later", es: "Más tarde"), role: .cancel) {
                     status = nil
@@ -352,11 +352,11 @@ struct CardView: View {
             applyreplace(card: card, imgdata: data)
         }
         .onAppear {
-            if mgr.sbxready {
+            if access.sandboxReady {
                 refresh()
             }
         }
-        .onChange(of: mgr.sbxready) { ready in
+        .onChange(of: access.sandboxReady) { ready in
             if ready {
                 refresh()
             }

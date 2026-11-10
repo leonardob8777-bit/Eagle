@@ -22,6 +22,12 @@ assert before.count("writeprefersbx(path: ") == 6
 before = before.replace("readprefersbx(path: ", "fileAccess.readPreferLocal(path: ")
 before = before.replace(", maxsize: ", ", maximumSize: ")
 before = before.replace("writeprefersbx(path: ", "fileAccess.writePreferLocal(path: ")
+old_observation = "    @ObservedObject private var mgr = laramgr.shared\n    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }"
+new_observation = "    @ObservedObject private var access = EagleWalletCardAccess.live\n    private var fileAccess: EagleWalletCardFileAccess { access.files }"
+assert before.count(old_observation) == 1 and before.count("mgr.sbxready") == 4 and before.count("mgr.respring()") == 1
+before = before.replace(old_observation, new_observation)
+before = before.replace("mgr.sbxready", "access.sandboxReady")
+before = before.replace("mgr.respring()", "access.respring()")
 current = (root / view_path).read_text()
 assert current == before, "Wallet selection, backup, restore, cache or alert flow changed"
 service = (root / "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift").read_text()

@@ -220,6 +220,26 @@ access tests pass; project membership includes 146 approved sources and
 rejects 339 invalid cases. No device installation or Wallet mutation was
 performed for this cut.
 
+## Wallet observation and restart boundary — 2026-11-10
+
+Reference before this cut: `006930a`. `CardView` now observes
+`EagleWalletCardAccess` instead of `laramgr`. The Eagle object exposes the same
+live sandbox-readiness value, forwards the manager's existing change publisher,
+owns the Wallet file adapter and provides an explicit respring action. Its
+legacy composition uses the same shared manager instance as the old view and
+does no read, write or restart during construction. The view's disabled states,
+refresh trigger, backup/restore logic and respring confirmation are unchanged.
+
+`scripts/verify_wallet_card_observation.py` compares the full view to the
+previous commit outside the counted substitutions. A recording manager checks
+publisher identity, live readiness changes, supplied-manager file access and
+explicit-only respring. Wallet's discovery and file-access tests continue to
+pass. This removes `laramgr` from the Wallet view, while the temporary Eagle
+adapter still uses the inherited native operations.
+Unsigned arm64e iOS Debug and Release app builds pass. The three Wallet tests
+pass; project membership includes 147 approved sources and rejects 342 invalid
+cases. No device installation or Wallet mutation was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline
