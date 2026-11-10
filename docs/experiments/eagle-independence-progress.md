@@ -104,6 +104,25 @@ restore-result checks pass; unsigned arm64e iOS Debug and Release app builds
 pass. Physical share-sheet behavior remains untested, and no device write or
 installation was performed for this cut.
 
+## Liquid Glass access boundary — 2026-11-10
+
+Reference before this cut: `4021d0b`. `LiquidGlassView` now receives
+`EagleLiquidGlassAccess` from its existing Tweaks host. The temporary legacy
+adapter observes the supplied manager's sandbox/VFS readiness and forwards
+Global Preferences writes with the same VFS fallback policy. Construction has
+no native operation. The screen retains its saved backup, plist validation,
+preference toggles, alerts and restore confirmation exactly as before.
+
+`scripts/verify_liquid_glass_access.py` compares the full screen and host to
+the reference outside the counted access substitutions. Its recording-manager
+test checks live readiness, supplied-manager isolation, byte/path forwarding,
+failure propagation and VFS fallback. The inherited native writer is still
+used by this adapter; no new Liquid Glass engine or physical-effect claim is
+made. Document and backup logic remain in the view for a later cut.
+Unsigned arm64e iOS Debug and Release app builds pass. Project membership
+(143 sources), property-list, MobileGestalt and Gallery restore-result checks
+also pass. No device installation or physical Liquid Glass operation was made.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

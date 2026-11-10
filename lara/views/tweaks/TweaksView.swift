@@ -19,7 +19,7 @@ struct TweaksView: View {
                             .disabled(!mgr.rcready)
                     }
                     if EagleFeatureProfile.includes(.liquidGlass) {
-                        NavigationLink("Liquid Glass", destination: LiquidGlassView())
+                        NavigationLink("Liquid Glass", destination: LiquidGlassView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.vfsready)
                     }
                     if EagleFeatureProfile.includes(.springBoardCustomizer) {

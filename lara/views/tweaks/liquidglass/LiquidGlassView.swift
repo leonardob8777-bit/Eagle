@@ -13,7 +13,7 @@ import SwiftUI
 let gpCurrentPath = "/var/Managed Preferences/mobile/.GlobalPreferences.plist"
 
 struct LiquidGlassView: View {
-    @EnvironmentObject private var mgr: laramgr
+    let access: EagleLiquidGlassAccess
     
     @State private var gpCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var trueBool: Bool = true
@@ -77,13 +77,13 @@ struct LiquidGlassView: View {
     
     // MARK: applying/reloading functions
     func applyLiquidGlass() {
-        guard mgr.sbxready || mgr.vfsready else {
+        guard access.isReady else {
             Alertinator.shared.notice(title: "Failed to enable Liquid Glass Tweaks!", body: "Eagle access is not ready.", succeeded: false)
             return
         }
         do {
             let gpData = try verifyPlist(gpCurrentDict, targetPath: gpCurrentPath)
-            let result = mgr.lara_overwritefile(target: gpCurrentPath, data: gpData)
+            let result = access.writePreferences(path: gpCurrentPath, data: gpData)
             
             if result.ok {
                 Alertinator.shared.notice(title: "Successfully applied Liquid Glass Tweaks!", body: "Reboot your device to see any changes", succeeded: true)
@@ -96,7 +96,7 @@ struct LiquidGlassView: View {
     }
     
     func restoreLiquidGlass() {
-        guard mgr.sbxready || mgr.vfsready else {
+        guard access.isReady else {
             Alertinator.shared.notice(title: "Failed to restore Liquid Glass!", body: "Eagle access is not ready.", succeeded: false)
             return
         }
@@ -107,7 +107,7 @@ struct LiquidGlassView: View {
             if FileManager.default.fileExists(atPath: gpSavedURL.path) {
                 let restored = try NSMutableDictionary(contentsOf: gpSavedURL, error: ())
                 let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
-                let result = mgr.lara_overwritefile(target: gpCurrentPath, data: gpData)
+                let result = access.writePreferences(path: gpCurrentPath, data: gpData)
                 guard result.ok else {
                     throw "Overwrite failed: \(result.message)"
                 }
@@ -140,5 +140,5 @@ struct LiquidGlassView: View {
 }
 
 #Preview {
-    LiquidGlassView()
+    LiquidGlassView(access: .legacy(manager: laramgr.shared))
 }

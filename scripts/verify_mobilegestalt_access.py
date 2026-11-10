@@ -59,7 +59,10 @@ assert "laramgr" not in screen and "mgr." not in screen
 host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
 assert host.count("GestaltView(mgr: mgr)") == 1
-assert host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))") == (root / host_path).read_text()
+assert host.count('LiquidGlassView()') == 1
+host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
+host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
+assert host == (root / host_path).read_text()
 print("PASS: exact screen/host parity outside access substitutions; backup, draft restore, guards and confirmation unchanged", flush=True)
 
 swift = r'''
