@@ -19,7 +19,39 @@ for old, new, count in substitutions:
     assert before.count(old) == count, old
     before = before.replace(old, new)
 current = (root / view_path).read_text()
-assert before == current, "Liquid Glass backup, serialization, alerts or restore flow changed"
+assert current.count("    private var documentStore: EagleLiquidGlassDocumentStore {") == 1
+property_start = "    private var documentStore: EagleLiquidGlassDocumentStore {"
+property_end = "    @State private var gpCurrentDict"
+property_body = current.split(property_start, 1)[1].split(property_end, 1)[0]
+current = current.replace(property_start + property_body, "    \n", 1)
+
+def mask(source: str, start: str, end: str) -> str:
+    assert source.count(start) == 1 and source.count(end) == 1
+    body = source.split(start, 1)[1].split(end, 1)[0]
+    return source.replace(start + body, start + "<document seam>\n    ", 1)
+
+load_start = "    private func loadGPData()"
+load_end = "    // MARK: applying/reloading functions"
+old_load = before.split(load_start, 1)[1].split(load_end, 1)[0]
+new_load = current.split(load_start, 1)[1].split(load_end, 1)[0]
+assert old_load.rsplit("} catch {", 1)[1] == new_load.rsplit("} catch {", 1)[1], "Load alert changed"
+before = mask(before, load_start, load_end)
+current = mask(current, load_start, load_end)
+
+restore_start = "    func restoreLiquidGlass()"
+restore_end = "    // MARK: bindings"
+old_restore = before.split(restore_start, 1)[1].split(restore_end, 1)[0]
+new_restore = current.split(restore_start, 1)[1].split(restore_end, 1)[0]
+assert old_restore.split("do {", 1)[0] == new_restore.split("do {", 1)[0], "Restore readiness gate changed"
+assert old_restore.rsplit("} catch {", 1)[1] == new_restore.rsplit("} catch {", 1)[1], "Restore error alert changed"
+def write_flow(body: str) -> list[str]:
+    start = body.index("let gpData = try verifyPlist(")
+    end = body.index('Alertinator.shared.notice(title: "Successfully restored Liquid Glass!"', start)
+    return [line.strip() for line in body[start:end].splitlines() if line.strip()]
+assert write_flow(old_restore) == write_flow(new_restore), "Restore validation, write or state change altered"
+before = mask(before, restore_start, restore_end)
+current = mask(current, restore_start, restore_end)
+assert before == current, "Liquid Glass UI, apply or other flow changed"
 assert "mgr." not in current[:current.index("#Preview")]
 
 host_path = "lara/views/tweaks/TweaksView.swift"
@@ -28,7 +60,7 @@ old = 'NavigationLink("Liquid Glass", destination: LiquidGlassView())'
 new = 'NavigationLink("Liquid Glass", destination: LiquidGlassView(access: .legacy(manager: mgr)))'
 assert host.count(old) == 1
 assert host.replace(old, new) == (root / host_path).read_text(), "Host gate or navigation changed"
-print("PASS: exact Liquid Glass screen/host parity outside access substitutions", flush=True)
+print("PASS: Liquid Glass screen/host parity outside access and document seams", flush=True)
 
 swift = r'''
 import Foundation

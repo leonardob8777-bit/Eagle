@@ -14,6 +14,13 @@ let gpCurrentPath = "/var/Managed Preferences/mobile/.GlobalPreferences.plist"
 
 struct LiquidGlassView: View {
     let access: EagleLiquidGlassAccess
+    private var documentStore: EagleLiquidGlassDocumentStore {
+        EagleLiquidGlassDocumentStore(
+            currentURL: URL(fileURLWithPath: gpCurrentPath),
+            savedURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("SavedGlobalPrefs.plist")
+        )
+    }
     
     @State private var gpCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var trueBool: Bool = true
@@ -59,17 +66,8 @@ struct LiquidGlassView: View {
     
     // MARK: file loading functions. root you said that making my comments uppercase sounds like i'm vibecoding so this will all be lowercase from now on.
     private func loadGPData() {
-        let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let gpSavedURL = docsDir.appendingPathComponent("SavedGlobalPrefs.plist")
-        let gpCurrentURL = URL(fileURLWithPath: gpCurrentPath)
-        
         do {
-            if !FileManager.default.fileExists(atPath: gpSavedURL.path) {
-                try FileManager.default.copyItem(at: gpCurrentURL, to: gpSavedURL)
-            }
-            chmod(gpSavedURL.path, 0o644)
-            
-            gpCurrentDict = try NSMutableDictionary(contentsOf: URL(fileURLWithPath: gpCurrentPath), error: ())
+            gpCurrentDict = try documentStore.loadCurrentPreservingOriginal()
         } catch {
             Alertinator.shared.notice(title: "Failed to load Global Preferences data!", body: "Please restart the app and try again.", succeeded: false)
         }
@@ -101,21 +99,14 @@ struct LiquidGlassView: View {
             return
         }
         do {
-            let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let gpSavedURL = docsDir.appendingPathComponent("SavedGlobalPrefs.plist")
-            
-            if FileManager.default.fileExists(atPath: gpSavedURL.path) {
-                let restored = try NSMutableDictionary(contentsOf: gpSavedURL, error: ())
-                let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
-                let result = access.writePreferences(path: gpCurrentPath, data: gpData)
-                guard result.ok else {
-                    throw "Overwrite failed: \(result.message)"
-                }
-                gpCurrentDict = restored
-                Alertinator.shared.notice(title: "Successfully restored Liquid Glass!", body: "Reboot your device to see any changes", succeeded: true)
-            } else {
-                throw "No Global Prefs file found!"
+            let restored = try documentStore.restorationDraft()
+            let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
+            let result = access.writePreferences(path: gpCurrentPath, data: gpData)
+            guard result.ok else {
+                throw "Overwrite failed: \(result.message)"
             }
+            gpCurrentDict = restored
+            Alertinator.shared.notice(title: "Successfully restored Liquid Glass!", body: "Reboot your device to see any changes", succeeded: true)
         } catch {
             Alertinator.shared.notice(title: "Failed to restore Liquid Glass!", body: "\(error)", succeeded: false)
         }

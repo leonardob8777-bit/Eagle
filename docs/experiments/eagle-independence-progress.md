@@ -123,6 +123,24 @@ Unsigned arm64e iOS Debug and Release app builds pass. Project membership
 (143 sources), property-list, MobileGestalt and Gallery restore-result checks
 also pass. No device installation or physical Liquid Glass operation was made.
 
+## Liquid Glass document snapshot — 2026-11-10
+
+Reference before this cut: `b8df521`. `EagleLiquidGlassDocumentStore` now owns
+the initial `SavedGlobalPrefs.plist` copy, its existing 0644 permission update,
+mutable current-plist read and restoration draft read. The view still checks
+access before apply/restore, validates the plist, forwards the write through
+`EagleLiquidGlassAccess` and changes its displayed draft only after a successful
+restore. Its messages and preference bindings are unchanged.
+
+The temporary-file test checks exact first-copy bytes, preserved original on
+later loads, saved permissions, draft independence, and corrupt/missing saved
+file behavior. The access test checks unchanged readiness, apply and restore
+flow outside the documented document seams. This is a source extraction, not a
+new access method or physical Liquid Glass validation.
+Unsigned arm64e iOS Debug and Release app builds pass, as do the access,
+document, plist-preservation and 144-source membership checks. No device
+installation or preference write was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline
