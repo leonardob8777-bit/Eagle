@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct OTAView: View {
-    @ObservedObject var mgr: laramgr
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("eagle.ota.lastVerifiedDisabled")
     private var lastVerifiedDisabled = false

@@ -1,5 +1,15 @@
 # Eagle independence progress — 2026-11-09
 
+## OTA and Screen Time unused manager injection — 2026-11-10
+
+Reference before this cut: `ab06092`. `OTAView` and `ScreenTimeView` no longer
+receive or observe `laramgr`; neither screen used that parameter. Their Tweaks
+navigation still keeps the inherited DarkSword readiness gate. Exact source
+comparison against the reference confirms only the two unused properties and
+their constructor arguments changed. Debug and Release unsigned arm64e iOS
+builds pass. The existing launchd reader and native apply calls are unchanged;
+no device action, installation or effect validation occurred.
+
 ## Hidden Icons targets and operation boundary — 2026-11-10
 
 Reference before this cut: `441e208`. `EagleHiddenIconsAccess` now owns the

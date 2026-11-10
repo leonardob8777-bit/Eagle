@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct ScreenTimeView: View {
-    @ObservedObject var mgr: laramgr
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("eagle.screentime.lastVerifiedDisabled")
     private var lastVerifiedDisabled = false
