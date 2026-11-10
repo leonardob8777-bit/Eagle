@@ -179,6 +179,26 @@ Unsigned arm64e iOS Debug and Release app builds pass, as do the 144-source
 membership and 56-case Gallery restore-result checks. No device installation
 or physical preference write was performed for this cut.
 
+## Wallet card discovery — 2026-11-10
+
+Reference before this cut: `1158fe5`. The read-only directory traversal for
+Wallet card backgrounds now lives in `EagleWalletCardDiscovery`, with
+`EagleWalletCard` as its result model. `CardView` still performs the same
+background refresh and retains its readiness gates, preview, editing, backup,
+restore and user-confirmed respring. The scanner preserves root priority,
+direct/nested bundle handling, supported background filename priority,
+`/var` aliases and the fallback search under Passes.
+
+`scripts/verify_wallet_card_discovery.py` compares the Card view against the
+reference outside this extraction and exercises the production scanner with
+temporary empty, direct, nested and fallback folders. It checks result paths,
+filename priority, aliases and unchanged file bytes. The service has no write
+operation. Native card access and on-device discovery remain unvalidated for
+this cut.
+Unsigned arm64e iOS Debug and Release app builds pass. Project membership
+includes 145 approved sources and rejects 336 invalid cases. No Wallet data
+was modified or device installation performed.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

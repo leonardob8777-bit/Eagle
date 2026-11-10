@@ -32,19 +32,7 @@ struct CardView: View {
     @State private var pendingrestorecard: carditem?
     @State private var promptforrespring = false
 
-    private static let cardfiles = [
-        "cardBackground@2x.png",
-        "cardBackgroundCombined@2x.png",
-        "cardBackgroundCombined-watch@2x.png"
-    ]
-
-    private struct carditem: Identifiable {
-        let id: String
-        let imgpath: String
-        let dirpath: String
-        let bundlename: String
-        let bgfilename: String
-    }
+    private typealias carditem = EagleWalletCard
 
     private struct cardrow: View {
         let card: carditem
@@ -378,129 +366,12 @@ struct CardView: View {
         guard !working else { return }
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let items = scancards()
+            let items = EagleWalletCardDiscovery().scan()
             DispatchQueue.main.async {
                 self.cards = items
                 self.working = false
             }
         }
-    }
-
-    private func scancards() -> [carditem] {
-        let candidates = [
-            "/var/mobile/Library/Passes/Cards",
-            "/private/var/mobile/Library/Passes/Cards",
-            "/var/mobile/Library/Passes/Passes/Cards",
-            "/private/var/mobile/Library/Passes/Passes/Cards"
-        ]
-
-        for root in candidates {
-            let bundles = collectcardbundles(in: root)
-            if !bundles.isEmpty {
-                return bundles
-            }
-        }
-
-        let passdirs = ["/var/mobile/Library/Passes", "/private/var/mobile/Library/Passes"]
-        for container in passdirs {
-            let topentries = listdir(container)
-            for primary in ["Cards", "Passes", "Wallet"] where topentries.contains(primary) {
-                let candidate = joinpath(container, primary)
-                let bundles = collectcardbundles(in: candidate)
-                if !bundles.isEmpty { return bundles }
-                let nested = joinpath(candidate, "Cards")
-                let nestedbundles = collectcardbundles(in: nested)
-                if !nestedbundles.isEmpty { return nestedbundles }
-            }
-        }
-
-        return []
-    }
-
-    private func collectcardbundles(in cardsroot: String) -> [carditem] {
-        let entries = listdir(cardsroot)
-        guard !entries.isEmpty else { return [] }
-
-        var bundles: [carditem] = []
-        var seendirs: Set<String> = []
-
-        for entry in entries where entry != "." && entry != ".." {
-            let candidatedir = joinpath(cardsroot, entry)
-            if let bgfile = cardbgfile(in: candidatedir) {
-                if !seendirs.contains(candidatedir) {
-                    bundles.append(carditem(
-                        id: candidatedir,
-                        imgpath: joinpath(candidatedir, bgfile),
-                        dirpath: candidatedir,
-                        bundlename: entry,
-                        bgfilename: bgfile
-                    ))
-                    seendirs.insert(candidatedir)
-                }
-                continue
-            }
-
-            let nestedentries = listdir(candidatedir)
-            for nested in nestedentries where nested != "." && nested != ".." {
-                let nesteddir = joinpath(candidatedir, nested)
-                if let bgfile = cardbgfile(in: nesteddir),
-                   !seendirs.contains(nesteddir) {
-                    bundles.append(carditem(
-                        id: nesteddir,
-                        imgpath: joinpath(nesteddir, bgfile),
-                        dirpath: nesteddir,
-                        bundlename: "\(entry)/\(nested)",
-                        bgfilename: bgfile
-                    ))
-                    seendirs.insert(nesteddir)
-                }
-            }
-        }
-
-        return bundles
-    }
-
-    private func cardbgfile(in carddir: String) -> String? {
-        let files = listdir(carddir)
-        guard !files.isEmpty else { return nil }
-
-        for name in Self.cardfiles where files.contains(name) {
-            return name
-        }
-        return nil
-    }
-
-    private func listdir(_ path: String) -> [String] {
-        let fm = FileManager.default
-
-        for variant in pathvariants(for: path) {
-            do {
-                return try fm.contentsOfDirectory(atPath: variant)
-            } catch {
-                continue
-            }
-        }
-
-        return []
-    }
-
-    private func pathvariants(for path: String) -> [String] {
-        var variants: [String] = [path]
-        if path.hasPrefix("/private/var/") {
-            variants.append(String(path.dropFirst("/private".count)))
-        } else if path.hasPrefix("/var/") {
-            variants.append("/private" + path)
-        }
-        var unique: [String] = []
-        for variant in variants where !unique.contains(variant) {
-            unique.append(variant)
-        }
-        return unique
-    }
-
-    private func joinpath(_ parent: String, _ child: String) -> String {
-        if parent.hasSuffix("/") { return parent + child }
-        return parent + "/" + child
     }
 
     private func previewimg(for card: carditem) -> UIImage? {

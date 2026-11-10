@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Check Eagle's read-only Wallet discovery against disposable card folders."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+view_path = "lara/views/tweaks/CardView.swift"
+before = subprocess.check_output(["git", "show", f"1158fe5:{view_path}"], cwd=root, text=True)
+old_model = '''    private static let cardfiles = [
+        "cardBackground@2x.png",
+        "cardBackgroundCombined@2x.png",
+        "cardBackgroundCombined-watch@2x.png"
+    ]
+
+    private struct carditem: Identifiable {
+        let id: String
+        let imgpath: String
+        let dirpath: String
+        let bundlename: String
+        let bgfilename: String
+    }
+'''
+assert before.count(old_model) == 1
+before = before.replace(old_model, "    private typealias carditem = EagleWalletCard\n", 1)
+assert before.count("let items = scancards()") == 1
+before = before.replace("let items = scancards()", "let items = EagleWalletCardDiscovery().scan()", 1)
+start = "    private func scancards() -> [carditem] {"
+end = "    private func previewimg(for card: carditem) -> UIImage? {"
+assert before.count(start) == before.count(end) == 1
+before = before[:before.index(start)] + before[before.index(end):]
+current = (root / view_path).read_text()
+assert current == before, "Card UI, access, editing, backup or restore changed outside discovery"
+print("PASS: Card view parity outside read-only discovery extraction", flush=True)
+
+swift = r'''
+import Foundation
+func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
+@main struct Tests {
+    static func main() throws {
+        let base = URL(fileURLWithPath: CommandLine.arguments[1])
+        let fm = FileManager.default
+        let empty = base.appendingPathComponent("empty", isDirectory: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        require(EagleWalletCardDiscovery(roots: [empty.path], passDirectories: []).scan().isEmpty,
+                "Empty root must return no cards")
+
+        let direct = base.appendingPathComponent("direct", isDirectory: true)
+        let card = direct.appendingPathComponent("BundleA", isDirectory: true)
+        try fm.createDirectory(at: card, withIntermediateDirectories: true)
+        let bytes = Data([1, 2, 3])
+        try bytes.write(to: card.appendingPathComponent("cardBackground@2x.png"))
+        try Data([4]).write(to: card.appendingPathComponent("cardBackgroundCombined@2x.png"))
+        let directResult = EagleWalletCardDiscovery(roots: [empty.path, direct.path], passDirectories: []).scan()
+        require(directResult.count == 1, "Direct card count")
+        require(directResult[0].id == card.path && directResult[0].dirpath == card.path
+                && directResult[0].bundlename == "BundleA" && directResult[0].bgfilename == "cardBackground@2x.png",
+                "Direct identity and preferred background")
+        require(directResult[0].imgpath == card.appendingPathComponent("cardBackground@2x.png").path,
+                "Direct image path")
+
+        let nestedRoot = base.appendingPathComponent("nested", isDirectory: true)
+        let inner = nestedRoot.appendingPathComponent("Group/Inner", isDirectory: true)
+        try fm.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data([5]).write(to: inner.appendingPathComponent("cardBackgroundCombined-watch@2x.png"))
+        let nestedResult = EagleWalletCardDiscovery(roots: [nestedRoot.path], passDirectories: []).scan()
+        require(nestedResult.count == 1 && nestedResult[0].bundlename == "Group/Inner"
+                && nestedResult[0].dirpath == inner.path, "Nested bundle discovery")
+
+        let passes = base.appendingPathComponent("passes", isDirectory: true)
+        let fallback = passes.appendingPathComponent("Wallet/WalletCard", isDirectory: true)
+        try fm.createDirectory(at: fallback, withIntermediateDirectories: true)
+        try Data([6]).write(to: fallback.appendingPathComponent("cardBackgroundCombined@2x.png"))
+        let fallbackResult = EagleWalletCardDiscovery(roots: [empty.path], passDirectories: [passes.path]).scan()
+        require(fallbackResult.count == 1 && fallbackResult[0].bundlename == "WalletCard",
+                "Pass-directory fallback discovery")
+        require(EagleWalletCardDiscovery.pathVariants(for: "/var/mobile/example") ==
+                ["/var/mobile/example", "/private/var/mobile/example"], "Var alias order")
+        require(EagleWalletCardDiscovery.pathVariants(for: "/private/var/mobile/example") ==
+                ["/private/var/mobile/example", "/var/mobile/example"], "Private-var alias order")
+        require(EagleWalletCardDiscovery.pathVariants(for: "/tmp/example") == ["/tmp/example"],
+                "Unrelated path unchanged")
+        let afterScan = try Data(contentsOf: card.appendingPathComponent("cardBackground@2x.png"))
+        require(afterScan == bytes, "Discovery must not write card files")
+        print("PASS: empty, direct, nested, pass fallback, background priority, path aliases and read-only files")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-wallet-discovery-") as directory:
+    folder = Path(directory)
+    source = folder / "Tests.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete",
+        "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleServices/Wallet/EagleWalletCardDiscovery.swift"),
+        str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary), str(folder)], check=True, timeout=20)
