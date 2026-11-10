@@ -230,7 +230,9 @@ private final class DockGalleryExecutor {
             )
         }
         let flags = UInt32(bitPattern: response.result)
-        guard flags & dockFlag == dockFlag else {
+        // The native restore contract returns zero rather than Apply's flags.
+        let verifiedResult = restoring ? response.result == 0 : flags & dockFlag == dockFlag
+        guard verifiedResult else {
             clearVerifiedDock()
             return failure(
                 en: "SpringBoard returned without verifying the Dock surface.",

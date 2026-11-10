@@ -1,5 +1,11 @@
 # Eagle independence progress — 2026-11-09
 
+Device follow-up on 2026-11-10: the user tested the experimental IPA and reported
+fast Prepare, intermittent package errors/slower applying and freezes with
+Island themes/Aura Studio Island. The confirmed false restore-failure gate is
+corrected in both galleries; native freezing and download causes remain open.
+See [device feedback and verification](eagle-device-feedback-20261110.md).
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

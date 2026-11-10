@@ -74,6 +74,8 @@ def inline_aura_animation_visuals(source):
 
 
 def inline_dock_apply_visuals(source):
+    from gallery_restore_test_support import normalize_restore_gate
+    source = normalize_restore_gate(source, "Dock")
     # Eagle 1.0.7 added the shared likes presentation after this verifier's
     # frozen Dock baseline. Project only those counted additions away before
     # applying the older visual-base projection below.

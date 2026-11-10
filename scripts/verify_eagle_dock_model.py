@@ -50,7 +50,8 @@ original = original[:-1] + "    var isSupportedPackage: Bool {" + support_body +
 # Only counted Core/adapter delegations may differ in the store. Its complete
 # owned declaration and UI construction are compared with this normalized public
 # reference. The executor is unchanged and is only inspected, never compiled.
-current = view.read_text()
+from gallery_restore_test_support import normalize_restore_gate
+current = normalize_restore_gate(view.read_text(), "Dock")
 # Built-in value metadata is a separate, normalized public boundary. Inspect it
 # without compiling any UI or native executor as part of this contract gate.
 verify_sources(repo)

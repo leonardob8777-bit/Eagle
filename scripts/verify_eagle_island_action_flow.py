@@ -104,7 +104,9 @@ def verify_texts(view, core):
 def verify_sources(repo):
     view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
     verify_texts(view, core)
-    assert hashlib.sha256((repo / "lara/views/new/IslandGalleryView.swift").read_bytes()).hexdigest() == \
+    from gallery_restore_test_support import normalize_restore_gate
+    executor = normalize_restore_gate((repo / "lara/views/new/IslandGalleryView.swift").read_text(), "Island")
+    assert hashlib.sha256(executor.encode()).hexdigest() == \
         "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec", "Inherited executor changed"
     cases = [
         (0, "select: { select($0) }", "select: { _ in }"),

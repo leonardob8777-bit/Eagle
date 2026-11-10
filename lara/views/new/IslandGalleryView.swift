@@ -382,7 +382,10 @@ final class IslandGalleryExecutor {
         }
 
         let flags = UInt32(bitPattern: response.result)
-        guard flags & islandFlag == islandFlag else {
+        // Restore returns zero; Apply returns verified surface flags. Requiring
+        // an Apply flag after a successful restore incorrectly safety-locks it.
+        let verifiedResult = restoring ? response.result == 0 : flags & islandFlag == islandFlag
+        guard verifiedResult else {
             clearVerifiedIsland()
             manager.quarantineRemoteCall(reason: "Island Gallery did not verify its requested host")
             return failure(
