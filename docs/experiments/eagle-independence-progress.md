@@ -40,6 +40,32 @@ Known native transport concurrency warnings remain. No device validation,
 installation, replacement IPA or claim that the reported freezes are fixed is
 part of this cut.
 
+## MobileGestalt document and original snapshot — 2026-11-10
+
+Reference before this cut: `2562e30`. `EagleMobileGestaltDocumentStore` now
+owns the mutable plist reader, first `SavedGestalt.plist` snapshot and read-only
+restoration draft. The screen still chooses the existing path, validates the
+draft before displaying it, and requires the same user action before any write
+or respring. The compatibility `loadMutablePlistDictionary` entry point delegates
+to the store so Liquid Glass continues using the same mutable read semantics.
+An existing original snapshot is never overwritten, even when corrupt.
+
+`scripts/verify_mobilegestalt_document_store.py` uses temporary binary plists
+to verify first-copy exact bytes, mutable nested values, preservation across
+later source changes, no write on draft restore, and missing/corrupt snapshot
+handling. The access-boundary test continues comparing all unchanged view and
+host logic with the previous commit while allowing only the documented document
+read/snapshot seams. Project membership is 142 sources (88 Core, 46 adapters,
+8 app services); 327 invalid membership/filesystem cases are rejected.
+Unsigned arm64e iOS Debug and Release app builds pass. The independent Core and
+benign-adapter module passes in both configurations, as do plist preservation
+and Gallery restore-result checks.
+
+This cut does not change the inherited native writer, cache-field editing,
+`verifyPlist` warnings, `GestaltFileView` export, signing or DarkSword. Direct
+device effect validation and the earlier Island/Dock crash investigation remain
+separate pending work.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

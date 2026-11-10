@@ -33,6 +33,13 @@ struct GestaltView: View {
     @AppStorage("mgDeviceName") private var mgDeviceName: String = ""
     
     let access: EagleMobileGestaltAccess
+    private var documentStore: EagleMobileGestaltDocumentStore {
+        EagleMobileGestaltDocumentStore(
+            currentURL: URL(fileURLWithPath: mgCurrentPath),
+            savedURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("SavedGestalt.plist")
+        )
+    }
     @State private var mgCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var isGestaltVaild: Bool = false
     
@@ -362,7 +369,7 @@ struct GestaltView: View {
     
     private func loadCurrentGestalt() {
         do {
-            mgCurrentDict = try loadMutablePlistDictionary(from: URL(fileURLWithPath: mgCurrentPath))
+            mgCurrentDict = try documentStore.loadCurrent()
             print(mgCurrentDict.description)
             prepareGestaltData()
         } catch {
@@ -371,17 +378,8 @@ struct GestaltView: View {
     }
     
     private func prepareGestaltData() {
-        let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let mgSavedURL = docsDir.appendingPathComponent("SavedGestalt.plist")
-        let mgCurrentURL = URL(fileURLWithPath: mgCurrentPath)
-        
         do {
-            // check if MobileGestalt has ever been saved, and if it hasn't, save it.
-            if !FileManager.default.fileExists(atPath: mgSavedURL.path) {
-                try FileManager.default.copyItem(at: mgCurrentURL, to: mgSavedURL)
-            }
-            
-            let mgSavedDict = try loadMutablePlistDictionary(from: mgSavedURL)
+            let mgSavedDict = try documentStore.originalSnapshot()
             let cacheExtra = mgSavedDict["CacheExtra"] as? NSMutableDictionary ?? NSMutableDictionary()
             let ArtworkDict = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? NSMutableDictionary ?? NSMutableDictionary()
             
@@ -450,16 +448,9 @@ struct GestaltView: View {
     
     private func restoreGestalt() {
         do {
-            let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let mgSavedURL = docsDir.appendingPathComponent("SavedGestalt.plist")
-            
-            if FileManager.default.fileExists(atPath: mgSavedURL.path) {
-                let restored = try loadMutablePlistDictionary(from: mgSavedURL)
-                _ = try verifyPlist(restored, targetPath: mgCurrentPath)
-                mgCurrentDict = restored
-            } else {
-                throw "No MobileGestalt file found!"
-            }
+            let restored = try documentStore.restorationDraft()
+            _ = try verifyPlist(restored, targetPath: mgCurrentPath)
+            mgCurrentDict = restored
         } catch {
             Alertinator.shared.notice(title: "Failed to restore MobileGestalt!", body: "\(error)", succeeded: false)
         }
@@ -731,17 +722,7 @@ struct GestaltView: View {
 }
 
 func loadMutablePlistDictionary(from url: URL) throws -> NSMutableDictionary {
-    let data = try Data(contentsOf: url)
-    var format = PropertyListSerialization.PropertyListFormat.binary
-    let plist = try PropertyListSerialization.propertyList(
-        from: data,
-        options: [.mutableContainersAndLeaves],
-        format: &format
-    )
-    guard let dict = plist as? NSMutableDictionary else {
-        throw "Property list root is not a dictionary."
-    }
-    return dict
+    try EagleMobileGestaltDocumentStore.loadMutableDictionary(from: url)
 }
 
 func verifyPlist(_ plist: Any, targetPath: String) throws -> Data {

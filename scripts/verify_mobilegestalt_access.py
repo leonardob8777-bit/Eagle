@@ -25,7 +25,26 @@ for old, new, count in substitutions:
     assert before.count(old) == count, old
     before = before.replace(old, new)
 current = (root / view_path).read_text()
-assert current == before, "Unexpected document, backup, validation, UI or preference change"
+assert "    let access: EagleMobileGestaltAccess\n" in current
+assert "    let access: EagleMobileGestaltAccess\n" in before
+current = current.replace(
+    "    let access: EagleMobileGestaltAccess\n" + current.split("    let access: EagleMobileGestaltAccess\n", 1)[1].split("    @State private var mgCurrentDict", 1)[0],
+    "    let access: EagleMobileGestaltAccess\n", 1,
+)
+seams = [
+    ("    private func loadCurrentGestalt()", "    private func prepareGestaltData()"),
+    ("    private func prepareGestaltData()", "    private func vaildateCacheExtra("),
+    ("    private func restoreGestalt()", "    func isDeviceNotBroke()"),
+    ("func loadMutablePlistDictionary(", "func verifyPlist("),
+]
+for start, end in seams:
+    old_body = before.split(start, 1)[1].split(end, 1)[0]
+    new_body = current.split(start, 1)[1].split(end, 1)[0]
+    if start == "    private func prepareGestaltData()":
+        assert old_body[old_body.index("            let cacheExtra ="): ] == new_body[new_body.index("            let cacheExtra ="): ], "Presentation defaults changed"
+    before = before.replace(start + old_body, start + "<document store seam>\n", 1)
+    current = current.replace(start + new_body, start + "<document store seam>\n", 1)
+assert current == before, "Unexpected UI, validation, apply, preference or restore confirmation change"
 screen = current[:current.index("#Preview")]
 assert "laramgr" not in screen and "mgr." not in screen
 host_path = "lara/views/tweaks/TweaksView.swift"
