@@ -6,6 +6,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 screen = (root / "lara/views/tweaks/mobilegestalt/GestaltView.swift").read_text()
+file_screen = (root / "lara/views/tweaks/mobilegestalt/GestaltFileView.swift").read_text()
 assert screen.count("documentStore.loadCurrent()") == 1
 assert screen.count("documentStore.originalSnapshot()") == 1
 assert screen.count("documentStore.restorationDraft()") == 1
@@ -14,6 +15,13 @@ assert "mgCurrentDict = restored" in screen
 assert "try EagleMobileGestaltDocumentStore.loadMutableDictionary(from: url)" in screen
 assert "SavedGestalt.plist" in screen
 assert "mgr." not in screen[:screen.index("#Preview")]
+assert "GestaltFileView(documentStore: documentStore)" in screen
+assert "mgCurrentDict = try documentStore.loadCurrent()" in file_screen
+assert "presentShareSheet(with: documentStore.originalExportURL)" in file_screen
+assert "documentStore.exportFilesystemSnapshot(to: tempURL)" in file_screen
+assert "documentStore.exportCurrentDraft(mgCurrentDict, to: tempURL)" in file_screen
+assert "SavedGestalt.plist" not in file_screen
+assert "mgCurrentPath" not in file_screen
 
 test = r'''
 import Foundation
@@ -95,7 +103,25 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let empty = NSMutableDictionary(dictionary: ["CacheExtra": NSMutableDictionary()])
         do { try store.prepareApply(empty, productType: "", subtype: 1, changesName: false, deviceName: ""); fatalError("Empty CacheExtra accepted") }
         catch let message as String { require(message == "MobileGestalt is not vaild! Please restart the app.", "Empty CacheExtra error") }
-        print("PASS: original snapshot, mutable reads, drafts, missing/corrupt backups, artwork edits, unrelated-field preservation, legacy absent-artwork behavior and validation")
+        require(store.originalExportURL == saved, "Original export points at the saved snapshot")
+        let temporary = root.appendingPathComponent("com.apple.MobileGestalt.plist")
+        try Data("stale".utf8).write(to: temporary)
+        require(try store.exportFilesystemSnapshot(to: temporary) == temporary, "Filesystem export URL")
+        require(try Data(contentsOf: temporary) == artBytes, "Filesystem export preserves source bytes")
+        try Data("stale again".utf8).write(to: temporary)
+        require(try store.exportCurrentDraft(art, to: temporary) == temporary, "Draft export URL")
+        let draftData = try Data(contentsOf: temporary)
+        require(draftData.starts(with: Data("bplist".utf8)), "Draft export uses binary plist")
+        let draft = try PropertyListSerialization.propertyList(from: draftData, options: [], format: nil) as! [String: Any]
+        let draftExtra = draft["CacheExtra"] as! [String: Any]
+        let draftArtwork = draftExtra["oPeik/9e8lQWMszEjbPzng"] as! [String: Any]
+        require(draftArtwork["ArtworkDeviceSubType"] as? Int == 2796, "Draft export uses in-memory edits")
+        require(try Data(contentsOf: current) == artBytes, "Export does not write source plist")
+        require(try Data(contentsOf: saved) == brokenBackup, "Export does not replace saved snapshot")
+        try FileManager.default.removeItem(at: current)
+        do { _ = try store.exportFilesystemSnapshot(to: temporary); fatalError("Missing source exported") }
+        catch { require(!FileManager.default.fileExists(atPath: temporary.path), "Stale temporary export removed on source failure") }
+        print("PASS: original snapshot, mutable reads, drafts, artwork edits, binary exports, source preservation, missing/corrupt files and validation")
     }
 }
 '''

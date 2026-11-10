@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct GestaltFileView: View {
+    let documentStore: EagleMobileGestaltDocumentStore
     @State private var mgCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var mgCacheExtra: [String : Any] = [:]
     @Environment(\.dismiss) var dismiss
@@ -38,7 +39,7 @@ struct GestaltFileView: View {
             .navigationTitle("Gestalt File")
             .onAppear {
                 do {
-                    mgCurrentDict = try NSMutableDictionary(contentsOf: URL(fileURLWithPath: mgCurrentPath), error: ())
+                    mgCurrentDict = try documentStore.loadCurrent()
                     mgCacheExtra = mgCurrentDict["CacheExtra"] as? [String : Any] ?? [:]
                 } catch {
                     Alertinator.shared.notice(title: "Failed to load MobileGestalt!", body: "\(error)", succeeded: false)
@@ -57,21 +58,14 @@ struct GestaltFileView: View {
     }
     
     func mgSavedExport() {
-        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        let fileURL = documentsURL!.appendingPathComponent("SavedGestalt.plist")
-        presentShareSheet(with: fileURL)
+        presentShareSheet(with: documentStore.originalExportURL)
     }
     
     func mgFSExport() {
         do {
             let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("com.apple.MobileGestalt.plist")
             
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                try FileManager.default.removeItem(at: tempURL)
-            }
-            
-            try FileManager.default.copyItem(at: URL(fileURLWithPath: mgCurrentPath), to: tempURL)
-            presentShareSheet(with: tempURL)
+            presentShareSheet(with: try documentStore.exportFilesystemSnapshot(to: tempURL))
         } catch {
             Alertinator.shared.notice(title: "Failed to export MobileGestalt!", body: "\(error)", succeeded: false)
         }
@@ -81,13 +75,7 @@ struct GestaltFileView: View {
         do {
             let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("com.apple.MobileGestalt.plist")
             
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                try FileManager.default.removeItem(at: tempURL)
-            }
-            
-            let mgCurrentData = try PropertyListSerialization.data(fromPropertyList: mgCurrentDict, format: .binary, options: 0)
-            try mgCurrentData.write(to: tempURL)
-            presentShareSheet(with: tempURL)
+            presentShareSheet(with: try documentStore.exportCurrentDraft(mgCurrentDict, to: tempURL))
         } catch {
             Alertinator.shared.notice(title: "Failed to export MobileGestalt!", body: "\(error)", succeeded: false)
         }

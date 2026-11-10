@@ -19,6 +19,7 @@ substitutions = [
     ("mgr.getplistvalue(path: path, key: key)", "access.getPreference(path: path, key: key)", 1),
     ("mgr.setplistvalue(", "access.setPreference(", 2),
     ("GestaltView(mgr: laramgr.shared)", "GestaltView(access: .legacy(manager: laramgr.shared))", 1),
+    ("GestaltFileView()", "GestaltFileView(documentStore: documentStore)", 1),
 ]
 before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
 for old, new, count in substitutions:

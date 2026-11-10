@@ -86,6 +86,24 @@ Unsigned arm64e iOS Debug and Release app builds pass; plist and Gallery
 restore-result checks pass. No installation or physical MobileGestalt mutation
 was performed for this cut.
 
+## MobileGestalt file export — 2026-11-10
+
+Reference before this cut: `fbfd90f`. The existing Gestalt file screen now
+receives its parent's `EagleMobileGestaltDocumentStore`. The store owns current
+plist loading, the URL for sharing the saved original, a byte-for-byte export
+of the filesystem plist, and binary serialization of the in-memory draft.
+The view retains the same buttons, temporary filename, share sheet and error
+messages. Export methods never call the native writer or respring.
+
+The document-store test checks stale temporary-file replacement, exact source
+bytes for filesystem export, edited draft values and binary format for current
+export, unchanged source and saved files, and failed export from a missing
+source. The access parity test still verifies the apply/restore flow against
+the original screen. Project membership, plist-preservation and Gallery
+restore-result checks pass; unsigned arm64e iOS Debug and Release app builds
+pass. Physical share-sheet behavior remains untested, and no device write or
+installation was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

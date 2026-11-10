@@ -26,6 +26,30 @@ struct EagleMobileGestaltDocumentStore {
         return try Self.loadMutableDictionary(from: savedURL)
     }
 
+    /// The original snapshot is shared as-is, including the screen's existing
+    /// behavior when the file is missing.
+    var originalExportURL: URL { savedURL }
+
+    /// Copies the current filesystem plist to the screen's temporary share URL.
+    /// A prior temporary export is removed before copying, as in the old view.
+    func exportFilesystemSnapshot(to temporaryURL: URL) throws -> URL {
+        if fileManager.fileExists(atPath: temporaryURL.path) {
+            try fileManager.removeItem(at: temporaryURL)
+        }
+        try fileManager.copyItem(at: currentURL, to: temporaryURL)
+        return temporaryURL
+    }
+
+    /// Serializes the in-memory draft as a binary plist for sharing.
+    func exportCurrentDraft(_ document: NSMutableDictionary, to temporaryURL: URL) throws -> URL {
+        if fileManager.fileExists(atPath: temporaryURL.path) {
+            try fileManager.removeItem(at: temporaryURL)
+        }
+        let data = try PropertyListSerialization.data(fromPropertyList: document, format: .binary, options: 0)
+        try data.write(to: temporaryURL)
+        return temporaryURL
+    }
+
     /// Applies the screen's staged artwork values to its mutable document.
     /// The existing CacheExtra and artwork containers retain their identity.
     func prepareApply(

@@ -354,7 +354,7 @@ struct GestaltView: View {
                 }
             }
             .sheet(isPresented: $mgShowFileSheet) {
-                GestaltFileView()
+                GestaltFileView(documentStore: documentStore)
             }
             .alert("Warning", isPresented: $showgestaltwarn) {
                 Button("Alright.", role: .cancel) {
