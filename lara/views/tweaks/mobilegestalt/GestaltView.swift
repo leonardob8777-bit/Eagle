@@ -714,55 +714,13 @@ func loadMutablePlistDictionary(from url: URL) throws -> NSMutableDictionary {
 }
 
 func verifyPlist(_ plist: Any, targetPath: String) throws -> Data {
-    let fm = FileManager.default
-    
-    if fm.fileExists(atPath: targetPath) {
-        let attrs = try fm.attributesOfItem(atPath: targetPath)
-        if let current = attrs[.size] as? NSNumber,
-           current.intValue == 0 {
-            Alertinator.shared.alert(
-                title: "Dangerous Plist State Detected",
-                body: "The current plist file is already 0 bytes. Overwriting has been aborted to prevent corruption."
-            )
-            throw "Current MobileGestalt file is 0 bytes."
-        }
-    }
-    
-    guard PropertyListSerialization.propertyList(plist, isValidFor: .binary) else {
-        Alertinator.shared.alert(
-            title: "Invalid Property List",
-            body: "The plist is invalid and cannot be written safely."
-        )
-        throw "Invalid plist structure."
-    }
-    
-    let data = try PropertyListSerialization.data(
-        fromPropertyList: plist,
-        format: .binary,
-        options: 0
-    )
-    
-    if data.isEmpty || data.count == 0 {
-        Alertinator.shared.alert(
-            title: "Refusing Empty Plist Write",
-            body: "The generated plist would become 0 bytes after overwrite. Operation cancelled."
-        )
-        throw "Serialized plist data is empty."
-    }
-    
     do {
-        _ = try PropertyListSerialization.propertyList(
-            from: data,
-            options: [],
-            format: nil
-        )
-    } catch {
+        return try EaglePropertyListService.validatedOverwriteData(plist, targetPath: targetPath)
+    } catch let issue as EaglePropertyListService.WriteValidationIssue {
         Alertinator.shared.alert(
-            title: "Invalid Serialized Property List",
-            body: "The generated plist failed validation after serialization."
+            title: issue.title,
+            body: issue.body
         )
-        throw "Serialized plist validation failed."
+        throw issue.message
     }
-    
-    return data
 }

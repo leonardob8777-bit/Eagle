@@ -158,6 +158,27 @@ Unsigned arm64e iOS Debug and Release app builds pass, as do the 144-source
 membership and property-list preservation checks. No installation or physical
 Liquid Glass effect was tested for this cut.
 
+## Shared plist pre-write validation — 2026-11-10
+
+Reference before this cut: `d690dc2`. The pre-write plist checks used by
+MobileGestalt and Liquid Glass now live in `EaglePropertyListService`. They
+reject a zero-byte target before serialization, validate a binary-compatible
+source, serialize to binary, reject empty output and parse the result again.
+The service prepares bytes only. The existing `verifyPlist` entry point in the
+MobileGestalt source remains as a presentation wrapper: it shows the same
+alert title/body and throws the same message for each of its four named
+rejections. Other Foundation errors still pass through unchanged.
+
+The property-list service test checks successful binary output without file
+writes, a missing destination, zero-byte precedence over an invalid source,
+invalid input, all four alert/error texts and unchanged target bytes on
+rejection. MobileGestalt screen parity and both feature document/access tests
+pass. This extraction does not change the native writer or prove device
+effects.
+Unsigned arm64e iOS Debug and Release app builds pass, as do the 144-source
+membership and 56-case Gallery restore-result checks. No device installation
+or physical preference write was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

@@ -53,7 +53,11 @@ for start, end in seams:
         assert old_body[old_body.index("            let cacheExtra ="): ] == new_body[new_body.index("            let cacheExtra ="): ], "Presentation defaults changed"
     before = before.replace(start + old_body, start + "<document store seam>\n", 1)
     current = current.replace(start + new_body, start + "<document store seam>\n", 1)
-assert current == before, "Unexpected UI, validation, apply, preference or restore confirmation change"
+validation_start = "func verifyPlist("
+assert before.count(validation_start) == current.count(validation_start) == 1
+before = before.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
+current = current.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
+assert current == before, "Unexpected UI, apply, preference or restore confirmation change"
 screen = current[:current.index("#Preview")]
 assert "laramgr" not in screen and "mgr." not in screen
 host_path = "lara/views/tweaks/TweaksView.swift"
@@ -63,7 +67,7 @@ assert host.count('LiquidGlassView()') == 1
 host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
 host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
 assert host == (root / host_path).read_text()
-print("PASS: exact screen/host parity outside access substitutions; backup, draft restore, guards and confirmation unchanged", flush=True)
+print("PASS: screen/host parity outside access, document and validation seams; write and confirmation unchanged", flush=True)
 
 swift = r'''
 import Foundation

@@ -7,6 +7,12 @@ import tempfile
 
 
 root = Path(__file__).resolve().parents[1]
+screen = (root / "lara/views/tweaks/mobilegestalt/GestaltView.swift").read_text()
+wrapper = screen.split("func verifyPlist(", 1)[1]
+assert "EaglePropertyListService.validatedOverwriteData(plist, targetPath: targetPath)" in wrapper
+assert "catch let issue as EaglePropertyListService.WriteValidationIssue" in wrapper
+assert "title: issue.title" in wrapper and "body: issue.body" in wrapper
+assert "throw issue.message" in wrapper
 with tempfile.TemporaryDirectory(prefix="eagle-plist-service-qa-") as directory:
     work = Path(directory)
     main = work / "main.swift"
@@ -65,7 +71,40 @@ let invalid = root.appendingPathComponent("array.plist")
 try PropertyListSerialization.data(fromPropertyList: ["array"], format: .binary, options: 0)
     .write(to: invalid)
 require(EaglePropertyListService.get(path: invalid.path, key: "anything").message.contains("Property list root is not a dictionary."), "Invalid root message changed")
-print("PASS: plist preservation, binary format, force, removal and failed writes")
+
+let originalTargetBytes = try Data(contentsOf: target)
+let validated = try EaglePropertyListService.validatedOverwriteData(initial, targetPath: target.path)
+require(validated.starts(with: Data("bplist".utf8)), "Validated overwrite must produce a binary plist")
+let afterValidation = try Data(contentsOf: target)
+require(afterValidation == originalTargetBytes, "Validation must not write target")
+_ = try EaglePropertyListService.validatedOverwriteData(initial, targetPath: root.appendingPathComponent("absent.plist").path)
+
+let issueCases: [(EaglePropertyListService.WriteValidationIssue, String, String, String)] = [
+    (.emptyTarget, "Dangerous Plist State Detected", "The current plist file is already 0 bytes. Overwriting has been aborted to prevent corruption.", "Current MobileGestalt file is 0 bytes."),
+    (.invalidStructure, "Invalid Property List", "The plist is invalid and cannot be written safely.", "Invalid plist structure."),
+    (.emptySerializedData, "Refusing Empty Plist Write", "The generated plist would become 0 bytes after overwrite. Operation cancelled.", "Serialized plist data is empty."),
+    (.invalidSerializedData, "Invalid Serialized Property List", "The generated plist failed validation after serialization.", "Serialized plist validation failed."),
+]
+for (issue, title, body, message) in issueCases {
+    require(issue.title == title && issue.body == body && issue.message == message, "Validation alert or error text changed")
+}
+let emptyTarget = root.appendingPathComponent("zero.plist")
+try Data().write(to: emptyTarget)
+do {
+    _ = try EaglePropertyListService.validatedOverwriteData(["bad": URL(fileURLWithPath: "/tmp")], targetPath: emptyTarget.path)
+    fatalError("Zero-byte target accepted")
+} catch let issue as EaglePropertyListService.WriteValidationIssue {
+    require(issue == .emptyTarget, "Zero-byte target must be checked before plist structure")
+}
+do {
+    _ = try EaglePropertyListService.validatedOverwriteData(["bad": URL(fileURLWithPath: "/tmp")], targetPath: target.path)
+    fatalError("Invalid plist accepted")
+} catch let issue as EaglePropertyListService.WriteValidationIssue {
+    require(issue == .invalidStructure, "Invalid structure error changed")
+}
+let afterRejection = try Data(contentsOf: target)
+require(afterRejection == originalTargetBytes, "Rejected validation must not write target")
+print("PASS: plist preservation, binary format, force, removal, failed writes and pre-write validation/alerts")
 '''
     )
     binary = work / "verify"
