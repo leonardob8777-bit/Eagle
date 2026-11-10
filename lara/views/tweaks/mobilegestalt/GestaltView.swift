@@ -32,7 +32,7 @@ struct GestaltView: View {
     @AppStorage("gestaltwarn") private var gestaltwarn: Bool = true
     @AppStorage("mgDeviceName") private var mgDeviceName: String = ""
     
-    let mgr: laramgr
+    let access: EagleMobileGestaltAccess
     @State private var mgCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var isGestaltVaild: Bool = false
     
@@ -436,10 +436,10 @@ struct GestaltView: View {
             
             // bro please dont bootloop
             let mgData = try verifyPlist(mgCurrentDict, targetPath: mgCurrentPath)
-            let result = mgr.lara_overwritefile(target: mgCurrentPath, data: mgData, fallback_vfs: false)
+            let result = access.writeCache(path: mgCurrentPath, data: mgData)
             
             if result.ok {
-                Alertinator.shared.alert(title: "Successfully applied MobileGestalt!", body: "Respring to see any changes", actionLabel: "Respring", action: { mgr.respring() })
+                Alertinator.shared.alert(title: "Successfully applied MobileGestalt!", body: "Respring to see any changes", actionLabel: "Respring", action: { access.respring() })
             } else {
                 throw "Overwrite failed: \(result.message)"
             }
@@ -640,7 +640,7 @@ struct GestaltView: View {
         ]
 
         for (key, path) in tweaks {
-            let result = mgr.getplistvalue(path: path, key: key)
+            let result = access.getPreference(path: path, key: key)
 
             if result.ok, let value = result.value as? Bool {
                 nuggetValues[key] = value
@@ -661,7 +661,7 @@ struct GestaltView: View {
             set: { enabled in
                 nuggetValues[key] = enabled
 
-                let result = mgr.setplistvalue(
+                let result = access.setPreference(
                     path: path,
                     key: (key, enabled ? true : nil),
                     force: true
@@ -715,7 +715,7 @@ struct GestaltView: View {
         ]
 
         for (key, path) in tweaks {
-            _ = mgr.setplistvalue(
+            _ = access.setPreference(
                 path: path,
                 key: (key, nil),
                 force: true
@@ -727,7 +727,7 @@ struct GestaltView: View {
 }
 
 #Preview {
-    GestaltView(mgr: laramgr.shared)
+    GestaltView(access: .legacy(manager: laramgr.shared))
 }
 
 func loadMutablePlistDictionary(from url: URL) throws -> NSMutableDictionary {

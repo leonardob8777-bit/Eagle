@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Check the MobileGestalt access boundary on temporary files and fake writes.
+
+The exact pre-cut screens are retained except for counted access substitutions.
+No device, system cache, native engine or respring is executed.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+reference = "e81f1b3ea2180f572605821a09aff89c3d0bd57e"
+view_path = "lara/views/tweaks/mobilegestalt/GestaltView.swift"
+substitutions = [
+    ("    let mgr: laramgr", "    let access: EagleMobileGestaltAccess", 1),
+    ("mgr.lara_overwritefile(target: mgCurrentPath, data: mgData, fallback_vfs: false)",
+     "access.writeCache(path: mgCurrentPath, data: mgData)", 1),
+    ("mgr.respring()", "access.respring()", 1),
+    ("mgr.getplistvalue(path: path, key: key)", "access.getPreference(path: path, key: key)", 1),
+    ("mgr.setplistvalue(", "access.setPreference(", 2),
+    ("GestaltView(mgr: laramgr.shared)", "GestaltView(access: .legacy(manager: laramgr.shared))", 1),
+]
+before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
+for old, new, count in substitutions:
+    assert before.count(old) == count, old
+    before = before.replace(old, new)
+current = (root / view_path).read_text()
+assert current == before, "Unexpected document, backup, validation, UI or preference change"
+screen = current[:current.index("#Preview")]
+assert "laramgr" not in screen and "mgr." not in screen
+host_path = "lara/views/tweaks/TweaksView.swift"
+host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+assert host.count("GestaltView(mgr: mgr)") == 1
+assert host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))") == (root / host_path).read_text()
+print("PASS: exact screen/host parity outside access substitutions; backup, draft restore, guards and confirmation unchanged", flush=True)
+
+swift = r'''
+import Foundation
+@MainActor final class laramgr {
+    var writes: [(String, Data, Bool)] = []
+    var restarts = 0
+    var result = (ok: true, message: "recorded")
+    func lara_overwritefile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
+        writes.append((target, data, fallback_vfs))
+        return result
+    }
+    func respring() { restarts += 1 }
+}
+func require(_ condition: Bool, _ message: String) {
+    precondition(condition, message)
+}
+@main struct Tests {
+    @MainActor static func main() throws {
+        let folder = URL(fileURLWithPath: CommandLine.arguments[1])
+        let local = folder.appendingPathComponent("preferences.plist")
+        let missing = folder.appendingPathComponent("missing.plist")
+        let original: [String: Any] = ["keep": Data([1, 2]), "enabled": true, "nested": ["integer": 7]]
+        let originalBytes = try PropertyListSerialization.data(fromPropertyList: original, format: .binary, options: 0)
+        try originalBytes.write(to: local)
+        let manager = laramgr()
+        let unrelated = laramgr()
+        let access = EagleMobileGestaltAccess.legacy(manager: manager)
+        require(manager.writes.isEmpty && manager.restarts == 0, "Composition must have no side effects")
+        let read = access.getPreference(path: local.path, key: "enabled")
+        require(read.ok && (read.value as? Bool) == true, "Preference read")
+        require(!access.getPreference(path: local.path, key: "absent").ok, "Missing key")
+        require(!access.getPreference(path: missing.path, key: "enabled").ok, "Missing file")
+        require(manager.writes.isEmpty && manager.restarts == 0, "Reads must not write or restart")
+        let payload = Data([3, 4, 5])
+        let result = access.writeCache(path: missing.path, data: payload)
+        require(result.ok && result.message == "recorded", "Native write result")
+        require(manager.writes.count == 1 && manager.writes[0].0 == missing.path && manager.writes[0].1 == payload && !manager.writes[0].2, "Cache must disable VFS fallback and preserve path/data")
+        manager.result = (false, "denied")
+        let denied = access.writeCache(path: local.path, data: payload)
+        require(!denied.ok && denied.message == "denied" && !manager.writes[1].2, "Cache denial preserved")
+        manager.result = (true, "recorded")
+        let set = access.setPreference(path: local.path, key: ("enabled", false), force: true)
+        require(set.ok, "Preference write")
+        let write = manager.writes.last!
+        require(write.0 == local.path && write.2, "Ancillary preference must retain VFS fallback")
+        let changed = try PropertyListSerialization.propertyList(from: write.1, options: [], format: nil) as! [String: Any]
+        require((changed["enabled"] as? Bool) == false && (changed["keep"] as? Data) == Data([1, 2]), "Preserve unedited keys and types")
+        require((changed["nested"] as? [String: Int]) == ["integer": 7], "Preserve nested keys")
+        _ = access.setPreference(path: local.path, key: ("enabled", nil), force: true)
+        let removed = try PropertyListSerialization.propertyList(from: manager.writes.last!.1, options: [], format: nil) as! [String: Any]
+        require(removed["enabled"] == nil && removed["keep"] != nil, "Nil removes only requested preference")
+        let count = manager.writes.count
+        require(!access.setPreference(path: missing.path, key: ("new", true)).ok && manager.writes.count == count, "Missing file without force must not reach writer")
+        require(access.setPreference(path: missing.path, key: ("new", true), force: true).ok, "Force behavior retained")
+        require(manager.writes.last!.2, "Force must preserve fallback")
+        manager.result = (false, "denied")
+        let failedPreference = access.setPreference(path: local.path, key: ("enabled", true))
+        require(!failedPreference.ok && failedPreference.message == "overwrite failed: denied", "Preference failure result")
+        require(manager.restarts == 0, "No automatic respring after success or failure")
+        access.respring()
+        require(manager.restarts == 1 && unrelated.restarts == 0 && unrelated.writes.isEmpty, "Explicit respring uses supplied manager only")
+        require(try Data(contentsOf: local) == originalBytes, "Fake writes must not modify fixture")
+        require(!FileManager.default.fileExists(atPath: missing.path), "No real system writes")
+        print("PASS: injected manager, cache/fallback separation, preference preservation/removal/force, failure forwarding and explicit-only respring")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-mobilegestalt-access-") as directory:
+    folder = Path(directory)
+    source = folder / "Tests.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleServices/Preferences/EaglePropertyListService.swift"),
+        str(root / "lara/EagleServices/Preferences/EagleMobileGestaltAccess.swift"),
+        str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary), str(folder)], check=True, timeout=20)

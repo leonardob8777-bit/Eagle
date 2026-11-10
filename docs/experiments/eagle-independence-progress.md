@@ -6,6 +6,40 @@ Island themes/Aura Studio Island. The confirmed false restore-failure gate is
 corrected in both galleries; native freezing and download causes remain open.
 See [device feedback and verification](eagle-device-feedback-20261110.md).
 
+## MobileGestalt access boundary — 2026-11-10
+
+Reference before this cut: `e81f1b3`. The user requested continuing independence
+and leaving the separately recorded device issues for later investigation.
+
+`GestaltView` now receives `EagleMobileGestaltAccess` instead of `laramgr`.
+The service owns cache-write policy and ancillary preference access. Preference
+parsing/editing uses the existing Eagle property-list service directly. The
+temporary `legacy(manager:)` composition bridge retains the supplied manager
+only for native writing and explicit respring; it does not substitute a global
+manager or trigger any operation during construction.
+
+The MobileGestalt write still disables VFS fallback; ancillary preference writes
+retain it. The navigation readiness gate, warnings, preference keys, backups,
+draft restoration, validation, native helpers and user-confirmed respring remain
+unchanged. No GestaltX code, new access engine or on-device operation is added.
+This is partial independence: document/file/export logic and native cache-field
+helpers still need extraction, and the bridge still uses the inherited writer.
+
+`scripts/verify_mobilegestalt_access.py` checks exact screen/host parity outside
+the counted substitutions and compiles the production service with the real
+Eagle plist service, temporary files and a recording manager. It verifies path/
+data forwarding, both fallback policies, preference preservation/removal/force,
+failure results and explicit-only respring with complete concurrency checking
+and warnings treated as errors. Project membership now contains 141 sources
+(88 Core, 46 adapters, 7 services) and rejects 324 invalid cases.
+
+Unsigned arm64e iOS Debug and Release application builds pass, as do the
+independent Core/benign-adapter builds in both configurations. Property-list
+preservation, localization and the 56 Gallery restore-result regressions pass.
+Known native transport concurrency warnings remain. No device validation,
+installation, replacement IPA or claim that the reported freezes are fixed is
+part of this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

@@ -68,7 +68,7 @@ struct TweaksView: View {
                             .disabled(!mgr.sbxready && !mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.mobileGestalt) {
-                        NavigationLink("MobileGestalt", destination: GestaltView(mgr: mgr))
+                        NavigationLink("MobileGestalt", destination: GestaltView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.fontOverwrite) {
