@@ -240,6 +240,25 @@ Unsigned arm64e iOS Debug and Release app builds pass. The three Wallet tests
 pass; project membership includes 147 approved sources and rejects 342 invalid
 cases. No device installation or Wallet mutation was performed for this cut.
 
+## Wallet pass.json draft — 2026-11-10
+
+Reference before this cut: `0e54808`. `EagleWalletPassDocument` now owns the
+pure `pass.json` dictionary decode, suffix read and edited JSON preparation.
+It trims the same surrounding whitespace, removes only an empty suffix and
+serializes with the existing pretty-print and sorted-key options. The view
+still reads through its Eagle file adapter, attempts the original backup
+before preparing an edit, writes only after preparation and keeps the same
+alerts, cache invalidation and restore logic.
+
+`scripts/verify_wallet_pass_document.py` checks valid and invalid JSON,
+string suffix rules, unrelated nested fields, format, empty-key removal and
+the view's backup/write ordering. The earlier Wallet discovery, file-access
+and observation tests also pass with the documented source seam. This is an
+in-memory edit extraction; no Wallet file is modified by the new service.
+Unsigned arm64e iOS Debug and Release app builds pass. Project membership
+includes 148 approved sources and rejects 345 invalid cases. No device
+installation or physical Wallet edit was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

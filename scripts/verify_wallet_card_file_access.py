@@ -29,6 +29,14 @@ before = before.replace(old_observation, new_observation)
 before = before.replace("mgr.sbxready", "access.sandboxReady")
 before = before.replace("mgr.respring()", "access.respring()")
 current = (root / view_path).read_text()
+for start, end in [
+    ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),
+    ("    private func applycardnum(card: carditem, newsuffix: String) {", "    private func restorepassjson("),
+]:
+    old_body = before.split(start, 1)[1].split(end, 1)[0]
+    new_body = current.split(start, 1)[1].split(end, 1)[0]
+    before = before.replace(start + old_body, start + "<pass document seam>\n", 1)
+    current = current.replace(start + new_body, start + "<pass document seam>\n", 1)
 assert current == before, "Wallet selection, backup, restore, cache or alert flow changed"
 service = (root / "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift").read_text()
 assert "laramgr.shared" not in service

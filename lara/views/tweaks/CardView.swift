@@ -483,8 +483,7 @@ struct CardView: View {
 
     private func readcardnum(for card: carditem) -> String? {
         guard let data = readpassjson(for: card),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let suffix = json["primaryAccountSuffix"] as? String else {
+              let suffix = EagleWalletPassDocument(data: data)?.suffix else {
             return nil
         }
         return suffix
@@ -499,24 +498,18 @@ struct CardView: View {
     }
 
     private func applycardnum(card: carditem, newsuffix: String) {
-        guard var json = (readpassjson(for: card)).flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) else {
+        guard let document = (readpassjson(for: card)).flatMap(EagleWalletPassDocument.init(data:)) else {
             status = LaraL10n.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
             return
         }
         backuppassjsonifneeded(card: card)
-        let trimmed = newsuffix.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            json.removeValue(forKey: "primaryAccountSuffix")
-        } else {
-            json["primaryAccountSuffix"] = trimmed
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) else {
+        guard let edited = document.settingSuffix(newsuffix) else {
             status = LaraL10n.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
             return
         }
-        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: data) {
+        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: edited.data) {
             clearcache(for: card)
-            currentcardnum = trimmed
+            currentcardnum = edited.trimmed
             status = LaraL10n.text(en: "The card ending was updated.", es: "La terminación se actualizó.")
         } else {
             status = LaraL10n.text(en: "The card ending could not be updated.", es: "No se pudo actualizar la terminación.")
