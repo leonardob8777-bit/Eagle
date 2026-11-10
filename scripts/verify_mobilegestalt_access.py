@@ -33,10 +33,18 @@ current = current.replace(
 )
 seams = [
     ("    private func loadCurrentGestalt()", "    private func prepareGestaltData()"),
-    ("    private func prepareGestaltData()", "    private func vaildateCacheExtra("),
+    ("    private func prepareGestaltData()", "    <document apply seam>"),
     ("    private func restoreGestalt()", "    func isDeviceNotBroke()"),
     ("func loadMutablePlistDictionary(", "func verifyPlist("),
 ]
+apply_start = "    private func vaildateCacheExtra("
+apply_end = "    private func restoreGestalt()"
+old_apply = before.split(apply_start, 1)[1].split(apply_end, 1)[0]
+new_apply_start = "    private func applyGestalt()"
+new_apply = current.split(new_apply_start, 1)[1].split(apply_end, 1)[0]
+assert old_apply[old_apply.index("            // bro please dont bootloop"): ] == new_apply[new_apply.index("            // bro please dont bootloop"): ], "Write, alert or error behavior changed"
+before = before.replace(apply_start + old_apply, "    <document apply seam>\n", 1)
+current = current.replace(new_apply_start + new_apply, "    <document apply seam>\n", 1)
 for start, end in seams:
     old_body = before.split(start, 1)[1].split(end, 1)[0]
     new_body = current.split(start, 1)[1].split(end, 1)[0]

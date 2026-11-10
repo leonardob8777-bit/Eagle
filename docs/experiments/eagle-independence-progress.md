@@ -66,6 +66,26 @@ This cut does not change the inherited native writer, cache-field editing,
 device effect validation and the earlier Island/Dock crash investigation remain
 separate pending work.
 
+## MobileGestalt artwork draft — 2026-11-10
+
+Reference before this cut: `b4584b2`. The document store now owns the existing
+mutable `CacheExtra` draft changes for product type, artwork subtype and
+optional device name, including the same nonempty `CacheExtra` guard. The screen
+still calls `verifyPlist` and the existing Eagle access service to perform a
+write; its notifications, respring confirmation and restore handling are
+unchanged. The original behavior does not create a missing artwork dictionary;
+that case is preserved and covered in the test rather than changed during the
+architecture extraction.
+
+The document-store test covers field combinations, unrelated top-level and
+nested values, empty product type, missing/empty `CacheExtra` and absence of
+device writes during draft preparation. The access test checks the unchanged
+screen, write and notification flow against the pre-extraction reference.
+This is still not a new MobileGestalt engine or evidence of physical effects.
+Unsigned arm64e iOS Debug and Release app builds pass; plist and Gallery
+restore-result checks pass. No installation or physical MobileGestalt mutation
+was performed for this cut.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

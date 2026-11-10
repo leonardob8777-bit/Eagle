@@ -61,7 +61,41 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         do { _ = try store.originalSnapshot(); fatalError("Corrupt existing backup accepted") }
         catch { }
         require(try Data(contentsOf: saved) == brokenBackup, "Corrupt backup must not be replaced")
-        print("PASS: mutable reads, first snapshot, exact preservation, no write on restore draft, missing/corrupt backup errors")
+        let artworkFixture: [String: Any] = [
+            "CacheExtra": [
+                "oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": 10, "ArtworkDeviceProductDescription": "Original", "OtherArtwork": "keep"],
+                "h9jDsbgj7xIVeIQ8S3/X3Q": "old-model", "OtherFlag": true
+            ], "CacheData": Data([9, 8]), "OtherRoot": "keep"
+        ]
+        let artBytes = try PropertyListSerialization.data(fromPropertyList: artworkFixture, format: .binary, options: 0)
+        try artBytes.write(to: current)
+        let art = try store.loadCurrent()
+        try store.prepareApply(art, productType: "new-model", subtype: 2622, changesName: false, deviceName: "Ignored")
+        let extra = art["CacheExtra"] as! NSMutableDictionary
+        let artwork = extra["oPeik/9e8lQWMszEjbPzng"] as! NSMutableDictionary
+        require(extra["h9jDsbgj7xIVeIQ8S3/X3Q"] as? String == "new-model", "Product type update")
+        require(artwork["ArtworkDeviceSubType"] as? Int == 2622, "Subtype update")
+        require(artwork["ArtworkDeviceProductDescription"] as? String == "Original", "Name off preserves original")
+        require(artwork["OtherArtwork"] as? String == "keep" && extra["OtherFlag"] as? Bool == true,
+                "Unrelated nested fields preserved")
+        require(art["CacheData"] as? Data == Data([9, 8]) && art["OtherRoot"] as? String == "keep",
+                "Unrelated root fields preserved")
+        try store.prepareApply(art, productType: "", subtype: 2796, changesName: true, deviceName: "New name")
+        require(extra["h9jDsbgj7xIVeIQ8S3/X3Q"] as? String == "new-model", "Empty product type leaves current value")
+        require(artwork["ArtworkDeviceSubType"] as? Int == 2796 && artwork["ArtworkDeviceProductDescription"] as? String == "New name",
+                "Name on and subtype update")
+        require(try Data(contentsOf: current) == artBytes, "Draft preparation does not write the device file")
+        let noCache = NSMutableDictionary(dictionary: ["OtherRoot": "keep"])
+        do { try store.prepareApply(noCache, productType: "", subtype: 1, changesName: false, deviceName: ""); fatalError("Missing CacheExtra accepted") }
+        catch let message as String { require(message == "MobileGestalt is not vaild! Please restart the app.", "Missing CacheExtra error") }
+        let noArtwork = NSMutableDictionary(dictionary: ["CacheExtra": NSMutableDictionary(dictionary: ["OtherFlag": true])])
+        try store.prepareApply(noArtwork, productType: "", subtype: 1, changesName: true, deviceName: "X")
+        require((noArtwork["CacheExtra"] as? NSMutableDictionary)?["oPeik/9e8lQWMszEjbPzng"] == nil,
+                "Absent artwork retains historical no-insertion behavior")
+        let empty = NSMutableDictionary(dictionary: ["CacheExtra": NSMutableDictionary()])
+        do { try store.prepareApply(empty, productType: "", subtype: 1, changesName: false, deviceName: ""); fatalError("Empty CacheExtra accepted") }
+        catch let message as String { require(message == "MobileGestalt is not vaild! Please restart the app.", "Empty CacheExtra error") }
+        print("PASS: original snapshot, mutable reads, drafts, missing/corrupt backups, artwork edits, unrelated-field preservation, legacy absent-artwork behavior and validation")
     }
 }
 '''

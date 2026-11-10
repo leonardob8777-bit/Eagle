@@ -26,6 +26,32 @@ struct EagleMobileGestaltDocumentStore {
         return try Self.loadMutableDictionary(from: savedURL)
     }
 
+    /// Applies the screen's staged artwork values to its mutable document.
+    /// The existing CacheExtra and artwork containers retain their identity.
+    func prepareApply(
+        _ document: NSMutableDictionary,
+        productType: String,
+        subtype: Int,
+        changesName: Bool,
+        deviceName: String
+    ) throws {
+        let cacheExtra = document["CacheExtra"] as? NSMutableDictionary ?? NSMutableDictionary()
+        if !productType.isEmpty {
+            cacheExtra["h9jDsbgj7xIVeIQ8S3/X3Q"] = productType
+        }
+
+        let artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? NSMutableDictionary ?? NSMutableDictionary()
+        artwork["ArtworkDeviceSubType"] = subtype
+        if changesName {
+            artwork["ArtworkDeviceProductDescription"] = deviceName
+        }
+
+        guard let originalExtra = document["CacheExtra"] as? NSMutableDictionary,
+              !originalExtra.allKeys.isEmpty else {
+            throw "MobileGestalt is not vaild! Please restart the app."
+        }
+    }
+
     static func loadMutableDictionary(from url: URL) throws -> NSMutableDictionary {
         let data = try Data(contentsOf: url)
         var format = PropertyListSerialization.PropertyListFormat.binary

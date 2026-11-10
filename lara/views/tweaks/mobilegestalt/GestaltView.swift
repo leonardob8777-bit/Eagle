@@ -410,27 +410,15 @@ struct GestaltView: View {
         }
     }
     
-    private func vaildateCacheExtra(_ dict: NSMutableDictionary) -> Bool {
-        guard let cacheExtra = dict["CacheExtra"] as? NSMutableDictionary else { return false }
-        return !cacheExtra.allKeys.isEmpty
-    }
-    
     private func applyGestalt() {
         do {
-            // first, update the dictionary with some specific properties.
-            let cacheExtra = mgCurrentDict["CacheExtra"] as? NSMutableDictionary ?? NSMutableDictionary()
-            if !mgProductType.isEmpty {
-                cacheExtra["h9jDsbgj7xIVeIQ8S3/X3Q"] = mgProductType
-            }
-            
-            let ArtworkDict = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? NSMutableDictionary ?? NSMutableDictionary()
-            ArtworkDict["ArtworkDeviceSubType"] = mgSubtype
-            if mgEnableDeviceName {
-                ArtworkDict["ArtworkDeviceProductDescription"] = mgDeviceName
-            }
-            
-            // then, check to make sure it's actually valid
-            if !vaildateCacheExtra(mgCurrentDict) { throw "MobileGestalt is not vaild! Please restart the app." }
+            try documentStore.prepareApply(
+                mgCurrentDict,
+                productType: mgProductType,
+                subtype: mgSubtype,
+                changesName: mgEnableDeviceName,
+                deviceName: mgDeviceName
+            )
             
             // bro please dont bootloop
             let mgData = try verifyPlist(mgCurrentDict, targetPath: mgCurrentPath)
