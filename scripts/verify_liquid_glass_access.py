@@ -69,7 +69,11 @@ host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=
 old = 'NavigationLink("Liquid Glass", destination: LiquidGlassView())'
 new = 'NavigationLink("Liquid Glass", destination: LiquidGlassView(access: .legacy(manager: mgr)))'
 assert host.count(old) == 1
-assert host.replace(old, new) == (root / host_path).read_text(), "Host gate or navigation changed"
+host = host.replace(old, new)
+old_hidden = 'ShowHiddenIconsView(mgr: mgr)'
+new_hidden = 'ShowHiddenIconsView(access: .legacy(manager: mgr))'
+assert host.count(old_hidden) == 1
+assert host.replace(old_hidden, new_hidden) == (root / host_path).read_text(), "Host gate or navigation changed"
 print("PASS: Liquid Glass screen/host parity outside access and document seams", flush=True)
 
 swift = r'''

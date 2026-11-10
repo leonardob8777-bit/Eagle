@@ -298,6 +298,27 @@ Unsigned arm64e iOS Debug and Release app builds pass, as do the five Wallet
 tests and the 149-source membership check. No installation or physical card
 edit was performed for this cut.
 
+## Hidden Icons access boundary — 2026-11-10
+
+Reference before this cut: `3ce1850`. `ShowHiddenIconsView` now observes
+`EagleHiddenIconsAccess` instead of `laramgr`. The adapter forwards the
+supplied manager's change publisher and live sandbox/VFS readiness. Preference
+reads and edits use the existing Eagle plist service with the same forced
+creation and VFS fallback policy. Each Application State DB empty write also
+crosses the adapter. The view keeps its three exact paths, explicit destructive
+confirmation, per-file failure reporting and reboot guidance. No database
+write occurs during adapter construction or preference refresh.
+
+`scripts/verify_hidden_icons_access.py` checks full screen/host parity outside
+the counted substitutions and runs the production adapter with a fake writer
+and temporary plist. It verifies readiness, preference preservation/removal,
+zero-byte DB payloads, fallback, failure forwarding and explicit-only DB
+calls. The test never clears a real SpringBoard database. This is a temporary
+access boundary over the inherited writer, not physical effect validation.
+Unsigned arm64e iOS Debug and Release app builds pass. Hidden Icons, plist,
+MobileGestalt, Liquid Glass and 150-source membership checks pass. No device
+installation or SpringBoard database operation was performed.
+
 ## Review point
 
 The reference before this work is `bda9558` (shared source baseline

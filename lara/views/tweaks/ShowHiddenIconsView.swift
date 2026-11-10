@@ -6,7 +6,7 @@
 import SwiftUI
 
 struct ShowHiddenIconsView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleHiddenIconsAccess
 
     private let key = "SBIconVisibility"
     private let path = fileloc.globalprefs.rawValue
@@ -117,7 +117,7 @@ struct ShowHiddenIconsView: View {
     }
 
     private var canWrite: Bool {
-        mgr.sbxready || mgr.vfsready
+        access.isReady
     }
 
     private func loadState() {
@@ -129,7 +129,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = mgr.getplistvalue(path: path, key: key)
+        let result = access.getPreference(path: path, key: key)
         if result.ok, let value = result.value as? Bool {
             isEnabled = value
         } else {
@@ -146,7 +146,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = mgr.setplistvalue(
+        let result = access.setPreference(
             path: path,
             key: (key, enabled ? true : nil),
             force: true
@@ -184,7 +184,7 @@ struct ShowHiddenIconsView: View {
 
         var failures: [String] = []
         for dbPath in dbPaths {
-            let result = mgr.lara_overwritefile(target: dbPath, data: Data())
+            let result = access.clearApplicationStateFile(path: dbPath)
             if !result.ok {
                 failures.append("\(dbPath): \(result.message)")
             }
@@ -200,6 +200,6 @@ struct ShowHiddenIconsView: View {
 
 #Preview {
     NavigationStack {
-        ShowHiddenIconsView(mgr: laramgr.shared)
+        ShowHiddenIconsView(access: .legacy(manager: laramgr.shared))
     }
 }

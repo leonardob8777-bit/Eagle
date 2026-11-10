@@ -64,7 +64,7 @@ struct TweaksView: View {
                             .disabled(!mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.showHiddenIcons) {
-                        NavigationLink("Show Hidden Icons", destination: ShowHiddenIconsView(mgr: mgr))
+                        NavigationLink("Show Hidden Icons", destination: ShowHiddenIconsView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready && !mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.mobileGestalt) {

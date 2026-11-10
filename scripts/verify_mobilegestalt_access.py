@@ -64,8 +64,10 @@ host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
 assert host.count("GestaltView(mgr: mgr)") == 1
 assert host.count('LiquidGlassView()') == 1
+assert host.count('ShowHiddenIconsView(mgr: mgr)') == 1
 host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
 host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
+host = host.replace('ShowHiddenIconsView(mgr: mgr)', 'ShowHiddenIconsView(access: .legacy(manager: mgr))')
 assert host == (root / host_path).read_text()
 print("PASS: screen/host parity outside access, document and validation seams; write and confirmation unchanged", flush=True)
 
