@@ -91,6 +91,7 @@ final class EagleFontRepositoryStore: ObservableObject {
 
     private let settings: EagleFontRepositorySettings
     private let defaults: UserDefaults
+    private let transport: EagleFontRepositoryTransport
     private var repourls: [String]
     private var pendingdownload: Set<String> = []
 
@@ -100,10 +101,12 @@ final class EagleFontRepositoryStore: ObservableObject {
 
     init(
         settings: EagleFontRepositorySettings = .current,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        transport: EagleFontRepositoryTransport = .live
     ) {
         self.settings = settings
         self.defaults = defaults
+        self.transport = transport
         self.repourls = settings.load(from: defaults)
     }
 
@@ -195,7 +198,7 @@ final class EagleFontRepositoryStore: ObservableObject {
         if FileManager.default.fileExists(atPath: localurl.path) { return }
 
         do {
-            let (tempurl, _) = try await URLSession.shared.download(from: remoteurl)
+            let tempurl = try await transport.download(remoteurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {
@@ -220,7 +223,7 @@ final class EagleFontRepositoryStore: ObservableObject {
         if FileManager.default.fileExists(atPath: localurl.path) { return }
 
         do {
-            let (tempurl, _) = try await URLSession.shared.download(from: remoteurl)
+            let tempurl = try await transport.download(remoteurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {
@@ -240,7 +243,7 @@ final class EagleFontRepositoryStore: ObservableObject {
         guard let repourl = URL(string: urlString) else {
             throw URLError(.badURL)
         }
-        let (repodata, _) = try await URLSession.shared.data(from: repourl)
+        let repodata = try await transport.fetch(repourl)
         return try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)
     }
 }

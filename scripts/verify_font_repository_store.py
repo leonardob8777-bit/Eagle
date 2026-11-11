@@ -71,7 +71,15 @@ store_start = 'final class EagleFontRepositoryStore: ObservableObject {'
 assert previous_service[previous_service.index(cache_start):previous_service.index(store_start)] == \
     service[service.index(cache_start):service.index(store_start)], 'Cache path behavior changed'
 download_start = '    func dlallfonts('
-assert previous_service[previous_service.index(download_start):] == service[service.index(download_start):], \
+expected_downloads = previous_service[previous_service.index(download_start):]
+expected_downloads = expected_downloads.replace(
+    'let (tempurl, _) = try await URLSession.shared.download(from: remoteurl)',
+    'let tempurl = try await transport.download(remoteurl)'
+).replace(
+    'let (repodata, _) = try await URLSession.shared.data(from: repourl)',
+    'let repodata = try await transport.fetch(repourl)'
+)
+assert expected_downloads == service[service.index(download_start):], \
     'Repository download and decoding behavior changed'
 assert all(name not in service for name in ('laramgr', 'DarkSword', 'RemoteCall', 'SwiftUI'))
 print('PASS: repository screen and service match the reference outside relocation and naming', flush=True)
@@ -116,6 +124,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-repository-check-') as direc
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
         str(root / 'lara/EagleCore/Fonts/EagleFontRepositorySettings.swift'),
+        str(root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift'),
         str(service_path), str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

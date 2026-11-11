@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Font repository transport boundary — 2026-11-11
+
+Reference before this cut: `6ff7296`. `EagleFontRepositoryTransport` now owns
+the three existing `URLSession.shared` calls: catalog data, font download and
+emoji download. `EagleFontRepositoryStore` accepts the transport and still uses
+the live implementation by default. Catalog decoding, download order, local
+cache paths, status messages and application calls are unchanged. This is a
+replaceable network boundary, not a download reliability fix; the inherited
+behavior still does not add HTTP response checks or retries.
+
+`verify_font_repository_transport.py` compiles the real store and adapter with
+a recording transport. It checks exact catalog/font/emoji URLs and empty
+catalog state without network or disk writes. The repository store test checks
+the three explicit transport substitutions against the reference. Settings,
+font access, target and imported-library checks pass. Project membership
+validates 169 sources (93 Core, 47 adapters, 29 services) and rejects 393
+invalid cases. The independent Core module and unsigned arm64e iOS app builds
+pass in Debug and Release. No physical-device download or apply was performed.
+
 ## Font repository settings boundary — 2026-11-11
 
 Reference before this cut: `b229eae`. `EagleFontRepositorySettings` in EagleCore
