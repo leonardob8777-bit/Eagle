@@ -472,7 +472,7 @@ struct FontRepoView: View {
                                 Text(error)
                                     .font(.caption)
                                     .foregroundColor(.orange)
-                            } else if !EagleFontRepositoryStore.isDefaultRepo(repo.url) {
+                            } else if !repostore.isDefaultRepo(repo.url) {
                                 Button(role: .destructive) {
                                     repostore.removerepo(repo.url)
                                 } label: {
@@ -481,7 +481,7 @@ struct FontRepoView: View {
                             }
                         }
                         .swipeActions {
-                            if !EagleFontRepositoryStore.isDefaultRepo(repo.url) {
+                            if !repostore.isDefaultRepo(repo.url) {
                                 Button(role: .destructive) {
                                     repostore.removerepo(repo.url)
                                 } label: {
@@ -525,7 +525,7 @@ struct FontRepoView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Example: \n\(EagleFontRepositoryStore.defaultRepoURL)")
+                Text("Example: \n\(repostore.defaultRepoURL)")
             }
         }
     }

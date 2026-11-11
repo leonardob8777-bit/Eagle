@@ -1,28 +1,6 @@
 import Combine
 import Foundation
 
-private let fontrepokey = "fontrepos"
-private let defaultrepo = "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json"
-
-private func loadrepourls() -> [String] {
-    if let storeddata = UserDefaults.standard.data(forKey: fontrepokey),
-       let urls = try? JSONDecoder().decode([String].self, from: storeddata),
-       !urls.isEmpty {
-        return urls
-    }
-    return [defaultrepo]
-}
-
-private func saverepourls(_ urls: [String]) {
-    if let encoded = try? JSONEncoder().encode(urls) {
-        UserDefaults.standard.set(encoded, forKey: fontrepokey)
-    }
-}
-
-private func isdefaultrepo(_ url: String) -> Bool {
-    url == defaultrepo
-}
-
 struct EagleFontRepoState: Identifiable {
     let id: String
     let url: String
@@ -100,10 +78,6 @@ private func sanitizefilename(_ name: String) -> String {
 }
 
 final class EagleFontRepositoryStore: ObservableObject {
-    static let defaultRepoURL = defaultrepo
-
-    static func isDefaultRepo(_ url: String) -> Bool { isdefaultrepo(url) }
-
     static func localFontURL(repo: EagleFontRepoData, font: EagleFontRepoAsset) -> URL? {
         localfonturl(repo: repo, font: font)
     }
@@ -115,8 +89,23 @@ final class EagleFontRepositoryStore: ObservableObject {
     @Published var repos: [EagleFontRepoState] = []
     @Published var downloading: Set<String> = []
 
-    private var repourls: [String] = loadrepourls()
+    private let settings: EagleFontRepositorySettings
+    private let defaults: UserDefaults
+    private var repourls: [String]
     private var pendingdownload: Set<String> = []
+
+    var defaultRepoURL: String { settings.defaultURL }
+
+    func isDefaultRepo(_ url: String) -> Bool { settings.isDefault(url) }
+
+    init(
+        settings: EagleFontRepositorySettings = .current,
+        defaults: UserDefaults = .standard
+    ) {
+        self.settings = settings
+        self.defaults = defaults
+        self.repourls = settings.load(from: defaults)
+    }
 
     @MainActor
     func refreshrepos() async {
@@ -163,7 +152,7 @@ final class EagleFontRepositoryStore: ObservableObject {
         guard !trimmed.isEmpty, URL(string: trimmed) != nil else { return }
         guard !repourls.contains(trimmed) else { return }
         repourls.append(trimmed)
-        saverepourls(repourls)
+        settings.save(repourls, to: defaults)
         pendingdownload.insert(trimmed)
         await refreshrepos()
     }
@@ -171,9 +160,9 @@ final class EagleFontRepositoryStore: ObservableObject {
     func removerepo(_ url: String) {
         repourls.removeAll { $0 == url }
         if repourls.isEmpty {
-            repourls = [defaultrepo]
+            repourls = [settings.defaultURL]
         }
-        saverepourls(repourls)
+        settings.save(repourls, to: defaults)
         Task { @MainActor in
             await refreshrepos()
         }

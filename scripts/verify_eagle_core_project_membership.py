@@ -20,6 +20,7 @@ import tempfile
 APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Fonts/EagleFontTargets.swift",
     "lara/EagleCore/Fonts/EagleImportedFontLibrary.swift",
+    "lara/EagleCore/Fonts/EagleFontRepositorySettings.swift",
     "lara/EagleCore/SystemColor/EagleSystemColorPatch.swift",
     "lara/EagleCore/SystemColor/EagleSystemColorArchive.swift",
     "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",

@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Font repository settings boundary — 2026-11-11
+
+Reference before this cut: `b229eae`. `EagleFontRepositorySettings` in EagleCore
+now owns the repository preference key, default URL, ordered JSON load/save
+and default-repository comparison. `EagleFontRepositoryStore` accepts settings
+and a `UserDefaults` instance, while the app still uses the same `fontrepos`
+key and inherited `rooootdev/larafonts` URL. `FontRepoView` reads the default
+and deletion rule from its store instance. The catalog template link and
+download transport have not changed.
+
+`verify_font_repository_settings.py` compiles the Core settings with isolated
+preferences and checks the current key/URL, saved order, empty/invalid data
+fallback and an alternate injected catalog. The repository store test checks
+the unchanged cache paths, JSON variants and download implementation boundary.
+Font access, target and imported-library checks pass. Project membership
+validates 168 sources (93 Core, 46 adapters, 29 services) and rejects 390
+invalid cases. The independent Core module and unsigned arm64e iOS app builds
+pass in Debug and Release. No network request or physical-device apply was
+performed.
+
 ## Font repository store extraction — 2026-11-11
 
 Reference before this cut: `e0a867d`. Repository models, the `fontrepos`

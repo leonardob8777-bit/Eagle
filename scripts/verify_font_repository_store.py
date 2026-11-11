@@ -35,7 +35,13 @@ expected_view = expected_view.replace('isdefaultrepo(repo.url)',
                                       'EagleFontRepositoryStore.isDefaultRepo(repo.url)')
 expected_view = expected_view.replace('\\(defaultrepo)',
                                       '\\(EagleFontRepositoryStore.defaultRepoURL)').rstrip() + '\n'
-assert expected_view == (root / path).read_text(), 'Font screen, repository actions or apply flow changed'
+previous_view = subprocess.check_output(['git', 'show', f'b229eae:{path}'], cwd=root, text=True)
+assert expected_view == previous_view, 'Repository extraction changed the screen or apply flow'
+expected_current_view = previous_view.replace('EagleFontRepositoryStore.isDefaultRepo(repo.url)',
+                                              'repostore.isDefaultRepo(repo.url)')
+expected_current_view = expected_current_view.replace('EagleFontRepositoryStore.defaultRepoURL',
+                                                      'repostore.defaultRepoURL')
+assert expected_current_view == (root / path).read_text(), 'Repository screen changed outside settings binding'
 
 service_path = root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift'
 service = service_path.read_text()
@@ -56,8 +62,17 @@ expected_service = rename(before[a:b] + before[c:])
 assert expected_service.count('final class EagleFontRepositoryStore: ObservableObject {') == 1
 expected_service = expected_service.replace('final class EagleFontRepositoryStore: ObservableObject {',
                                             wrappers, 1)
-assert service == 'import Combine\nimport Foundation\n\n' + expected_service, \
-    'Repository preferences, decoding, cache or download behavior changed'
+previous_service = subprocess.check_output(['git', 'show', f'b229eae:{service_path.relative_to(root)}'],
+                                           cwd=root, text=True)
+assert previous_service == 'import Combine\nimport Foundation\n\n' + expected_service, \
+    'Repository extraction changed preferences, decoding, cache or downloads'
+cache_start = 'private func localfonturl('
+store_start = 'final class EagleFontRepositoryStore: ObservableObject {'
+assert previous_service[previous_service.index(cache_start):previous_service.index(store_start)] == \
+    service[service.index(cache_start):service.index(store_start)], 'Cache path behavior changed'
+download_start = '    func dlallfonts('
+assert previous_service[previous_service.index(download_start):] == service[service.index(download_start):], \
+    'Repository download and decoding behavior changed'
 assert all(name not in service for name in ('laramgr', 'DarkSword', 'RemoteCall', 'SwiftUI'))
 print('PASS: repository screen and service match the reference outside relocation and naming', flush=True)
 
@@ -66,10 +81,14 @@ import Foundation
 
 @main struct Checks {
     static func main() throws {
-        precondition(EagleFontRepositoryStore.defaultRepoURL ==
+        let domain = "eagle.font.repository.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let store = EagleFontRepositoryStore(defaults: defaults)
+        precondition(store.defaultRepoURL ==
             "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json")
-        precondition(EagleFontRepositoryStore.isDefaultRepo(EagleFontRepositoryStore.defaultRepoURL))
-        precondition(!EagleFontRepositoryStore.isDefaultRepo("https://example.com/fonts.json"))
+        precondition(store.isDefaultRepo(store.defaultRepoURL))
+        precondition(!store.isDefaultRepo("https://example.com/fonts.json"))
 
         let legacy = #"{"repo_name":"My/Repo","repo_author":"A","fonts":[{"name":"Font","url":"https://example.com/a.ttf"}],"emoji":[{"name":"Emoji","url":"https://example.com/e.ttc"}]}"#
         let decoded = try JSONDecoder().decode(EagleFontRepoData.self, from: Data(legacy.utf8))
@@ -96,6 +115,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-repository-check-') as direc
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
+        str(root / 'lara/EagleCore/Fonts/EagleFontRepositorySettings.swift'),
         str(service_path), str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)
