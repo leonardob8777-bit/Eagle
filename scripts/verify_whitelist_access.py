@@ -5,17 +5,18 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = 'ebd9325'
+reference = '9aaae00'
 path = 'lara/views/tweaks/WhitelistView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-assert before.count('import Darwin\n') == 1
-before = before.replace('import Darwin\n', '', 1)
-assert before.count('sbxwrite(path: f.path, data: data)') == 1
-before = before.replace('sbxwrite(path: f.path, data: data)',
-                        'EagleWhitelistWriter.write(path: f.path, data: data, access: access)', 1)
-start = before.index('    private func sbxwrite(path: String, data: Data)')
-before = before[:start].rstrip() + '\n}\n'
-assert before == (root / path).read_text(), 'Whitelist actions, readiness, file order, messages or readback changed'
+current = (root / path).read_text()
+start_old = '        guard let data = try? PropertyListSerialization.data('
+start_new = '        let result = EagleWhitelistPatch.apply(targets: files)'
+end = '        loadall()\n    }'
+assert before.count(start_old) == 1 and current.count(start_new) == 1
+assert before.count(end) == 1 and current.count(end) == 1
+before = before[:before.index(start_old)] + '<patch service>\n' + before[before.index(end):]
+current = current[:current.index(start_new)] + '<patch service>\n' + current[current.index(end):]
+assert before == current, 'Whitelist readiness, actions, file order, readback or UI changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 assert before == (root / path).read_text()

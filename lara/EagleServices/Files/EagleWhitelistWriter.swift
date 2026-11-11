@@ -37,3 +37,30 @@ enum EagleWhitelistWriter {
         return ok ? "ok (vfs overwrite)" : reason + " | vfs overwrite failed"
     }
 }
+
+/// Applies one empty XML plist to each target in the supplied order.
+@MainActor
+enum EagleWhitelistPatch {
+    enum Result {
+        case failedToBuildPlist
+        case completed(failures: [String])
+    }
+
+    static func apply(
+        targets: [EagleWhitelistDocument.Target],
+        makeData: () -> Data? = {
+            try? PropertyListSerialization.data(fromPropertyList: [:], format: .xml, options: 0)
+        },
+        write: (_ path: String, _ data: Data) -> String
+    ) -> Result {
+        guard let data = makeData() else { return .failedToBuildPlist }
+        var failures: [String] = []
+        for target in targets {
+            let result = write(target.path, data)
+            if !result.hasPrefix("ok") {
+                failures.append("\(target.name): \(result)")
+            }
+        }
+        return .completed(failures: failures)
+    }
+}

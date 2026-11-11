@@ -95,30 +95,20 @@ struct WhitelistView: View {
         patching = true
         defer { patching = false }
 
-        guard let data = try? PropertyListSerialization.data(
-            fromPropertyList: [:],
-            format: .xml,
-            options: 0
-        ) else {
+        let result = EagleWhitelistPatch.apply(targets: files) { path, data in
+            EagleWhitelistWriter.write(path: path, data: data, access: access)
+        }
+        switch result {
+        case .failedToBuildPlist:
             status = "failed to build empty plist"
             return
-        }
-
-        var failures: [String] = []
-
-        for f in files {
-            let result = EagleWhitelistWriter.write(path: f.path, data: data, access: access)
-            if !result.hasPrefix("ok") {
-                failures.append("\(f.name): \(result)")
+        case .completed(let failures):
+            if failures.isEmpty {
+                status = "Patched all files!"
+            } else {
+                status = "Failed to patch: \(failures.joined(separator: ", "))"
             }
         }
-
-        if failures.isEmpty {
-            status = "Patched all files!"
-        } else {
-            status = "Failed to patch: \(failures.joined(separator: ", "))"
-        }
-
         loadall()
     }
 }

@@ -62,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-whitelist-writer-') as directory:
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
+        str(root / 'lara/EagleServices/Files/EagleWhitelistDocument.swift'),
         str(root / 'lara/EagleServices/Files/EagleWhitelistAccess.swift'),
         str(root / 'lara/EagleServices/Files/EagleWhitelistWriter.swift'),
         str(source), '-o', str(binary),

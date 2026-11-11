@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Whitelist three-target patch orchestration — 2026-11-11
+
+Reference before this cut: `9aaae00`. `EagleWhitelistPatch` now builds the
+existing empty XML plist once and sends its bytes to the three supplied targets
+in order through the existing Eagle writer. It preserves the `ok` prefix
+success check, per-file failure messages, continued writes after failures and
+the no-write return when plist creation fails. The screen retains sandbox
+readiness, working state, user messages and post-attempt reload. VFS remains
+behind the existing compatibility access adapter.
+
+`verify_whitelist_patch.py` uses a recording writer to check exact target
+order, identical empty XML bytes for all targets, mixed success/failure results,
+continued attempts, the prior `ok` prefix policy and no writes on a build
+failure. Writer, document and access checks pass. No MobileIdentityData file
+was touched in these fixtures. Unsigned arm64e iOS Debug and Release builds
+pass. DarkSword, native sources, signing and project settings are unchanged;
+physical behavior remains pending.
+
 ## Whitelist direct writer and VFS fallback service — 2026-11-11
 
 Reference before this cut: `ebd9325`. `EagleWhitelistWriter` now performs the
