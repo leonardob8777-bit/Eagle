@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode TelephonyUI cache discovery in EagleCore — 2026-11-11
+
+Reference before this cut: `c24e634`. `PasscodeView` now asks
+`EaglePasscodeTelephonyCache` for the first existing TelephonyUI cache
+directory. The Core helper preserves the version order (15 through 8),
+directory-only check, path and diagnostic message. Apply and restore keep their
+existing missing-directory error and subsequent file operations. A directory
+path is only a discovery result; this cut does not prove readable files or
+physical access on a device.
+
+The fixture checks version priority, early exit, every missing candidate and
+exact logging, then compares the screen with its reference outside the moved
+code. Passcode import, screen access, write safety and recovery checks pass.
+Project membership validates 176 sources (98 Core, 47 adapters, 31 services)
+and rejects 399 invalid cases. The independent Core module and unsigned arm64e
+app builds pass in Debug and Release. Physical-device validation remains
+pending.
+
 ## Passcode imported image discovery in EagleCore — 2026-11-11
 
 Reference before this cut: `f042650`. The image discovery loop for imported

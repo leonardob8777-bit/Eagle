@@ -43,17 +43,6 @@ struct PasscodeView: View {
         self.initialImportURL = initialImportURL
     }
     
-    let telephonyOptions = [
-        "TelephonyUI-15",
-        "TelephonyUI-14",
-        "TelephonyUI-13",
-        "TelephonyUI-12",
-        "TelephonyUI-11",
-        "TelephonyUI-10",
-        "TelephonyUI-9",
-        "TelephonyUI-8"
-    ]
-    
     let passcodeKeys: [PasscodeKey] = [
         PasscodeKey(id: "0", digit: "0", displayName: "0"),
         PasscodeKey(id: "1", digit: "1", displayName: "1"),
@@ -448,7 +437,7 @@ struct PasscodeView: View {
         statusMessage = ""
 
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = resolveTelephonyBasePath() else {
+            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
                 DispatchQueue.main.async {
                     processing = false
                     statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
@@ -542,27 +531,6 @@ struct PasscodeView: View {
         }
     }
 
-    func resolveTelephonyBasePath() -> String? {
-        for version in telephonyOptions {
-            let path = "/var/mobile/Library/Caches/\(version)"
-
-            if sbxdirExists(path: path) {
-                access.record("TelephonyUI cache: \(path)")
-                return path
-            }
-        }
-        
-        return nil
-    }
-
-    func sbxdirExists(path: String) -> Bool {
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(
-            atPath: path,
-            isDirectory: &isDir
-        ) && isDir.boolValue
-    }
-    
     func restoreTheme() {
         guard access.isReady else {
             statusMessage = EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
@@ -572,7 +540,7 @@ struct PasscodeView: View {
         statusMessage = ""
 
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = resolveTelephonyBasePath() else {
+            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
                 DispatchQueue.main.async {
                     processing = false
                     statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")

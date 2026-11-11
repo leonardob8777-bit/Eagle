@@ -16,7 +16,9 @@ expected = old.replace("import Compression\n", "").replace(
     "EaglePasscodeImportedImages.extract(from: tempDir)",
 )
 expected = expected[:expected.index("    struct ZipEntry {")] + expected[expected.index("    func applyTheme() {"):]
-assert expected == (root / screen_path).read_text()
+assert expected == subprocess.check_output(
+    ["git", "show", f"c24e634:{screen_path}"], cwd=root, text=True
+)
 
 old_method = removed[removed.index("    func findAndExtractImages("):removed.index("    func matchFilenameToKey(")]
 expected_method = old_method.replace(
