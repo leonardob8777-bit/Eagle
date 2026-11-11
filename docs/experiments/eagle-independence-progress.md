@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## SystemColor in-memory patch preparation — 2026-11-10
+
+Reference before this cut: `265a54f`. `EagleSystemColorPatch` now prepares the
+modified CAR bytes in EagleCore. It receives the original bytes, parsed entries
+and UI-selected channels, preserves count and offset checks, and returns a copy
+with the existing BGRA order. Draft entries retain their previous update order
+even on an invalid-offset failure; a count mismatch leaves them untouched.
+The original snapshot is not modified. The screen retains readiness checks,
+temporary-file creation/removal and the existing writer. Both error messages
+are preserved through typed errors.
+
+`verify_system_color_patch.py` checks every valid four-byte position in a sample,
+unmodified surrounding bytes, original channels, mismatched counts, negative
+and extreme offsets, short data, later-entry failure and overlapping-entry order.
+Parser and access/editor parity tests pass. Membership validates 155 sources
+(90 Core, 46 adapters, 19 services) and rejects 360 invalid cases. The isolated
+module builds in Debug and Release with 90 Core sources and 24 benign adapters
+without native-engine dependencies. The unsigned arm64e iOS app also builds
+in Debug and Release. DarkSword/native sources and project/signing settings
+remain unchanged. No system file or physical device operation was performed,
+and no IPA was installed or branch merged to main.
+
 ## SystemColor archive parsing in EagleCore — 2026-11-10
 
 Reference before this cut: `e44079b`. The inherited CAR parser and color record

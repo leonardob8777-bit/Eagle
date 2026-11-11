@@ -173,27 +173,15 @@ struct SystemColor: View {
             return
         }
 
-        guard entries.count == parsedentries.count else {
-            status = "Color list changed. Reload before applying."
+        do {
+            original = try EagleSystemColorPatch.prepare(
+                original: original,
+                entries: &parsedentries,
+                colors: entries.map { EagleSystemColorChannels(r: $0.r, g: $0.g, b: $0.b, a: $0.a) }
+            )
+        } catch {
+            status = error.localizedDescription
             return
-        }
-
-        for i in 0..<parsedentries.count {
-            parsedentries[i].r = entries[i].r
-            parsedentries[i].g = entries[i].g
-            parsedentries[i].b = entries[i].b
-            parsedentries[i].a = entries[i].a
-        }
-
-        for e in parsedentries {
-            guard e.coloroff >= 0, e.coloroff <= original.count - 4 else {
-                status = "Color offset is no longer valid. Reload before applying."
-                return
-            }
-            original[e.coloroff]     = e.b
-            original[e.coloroff + 1] = e.g
-            original[e.coloroff + 2] = e.r
-            original[e.coloroff + 3] = e.a
         }
 
         let tmp = NSTemporaryDirectory() + "patched.car"

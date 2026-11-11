@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/SystemColor/EagleSystemColorPatch.swift",
     "lara/EagleCore/SystemColor/EagleSystemColorArchive.swift",
     "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",
     "lara/EagleCore/Access/EaglePrepareEngine.swift",

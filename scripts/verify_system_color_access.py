@@ -19,7 +19,19 @@ for old, new in [
 start = before.index('struct carcolorentry {')
 end = before.index('struct entry: Identifiable {')
 before = (before[:start] + before[end:]).replace('carcolorentry', 'EagleSystemColorEntry').replace('carparser.parse', 'EagleSystemColorArchive.parse')
-assert before == (root / path).read_text(), 'Parser, editor, validation or temporary cleanup changed'
+current = (root / path).read_text()
+# The in-memory patch operation has its own byte-preservation and failure tests.
+for label, start in [('before', '        guard entries.count == parsedentries.count else {'),
+                     ('current', '        do {\n            original = try EagleSystemColorPatch.prepare(')]:
+    text = before if label == 'before' else current
+    assert text.count(start) == 1
+    end = text.index('        let tmp = NSTemporaryDirectory()', text.index(start))
+    text = text[:text.index(start)] + '<patch preparation>\n' + text[end:]
+    if label == 'before':
+        before = text
+    else:
+        current = text
+assert before == current, 'Editor, access gate, native write or temporary cleanup changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 assert before.count('SystemColor(mgr: mgr)') == 1
