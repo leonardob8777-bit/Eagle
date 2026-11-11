@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
     "lara/EagleCore/Fonts/EagleFontTargets.swift",
     "lara/EagleCore/Fonts/EagleImportedFontLibrary.swift",
     "lara/EagleCore/Fonts/EagleFontRepositorySettings.swift",

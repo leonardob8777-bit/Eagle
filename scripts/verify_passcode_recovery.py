@@ -39,7 +39,13 @@ final class laramgr {
 }
 '''
 swift += block("nonisolated enum PasscodeDigitFilename") + "\n"
-swift += block("final class PasscodeThemeManager").replace("@Published ", "")
+manager = block("final class PasscodeThemeManager").replace("@Published ", "")
+manager = manager.replace(
+    "static let shared = PasscodeThemeManager()",
+    "static let shared = PasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
+    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
+)
+swift += manager
 swift += r'''
 func mustThrow(_ action: () throws -> Void) {
     do { try action(); fatalError("Expected an error, got false success") } catch {}
@@ -91,7 +97,20 @@ precondition(native.writes == before)
 let empty = rootURL.appendingPathComponent("empty-cache")
 try fm.createDirectory(at: empty, withIntermediateDirectories: true)
 mustThrow { try manager.restoreAll(basePath: empty.path) }
-print("PASS: all 10 digits matched; failed restore reported and retry succeeds; originals retained; empty/corrupt backups cannot authorize writes")
+let legacyTarget = cache.appendingPathComponent("other-2-9--dark-legacy.png")
+try Data("legacy themed".utf8).write(to: legacyTarget)
+try fm.createDirectory(at: legacyPasscodeBackupDir, withIntermediateDirectories: true)
+let legacyBackup = legacyPasscodeBackupDir.appendingPathComponent(
+    legacyTarget.path.replacingOccurrences(of: "/", with: "_")
+)
+let legacyOriginal = Data("legacy original".utf8)
+try legacyOriginal.write(to: legacyBackup)
+precondition(manager.hasBackup(targetPath: legacyTarget.path))
+precondition(manager.originalDataIfAvailable(targetPath: legacyTarget.path) == legacyOriginal)
+try manager.restoreBackup(targetPath: legacyTarget.path)
+precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
+precondition(try! Data(contentsOf: legacyBackup) == legacyOriginal)
+print("PASS: all 10 digits, retry recovery, retained originals, corrupt-backup guard and legacy restore")
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")
@@ -102,6 +121,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
+        str(root / "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift"),
         str(root / "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift"),
         str(code), "-o", str(executable),
     ], check=True)

@@ -12,19 +12,6 @@ import UniformTypeIdentifiers
 import Compression
 import Combine
 
-private let legacyPasscodeThemeStorageRoot = URL(
-    fileURLWithPath: "/var/mobile/.DO-NOT-DELETE-lara/PasscodeThemes",
-    isDirectory: true
-)
-
-private let legacyPasscodeBackupDir = legacyPasscodeThemeStorageRoot
-    .appendingPathComponent("Originals", isDirectory: true)
-
-private let passcodeBackupDir = FileManager.default
-    .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent("EaglePasscode", isDirectory: true)
-    .appendingPathComponent("Originals", isDirectory: true)
-
 struct PasscodeKey: Identifiable {
     let id: String
     let digit: String
@@ -64,14 +51,19 @@ final class PasscodeThemeManager: ObservableObject {
 
     private let fm = FileManager.default
     private let fileAccess: EaglePasscodeFileAccess
+    private let backupLocations: EaglePasscodeBackupLocations
 
-    init(fileAccess: EaglePasscodeFileAccess = .live) {
+    init(
+        fileAccess: EaglePasscodeFileAccess = .live,
+        backupLocations: EaglePasscodeBackupLocations = .live
+    ) {
         self.fileAccess = fileAccess
+        self.backupLocations = backupLocations
     }
 
     func createDirectoriesIfNeeded() {
         try? fm.createDirectory(
-            at: passcodeBackupDir,
+            at: backupLocations.currentDirectory,
             withIntermediateDirectories: true,
             attributes: nil
         )
@@ -225,15 +217,11 @@ final class PasscodeThemeManager: ObservableObject {
     }
 
     private func backupURLFor(targetPath: String) -> URL {
-        let sanitized = targetPath
-            .replacingOccurrences(of: "/", with: "_")
-        return passcodeBackupDir
-            .appendingPathComponent(sanitized)
+        backupLocations.currentURL(for: targetPath)
     }
 
     private func legacyBackupURLFor(targetPath: String) -> URL {
-        let sanitized = targetPath.replacingOccurrences(of: "/", with: "_")
-        return legacyPasscodeBackupDir.appendingPathComponent(sanitized)
+        backupLocations.legacyURL(for: targetPath)
     }
 }
 

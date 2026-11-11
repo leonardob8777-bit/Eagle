@@ -8,12 +8,15 @@ root = Path(__file__).resolve().parents[1]
 reference = '3dfbaf2'
 
 
-def exact_changes(path, changes):
+def exact_changes(path, changes, expected_commit=None):
     before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
     for old, new, count in changes:
         assert before.count(old) == count, (path, old, before.count(old))
         before = before.replace(old, new)
-    assert before == (root / path).read_text(), path
+    current = (root / path).read_text() if expected_commit is None else subprocess.check_output(
+        ['git', 'show', f'{expected_commit}:{path}'], cwd=root, text=True
+    )
+    assert before == current, path
 
 
 exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
@@ -26,7 +29,10 @@ exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
     ('PasscodeStyleSheet(theme: theme, gallery: styleGallery)',
      'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1),
     ('PasscodeExploreView(mgr: mgr)', 'PasscodeExploreView(access: access)', 1),
-])
+], expected_commit='d6e0a67')
+current_passcode = (root / 'lara/views/tweaks/passcode/PasscodeView.swift').read_text()
+assert '@ObservedObject var access: EaglePasscodeScreenAccess' in current_passcode
+assert 'mgr.sbxready' not in current_passcode and 'mgr.logmsg(' not in current_passcode
 exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
     ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
     ('@ObservedObject private var mgr = laramgr.shared',

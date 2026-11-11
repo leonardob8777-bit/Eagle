@@ -45,7 +45,13 @@ final class laramgr {
 }
 '''
 swift += block(source, "nonisolated enum PasscodeDigitFilename") + "\n"
-swift += block(source, "final class PasscodeThemeManager").replace("@Published ", "")
+manager = block(source, "final class PasscodeThemeManager").replace("@Published ", "")
+manager = manager.replace(
+    "static let shared = PasscodeThemeManager()",
+    "static let shared = PasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
+    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
+)
+swift += manager
 swift += r'''
 func require(_ ok: @autoclosure () -> Bool, _ message: String) {
     if !ok() { print("FAIL: \(message)"); exit(1) }
@@ -93,6 +99,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-write-qa-") as directory
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
+        str(root / "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift"),
         str(root / "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift"),
         str(code), "-o", str(executable),
     ], check=True)

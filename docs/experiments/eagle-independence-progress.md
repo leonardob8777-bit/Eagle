@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode backup locations in EagleCore — 2026-11-11
+
+Reference before this cut: `d6e0a67`. `EaglePasscodeBackupLocations` now owns
+the current `Application Support/EaglePasscode/Originals` directory, the legacy
+`/var/mobile/.DO-NOT-DELETE-lara/PasscodeThemes/Originals` directory and the
+per-target backup filename mapping. `PasscodeThemeManager` uses those locations
+and accepts temporary roots for isolated tests. The legacy directory remains
+readable so existing backups can still be restored; this cut does not migrate
+or delete them. File access, backup order, readback and rollback remain as
+before.
+
+`verify_passcode_backup_locations.py` checks the exact roots and filename
+mapping without touching device files. The write-safety and recovery fixtures
+use disposable roots, check all ten digits and now verify a restore from the
+legacy location. Existing passcode screen and file-access tests pass.
+Membership validates 171 sources (94 Core, 47 adapters, 30 services) and
+rejects 396 invalid cases. The independent Core module and unsigned arm64e
+iOS app builds pass in Debug and Release; physical behavior remains pending.
+
 ## Passcode screen readiness and logging boundary — 2026-11-11
 
 Reference before this cut: `3dfbaf2`. `PasscodeView`, its gallery and style
