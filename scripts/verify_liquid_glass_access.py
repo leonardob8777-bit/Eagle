@@ -68,7 +68,7 @@ host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
 # Account for the independently verified OTA and Screen Time constructor cuts.
 host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
-host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView()")
+host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")
 old = 'NavigationLink("Liquid Glass", destination: LiquidGlassView())'
 new = 'NavigationLink("Liquid Glass", destination: LiquidGlassView(access: .legacy(manager: mgr)))'
 assert host.count(old) == 1

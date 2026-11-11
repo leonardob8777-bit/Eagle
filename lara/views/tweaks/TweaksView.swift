@@ -99,7 +99,7 @@ struct TweaksView: View {
                 if EagleFeatureProfile.includes(.screenTime) {
                         NavigationLink(
                             LaraL10n.text(en: "Screen Time", es: "Tiempo en Pantalla"),
-                            destination: ScreenTimeView()
+                            destination: ScreenTimeView(access: .live)
                         )
                     }
                 }

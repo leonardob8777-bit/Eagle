@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Screen Time configuration access boundary — 2026-11-10
+
+Reference before this cut: `e55684a`. `ScreenTimeView` receives Sendable
+`EagleScreenTimeSettingsAccess` from the existing Tweaks host. The component
+owns the two primary launchd labels and backup-existence path, and wraps the
+existing disable/enable functions. The screen retains its four selections,
+background execution, generation checks, cached preferences and readback after
+success or failure. Constructing the component performs no action. Native
+implementations remain inherited; this is an access boundary extraction.
+
+`verify_screen_time_settings_access.py` compares the screen and host against
+the reference outside the documented substitutions. Its production-access
+fixture uses recording stubs to check the exact labels and backup path, all 16
+selection combinations in the existing argument order, unavailable/partial
+configuration, every backup state, both operation results and no implicit
+writes. Strict concurrency checking with warnings as errors passes. OTA,
+Hidden Icons, Liquid Glass and MobileGestalt checks pass after their historical
+host comparisons account for the Screen Time constructor. Membership validates
+152 sources and rejects 357 invalid cases. Unsigned arm64e iOS Debug and Release
+builds pass. DarkSword/native sources, signing and project settings are unchanged.
+No device action, installation, physical validation or merge to main occurred.
+
 ## OTA configuration access boundary — 2026-11-10
 
 Reference before this cut: `e5aa4ac`. `OTAView` now receives the Sendable

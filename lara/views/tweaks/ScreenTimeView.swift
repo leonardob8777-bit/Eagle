@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ScreenTimeView: View {
+    let access: EagleScreenTimeSettingsAccess
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("eagle.screentime.lastVerifiedDisabled")
     private var lastVerifiedDisabled = false
@@ -17,11 +18,6 @@ struct ScreenTimeView: View {
     @State private var actionTargetDisabled: Bool?
     @State private var lastResult: String?
     @State private var refreshGeneration = 0
-
-    private let primaryDaemonLabels = [
-        "com.apple.ScreenTimeAgent",
-        "com.apple.UsageTrackingAgent",
-    ]
 
     var body: some View {
         List {
@@ -213,15 +209,13 @@ struct ScreenTimeView: View {
         refreshGeneration += 1
         let generation = refreshGeneration
         let cachedValue = hasVerifiedConfiguration ? lastVerifiedDisabled : nil
-        let labels = primaryDaemonLabels
+        let access = access
         configuration = .checking
         backupState = .checking
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let readback = EagleLaunchdConfigurationReader.read(labels: labels)
-            let backup = EagleLaunchdConfigurationReader.fileExistence(
-                atPath: "/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist.bak"
-            )
+            let readback = access.readConfiguration()
+            let backup = access.readBackupState()
             DispatchQueue.main.async {
                 guard generation == refreshGeneration else { return }
                 backupState = backup
@@ -249,9 +243,10 @@ struct ScreenTimeView: View {
         let usage = killUsageTrackingAgent
         let homed = killHomed
         let family = killFamilycircled
+        let access = access
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let succeeded = screentime_disable(agent, usage, homed, family)
+            let succeeded = access.disable(agent, usage, homed, family)
             DispatchQueue.main.async {
                 finishOperation(succeeded: succeeded)
             }
@@ -262,8 +257,9 @@ struct ScreenTimeView: View {
         refreshGeneration += 1
         isWorking = true
         actionTargetDisabled = false
+        let access = access
         DispatchQueue.global(qos: .userInitiated).async {
-            let succeeded = screentime_enable()
+            let succeeded = access.enable()
             DispatchQueue.main.async {
                 finishOperation(succeeded: succeeded)
             }

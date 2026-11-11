@@ -23,6 +23,7 @@ assert before == (root / path).read_text(), "OTA queue, state, readback or prese
 path = "lara/views/tweaks/TweaksView.swift"
 before = subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
 assert before.count('OTAView()') == 1
+before = before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')
 assert before.replace('OTAView()', 'OTAView(access: .live)') == (root / path).read_text()
 print("PASS: OTA screen and host parity outside access substitutions", flush=True)
 
