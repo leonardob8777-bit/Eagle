@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## Imported font library in EagleCore — 2026-11-11
+
+Reference before this cut: `d281128`. `EagleImportedFontLibrary` now owns the
+existing imported-font record, `customfonts` preference format, `Documents/Custom`
+storage, stale-entry filtering, file import and selective removal. `FontPicker`
+retains selection, confirmation, localized errors, notifications and the
+existing manager's overwrite/log/respring calls. The service rejects removal
+outside `Custom`, directories and symbolic links, preserving the previous
+guards. The repository catalog and its inherited default URL remain separate
+from this cut.
+
+`verify_imported_font_library.py` compiles the real service and exercises it
+in disposable directories with isolated preferences: import, the prior JSON
+record format, duplicate handling, stored load, stale cleanup, selective
+removal, outside paths and symbolic links.
+Font destination and membership checks pass (165 sources: 92 Core, 46 adapters,
+27 services; 384 rejected invalid cases). The independent Core module compiles
+for Debug and Release. Unsigned arm64e iOS app builds pass in Debug and Release.
+No device files were changed during these tests; signing and physical behavior
+remain pending.
+
 ## Font destinations in EagleCore — 2026-11-11
 
 Reference before this cut: `546c23c`. `EagleFontTargets` now owns the exact

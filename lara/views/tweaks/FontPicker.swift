@@ -12,12 +12,6 @@ import UIKit
 import UniformTypeIdentifiers
 import Combine
 
-struct importedfont: Identifiable, Codable {
-    var id: String { name }
-    let name: String
-    let path: String
-}
-
 enum styletarget: String, CaseIterable {
     case standard = "Standard"
     case mono = "Mono"
@@ -35,13 +29,14 @@ enum styletarget: String, CaseIterable {
 struct FontPicker: View {
     @ObservedObject var mgr: laramgr
     @State private var showimporter = false
-    @State private var customfonts: [importedfont] = load()
+    private let fontLibrary = EagleImportedFontLibrary()
+    @State private var customfonts: [EagleImportedFont] = EagleImportedFontLibrary().load()
     @StateObject private var repostore = fontrepostore()
     @State private var showrepomgr = false
     @AppStorage("eagle.fonts.selectedTarget")
     private var selectedTarget: styletarget = .standard
     @State private var searchText = ""
-    @State private var pendingFontRemoval: importedfont?
+    @State private var pendingFontRemoval: EagleImportedFont?
     @State private var fontRemovalError: String?
     private let emojipath = EagleFontTargets.emoji
 
@@ -49,7 +44,7 @@ struct FontPicker: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var filteredCustomFonts: [importedfont] {
+    private var filteredCustomFonts: [EagleImportedFont] {
         guard !normalizedSearch.isEmpty else { return customfonts }
         return customfonts.filter { matchesSearch($0.name) }
     }
@@ -154,7 +149,7 @@ struct FontPicker: View {
                                 if !FileManager.default.fileExists(atPath: font.path) {
                                     mgr.logmsg("custom font missing: \(font.name)")
                                     customfonts.removeAll { $0.name == font.name }
-                                    save(customfonts)
+                                    fontLibrary.save(customfonts)
                                     return
                                 }
                                 let success = mgr.vfsoverwritefromlocalpath(target: selectedTarget.path, source: font.path)
@@ -298,12 +293,6 @@ struct FontPicker: View {
         )
     }
 
-    private var customFontRoot: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Custom", isDirectory: true)
-            .standardizedFileURL
-    }
-
     private func filtered(_ items: [fontrepofont]) -> [fontrepofont] {
         guard !normalizedSearch.isEmpty else { return items }
         return items.filter { matchesSearch($0.name) }
@@ -318,89 +307,25 @@ struct FontPicker: View {
     }
     
     func importfont(_ url: URL) {
-        let fm = FileManager.default
-        let dir = customFontRoot
-
         do {
-            _ = try validatedCustomFontRoot(createIfNeeded: true)
-            let dest = dir.appendingPathComponent(url.lastPathComponent)
-            if !fm.fileExists(atPath: dest.path) {
-                try fm.copyItem(at: url, to: dest)
-            }
-
-            let name = url.deletingPathExtension().lastPathComponent
-            let font = importedfont(name: name, path: dest.path)
-
-            if !customfonts.contains(where: {$0.name == name}) {
-                customfonts.append(font)
-                save(customfonts)
-            }
-
+            customfonts = try fontLibrary.importFont(url, into: customfonts)
         } catch {
             fontRemovalError = error.localizedDescription
         }
     }
 
-    private func removeImportedFont(_ font: importedfont) {
-        let manager = FileManager.default
-        let rawURL = URL(fileURLWithPath: font.path).standardizedFileURL
-        let lexicalRoot = customFontRoot
-
-        guard rawURL.deletingLastPathComponent() == lexicalRoot,
-              rawURL != lexicalRoot else {
+    private func removeImportedFont(_ font: EagleImportedFont) {
+        do {
+            customfonts = try fontLibrary.remove(font, from: customfonts)
+        } catch EagleImportedFontLibrary.RemovalError.outsideLibrary {
             fontRemovalError = LaraL10n.text(
                 en: "Eagle refused to remove a file outside the imported-font folder.",
                 es: "Eagle rechazó borrar un archivo fuera de la carpeta de fuentes importadas."
             )
-            return
-        }
-
-        do {
-            if manager.fileExists(atPath: rawURL.path) {
-                let resolvedRoot = try validatedCustomFontRoot(createIfNeeded: false)
-                let resolvedURL = rawURL.resolvingSymlinksInPath()
-                guard resolvedURL.deletingLastPathComponent() == resolvedRoot,
-                      resolvedURL != resolvedRoot else {
-                    throw CocoaError(.fileReadUnsupportedScheme)
-                }
-                let values = try rawURL.resourceValues(forKeys: [
-                    .isRegularFileKey,
-                    .isSymbolicLinkKey,
-                ])
-                guard values.isRegularFile == true,
-                      values.isSymbolicLink != true else {
-                    throw CocoaError(.fileReadUnsupportedScheme)
-                }
-                try manager.removeItem(at: rawURL)
-            }
-
-            customfonts.removeAll {
-                $0.path == font.path && $0.name == font.name
-            }
-            save(customfonts)
         } catch {
             fontRemovalError = error.localizedDescription
         }
     }
-
-    private func validatedCustomFontRoot(createIfNeeded: Bool) throws -> URL {
-        let manager = FileManager.default
-        let root = customFontRoot
-        if !manager.fileExists(atPath: root.path), createIfNeeded {
-            try manager.createDirectory(at: root, withIntermediateDirectories: true)
-        }
-
-        let values = try root.resourceValues(forKeys: [
-            .isDirectoryKey,
-            .isSymbolicLinkKey,
-        ])
-        guard values.isDirectory == true,
-              values.isSymbolicLink != true else {
-            throw CocoaError(.fileReadUnsupportedScheme)
-        }
-        return root.resolvingSymlinksInPath()
-    }
-
     
 }
 
@@ -419,27 +344,8 @@ private func viewfontfile(path: String, size: CGFloat) -> Font {
     return .system(size: size)
 }
 
-private let fontkey = "customfonts"
 private let fontrepokey = "fontrepos"
 private let defaultrepo = "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json"
-
-private func load() -> [importedfont] {
-    guard let storeddata = UserDefaults.standard.data(forKey: fontkey),
-          let fonts = try? JSONDecoder().decode([importedfont].self, from: storeddata)
-    else { return [] }
-    let fm = FileManager.default
-    let filtered = fonts.filter { fm.fileExists(atPath: $0.path) }
-    if filtered.count != fonts.count {
-        save(filtered)
-    }
-    return filtered
-}
-
-private func save(_ fonts: [importedfont]) {
-    if let encoded = try? JSONEncoder().encode(fonts) {
-        UserDefaults.standard.set(encoded, forKey: fontkey)
-    }
-}
 
 private func loadrepourls() -> [String] {
     if let storeddata = UserDefaults.standard.data(forKey: fontrepokey),

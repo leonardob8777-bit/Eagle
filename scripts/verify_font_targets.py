@@ -29,8 +29,18 @@ changes = [
 for old, new, count in changes:
     assert before.count(old) == count, old
     before = before.replace(old, new)
-assert before == (root / view_path).read_text(), 'Font picker flow, destination selection or writes changed'
-print('PASS: manager and font picker parity outside exact target substitutions', flush=True)
+assert before == subprocess.check_output(['git', 'show', f'd281128:{view_path}'], cwd=root, text=True), \
+    'Reference cut changed font picker flow, destination selection or writes'
+current = (root / view_path).read_text()
+for target, count in [
+    ('EagleFontTargets.standard', 2),
+    ('EagleFontTargets.mono', 1),
+    ('EagleFontTargets.italic', 1),
+    ('EagleFontTargets.emoji', 1),
+]:
+    assert current.count(target) == count, target
+assert all(old not in current for old in ('laramgr.fontpath', 'laramgr.monofontpath', 'laramgr.italicfontpath'))
+print('PASS: manager parity and unchanged font destinations after library extraction', flush=True)
 
 swift = r'''
 @main struct Tests {
