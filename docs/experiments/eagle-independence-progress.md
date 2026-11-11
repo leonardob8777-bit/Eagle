@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Font overwrite access boundary — 2026-11-11
+
+Reference before this cut: `affcaf8`. `FontPicker` and its repository rows now
+observe `EagleFontAccess` instead of `laramgr`. The adapter forwards the existing
+VFS overwrite-from-local-path operation, log messages, live readiness, manager
+publisher and explicit respring request. `TweaksView` supplies the legacy
+manager adapter; its existing VFS readiness gate remains. No new font engine,
+kernel access or automatic respring was added.
+
+`verify_font_access.py` checks exact screen/host parity outside those access
+substitutions, then uses a recording manager to verify live readiness,
+observation, target/source order, native result, logging and explicit respring.
+Font destination and imported-library checks pass. Membership validates 166
+sources (92 Core, 46 adapters, 28 services) and rejects 387 invalid cases.
+The independent Core module compiles in Debug and Release; unsigned arm64e
+iOS app builds also pass in both configurations. No device files were touched
+by these checks; signing and physical effect validation remain pending.
+
 ## Imported font library in EagleCore — 2026-11-11
 
 Reference before this cut: `d281128`. `EagleImportedFontLibrary` now owns the

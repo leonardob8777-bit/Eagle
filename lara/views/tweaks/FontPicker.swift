@@ -27,7 +27,7 @@ enum styletarget: String, CaseIterable {
 }
 
 struct FontPicker: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleFontAccess
     @State private var showimporter = false
     private let fontLibrary = EagleImportedFontLibrary()
     @State private var customfonts: [EagleImportedFont] = EagleImportedFontLibrary().load()
@@ -72,7 +72,7 @@ struct FontPicker: View {
                         if !fonts.isEmpty {
                             Section {
                                 ForEach(fonts) { font in
-                                    repofontrow(mgr: mgr, repo: repodata, font: font, repostore: repostore)
+                                    repofontrow(access: access, repo: repodata, font: font, repostore: repostore)
                                 }
                             } header: {
                                 Text(repodata.name)
@@ -104,7 +104,7 @@ struct FontPicker: View {
                         if !emojis.isEmpty {
                             Section {
                                 ForEach(emojis) { emoji in
-                                    repoemojirow(mgr: mgr, repo: repodata, emoji: emoji, repostore: repostore, emojipath: emojipath)
+                                    repoemojirow(access: access, repo: repodata, emoji: emoji, repostore: repostore, emojipath: emojipath)
                                 }
                             } header: {
                                 Text("Emojis — \(repodata.name)")
@@ -147,13 +147,13 @@ struct FontPicker: View {
                         ForEach(filteredCustomFonts) { font in
                             Button {
                                 if !FileManager.default.fileExists(atPath: font.path) {
-                                    mgr.logmsg("custom font missing: \(font.name)")
+                                    access.record("custom font missing: \(font.name)")
                                     customfonts.removeAll { $0.name == font.name }
                                     fontLibrary.save(customfonts)
                                     return
                                 }
-                                let success = mgr.vfsoverwritefromlocalpath(target: selectedTarget.path, source: font.path)
-                                success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
+                                let success = access.write(target: selectedTarget.path, source: font.path)
+                                success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
                                 EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: success
                                     ? LaraL10n.text(en: "Font applied", es: "Fuente aplicada")
                                     : LaraL10n.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
@@ -203,7 +203,7 @@ struct FontPicker: View {
                         .font(.system(size: 13, design: .monospaced))
                     
                     Button("Respring") {
-                        mgr.respring()
+                        access.requestRespring()
                     }
                 }
             }
@@ -419,7 +419,7 @@ struct fontrepofont: Decodable, Identifiable {
 }
 
 struct repofontrow: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleFontAccess
     let repo: fontrepodata
     let font: fontrepofont
     @ObservedObject var repostore: fontrepostore
@@ -430,11 +430,11 @@ struct repofontrow: View {
 
         Button {
             if iddownloaded, let localurl {
-                let success = mgr.vfsoverwritefromlocalpath(
+                let success = access.write(
                     target: EagleFontTargets.standard,
                     source: localurl.path
                 )
-                success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
+                success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
                 EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: success
                     ? LaraL10n.text(en: "Font applied", es: "Fuente aplicada")
                     : LaraL10n.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
@@ -459,7 +459,7 @@ struct repofontrow: View {
 }
 
 private struct repoemojirow: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleFontAccess
     let repo: fontrepodata
     let emoji: fontrepofont
     @ObservedObject var repostore: fontrepostore
@@ -472,11 +472,11 @@ private struct repoemojirow: View {
         Button {
             if isdownloaded, let localurl {
 				guard localurl.pathExtension.lowercased() == "ttc" else {
-            		mgr.logmsg("emoji font must be .ttc, got .\(localurl.pathExtension)")
+                access.record("emoji font must be .ttc, got .\(localurl.pathExtension)")
             		return
         		}
-                let success = mgr.vfsoverwritefromlocalpath(target: emojipath, source: localurl.path)
-                success ? mgr.logmsg("emoji changed to \(emoji.name)") : mgr.logmsg("failed to change emojis")
+                let success = access.write(target: emojipath, source: localurl.path)
+                success ? access.record("emoji changed to \(emoji.name)") : access.record("failed to change emojis")
                 EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Emoji", es: "Emoji"), message: success
                     ? LaraL10n.text(en: "Emoji applied", es: "Emoji aplicados")
                     : LaraL10n.text(en: "Could not apply the emoji", es: "No se pudieron aplicar los emoji"))

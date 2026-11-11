@@ -72,7 +72,7 @@ struct TweaksView: View {
                             .disabled(!mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.fontOverwrite) {
-                        NavigationLink("Font Overwrite", destination: FontPicker(mgr: mgr))
+                        NavigationLink("Font Overwrite", destination: FontPicker(access: .legacy(manager: mgr)))
                             .disabled(!mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.systemColorPatcher) {
