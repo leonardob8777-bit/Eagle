@@ -22,6 +22,7 @@ for old, new in changes:
 assert before == (root / path).read_text(), "OTA queue, state, readback or presentation changed"
 path = "lara/views/tweaks/TweaksView.swift"
 before = subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
+before = before.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 assert before.count('OTAView()') == 1
 before = before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')
 assert before.replace('OTAView()', 'OTAView(access: .live)') == (root / path).read_text()

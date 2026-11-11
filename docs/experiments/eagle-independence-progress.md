@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## SystemColor access boundary — 2026-11-10
+
+Reference before this cut: `3476a10`. `SystemColor` now observes
+`EagleSystemColorAccess` rather than `laramgr`. The component forwards live
+sandbox/VFS readiness, the same observation publisher and source-file writes
+through a temporary `legacy(manager:)` adapter. The editor's CAR parsing,
+offset validation, channel order, temporary-file handling and status messages
+remain unchanged, as does the stricter navigation gate in Tweaks. The inherited
+writer and its default VFS fallback remain in use.
+
+`verify_system_color_access.py` checks exact editor/host parity outside the
+three access substitutions and constructor change. Its fixture uses temporary
+bytes and a recording manager to verify both readiness routes, publisher
+identity, exact source/target paths, fallback policy, failures, successes and
+no implicit writes or cleanup. Strict concurrency with warnings as errors
+passes. OTA, Screen Time, Hidden Icons, Liquid Glass and MobileGestalt checks
+pass; their historical host checks account for the new SystemColor constructor.
+Membership validates 153 sources and rejects 360 invalid cases. Unsigned arm64e
+iOS Debug and Release builds pass. DarkSword,
+native sources, signing and project settings are unchanged. No physical device
+operation or installation occurred; effect behavior remains unvalidated.
+
 ## Screen Time configuration access boundary — 2026-11-10
 
 Reference before this cut: `e55684a`. `ScreenTimeView` receives Sendable

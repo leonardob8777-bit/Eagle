@@ -185,7 +185,7 @@ struct entry: Identifiable {
 }
 
 struct SystemColor: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleSystemColorAccess
     @State private var entries: [entry] = []
     @State private var status = "Not loaded"
     @State private var ogdata: Data?
@@ -314,7 +314,7 @@ struct SystemColor: View {
     }
 
     func apply() {
-        guard mgr.sbxready || mgr.vfsready else {
+        guard access.isReady else {
             status = "Eagle access is not ready"
             return
         }
@@ -355,7 +355,7 @@ struct SystemColor: View {
             return
         }
 
-        let res = mgr.lara_overwritefile(target: syspath, source: tmp)
+        let res = access.writeColors(target: syspath, source: tmp)
         status = res.ok ? "Patched!" : "Failed: \(res.message)"
 
         try? FileManager.default.removeItem(atPath: tmp)

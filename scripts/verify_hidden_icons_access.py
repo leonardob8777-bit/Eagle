@@ -24,6 +24,7 @@ assert current == before, "Hidden Icons UI, confirmation or error handling chang
 assert "laramgr" not in current[:current.index("#Preview")]
 host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+host = host.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 # Account for the independently verified OTA and Screen Time constructor cuts.
 host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
 host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")

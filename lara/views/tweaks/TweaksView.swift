@@ -76,7 +76,7 @@ struct TweaksView: View {
                             .disabled(!mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.systemColorPatcher) {
-                        NavigationLink("SystemColor Patcher", destination: SystemColor(mgr: mgr))
+                        NavigationLink("SystemColor Patcher", destination: SystemColor(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready || !mgr.vfsready)
                     }
                 }
