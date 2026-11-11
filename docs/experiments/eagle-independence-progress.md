@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode theme service extraction — 2026-11-11
+
+Reference before this cut: `7696d37`. The backup, apply, readback, rollback
+and restore implementation moved out of `PasscodeView` into
+`EaglePasscodeThemeManager` in EagleServices. The digit filename parser moved
+into `EaglePasscodeDigitFilename` in EagleCore. The passcode screen and complete
+styles now use the same renamed singleton. The service retains the existing
+file-access adapter, backup locations, observable progress and localized
+messages through `LaraL10n`; this is architectural separation, with that
+localization dependency still present.
+
+The extracted bodies and remaining screen were compared with the reference:
+only names, imports and file placement changed. Existing passcode file-access,
+backup-location, screen-access, write-safety and recovery checks pass, including
+ten digits, partial/no-op writes, rollback failure, retained originals and
+legacy backup restore. Project membership validates 173 sources (95 Core,
+47 adapters, 31 services) and rejects 399 invalid cases. The independent Core
+module and unsigned arm64e iOS app builds pass in Debug and Release.
+Physical-device validation remains pending.
+
 ## Passcode backup locations in EagleCore — 2026-11-11
 
 Reference before this cut: `d6e0a67`. `EaglePasscodeBackupLocations` now owns

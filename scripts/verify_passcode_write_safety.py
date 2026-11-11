@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--case", default="all")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/views/tweaks/passcode/PasscodeView.swift").read_text()
+source = (root / "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift").read_text() + "\n" + (root / "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift").read_text()
 
 def block(text, marker):
     start = text.index(marker)
@@ -44,11 +44,11 @@ final class laramgr {
     }
 }
 '''
-swift += block(source, "nonisolated enum PasscodeDigitFilename") + "\n"
-manager = block(source, "final class PasscodeThemeManager").replace("@Published ", "")
+swift += block(source, "nonisolated enum EaglePasscodeDigitFilename") + "\n"
+manager = block(source, "final class EaglePasscodeThemeManager").replace("@Published ", "")
 manager = manager.replace(
-    "static let shared = PasscodeThemeManager()",
-    "static let shared = PasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
+    "static let shared = EaglePasscodeThemeManager()",
+    "static let shared = EaglePasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
     "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
 )
 swift += manager
@@ -60,7 +60,7 @@ func mustThrow(_ action: () throws -> Void) {
     do { try action(); print("FAIL: write returned false success"); exit(1) } catch {}
 }
 let chosen = CommandLine.arguments[2]
-let manager = PasscodeThemeManager.shared
+let manager = EaglePasscodeThemeManager.shared
 let native = laramgr.shared
 let fm = FileManager.default
 for scenario in ["success", "empty", "drop", "partial", "rollback-failure"] where chosen == "all" || chosen == scenario {

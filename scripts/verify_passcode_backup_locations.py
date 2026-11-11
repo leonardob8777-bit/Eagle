@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-view = (root / 'lara/views/tweaks/passcode/PasscodeView.swift').read_text()
+view = (root / 'lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift').read_text()
 assert 'legacyPasscodeThemeStorageRoot' not in view
 assert 'private let passcodeBackupDir' not in view
 assert 'backupLocations.currentDirectory' in view

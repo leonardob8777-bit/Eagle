@@ -772,7 +772,7 @@ final class CompleteStyleManager: ObservableObject {
                     let originalFiles = undoSnapshot.passcodeFiles.map { file in
                         CompleteStyleFileSnapshot(
                             path: file.path,
-                            data: PasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
+                            data: EaglePasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
                                 ?? file.data
                         )
                     }
@@ -1021,7 +1021,7 @@ final class CompleteStyleManager: ObservableObject {
                     let originalFiles = undoSnapshot.passcodeFiles.map { file in
                         CompleteStyleFileSnapshot(
                             path: file.path,
-                            data: PasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
+                            data: EaglePasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
                                 ?? file.data
                         )
                     }
@@ -1869,10 +1869,10 @@ enum CompletePasscodeStyleEngine {
 
         guard let basePath = basePath() else { return false }
         let targets = targetPaths(in: basePath).values.flatMap { $0 }
-        guard targets.contains(where: PasscodeThemeManager.shared.hasBackup(targetPath:)) else {
+        guard targets.contains(where: EaglePasscodeThemeManager.shared.hasBackup(targetPath:)) else {
             return false
         }
-        try PasscodeThemeManager.shared.restoreAll(basePath: basePath)
+        try EaglePasscodeThemeManager.shared.restoreAll(basePath: basePath)
         return true
     }
 
@@ -1946,7 +1946,7 @@ enum CompletePasscodeStyleEngine {
     }
 
     private static func digit(in lower: String) -> String? {
-        PasscodeDigitFilename.digit(in: lower)
+        EaglePasscodeDigitFilename.digit(in: lower)
     }
 }
 

@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
     "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
     "lara/EagleCore/Fonts/EagleFontTargets.swift",
     "lara/EagleCore/Fonts/EagleImportedFontLibrary.swift",
@@ -163,6 +164,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/EagleRemoteMediaPreview.swift",
 )
 APP_SERVICE_RELATIVE_PATHS = (
+    "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift",
     "lara/EagleServices/Fonts/EagleFontAccess.swift",
     "lara/EagleServices/Fonts/EagleFontRepositoryStore.swift",
     "lara/EagleServices/Files/EagleWhitelistWriter.swift",

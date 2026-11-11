@@ -7,8 +7,7 @@ import tempfile
 
 
 root = Path(__file__).resolve().parents[1]
-view = (root / "lara/views/tweaks/passcode/PasscodeView.swift").read_text()
-manager = view[view.index("final class PasscodeThemeManager:"):view.index("\nstruct PasscodeView:")]
+manager = (root / "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift").read_text()
 assert "laramgr" not in manager, "Passcode theme logic regained the inherited manager"
 assert manager.count("fileAccess.read(") == 3, "Passcode read boundary changed"
 assert manager.count("fileAccess.write(") == 3, "Passcode write/rollback boundary changed"

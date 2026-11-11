@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/views/tweaks/passcode/PasscodeView.swift").read_text()
+source = (root / "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift").read_text() + "\n" + (root / "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift").read_text()
 
 def block(marker):
     start = source.index(marker)
@@ -38,11 +38,11 @@ final class laramgr {
     }
 }
 '''
-swift += block("nonisolated enum PasscodeDigitFilename") + "\n"
-manager = block("final class PasscodeThemeManager").replace("@Published ", "")
+swift += block("nonisolated enum EaglePasscodeDigitFilename") + "\n"
+manager = block("final class EaglePasscodeThemeManager").replace("@Published ", "")
 manager = manager.replace(
-    "static let shared = PasscodeThemeManager()",
-    "static let shared = PasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
+    "static let shared = EaglePasscodeThemeManager()",
+    "static let shared = EaglePasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
     "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
 )
 swift += manager
@@ -53,21 +53,21 @@ func mustThrow(_ action: () throws -> Void) {
 let fm = FileManager.default
 let cache = rootURL.appendingPathComponent("TelephonyUI-15")
 try fm.createDirectory(at: cache, withIntermediateDirectories: true)
-let manager = PasscodeThemeManager.shared
+let manager = EaglePasscodeThemeManager.shared
 let native = laramgr.shared
 for digit in 0...9 {
     for path in ["\(digit).png", "theme/\(digit).JPG", "theme\\\(digit).jpeg",
                  "other-2-\(digit)--dark.png", "folder-1-/other-2-\(digit)--dark.png",
                  "key-\(digit)@3x.png", "key_\(digit)_dark.png"] {
-        precondition(PasscodeDigitFilename.digit(in: path) == String(digit), path)
+        precondition(EaglePasscodeDigitFilename.digit(in: path) == String(digit), path)
     }
     let target = cache.appendingPathComponent("other-2-\(digit)--dark.png")
     try Data("original-\(digit)".utf8).write(to: target)
     try manager.applyImage(data: Data("theme-\(digit)".utf8), to: target.path)
     precondition(try Data(contentsOf: target) == Data("theme-\(digit)".utf8))
 }
-precondition(PasscodeDigitFilename.digit(in: "folder-2-/preview.png") == nil)
-precondition(PasscodeDigitFilename.digit(in: "10.png") == nil)
+precondition(EaglePasscodeDigitFilename.digit(in: "folder-2-/preview.png") == nil)
+precondition(EaglePasscodeDigitFilename.digit(in: "10.png") == nil)
 let unmodified = cache.appendingPathComponent("key-5@2x.png")
 try Data("untouched".utf8).write(to: unmodified)
 let failing = cache.appendingPathComponent("other-2-5--dark.png")

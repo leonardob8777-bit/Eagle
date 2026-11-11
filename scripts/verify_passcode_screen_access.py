@@ -54,9 +54,15 @@ for path, count in [
     ('lara/views/new/EagleHomeView.swift', 2),
     ('lara/views/styles/CompleteStylesView.swift', 1),
 ]:
-    exact_changes(path, [
+    changes = [
         ('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))', count),
-    ])
+    ]
+    if path.endswith('CompleteStylesView.swift'):
+        changes += [
+            ('PasscodeThemeManager', 'EaglePasscodeThemeManager', 4),
+            ('PasscodeDigitFilename', 'EaglePasscodeDigitFilename', 1),
+        ]
+    exact_changes(path, changes)
 print('PASS: passcode screens and all four hosts unchanged outside access substitutions', flush=True)
 
 swift = r'''
