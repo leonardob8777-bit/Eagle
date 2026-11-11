@@ -169,9 +169,6 @@ final class laramgr: ObservableObject {
     private var prepareAttemptID: String?
     
     static let shared = laramgr(diagnostics: EagleAppDiagnostics.shared)
-    static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"
-    static let italicfontpath = "/System/Library/Fonts/Core/SFUIItalic.ttf"
-    static let monofontpath = "/System/Library/Fonts/Core/SFUIMono.ttf"
     init(diagnostics: EagleDiagnosticDelivery? = nil) {
         self.diagnostics = diagnostics ?? EagleAppDiagnostics.makeDelivery()
         logHistoryObservation = logHistory.objectWillChange.sink { [weak self] _ in

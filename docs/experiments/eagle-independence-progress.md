@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## Font destinations in EagleCore — 2026-11-11
+
+Reference before this cut: `546c23c`. `EagleFontTargets` now owns the exact
+standard, italic, mono and emoji font destinations formerly held by
+`laramgr` or `FontPicker`. The picker resolves those four paths through EagleCore.
+Only the three font path constants were removed from `laramgr`; its access,
+write, logging and respring operations remain as before. The screen's selection,
+download, apply and removal flows are unchanged.
+
+`verify_font_targets.py` compares the manager and picker against the reference
+outside those exact substitutions, then compiles and checks all four path
+values independently. Project membership validates 164 sources (91 Core, 46
+adapters, 27 services) and rejects 384 invalid cases. The independent Core
+module compiles in Debug and Release; the unsigned arm64e iOS app builds pass
+in Debug and Release. No system font was modified by these checks; signing
+and physical device behavior remain pending.
+
 ## Whitelist three-target patch orchestration — 2026-11-11
 
 Reference before this cut: `9aaae00`. `EagleWhitelistPatch` now builds the

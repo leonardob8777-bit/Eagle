@@ -25,9 +25,9 @@ enum styletarget: String, CaseIterable {
 
     var path: String {
         switch self {
-            case .standard: return laramgr.fontpath
-            case .mono: return laramgr.monofontpath
-            case .italic: return laramgr.italicfontpath
+            case .standard: return EagleFontTargets.standard
+            case .mono: return EagleFontTargets.mono
+            case .italic: return EagleFontTargets.italic
         }
     }
 }
@@ -43,7 +43,7 @@ struct FontPicker: View {
     @State private var searchText = ""
     @State private var pendingFontRemoval: importedfont?
     @State private var fontRemovalError: String?
-    private let emojipath = "/System/Library/Fonts/CoreAddition/AppleColorEmoji-160px.ttc"
+    private let emojipath = EagleFontTargets.emoji
 
     private var normalizedSearch: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -525,7 +525,7 @@ struct repofontrow: View {
         Button {
             if iddownloaded, let localurl {
                 let success = mgr.vfsoverwritefromlocalpath(
-                    target: laramgr.fontpath,
+                    target: EagleFontTargets.standard,
                     source: localurl.path
                 )
                 success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
