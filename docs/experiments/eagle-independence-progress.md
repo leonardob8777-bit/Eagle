@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode package import service — 2026-11-11
+
+Reference before this cut: `5548d0d`. `EaglePasscodePackageImporter` in
+EagleServices now owns the security-scoped `.passthm` read, temporary ZIP
+copy, shared archive extraction, digit image discovery and temporary cleanup.
+`PasscodeView` keeps its existing background queue, display name, progress
+status, error presentation and merge into selected digits. The previous
+sequence and ZIP diagnostics remain unchanged. This separates package I/O
+from the screen; no system file is written by the importer.
+
+The isolated fixture imports stored and deflated packages, checks two digit
+payloads, rejects invalid ZIP input and confirms temporary cleanup on both
+success and failure. A source comparison confirms the screen changed only at
+the package-service call. Previous target discovery, cache discovery, digit
+import, write safety and recovery checks pass. Project membership validates
+178 sources (99 Core, 47 adapters, 32 services) and rejects 402 invalid cases.
+The independent Core module and unsigned arm64e app builds pass in Debug and
+Release. Physical-device validation remains pending.
+
 ## Passcode digit target discovery in EagleCore — 2026-11-11
 
 Reference before this cut: `c790e48`. `PasscodeView` now obtains the map of

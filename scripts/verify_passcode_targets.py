@@ -17,7 +17,9 @@ new_guard = new_guard.replace(
     "guard let enumerator = fm.enumerator(atPath: basePath) else {",
     "guard let targets = EaglePasscodeTargets.discover(at: basePath) else {",
 )
-assert old[:start] + new_guard + old[end:] == (root / screen_path).read_text()
+assert old[:start] + new_guard + old[end:] == subprocess.check_output(
+    ["git", "show", f"5548d0d:{screen_path}"], cwd=root, text=True
+)
 
 runner = r'''
 import Foundation

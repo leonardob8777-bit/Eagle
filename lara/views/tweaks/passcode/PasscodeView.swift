@@ -380,33 +380,9 @@ struct PasscodeView: View {
         statusMessage = EagleLocalization.text(en: "Importing style…", es: "Importando estilo…")
         
         DispatchQueue.global(qos: .userInitiated).async {
-            let accessing = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessing {
-                    url.stopAccessingSecurityScopedResource()
-                }
-            }
-            
             do {
-                let data = try Data(contentsOf: url)
-                let tempDir =
-                    FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                defer {
-                    try? FileManager.default.removeItem(at: tempDir)
-                }
-                
-                let zipPath = tempDir.appendingPathComponent("theme.zip")
-                try data.write(to: zipPath)
-                try EagleThemeArchiveExtractor.extract(
-                    at: zipPath,
-                    to: tempDir,
-                    archiveLog: EagleAppDiagnostics.log,
-                    log: { EagleAppDiagnostics.log("(zip) " + $0) }
-                )
-                
-                let extractedKeys = try EaglePasscodeImportedImages.extract(from: tempDir)
-                
+                let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)
+
                 DispatchQueue.main.async {
                     for (keyId, imageData) in extractedKeys {
                         selectedKeys[keyId] = imageData
