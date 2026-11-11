@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode catalog validation in EagleCore — 2026-11-11
+
+Reference before this cut: `6e8b227`. The JSON decode and admission rules for a
+passcode gallery catalog moved from `EaglePasscodeGalleryStore` into
+`EaglePasscodeGalleryCatalog` in EagleCore, beside the catalog models. The
+store retains its request, HTTP status and 1 MiB response limit, then asks the
+Core decoder for the repository data. Schema, duplicate ID, HTTPS, SHA-256
+metadata, size, animated preview and wallpaper ID rules remain unchanged.
+This is relocation of the existing validation logic, with its original
+provenance retained in the catalog model source.
+
+The isolated Core fixture accepts a valid catalog and rejects invalid schema,
+duplicate IDs, malformed IDs, insecure URLs, bad digests, oversized packages
+and invalid animated-preview origins. The gallery transport fixture compiles
+the production store with the Core decoder and checks request, preview and
+package-error flows; source comparison confirms the moved rule body and the
+single store call. Project membership validates 182 sources (101 Core, 48
+adapters, 33 services) and rejects 408 invalid cases. The independent
+Core/adapter module and unsigned arm64e app builds pass in Debug and Release.
+Physical-device validation remains pending.
+
 ## Passcode gallery models in EagleCore — 2026-11-11
 
 Reference before this cut: `79d511f`. The catalog theme, repository data and

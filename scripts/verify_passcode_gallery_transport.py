@@ -26,7 +26,23 @@ assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift").read_
     "// Passcode gallery catalog models. Original author: neonmodder123, 20/05/2026.\n"
     "import Foundation\n\n" + models.rstrip() + "\n"
 )
-assert relocated[:start] + relocated[end:] == (root / store_path).read_text()
+prior_store = relocated[:start] + relocated[end:]
+parse_start = prior_store.index("        let baseURL = url.deletingLastPathComponent()")
+parse_end = prior_store.index("    }\n}", parse_start)
+parse_body = prior_store[parse_start:parse_end].replace("        let baseURL = url.deletingLastPathComponent()\n\n", "")
+assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift").read_text() == (
+    "import Foundation\n\n"
+    "/// Validates one passcode repository catalog after transport status/size checks.\n"
+    "nonisolated enum EaglePasscodeGalleryCatalog {\n"
+    "    static func decode(_ data: Data, baseURL: URL) throws -> PasscodeRepoData {\n"
+    + parse_body + "    }\n}\n"
+)
+assert prior_store[:parse_start] + (
+    "        return try EaglePasscodeGalleryCatalog.decode(\n"
+    "            data,\n"
+    "            baseURL: url.deletingLastPathComponent()\n"
+    "        )\n"
+) + prior_store[parse_end:] == (root / store_path).read_text()
 for screen in [
     "lara/views/tweaks/passcode/PasscodeView.swift",
     "lara/views/tweaks/passcode/PasscodeExploreView.swift",
@@ -127,6 +143,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(root / "lara/EagleCore/Localization/EagleLocalization.swift"),
         str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift"),
+        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift"),
         str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
         str(root / store_path), str(source), "-o", str(binary),
     ], check=True)
