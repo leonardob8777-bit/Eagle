@@ -5,21 +5,17 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = 'e4c3c91'
+reference = 'ebd9325'
 path = 'lara/views/tweaks/WhitelistView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-start = before.index('    private struct wlfile: Identifiable {')
-end = before.index('    @State private var contents:', start)
-before = before[:start] + '    private let files = EagleWhitelistDocument.targets()\n\n' + before[end:]
-before = before.replace('sbxread(path: f.path, maxSize: 2 * 1024 * 1024)',
-                        'EagleWhitelistDocument.read(path: f.path, maxSize: 2 * 1024 * 1024)')
-before = before.replace('render(data: data)', 'EagleWhitelistDocument.render(data: data)')
-start = before.index('    private func sbxread(path: String, maxSize: Int)')
-end = before.index('    private func sbxwrite(path: String, data: Data)', start)
-before = before[:start] + before[end:]
-start = before.index('    private func render(data: Data)')
+assert before.count('import Darwin\n') == 1
+before = before.replace('import Darwin\n', '', 1)
+assert before.count('sbxwrite(path: f.path, data: data)') == 1
+before = before.replace('sbxwrite(path: f.path, data: data)',
+                        'EagleWhitelistWriter.write(path: f.path, data: data, access: access)', 1)
+start = before.index('    private func sbxwrite(path: String, data: Data)')
 before = before[:start].rstrip() + '\n}\n'
-assert before == (root / path).read_text(), 'Whitelist direct write, fallback, messages or UI changed'
+assert before == (root / path).read_text(), 'Whitelist actions, readiness, file order, messages or readback changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 assert before == (root / path).read_text()

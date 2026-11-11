@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import Darwin
 
 struct WhitelistView: View {
     @ObservedObject var access: EagleWhitelistAccess
@@ -108,7 +107,7 @@ struct WhitelistView: View {
         var failures: [String] = []
 
         for f in files {
-            let result = sbxwrite(path: f.path, data: data)
+            let result = EagleWhitelistWriter.write(path: f.path, data: data, access: access)
             if !result.hasPrefix("ok") {
                 failures.append("\(f.name): \(result)")
             }
@@ -121,38 +120,5 @@ struct WhitelistView: View {
         }
 
         loadall()
-    }
-
-    private func sbxwrite(path: String, data: Data) -> String {
-        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        if fd == -1 {
-            return vfsfallback(path: path, data: data, reason: "open failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-        defer { close(fd) }
-
-        var total = 0
-        let wroteAll = data.withUnsafeBytes { ptr -> Bool in
-            guard let base = ptr.baseAddress else { return data.isEmpty }
-            while total < ptr.count {
-                let n = write(fd, base.advanced(by: total), ptr.count - total)
-                if n <= 0 { return false }
-                total += n
-            }
-            return true
-        }
-
-        if !wroteAll {
-            return vfsfallback(path: path, data: data, reason: "write failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-
-        return "ok (\(total) bytes)"
-    }
-
-    private func vfsfallback(path: String, data: Data, reason: String) -> String {
-        guard access.isVFSReady else {
-            return reason + " | vfs not ready"
-        }
-        let ok = access.overwriteWithVFS(path: path, data: data)
-        return ok ? "ok (vfs overwrite)" : reason + " | vfs overwrite failed"
     }
 }

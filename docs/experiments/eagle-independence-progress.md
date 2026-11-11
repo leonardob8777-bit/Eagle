@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Whitelist direct writer and VFS fallback service — 2026-11-11
+
+Reference before this cut: `ebd9325`. `EagleWhitelistWriter` now performs the
+existing POSIX open/truncate/write sequence and asks the injected Eagle access
+adapter for VFS fallback on direct failure. `WhitelistView` still creates the
+empty XML plist, gates the action on sandbox readiness, iterates the same three
+targets, reports each failure and reloads after the attempt. The writer's
+native VFS implementation remains inherited behind `EagleWhitelistAccess`.
+
+`verify_whitelist_writer.py` uses disposable files and a recording VFS adapter
+to check truncation, zero-byte writes, open errors with VFS unavailable,
+fallback failure/success, exact fallback bytes and preservation of unrelated
+temporary content. The screen/access parity test verifies action messages and
+readback against the prior commit. Document tests pass. Membership validates
+163 sources (90 Core, 46 adapters, 27 services) and rejects 384 invalid cases.
+Unsigned arm64e iOS Debug and Release builds pass. DarkSword, native sources,
+signing and project settings are unchanged. No MobileIdentityData file or
+physical device was written; effect validation remains pending.
+
 ## Whitelist target and read-only document service — 2026-11-11
 
 Reference before this cut: `e4c3c91`. `EagleWhitelistDocument` now owns the
