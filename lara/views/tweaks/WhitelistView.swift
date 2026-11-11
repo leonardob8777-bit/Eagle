@@ -9,7 +9,7 @@ import SwiftUI
 import Darwin
 
 struct WhitelistView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject var access: EagleWhitelistAccess
 
     private struct wlfile: Identifiable {
         let id = UUID()
@@ -43,12 +43,12 @@ struct WhitelistView: View {
                             Text("Refresh")
                         }
                     }
-                    .disabled(!mgr.sbxready || patching)
+                    .disabled(!access.isSandboxReady || patching)
 
                     Button("Patch (Empty Plist)") {
                         patchall()
                     }
-                    .disabled(!mgr.sbxready || patching)
+                    .disabled(!access.isSandboxReady || patching)
                 } header: {
                     Text("Actions")
                 } footer: {
@@ -73,7 +73,7 @@ struct WhitelistView: View {
             .navigationTitle("Whitelist")
             .eagleStatus($status, title: "Whitelist")
             .onAppear {
-                if mgr.sbxready {
+                if access.isSandboxReady {
                     loadall()
                 }
             }
@@ -81,7 +81,7 @@ struct WhitelistView: View {
     }
 
     private func loadall() {
-        guard mgr.sbxready else {
+        guard access.isSandboxReady else {
             status = "sandbox escape not ready"
             return
         }
@@ -99,7 +99,7 @@ struct WhitelistView: View {
     }
 
     private func patchall() {
-        guard mgr.sbxready else {
+        guard access.isSandboxReady else {
             status = "sandbox escape not ready"
             return
         }
@@ -172,10 +172,10 @@ struct WhitelistView: View {
     }
 
     private func vfsfallback(path: String, data: Data, reason: String) -> String {
-        guard mgr.vfsready else {
+        guard access.isVFSReady else {
             return reason + " | vfs not ready"
         }
-        let ok = mgr.vfsoverwritewithdata(target: path, data: data)
+        let ok = access.overwriteWithVFS(path: path, data: data)
         return ok ? "ok (vfs overwrite)" : reason + " | vfs overwrite failed"
     }
 

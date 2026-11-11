@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Whitelist access boundary — 2026-11-11
+
+Reference before this cut: `0c10d91`. The `WhitelistView` screen now observes
+`EagleWhitelistAccess` instead of `laramgr.shared`. The access component
+forwards live sandbox and VFS readiness, the existing observation publisher,
+and VFS fallback overwrites through the injected manager. The screen retains
+its three MobileIdentityData paths in order, direct read/write behavior,
+empty-plist generation, fallback messages and status rendering. The inherited
+writer remains behind the temporary compatibility adapter.
+
+`verify_whitelist_access.py` checks exact screen and host parity outside the
+access substitutions and exercises the production adapter with a recording
+manager. It verifies live readiness changes, observation, exact bytes/paths,
+both native results and no implicit writes. Related host parity checks pass.
+Membership validates 161 sources (90 Core, 46 adapters, 25 services) and
+rejects 378 invalid cases. No blacklist file or physical device was read or
+written during these checks. Unsigned arm64e iOS Debug and Release builds
+pass. DarkSword, native sources, signing and project settings are unchanged;
+the physical result remains unverified.
+
 ## VarClean rule and path bridge replacement — 2026-11-10
 
 Reference before this cut: `9b4604a`. `EagleVarCleanRuleSource` now loads the

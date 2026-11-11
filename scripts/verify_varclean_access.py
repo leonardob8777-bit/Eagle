@@ -15,6 +15,7 @@ before = before.replace('varcleangroup', 'EagleVarCleanGroup')
 assert before == (root / path).read_text(), 'VarClean scan, selection, confirmation or status changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 assert before == (root / path).read_text()
 print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
 

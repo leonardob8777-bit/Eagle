@@ -49,7 +49,7 @@ struct TweaksView: View {
                             .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.unblacklist) {
-                        NavigationLink("Unblacklist", destination: WhitelistView())
+                        NavigationLink("Unblacklist", destination: WhitelistView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.jitEnabler) {

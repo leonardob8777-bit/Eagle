@@ -158,6 +158,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/EagleRemoteMediaPreview.swift",
 )
 APP_SERVICE_RELATIVE_PATHS = (
+    "lara/EagleServices/Files/EagleWhitelistAccess.swift",
     "lara/EagleServices/Files/EagleVarCleanDiscovery.swift",
     "lara/EagleServices/Files/EagleVarCleanDeletion.swift",
     "lara/EagleServices/Files/EagleVarCleanAccess.swift",

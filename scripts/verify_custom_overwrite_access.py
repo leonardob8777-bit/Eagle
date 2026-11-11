@@ -21,6 +21,7 @@ assert before == (root / path).read_text(), 'UI, import, logging, queue or write
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
+before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 assert before.count('CustomView(mgr: mgr)') == 1
 assert before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))') == (root / path).read_text()
 print('PASS: Custom Overwrite screen and host parity outside access substitutions', flush=True)

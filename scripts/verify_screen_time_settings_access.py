@@ -26,6 +26,7 @@ assert before == (root / path).read_text(), 'Screen Time UI, queue, persistence 
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
+before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
 before = before.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 assert before.count('ScreenTimeView()') == 1
