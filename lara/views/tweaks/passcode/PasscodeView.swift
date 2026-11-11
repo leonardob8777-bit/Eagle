@@ -35,7 +35,6 @@ struct PasscodeView: View {
     @ObservedObject private var likes = EagleLikes.shared
     @AppStorage(EaglePasscodeFavorites.storageKey) private var favoriteStyleIDsJSON = "[]"
     
-    @ObservedObject private var themeManager = IconThemeManager.shared
     @ObservedObject private var passcodeThemeManager = EaglePasscodeThemeManager.shared
     
     let initialImportURL: URL?
@@ -411,7 +410,12 @@ struct PasscodeView: View {
                 
                 let zipPath = tempDir.appendingPathComponent("theme.zip")
                 try data.write(to: zipPath)
-                try themeManager.unzipFile(at: zipPath, to: tempDir)
+                try EagleThemeArchiveExtractor.extract(
+                    at: zipPath,
+                    to: tempDir,
+                    archiveLog: EagleAppDiagnostics.log,
+                    log: { EagleAppDiagnostics.log("(zip) " + $0) }
+                )
                 
                 let extractedKeys = try findAndExtractImages(from: tempDir)
                 

@@ -1,5 +1,31 @@
 # Eagle independence progress — 2026-11-09
 
+## Shared theme archive extraction — 2026-11-11
+
+Reference before this cut: `be93cff`. Passcode import no longer creates or
+observes `IconThemeManager` just to unpack `.passthm`. The existing extraction
+loop now lives in `EagleThemeArchiveExtractor` in EagleCore; the icon manager
+also delegates to it. Passcode extraction diagnostics use EagleAppDiagnostics
+with the existing `(zip)` prefix, while icons keep their existing log callback.
+The ZIP reader, metadata filtering, path checks, per-entry best-effort error
+handling, digit discovery and temporary-directory cleanup remain unchanged.
+This is dependency separation, not a new archive format or a stricter import
+policy: a failed individual entry is still logged and skipped as before.
+
+`verify_theme_archive_extractor.py` executes both the reference implementation
+and the new Core implementation on stored/deflated archives, metadata and
+traversal entries, a CRC failure, a filesystem collision and malformed input.
+It compares output bytes, thrown failures and diagnostics, and checks exact
+source parity outside the two callers' extraction wiring. The fixture uses
+relative directory enumeration to avoid macOS `/var` versus `/private/var`
+aliases and reuses a cleaned destination so filesystem error messages are
+comparable. The production ZIP stability suite passes 89 cases; passcode
+screen access, write safety and ten-digit recovery checks also pass.
+Project membership validates 174 sources (96 Core, 47 adapters, 31 services)
+and rejects 399 invalid cases. The independent Core module and unsigned
+arm64e app builds pass in Debug and Release. Physical-device import and application remain pending; this cut does
+not change DarkSword or the native application path.
+
 ## Passcode direct Eagle localization — 2026-11-11
 
 Reference before this cut: `bc70071`. The theme manager, passcode screen and
