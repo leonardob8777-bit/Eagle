@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/Passcode/EaglePasscodeImportedImages.swift",
     "lara/EagleCore/Archives/EagleThemeArchiveExtractor.swift",
     "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
     "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift",

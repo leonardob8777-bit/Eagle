@@ -36,7 +36,9 @@ screen = screen.replace("                try themeManager.unzipFile(at: zipPath,
                     archiveLog: EagleAppDiagnostics.log,
                     log: { EagleAppDiagnostics.log("(zip) " + $0) }
                 )''')
-assert screen == (root / screen_path).read_text()
+assert screen == subprocess.check_output(
+    ["git", "show", f"f042650:{screen_path}"], cwd=root, text=True
+)
 current_icon = (root / icon_path).read_text()
 replacement = '''    func unzipFile(at source: URL, to destination: URL) throws {
         try EagleThemeArchiveExtractor.extract(

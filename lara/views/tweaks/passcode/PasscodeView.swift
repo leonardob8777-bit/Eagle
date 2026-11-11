@@ -9,7 +9,6 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
-import Compression
 import Combine
 
 struct PasscodeKey: Identifiable {
@@ -417,7 +416,7 @@ struct PasscodeView: View {
                     log: { EagleAppDiagnostics.log("(zip) " + $0) }
                 )
                 
-                let extractedKeys = try findAndExtractImages(from: tempDir)
+                let extractedKeys = try EaglePasscodeImportedImages.extract(from: tempDir)
                 
                 DispatchQueue.main.async {
                     for (keyId, imageData) in extractedKeys {
@@ -437,87 +436,6 @@ struct PasscodeView: View {
                 }
             }
         }
-    }
-    
-    struct ZipEntry {
-        let compressionMethod: UInt16
-        let compressedSize: Int
-        let uncompressedSize: Int
-        let nameLength: Int
-        let extraLength: Int
-    }
-
-    func readLocalFileEntry(
-        data: Data,
-        offset: Int
-    ) -> ZipEntry? {
-        guard offset + 30 <= data.count else { return nil }
-        let compressionMethod = data.subdata(in: offset + 8..<offset + 10).withUnsafeBytes { $0.load(as: UInt16.self) }
-        let compressedSize = Int(data.subdata(in: offset + 18..<offset + 22).withUnsafeBytes { $0.load(as: UInt32.self) })
-        let uncompressedSize = Int(data.subdata(in: offset + 22..<offset + 26).withUnsafeBytes { $0.load(as: UInt32.self) })
-        let nameLength = Int(data.subdata(in: offset + 26..<offset + 28).withUnsafeBytes { $0.load(as: UInt16.self) })
-        let extraLength = Int(data.subdata(in: offset + 28..<offset + 30).withUnsafeBytes { $0.load(as: UInt16.self) })
-
-        return ZipEntry(
-            compressionMethod: compressionMethod,
-            compressedSize: compressedSize,
-            uncompressedSize: uncompressedSize,
-            nameLength: nameLength,
-            extraLength: extraLength
-        )
-    }
-    
-    func decompress(
-        deflate data: Data,
-        originalSize: Int
-    ) -> Data? {
-        guard originalSize > 0 else { return Data() }
-        let destinationBuffer = UnsafeMutablePointer<UInt8>
-            .allocate(capacity: originalSize)
-        defer { destinationBuffer.deallocate() }
-        
-        let result = data.withUnsafeBytes { (sourceBuffer: UnsafeRawBufferPointer) -> Int in
-            guard let baseAddress = sourceBuffer.baseAddress else { return 0 }
-            return compression_decode_buffer(
-                destinationBuffer,
-                originalSize,
-                baseAddress.assumingMemoryBound(to: UInt8.self),
-                data.count,
-                nil,
-                COMPRESSION_ZLIB
-            )
-        }
-        
-        return result == originalSize ? Data(bytes: destinationBuffer, count: originalSize) : nil
-    }
-    
-    func findAndExtractImages(from directory: URL) throws -> [String: Data] {
-        var result: [String: Data] = [:]
-        let fileManager = FileManager.default
-        
-        guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return result }
-        
-        for case let fileURL as URL in enumerator {
-            let ext = fileURL.pathExtension.lowercased()
-            guard ext == "png" || ext == "jpg" || ext == "jpeg" else { continue }
-            
-            let filename = fileURL.lastPathComponent.lowercased()
-            let fullPath = fileURL.path.lowercased()
-            
-            if let keyId =
-                matchFilenameToKey(filename) ??
-                matchFilenameToKey(fullPath) {
-                if let imageData = try? Data(contentsOf: fileURL) {
-                    result[keyId] = imageData
-                }
-            }
-        }
-        
-        return result
-    }
-    
-    func matchFilenameToKey(_ filename: String) -> String? {
-        EaglePasscodeDigitFilename.digit(in: filename)
     }
     
     func applyTheme() {

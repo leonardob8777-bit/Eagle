@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode imported image discovery in EagleCore — 2026-11-11
+
+Reference before this cut: `f042650`. The image discovery loop for imported
+`.passthm` packages moved from `PasscodeView` into
+`EaglePasscodeImportedImages` in EagleCore. The screen still reads the
+security-scoped file, extracts to its temporary directory and merges the
+returned digits into its selection. The unused local ZIP header reader and
+Compression-based decompressor were removed; they had no callers and the
+active importer uses `EagleThemeArchiveExtractor`.
+
+Source parity checks confirm the screen differs only by this move, the Core
+scanner keeps the old loop, and the archive extractor remains equivalent to
+its pre-extraction implementation. An isolated fixture checks four digits,
+Telephony naming, mixed image extensions and hidden-file skipping. Passcode
+access, write safety and recovery checks pass, including rollback and legacy
+backup cases. Project membership validates 175 sources (97 Core, 47 adapters,
+31 services) and rejects 399 invalid cases. The independent Core module and
+unsigned arm64e app builds pass in Debug and Release. Physical-device
+import and application remain pending.
+
 ## Shared theme archive extraction — 2026-11-11
 
 Reference before this cut: `be93cff`. Passcode import no longer creates or
