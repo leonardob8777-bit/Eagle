@@ -5,23 +5,24 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = '0c10d91'
+reference = 'e4c3c91'
 path = 'lara/views/tweaks/WhitelistView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-for old, new, count in [
-    ('@ObservedObject private var mgr = laramgr.shared', '@ObservedObject var access: EagleWhitelistAccess', 1),
-    ('mgr.sbxready', 'access.isSandboxReady', 5),
-    ('mgr.vfsready', 'access.isVFSReady', 1),
-    ('mgr.vfsoverwritewithdata(target: path, data: data)',
-     'access.overwriteWithVFS(path: path, data: data)', 1),
-]:
-    assert before.count(old) == count, old
-    before = before.replace(old, new)
-assert before == (root / path).read_text(), 'File list, read, direct write, fallback, messages or UI changed'
+start = before.index('    private struct wlfile: Identifiable {')
+end = before.index('    @State private var contents:', start)
+before = before[:start] + '    private let files = EagleWhitelistDocument.targets()\n\n' + before[end:]
+before = before.replace('sbxread(path: f.path, maxSize: 2 * 1024 * 1024)',
+                        'EagleWhitelistDocument.read(path: f.path, maxSize: 2 * 1024 * 1024)')
+before = before.replace('render(data: data)', 'EagleWhitelistDocument.render(data: data)')
+start = before.index('    private func sbxread(path: String, maxSize: Int)')
+end = before.index('    private func sbxwrite(path: String, data: Data)', start)
+before = before[:start] + before[end:]
+start = before.index('    private func render(data: Data)')
+before = before[:start].rstrip() + '\n}\n'
+assert before == (root / path).read_text(), 'Whitelist direct write, fallback, messages or UI changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-assert before.count('WhitelistView()') == 1
-assert before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))') == (root / path).read_text()
+assert before == (root / path).read_text()
 print('PASS: exact Whitelist screen/host parity outside access substitutions', flush=True)
 
 swift = r'''

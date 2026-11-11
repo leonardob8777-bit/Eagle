@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## Whitelist target and read-only document service — 2026-11-11
+
+Reference before this cut: `e4c3c91`. `EagleWhitelistDocument` now owns the
+ordered three MobileIdentityData targets, capped file reads and conversion of
+plist/text/binary data for display. `WhitelistView` keeps its buttons, sandbox
+gate, empty-plist generation, direct write, VFS fallback, status messages and
+refresh timing. Target UUIDs remain created for each view instance.
+
+`verify_whitelist_document.py` uses temporary files to verify target order,
+missing reads, exact bytes and size caps, binary-plist XML, UTF-8 text, hex
+fallback and the 4096-byte display limit. The access test verifies the screen
+and host against the reference outside the document extraction. Membership
+validates 162 sources (90 Core, 46 adapters, 26 services) and rejects 381
+invalid cases. Unsigned arm64e iOS Debug and Release builds pass. DarkSword,
+native sources, signing and project settings are unchanged. No MobileIdentityData
+file was read or written in these tests; physical behavior remains pending.
+
 ## Whitelist access boundary — 2026-11-11
 
 Reference before this cut: `0c10d91`. The `WhitelistView` screen now observes
