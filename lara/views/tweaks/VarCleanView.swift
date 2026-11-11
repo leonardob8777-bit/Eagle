@@ -169,22 +169,9 @@ struct VarCleanView: View {
             .flatMap(\.items)
             .filter(\.isselected)
             .map(\.path)
-            .sorted { $0.count > $1.count }
-
-        var deletedcount = 0
-        var failures: [String] = []
-        let filemgr = FileManager.default
-
-        for path in selectedpaths {
-            do {
-                if filemgr.fileExists(atPath: path) {
-                    try filemgr.removeItem(atPath: path)
-                }
-                deletedcount += 1
-            } catch {
-                failures.append("\(path): \(error.localizedDescription)")
-            }
-        }
+        let result = EagleVarCleanDeletion.delete(selectedPaths: selectedpaths)
+        let deletedcount = result.deletedCount
+        let failures = result.failures
 
         if failures.isEmpty {
             statusmsg = "Deleted \(deletedcount) path\(deletedcount == 1 ? "" : "s")."

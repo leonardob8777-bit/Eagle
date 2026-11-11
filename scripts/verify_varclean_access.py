@@ -15,12 +15,23 @@ changes = [
 for old, new in changes:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
-assert before == (root / path).read_text(), 'VarClean scan, selection, confirmation or deletion changed'
+start = before.index('        let selectedpaths = groups')
+end = before.index('        if failures.isEmpty {', start)
+before = before[:start] + '''        let selectedpaths = groups
+            .flatMap(\\.items)
+            .filter(\\.isselected)
+            .map(\\.path)
+        let result = EagleVarCleanDeletion.delete(selectedPaths: selectedpaths)
+        let deletedcount = result.deletedCount
+        let failures = result.failures
+
+''' + before[end:]
+assert before == (root / path).read_text(), 'VarClean scan, selection, confirmation or status changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 assert before.count('VarCleanView()') == 1
 assert before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))') == (root / path).read_text()
-print('PASS: exact scan, selection, confirmation, deletion and host parity', flush=True)
+print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
 
 swift = r'''
 import Combine

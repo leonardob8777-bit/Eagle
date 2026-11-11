@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## VarClean selected-path deletion service — 2026-11-10
+
+Reference before this cut: `2caaa25`. `EagleVarCleanDeletion` now receives only
+the explicitly selected paths after VarClean's existing destructive confirmation.
+It preserves descending path-length order, counts already-missing paths as
+completed, continues after individual removal failures, and returns the same
+failure details for the screen's unchanged status text. The screen still checks
+access readiness and refreshes detection after the attempt. Rule loading,
+matching and selection remain in their previous implementation.
+
+`verify_varclean_deletion.py` uses disposable nested files and recording
+callbacks to verify order, missing-path counting, continued failure, exact
+paths, empty selection and preservation of an unrelated file. No real device
+path was removed. `verify_varclean_access.py` checks screen and host parity
+outside the deletion seam. Membership validates 159 sources (90 Core, 46
+adapters, 23 services) and rejects 372 invalid cases. Physical behavior and
+installation remain pending. Unsigned arm64e iOS Debug and Release builds pass.
+DarkSword, native sources, signing and project settings are unchanged.
+
 ## VarClean readiness boundary — 2026-11-10
 
 Reference before this cut: `a0e191e`. `VarCleanView` now observes the injected
