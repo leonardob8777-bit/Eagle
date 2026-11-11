@@ -122,6 +122,11 @@ final class PasscodeGalleryManager: ObservableObject {
     @Published var downloading: Set<String> = []
 
     private let repoURLs = [defaultPasscodeRepoURL]
+    private let transport: EaglePasscodeGalleryTransport
+
+    init(transport: EaglePasscodeGalleryTransport = .live) {
+        self.transport = transport
+    }
 
     var allThemes: [PasscodeGalleryTheme] { repos.flatMap { $0.data?.themes ?? [] } }
     var themes: [PasscodeGalleryTheme] { allThemes }
@@ -151,7 +156,7 @@ final class PasscodeGalleryManager: ObservableObject {
         }
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.requestData(request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               data.count == expectedBytes, data.count <= 512 * 1024,
               Data(SHA256.hash(data: data)).map({ String(format: "%02x", $0) }).joined() == expectedSHA.lowercased(),
@@ -205,7 +210,7 @@ final class PasscodeGalleryManager: ObservableObject {
               let expectedSHA = theme.sha256 else { throw URLError(.badURL) }
         downloading.insert(theme.id)
         defer { downloading.remove(theme.id) }
-        let (data, response) = try await URLSession.shared.data(from: fileURL)
+        let (data, response) = try await transport.urlData(fileURL)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
@@ -224,7 +229,7 @@ final class PasscodeGalleryManager: ObservableObject {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         if forceRefresh { req.cachePolicy = .reloadIgnoringLocalCacheData }
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await transport.requestData(req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               data.count <= 1024 * 1024 else { throw URLError(.badServerResponse) }
         let baseURL = url.deletingLastPathComponent()

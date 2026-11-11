@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode gallery transport boundary — 2026-11-11
+
+Reference before this cut: `446b9b7`. `PasscodeGalleryManager` now accepts
+`EaglePasscodeGalleryTransport`, an Eagle adapter for its two request-based
+catalog/preview calls and URL-based package call. The live transport forwards
+to the same URLSession methods. Catalog parsing, limits, SHA-256 checks,
+request cache policy, preview timeout, download state and file writes remain
+in the existing manager. This removes direct network construction from that
+manager without claiming the whole gallery has been independently implemented.
+
+An injected transport fixture runs the actual manager without network access.
+It checks a forced catalog refresh, verified preview HTML, rejection of a
+corrupt preview, a 503 package response and download-state cleanup. Source
+comparison against the reference confirms only transport construction and the
+three network call sites changed. Project membership validates 179 sources
+(99 Core, 48 adapters, 32 services) and rejects 405 invalid cases. The
+independent Core/adapter module and unsigned arm64e app builds pass in Debug
+and Release. Physical-device validation and live-server behavior remain
+pending for this cut.
+
 ## Passcode package import service — 2026-11-11
 
 Reference before this cut: `5548d0d`. `EaglePasscodePackageImporter` in

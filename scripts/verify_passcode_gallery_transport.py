@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Exercise passcode catalog/preview/package transport without network access."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+path = "lara/classes/tweaks/passcode/PasscodeGalleryManager.swift"
+old = subprocess.check_output(["git", "show", f"446b9b7:{path}"], cwd=root, text=True)
+expected = old.replace("    private let repoURLs = [defaultPasscodeRepoURL]", '''    private let repoURLs = [defaultPasscodeRepoURL]
+    private let transport: EaglePasscodeGalleryTransport
+
+    init(transport: EaglePasscodeGalleryTransport = .live) {
+        self.transport = transport
+    }''').replace("URLSession.shared.data(for: request)", "transport.requestData(request)").replace(
+    "URLSession.shared.data(for: req)", "transport.requestData(req)"
+).replace("URLSession.shared.data(from: fileURL)", "transport.urlData(fileURL)")
+assert expected == (root / path).read_text()
+
+swift = r'''
+import Foundation
+import CryptoKit
+
+enum TestLanguage: String { case english = "en", spanish = "es" }
+enum LaraL10n { static let language = TestLanguage.english }
+@MainActor final class EagleNewItems {
+    enum Kind { case passcode }
+    static let shared = EagleNewItems()
+    func observe(_ kind: Kind, ids: [String]) {}
+}
+
+actor Recorder {
+    var requests: [URLRequest] = []
+    var packages: [URL] = []
+    var corruptPreview = false
+    let html = "<html>preview</html>"
+    func corrupt() { corruptPreview = true }
+    func request(_ request: URLRequest) -> (Data, URLResponse) {
+        requests.append(request)
+        let url = request.url!
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        if url.path.hasSuffix(".json") {
+            let digest = Data(SHA256.hash(data: Data(html.utf8))).map { String(format: "%02x", $0) }.joined()
+            let catalog = """
+            {"schemaVersion":1,"repo_name":"Fixture","themes":[{
+            "id":"fixture","name":"Fixture","preview":"https://example.test/preview.png",
+            "url":"https://example.test/theme.passthm","sha256":"\(String(repeating: "a", count: 64))","byteCount":1,
+            "demoURL":"https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/passcode/live/fixture.html",
+            "demoSha256":"\(digest)","demoByteCount":\(html.utf8.count)}]}
+            """
+            return (Data(catalog.utf8), response)
+        }
+        return (Data((corruptPreview ? "<html>INVALID</html>" : html).utf8), response)
+    }
+    func package(_ url: URL) -> (Data, URLResponse) {
+        packages.append(url)
+        return (Data(), HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+    }
+    func snapshot() -> ([URLRequest], [URL]) { (requests, packages) }
+}
+
+@main struct Checks {
+    @MainActor static func main() async throws {
+        let recorder = Recorder()
+        let transport = EaglePasscodeGalleryTransport(
+            requestData: { await recorder.request($0) },
+            urlData: { await recorder.package($0) }
+        )
+        let manager = PasscodeGalleryManager(transport: transport)
+        await manager.refreshRepos(forceRefresh: true)
+        precondition(manager.loadError == nil && manager.themes.count == 1 && !manager.isLoading)
+        let theme = manager.themes[0]
+        let html = try await manager.animatedPreviewHTML(for: theme)
+        precondition(html == "<html>preview</html>")
+        await recorder.corrupt()
+        do {
+            _ = try await manager.animatedPreviewHTML(for: theme)
+            preconditionFailure("Corrupt preview accepted")
+        } catch { precondition((error as NSError).code == CocoaError.fileReadCorruptFile.rawValue) }
+        do {
+            _ = try await manager.downloadAndImport(theme)
+            preconditionFailure("503 package accepted")
+        } catch { precondition((error as? URLError)?.code == .badServerResponse) }
+        precondition(!manager.isDownloading(theme))
+        let (requests, packages) = await recorder.snapshot()
+        precondition(requests.count == 3 && packages.map(\.absoluteString) == ["https://example.test/theme.passthm"])
+        precondition(requests[0].url?.absoluteString == defaultPasscodeRepoURL)
+        precondition(requests[0].cachePolicy == .reloadIgnoringLocalCacheData)
+        precondition(requests[1].timeoutInterval == 30 && requests[1].url?.absoluteString == theme.demoURL)
+        print("PASS: catalog request, preview verification, corrupt preview rejection, package failure and downloading cleanup")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as directory:
+    folder = Path(directory)
+    source = folder / "Checks.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
+        str(root / path), str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)
+print("PASS: manager unchanged outside transport injection; no network or package writes")

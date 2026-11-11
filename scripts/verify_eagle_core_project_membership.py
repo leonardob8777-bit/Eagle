@@ -157,6 +157,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift",
     "lara/EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift",
     "lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift",
+    "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift",
     "lara/EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",
     "lara/EagleAdapters/Diagnostics/EagleLogHistory.swift",
     "lara/EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift",
