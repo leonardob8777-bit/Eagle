@@ -445,24 +445,12 @@ struct PasscodeView: View {
                 return
             }
 
-            let fm = FileManager.default
-            guard let enumerator = fm.enumerator(atPath: basePath) else {
+            guard let targets = EaglePasscodeTargets.discover(at: basePath) else {
                 DispatchQueue.main.async {
                     processing = false
                     statusMessage = EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales.")
                 }
                 return
-            }
-
-            var targets: [String: [String]] = [:]
-
-            for case let file as String in enumerator {
-                let lower = file.lowercased()
-                guard lower.hasSuffix(".png") else { continue }
-
-                if let digit = EaglePasscodeDigitFilename.digit(in: file) {
-                    targets[digit, default: []].append("\(basePath)/\(file)")
-                }
             }
 
             let total = max(Double(selectedKeys.count), 1.0)

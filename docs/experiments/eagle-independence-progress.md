@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode digit target discovery in EagleCore — 2026-11-11
+
+Reference before this cut: `c790e48`. `PasscodeView` now obtains the map of
+existing digit file paths from `EaglePasscodeTargets` in EagleCore. The helper
+keeps the original `FileManager.enumerator(atPath:)` traversal, PNG filter,
+Telephony digit parser and path construction. If enumeration fails, the screen
+still shows the same error and stops before applying. The helper returns an
+empty map for an empty directory, preserving the existing per-digit missing
+target handling. This does not prove read or write access to the returned
+paths on a physical device.
+
+The isolated fixture checks a missing and empty cache, nested PNG paths,
+Telephony filename parsing and ignored extensions. A source comparison
+confirms the screen changed only at the discovery call. Existing import,
+cache discovery, write safety and recovery tests pass. Project membership
+validates 177 sources (99 Core, 47 adapters, 31 services), rejecting 399
+invalid cases. The independent Core module and unsigned arm64e app builds
+pass in Debug and Release. Physical-device validation remains pending.
+
 ## Passcode TelephonyUI cache discovery in EagleCore — 2026-11-11
 
 Reference before this cut: `c24e634`. `PasscodeView` now asks

@@ -13,7 +13,9 @@ assert '"TelephonyUI-15"' in options and '"TelephonyUI-8"' in options
 assert 'FileManager.default.fileExists(' in resolver and 'isDir.boolValue' in resolver
 expected = old.replace(options, "").replace(resolver, "")
 expected = expected.replace("resolveTelephonyBasePath()", "EaglePasscodeTelephonyCache.resolve(record: access.record)")
-assert expected == (root / screen_path).read_text()
+assert expected == subprocess.check_output(
+    ["git", "show", f"c790e48:{screen_path}"], cwd=root, text=True
+)
 
 runner = r'''
 import Foundation
