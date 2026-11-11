@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // Extracted from the inherited VarClean screen; rule and probe semantics are preserved.
@@ -19,12 +20,10 @@ nonisolated struct EagleVarCleanGroup: Identifiable, Hashable, Sendable {
 }
 
 nonisolated enum EagleVarCleanDiscovery {
-    static func loadGroups() -> [EagleVarCleanGroup] {
-        var error: NSError?
-        guard let rules = VarCleanBridge.loadRulesNamed("VarCleanRules", in: .main, error: &error) as? [String: Any] else {
-            return []
-        }
-
+    static func loadGroups(
+        rules: [String: Any] = EagleVarCleanRuleSource.loadRules(named: "VarCleanRules", in: .main),
+        probe: (String) -> (isdir: Bool, issymlink: Bool)? = EagleVarCleanRuleSource.probePath
+    ) -> [EagleVarCleanGroup] {
         var grouped: [String: [EagleVarCleanMatch]] = [:]
         var seenpaths = Set<String>()
         var direntriescache: [String: [String]] = [:]
@@ -42,9 +41,7 @@ nonisolated enum EagleVarCleanDiscovery {
                 seenpaths: &seenpaths,
                 direntriescache: &direntriescache
             ) {
-                var isdir = ObjCBool(false)
-                var issymlink = ObjCBool(false)
-                guard VarCleanBridge.probePathExists(probepath, isDirectory: &isdir, isSymlink: &issymlink) else {
+                guard let attributes = probe(probepath) else {
                     continue
                 }
 
@@ -55,8 +52,8 @@ nonisolated enum EagleVarCleanDiscovery {
                 let match = EagleVarCleanMatch(
                     path: probepath,
                     name: (probepath as NSString).lastPathComponent,
-                    isdir: isdir.boolValue,
-                    issymlink: issymlink.boolValue,
+                    isdir: attributes.isdir,
+                    issymlink: attributes.issymlink,
                     isselected: false
                 )
                 grouped[grouppath, default: []].append(match)
@@ -116,5 +113,32 @@ nonisolated enum EagleVarCleanDiscovery {
         let entries = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
         cache[path] = entries
         return entries
+    }
+}
+
+/// Swift replacement for the old JSON loader and filesystem probe bridge.
+nonisolated enum EagleVarCleanRuleSource {
+    static func loadRules(named name: String, in bundle: Bundle) -> [String: Any] {
+        guard let path = bundle.path(forResource: name, ofType: "json"),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let value = try? JSONSerialization.jsonObject(with: data, options: [.mutableContainers]),
+              let rules = value as? [String: Any] else {
+            return [:]
+        }
+        return rules
+    }
+
+    static func probePath(_ path: String) -> (isdir: Bool, issymlink: Bool)? {
+        guard !path.isEmpty else { return nil }
+        var info = stat()
+        if path.withCString({ lstat($0, &info) }) == 0 {
+            return ((info.st_mode & S_IFMT) == S_IFDIR,
+                    (info.st_mode & S_IFMT) == S_IFLNK)
+        }
+        var isDirectory = ObjCBool(false)
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) {
+            return (isDirectory.boolValue, false)
+        }
+        return path.withCString({ Darwin.access($0, F_OK) }) == 0 ? (false, false) : nil
     }
 }

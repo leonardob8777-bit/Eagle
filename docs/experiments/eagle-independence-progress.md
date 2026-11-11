@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## VarClean rule and path bridge replacement — 2026-11-10
+
+Reference before this cut: `9b4604a`. `EagleVarCleanRuleSource` now loads the
+bundled `VarCleanRules.json` and probes path type in Swift. It preserves the
+previous missing/invalid JSON result, mutable JSON parsing, `lstat` first,
+FileManager fallback, final `access(F_OK)` check, and directory/symlink flags.
+`EagleVarCleanDiscovery` still owns literal/regexp matching, deduplication and
+sorting; it accepts injected rules and probes for isolated checks. With no
+remaining production references, `VarCleanBridge.m` and its bridging-header
+declaration were removed. This removes one inherited native component from
+Eagle without changing DarkSword.
+
+The disposable discovery fixture verifies JSON loading, absent/invalid rules,
+literal and regexp matches, ordering, missing files, folders, normal and
+dangling symlinks, deduplication and no deletion. VarClean access/deletion
+checks pass, as does project membership (160 sources, 375 rejected invalid
+cases). Unsigned arm64e iOS Debug and Release builds pass. DarkSword,
+signing and project settings are unchanged. No real device path was read or
+modified by these checks; physical behavior remains pending.
+
 ## VarClean discovery service — 2026-11-10
 
 Reference before this cut: `1ee1434`. VarClean's match/group models and rule
