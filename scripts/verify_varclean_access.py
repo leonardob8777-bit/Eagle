@@ -5,32 +5,17 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = 'a0e191e'
+reference = '1ee1434'
 path = 'lara/views/tweaks/VarCleanView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-changes = [
-    ('@ObservedObject private var mgr = laramgr.shared', '@ObservedObject var access: EagleVarCleanAccess'),
-    ('private var cleanupok: Bool { mgr.sbxready }', 'private var cleanupok: Bool { access.canDelete }'),
-]
-for old, new in changes:
-    assert before.count(old) == 1, old
-    before = before.replace(old, new)
-start = before.index('        let selectedpaths = groups')
-end = before.index('        if failures.isEmpty {', start)
-before = before[:start] + '''        let selectedpaths = groups
-            .flatMap(\\.items)
-            .filter(\\.isselected)
-            .map(\\.path)
-        let result = EagleVarCleanDeletion.delete(selectedPaths: selectedpaths)
-        let deletedcount = result.deletedCount
-        let failures = result.failures
-
-''' + before[end:]
+before = before[:before.index('nonisolated private struct varcleanmatch:')] + before[before.index('struct VarCleanView: View {'):]
+before = before[:before.index('nonisolated private func loadvarcleangroups()')].rstrip() + '\n'
+before = before.replace('loadvarcleangroups()', 'EagleVarCleanDiscovery.loadGroups()')
+before = before.replace('varcleangroup', 'EagleVarCleanGroup')
 assert before == (root / path).read_text(), 'VarClean scan, selection, confirmation or status changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-assert before.count('VarCleanView()') == 1
-assert before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))') == (root / path).read_text()
+assert before == (root / path).read_text()
 print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
 
 swift = r'''

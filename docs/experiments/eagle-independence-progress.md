@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## VarClean discovery service — 2026-11-10
+
+Reference before this cut: `1ee1434`. VarClean's match/group models and rule
+discovery moved from `VarCleanView` into `EagleVarCleanDiscovery`. The existing
+rule loading and path-probe bridge, literal and regexp matching, deduplication,
+directory enumeration cache and case-insensitive sorting are preserved. The
+screen still owns selection, the destructive confirmation, status and refresh
+timing; the separate Eagle deletion service continues to handle selected paths.
+This extraction still uses inherited `VarCleanBridge` for rules and probes.
+
+`verify_varclean_discovery.py` checks the extracted algorithm against the
+reference and compiles it with a recording bridge and temporary files. It
+verifies literal/regexp rules, deduplication, group/item order, missing paths,
+directory and symlink flags, and no deletion. Access and deletion fixtures pass.
+Project membership validates 160 sources (90 Core, 46 adapters, 24 services)
+and rejects 375 invalid cases. Unsigned arm64e iOS Debug and Release builds
+pass. DarkSword, native sources, signing and project settings are unchanged.
+No device path was read or modified by the fixtures; physical behavior remains
+pending.
+
 ## VarClean selected-path deletion service — 2026-11-10
 
 Reference before this cut: `2caaa25`. `EagleVarCleanDeletion` now receives only
