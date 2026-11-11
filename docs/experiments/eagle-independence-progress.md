@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode screen readiness and logging boundary — 2026-11-11
+
+Reference before this cut: `3dfbaf2`. `PasscodeView`, its gallery and style
+sheet now observe `EaglePasscodeScreenAccess` instead of `laramgr`. The legacy
+adapter forwards live sandbox readiness, the manager's observation publisher
+and existing diagnostic messages. All four screen-entry sites supply that
+adapter. The established `EaglePasscodeFileAccess` still performs digit reads
+and writes; backup, readback, rollback, restore confirmation and button gates
+are unchanged. This screen access does not grant new filesystem or kernel
+capabilities.
+
+`verify_passcode_screen_access.py` compares the screens and four host calls
+against the reference outside exact access substitutions and tests a recording
+manager for readiness, observation and logging. Existing passcode access,
+write-safety and recovery tests pass, including all ten digits and failure
+recovery fixtures. Membership validates 170 sources (93 Core, 47 adapters,
+30 services) and rejects 396 invalid cases. The independent Core module and
+unsigned arm64e iOS app builds pass in Debug and Release. No physical device
+was used.
+
 ## Font repository transport boundary — 2026-11-11
 
 Reference before this cut: `6ff7296`. `EagleFontRepositoryTransport` now owns

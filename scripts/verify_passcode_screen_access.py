@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Check passcode screen access extraction without touching passcode files."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+reference = '3dfbaf2'
+
+
+def exact_changes(path, changes):
+    before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+    for old, new, count in changes:
+        assert before.count(old) == count, (path, old, before.count(old))
+        before = before.replace(old, new)
+    assert before == (root / path).read_text(), path
+
+
+exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
+    ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
+    ('init(mgr: laramgr, initialImportURL: URL? = nil)',
+     'init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil)', 1),
+    ('self.mgr = mgr', 'self.access = access', 1),
+    ('mgr.sbxready', 'access.isReady', 6),
+    ('mgr.logmsg(', 'access.record(', 4),
+    ('PasscodeStyleSheet(theme: theme, gallery: styleGallery)',
+     'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1),
+    ('PasscodeExploreView(mgr: mgr)', 'PasscodeExploreView(access: access)', 1),
+])
+exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
+    ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
+    ('@ObservedObject private var mgr = laramgr.shared',
+     '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
+    ('mgr.sbxready', 'access.isReady', 1),
+    ('PasscodeStyleSheet(theme: theme, gallery: gallery)',
+     'PasscodeStyleSheet(theme: theme, gallery: gallery, access: access)', 1),
+    ('    @ObservedObject var gallery: PasscodeGalleryManager\n'
+     '    let onUse: () -> Void\n'
+     '    @Environment(\\.dismiss) private var dismiss\n'
+     '    @ObservedObject var access: EaglePasscodeScreenAccess',
+     '    @ObservedObject var gallery: PasscodeGalleryManager\n'
+     '    @ObservedObject var access: EaglePasscodeScreenAccess\n'
+     '    let onUse: () -> Void\n'
+     '    @Environment(\\.dismiss) private var dismiss', 1),
+])
+for path, count in [
+    ('lara/views/tweaks/TweaksView.swift', 1),
+    ('lara/views/new/EagleHomeView.swift', 2),
+    ('lara/views/styles/CompleteStylesView.swift', 1),
+]:
+    exact_changes(path, [
+        ('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))', count),
+    ])
+print('PASS: passcode screens and all four hosts unchanged outside access substitutions', flush=True)
+
+swift = r'''
+import Combine
+import Foundation
+
+final class laramgr: ObservableObject {
+    @Published var sbxready = false
+    var messages: [String] = []
+    func logmsg(_ value: String) { messages.append(value) }
+}
+
+@main struct Checks {
+    static func main() {
+        let manager = laramgr()
+        let other = laramgr()
+        let access = EaglePasscodeScreenAccess.legacy(manager: manager)
+        precondition(access.objectWillChange === manager.objectWillChange)
+        precondition(!access.isReady && manager.messages.isEmpty)
+        manager.sbxready = true
+        precondition(access.isReady)
+        access.record("applied 5 -> /target")
+        access.record("failed /other")
+        precondition(manager.messages == ["applied 5 -> /target", "failed /other"])
+        manager.sbxready = false
+        precondition(!access.isReady)
+        precondition(other.messages.isEmpty && !other.sbxready)
+        print("PASS: live sandbox readiness, manager publisher and exact diagnostic forwarding")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix='eagle-passcode-screen-access-') as directory:
+    folder = Path(directory)
+    test = folder / 'Checks.swift'
+    test.write_text(swift)
+    binary = folder / 'verify'
+    subprocess.run([
+        'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
+        '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
+        str(root / 'lara/EagleServices/Passcode/EaglePasscodeScreenAccess.swift'),
+        str(test), '-o', str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)

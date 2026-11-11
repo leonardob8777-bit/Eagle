@@ -29,7 +29,7 @@ enum EaglePasscodeFavorites {
 }
 
 struct PasscodeExploreView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EaglePasscodeScreenAccess
     @ObservedObject private var gallery = PasscodeGalleryManager.shared
     @ObservedObject private var likes = EagleLikes.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -144,7 +144,7 @@ struct PasscodeExploreView: View {
         }
         .eagleStatus($alertMessage, title: LaraL10n.text(en: "Passcode styles", es: "Estilos del código"))
         .sheet(item: $openedTheme) { theme in
-            PasscodeStyleSheet(theme: theme, gallery: gallery) {
+            PasscodeStyleSheet(theme: theme, gallery: gallery, access: access) {
                 Task { await handleDownload(theme) }
             }
         }
@@ -359,9 +359,9 @@ struct PasscodeStyleThumbnail: View {
 struct PasscodeStyleSheet: View {
     let theme: PasscodeGalleryTheme
     @ObservedObject var gallery: PasscodeGalleryManager
+    @ObservedObject var access: EaglePasscodeScreenAccess
     let onUse: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var mgr = laramgr.shared
     @State private var html: String?
     @AppStorage(EaglePasscodeFavorites.storageKey) private var favoritesJSON = "[]"
 
@@ -440,7 +440,7 @@ struct PasscodeStyleSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Prepare takes the place of Use style until the iPhone is ready.
                 if theme.canInstall {
-                    EagleApplyBar(ready: mgr.sbxready) {
+                    EagleApplyBar(ready: access.isReady) {
                         Button {
                             dismiss()
                             onUse()

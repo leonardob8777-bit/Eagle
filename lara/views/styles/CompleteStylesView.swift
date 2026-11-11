@@ -2398,7 +2398,7 @@ struct CompleteStylesView: View {
                         Divider().padding(.leading, 62)
 
                         NavigationLink {
-                            PasscodeView(mgr: mgr)
+                            PasscodeView(access: .legacy(manager: mgr))
                         } label: {
                             StyleCreateRow(
                                 title: LaraL10n.text(en: "Passcode digits", es: "Números del código"),

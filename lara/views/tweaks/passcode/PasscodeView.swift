@@ -238,7 +238,7 @@ final class PasscodeThemeManager: ObservableObject {
 }
 
 struct PasscodeView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EaglePasscodeScreenAccess
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedKeys: [String: Data] = [:]
@@ -257,8 +257,8 @@ struct PasscodeView: View {
     
     let initialImportURL: URL?
     
-    init(mgr: laramgr, initialImportURL: URL? = nil) {
-        self.mgr = mgr
+    init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil) {
+        self.access = access
         self.initialImportURL = initialImportURL
     }
     
@@ -328,8 +328,8 @@ struct PasscodeView: View {
         // Apply stays fixed at the bottom once the iPhone is ready. Before that, Prepare is offered
         // inside each style; here it shows only when the user changed keys by hand.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if mgr.sbxready || !selectedKeys.isEmpty {
-                EagleApplyBar(ready: mgr.sbxready) {
+            if access.isReady || !selectedKeys.isEmpty {
+                EagleApplyBar(ready: access.isReady) {
                     Button {
                         applyTheme()
                     } label: {
@@ -341,7 +341,7 @@ struct PasscodeView: View {
                         selectedKeys.isEmpty ||
                         processing ||
                         passcodeThemeManager.isApplying ||
-                        !mgr.sbxready
+                        !access.isReady
                     )
                 }
             }
@@ -385,7 +385,7 @@ struct PasscodeView: View {
                             systemImage: "arrow.uturn.backward"
                         )
                     }
-                    .disabled(processing || passcodeThemeManager.isApplying || !mgr.sbxready)
+                    .disabled(processing || passcodeThemeManager.isApplying || !access.isReady)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -406,7 +406,7 @@ struct PasscodeView: View {
             if !message.contains("\n") { statusMessage = "" }
         }
         .sheet(item: $openedStyle) { theme in
-            PasscodeStyleSheet(theme: theme, gallery: styleGallery) {
+            PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access) {
                 Task { await useStyle(theme) }
             }
         }
@@ -516,7 +516,7 @@ struct PasscodeView: View {
                     .font(.title3.weight(.bold))
                 Spacer()
                 NavigationLink {
-                    PasscodeExploreView(mgr: mgr) { url in
+                    PasscodeExploreView(access: access) { url in
                         let id = url.deletingPathExtension().lastPathComponent
                         importPassthmFile(url: url, styleName: styleGallery.themes.first { $0.id == id }?.displayName)
                     }
@@ -734,7 +734,7 @@ struct PasscodeView: View {
     }
     
     func applyTheme() {
-        guard mgr.sbxready else {
+        guard access.isReady else {
             statusMessage = LaraL10n.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
             return
         }
@@ -810,11 +810,11 @@ struct PasscodeView: View {
                         do {
                             try passcodeThemeManager.applyImage(data: imageData, to: path)
                             successCount += 1
-                            mgr.logmsg("applied \(keyId) -> \(path)")
+                            access.record("applied \(keyId) -> \(path)")
                         } catch {
                             failCount += 1
                             errors.append("\(path): \(error.localizedDescription)")
-                            mgr.logmsg("failed \(path): \(error.localizedDescription)")
+                            access.record("failed \(path): \(error.localizedDescription)")
                         }
                     }
                 }
@@ -842,7 +842,7 @@ struct PasscodeView: View {
             let path = "/var/mobile/Library/Caches/\(version)"
 
             if sbxdirExists(path: path) {
-                mgr.logmsg("TelephonyUI cache: \(path)")
+                access.record("TelephonyUI cache: \(path)")
                 return path
             }
         }
@@ -859,7 +859,7 @@ struct PasscodeView: View {
     }
     
     func restoreTheme() {
-        guard mgr.sbxready else {
+        guard access.isReady else {
             statusMessage = LaraL10n.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
             return
         }
@@ -877,7 +877,7 @@ struct PasscodeView: View {
 
             do {
                 try passcodeThemeManager.restoreAll(basePath: basePath) { msg in
-                    mgr.logmsg(msg)
+                    access.record(msg)
                 }
                 DispatchQueue.main.async {
                     processing = false

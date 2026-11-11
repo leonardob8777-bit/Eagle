@@ -30,7 +30,7 @@ struct TweaksView: View {
                 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
                     if EagleFeatureProfile.includes(.passcodeTheme) {
-                        NavigationLink("Passcode Theme", destination: PasscodeView(mgr: mgr))
+                        NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                 }

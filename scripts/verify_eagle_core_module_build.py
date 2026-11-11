@@ -122,7 +122,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     membership = inspect_membership(load_project(repo), repo)
     assert membership["core_count"] == 93 and membership["adapter_count"] == 47
-    assert membership["service_count"] == 29 and membership["source_count"] == 169
+    assert membership["service_count"] == 30 and membership["source_count"] == 170
     assert membership["source_paths"] == list(APP_VALIDATION_RELATIVE_PATHS)
     print(
         f"PASS: real project membership verified for {membership['source_count']} sources "

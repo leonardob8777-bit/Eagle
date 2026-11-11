@@ -114,7 +114,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: PasscodeView(mgr: mgr).onAppear { releaseNews.markSeen("passcode") }) {
+                                    NavigationLink(destination: PasscodeView(access: .legacy(manager: mgr)).onAppear { releaseNews.markSeen("passcode") }) {
                                         LaraToolRow(
                                             title: LaraL10n.text(en: "Passcode", es: "Código"),
                                             subtitle: LaraL10n.text(en: "Unlock key styles", es: "Números de desbloqueo"),
@@ -671,7 +671,7 @@ struct EagleHomeView: View {
         case .cards:
             CardView()
         case .passcode:
-            PasscodeView(mgr: mgr)
+            PasscodeView(access: .legacy(manager: mgr))
         case .dock:
             DockCustomizerView()
         case .islandGallery:
