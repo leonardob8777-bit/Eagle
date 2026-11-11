@@ -87,7 +87,7 @@ struct TweaksView: View {
                             .disabled(!mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.customOverwrite) {
-                        NavigationLink("Custom Overwrite", destination: CustomView(mgr: mgr))
+                        NavigationLink("Custom Overwrite", destination: CustomView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.otaUpdates) {

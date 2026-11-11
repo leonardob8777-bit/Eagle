@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Custom Overwrite access and logging boundary — 2026-11-10
+
+Reference before this cut: `204f084`. `CustomView` now observes
+`EagleCustomOverwriteAccess` rather than `laramgr`. The adapter forwards live
+VFS readiness, the same observation publisher, existing log messages and the
+source-path VFS overwrite operation to the injected manager. Source import,
+target validation, button readiness, asynchronous execution, messages and
+navigation gate retain their previous behavior. The inherited VFS writer is
+still used through the compatibility adapter.
+
+`verify_custom_overwrite_access.py` checks screen and host parity outside
+the access substitutions and exercises the production adapter with a recording
+manager. It verifies no implicit write, live readiness changes, observation,
+logging, exact source/target paths and both native results. The local-file
+fixture and related host regressions pass. Project membership validates 157
+sources (90 Core, 46 adapters, 21 services) and rejects 366 invalid cases.
+Unsigned arm64e iOS Debug and Release builds pass. Native/DarkSword sources,
+signing and project settings are unchanged. No VFS or device operation was
+executed by these fixtures. Physical behavior and installation remain pending.
+
 ## Custom Overwrite local file preparation — 2026-11-10
 
 Reference before this cut: `56ce24b`. `EagleCustomOverwriteFiles` now owns

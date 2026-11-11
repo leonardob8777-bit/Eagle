@@ -19,7 +19,9 @@ before = before[:start] + '''        do {
             srcpath = imported.path
             srcname = imported.name
 ''' + before[end:]
-assert before == (root / path).read_text(), 'UI, logging, readiness, target gate or native write changed'
+for old, new in [('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleCustomOverwriteAccess'), ('mgr.vfsready', 'access.isReady'), ('mgr.logmsg(', 'access.record('), ('mgr.vfsoverwritefromlocalpath(target: targetPath, source: srcpath)', 'access.write(target: targetPath, source: srcpath)')]:
+    before = before.replace(old, new)
+assert before == (root / path).read_text(), 'UI, logging, readiness, target gate or native write call shape changed'
 print('PASS: screen parity outside local file preparation', flush=True)
 
 swift = r'''

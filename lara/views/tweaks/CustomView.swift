@@ -9,7 +9,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct CustomView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var access: EagleCustomOverwriteAccess
     @State private var target: String = "/"
     @State private var showimport = false
     @State private var srcpath: String = ""
@@ -65,7 +65,7 @@ struct CustomView: View {
     }
 
     private var canoverwrite: Bool {
-        mgr.vfsready &&
+        access.isReady &&
             validatedTargetPath() != nil &&
             EagleCustomOverwriteFiles.sourceExists(atPath: srcpath) &&
             !isoverwriting
@@ -80,9 +80,9 @@ struct CustomView: View {
             let imported = try EagleCustomOverwriteFiles.importSource(url)
             srcpath = imported.path
             srcname = imported.name
-            mgr.logmsg("selected source: \(srcname)")
+            access.record("selected source: \(srcname)")
         } catch {
-            mgr.logmsg("failed to import source: \(error.localizedDescription)")
+            access.record("failed to import source: \(error.localizedDescription)")
         }
     }
 
@@ -90,10 +90,10 @@ struct CustomView: View {
         guard canoverwrite, let targetPath = validatedTargetPath() else { return }
         isoverwriting = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let ok = mgr.vfsoverwritefromlocalpath(target: targetPath, source: srcpath)
+            let ok = access.write(target: targetPath, source: srcpath)
             DispatchQueue.main.async {
                 isoverwriting = false
-                ok ? mgr.logmsg("overwrite ok: \(targetPath)") : mgr.logmsg("overwrite failed: \(targetPath)")
+                ok ? access.record("overwrite ok: \(targetPath)") : access.record("overwrite failed: \(targetPath)")
             }
         }
     }
