@@ -15,6 +15,10 @@ for old, new in [
 ]:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
+# Parser extraction is verified separately against its pre-cut implementation.
+start = before.index('struct carcolorentry {')
+end = before.index('struct entry: Identifiable {')
+before = (before[:start] + before[end:]).replace('carcolorentry', 'EagleSystemColorEntry').replace('carparser.parse', 'EagleSystemColorArchive.parse')
 assert before == (root / path).read_text(), 'Parser, editor, validation or temporary cleanup changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)

@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## SystemColor archive parsing in EagleCore — 2026-11-10
+
+Reference before this cut: `e44079b`. The inherited CAR parser and color record
+are extracted from `SystemColor.swift` into Foundation-only
+`EagleSystemColorArchive` and `EagleSystemColorEntry` in EagleCore. They have no
+UI, manager or native-engine dependency. The algorithm, error codes, channel
+order and name sorting are preserved; this extraction retains inherited code
+and does not claim a new CAR format implementation. Editing, apply validation,
+temporary-file lifecycle and native writing remain at their previous boundaries.
+
+`verify_system_color_archive.py` checks the extracted source against the
+reference and executes it against a synthetic BOMStore fixture. It verifies
+name/offset/BGRA values, original-value preservation, all 150 truncated prefixes,
+and all eight parser error codes. The access/editor parity test also passes.
+Project membership validates 154 sources (89 Core, 46 adapters, 19 services)
+and rejects 360 invalid cases. The isolated module gate's stale inventory was
+updated; both Debug and Release build 89 Core sources and 24 benign adapters
+without native-engine dependencies. The unsigned arm64e iOS app also builds
+in Debug and Release. Native sources, signing and project settings are unchanged.
+No system resource or physical device was read or modified during these checks;
+no IPA installation or merge to main occurred.
+
 ## SystemColor access boundary — 2026-11-10
 
 Reference before this cut: `3476a10`. `SystemColor` now observes
