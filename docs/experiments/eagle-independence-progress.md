@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## OTA configuration access boundary — 2026-11-10
+
+Reference before this cut: `e5aa4ac`. `OTAView` now receives the Sendable
+`EagleOTASettingsAccess` from its Tweaks host. The access component owns the
+four existing daemon labels and wraps the existing configuration reader and
+native apply function. Construction performs no operation. Background queue,
+generation checks, cached state, UI messages and readback after either success
+or failure remain in the existing view flow. The inherited native function is
+still used; this extraction does not replace that implementation.
+
+`verify_ota_settings_access.py` checks screen/host parity against the reference
+and compiles the production access with recording stubs. It verifies no implicit
+action, exact read labels, unavailable and partial results, true/false action
+forwarding, failure propagation and independent injection. Strict concurrency
+checking with warnings as errors passes. Historical MobileGestalt, Liquid Glass
+and Hidden Icons host checks now account for the independently verified OTA and
+Screen Time constructor changes and pass. Project membership includes 151
+sources and rejects 354 invalid cases. Unsigned arm64e iOS Debug and Release
+builds pass. DarkSword/native sources are unchanged. No device action, IPA
+installation, physical behavior validation or merge to main occurred.
+
 ## OTA and Screen Time unused manager injection — 2026-11-10
 
 Reference before this cut: `ab06092`. `OTAView` and `ScreenTimeView` no longer

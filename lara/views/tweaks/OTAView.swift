@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct OTAView: View {
+    let access: EagleOTASettingsAccess
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("eagle.ota.lastVerifiedDisabled")
     private var lastVerifiedDisabled = false
@@ -12,13 +13,6 @@ struct OTAView: View {
     @State private var actionTargetDisabled: Bool?
     @State private var lastResult: String?
     @State private var refreshGeneration = 0
-
-    private let daemonLabels = [
-        "com.apple.mobile.softwareupdated",
-        "com.apple.OTATaskingAgent",
-        "com.apple.softwareupdateservicesd",
-        "com.apple.mobile.NRDUpdated",
-    ]
 
     var body: some View {
         List {
@@ -164,11 +158,11 @@ struct OTAView: View {
         refreshGeneration += 1
         let generation = refreshGeneration
         let cachedValue = hasVerifiedConfiguration ? lastVerifiedDisabled : nil
-        let labels = daemonLabels
+        let access = access
         configuration = .checking
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let readback = EagleLaunchdConfigurationReader.read(labels: labels)
+            let readback = access.readConfiguration()
             DispatchQueue.main.async {
                 guard generation == refreshGeneration else { return }
                 if let readback {
@@ -191,8 +185,9 @@ struct OTAView: View {
         refreshGeneration += 1
         isWorking = true
         actionTargetDisabled = disabled
+        let access = access
         DispatchQueue.global(qos: .userInitiated).async {
-            let succeeded = ota_set_disabled(disabled)
+            let succeeded = access.setDisabled(disabled)
             DispatchQueue.main.async {
                 isWorking = false
                 actionTargetDisabled = nil

@@ -93,7 +93,7 @@ struct TweaksView: View {
                 if EagleFeatureProfile.includes(.otaUpdates) {
                         NavigationLink(
                             LaraL10n.text(en: "OTA Updates", es: "Actualizaciones OTA"),
-                            destination: OTAView()
+                            destination: OTAView(access: .live)
                         )
                     }
                 if EagleFeatureProfile.includes(.screenTime) {
