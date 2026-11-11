@@ -34,6 +34,7 @@ for label, start in [('before', '        guard entries.count == parsedentries.co
 assert before == current, 'Editor, access gate, native write or temporary cleanup changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
 assert before.count('SystemColor(mgr: mgr)') == 1
 assert before.replace('SystemColor(mgr: mgr)', 'SystemColor(access: .legacy(manager: mgr))') == (root / path).read_text()

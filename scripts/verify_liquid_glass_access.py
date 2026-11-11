@@ -66,6 +66,7 @@ assert "mgr." not in current[:current.index("#Preview")]
 
 host_path = "lara/views/tweaks/TweaksView.swift"
 host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 host = host.replace("CustomView(mgr: mgr)", "CustomView(access: .legacy(manager: mgr))")
 host = host.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 # Account for the independently verified OTA and Screen Time constructor cuts.

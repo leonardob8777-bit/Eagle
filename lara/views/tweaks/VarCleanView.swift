@@ -25,14 +25,14 @@ nonisolated private struct varcleangroup: Identifiable, Hashable, Sendable {
 }
 
 struct VarCleanView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject var access: EagleVarCleanAccess
     @State private var groups: [varcleangroup] = []
     @State private var isrefreshing = false
     @State private var isdeleting = false
     @State private var statusmsg: String?
     @State private var showdeleteconfirm = false
 
-    private var cleanupok: Bool { mgr.sbxready }
+    private var cleanupok: Bool { access.canDelete }
 
     private var selectedcount: Int {
         groups.reduce(0) { $0 + $1.items.filter(\.isselected).count }

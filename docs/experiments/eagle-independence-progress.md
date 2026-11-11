@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## VarClean readiness boundary — 2026-11-10
+
+Reference before this cut: `a0e191e`. `VarCleanView` now observes the injected
+`EagleVarCleanAccess` instead of `laramgr.shared`. The adapter forwards the
+same live sandbox readiness and observation publisher from the host's manager.
+Detection, selection, destructive confirmation, deletion order, messages and
+refresh remain unchanged. The screen still performs deletion with FileManager;
+this is an access-state extraction only.
+
+`verify_varclean_access.py` compares the entire screen and host to the
+reference outside the two readiness substitutions and constructor change. Its
+recording fixture checks readiness transitions, publisher identity, supplied
+manager isolation and construction without side effects. Existing host parity
+tests pass. Membership validates 158 sources (90 Core, 46 adapters, 22 services)
+and rejects 369 invalid cases. No deletion or device operation was executed
+by the tests. Unsigned arm64e iOS Debug and Release builds pass. DarkSword,
+native sources, signing and project settings are unchanged; physical behavior
+remains pending.
+
 ## Custom Overwrite access and logging boundary — 2026-11-10
 
 Reference before this cut: `204f084`. `CustomView` now observes

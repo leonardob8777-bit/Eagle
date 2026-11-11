@@ -83,7 +83,7 @@ struct TweaksView: View {
                 
                 Section(header: HeaderLabel(text: "System", icon: "gear")) {
                 if EagleFeatureProfile.includes(.varClean) {
-                        NavigationLink("VarClean", destination: VarCleanView())
+                        NavigationLink("VarClean", destination: VarCleanView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.customOverwrite) {
