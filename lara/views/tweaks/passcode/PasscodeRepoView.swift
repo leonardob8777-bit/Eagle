@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct PasscodeRepoView: View {
-    @ObservedObject private var gallery = PasscodeGalleryManager.shared
+    @ObservedObject private var gallery = EaglePasscodeGalleryStore.shared
 
     var body: some View {
         List {

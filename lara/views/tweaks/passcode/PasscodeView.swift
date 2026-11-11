@@ -30,7 +30,7 @@ struct PasscodeView: View {
     @State private var statusMessage: String = ""
     @State private var loadedStyleName: String?
     @State private var openedStyle: PasscodeGalleryTheme?
-    @ObservedObject private var styleGallery = PasscodeGalleryManager.shared
+    @ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared
     @ObservedObject private var likes = EagleLikes.shared
     @AppStorage(EaglePasscodeFavorites.storageKey) private var favoriteStyleIDsJSON = "[]"
     

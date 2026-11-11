@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode gallery store in EagleServices — 2026-11-11
+
+Reference before this cut: `5c7a6f1`. The gallery manager and its catalog
+models moved together from `classes/tweaks/passcode` into
+`EagleServices/Passcode/EaglePasscodeGalleryStore.swift`. The renamed
+`EaglePasscodeGalleryStore` is used by the passcode screen, explore/style sheet,
+repository view and home preload. Original attribution is retained. The
+catalog URL, model names, parsing, localization behavior, request transport,
+verification rules and state updates are unchanged. This is an architectural
+move of existing code, not a clean-room rewrite; the catalog model still uses
+the `LaraL10n` compatibility alias.
+
+The gallery fixture compiles and runs the relocated service, checking catalog
+refresh, verified and corrupt previews, failed package download and cleanup
+of the downloading state. Source comparisons verify the service and all four
+consuming files differ only in the permitted transport/extraction and naming
+changes. Existing passcode screen-access and package-import checks pass.
+Project membership validates 180 sources (99 Core, 48 adapters, 33 services)
+and rejects 408 invalid cases. The independent Core/adapter module and
+unsigned arm64e app builds pass in Debug and Release. Physical-device
+validation remains pending.
+
 ## Passcode gallery transport boundary — 2026-11-11
 
 Reference before this cut: `446b9b7`. `PasscodeGalleryManager` now accepts

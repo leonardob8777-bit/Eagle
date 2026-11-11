@@ -18,7 +18,7 @@ expected = old[:start] + '''            do {
                 let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)
 
 ''' + old[end:]
-assert expected == (root / screen_path).read_text()
+assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / screen_path).read_text()
 
 runner = r'''
 import Foundation

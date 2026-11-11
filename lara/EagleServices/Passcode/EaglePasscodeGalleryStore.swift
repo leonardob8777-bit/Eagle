@@ -1,5 +1,5 @@
 //
-//  PasscodeGalleryManager.swift
+//  EaglePasscodeGalleryStore.swift
 //  lara
 //
 //  Created by neonmodder123 on 20/05/2026.
@@ -115,8 +115,8 @@ struct PasscodeRepoState: Identifiable {
 }
 
 @MainActor
-final class PasscodeGalleryManager: ObservableObject {
-    static let shared = PasscodeGalleryManager()
+final class EaglePasscodeGalleryStore: ObservableObject {
+    static let shared = EaglePasscodeGalleryStore()
 
     @Published var repos: [PasscodeRepoState] = []
     @Published var downloading: Set<String> = []

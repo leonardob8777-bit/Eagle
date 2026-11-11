@@ -30,7 +30,7 @@ enum EaglePasscodeFavorites {
 
 struct PasscodeExploreView: View {
     @ObservedObject var access: EaglePasscodeScreenAccess
-    @ObservedObject private var gallery = PasscodeGalleryManager.shared
+    @ObservedObject private var gallery = EaglePasscodeGalleryStore.shared
     @ObservedObject private var likes = EagleLikes.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(EaglePasscodeFavorites.storageKey)
@@ -358,7 +358,7 @@ struct PasscodeStyleThumbnail: View {
 /// screen's row of styles.
 struct PasscodeStyleSheet: View {
     let theme: PasscodeGalleryTheme
-    @ObservedObject var gallery: PasscodeGalleryManager
+    @ObservedObject var gallery: EaglePasscodeGalleryStore
     @ObservedObject var access: EaglePasscodeScreenAccess
     let onUse: () -> Void
     @Environment(\.dismiss) private var dismiss

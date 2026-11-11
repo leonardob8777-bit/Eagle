@@ -15,7 +15,16 @@ expected = old.replace("    private let repoURLs = [defaultPasscodeRepoURL]", ''
     }''').replace("URLSession.shared.data(for: request)", "transport.requestData(request)").replace(
     "URLSession.shared.data(for: req)", "transport.requestData(req)"
 ).replace("URLSession.shared.data(from: fileURL)", "transport.urlData(fileURL)")
-assert expected == (root / path).read_text()
+store_path = "lara/EagleServices/Passcode/EaglePasscodeGalleryStore.swift"
+assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / store_path).read_text()
+for screen in [
+    "lara/views/tweaks/passcode/PasscodeView.swift",
+    "lara/views/tweaks/passcode/PasscodeExploreView.swift",
+    "lara/views/tweaks/passcode/PasscodeRepoView.swift",
+    "lara/views/new/EagleHomeView.swift",
+]:
+    before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
+    assert before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / screen).read_text()
 
 swift = r'''
 import Foundation
@@ -66,7 +75,7 @@ actor Recorder {
             requestData: { await recorder.request($0) },
             urlData: { await recorder.package($0) }
         )
-        let manager = PasscodeGalleryManager(transport: transport)
+        let manager = EaglePasscodeGalleryStore(transport: transport)
         await manager.refreshRepos(forceRefresh: true)
         precondition(manager.loadError == nil && manager.themes.count == 1 && !manager.isLoading)
         let theme = manager.themes[0]
@@ -100,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
-        str(root / path), str(source), "-o", str(binary),
+        str(root / store_path), str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)
 print("PASS: manager unchanged outside transport injection; no network or package writes")

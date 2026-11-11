@@ -18,6 +18,8 @@ def exact_changes(path, changes, expected_commit=None):
     )
     if expected_commit is None and path.endswith('PasscodeExploreView.swift'):
         before = before.replace('LaraL10n', 'EagleLocalization')
+    if expected_commit is None:
+        before = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
     assert before == current, path
 
 
