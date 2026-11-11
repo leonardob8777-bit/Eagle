@@ -23,7 +23,7 @@ def block(text, marker):
 swift = r'''
 import Foundation
 protocol ObservableObject {}
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")

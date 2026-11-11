@@ -53,7 +53,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
     func restoreBackup(targetPath: String) throws {
         guard let data = originalDataIfAvailable(targetPath: targetPath), !data.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The original digit backup is missing or unreadable.",
                     es: "La copia del número original falta o no se puede leer."
                 )
@@ -69,7 +69,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         let restored = fileAccess.read(targetPath, 8 * 1024 * 1024)
         guard restored == data else {
             throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The restored digit could not be verified. Its original backup is retained.",
                     es: "No se pudo verificar el número restaurado. Se conserva su copia original."
                 )
@@ -95,7 +95,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
 
         guard !allTargets.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 5, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "No original digit backups were found to restore.",
                     es: "No se encontraron copias de números originales para restaurar."
                 )
@@ -113,7 +113,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
         if !failures.isEmpty {
             throw NSError(domain: "PasscodeTheme", code: 6, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "Could not restore \(failures.count) digit files. Original backups are retained.",
                     es: "No se pudieron restaurar \(failures.count) archivos de números. Se conservan las copias originales."
                 ) + "\n" + failures.joined(separator: "\n")
@@ -124,7 +124,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
     func applyImage(data: Data, to targetPath: String) throws {
         guard !data.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 8, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The selected digit image is empty.",
                     es: "La imagen del número seleccionado está vacía."
                 )
@@ -135,7 +135,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
             throw NSError(
                 domain: "PasscodeTheme",
                 code: 4,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The original digit could not be saved.",
                     es: "No se pudo guardar el número original."
                 )]
@@ -148,7 +148,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
         guard let previous = readCurrent(), !previous.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
-                NSLocalizedDescriptionKey: LaraL10n.text(
+                NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The current digit could not be saved before applying the image.",
                     es: "No se pudo guardar el número actual antes de aplicar la imagen."
                 )
@@ -163,11 +163,11 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 recovered = rollback.ok && readCurrent() == previous
             }
             let detail = recovered
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "The digit was not applied. The previous image is preserved.",
                     es: "El número no se aplicó. Se conserva la imagen anterior."
                 )
-                : LaraL10n.text(
+                : EagleLocalization.text(
                     en: "The digit could not be applied or recovered. Its original backup is retained; use Restore to retry recovery.",
                     es: "No se pudo aplicar ni recuperar el número. Se conserva su copia original; usa Restaurar para reintentar la recuperación."
                 )

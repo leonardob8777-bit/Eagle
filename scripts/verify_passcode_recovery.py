@@ -22,7 +22,7 @@ protocol ObservableObject {}
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 final class laramgr {
     static let shared = laramgr()
     var failPath: String?

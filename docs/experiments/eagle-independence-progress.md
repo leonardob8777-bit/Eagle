@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode direct Eagle localization — 2026-11-11
+
+Reference before this cut: `bc70071`. The theme manager, passcode screen and
+explore/style sheet now call `EagleLocalization` directly at all 63 text sites.
+Inspection confirmed `LaraL10n` is already a typealias of `EagleLocalization`:
+the dependency mentioned in the previous entry was a compatibility name, not
+a separate Lara translation implementation. This cut removes those alias
+references while keeping the exact text arguments and existing language
+preference behavior.
+
+Source comparison against the reference confirms only that identifier changed
+in the three production files. The localization verifier passes its preference,
+language-change, alias and resource-fallback checks. Passcode screen access,
+write-safety and recovery fixtures also pass, including all ten digits and
+legacy backup restoration. Unsigned arm64e iOS builds pass in Debug and
+Release. Physical-device validation remains pending.
+
 ## Passcode theme service extraction — 2026-11-11
 
 Reference before this cut: `7696d37`. The backup, apply, readback, rollback

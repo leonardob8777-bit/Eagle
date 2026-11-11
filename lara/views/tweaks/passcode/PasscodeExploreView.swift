@@ -116,11 +116,11 @@ struct PasscodeExploreView: View {
             .padding(16)
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Passcode styles", es: "Estilos de código"))
+        .navigationTitle(EagleLocalization.text(en: "Passcode styles", es: "Estilos de código"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
             text: $searchTerm,
-            prompt: LaraL10n.text(en: "Search style or creator", es: "Buscar estilo o creador")
+            prompt: EagleLocalization.text(en: "Search style or creator", es: "Buscar estilo o creador")
         )
         .refreshable { await gallery.loadThemes(forceRefresh: true) }
         .task { if gallery.themes.isEmpty { await gallery.loadThemes() } }
@@ -135,14 +135,14 @@ struct PasscodeExploreView: View {
                     Image(systemName: showsFavoritesOnly ? "heart.fill" : "heart")
                 }
                 .accessibilityLabel(showsFavoritesOnly
-                    ? LaraL10n.text(en: "Show all styles", es: "Mostrar todos los estilos")
-                    : LaraL10n.text(en: "Show favorite styles", es: "Mostrar estilos favoritos"))
+                    ? EagleLocalization.text(en: "Show all styles", es: "Mostrar todos los estilos")
+                    : EagleLocalization.text(en: "Show favorite styles", es: "Mostrar estilos favoritos"))
                 .accessibilityValue(showsFavoritesOnly
-                    ? LaraL10n.text(en: "Favorites only", es: "Solo favoritos")
-                    : LaraL10n.text(en: "All styles", es: "Todos los estilos"))
+                    ? EagleLocalization.text(en: "Favorites only", es: "Solo favoritos")
+                    : EagleLocalization.text(en: "All styles", es: "Todos los estilos"))
             }
         }
-        .eagleStatus($alertMessage, title: LaraL10n.text(en: "Passcode styles", es: "Estilos del código"))
+        .eagleStatus($alertMessage, title: EagleLocalization.text(en: "Passcode styles", es: "Estilos del código"))
         .sheet(item: $openedTheme) { theme in
             PasscodeStyleSheet(theme: theme, gallery: gallery, access: access) {
                 Task { await handleDownload(theme) }
@@ -153,24 +153,24 @@ struct PasscodeExploreView: View {
     private var emptyTitle: String {
         if showsFavoritesOnly {
             return searchTerm.isEmpty
-                ? LaraL10n.text(en: "No favorite styles yet", es: "Todavía no hay estilos favoritos")
-                : LaraL10n.text(en: "No matching favorites", es: "No hay favoritos coincidentes")
+                ? EagleLocalization.text(en: "No favorite styles yet", es: "Todavía no hay estilos favoritos")
+                : EagleLocalization.text(en: "No matching favorites", es: "No hay favoritos coincidentes")
         }
         return searchTerm.isEmpty
-            ? LaraL10n.text(en: "Eagle styles are coming soon", es: "Pronto habrá estilos Eagle")
-            : LaraL10n.text(en: "No styles found", es: "No encontramos estilos")
+            ? EagleLocalization.text(en: "Eagle styles are coming soon", es: "Pronto habrá estilos Eagle")
+            : EagleLocalization.text(en: "No styles found", es: "No encontramos estilos")
     }
 
     private var emptyMessage: String {
         if showsFavoritesOnly && searchTerm.isEmpty {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Tap the heart on a style to save it here.",
                 es: "Toca el corazón de un estilo para guardarlo aquí."
             )
         }
         return searchTerm.isEmpty
-            ? LaraL10n.text(en: "New styles will appear here when published.", es: "Los estilos nuevos aparecerán aquí al publicarse.")
-            : LaraL10n.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador.")
+            ? EagleLocalization.text(en: "New styles will appear here when published.", es: "Los estilos nuevos aparecerán aquí al publicarse.")
+            : EagleLocalization.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador.")
     }
 
     private func toggleFavorite(_ theme: PasscodeGalleryTheme) {
@@ -187,7 +187,7 @@ struct PasscodeExploreView: View {
     private var loadingView: some View {
         VStack(spacing: 12) {
             ProgressView().controlSize(.large)
-            Text(LaraL10n.text(en: "Loading styles…", es: "Cargando estilos…"))
+            Text(EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -197,7 +197,7 @@ struct PasscodeExploreView: View {
 
     private func errorView(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Styles could not be loaded",
                 es: "No se pudieron cargar los estilos"
             ))
@@ -205,7 +205,7 @@ struct PasscodeExploreView: View {
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Button(LaraL10n.text(en: "Try Again", es: "Intentar de nuevo")) {
+            Button(EagleLocalization.text(en: "Try Again", es: "Intentar de nuevo")) {
                 Task { await gallery.loadThemes(forceRefresh: true) }
             }
             .buttonStyle(.borderedProminent)
@@ -268,8 +268,8 @@ private struct PasscodeGalleryCard: View {
             Button(action: onToggleFavorite) {
                 Label(
                     isFavorite
-                        ? LaraL10n.text(en: "Remove like", es: "Quitar me gusta")
-                        : LaraL10n.text(en: "Like", es: "Me gusta"),
+                        ? EagleLocalization.text(en: "Remove like", es: "Quitar me gusta")
+                        : EagleLocalization.text(en: "Like", es: "Me gusta"),
                     systemImage: isFavorite ? "heart.slash" : "heart"
                 )
             }
@@ -405,7 +405,7 @@ struct PasscodeStyleSheet: View {
                                 .lineLimit(1)
                             Text(theme.canInstall
                                 ? theme.authorLine
-                                : LaraL10n.text(en: "Preview only for now", es: "Por ahora, solo vista previa"))
+                                : EagleLocalization.text(en: "Preview only for now", es: "Por ahora, solo vista previa"))
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -417,7 +417,7 @@ struct PasscodeStyleSheet: View {
                         if let wallpaperID = theme.wallpaperID {
                             NavigationLink {
                                 WallpaperGalleryView(matchingWallpaperID: wallpaperID)
-                                    .navigationTitle(LaraL10n.text(en: "Matching wallpaper", es: "Fondo a juego"))
+                                    .navigationTitle(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
                                     .navigationBarTitleDisplayMode(.inline)
                             } label: {
                                 Image(systemName: "photo")
@@ -428,7 +428,7 @@ struct PasscodeStyleSheet: View {
                                     .overlay { Circle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
                             }
                             .buttonStyle(EaglePressableStyle(kind: .swatch))
-                            .accessibilityLabel(LaraL10n.text(en: "Matching wallpaper", es: "Fondo a juego"))
+                            .accessibilityLabel(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
                         }
                     }
                     .padding(.horizontal, 4)
@@ -445,7 +445,7 @@ struct PasscodeStyleSheet: View {
                             dismiss()
                             onUse()
                         } label: {
-                            Text(LaraL10n.text(en: "Use style", es: "Usar estilo"))
+                            Text(EagleLocalization.text(en: "Use style", es: "Usar estilo"))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(EagleApplyButtonStyle(busy: gallery.isDownloading(theme)))
@@ -464,7 +464,7 @@ struct PasscodeStyleSheet: View {
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(.secondary)
                     }
-                    .accessibilityLabel(LaraL10n.text(en: "Close", es: "Cerrar"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Close", es: "Cerrar"))
                 }
             }
             .task {

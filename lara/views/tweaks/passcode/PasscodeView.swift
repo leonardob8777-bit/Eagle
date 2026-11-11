@@ -116,7 +116,7 @@ struct PasscodeView: View {
                     Button {
                         applyTheme()
                     } label: {
-                        Text(LaraL10n.text(en: "Apply style", es: "Aplicar estilo"))
+                        Text(EagleLocalization.text(en: "Apply style", es: "Aplicar estilo"))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(EagleApplyButtonStyle(busy: processing || passcodeThemeManager.isApplying))
@@ -130,7 +130,7 @@ struct PasscodeView: View {
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Passcode", es: "Código"))
+        .navigationTitle(EagleLocalization.text(en: "Passcode", es: "Código"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -139,7 +139,7 @@ struct PasscodeView: View {
                         showFilePicker = true
                     } label: {
                         Label(
-                            LaraL10n.text(en: "Import .passthm file", es: "Importar archivo .passthm"),
+                            EagleLocalization.text(en: "Import .passthm file", es: "Importar archivo .passthm"),
                             systemImage: "square.and.arrow.down"
                         )
                     }
@@ -151,7 +151,7 @@ struct PasscodeView: View {
                         loadedStyleName = nil
                     } label: {
                         Label(
-                            LaraL10n.text(en: "Clear selection", es: "Limpiar selección"),
+                            EagleLocalization.text(en: "Clear selection", es: "Limpiar selección"),
                             systemImage: "xmark.circle"
                         )
                     }
@@ -161,7 +161,7 @@ struct PasscodeView: View {
                         restoreTheme()
                     } label: {
                         Label(
-                            LaraL10n.text(
+                            EagleLocalization.text(
                                 en: "Restore original digits",
                                 es: "Restaurar números originales"
                             ),
@@ -172,7 +172,7 @@ struct PasscodeView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-                .accessibilityLabel(LaraL10n.text(en: "More options", es: "Más opciones"))
+                .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
             }
         }
         .sheet(item: $showImagePicker) { keyId in
@@ -185,7 +185,7 @@ struct PasscodeView: View {
             let failed = message.hasPrefix("Error")
             let firstLine = message.components(separatedBy: "\n").first ?? message
             let short = failed ? String(firstLine.dropFirst("Error:".count)).trimmingCharacters(in: .whitespaces) : firstLine
-            EagleNotifications.shared.result(!failed, title: LaraL10n.text(en: "Passcode", es: "Código"), message: short)
+            EagleNotifications.shared.result(!failed, title: EagleLocalization.text(en: "Passcode", es: "Código"), message: short)
             if !message.contains("\n") { statusMessage = "" }
         }
         .sheet(item: $openedStyle) { theme in
@@ -226,7 +226,7 @@ struct PasscodeView: View {
                     ZStack {
                         PasscodePreviewBackdrop(reduceMotion: reduceMotion)
                         VStack(spacing: 0) {
-                            Text(LaraL10n.text(en: "Enter Passcode", es: "Introduce el código"))
+                            Text(EagleLocalization.text(en: "Enter Passcode", es: "Introduce el código"))
                                 .font(.system(size: width * 0.068))
                                 .foregroundStyle(.white)
                                 .padding(.top, proxy.size.height * 0.2)
@@ -261,9 +261,9 @@ struct PasscodeView: View {
                             Spacer(minLength: 0)
 
                             HStack {
-                                Text(LaraL10n.text(en: "Emergency", es: "Emergencia"))
+                                Text(EagleLocalization.text(en: "Emergency", es: "Emergencia"))
                                 Spacer()
-                                Text(LaraL10n.text(en: "Cancel", es: "Cancelar"))
+                                Text(EagleLocalization.text(en: "Cancel", es: "Cancelar"))
                             }
                             .font(.system(size: width * 0.052))
                             .foregroundStyle(.white)
@@ -278,9 +278,9 @@ struct PasscodeView: View {
             .environment(\.colorScheme, .dark)
 
             VStack(spacing: 2) {
-                Text(loadedStyleName ?? LaraL10n.text(en: "Your passcode", es: "Tu código"))
+                Text(loadedStyleName ?? EagleLocalization.text(en: "Your passcode", es: "Tu código"))
                     .font(.headline)
-                Text(LaraL10n.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
+                Text(EagleLocalization.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
                     .font(.caption)
                     .opacity(0.6)
             }
@@ -295,7 +295,7 @@ struct PasscodeView: View {
     private var stylesCarousel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(LaraL10n.text(en: "Eagle styles", es: "Estilos Eagle"))
+                Text(EagleLocalization.text(en: "Eagle styles", es: "Estilos Eagle"))
                     .font(.title3.weight(.bold))
                 Spacer()
                 NavigationLink {
@@ -305,7 +305,7 @@ struct PasscodeView: View {
                     }
                 } label: {
                     HStack(spacing: 3) {
-                        Text(LaraL10n.text(en: "See all", es: "Ver todos"))
+                        Text(EagleLocalization.text(en: "See all", es: "Ver todos"))
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
                     }
@@ -321,8 +321,8 @@ struct PasscodeView: View {
                         ProgressView()
                     }
                     Text(styleGallery.isLoading
-                        ? LaraL10n.text(en: "Loading styles…", es: "Cargando estilos…")
-                        : LaraL10n.text(en: "Styles could not be loaded.", es: "No se pudieron cargar los estilos."))
+                        ? EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…")
+                        : EagleLocalization.text(en: "Styles could not be loaded.", es: "No se pudieron cargar los estilos."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -390,7 +390,7 @@ struct PasscodeView: View {
     func importPassthmFile(url: URL, styleName: String? = nil) {
         let name = styleName ?? url.deletingPathExtension().lastPathComponent
         processing = true
-        statusMessage = LaraL10n.text(en: "Importing style…", es: "Importando estilo…")
+        statusMessage = EagleLocalization.text(en: "Importing style…", es: "Importando estilo…")
         
         DispatchQueue.global(qos: .userInitiated).async {
             let accessing = url.startAccessingSecurityScopedResource()
@@ -421,7 +421,7 @@ struct PasscodeView: View {
                     }
                     if !extractedKeys.isEmpty { loadedStyleName = name }
                     processing = false
-                    statusMessage = LaraL10n.text(
+                    statusMessage = EagleLocalization.text(
                         en: "Imported \(extractedKeys.count) digits.",
                         es: "Se importaron \(extractedKeys.count) números."
                     )
@@ -518,7 +518,7 @@ struct PasscodeView: View {
     
     func applyTheme() {
         guard access.isReady else {
-            statusMessage = LaraL10n.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
+            statusMessage = EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
             return
         }
 
@@ -529,7 +529,7 @@ struct PasscodeView: View {
             guard let basePath = resolveTelephonyBasePath() else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = LaraL10n.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
+                    statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
                 }
                 return
             }
@@ -538,7 +538,7 @@ struct PasscodeView: View {
             guard let enumerator = fm.enumerator(atPath: basePath) else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = LaraL10n.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales.")
+                    statusMessage = EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales.")
                 }
                 return
             }
@@ -562,7 +562,7 @@ struct PasscodeView: View {
             DispatchQueue.main.async {
                 passcodeThemeManager.isApplying = true
                 passcodeThemeManager.progress = 0
-                passcodeThemeManager.message = LaraL10n.text(en: "Preparing style…", es: "Preparando estilo…")
+                passcodeThemeManager.message = EagleLocalization.text(en: "Preparing style…", es: "Preparando estilo…")
             }
 
             defer {
@@ -580,7 +580,7 @@ struct PasscodeView: View {
 
                     DispatchQueue.main.async {
                         passcodeThemeManager.progress = Double(index) / total
-                        passcodeThemeManager.message = LaraL10n.text(en: "Applying digit \(keyId)", es: "Aplicando número \(keyId)")
+                        passcodeThemeManager.message = EagleLocalization.text(en: "Applying digit \(keyId)", es: "Aplicando número \(keyId)")
                     }
 
                     if matched.isEmpty {
@@ -607,11 +607,11 @@ struct PasscodeView: View {
                 passcodeThemeManager.progress = 1.0
 
                 if failCount == 0 {
-                    passcodeThemeManager.message = LaraL10n.text(en: "Done", es: "Listo")
-                    statusMessage = LaraL10n.text(en: "The style was applied successfully.", es: "El estilo se aplicó correctamente.")
+                    passcodeThemeManager.message = EagleLocalization.text(en: "Done", es: "Listo")
+                    statusMessage = EagleLocalization.text(en: "The style was applied successfully.", es: "El estilo se aplicó correctamente.")
                 } else {
-                    passcodeThemeManager.message = LaraL10n.text(en: "Finished with errors", es: "Terminado con errores")
-                    statusMessage = LaraL10n.text(
+                    passcodeThemeManager.message = EagleLocalization.text(en: "Finished with errors", es: "Terminado con errores")
+                    statusMessage = EagleLocalization.text(
                         en: "Error: \(successCount) files were applied and \(failCount) failed.\n\n\(errors.joined(separator: "\n"))",
                         es: "Error: se aplicaron \(successCount) archivos y fallaron \(failCount).\n\n\(errors.joined(separator: "\n"))"
                     )
@@ -643,7 +643,7 @@ struct PasscodeView: View {
     
     func restoreTheme() {
         guard access.isReady else {
-            statusMessage = LaraL10n.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
+            statusMessage = EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
             return
         }
         processing = true
@@ -653,7 +653,7 @@ struct PasscodeView: View {
             guard let basePath = resolveTelephonyBasePath() else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = LaraL10n.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
+                    statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
                 }
                 return
             }
@@ -664,7 +664,7 @@ struct PasscodeView: View {
                 }
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = LaraL10n.text(en: "The original digits were restored.", es: "Se restauraron los números originales.")
+                    statusMessage = EagleLocalization.text(en: "The original digits were restored.", es: "Se restauraron los números originales.")
                 }
             } catch {
                 DispatchQueue.main.async {

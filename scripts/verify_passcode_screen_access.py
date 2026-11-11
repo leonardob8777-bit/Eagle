@@ -16,6 +16,8 @@ def exact_changes(path, changes, expected_commit=None):
     current = (root / path).read_text() if expected_commit is None else subprocess.check_output(
         ['git', 'show', f'{expected_commit}:{path}'], cwd=root, text=True
     )
+    if expected_commit is None and path.endswith('PasscodeExploreView.swift'):
+        before = before.replace('LaraL10n', 'EagleLocalization')
     assert before == current, path
 
 
