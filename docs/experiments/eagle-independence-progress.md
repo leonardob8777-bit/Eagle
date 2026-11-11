@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## Font repository store extraction — 2026-11-11
+
+Reference before this cut: `e0a867d`. Repository models, the `fontrepos`
+preference codec, catalog fetch, download state and `FontRepos`/`EmojiRepos`
+cache paths now live in `EagleFontRepositoryStore` under EagleServices.
+`FontPicker` keeps the same repository and apply screens, file availability
+checks, download buttons and notifications. The store preserves the inherited
+default `rooootdev/larafonts` URL and template link; replacing that catalog
+requires a separate content and ownership decision. This extraction does not
+change download retry or verification behavior.
+
+`verify_font_repository_store.py` compares both extracted files with the
+reference outside the explicit relocation and naming changes. It compiles the
+real store and checks the legacy/default catalog contract, the `emoji` and
+`emojis` JSON fields and exact local cache locations without network access.
+Font access, target and imported-library checks pass. Project membership
+validates 167 sources (92 Core, 46 adapters, 29 services) and rejects 390
+invalid cases. The independent Core module and unsigned arm64e iOS app builds
+pass in Debug and Release. No repository download or physical-device apply was
+performed.
+
 ## Font overwrite access boundary — 2026-11-11
 
 Reference before this cut: `affcaf8`. `FontPicker` and its repository rows now

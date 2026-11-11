@@ -23,7 +23,11 @@ old = '            \t\taccess.record("emoji font must be .ttc, got .\\(localurl.
 new = '                access.record("emoji font must be .ttc, got .\\(localurl.pathExtension)")'
 assert before.count(old) == 1
 before = before.replace(old, new)
-assert before == (root / path).read_text(), 'Font UI, file operations, notifications or messages changed'
+assert before == subprocess.check_output(['git', 'show', f'e0a867d:{path}'], cwd=root, text=True), \
+    'Font access cut changed UI, file operations, notifications or messages'
+current = (root / path).read_text()
+assert current.count('@ObservedObject var access: EagleFontAccess') == 3
+assert 'mgr.' not in current and '@ObservedObject var mgr: laramgr' not in current
 host_path = 'lara/views/tweaks/TweaksView.swift'
 host = subprocess.check_output(['git', 'show', f'{reference}:{host_path}'], cwd=root, text=True)
 old = 'FontPicker(mgr: mgr)'

@@ -161,6 +161,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
 )
 APP_SERVICE_RELATIVE_PATHS = (
     "lara/EagleServices/Fonts/EagleFontAccess.swift",
+    "lara/EagleServices/Fonts/EagleFontRepositoryStore.swift",
     "lara/EagleServices/Files/EagleWhitelistWriter.swift",
     "lara/EagleServices/Files/EagleWhitelistDocument.swift",
     "lara/EagleServices/Files/EagleWhitelistAccess.swift",

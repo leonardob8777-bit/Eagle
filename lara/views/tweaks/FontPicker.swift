@@ -31,7 +31,7 @@ struct FontPicker: View {
     @State private var showimporter = false
     private let fontLibrary = EagleImportedFontLibrary()
     @State private var customfonts: [EagleImportedFont] = EagleImportedFontLibrary().load()
-    @StateObject private var repostore = fontrepostore()
+    @StateObject private var repostore = EagleFontRepositoryStore()
     @State private var showrepomgr = false
     @AppStorage("eagle.fonts.selectedTarget")
     private var selectedTarget: styletarget = .standard
@@ -293,7 +293,7 @@ struct FontPicker: View {
         )
     }
 
-    private func filtered(_ items: [fontrepofont]) -> [fontrepofont] {
+    private func filtered(_ items: [EagleFontRepoAsset]) -> [EagleFontRepoAsset] {
         guard !normalizedSearch.isEmpty else { return items }
         return items.filter { matchesSearch($0.name) }
     }
@@ -344,88 +344,14 @@ private func viewfontfile(path: String, size: CGFloat) -> Font {
     return .system(size: size)
 }
 
-private let fontrepokey = "fontrepos"
-private let defaultrepo = "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json"
-
-private func loadrepourls() -> [String] {
-    if let storeddata = UserDefaults.standard.data(forKey: fontrepokey),
-       let urls = try? JSONDecoder().decode([String].self, from: storeddata),
-       !urls.isEmpty {
-        return urls
-    }
-    return [defaultrepo]
-}
-
-private func saverepourls(_ urls: [String]) {
-    if let encoded = try? JSONEncoder().encode(urls) {
-        UserDefaults.standard.set(encoded, forKey: fontrepokey)
-    }
-}
-
-private func isdefaultrepo(_ url: String) -> Bool {
-    url == defaultrepo
-}
-
-struct fontrepostate: Identifiable {
-    let id: String
-    let url: String
-    var isloading: Bool
-    var error: String?
-    var data: fontrepodata?
-
-    init(url: String, isloading: Bool, error: String?, data: fontrepodata?) {
-        self.id = url
-        self.url = url
-        self.isloading = isloading
-        self.error = error
-        self.data = data
-    }
-}
-
-	struct fontrepodata: Decodable, Identifiable {
-	    var id: String { name }
-	    let name: String
-	    let author: String
-	    let icon: String?
-	    let fonts: [fontrepofont]
-	    let emojis: [fontrepofont]
-
-	    enum CodingKeys: String, CodingKey {
-	        case name = "repo_name"
-	        case author = "repo_author"
-	        case icon = "repo_icon"
-	        case fonts
-	        case emojis
-	        case emoji
-	    }
-
-	    init(from decoder: Decoder) throws {
-	        let container = try decoder.container(keyedBy: CodingKeys.self)
-	        name = try container.decode(String.self, forKey: .name)
-	        author = try container.decode(String.self, forKey: .author)
-	        icon = try container.decodeIfPresent(String.self, forKey: .icon)
-	        fonts = try container.decodeIfPresent([fontrepofont].self, forKey: .fonts) ?? []
-	        emojis = try container.decodeIfPresent([fontrepofont].self, forKey: .emojis)
-	            ?? container.decodeIfPresent([fontrepofont].self, forKey: .emoji)
-	            ?? []
-	    }
-	}
-
-struct fontrepofont: Decodable, Identifiable {
-    var id: String { url }
-    let name: String
-    let url: String
-    let format: String?
-}
-
 struct repofontrow: View {
     @ObservedObject var access: EagleFontAccess
-    let repo: fontrepodata
-    let font: fontrepofont
-    @ObservedObject var repostore: fontrepostore
+    let repo: EagleFontRepoData
+    let font: EagleFontRepoAsset
+    @ObservedObject var repostore: EagleFontRepositoryStore
 
     var body: some View {
-        let localurl = localfonturl(repo: repo, font: font)
+        let localurl = EagleFontRepositoryStore.localFontURL(repo: repo, font: font)
         let iddownloaded = localurl.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
 
         Button {
@@ -460,13 +386,13 @@ struct repofontrow: View {
 
 private struct repoemojirow: View {
     @ObservedObject var access: EagleFontAccess
-    let repo: fontrepodata
-    let emoji: fontrepofont
-    @ObservedObject var repostore: fontrepostore
+    let repo: EagleFontRepoData
+    let emoji: EagleFontRepoAsset
+    @ObservedObject var repostore: EagleFontRepositoryStore
     let emojipath: String
 
     var body: some View {
-        let localurl = localemojiurl(repo: repo, emoji: emoji)
+        let localurl = EagleFontRepositoryStore.localEmojiURL(repo: repo, emoji: emoji)
         let isdownloaded = localurl.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
 
         Button {
@@ -506,7 +432,7 @@ private struct repoemojirow: View {
 }
 
 struct FontRepoView: View {
-    @ObservedObject var repostore: fontrepostore
+    @ObservedObject var repostore: EagleFontRepositoryStore
     @State private var showaddrepo = false
     @State private var newrepourl = ""
 
@@ -546,7 +472,7 @@ struct FontRepoView: View {
                                 Text(error)
                                     .font(.caption)
                                     .foregroundColor(.orange)
-                            } else if !isdefaultrepo(repo.url) {
+                            } else if !EagleFontRepositoryStore.isDefaultRepo(repo.url) {
                                 Button(role: .destructive) {
                                     repostore.removerepo(repo.url)
                                 } label: {
@@ -555,7 +481,7 @@ struct FontRepoView: View {
                             }
                         }
                         .swipeActions {
-                            if !isdefaultrepo(repo.url) {
+                            if !EagleFontRepositoryStore.isDefaultRepo(repo.url) {
                                 Button(role: .destructive) {
                                     repostore.removerepo(repo.url)
                                 } label: {
@@ -599,177 +525,8 @@ struct FontRepoView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Example: \n\(defaultrepo)")
+                Text("Example: \n\(EagleFontRepositoryStore.defaultRepoURL)")
             }
         }
-    }
-}
-
-private func localfonturl(repo: fontrepodata, font: fontrepofont) -> URL? {
-    guard let remoteurl = URL(string: font.url) else { return nil }
-    let fm = FileManager.default
-    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let repoDir = docs.appendingPathComponent("FontRepos")
-        .appendingPathComponent(sanitizefilename(repo.name))
-    return repoDir.appendingPathComponent(remoteurl.lastPathComponent)
-}
-
-private func localemojiurl(repo: fontrepodata, emoji: fontrepofont) -> URL? {
-    guard let remoteurl = URL(string: emoji.url) else { return nil }
-    let fm = FileManager.default
-    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let repoDir = docs.appendingPathComponent("EmojiRepos")
-        .appendingPathComponent(sanitizefilename(repo.name))
-    return repoDir.appendingPathComponent(remoteurl.lastPathComponent)
-}
-
-private func sanitizefilename(_ name: String) -> String {
-    let allowed = CharacterSet.alphanumerics.union(.init(charactersIn: "._-"))
-    let cleaned = name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
-    return String(cleaned)
-}
-
-final class fontrepostore: ObservableObject {
-    @Published var repos: [fontrepostate] = []
-    @Published var downloading: Set<String> = []
-
-    private var repourls: [String] = loadrepourls()
-    private var pendingdownload: Set<String> = []
-
-    @MainActor
-    func refreshrepos() async {
-        let urls = repourls
-        repos = urls.map { fontrepostate(url: $0, isloading: true, error: nil, data: nil) }
-
-        await withTaskGroup(of: (String, Result<fontrepodata, Error>).self) { group in
-            for url in urls {
-                group.addTask {
-                    do {
-                        let repodata = try await self.fetchrepo(url)
-                        return (url, .success(repodata))
-                    } catch {
-                        return (url, .failure(error))
-                    }
-                }
-            }
-
-            for await (url, result) in group {
-                if let idx = repos.firstIndex(where: { $0.url == url }) {
-                    repos[idx].isloading = false
-                    switch result {
-                    case .success(let repodata):
-                        repos[idx].data = repodata
-                        repos[idx].error = nil
-                        let repo = repodata
-                        Task {
-                            await self.ensurerepofontsdownloaded(repo)
-                            _ = await MainActor.run {
-                                self.pendingdownload.remove(url)
-                            }
-                        }
-                    case .failure(let error):
-                        repos[idx].data = nil
-                        repos[idx].error = error.localizedDescription
-                    }
-                }
-            }
-        }
-    }
-
-    func addrepo(_ urlString: String) async {
-        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, URL(string: trimmed) != nil else { return }
-        guard !repourls.contains(trimmed) else { return }
-        repourls.append(trimmed)
-        saverepourls(repourls)
-        pendingdownload.insert(trimmed)
-        await refreshrepos()
-    }
-
-    func removerepo(_ url: String) {
-        repourls.removeAll { $0 == url }
-        if repourls.isEmpty {
-            repourls = [defaultrepo]
-        }
-        saverepourls(repourls)
-        Task { @MainActor in
-            await refreshrepos()
-        }
-    }
-
-    func dlallfonts(for repoURL: String, repo: fontrepodata? = nil) async {
-        let repoData = repo ?? repos.first(where: { $0.url == repoURL })?.data
-        guard let repoData else { return }
-        for font in repoData.fonts {
-            await dlfont(font, repo: repoData)
-        }
-    }
-
-    func ensurerepofontsdownloaded(_ repo: fontrepodata) async {
-        for font in repo.fonts {
-            guard let localurl = localfonturl(repo: repo, font: font) else { continue }
-            if FileManager.default.fileExists(atPath: localurl.path) {
-                continue
-            }
-            await dlfont(font, repo: repo)
-        }
-    }
-
-    func dlfont(_ font: fontrepofont, repo: fontrepodata) async {
-        _ = await MainActor.run { downloading.insert(font.url) }
-        defer { Task { @MainActor in downloading.remove(font.url) } }
-
-        guard let remoteurl = URL(string: font.url) else { return }
-        guard let localurl = localfonturl(repo: repo, font: font) else { return }
-        if FileManager.default.fileExists(atPath: localurl.path) { return }
-
-        do {
-            let (tempurl, _) = try await URLSession.shared.download(from: remoteurl)
-            let fm = FileManager.default
-            try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: localurl.path) {
-                try fm.removeItem(at: localurl)
-            }
-            try fm.moveItem(at: tempurl, to: localurl)
-        } catch {
-            await MainActor.run {
-                if let idx = repos.firstIndex(where: { $0.data?.name == repo.name }) {
-                    repos[idx].error = error.localizedDescription
-                }
-            }
-        }
-    }
-
-    func dlemoji(_ emoji: fontrepofont, repo: fontrepodata) async {
-        _ = await MainActor.run { downloading.insert(emoji.url) }
-        defer { Task { @MainActor in downloading.remove(emoji.url) } }
-
-        guard let remoteurl = URL(string: emoji.url) else { return }
-        guard let localurl = localemojiurl(repo: repo, emoji: emoji) else { return }
-        if FileManager.default.fileExists(atPath: localurl.path) { return }
-
-        do {
-            let (tempurl, _) = try await URLSession.shared.download(from: remoteurl)
-            let fm = FileManager.default
-            try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: localurl.path) {
-                try fm.removeItem(at: localurl)
-            }
-            try fm.moveItem(at: tempurl, to: localurl)
-        } catch {
-            await MainActor.run {
-                if let idx = repos.firstIndex(where: { $0.data?.name == repo.name }) {
-                    repos[idx].error = error.localizedDescription
-                }
-            }
-        }
-    }
-
-    private func fetchrepo(_ urlString: String) async throws -> fontrepodata {
-        guard let repourl = URL(string: urlString) else {
-            throw URLError(.badURL)
-        }
-        let (repodata, _) = try await URLSession.shared.data(from: repourl)
-        return try JSONDecoder().decode(fontrepodata.self, from: repodata)
     }
 }
