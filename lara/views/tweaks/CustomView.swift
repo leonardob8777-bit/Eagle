@@ -67,34 +67,19 @@ struct CustomView: View {
     private var canoverwrite: Bool {
         mgr.vfsready &&
             validatedTargetPath() != nil &&
-            FileManager.default.fileExists(atPath: srcpath) &&
+            EagleCustomOverwriteFiles.sourceExists(atPath: srcpath) &&
             !isoverwriting
     }
 
     private func validatedTargetPath() -> String? {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("/") else { return nil }
-        let normalized = URL(fileURLWithPath: trimmed).standardizedFileURL.path
-        guard normalized != "/",
-              !normalized.contains("/../"),
-              !normalized.hasSuffix("/..") else {
-            return nil
-        }
-        return normalized
+        EagleCustomOverwriteFiles.validatedTargetPath(target)
     }
 
     private func importsource(_ url: URL) {
-        let fm = FileManager.default
-        let tmpdir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        let dest = tmpdir.appendingPathComponent("customwrite-\(UUID().uuidString)")
-
         do {
-            if fm.fileExists(atPath: dest.path) {
-                try fm.removeItem(at: dest)
-            }
-            try fm.copyItem(at: url, to: dest)
-            srcpath = dest.path
-            srcname = url.lastPathComponent
+            let imported = try EagleCustomOverwriteFiles.importSource(url)
+            srcpath = imported.path
+            srcname = imported.name
             mgr.logmsg("selected source: \(srcname)")
         } catch {
             mgr.logmsg("failed to import source: \(error.localizedDescription)")

@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Custom Overwrite local file preparation — 2026-11-10
+
+Reference before this cut: `56ce24b`. `EagleCustomOverwriteFiles` now owns
+target-path normalization/validation, source existence checks and importing a
+selected item into a uniquely named temporary copy. The view assigns its source
+path/name only after a successful copy and retains the existing log messages,
+VFS readiness gate, background operation and native writer. The existing path
+policy and support for directory items are preserved; this is not a policy or
+engine change. The view still depends on the inherited manager for readiness,
+logging and target writes.
+
+`verify_custom_overwrite_files.py` compares the view against the reference
+outside these extraction points. Its temporary fixtures check original bytes,
+independent repeated copies, names, copy preservation after source changes,
+missing source/destination failures, directory contents, and target validation
+against the previous implementation. Strict concurrency with warnings as errors
+passes. Membership validates 156 sources (90 Core, 46 adapters, 20 services)
+and rejects 363 invalid cases; the isolated module inventory is updated to match.
+Unsigned arm64e iOS Debug and Release app builds pass. DarkSword, native sources,
+signing and project settings are unchanged. No native writer or system path was
+exercised, and no device installation or merge to main occurred.
+
 ## SystemColor in-memory patch preparation — 2026-11-10
 
 Reference before this cut: `265a54f`. `EagleSystemColorPatch` now prepares the
