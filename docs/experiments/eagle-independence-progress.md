@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode gallery models in EagleCore — 2026-11-11
+
+Reference before this cut: `79d511f`. The catalog theme, repository data and
+repository state models moved out of the gallery store into
+`EagleCore/Passcode/EaglePasscodeGalleryModels.swift`. The moved model now uses
+`EagleLocalization` directly for display names; the passcode repository view
+also uses that Eagle API directly. Catalog decoding keys, localized-name
+fallback, built-in names, URL and SHA metadata are unchanged. The original
+model author is credited in the new file. `EagleLanguage.storageKey` remains
+the existing `lara.interfaceLanguage` key so saved language preferences keep
+working.
+
+The gallery fixture compiles the real Core models and store, verifies Spanish
+and English names, catalog and preview behavior, corrupt-preview rejection,
+and failed package download cleanup. Source comparison checks the moved model
+and the repository view against the reference. The full Eagle localization
+suite passes preference and fallback checks. Project membership validates 181
+sources (100 Core, 48 adapters, 33 services) and rejects 408 invalid cases.
+The independent Core/adapter module and unsigned arm64e app builds pass in
+Debug and Release. Physical-device validation remains pending.
+
 ## Passcode gallery store in EagleServices — 2026-11-11
 
 Reference before this cut: `5c7a6f1`. The gallery manager and its catalog

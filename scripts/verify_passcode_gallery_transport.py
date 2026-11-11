@@ -16,7 +16,17 @@ expected = old.replace("    private let repoURLs = [defaultPasscodeRepoURL]", ''
     "URLSession.shared.data(for: req)", "transport.requestData(req)"
 ).replace("URLSession.shared.data(from: fileURL)", "transport.urlData(fileURL)")
 store_path = "lara/EagleServices/Passcode/EaglePasscodeGalleryStore.swift"
-assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / store_path).read_text()
+relocated = expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
+start = relocated.index("let defaultPasscodeRepoURL")
+end = relocated.index("@MainActor\nfinal class EaglePasscodeGalleryStore")
+models = relocated[start:end].replace("LaraL10n", "EagleLocalization")
+for name in ("PasscodeGalleryTheme", "PasscodeRepoData", "PasscodeRepoState"):
+    models = models.replace(f"struct {name}:", f"nonisolated struct {name}:")
+assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift").read_text() == (
+    "// Passcode gallery catalog models. Original author: neonmodder123, 20/05/2026.\n"
+    "import Foundation\n\n" + models.rstrip() + "\n"
+)
+assert relocated[:start] + relocated[end:] == (root / store_path).read_text()
 for screen in [
     "lara/views/tweaks/passcode/PasscodeView.swift",
     "lara/views/tweaks/passcode/PasscodeExploreView.swift",
@@ -24,14 +34,15 @@ for screen in [
     "lara/views/new/EagleHomeView.swift",
 ]:
     before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
-    assert before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / screen).read_text()
+    changed = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
+    if screen.endswith("PasscodeRepoView.swift"):
+        changed = changed.replace("LaraL10n", "EagleLocalization")
+    assert changed == (root / screen).read_text()
 
 swift = r'''
 import Foundation
 import CryptoKit
 
-enum TestLanguage: String { case english = "en", spanish = "es" }
-enum LaraL10n { static let language = TestLanguage.english }
 @MainActor final class EagleNewItems {
     enum Kind { case passcode }
     static let shared = EagleNewItems()
@@ -52,7 +63,7 @@ actor Recorder {
             let digest = Data(SHA256.hash(data: Data(html.utf8))).map { String(format: "%02x", $0) }.joined()
             let catalog = """
             {"schemaVersion":1,"repo_name":"Fixture","themes":[{
-            "id":"fixture","name":"Fixture","preview":"https://example.test/preview.png",
+            "id":"fixture","name":"Fixture","names":{"en":"English fixture","es":"Tema de prueba"},"preview":"https://example.test/preview.png",
             "url":"https://example.test/theme.passthm","sha256":"\(String(repeating: "a", count: 64))","byteCount":1,
             "demoURL":"https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/passcode/live/fixture.html",
             "demoSha256":"\(digest)","demoByteCount":\(html.utf8.count)}]}
@@ -79,6 +90,12 @@ actor Recorder {
         await manager.refreshRepos(forceRefresh: true)
         precondition(manager.loadError == nil && manager.themes.count == 1 && !manager.isLoading)
         let theme = manager.themes[0]
+        let previousLanguage = UserDefaults.standard.object(forKey: EagleLanguage.storageKey)
+        defer { UserDefaults.standard.set(previousLanguage, forKey: EagleLanguage.storageKey) }
+        UserDefaults.standard.set("es", forKey: EagleLanguage.storageKey)
+        precondition(theme.displayName == "Tema de prueba")
+        UserDefaults.standard.set("en", forKey: EagleLanguage.storageKey)
+        precondition(theme.displayName == "English fixture")
         let html = try await manager.animatedPreviewHTML(for: theme)
         precondition(html == "<html>preview</html>")
         await recorder.corrupt()
@@ -108,6 +125,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleCore/Localization/EagleLocalization.swift"),
+        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift"),
         str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
         str(root / store_path), str(source), "-o", str(binary),
     ], check=True)

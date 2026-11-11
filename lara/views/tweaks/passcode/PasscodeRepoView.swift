@@ -10,7 +10,7 @@ struct PasscodeRepoView: View {
                 if let error = gallery.loadError {
                     Text(error).foregroundStyle(.secondary)
                 } else {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Passcode styles are published by Eagle.",
                         es: "Eagle publica los estilos del código."
                     ))
@@ -18,7 +18,7 @@ struct PasscodeRepoView: View {
                 }
             }
         }
-        .navigationTitle(LaraL10n.text(en: "Passcode catalog", es: "Catálogo del código"))
+        .navigationTitle(EagleLocalization.text(en: "Passcode catalog", es: "Catálogo del código"))
         .refreshable { await gallery.loadThemes(forceRefresh: true) }
     }
 }
