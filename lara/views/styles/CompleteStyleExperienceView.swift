@@ -40,7 +40,7 @@ struct CompleteStyleLivePreviewView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
                         .font(.title2.bold())
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Real assets and compatibility before changing your iPhone",
                         es: "Recursos reales y compatibilidad antes de cambiar tu iPhone"
                     ))
@@ -86,8 +86,8 @@ struct CompleteStyleLivePreviewView: View {
                         } label: {
                             Label(
                                 mgr.sbxready
-                                    ? LaraL10n.text(en: "Apply this selection", es: "Aplicar esta selección")
-                                    : LaraL10n.text(en: "Prepare Eagle to apply", es: "Prepara Eagle para aplicar"),
+                                    ? EagleLocalization.text(en: "Apply this selection", es: "Aplicar esta selección")
+                                    : EagleLocalization.text(en: "Prepare Eagle to apply", es: "Prepara Eagle para aplicar"),
                                 systemImage: mgr.sbxready ? "sparkles" : "lock.fill"
                             )
                             .frame(maxWidth: .infinity)
@@ -97,7 +97,7 @@ struct CompleteStyleLivePreviewView: View {
                     }
 
                     Label(
-                        LaraL10n.text(
+                        EagleLocalization.text(
                             en: "Guardian protects the current state before applying.",
                             es: "Guardian protege el estado actual antes de aplicar."
                         ),
@@ -112,7 +112,7 @@ struct CompleteStyleLivePreviewView: View {
             .eagleScreenBackdrop()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(LaraL10n.text(en: "Close", es: "Cerrar")) { dismiss() }
+                    Button(EagleLocalization.text(en: "Close", es: "Cerrar")) { dismiss() }
                 }
             }
             .onAppear {
@@ -141,7 +141,7 @@ struct CompleteStyleLivePreviewView: View {
             Spacer(minLength: 0)
             Image(systemName: "checkmark.shield.fill")
                 .foregroundStyle(.green)
-                .accessibilityLabel(LaraL10n.text(en: "Guardian ready", es: "Guardian listo"))
+                .accessibilityLabel(EagleLocalization.text(en: "Guardian ready", es: "Guardian listo"))
         }
     }
 
@@ -155,10 +155,10 @@ struct CompleteStyleLivePreviewView: View {
     }
 
     private func preflightTitle(for component: CompleteStyleComponent) -> String {
-        guard mgr.sbxready else { return LaraL10n.text(en: "Access", es: "Acceso") }
+        guard mgr.sbxready else { return EagleLocalization.text(en: "Access", es: "Acceso") }
         return preflightIsReady(component)
-            ? LaraL10n.text(en: "Ready", es: "Listo")
-            : LaraL10n.text(en: "Will skip", es: "Se omitirá")
+            ? EagleLocalization.text(en: "Ready", es: "Listo")
+            : EagleLocalization.text(en: "Will skip", es: "Se omitirá")
     }
 
     private func preflightSymbol(for component: CompleteStyleComponent) -> String {
@@ -213,7 +213,7 @@ private struct CompleteWallpaperLivePage: View {
             .shadow(color: pack.primary.color.opacity(0.28), radius: 24, y: 14)
 
             VStack(spacing: 3) {
-                Label(LaraL10n.text(en: "Real animated wallpaper", es: "Fondo animado real"), systemImage: "livephoto")
+                Label(EagleLocalization.text(en: "Real animated wallpaper", es: "Fondo animado real"), systemImage: "livephoto")
                     .font(.headline)
                 Text("\(pack.wallpaperName) · \(pack.wallpaperAuthor)")
                     .font(.subheadline)
@@ -251,7 +251,7 @@ private struct CompletePasscodeLivePage: View {
             .shadow(color: pack.secondary.color.opacity(0.2), radius: 22, y: 12)
 
             VStack(spacing: 3) {
-                Label(LaraL10n.text(en: "Exact digits from the package", es: "Números exactos del paquete"), systemImage: "circle.grid.3x3.fill")
+                Label(EagleLocalization.text(en: "Exact digits from the package", es: "Números exactos del paquete"), systemImage: "circle.grid.3x3.fill")
                     .font(.headline)
                 Text("\(pack.passcodeName) · \(pack.passcodeAuthor)")
                     .font(.subheadline)
@@ -266,7 +266,7 @@ private struct CompletePasscodeLivePage: View {
         VStack(spacing: 10) {
             Image(systemName: "photo.badge.exclamationmark")
                 .font(.largeTitle)
-            Text(LaraL10n.text(en: "Preview unavailable", es: "Vista previa no disponible"))
+            Text(EagleLocalization.text(en: "Preview unavailable", es: "Vista previa no disponible"))
                 .font(.subheadline)
         }
         .foregroundStyle(.white.opacity(0.72))
@@ -305,9 +305,9 @@ private struct CompleteCardLivePage: View {
             .shadow(color: pack.primary.color.opacity(0.28), radius: 25, y: 14)
 
             VStack(spacing: 3) {
-                Label(LaraL10n.text(en: "Final Wallet render", es: "Render final de Wallet"), systemImage: "creditcard.fill")
+                Label(EagleLocalization.text(en: "Final Wallet render", es: "Render final de Wallet"), systemImage: "creditcard.fill")
                     .font(.headline)
-                Text(LaraL10n.text(en: "Generated locally by Eagle", es: "Generado localmente por Eagle"))
+                Text(EagleLocalization.text(en: "Generated locally by Eagle", es: "Generado localmente por Eagle"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -342,9 +342,9 @@ struct CompleteStyleMixerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(LaraL10n.text(en: "Three parts. One identity.", es: "Tres piezas. Una identidad."))
+                    Text(EagleLocalization.text(en: "Three parts. One identity.", es: "Tres piezas. Una identidad."))
                         .font(.title2.bold())
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Mix only what matters. Eagle keeps the application coordinated and reversible.",
                         es: "Mezcla solamente lo que importa. Eagle mantiene la aplicación coordinada y reversible."
                     ))
@@ -379,7 +379,7 @@ struct CompleteStyleMixerView: View {
                 Button {
                     showLivePreview = true
                 } label: {
-                    Label(LaraL10n.text(en: "Real preview", es: "Vista previa real"), systemImage: "eye.fill")
+                    Label(EagleLocalization.text(en: "Real preview", es: "Vista previa real"), systemImage: "eye.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EagleSecondaryButtonStyle())
@@ -416,7 +416,7 @@ struct CompleteStyleMixerView: View {
                 Button {
                     manager.apply(selection: selection)
                 } label: {
-                    Label(LaraL10n.text(en: "Apply combination", es: "Aplicar combinación"), systemImage: "wand.and.sparkles")
+                    Label(EagleLocalization.text(en: "Apply combination", es: "Aplicar combinación"), systemImage: "wand.and.sparkles")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EagleApplyButtonStyle(fill: cardPack.secondary.color, text: .white,
@@ -430,7 +430,7 @@ struct CompleteStyleMixerView: View {
         .onAppear { manager.refreshCompatibility() }
         .fullScreenCover(isPresented: $showLivePreview) {
             CompleteStyleLivePreviewView(
-                title: LaraL10n.text(en: "My Mix", es: "Mi combinación"),
+                title: EagleLocalization.text(en: "My Mix", es: "Mi combinación"),
                 wallpaperPack: wallpaperPack,
                 passcodePack: passcodePack,
                 cardPack: cardPack
@@ -543,7 +543,7 @@ struct CompleteStyleMixerView: View {
         switch component {
         case .wallpaper: return pack.wallpaperName
         case .passcode: return pack.passcodeName
-        case .card: return LaraL10n.text(en: "Eagle design", es: "Diseño Eagle")
+        case .card: return EagleLocalization.text(en: "Eagle design", es: "Diseño Eagle")
         }
     }
 

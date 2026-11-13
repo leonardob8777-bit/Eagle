@@ -3,242 +3,6 @@ import Combine
 import CryptoKit
 import UIKit
 
-private let completeStyleRepositoryBase = URL(
-    string: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/"
-)!
-
-enum CompleteStyleComponent: String, CaseIterable, Identifiable {
-    case wallpaper
-    case passcode
-    case card
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .wallpaper: return LaraL10n.text(en: "Wallpaper", es: "Fondo")
-        case .passcode: return LaraL10n.text(en: "Passcode", es: "Código")
-        case .card: return LaraL10n.text(en: "Card", es: "Tarjeta")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .wallpaper: return "photo.on.rectangle.angled"
-        case .passcode: return "circle.grid.3x3.fill"
-        case .card: return "creditcard.fill"
-        }
-    }
-}
-
-struct CompleteStyleTone: Hashable, Sendable {
-    let red: Double
-    let green: Double
-    let blue: Double
-
-    var color: Color { Color(red: red, green: green, blue: blue) }
-    var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
-}
-
-enum CompleteStyleMotif: String, Sendable {
-    case orbit
-    case ribbons
-    case grid
-    case prism
-    case bubbles
-    case circuit
-}
-
-struct CompleteStylePack: Identifiable, Hashable, Sendable {
-    let id: String
-    let name: String
-    let tagline: String
-    let summary: String
-    let symbol: String
-    let tones: [CompleteStyleTone]
-    let motif: CompleteStyleMotif
-    let wallpaperName: String
-    let wallpaperFile: String
-    let wallpaperPreview: String
-    let wallpaperAuthor: String
-    let passcodeName: String
-    let passcodeFile: String
-    let passcodePreview: String
-    let passcodeAuthor: String
-
-    var primary: CompleteStyleTone { tones[0] }
-    var secondary: CompleteStyleTone { tones[min(1, tones.count - 1)] }
-    var tertiary: CompleteStyleTone { tones[min(2, tones.count - 1)] }
-    var localizedName: String { LaraL10n.localized(name) }
-    var localizedTagline: String { LaraL10n.localized(tagline) }
-    var localizedSummary: String { LaraL10n.localized(summary) }
-
-    var wallpaperURL: URL {
-        completeStyleRepositoryBase.appendingPathComponent("wallpapers/custom/\(wallpaperFile)")
-    }
-
-    var wallpaperPreviewURL: URL {
-        completeStyleRepositoryBase.appendingPathComponent(wallpaperPreview)
-    }
-
-    var passcodeURL: URL {
-        completeStyleRepositoryBase.appendingPathComponent("wallpapers/passtheme/\(passcodeFile)")
-    }
-
-    var passcodePreviewURL: URL {
-        completeStyleRepositoryBase.appendingPathComponent(passcodePreview)
-    }
-
-    static let all: [CompleteStylePack] = [
-        CompleteStylePack(
-            id: "obsidian",
-            name: "Obsidiana",
-            tagline: "Profundo, silencioso, preciso.",
-            summary: "Negros minerales con una luz violeta contenida. Elegante de noche y fácil de leer.",
-            symbol: "circle.hexagongrid.fill",
-            tones: [
-                .init(red: 0.055, green: 0.06, blue: 0.09),
-                .init(red: 0.25, green: 0.16, blue: 0.52),
-                .init(red: 0.55, green: 0.39, blue: 0.94)
-            ],
-            motif: .orbit,
-            wallpaperName: "Black Hole",
-            wallpaperFile: "BlackHole.tendies",
-            wallpaperPreview: "previews/custom/gifs/BlackHole.gif",
-            wallpaperAuthor: "@i.mes",
-            passcodeName: "Simple Dark",
-            passcodeFile: "simple_dark.passthm",
-            passcodePreview: "previews/passtheme/images/simple_dark.png",
-            passcodeAuthor: "@c22dev"
-        ),
-        CompleteStylePack(
-            id: "neon",
-            name: "Pulso",
-            tagline: "Luz eléctrica sin ruido visual.",
-            summary: "Cian y magenta sobre un lienzo oscuro, con movimiento sutil y controles luminosos.",
-            symbol: "waveform.path.ecg",
-            tones: [
-                .init(red: 0.025, green: 0.055, blue: 0.10),
-                .init(red: 0.00, green: 0.82, blue: 0.92),
-                .init(red: 0.94, green: 0.12, blue: 0.64)
-            ],
-            motif: .ribbons,
-            wallpaperName: "Neon Lines",
-            wallpaperFile: "neon_lines.tendies",
-            wallpaperPreview: "previews/custom/gifs/neon_lines.gif",
-            wallpaperAuthor: "@i.mes",
-            passcodeName: "Neon",
-            passcodeFile: "neon.passthm",
-            passcodePreview: "previews/passtheme/images/neon_preview.png",
-            passcodeAuthor: "@YangJiii"
-        ),
-        CompleteStylePack(
-            id: "brisa",
-            name: "Brisa",
-            tagline: "Calma azul con profundidad.",
-            summary: "Ondas suaves, tipografía limpia y una tarjeta que cambia entre índigo y azul cielo.",
-            symbol: "wind",
-            tones: [
-                .init(red: 0.06, green: 0.12, blue: 0.28),
-                .init(red: 0.22, green: 0.34, blue: 0.88),
-                .init(red: 0.40, green: 0.78, blue: 0.96)
-            ],
-            motif: .ribbons,
-            wallpaperName: "Midnight Brisa",
-            wallpaperFile: "MidnightBrisa.tendies",
-            wallpaperPreview: "previews/custom/gifs/MidnightBrisa.gif",
-            wallpaperAuthor: "@limonetexd",
-            passcodeName: "Monopad",
-            passcodeFile: "Monopad.passthm",
-            passcodePreview: "previews/passtheme/images/monopad.png",
-            passcodeAuthor: "@BomberFish"
-        ),
-        CompleteStylePack(
-            id: "arcade",
-            name: "Arcade",
-            tagline: "Color, ritmo y memoria táctil.",
-            summary: "Un estilo juguetón inspirado en consolas, equilibrado para seguir sintiéndose moderno.",
-            symbol: "gamecontroller.fill",
-            tones: [
-                .init(red: 0.10, green: 0.07, blue: 0.22),
-                .init(red: 0.98, green: 0.30, blue: 0.34),
-                .init(red: 0.98, green: 0.78, blue: 0.20)
-            ],
-            motif: .prism,
-            wallpaperName: "Tinted Cubes",
-            wallpaperFile: "TintedCubes.tendies",
-            wallpaperPreview: "previews/custom/gifs/TintedCubes.gif",
-            wallpaperAuthor: "@dootskyre",
-            passcodeName: "Consoles",
-            passcodeFile: "consoles.passthm",
-            passcodePreview: "previews/passtheme/images/consoles.png",
-            passcodeAuthor: "Dinervc"
-        ),
-        CompleteStylePack(
-            id: "aero",
-            name: "Aero",
-            tagline: "Optimismo digital, bien editado.",
-            summary: "Agua, cielo y color con una interpretación más sobria del clásico estilo Frutiger Aero.",
-            symbol: "drop.fill",
-            tones: [
-                .init(red: 0.02, green: 0.30, blue: 0.48),
-                .init(red: 0.10, green: 0.74, blue: 0.68),
-                .init(red: 0.72, green: 0.92, blue: 0.38)
-            ],
-            motif: .bubbles,
-            wallpaperName: "Frutiger Aero",
-            wallpaperFile: "FrutigerAeroV1.tendies",
-            wallpaperPreview: "previews/custom/gifs/FrutigerAeroV1.gif",
-            wallpaperAuthor: "@devwithoutcod1ng",
-            passcodeName: "Colored Numbers",
-            passcodeFile: "colored_numbers.passthm",
-            passcodePreview: "previews/passtheme/images/colored_numbers.png",
-            passcodeAuthor: "Skwad29"
-        ),
-        CompleteStylePack(
-            id: "terminal",
-            name: "Terminal",
-            tagline: "Herramientas, no adornos.",
-            summary: "Verde de fósforo, estructura técnica y detalles monoespaciados para un aspecto funcional.",
-            symbol: "terminal.fill",
-            tones: [
-                .init(red: 0.025, green: 0.07, blue: 0.055),
-                .init(red: 0.08, green: 0.60, blue: 0.34),
-                .init(red: 0.52, green: 0.96, blue: 0.62)
-            ],
-            motif: .circuit,
-            wallpaperName: "GitHub",
-            wallpaperFile: "GitHub.tendies",
-            wallpaperPreview: "previews/custom/gifs/GitHub-wallpaper.gif",
-            wallpaperAuthor: "@enkei64",
-            passcodeName: "Digital",
-            passcodeFile: "Digital.passthm",
-            passcodePreview: "previews/passtheme/images/digital.png",
-            passcodeAuthor: "Xenon"
-        )
-    ]
-}
-
-struct CompleteStyleSelection: Sendable {
-    let title: String
-    let wallpaperPack: CompleteStylePack?
-    let passcodePack: CompleteStylePack?
-    let cardPack: CompleteStylePack?
-
-    var selectedCount: Int {
-        [wallpaperPack, passcodePack, cardPack].compactMap { $0 }.count
-    }
-
-    var visualPack: CompleteStylePack? {
-        wallpaperPack ?? cardPack ?? passcodePack
-    }
-
-    var uniformPackID: String? {
-        let identifiers = Set([wallpaperPack, passcodePack, cardPack].compactMap { $0?.id })
-        return identifiers.count == 1 ? identifiers.first : nil
-    }
-}
-
 struct CompleteCustomStyleSelection {
     let title: String
     let wallpaperImage: UIImage?
@@ -2341,7 +2105,7 @@ struct CompleteStylesView: View {
                    let visual = manager.activeVisualPack {
                     activeStyle(
                         visual,
-                        name: LaraL10n.localized(manager.activeStyleName ?? visual.name)
+                        name: EagleLocalization.localized(manager.activeStyleName ?? visual.name)
                     )
                 }
 
@@ -2352,7 +2116,7 @@ struct CompleteStylesView: View {
                     } label: {
                         StyleToolTile(
                             title: "Eagle Composer",
-                            subtitle: LaraL10n.text(
+                            subtitle: EagleLocalization.text(
                                 en: "One photo styles your whole iPhone",
                                 es: "Una foto da estilo a todo tu iPhone"
                             ),
@@ -2366,7 +2130,7 @@ struct CompleteStylesView: View {
                     } label: {
                         StyleToolTile(
                             title: "Eagle Resonance",
-                            subtitle: LaraL10n.text(
+                            subtitle: EagleLocalization.text(
                                 en: "A sound becomes your visual signature",
                                 es: "Un sonido se convierte en tu firma visual"
                             ),
@@ -2378,7 +2142,7 @@ struct CompleteStylesView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(LaraL10n.text(en: "Create with your own", es: "Crea con lo tuyo"))
+                    Text(EagleLocalization.text(en: "Create with your own", es: "Crea con lo tuyo"))
                         .font(.title3.weight(.bold))
                         .eagleBackdropText()
                         .padding(.horizontal, 4)
@@ -2388,8 +2152,8 @@ struct CompleteStylesView: View {
                             AnimatedWallpapersView()
                         } label: {
                             StyleCreateRow(
-                                title: LaraL10n.text(en: "Animated wallpaper", es: "Fondo animado"),
-                                detail: LaraL10n.text(en: "From one of your videos", es: "Desde uno de tus videos"),
+                                title: EagleLocalization.text(en: "Animated wallpaper", es: "Fondo animado"),
+                                detail: EagleLocalization.text(en: "From one of your videos", es: "Desde uno de tus videos"),
                                 systemImage: "play.rectangle.fill"
                             )
                         }
@@ -2401,8 +2165,8 @@ struct CompleteStylesView: View {
                             PasscodeView(access: .legacy(manager: mgr))
                         } label: {
                             StyleCreateRow(
-                                title: LaraL10n.text(en: "Passcode digits", es: "Números del código"),
-                                detail: LaraL10n.text(en: "A style or your own images", es: "Un estilo o tus propias imágenes"),
+                                title: EagleLocalization.text(en: "Passcode digits", es: "Números del código"),
+                                detail: EagleLocalization.text(en: "A style or your own images", es: "Un estilo o tus propias imágenes"),
                                 systemImage: "circle.grid.3x3.fill"
                             )
                         }
@@ -2414,8 +2178,8 @@ struct CompleteStylesView: View {
                             CardView()
                         } label: {
                             StyleCreateRow(
-                                title: LaraL10n.text(en: "Card", es: "Tarjeta"),
-                                detail: LaraL10n.text(en: "A design for your Wallet card", es: "Un diseño para tu tarjeta de Wallet"),
+                                title: EagleLocalization.text(en: "Card", es: "Tarjeta"),
+                                detail: EagleLocalization.text(en: "A design for your Wallet card", es: "Un diseño para tu tarjeta de Wallet"),
                                 systemImage: "creditcard.fill"
                             )
                         }
@@ -2434,7 +2198,7 @@ struct CompleteStylesView: View {
             .padding(.bottom, 40)
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Styles", es: "Estilos"))
+        .navigationTitle(EagleLocalization.text(en: "Styles", es: "Estilos"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if manager.hasActiveStyle || manager.canUndo {
@@ -2442,14 +2206,14 @@ struct CompleteStylesView: View {
                     Menu {
                         Button(role: .destructive) { confirmRestore = true } label: {
                             Label(
-                                LaraL10n.text(en: "Restore originals", es: "Restaurar originales"),
+                                EagleLocalization.text(en: "Restore originals", es: "Restaurar originales"),
                                 systemImage: "arrow.uturn.backward"
                             )
                         }
                         .disabled(!mgr.sbxready)
                         Button { manager.clearDownloadedStyles() } label: {
                             Label(
-                                LaraL10n.text(en: "Clear downloads", es: "Vaciar descargas"),
+                                EagleLocalization.text(en: "Clear downloads", es: "Vaciar descargas"),
                                 systemImage: "trash"
                             )
                         }
@@ -2457,23 +2221,23 @@ struct CompleteStylesView: View {
                         Image(systemName: "ellipsis.circle")
                     }
                     .disabled(manager.isWorking)
-                    .accessibilityLabel(LaraL10n.text(en: "More options", es: "Más opciones"))
+                    .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
                 }
             }
         }
         .onAppear { manager.refreshCompatibility() }
         .onChange(of: mgr.sbxready) { _ in manager.refreshCompatibility() }
         .confirmationDialog(
-            LaraL10n.text(en: "Restore the originals?", es: "¿Restaurar los originales?"),
+            EagleLocalization.text(en: "Restore the originals?", es: "¿Restaurar los originales?"),
             isPresented: $confirmRestore,
             titleVisibility: .visible
         ) {
-            Button(LaraL10n.text(en: "Restore changes", es: "Restaurar cambios"), role: .destructive) {
+            Button(EagleLocalization.text(en: "Restore changes", es: "Restaurar cambios"), role: .destructive) {
                 manager.restoreOriginals()
             }
-            Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
         } message: {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Eagle will restore the passcode and card backups and remove the wallpapers added from Styles.",
                 es: "Eagle restaurará los respaldos del código y la tarjeta, y retirará los fondos agregados desde Estilos."
             ))
@@ -2484,7 +2248,7 @@ struct CompleteStylesView: View {
             let allApplied = !result.components.isEmpty && result.components.allSatisfy { $0.state == .applied }
             EagleNotifications.shared.show(title: result.title, message: result.message,
                 kind: failed ? .error : (allApplied ? .success : .information),
-                actionTitle: LaraL10n.text(en: "View details", es: "Ver detalles"),
+                actionTitle: EagleLocalization.text(en: "View details", es: "Ver detalles"),
                 action: { notificationDetails = result })
             manager.lastResult = nil
         }
@@ -2502,7 +2266,7 @@ struct CompleteStylesView: View {
                 .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(en: "Current style", es: "Estilo actual"))
+                Text(EagleLocalization.text(en: "Current style", es: "Estilo actual"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(name)
@@ -2511,7 +2275,7 @@ struct CompleteStylesView: View {
             }
             Spacer()
             if manager.canUndo {
-                Button(LaraL10n.text(en: "Undo", es: "Deshacer")) { manager.undoLastStyle() }
+                Button(EagleLocalization.text(en: "Undo", es: "Deshacer")) { manager.undoLastStyle() }
                     .font(.subheadline.weight(.semibold))
                     .disabled(manager.isWorking || !mgr.sbxready)
             }
@@ -2823,8 +2587,8 @@ private struct CompleteStyleDetailView: View {
                         Image(systemName: "sparkles")
                     }
                     Text(manager.isWorking
-                        ? LaraL10n.text(en: "Applying \(pack.localizedName)…", es: "Aplicando \(pack.localizedName)…")
-                        : LaraL10n.text(en: "Apply style", es: "Aplicar estilo"))
+                        ? EagleLocalization.text(en: "Applying \(pack.localizedName)…", es: "Aplicando \(pack.localizedName)…")
+                        : EagleLocalization.text(en: "Apply style", es: "Aplicar estilo"))
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -2840,7 +2604,7 @@ private struct CompleteStyleDetailView: View {
             Divider().padding(.leading, 52)
             componentRow(.passcode, value: pack.passcodeName)
             Divider().padding(.leading, 52)
-            componentRow(.card, value: LaraL10n.text(en: "Eagle design", es: "Diseño Eagle"))
+            componentRow(.card, value: EagleLocalization.text(en: "Eagle design", es: "Diseño Eagle"))
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
@@ -2877,8 +2641,8 @@ private struct CompleteStyleDetailView: View {
                     .foregroundStyle(pack.tertiary.color)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(LaraL10n.localized(title)).font(.subheadline.weight(.medium))
-                    Text(LaraL10n.localized(detail)).font(.caption).foregroundStyle(.secondary)
+                    Text(EagleLocalization.localized(title)).font(.subheadline.weight(.medium))
+                    Text(EagleLocalization.localized(detail)).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

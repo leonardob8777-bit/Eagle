@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Complete Styles catalog and selection — 2026-11-13
+
+Reference before this change is `822b679`. EagleCore now owns the six
+complete-style packs, resource URLs and mixer selection rules. SwiftUI
+and UIKit presentation stay in the app and the Complete Styles screens
+use EagleLocalization directly.
+
+A temporary comparison against the reference passed all six catalog
+entries and 343 combinations of wallpaper, passcode and card selections.
+Localization, Vietnamese coverage, screen access and project membership
+checks passed. The independent Core module passed Debug and Release with
+110 Core sources. Unsigned iOS arm64e app builds passed in Debug and
+Release. Visual validation on iPhone remains pending.
+
 ## Wallpaper screen localization — 2026-11-13
 
 The wallpaper gallery and animated wallpaper screen use EagleLocalization
