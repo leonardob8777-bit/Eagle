@@ -529,7 +529,7 @@ struct EagleComposerView: View {
 
             Button {
                 do {
-                    try saveComposition(analysis, intensity: intensity)
+                    try store.save(analysis.savedComposition(intensity: intensity))
                     savedMessage = EagleLocalization.text(
                         en: "Composition saved. You can find it under My Compositions.",
                         es: "Composición guardada. Puedes recuperarla desde Mis composiciones."
@@ -547,46 +547,6 @@ struct EagleComposerView: View {
         }
     }
 
-    private func saveComposition(
-        _ analysis: EagleComposerAnalysis,
-        intensity: EagleComposerIntensity
-    ) throws {
-        guard let thumbnail = analysis.sourceImage.composerThumbnailData else {
-            throw EagleComposerError.paletteFailed
-        }
-        let match = EagleSavedComposition(
-            id: UUID(),
-            createdAt: Date(),
-            name: EagleLocalization.text(
-                en: "Composer · \(analysis.matchedPack.localizedName)",
-                es: "Composer · \(analysis.matchedPack.localizedName)"
-            ),
-            sourceKind: analysis.sourceKind,
-            matchedPackID: analysis.matchedPack.id,
-            intensityRawValue: intensity.rawValue,
-            tones: analysis.tones.map(EagleComposerStoredTone.init),
-            thumbnail: thumbnail
-        )
-        try store.save(match)
-    }
-
-    private func restoredAnalysis(from match: EagleSavedComposition) -> EagleComposerAnalysis? {
-        guard let image = UIImage(data: match.thumbnail),
-              let pack = CompleteStylePack.all.first(where: { $0.id == match.matchedPackID }),
-              match.tones.count >= 3 else { return nil }
-        return EagleComposerAnalysis(
-            sourceImage: image,
-            sourceKind: match.sourceKind,
-            tones: Array(match.tones.prefix(3)).map(\.tone),
-            matchedPack: pack,
-            smartFocus: EagleComposerFocusAnalyzer.analyze(image)
-        )
-    }
-
-    private func savedIntensity(for match: EagleSavedComposition) -> EagleComposerIntensity {
-        match.intensityRawValue.flatMap(EagleComposerIntensity.init(rawValue:)) ?? .balanced
-    }
-
     @ViewBuilder
     private var savedMatches: some View {
         if !store.matches.isEmpty {
@@ -597,8 +557,8 @@ struct EagleComposerView: View {
                     LazyHStack(spacing: 12) {
                         ForEach(store.matches) { match in
                             Button {
-                                if let restored = restoredAnalysis(from: match) {
-                                    let restoredIntensity = savedIntensity(for: match)
+                                if let restored = EagleComposerAnalysis.restore(from: match) {
+                                    let restoredIntensity = match.intensity
                                     intensity = restoredIntensity
                                     analysis = restored
                                     rebuildComposition(from: restored, using: restoredIntensity)
@@ -690,7 +650,7 @@ struct EagleComposerView: View {
     }
 
     private func savedMatchName(_ match: EagleSavedComposition) -> String {
-        let savedIntensity = savedIntensity(for: match)
+        let savedIntensity = match.intensity
         return "Composer · \(savedIntensity.title)"
     }
 
@@ -794,7 +754,7 @@ struct EagleComposerView: View {
                       let image = UIImage(data: data) else {
                     throw EagleComposerError.unsupportedSelection
                 }
-                let result = try analyzeComposition(image, sourceKind: .photo)
+                let result = try EagleComposerAnalysis.analyze(image, sourceKind: .photo)
                 analysis = result
                 rebuildComposition(from: result)
                 return
@@ -804,7 +764,7 @@ struct EagleComposerView: View {
                let movie = try await item.loadTransferable(type: EagleComposerMovie.self) {
                 defer { try? FileManager.default.removeItem(at: movie.url) }
                 let frame = try await EagleComposerVideo.bestFrame(from: movie.url)
-                let result = try analyzeComposition(frame, sourceKind: .video)
+                let result = try EagleComposerAnalysis.analyze(frame, sourceKind: .video)
                 analysis = result
                 rebuildComposition(from: result)
                 return
@@ -814,24 +774,6 @@ struct EagleComposerView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    private func analyzeComposition(
-        _ image: UIImage,
-        sourceKind: EagleComposerSourceKind
-    ) throws -> EagleComposerAnalysis {
-        let normalized = image.composerNormalized
-        guard let cgImage = normalized.cgImage,
-              let palette = EagleComposerPaletteExtractor.palette(for: cgImage) else {
-            throw EagleComposerError.paletteFailed
-        }
-        return EagleComposerAnalysis(
-            sourceImage: normalized,
-            sourceKind: sourceKind,
-            tones: palette.tones,
-            matchedPack: palette.matchedPack,
-            smartFocus: EagleComposerFocusAnalyzer.analyze(normalized)
-        )
     }
 }
 
@@ -1248,19 +1190,5 @@ private struct CurrentPasscodeGrid: View {
             }
             .padding(6)
         }
-    }
-}
-
-private extension UIImage {
-    var composerThumbnailData: Data? {
-        let maximum: CGFloat = 1600
-        let scale = min(1, maximum / max(size.width, size.height))
-        let target = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: target, format: format)
-        return renderer.image { _ in
-            draw(in: CGRect(origin: .zero, size: target))
-        }.jpegData(compressionQuality: 0.88)
     }
 }

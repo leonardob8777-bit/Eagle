@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer source analysis and saved preview recovery — 2026-11-13
+
+The EagleComposerAnalysis adapter owns the analysis of normalized source
+images, creation of saved records with JPEG thumbnails, and recovery from
+those records. EagleCore resolves the saved intensity while Composer
+continues to own screen state and request persistence through its store.
+
+An isolated iOS 26.5 Simulator comparison against f29ffdc matched photo
+and rotated-frame analysis and six saved-image round trips. It also
+verified the legacy intensity fallback, the three-tone limit on recovery
+and rejection of invalid records. Project membership, Passcode navigation
+and Vietnamese coverage passed. The independent module and unsigned iOS
+arm64e app built in Debug and Release. Physical iPhone validation
+remains pending.
+
 ## Eagle Composer video import — 2026-11-13
 
 EagleComposerVideo owns the movie transfer representation and selection

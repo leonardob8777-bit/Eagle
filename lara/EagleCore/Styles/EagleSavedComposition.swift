@@ -30,4 +30,8 @@ nonisolated struct EagleSavedComposition: Codable, Identifiable, Sendable {
     let intensityRawValue: String?
     let tones: [EagleComposerStoredTone]
     let thumbnail: Data
+
+    var intensity: EagleComposerIntensity {
+        intensityRawValue.flatMap(EagleComposerIntensity.init(rawValue:)) ?? .balanced
+    }
 }

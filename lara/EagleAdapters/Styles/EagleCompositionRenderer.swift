@@ -2,14 +2,6 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-nonisolated struct EagleComposerAnalysis {
-    let sourceImage: UIImage
-    let sourceKind: EagleComposerSourceKind
-    let tones: [CompleteStyleTone]
-    let matchedPack: CompleteStylePack
-    let smartFocus: EagleComposerFocusProfile
-}
-
 nonisolated enum EagleComposerError: LocalizedError {
     case unsupportedSelection
     case videoFrameFailed
