@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer palette analysis — 2026-11-13
+
+EagleComposerPaletteExtractor samples the normalized image, builds the
+three-tone palette and selects the closest style. The view coordinates
+photo and video imports, orientation normalization and Smart Focus.
+
+An isolated UIKit comparison against 2a4718f matched tones, pack IDs and
+empty-palette handling across 12 images on the iOS 26.5 Simulator. Project
+membership and Passcode navigation checks passed. The independent module
+and unsigned iOS arm64e app built in Debug and Release. Physical iPhone
+validation remains pending.
+
 ## Eagle Composer local persistence — 2026-11-13
 
 EagleCompositionStore now reads and writes the existing binary plist from
