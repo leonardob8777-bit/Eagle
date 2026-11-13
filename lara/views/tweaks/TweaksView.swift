@@ -45,7 +45,7 @@ struct TweaksView: View {
                             .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.threeAppBypass) {
-                        NavigationLink("3 App Bypass", destination: AppsView())
+                        NavigationLink("3 App Bypass", destination: AppsView(engine: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.unblacklist) {

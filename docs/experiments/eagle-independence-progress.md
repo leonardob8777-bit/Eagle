@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Three-app-limit access boundary — 2026-11-13
+
+Reference before this cut: `90cc723`. `AppsView` now receives
+`EagleThreeAppAccess` from Tweaks navigation. The service supplies live
+sandbox readiness, forwards the existing diagnostic messages and requests
+ownership changes through the same `laramgr.apfsown` method with the same
+path and `501:501` identity. The view retains its bundle scan, mobile
+provision check, extended-attribute removal and readback, counters and button
+flow. The name `engine` leaves the Darwin `access` calls unshadowed. This
+boundary does not change the lower-level APFS ownership adapter or grant new
+device access.
+
+The isolated fixture verifies exact source substitutions and forwarding of
+readiness, logs, path, owner IDs and results without changing file ownership.
+Project membership validates 188 sources (102 Core, 48 adapters, 38 services)
+and rejects 423 invalid cases. The independent Core/adapter module and unsigned
+arm64e app builds pass in Debug and Release. Physical bypass and verification
+remain untested on a device.
+
 ## dirtyZero access boundary — 2026-11-13
 
 Reference before this cut: `baf12ed`. The dirtyZero screen now receives

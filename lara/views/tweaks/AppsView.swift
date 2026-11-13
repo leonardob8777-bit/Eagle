@@ -18,7 +18,7 @@ struct scannedapp: Identifiable, Hashable {
 }
 
 struct AppsView: View {
-    @EnvironmentObject private var mgr: laramgr
+    @ObservedObject var engine: EagleThreeAppAccess
     @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedmethod: method = .hybrid
     
     @State private var scannedapps: [scannedapp] = []
@@ -34,22 +34,22 @@ struct AppsView: View {
             let code = errno
 
             if code == ENOATTR {
-                mgr.logmsg("(sbx) xattr not present (bypassed): \(bundlepath)")
+                engine.record("(sbx) xattr not present (bypassed): \(bundlepath)")
                 return true
             } else {
                 let err = String(cString: strerror(code))
-                mgr.logmsg("(sbx) getxattr error on \(bundlepath) | errno=\(code) | \(err)")
+                engine.record("(sbx) getxattr error on \(bundlepath) | errno=\(code) | \(err)")
                 return false
             }
         }
 
-        mgr.logmsg("(sbx) xattr still present (NOT bypassed): \(bundlepath)")
+        engine.record("(sbx) xattr still present (NOT bypassed): \(bundlepath)")
         return false
     }
     
     private func sbx3apbypass() {
-        guard mgr.sbxready else {
-            mgr.logmsg("(sbx) sandbox escape not ready")
+        guard engine.isSandboxReady else {
+            engine.record("(sbx) sandbox escape not ready")
             return
         }
 
@@ -87,50 +87,50 @@ struct AppsView: View {
 
                     let testkey = "com.apple.installd.validatedByFreeProfile"
                     
-                    let success = mgr.apfsown(path: bundlepath, uid: 501, gid: 501)
+                    let success = engine.setOwner(path: bundlepath, uid: 501, gid: 501)
                     if !success {
-                        mgr.logmsg("(sbx) failed to set ownership on: \(bundlepath)")
+                        engine.record("(sbx) failed to set ownership on: \(bundlepath)")
                     } else {
-                        mgr.logmsg("(sbx) set ownership on: \(bundlepath)")
+                        engine.record("(sbx) set ownership on: \(bundlepath)")
                     }
 
                     errno = 0
                     let rc = removexattr(bundlepath, testkey, 0)
                     if rc == 0 {
-                        mgr.logmsg("(sbx) removed xattr on: \(bundlepath)")
+                        engine.record("(sbx) removed xattr on: \(bundlepath)")
                         processed += 1
                     } else {
                         let code = errno
 
                         if code == ENOATTR {
-                            mgr.logmsg("(sbx) xattr already missing: \(bundlepath)")
+                            engine.record("(sbx) xattr already missing: \(bundlepath)")
                             processed += 1
                         } else {
                             let err = String(cString: strerror(code))
-                            mgr.logmsg("(sbx) removexattr failed \(bundlepath) | errno=\(code) | \(err)")
+                            engine.record("(sbx) removexattr failed \(bundlepath) | errno=\(code) | \(err)")
                         }
                     }
 
                     errno = 0
                     let size = getxattr(bundlepath, testkey, nil, 0, 0, 0)
                     if size < 0 && errno == ENOATTR {
-                        mgr.logmsg("(sbx) verified removal: \(bundlepath)")
+                        engine.record("(sbx) verified removal: \(bundlepath)")
                     } else {
-                        mgr.logmsg("(sbx) xattr still exists on: \(bundlepath)")
+                        engine.record("(sbx) xattr still exists on: \(bundlepath)")
                     }
                 }
             }
         }
         
-        mgr.logmsg("(sbx) processed \(processed) app(s)")
+        engine.record("(sbx) processed \(processed) app(s)")
 
         if processed == 0 {
-            mgr.logmsg("(sbx) no eligible app found for xattr test")
+            engine.record("(sbx) no eligible app found for xattr test")
         }
     }
     
     private func scanappssbx() {
-        guard mgr.sbxready else {
+        guard engine.isSandboxReady else {
             scannedapps = []
             iconcache = [:]
             return
