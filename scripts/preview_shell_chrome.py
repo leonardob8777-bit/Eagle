@@ -11,7 +11,7 @@ parser.add_argument("simulator")
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
 source = (repo / "lara/views/new/EagleAppShellView.swift").read_text()
-shell = source[:source.index("private struct TelegramSafariView:")]
+shell = source[:source.index("struct TelegramSafariView:")]
 stub = r'''
 private struct MediaPreviewKey: EnvironmentKey {
     static let defaultValue = true
@@ -32,14 +32,12 @@ final class EagleNotifications: ObservableObject {
     static let shared = EagleNotifications()
     var visible = false
 }
-struct Notice { let message: String }
+struct Notice: Identifiable { let id = UUID(); let message: String }
 extension View {
     func eagleNotice(item: Binding<Notice?>, title: String,
                      message: (Notice) -> String) -> some View { self }
 }
-enum LaraL10n {
-    static func text(en: String, es: String) -> String { en }
-}
+
 struct EagleBlockingProgress: View {
     let title: String
     let progress: Double
@@ -48,7 +46,9 @@ struct EagleBlockingProgress: View {
 struct EagleBeta10AccessView: View {
     var body: some View { page(title: "Access") }
 }
-struct LaraHomeView: View {
+struct EaglePasscodeScreenAccess {}
+struct EagleHomeView: View {
+    let passcodeAccess: EaglePasscodeScreenAccess
     var body: some View { page(title: "Customize") }
 }
 func page(title: String) -> some View {
@@ -80,7 +80,7 @@ func page(title: String) -> some View {
 @main struct ShellPreview: App {
     var body: some Scene {
         WindowGroup {
-            EagleAppShellView()
+            EagleAppShellView(passcodeAccess: EaglePasscodeScreenAccess())
                 .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light : .dark)
         }
     }
@@ -91,7 +91,12 @@ with tempfile.TemporaryDirectory(prefix="eagle-shell-preview-") as temporary:
     app = work / "ShellPreview.app"
     app.mkdir()
     swift = work / "ShellPreview.swift"
-    swift.write_text(shell + stub)
+    arrival = (repo / "lara/views/new/EagleArrival.swift").read_text().split("extension View {", 1)[0]
+    localization = "\n".join(
+        (repo / path).read_text()
+        for path in ("lara/EagleCore/Localization/EagleLocalization.swift", "lara/config/LaraLanguage.swift")
+    )
+    swift.write_text("\n".join((shell, stub, arrival, localization)))
     (app / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleIdentifier": "local.eagle.shell-preview",
         "CFBundleExecutable": "ShellPreview", "CFBundleName": "Shell Preview",

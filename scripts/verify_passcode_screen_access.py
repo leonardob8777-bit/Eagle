@@ -64,8 +64,15 @@ for path in (
         line.replace('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))')
         for line in before.splitlines() if 'PasscodeView(' in line
     ]
+    if path.endswith('EagleHomeView.swift'):
+        expected = [line.replace('.legacy(manager: mgr)', 'passcodeAccess') for line in expected]
     actual = [line for line in (root / path).read_text().splitlines() if 'PasscodeView(' in line]
     assert expected and actual == expected, (path, actual, expected)
+app = (root / 'lara/EagleApp.swift').read_text()
+shell = (root / 'lara/views/new/EagleAppShellView.swift').read_text()
+assert 'private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)' in app
+assert 'EagleAppShellView(passcodeAccess: passcodeAccess)' in app
+assert 'EagleHomeView(passcodeAccess: passcodeAccess)' in shell
 print('PASS: passcode screen parity and all four navigation bindings', flush=True)
 
 swift = r'''

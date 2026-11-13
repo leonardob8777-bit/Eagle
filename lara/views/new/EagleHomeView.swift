@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct EagleHomeView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    let passcodeAccess: EaglePasscodeScreenAccess
     /// NEW on Wallpapers and Passcode only while their galleries hold something really new.
     @ObservedObject private var newItems = EagleNewItems.shared
     /// NEW on each option this version of Eagle changed, until it is opened.
@@ -114,7 +114,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: PasscodeView(access: .legacy(manager: mgr)).onAppear { releaseNews.markSeen("passcode") }) {
+                                    NavigationLink(destination: PasscodeView(access: passcodeAccess).onAppear { releaseNews.markSeen("passcode") }) {
                                         LaraToolRow(
                                             title: LaraL10n.text(en: "Passcode", es: "Código"),
                                             subtitle: LaraL10n.text(en: "Unlock key styles", es: "Números de desbloqueo"),
@@ -215,11 +215,9 @@ struct EagleHomeView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
-                    .environmentObject(mgr)
             }
             .sheet(isPresented: $showingLaboratory) {
                 LaboratoryToolsView()
-                    .environmentObject(mgr)
             }
             .alert(
                 LaraL10n.text(en: "You'll lose features", es: "Perderás funciones"),
@@ -580,7 +578,7 @@ struct EagleHomeView: View {
         case .cards:
             CardView()
         case .passcode:
-            PasscodeView(access: .legacy(manager: mgr))
+            PasscodeView(access: passcodeAccess)
         case .dock:
             DockCustomizerView()
         case .islandGallery:
@@ -590,7 +588,7 @@ struct EagleHomeView: View {
         case .hideSurfaces:
             hideSurfacesDestination
         case .advancedSettings:
-            SettingsView().environmentObject(mgr)
+            SettingsView()
         case .auraStudio:
             auraStudioDestination
         }

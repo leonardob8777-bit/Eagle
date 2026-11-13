@@ -7,6 +7,7 @@ private enum EagleAppSection {
 }
 
 struct EagleAppShellView: View {
+    let passcodeAccess: EaglePasscodeScreenAccess
     @ObservedObject private var sceneManager = EagleSceneManager.shared
     @State private var selectedSection = EagleAppSection.customize
     /// Observed so the tab titles and contents change language at once, like the rest of the app.
@@ -27,7 +28,7 @@ struct EagleAppShellView: View {
                 }
                 .tag(EagleAppSection.access)
 
-            EagleHomeView()
+            EagleHomeView(passcodeAccess: passcodeAccess)
                 .id(language)
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)

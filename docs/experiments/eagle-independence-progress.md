@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Customize screen dependencies — 2026-11-13
+
+Reference before this change is `e5acd2d`. Eagle creates one passcode screen
+access service in the app and passes it through the tab shell to Customize.
+Both passcode routes use that service. Settings and Laboratory read the
+manager from the app's existing SwiftUI environment. Customize now has no
+direct manager reference.
+
+Passcode navigation, catalog loading and Laboratory channel routing passed
+their verification scripts. The tab shell preview installed and launched on
+an iOS 26.5 Simulator with stub page content.
+Unsigned iOS arm64e builds passed in Debug and Release.
+
 ## Shared header device status — 2026-11-13
 
 Reference before this change is `b2e3b0e`. The app supplies the device

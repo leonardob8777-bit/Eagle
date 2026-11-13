@@ -14,6 +14,7 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 @main
 struct EagleApp: App {
     @StateObject private var mgr = laramgr.shared
+    private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @Environment(\.scenePhase) var scenephase
     @AppStorage("keepAlive") private var keepalive: Bool = false
     @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
@@ -59,7 +60,7 @@ struct EagleApp: App {
     
     var body: some Scene {
         WindowGroup {
-            EagleAppShellView()
+            EagleAppShellView(passcodeAccess: passcodeAccess)
             .background(EagleNotificationInstaller().frame(width: 0, height: 0))
             .environmentObject(mgr)
             .environment(\.eagleDeviceIdentified, mgr.sbxready)

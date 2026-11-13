@@ -45,7 +45,7 @@ media = "\n".join((
 presentation = (repo / "lara/views/new/IslandGalleryPresentation.swift").read_text()
 motion = (repo / "lara/views/new/EagleGalleryMotion.swift").read_text()
 position = (repo / "lara/EagleCore/Gallery/EagleGalleryPosition.swift").read_text() + "\n" + (repo / "lara/EagleAdapters/Gallery/EagleGalleryPositionStorage.swift").read_text() + "\n" + (repo / "lara/views/new/GalleryPositionControl.swift").read_text()
-shell = (repo / "lara/views/new/EagleAppShellView.swift").read_text().split("private struct TelegramSafariView:")[0]
+shell = (repo / "lara/views/new/EagleAppShellView.swift").read_text().split("struct TelegramSafariView:")[0]
 # QA-only scroll position; the production view and native controls stay unchanged.
 presentation = presentation.replace("collectionSection(proxy: proxy)", 'collectionSection(proxy: proxy).id("qa-collection")', 1)
 presentation = presentation.replace(".scrollIndicators(.hidden)", '''.scrollIndicators(.hidden)
@@ -115,7 +115,9 @@ struct EagleBlockingProgress: View {
 struct EagleBeta10AccessView: View {
     var body: some View { NavigationStack { Text("Access") } }
 }
-struct LaraHomeView: View {
+struct EaglePasscodeScreenAccess {}
+struct EagleHomeView: View {
+    let passcodeAccess: EaglePasscodeScreenAccess
     var body: some View {
         Group {
             if CommandLine.arguments.contains("--direct") {
@@ -154,7 +156,7 @@ extension IslandGalleryView {
     }
     var body: some Scene {
         WindowGroup {
-            EagleAppShellView()
+            EagleAppShellView(passcodeAccess: EaglePasscodeScreenAccess())
             .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light : .dark)
             .dynamicTypeSize(CommandLine.arguments.contains("--large-text") ? .accessibility2 : .large)
         }
@@ -162,7 +164,8 @@ extension IslandGalleryView {
 }
 '''
 swift = work / "Gallery.swift"
-swift.write_text(style + model + language + motion + position + media + presentation + shell + stub)
+arrival = (repo / "lara/views/new/EagleArrival.swift").read_text().split("extension View {", 1)[0]
+swift.write_text("\n".join((style, model, language, motion, position, media, presentation, shell, arrival, stub)))
 (app / "Info.plist").write_bytes(plistlib.dumps({
     "CFBundleIdentifier": "local.eagle.island-gallery-preview",
     "CFBundleExecutable": "IslandGalleryPreview", "CFBundleName": "Island Gallery Preview",

@@ -75,7 +75,6 @@ for screen in [
     "lara/views/tweaks/passcode/PasscodeView.swift",
     "lara/views/tweaks/passcode/PasscodeExploreView.swift",
     "lara/views/tweaks/passcode/PasscodeRepoView.swift",
-    "lara/views/new/EagleHomeView.swift",
 ]:
     before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
     changed = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
@@ -83,6 +82,13 @@ for screen in [
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
     assert changed == (root / screen).read_text()
+
+home = (root / "lara/views/new/EagleHomeView.swift").read_text()
+assert home.count("""            .task {
+                await WallpaperCatalogManager.shared.load()
+                await EaglePasscodeGalleryStore.shared.loadThemes()
+            }""") == 1
+assert "PasscodeGalleryManager" not in home
 
 swift = r'''
 import Foundation

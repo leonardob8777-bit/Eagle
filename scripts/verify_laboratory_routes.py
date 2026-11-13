@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-home = (root / "lara/views/new/LaraHomeView.swift").read_text()
+home = (root / "lara/views/new/EagleHomeView.swift").read_text()
 policy = (root / "lara/config/EagleFeaturePolicy.swift").read_text()
 language = (root / "lara/EagleCore/Localization/EagleLocalization.swift").read_text() + "\n" + (root / "lara/config/LaraLanguage.swift").read_text()
 
@@ -21,9 +21,9 @@ def block(source, marker):
 # Presentation wiring checks complement the executable search tests below.
 assert "if EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel) {\n                        laboratoryTools" in home
 assert "showingLaboratory = true" in block(home, "private var laboratoryTools:")
-assert '.sheet(isPresented: $showingLaboratory) {\n                LaboratoryToolsView()\n                    .environmentObject(mgr)' in home
+assert '.sheet(isPresented: $showingLaboratory) {\n                LaboratoryToolsView()\n            }' in home
 assert "if route == .advancedSettings {\n            Button { showingSettings = true }" in home
-assert "SettingsView().environmentObject(mgr)" in block(home, "private func toolDestination(")
+assert "SettingsView()" in block(home, "private func toolDestination(")
 
 methods = "\n".join(block(home, marker).replace("private var", "var", 1) for marker in [
     "private var normalizedToolQuery:", "private var availableToolRoutes:", "private var filteredToolRoutes:",
