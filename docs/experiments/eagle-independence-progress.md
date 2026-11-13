@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Animated wallpaper installer service — 2026-11-13
+
+Reference before this change is `3530fcc`. EagleServices now owns the
+animated installer's progress, cancellation and result state. The screen
+creates `EagleAnimatedWallpaperInstaller` with the existing gallery access.
+The installer uses Eagle localization and explicit MainActor isolation.
+
+The recording fixture runs the production installer with a controlled
+builder and writer. It covers preparation admission, the busy guard,
+cancellation, retry, the saved UUID route and temporary file cleanup.
+Video conversion and device writes are represented by fixture implementations.
+The fixture passed complete concurrency checking. The independent module
+and unsigned iOS arm64e app built in Debug and Release. Physical video
+import and wallpaper behavior remain pending.
+
 ## Animated wallpaper preparation access — 2026-11-13
 
 Reference before this change is `f79ad55`. The animated wallpaper screen
