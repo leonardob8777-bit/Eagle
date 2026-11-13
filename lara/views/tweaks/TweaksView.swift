@@ -60,7 +60,7 @@ struct TweaksView: View {
                 
                 Section(header: HeaderLabel(text: "User Interface", icon: "eye")) {
                 if EagleFeatureProfile.includes(.dirtyZero) {
-                        NavigationLink("dirtyZero", destination: dirtyZeroView())
+                        NavigationLink("dirtyZero", destination: dirtyZeroView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.showHiddenIcons) {

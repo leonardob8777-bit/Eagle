@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## dirtyZero access boundary — 2026-11-13
+
+Reference before this cut: `baf12ed`. The dirtyZero screen now receives
+`EagleDirtyZeroAccess` from Tweaks navigation. The service exposes the same
+live VFS readiness, forwards each selected path to the inherited full-file
+zero operation with the same `dumb: true` argument, and forwards both
+user-requested respring actions. Selection, stored tweak lists, version
+filters, success/error counts and alerts remain in the view. The underlying
+zero-file implementation and its device effects are unchanged; this is an
+access boundary, not a new recovery mechanism.
+
+The isolated fixture verifies exact view/host substitutions and checks
+readiness, path and full-file argument forwarding, results and respring without
+touching device files. The existing Prepare cleanup fixture passes, including
+its VFS zero-file checks. Project membership validates 187 sources (102 Core,
+48 adapters, 37 services) and rejects 420 invalid cases. The independent
+Core/adapter module and unsigned arm64e app builds pass in Debug and Release.
+Physical dirtyZero effects remain unverified.
+
 ## App Decrypt access boundary — 2026-11-13
 
 Reference before this cut: `bf08554`. `DecryptView` now receives

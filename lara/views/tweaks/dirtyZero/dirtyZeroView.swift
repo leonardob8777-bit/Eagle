@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct dirtyZeroView: View {
-    @EnvironmentObject private var mgr: laramgr
+    @ObservedObject var access: EagleDirtyZeroAccess
     @AppStorage("tweakArray") var tweakArray: [ZeroSection] = TweakArray.tweaks
     @AppStorage("enableRiskyTweaks") var enableRiskyTweaks: Bool = false
     
@@ -20,7 +20,7 @@ struct dirtyZeroView: View {
                         applyTweaks()
                     })
                     Button("Respring", action: {
-                        mgr.respring()
+                        access.requestRespring()
                     })
                     Toggle("Enable Risky Tweaks", isOn: $enableRiskyTweaks)
                 }
@@ -48,7 +48,7 @@ struct dirtyZeroView: View {
     }
     
     func applyTweaks() {
-        guard mgr.vfsready else {
+        guard access.isVFSReady else {
             Alertinator.shared.notice(title: "dirtyZero", body: "VFS is not ready.", succeeded: false)
             return
         }
@@ -64,7 +64,7 @@ struct dirtyZeroView: View {
         
         for tweak in tweaks {
             for path in tweak.paths {
-                if mgr.vfszeropage(at: path, dumb: true) {
+                if access.zero(at: path, fullFile: true) {
                     successCount += 1
                 } else {
                     failCount += 1
@@ -74,7 +74,7 @@ struct dirtyZeroView: View {
 
         if failCount == 0 {
             Alertinator.shared.alert(title: "Tweaks applied", body: "Please respring your device to see any changes.", actionLabel: "Respring", action: {
-                mgr.respring()
+                access.requestRespring()
             })
         } else {
             Alertinator.shared.notice(title: "dirtyZero finished with errors", body: "\(successCount) write(s) succeeded and \(failCount) failed.", succeeded: false)
