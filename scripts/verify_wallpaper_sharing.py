@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Verify wallpaper image export with UIKit and simulated responses in iOS Simulator."""
+from pathlib import Path
+import json
+import platform
+import subprocess
+import tempfile
+import uuid
+
+repo = Path(__file__).resolve().parents[1]
+def run(*args):
+    return subprocess.check_output(list(args), text=True, timeout=60).strip()
+
+sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path")
+runtimes = json.loads(run("xcrun", "simctl", "list", "runtimes", "-j"))["runtimes"]
+runtime = next(r for r in runtimes if r["isAvailable"] and r["name"].startswith("iOS ")
+               and platform.machine() in r["supportedArchitectures"])
+device_type = next(d["identifier"] for d in runtime["supportedDeviceTypes"] if d["productFamily"] == "iPhone")
+sources = [
+    "lara/EagleCore/Localization/EagleLocalization.swift",
+    "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
+    "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
+    "lara/EagleServices/Wallpapers/EagleWallpaperShareService.swift",
+    "scripts/verify_wallpaper_sharing.swift",
+]
+with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:
+    binary = Path(directory) / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
+        *[str(repo / source) for source in sources], "-o", str(binary),
+    ], check=True, timeout=60)
+    device = run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
+    try:
+        run("xcrun", "simctl", "boot", device)
+        run("xcrun", "simctl", "bootstatus", device, "-b")
+        print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
+    finally:
+        subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
+        run("xcrun", "simctl", "delete", device)

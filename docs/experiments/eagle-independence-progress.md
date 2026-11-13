@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper image sharing service — 2026-11-13
+
+Reference before this change is `6d0bd08`. EagleServices now prepares the
+PNG exported by the wallpaper detail screen. The service receives the
+request transport and output directory. The view controls busy state,
+notifications and presentation of the share sheet.
+
+The source comparison confirms background origin checks, PNG validation,
+foreground byte count and SHA-256 verification, composition and atomic
+output after the I/O substitutions.
+The iOS 26.5 Simulator fixture passed composition, plain export, invalid
+HTTP/PNG/hash/dimension rejection and preservation of the previous export
+on failure. The independent module and unsigned iOS arm64e app built in
+Debug and Release. Sharing through the iPhone share sheet remains pending.
+
 ## Wallpaper video transfer component — 2026-11-13
 
 Reference before this change is `741e5c0`. `EagleWallpaperMovie` in
