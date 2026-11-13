@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Settings and Laboratory presentation — 2026-11-13
+
+Reference before this change is `74a486b`. Settings now renders its own
+preferences screen with Eagle localization. Laboratory renders a separate
+screen and owns the manager observation and file importer. Both screens use
+the same list styling and Close action.
+
+Source comparisons passed for the preference rows, Laboratory sections and
+stored keys and defaults. Both screens observe the existing release channel
+key. Laboratory routing and unsigned iOS arm64e builds passed in Debug and
+Release. Visual and navigation checks on iPhone remain pending.
+
 ## Customize screen dependencies — 2026-11-13
 
 Reference before this change is `e5acd2d`. Eagle creates one passcode screen

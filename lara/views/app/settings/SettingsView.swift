@@ -43,44 +43,21 @@ private struct PressableCardButtonStyle: ButtonStyle {
     }
 }
 
-enum SettingsDestination {
-    case preferences
-    case laboratory
-}
-
-struct LaboratoryToolsView: View {
-    var body: some View {
-        SettingsView(destination: .laboratory)
-    }
-}
-
 struct SettingsView: View {
-    var destination: SettingsDestination = .preferences
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var mgr: laramgr
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @AppStorage(EagleAppearanceMode.storageKey)
     private var appearanceModeRaw = EagleAppearanceMode.dark.rawValue
-    
-    @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedMethod: method = .hybrid
     @AppStorage("keepAlive") private var keepAlive: Bool = false
-    @AppStorage("stashKRW") private var stashKRW: Bool = false
-    @AppStorage("keepSpringBoardRemoteCallAliveIOS16") private var keepSpringBoardRemoteCallAliveIOS16: Bool = false
-    
-    @State private var dlingkcache: Bool = false
-    @State private var showkcacheimport: Bool = false
-    @State private var importingkcache: Bool = false
-    @State private var showkcachetips: Bool = false
-    @State private var stashingKRWNow: Bool = false
-    
+
     @AppStorage(EaglePreferenceKeys.disableLogDividers) private var loggerNoBS: Bool = true
-    
     @AppStorage("showFMInTabs") private var showFMInTabs: Bool = true
     @AppStorage("selectedFMAppsDisplayMode") private var selectedFMAppsDisplayMode: fmAppsDisplayMode = .appName
     @AppStorage("fmRecursiveSearch") private var fmRecursiveSearch: Bool = false
-    
-    @AppStorage("rcDockUnlimited") private var rcDockUnlimited: Bool = false
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
+    @State private var showingTelegram = false
+    @AppStorage(EagleBackdrop.storageKey) private var backdropEnabled = true
 
     private var channel: EagleReleaseChannel {
         EagleFeaturePolicy.channel(from: channelRaw)
@@ -88,17 +65,6 @@ struct SettingsView: View {
 
     private var advancedToolsAllowed: Bool {
         EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
-    }
-
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
-    @State private var showingTelegram = false
-    @AppStorage(EagleBackdrop.storageKey) private var backdropEnabled = true
-
-    private var discordFooter: Text {
-        Text(LocalizedStringKey(LaraL10n.text(
-            en: "Deleting and fetching the kernelcache again may fix some issues. Try this before asking for help on [Discord](https://discord.gg/gw8PcRF3Jr).",
-            es: "Borrar y volver a obtener el kernelcache puede resolver algunos problemas. Pruébalo antes de pedir ayuda en [Discord](https://discord.gg/gw8PcRF3Jr)."
-        )))
     }
 
     /// Eagle and its creator in one card: the app with its version, then the link to Leonardo's GitHub.
@@ -109,7 +75,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(AppInfo.appName)
                         .font(.title3.weight(.semibold))
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Version \(AppInfo.appVersion) (\(AppInfo.appBuild))",
                         es: "Versión \(AppInfo.appVersion) (\(AppInfo.appBuild))"
                     ))
@@ -132,7 +98,7 @@ struct SettingsView: View {
                         .clipShape(Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(LaraL10n.text(en: "Made by Leonardo", es: "Hecho por Leonardo"))
+                        Text(EagleLocalization.text(en: "Made by Leonardo", es: "Hecho por Leonardo"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         Text("@leonardob8777-bit")
@@ -150,7 +116,7 @@ struct SettingsView: View {
             }
             .buttonStyle(PressableCardButtonStyle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "Leonardo, creator of Eagle. Opens GitHub profile.",
                 es: "Leonardo, creador de Eagle. Abre el perfil de GitHub."
             ))
@@ -158,6 +124,181 @@ struct SettingsView: View {
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                preferencesSections
+            }
+            .eagleSettingsList(title: EagleLocalization.text(en: "Settings", es: "Ajustes"), dismiss: dismiss)
+            .sheet(isPresented: $showingTelegram) {
+                TelegramSafariView(url: EagleLinks.telegram)
+                    .ignoresSafeArea()
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Settings
+
+    @ViewBuilder
+    private var preferencesSections: some View {
+        Section {
+            identityCard
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+        }
+
+        Section {
+            Picker(selection: $language) {
+                ForEach(EagleLanguage.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            } label: {
+                SettingsRowLabel(EagleLocalization.text(en: "Language", es: "Idioma"), systemImage: "globe")
+            }
+            .pickerStyle(.menu)
+
+            Picker(selection: $appearanceModeRaw) {
+                ForEach(EagleAppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode.rawValue)
+                }
+            } label: {
+                SettingsRowLabel(EagleLocalization.text(en: "Appearance", es: "Apariencia"), systemImage: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+
+            // The Eagle background, moved here from Access. From a sheet there is no switch on the
+            // screen to open the circle from, so the background simply fades in or out.
+            Toggle(isOn: Binding(
+                get: { backdropEnabled },
+                set: { on in
+                    EagleBackdrop.toggleOrigin = nil
+                    withAnimation(.easeInOut(duration: EagleBackdrop.toggleDuration)) { backdropEnabled = on }
+                }
+            )) {
+                SettingsRowLabel(EagleLocalization.text(en: "Eagle background", es: "Fondo Eagle"), systemImage: "photo.fill.on.rectangle.fill")
+            }
+
+            Toggle(isOn: $keepAlive) {
+                SettingsRowLabel(EagleLocalization.text(en: "Keep Alive", es: "Mantener activa"), systemImage: "bolt.fill")
+            }
+            .onChange(of: keepAlive) { _ in
+                if keepAlive {
+                    if !kaenabled { toggleka() }
+                } else {
+                    if kaenabled { toggleka() }
+                }
+            }
+        } header: {
+            Text(EagleLocalization.text(en: "General", es: "General"))
+        } footer: {
+            Text(EagleLocalization.text(
+                en: "Keep Alive lets Eagle keep working while it is in the background.",
+                es: "Mantener activa permite que Eagle siga funcionando en segundo plano."
+            ))
+        }
+
+        Section {
+            NavigationLink(destination: EagleCompatibilityCenterView()) {
+                SettingsRowLabel(EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"), systemImage: "checkmark.shield.fill")
+            }
+            LabeledContent {
+                Text(channel.title)
+            } label: {
+                SettingsRowLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"), systemImage: "slider.horizontal.3")
+            }
+            NavigationLink(destination: CreditsView()) {
+                SettingsRowLabel(EagleLocalization.text(en: "Credits", es: "Créditos"), systemImage: "heart.fill")
+            }
+        } header: {
+            Text("Eagle")
+        } footer: {
+            if !advancedToolsAllowed {
+                Text(EagleLocalization.text(
+                    en: "Kernelcache and RemoteCall controls require the Laboratory channel.",
+                    es: "Los controles de Kernelcache y RemoteCall requieren el canal Laboratorio."
+                ))
+            }
+        }
+
+        Section {
+            Toggle(isOn: $loggerNoBS) {
+                SettingsRowLabel(EagleLocalization.text(en: "Hide log dividers", es: "Ocultar separadores del registro"), systemImage: "text.alignleft")
+            }
+            .onChange(of: loggerNoBS) { disabled in
+                EaglePreferenceMigration.persistDisableLogDividers(disabled)
+            }
+
+            if advancedToolsAllowed {
+                Picker(selection: $selectedFMAppsDisplayMode) {
+                    ForEach(fmAppsDisplayMode.allCases, id: \.self) { mode in
+                        Text(fileManagerModeTitle(mode)).tag(mode)
+                    }
+                } label: {
+                    SettingsRowLabel(EagleLocalization.text(en: "App folders shown as", es: "Carpetas de apps como"), systemImage: "folder.fill")
+                }
+                .pickerStyle(.menu)
+                Toggle(isOn: $fmRecursiveSearch) {
+                    SettingsRowLabel(EagleLocalization.text(en: "Search inside folders", es: "Buscar dentro de carpetas"), systemImage: "magnifyingglass")
+                }
+                Toggle(isOn: $showFMInTabs) {
+                    SettingsRowLabel(EagleLocalization.text(en: "File Manager in tabs", es: "Archivos en las pestañas"), systemImage: "rectangle.split.3x1.fill")
+                }
+            }
+        } header: {
+            Text(EagleLocalization.text(en: "Advanced", es: "Avanzado"))
+        }
+
+        // The same Telegram button as the welcome, closing the list.
+        Section {
+            EagleTelegramButton { showingTelegram = true }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private func fileManagerModeTitle(_ mode: fmAppsDisplayMode) -> String {
+        switch mode {
+        case .UUID: return "UUID"
+        case .bundleID: return "Bundle ID"
+        case .appName: return EagleLocalization.text(en: "App name", es: "Nombre de la app")
+        }
+    }
+}
+
+struct LaboratoryToolsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var mgr: laramgr
+    @AppStorage(EagleReleaseChannel.storageKey)
+    private var channelRaw = EagleReleaseChannel.stable.rawValue
+    @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedMethod: method = .hybrid
+    @AppStorage("stashKRW") private var stashKRW: Bool = false
+    @AppStorage("keepSpringBoardRemoteCallAliveIOS16") private var keepSpringBoardRemoteCallAliveIOS16: Bool = false
+
+    @State private var dlingkcache: Bool = false
+    @State private var showkcacheimport: Bool = false
+    @State private var importingkcache: Bool = false
+    @State private var showkcachetips: Bool = false
+    @State private var stashingKRWNow: Bool = false
+
+    @AppStorage("rcDockUnlimited") private var rcDockUnlimited: Bool = false
+
+    private var channel: EagleReleaseChannel {
+        EagleFeaturePolicy.channel(from: channelRaw)
+    }
+
+    private var advancedToolsAllowed: Bool {
+        EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
+    }
+
+    private var discordFooter: Text {
+        Text(LocalizedStringKey(LaraL10n.text(
+            en: "Deleting and fetching the kernelcache again may fix some issues. Try this before asking for help on [Discord](https://discord.gg/gw8PcRF3Jr).",
+            es: "Borrar y volver a obtener el kernelcache puede resolver algunos problemas. Pruébalo antes de pedir ayuda en [Discord](https://discord.gg/gw8PcRF3Jr)."
+        )))
     }
 
     private var laboratoryIntro: some View {
@@ -205,34 +346,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                if destination == .preferences {
-                    preferencesSections
-                } else {
-                    laboratorySections
-                }
+                laboratorySections
             }
-            // Settings and Laboratory Tools are always pure black, whatever the app's appearance.
-            .scrollContentBackground(.hidden)
-            .background(Color.black.ignoresSafeArea())
-            .toolbarBackground(Color.black, for: .navigationBar)
-            .navigationTitle(destination == .laboratory
-                ? LaraL10n.text(en: "Laboratory Tools", es: "Herramientas de Laboratorio")
-                : LaraL10n.text(en: "Settings", es: "Ajustes"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(LaraL10n.text(en: "Close", es: "Cerrar"))
-                            .foregroundStyle(.primary)
-                    }
-                }
-            }
-            .sheet(isPresented: $showingTelegram) {
-                TelegramSafariView(url: EagleLinks.telegram)
-                    .ignoresSafeArea()
-            }
+            .eagleSettingsList(title: LaraL10n.text(en: "Laboratory Tools", es: "Herramientas de Laboratorio"), dismiss: dismiss)
             .fileImporter(isPresented: $showkcacheimport, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
@@ -272,134 +388,6 @@ struct SettingsView: View {
         }
         // Applies to this sheet only, not to the rest of Eagle.
         .preferredColorScheme(.dark)
-    }
-
-    // MARK: - Settings
-
-    @ViewBuilder
-    private var preferencesSections: some View {
-        Section {
-            identityCard
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-        }
-
-        Section {
-            Picker(selection: $language) {
-                ForEach(LaraLanguage.allCases) { option in
-                    Text(option.displayName).tag(option)
-                }
-            } label: {
-                SettingsRowLabel(LaraL10n.text(en: "Language", es: "Idioma"), systemImage: "globe")
-            }
-            .pickerStyle(.menu)
-
-            Picker(selection: $appearanceModeRaw) {
-                ForEach(EagleAppearanceMode.allCases) { mode in
-                    Text(mode.title).tag(mode.rawValue)
-                }
-            } label: {
-                SettingsRowLabel(LaraL10n.text(en: "Appearance", es: "Apariencia"), systemImage: "circle.lefthalf.filled")
-            }
-            .pickerStyle(.menu)
-
-            // The Eagle background, moved here from Access. From a sheet there is no switch on the
-            // screen to open the circle from, so the background simply fades in or out.
-            Toggle(isOn: Binding(
-                get: { backdropEnabled },
-                set: { on in
-                    EagleBackdrop.toggleOrigin = nil
-                    withAnimation(.easeInOut(duration: EagleBackdrop.toggleDuration)) { backdropEnabled = on }
-                }
-            )) {
-                SettingsRowLabel(LaraL10n.text(en: "Eagle background", es: "Fondo Eagle"), systemImage: "photo.fill.on.rectangle.fill")
-            }
-
-            Toggle(isOn: $keepAlive) {
-                SettingsRowLabel(LaraL10n.text(en: "Keep Alive", es: "Mantener activa"), systemImage: "bolt.fill")
-            }
-            .onChange(of: keepAlive) { _ in
-                if keepAlive {
-                    if !kaenabled { toggleka() }
-                } else {
-                    if kaenabled { toggleka() }
-                }
-            }
-        } header: {
-            Text(LaraL10n.text(en: "General", es: "General"))
-        } footer: {
-            Text(LaraL10n.text(
-                en: "Keep Alive lets Eagle keep working while it is in the background.",
-                es: "Mantener activa permite que Eagle siga funcionando en segundo plano."
-            ))
-        }
-
-        Section {
-            NavigationLink(destination: EagleCompatibilityCenterView()) {
-                SettingsRowLabel(LaraL10n.text(en: "Compatibility", es: "Compatibilidad"), systemImage: "checkmark.shield.fill")
-            }
-            LabeledContent {
-                Text(channel.title)
-            } label: {
-                SettingsRowLabel(LaraL10n.text(en: "Feature channel", es: "Canal de funciones"), systemImage: "slider.horizontal.3")
-            }
-            NavigationLink(destination: CreditsView()) {
-                SettingsRowLabel(LaraL10n.text(en: "Credits", es: "Créditos"), systemImage: "heart.fill")
-            }
-        } header: {
-            Text("Eagle")
-        } footer: {
-            if !advancedToolsAllowed {
-                Text(LaraL10n.text(
-                    en: "Kernelcache and RemoteCall controls require the Laboratory channel.",
-                    es: "Los controles de Kernelcache y RemoteCall requieren el canal Laboratorio."
-                ))
-            }
-        }
-
-        Section {
-            Toggle(isOn: $loggerNoBS) {
-                SettingsRowLabel(LaraL10n.text(en: "Hide log dividers", es: "Ocultar separadores del registro"), systemImage: "text.alignleft")
-            }
-            .onChange(of: loggerNoBS) { disabled in
-                EaglePreferenceMigration.persistDisableLogDividers(disabled)
-            }
-
-            if advancedToolsAllowed {
-                Picker(selection: $selectedFMAppsDisplayMode) {
-                    ForEach(fmAppsDisplayMode.allCases, id: \.self) { mode in
-                        Text(fileManagerModeTitle(mode)).tag(mode)
-                    }
-                } label: {
-                    SettingsRowLabel(LaraL10n.text(en: "App folders shown as", es: "Carpetas de apps como"), systemImage: "folder.fill")
-                }
-                .pickerStyle(.menu)
-                Toggle(isOn: $fmRecursiveSearch) {
-                    SettingsRowLabel(LaraL10n.text(en: "Search inside folders", es: "Buscar dentro de carpetas"), systemImage: "magnifyingglass")
-                }
-                Toggle(isOn: $showFMInTabs) {
-                    SettingsRowLabel(LaraL10n.text(en: "File Manager in tabs", es: "Archivos en las pestañas"), systemImage: "rectangle.split.3x1.fill")
-                }
-            }
-        } header: {
-            Text(LaraL10n.text(en: "Advanced", es: "Avanzado"))
-        }
-
-        // The same Telegram button as the welcome, closing the list.
-        Section {
-            EagleTelegramButton { showingTelegram = true }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .listRowBackground(Color.clear)
-        }
-    }
-
-    private func fileManagerModeTitle(_ mode: fmAppsDisplayMode) -> String {
-        switch mode {
-        case .UUID: return "UUID"
-        case .bundleID: return "Bundle ID"
-        case .appName: return LaraL10n.text(en: "App name", es: "Nombre de la app")
-        }
     }
 
     // MARK: - Laboratory
@@ -672,6 +660,27 @@ struct SettingsView: View {
         
         mgr.logmsg("Kernelcache data cleared")
         mgr.hasOffsets = false
+    }
+}
+
+private extension View {
+    func eagleSettingsList(title: String, dismiss: DismissAction) -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .background(Color.black.ignoresSafeArea())
+            .toolbarBackground(Color.black, for: .navigationBar)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(EagleLocalization.text(en: "Close", es: "Cerrar"))
+                            .foregroundStyle(.primary)
+                    }
+                }
+            }
     }
 }
 
