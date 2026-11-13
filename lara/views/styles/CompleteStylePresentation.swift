@@ -29,3 +29,21 @@ extension CompleteStylePack {
     var localizedTagline: String { EagleLocalization.localized(tagline) }
     var localizedSummary: String { EagleLocalization.localized(summary) }
 }
+
+extension CompleteStyleResultState {
+    var systemImage: String {
+        switch self {
+        case .applied: return "checkmark.circle.fill"
+        case .skipped: return "minus.circle.fill"
+        case .failed: return "exclamationmark.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .applied: return .green
+        case .skipped: return .secondary
+        case .failed: return .orange
+        }
+    }
+}

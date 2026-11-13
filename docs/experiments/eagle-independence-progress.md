@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Complete Styles results — 2026-11-13
+
+Reference before this change is `9f6bda9`. EagleCore owns the result
+types and the predicates shared by the notification and result sheet.
+The SwiftUI symbols and colors stay with presentation.
+
+An isolated check passed 128 cases covering applied, skipped, failed,
+missing and reordered components. Project membership, localization and
+Passcode screen checks passed. The independent module and unsigned iOS
+arm64e app built in Debug and Release. Visual validation on iPhone
+remains pending.
+
 ## Active style preferences — 2026-11-13
 
 Reference before this change is `41e80f8`. EagleActiveStyleStorage owns

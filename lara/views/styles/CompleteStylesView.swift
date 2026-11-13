@@ -47,56 +47,6 @@ private struct CompleteStyleCachedResource: Sendable {
     let cameFromCache: Bool
 }
 
-enum CompleteStyleResultState: String {
-    case applied
-    case skipped
-    case failed
-
-    var systemImage: String {
-        switch self {
-        case .applied: return "checkmark.circle.fill"
-        case .skipped: return "minus.circle.fill"
-        case .failed: return "exclamationmark.circle.fill"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .applied: return .green
-        case .skipped: return .secondary
-        case .failed: return .orange
-        }
-    }
-}
-
-struct CompleteStyleComponentResult: Identifiable {
-    let component: CompleteStyleComponent
-    let state: CompleteStyleResultState
-    let detail: String
-    var id: String { component.rawValue }
-}
-
-struct CompleteStyleRunResult: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    let components: [CompleteStyleComponentResult]
-
-    var installedWallpaper: Bool {
-        components.contains { $0.component == .wallpaper && $0.state == .applied }
-    }
-
-    var changedSystemArtwork: Bool {
-        components.contains {
-            ($0.component == .passcode || $0.component == .card) && $0.state == .applied
-        }
-    }
-
-    var appliedPasscode: Bool {
-        components.contains { $0.component == .passcode && $0.state == .applied }
-    }
-}
-
 private enum CompleteStyleEngineError: LocalizedError {
     case badDownload
     case incompletePasscode
@@ -2227,10 +2177,8 @@ struct CompleteStylesView: View {
         }
         .onChange(of: manager.lastResult?.id) { _ in
             guard let result = manager.lastResult else { return }
-            let failed = result.components.contains { $0.state == .failed }
-            let allApplied = !result.components.isEmpty && result.components.allSatisfy { $0.state == .applied }
             EagleNotifications.shared.show(title: result.title, message: result.message,
-                kind: failed ? .error : (allApplied ? .success : .information),
+                kind: result.hasFailedComponent ? .error : (result.allComponentsApplied ? .success : .information),
                 actionTitle: EagleLocalization.text(en: "View details", es: "Ver detalles"),
                 action: { notificationDetails = result })
             manager.lastResult = nil
@@ -2774,26 +2722,22 @@ private struct CompleteStyleResultView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var statusApplied: Bool {
-        result.components.contains { $0.state == .applied }
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 7) {
-                        Image(systemName: statusApplied
+                        Image(systemName: result.hasAppliedComponent
                               ? "checkmark.seal.fill"
                               : "exclamationmark.triangle.fill")
                             .font(.system(size: 38))
-                            .foregroundStyle(statusApplied ? Color.green : Color.orange)
+                            .foregroundStyle(result.hasAppliedComponent ? Color.green : Color.orange)
                             .background {
                                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: reduceMotion)) { timeline in
                                     let t = timeline.date.timeIntervalSinceReferenceDate
                                     let pulse = 0.92 + 0.12 * sin(t * 1.3)
                                     Circle()
-                                        .fill((statusApplied ? Color.green : Color.orange).opacity(0.16))
+                                        .fill((result.hasAppliedComponent ? Color.green : Color.orange).opacity(0.16))
                                         .frame(width: 64, height: 64)
                                         .scaleEffect(pulse)
                                         .blur(radius: 6)
@@ -2872,7 +2816,7 @@ private struct CompleteStyleResultView: View {
                         }
 
                         if manager.canUndo,
-                           result.components.contains(where: { $0.state == .applied }) {
+                           result.hasAppliedComponent {
                             Button {
                                 dismiss()
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
