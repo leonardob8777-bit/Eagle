@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper gallery access boundary — 2026-11-13
+
+Reference before this change is `5c08036`. The gallery store receives
+`EagleWallpaperGalleryAccess` for preparation state, collection refresh,
+picker launch and diagnostic delivery. Its live implementation delegates to
+the existing manager and PosterBoard helpers. The store still selects the
+configured PosterBoard adapter and uses the existing installer.
+
+The recording fixture checks live preparation state, refresh results, the
+exact picker identifier, diagnostics and the store's picker failure and
+clear-result state. A source comparison confirms the access substitutions
+and installation order.
+The transport fixture, independent module and unsigned iOS arm64e app builds
+passed in Debug and Release. Device installation remains unverified.
+
 ## Wallpaper gallery state service — 2026-11-13
 
 Reference before this change is `282ad26`. `EagleWallpaperGalleryStore`

@@ -3,7 +3,13 @@ import Foundation
 
 @MainActor
 final class EagleWallpaperGalleryStore: ObservableObject {
-    static let shared = EagleWallpaperGalleryStore()
+    static let shared = EagleWallpaperGalleryStore(access: .live)
+
+    private let access: EagleWallpaperGalleryAccess
+
+    init(access: EagleWallpaperGalleryAccess) {
+        self.access = access
+    }
 
     @Published private(set) var wallpapers: [EagleWallpaper] = []
     @Published private(set) var isLoading = false
@@ -29,7 +35,7 @@ final class EagleWallpaperGalleryStore: ObservableObject {
     func install(_ wallpaper: EagleWallpaper) async {
         guard installingID == nil else { return }
         let engine = EaglePosterBoardAccesses.selected
-        let prepared = laramgr.shared.sbxready
+        let prepared = access.isPrepared()
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
            (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
             resultMessage = EagleLocalization.text(
@@ -65,7 +71,7 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         installingID = wallpaper.id
         resultMessage = nil
         didInstall = false
-        globallogger.log("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
+        access.record("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
 
         do {
             let data = try await EagleWallpaperGalleryTransport.live.download(wallpaper)
@@ -75,8 +81,8 @@ final class EagleWallpaperGalleryStore: ObservableObject {
             // Coconut never refreshes collections or changes the language; Eagle keeps its refresh
             // only on the prepared route, where it can write PosterBoard's preferences.
             if prepared && engine.identifier == "darksword" {
-                let refreshed = PosterBoardWriter.refreshCollections()
-                globallogger.log("(wallpaper) collection refresh requested, success=\(refreshed)")
+                let refreshed = access.refreshCollections()
+                access.record("(wallpaper) collection refresh requested, success=\(refreshed)")
             }
             didInstall = true
             if engine.identifier != "darksword" {
@@ -121,8 +127,8 @@ final class EagleWallpaperGalleryStore: ObservableObject {
 
     @discardableResult
     func openWallpaperPicker() -> Bool {
-        let opened = "com.apple.PosterBoard".withCString { launch_app($0) } == 0
-        globallogger.log("(wallpaper) PosterBoard launch success=\(opened)")
+        let opened = access.openPicker()
+        access.record("(wallpaper) PosterBoard launch success=\(opened)")
         if !opened {
             didInstall = false
             resultMessage = EagleLocalization.text(

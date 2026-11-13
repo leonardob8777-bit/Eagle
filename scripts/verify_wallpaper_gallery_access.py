@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Check gallery access forwarding and picker error state with native calls stubbed."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+repo = Path(__file__).resolve().parents[1]
+store = repo / "lara/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift"
+source = store.read_text()
+for forbidden in ("laramgr", "globallogger", "launch_app", "PosterBoardWriter"):
+    assert forbidden not in source, forbidden
+
+fixture = r"""
+import Combine
+import Foundation
+
+@MainActor final class laramgr {
+    static let shared = laramgr()
+    var sbxready = false
+}
+@MainActor final class RecordingLog {
+    var messages: [String] = []
+    func log(_ message: String) { messages.append(message) }
+}
+@MainActor let globallogger = RecordingLog()
+@MainActor enum PosterBoardWriter {
+    static var refreshResult = false
+    static var refreshCalls = 0
+    static func refreshCollections() -> Bool {
+        refreshCalls += 1
+        return refreshResult
+    }
+}
+@MainActor var launchResult: Int32 = 1
+@MainActor var launched: [String] = []
+@MainActor func launch_app(_ name: UnsafePointer<CChar>) -> Int32 {
+    launched.append(String(cString: name))
+    return launchResult
+}
+nonisolated struct Engine: Sendable {
+    let identifier = "darksword"
+    let canAttemptAccess = false
+}
+@MainActor enum EaglePosterBoardAccesses {
+    static var selected: Engine { Engine() }
+}
+nonisolated struct InstallResult: Sendable {
+    let installedCount: Int
+    let existingCount: Int
+}
+nonisolated enum TendiesInstaller {
+    static func install(data: Data, engine: Engine) throws -> InstallResult {
+        fatalError("Unexpected native install in fixture")
+    }
+}
+nonisolated func devicemachine() -> String { "fixture" }
+nonisolated func eagleSystemBuild() -> String? { "fixture" }
+@MainActor enum EagleWallpaperGalleryTransport {
+    static var live: Self { .fixture }
+    case fixture
+    func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] { [] }
+    func download(_ wallpaper: EagleWallpaper) async throws -> Data {
+        fatalError("Unexpected network in fixture")
+    }
+}
+@MainActor final class EagleNewItems {
+    static let shared = EagleNewItems()
+    enum Kind { case wallpaper }
+    func observe(_ kind: Kind, ids: [String]) {}
+}
+
+@main struct Checks {
+    @MainActor static func main() {
+        let manager = laramgr()
+        let access = EagleWallpaperGalleryAccess.legacy(manager: manager)
+        precondition(!access.isPrepared())
+        manager.sbxready = true
+        precondition(access.isPrepared())
+        precondition(!access.refreshCollections())
+        PosterBoardWriter.refreshResult = true
+        precondition(access.refreshCollections())
+        precondition(PosterBoardWriter.refreshCalls == 2)
+        let store = EagleWallpaperGalleryStore(access: access)
+        precondition(!store.openWallpaperPicker())
+        precondition(store.resultMessage != nil && !store.didInstall)
+        precondition(launched == ["com.apple.PosterBoard"])
+        store.clearResult()
+        precondition(store.resultMessage == nil && !store.didInstall)
+        launchResult = 0
+        precondition(store.openWallpaperPicker())
+        precondition(store.resultMessage == nil)
+        precondition(launched == ["com.apple.PosterBoard", "com.apple.PosterBoard"])
+        precondition(globallogger.messages == [
+            "(wallpaper) PosterBoard launch success=false",
+            "(wallpaper) PosterBoard launch success=true",
+        ])
+        precondition(!laramgr.shared.sbxready)
+        print("PASS: live readiness, refresh results, exact picker launch, diagnostics and store failure/clear state")
+    }
+}
+"""
+
+with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-access-") as directory:
+    folder = Path(directory)
+    swift = folder / "Checks.swift"
+    swift.write_text(fixture)
+    binary = folder / "verify"
+    paths = [
+        "lara/EagleCore/Localization/EagleLocalization.swift",
+        "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
+        "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
+        "lara/EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift",
+    ]
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        *[str(repo / path) for path in paths], str(store), str(swift), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)
