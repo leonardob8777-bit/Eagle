@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer Smart Focus — 2026-11-13
+
+The EagleComposerFocusAnalyzer adapter owns Vision-based focus analysis,
+image orientation normalization and video frame scoring. Composer keeps
+the localized focus summary and the existing photo and video entry points.
+
+An isolated comparison against c33f19e on the iOS 26.5 Simulator matched
+focus points, regions, confidence, quality and frame scores across five
+inputs including rotated and mirrored images and the empty-image fallback.
+Project membership and Passcode navigation checks passed. The independent
+module and unsigned iOS arm64e app built in Debug and Release. Physical
+iPhone validation remains pending.
+
 ## Eagle Composer palette analysis — 2026-11-13
 
 EagleComposerPaletteExtractor samples the normalized image, builds the
