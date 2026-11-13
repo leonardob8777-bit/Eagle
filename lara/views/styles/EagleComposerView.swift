@@ -1,6 +1,5 @@
 import SwiftUI
 import PhotosUI
-import Combine
 import CoreTransferable
 import UniformTypeIdentifiers
 import AVFoundation
@@ -474,83 +473,6 @@ private enum EagleComposerDepthRenderer {
             Double(foreground) / Double(width * height),
             Double(unsafeEdge) / Double(foreground)
         )
-    }
-}
-
-@MainActor
-private final class EagleCompositionStore: ObservableObject {
-    static let shared = EagleCompositionStore()
-
-    @Published private(set) var matches: [EagleSavedComposition] = []
-    private let storageURL: URL
-
-    private init() {
-        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LaraMatches", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        storageURL = directory.appendingPathComponent("Matches.plist")
-        load()
-    }
-
-    func save(
-        _ analysis: EagleComposerAnalysis,
-        intensity: EagleComposerIntensity
-    ) throws {
-        guard let thumbnail = analysis.sourceImage.composerThumbnailData else {
-            throw EagleComposerError.paletteFailed
-        }
-        let match = EagleSavedComposition(
-            id: UUID(),
-            createdAt: Date(),
-            name: EagleLocalization.text(
-                en: "Composer · \(analysis.matchedPack.localizedName)",
-                es: "Composer · \(analysis.matchedPack.localizedName)"
-            ),
-            sourceKind: analysis.sourceKind,
-            matchedPackID: analysis.matchedPack.id,
-            intensityRawValue: intensity.rawValue,
-            tones: analysis.tones.map(EagleComposerStoredTone.init),
-            thumbnail: thumbnail
-        )
-        matches.insert(match, at: 0)
-        matches = Array(matches.prefix(8))
-        try persist()
-    }
-
-    func delete(_ match: EagleSavedComposition) {
-        matches.removeAll { $0.id == match.id }
-        try? persist()
-    }
-
-    func analysis(from match: EagleSavedComposition) -> EagleComposerAnalysis? {
-        guard let image = UIImage(data: match.thumbnail),
-              let pack = CompleteStylePack.all.first(where: { $0.id == match.matchedPackID }),
-              match.tones.count >= 3 else { return nil }
-        return EagleComposerAnalysis(
-            sourceImage: image,
-            sourceKind: match.sourceKind,
-            tones: Array(match.tones.prefix(3)).map(\.tone),
-            matchedPack: pack,
-            smartFocus: EagleComposerFocusAnalyzer.analyze(image)
-        )
-    }
-
-    func intensity(from match: EagleSavedComposition) -> EagleComposerIntensity {
-        match.intensityRawValue.flatMap(EagleComposerIntensity.init(rawValue:)) ?? .balanced
-    }
-
-    private func load() {
-        guard let data = try? Data(contentsOf: storageURL),
-              let decoded = try? PropertyListDecoder().decode([EagleSavedComposition].self, from: data) else {
-            return
-        }
-        matches = decoded
-    }
-
-    private func persist() throws {
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        try encoder.encode(matches).write(to: storageURL, options: .atomic)
     }
 }
 
@@ -1510,7 +1432,7 @@ struct EagleComposerView: View {
 
             Button {
                 do {
-                    try store.save(analysis, intensity: intensity)
+                    try saveComposition(analysis, intensity: intensity)
                     savedMessage = EagleLocalization.text(
                         en: "Composition saved. You can find it under My Compositions.",
                         es: "Composición guardada. Puedes recuperarla desde Mis composiciones."
@@ -1528,6 +1450,46 @@ struct EagleComposerView: View {
         }
     }
 
+    private func saveComposition(
+        _ analysis: EagleComposerAnalysis,
+        intensity: EagleComposerIntensity
+    ) throws {
+        guard let thumbnail = analysis.sourceImage.composerThumbnailData else {
+            throw EagleComposerError.paletteFailed
+        }
+        let match = EagleSavedComposition(
+            id: UUID(),
+            createdAt: Date(),
+            name: EagleLocalization.text(
+                en: "Composer · \(analysis.matchedPack.localizedName)",
+                es: "Composer · \(analysis.matchedPack.localizedName)"
+            ),
+            sourceKind: analysis.sourceKind,
+            matchedPackID: analysis.matchedPack.id,
+            intensityRawValue: intensity.rawValue,
+            tones: analysis.tones.map(EagleComposerStoredTone.init),
+            thumbnail: thumbnail
+        )
+        try store.save(match)
+    }
+
+    private func restoredAnalysis(from match: EagleSavedComposition) -> EagleComposerAnalysis? {
+        guard let image = UIImage(data: match.thumbnail),
+              let pack = CompleteStylePack.all.first(where: { $0.id == match.matchedPackID }),
+              match.tones.count >= 3 else { return nil }
+        return EagleComposerAnalysis(
+            sourceImage: image,
+            sourceKind: match.sourceKind,
+            tones: Array(match.tones.prefix(3)).map(\.tone),
+            matchedPack: pack,
+            smartFocus: EagleComposerFocusAnalyzer.analyze(image)
+        )
+    }
+
+    private func savedIntensity(for match: EagleSavedComposition) -> EagleComposerIntensity {
+        match.intensityRawValue.flatMap(EagleComposerIntensity.init(rawValue:)) ?? .balanced
+    }
+
     @ViewBuilder
     private var savedMatches: some View {
         if !store.matches.isEmpty {
@@ -1538,8 +1500,8 @@ struct EagleComposerView: View {
                     LazyHStack(spacing: 12) {
                         ForEach(store.matches) { match in
                             Button {
-                                if let restored = store.analysis(from: match) {
-                                    let restoredIntensity = store.intensity(from: match)
+                                if let restored = restoredAnalysis(from: match) {
+                                    let restoredIntensity = savedIntensity(for: match)
                                     intensity = restoredIntensity
                                     analysis = restored
                                     rebuildComposition(from: restored, using: restoredIntensity)
@@ -1550,7 +1512,11 @@ struct EagleComposerView: View {
                             .buttonStyle(EaglePressableStyle())
                             .contextMenu {
                                 Button(role: .destructive) {
-                                    store.delete(match)
+                                    do {
+                                        try store.delete(match)
+                                    } catch {
+                                        errorMessage = error.localizedDescription
+                                    }
                                 } label: {
                                     Label(EagleLocalization.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
                                 }
@@ -1627,7 +1593,7 @@ struct EagleComposerView: View {
     }
 
     private func savedMatchName(_ match: EagleSavedComposition) -> String {
-        let savedIntensity = store.intensity(from: match)
+        let savedIntensity = savedIntensity(for: match)
         return "Composer · \(savedIntensity.title)"
     }
 

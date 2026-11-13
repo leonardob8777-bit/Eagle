@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer local persistence — 2026-11-13
+
+EagleCompositionStore now reads and writes the existing binary plist from
+an Eagle adapter. The screen handles thumbnails and reconstruction of
+saved previews. The eight-record limit and newest-first order remain.
+The store publishes changes only after an atomic write succeeds.
+
+A temporary directory fixture verified legacy readback, nine saves, reload,
+deletion and failed-write consistency. Project membership and Passcode
+navigation checks passed. The independent module and unsigned arm64e app
+built in Debug and Release. Physical iPhone validation remains pending.
+
 ## Eagle Composer identity and saved records — 2026-11-13
 
 Reference before this change is `46c3bcc`. The Styles home route now
