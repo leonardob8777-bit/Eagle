@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Styles home presentation — 2026-11-13
+
+Reference before this change is `0a861e5`. The Styles landing screen
+passes display data and the existing Undo action to Eagle-owned SwiftUI
+components. The current-style card, creative tool tiles, creation rows
+and press feedback are independent of the Styles and access managers.
+
+Source comparison preserved layout, navigation bindings, copy, and Undo
+visibility and enablement. Project membership, Passcode screen checks and
+Vietnamese coverage passed. Unsigned iOS arm64e app builds passed in
+Debug and Release. Visual validation on iPhone remains pending.
+
 ## Complete Styles live preview — 2026-11-13
 
 Reference before this change is `45487dd`. EagleCore supplies the live
