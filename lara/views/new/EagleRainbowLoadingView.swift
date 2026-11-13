@@ -260,12 +260,23 @@ struct EagleWordmark: View {
     }
 }
 
+private struct EagleDeviceIdentifiedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var eagleDeviceIdentified: Bool {
+        get { self[EagleDeviceIdentifiedKey.self] }
+        set { self[EagleDeviceIdentifiedKey.self] = newValue }
+    }
+}
+
 /// Shared top header for both the Customize and Access screens: the Eagle
 /// wordmark on the left, the language and settings controls together on the
 /// right at the same level, and the device-identity pill fixed on the line
 /// directly below the wordmark.
 struct EagleHeaderBar: View {
-    @Binding var language: LaraLanguage
+    @Binding var language: EagleLanguage
     var onSettings: () -> Void
 
     @State private var gearTurns = 0.0
@@ -273,7 +284,7 @@ struct EagleHeaderBar: View {
     @State private var readyRingScale: CGFloat = 1
     @State private var readyRingOpacity: Double = 0
 
-    @ObservedObject private var mgr = laramgr.shared
+    @Environment(\.eagleDeviceIdentified) private var isDeviceIdentified
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -307,10 +318,10 @@ struct EagleHeaderBar: View {
     private var languageBadge: some View {
         Menu {
             Picker(
-                LaraL10n.text(en: "Language", es: "Idioma"),
+                EagleLocalization.text(en: "Language", es: "Idioma"),
                 selection: $language
             ) {
-                ForEach(LaraLanguage.allCases) { option in
+                ForEach(EagleLanguage.allCases) { option in
                     Text(option.displayName).tag(option)
                 }
             }
@@ -333,7 +344,7 @@ struct EagleHeaderBar: View {
             }
         }
         .tint(.primary)
-        .accessibilityLabel(LaraL10n.text(en: "Language", es: "Idioma"))
+        .accessibilityLabel(EagleLocalization.text(en: "Language", es: "Idioma"))
         .accessibilityValue(language.displayName)
     }
 
@@ -358,7 +369,7 @@ struct EagleHeaderBar: View {
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(LaraL10n.text(en: "Settings", es: "Ajustes"))
+        .accessibilityLabel(EagleLocalization.text(en: "Settings", es: "Ajustes"))
     }
 
     private var deviceModelName: String {
@@ -381,26 +392,26 @@ struct EagleHeaderBar: View {
     private var readinessBadge: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(mgr.sbxready ? Color.green : Color.secondary.opacity(0.32))
+                .fill(isDeviceIdentified ? Color.green : Color.secondary.opacity(0.32))
                 .frame(width: 8, height: 8)
-                .shadow(color: mgr.sbxready ? Color.green.opacity(0.65) : .clear, radius: 3)
+                .shadow(color: isDeviceIdentified ? Color.green.opacity(0.65) : .clear, radius: 3)
                 .overlay {
                     Circle()
                         .stroke(Color.green, lineWidth: 1.5)
                         .scaleEffect(readyRingScale)
                         .opacity(readyRingOpacity)
                 }
-            Text(mgr.sbxready
+            Text(isDeviceIdentified
                 ? "\(deviceModelName) · iOS \(iosVersionString)"
-                : LaraL10n.text(en: "Not identified", es: "No identificado"))
+                : EagleLocalization.text(en: "Not identified", es: "No identificado"))
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-                .id(mgr.sbxready)
+                .id(isDeviceIdentified)
                 .transition(.opacity.combined(with: .offset(y: 4)))
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: mgr.sbxready)
-        .onChange(of: mgr.sbxready) { ready in
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: isDeviceIdentified)
+        .onChange(of: isDeviceIdentified) { ready in
             guard ready else { return }
             readyRingScale = 1
             readyRingOpacity = 0.9
@@ -422,12 +433,12 @@ struct EagleHeaderBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            mgr.sbxready
-                ? LaraL10n.text(
+            isDeviceIdentified
+                ? EagleLocalization.text(
                     en: "Identified: \(deviceModelName), iOS \(iosVersionString)",
                     es: "Identificado: \(deviceModelName), iOS \(iosVersionString)"
                 )
-                : LaraL10n.text(en: "Not identified", es: "No identificado")
+                : EagleLocalization.text(en: "Not identified", es: "No identificado")
         )
     }
 }

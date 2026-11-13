@@ -82,7 +82,6 @@ struct TelegramSafariView: UIViewControllerRepresentable {
 }
 
 private struct EagleBeta10AccessView: View {
-    @ObservedObject private var mgr = laramgr.shared
     @ObservedObject private var sceneManager = EagleSceneManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
@@ -193,7 +192,6 @@ private struct EagleBeta10AccessView: View {
             .eagleStatusBarVeil()
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
-                    .environmentObject(mgr)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
@@ -203,53 +201,6 @@ private struct EagleBeta10AccessView: View {
         EagleHeaderBar(language: $language) {
             showingSettings = true
         }
-    }
-
-    private var deviceModelName: String {
-        let full = EagleDynamicIslandCompatibility.current.displayModel
-        if let cut = full.range(of: " (") {
-            return String(full[..<cut.lowerBound])
-        }
-        return full
-    }
-
-    private var iosVersionString: String {
-        let v = ProcessInfo.processInfo.operatingSystemVersion
-        return v.patchVersion == 0
-            ? "\(v.majorVersion).\(v.minorVersion)"
-            : "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
-    }
-
-    private var readinessBadge: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(mgr.sbxready ? Color.green : Color.secondary.opacity(0.32))
-                .frame(width: 8, height: 8)
-            Text(mgr.sbxready
-                ? "\(deviceModelName) · iOS \(iosVersionString)"
-                : LaraL10n.text(en: "Not identified", es: "No identificado"))
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .padding(.horizontal, 10)
-        .frame(minHeight: 34)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: Capsule()
-        )
-        .overlay {
-            Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            mgr.sbxready
-                ? LaraL10n.text(
-                    en: "Identified: \(deviceModelName), iOS \(iosVersionString)",
-                    es: "Identificado: \(deviceModelName), iOS \(iosVersionString)"
-                )
-                : LaraL10n.text(en: "Not identified", es: "No identificado")
-        )
     }
 
     private func accessRow(

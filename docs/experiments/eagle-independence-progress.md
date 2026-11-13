@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Shared header device status — 2026-11-13
+
+Reference before this change is `b2e3b0e`. The app supplies the device
+identification state to the shared header through the SwiftUI environment.
+The header uses Eagle's language and localization types. Customize and
+Access now rely solely on the shared header for device status. The Access
+settings sheet receives its manager from the app environment.
+
+The header source comparison and SwiftUI environment fixture passed. They
+cover the existing text, accessibility, animation and state input.
+Unsigned iOS arm64e builds passed in Debug and Release. Visual behavior on
+iPhone remains unverified.
+
 ## Island, passcode and log history verification — 2026-11-13
 
 Reference before this change is `c88b7da`. Island's source checks account

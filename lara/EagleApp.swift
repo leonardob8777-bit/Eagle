@@ -62,6 +62,7 @@ struct EagleApp: App {
             EagleAppShellView()
             .background(EagleNotificationInstaller().frame(width: 0, height: 0))
             .environmentObject(mgr)
+            .environment(\.eagleDeviceIdentified, mgr.sbxready)
             .environment(\.locale, language.locale)
             // Every switch in the app keeps its knob visible (see EagleSwitchToggleStyle).
             .toggleStyle(EagleSwitchToggleStyle())
