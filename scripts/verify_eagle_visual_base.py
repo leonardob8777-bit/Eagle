@@ -7,6 +7,11 @@ arbitrary rendering changes, altered actions or different enablement. The circle
 integration adds counted press, check, favorite and loading effects; it never
 replaces an entire screen or changes a frozen public hash.
 """
+from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
+import subprocess
+
 from verify_eagle_dock_apply_flow import replace_once
 
 
@@ -228,8 +233,26 @@ def inline_dock_apply_visuals(source):
             .foregroundStyle(EagleVisualTheme.actionText)""")
 
 
+@lru_cache(maxsize=1)
+def island_release_edits():
+    # Reverse only the exact likes and localization edits between these releases.
+    repo = Path(__file__).resolve().parents[1]
+    path = "lara/views/new/IslandGalleryPresentation.swift"
+    old, new = (
+        subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=repo, text=True).splitlines(keepends=True)
+        for ref in ("9a353e4", "f28c7a3")
+    )
+    edits = []
+    for group in SequenceMatcher(None, old, new, autojunk=False).get_grouped_opcodes(2):
+        first, last = group[0], group[-1]
+        edits.append(("".join(new[first[3]:last[4]]), "".join(old[first[1]:last[2]])))
+    return tuple(edits)
+
+
 def inline_island_apply_visuals(source):
     source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
+    for current, previous in island_release_edits():
+        source = replace_once(source, current, previous)
     # Polish pass (16 Oct): opaque summary cards and press feedback on the small buttons.
     for radius, count in ((24, 1), (20, 2)):
         source = counted(source, f""".background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: {radius}, style: .continuous))

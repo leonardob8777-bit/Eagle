@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Island, passcode and log history verification — 2026-11-13
+
+Reference before this change is `c88b7da`. Island's source checks account
+for the exact likes and localization changes introduced in Eagle 1.0.7.
+Apply and Restore still compare their event sequence against the original
+methods. Catalog verification recognizes the reviewed Restore result check.
+The passcode verifier checks all four navigation bindings and keeps its
+screen and readiness checks. The history verifier checks both direct
+writers and the forwarding to the shared archive extractor.
+
+These changes are limited to the verification scripts. The macOS fixtures
+passed for Island action and load, catalog decoding and loading, passcode
+readiness, log history and shared archive extraction.
+The Island package fixture passed 70 scenarios in the iOS 26.5 Simulator.
+
 ## Gallery media preview composition — 2026-11-13
 
 Reference before this change is `0b0a72a`. All ten media preview call sites

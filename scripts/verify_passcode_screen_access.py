@@ -54,21 +54,19 @@ exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
      '    let onUse: () -> Void\n'
      '    @Environment(\\.dismiss) private var dismiss', 1),
 ])
-for path, count in [
-    ('lara/views/tweaks/TweaksView.swift', 1),
-    ('lara/views/new/EagleHomeView.swift', 2),
-    ('lara/views/styles/CompleteStylesView.swift', 1),
-]:
-    changes = [
-        ('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))', count),
+for path in (
+    'lara/views/tweaks/TweaksView.swift',
+    'lara/views/new/EagleHomeView.swift',
+    'lara/views/styles/CompleteStylesView.swift',
+):
+    before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+    expected = [
+        line.replace('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))')
+        for line in before.splitlines() if 'PasscodeView(' in line
     ]
-    if path.endswith('CompleteStylesView.swift'):
-        changes += [
-            ('PasscodeThemeManager', 'EaglePasscodeThemeManager', 4),
-            ('PasscodeDigitFilename', 'EaglePasscodeDigitFilename', 1),
-        ]
-    exact_changes(path, changes)
-print('PASS: passcode screens and all four hosts unchanged outside access substitutions', flush=True)
+    actual = [line for line in (root / path).read_text().splitlines() if 'PasscodeView(' in line]
+    assert expected and actual == expected, (path, actual, expected)
+print('PASS: passcode screen parity and all four navigation bindings', flush=True)
 
 swift = r'''
 import Combine

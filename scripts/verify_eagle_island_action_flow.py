@@ -49,6 +49,9 @@ HEADERS = ['''static func apply<Artwork, Theme, Response>(
         feedback: @escaping @MainActor @Sendable (Response) -> Void,
         notify: @escaping @MainActor @Sendable (Response) -> Void
     )''']
+LOCALIZED_TITLE = 'LaraL10n.text(en: "Island Gallery", es: "Galería Island")'
+CURRENT_BRIDGES = [replace_once(bridge, 'title: "Island Gallery"', f"title: {LOCALIZED_TITLE}")
+                   for bridge in BRIDGES]
 
 
 def originals():
@@ -96,6 +99,8 @@ def expected_core():
 
 
 def verify_texts(view, core):
+    for marker, bridge in zip(MARKERS, CURRENT_BRIDGES):
+        assert declaration(view, marker) == bridge, f"Screen action wiring changed: {marker}"
     assert hashlib.sha256(inline_action_flow(view).encode()).hexdigest() == \
         "14980a7289e455ad29a73117a445606900b266b0202f4d99eb00dbedde3a3f7c", "Unrelated screen edit"
     assert compact(core) == compact(expected_core()), "Action sequencing/signatures differ from public bodies"
@@ -119,6 +124,14 @@ def verify_sources(repo):
         (1, "applyStyle(item)", "applyStyle(item)\n            // mutation\n            return"),
         (1, "@MainActor\nenum", "nonisolated enum"),
     ]
+    for marker in MARKERS:
+        method = declaration(view, marker)
+        changed = replace_once(view, method, replace_once(method, LOCALIZED_TITLE, '"Island Gallery"'))
+        try:
+            verify_texts(changed, core)
+        except AssertionError:
+            continue
+        raise AssertionError(f"Accepted notification title regression: {marker}")
     # Mutate each shared pattern independently in Apply and Restore.
     for index in (0, 1):
         for before, after in (
@@ -145,7 +158,7 @@ def verify_sources(repo):
     try:
         verify_texts(view + "\n// unrelated\n", core)
     except AssertionError:
-        print(f"PASS: both public action bodies, exact screen reversal, unchanged executor; {len(cases)+9} rejected mutations", flush=True)
+        print(f"PASS: public action bodies, Eagle 1.0.7 screen wiring and unchanged executor; {len(cases)+11} rejected mutations", flush=True)
         return
     raise AssertionError("Accepted unrelated screen mutation")
 
@@ -154,7 +167,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     verify_sources(repo)
     hosts = []
-    for name, methods in (("PublicHost", originals()), ("OwnedHost", BRIDGES)):
+    for name, methods in (("PublicHost", originals()), ("OwnedHost", CURRENT_BRIDGES)):
         methods = "\n".join(methods)
         for before, after in (("IslandGalleryExecutor.shared", "executor"),
                               ("UINotificationFeedbackGenerator()", "feedbackGenerator"),
@@ -170,7 +183,8 @@ def main():
     fixture = (repo / "scripts/verify_eagle_island_action_flow.swift").read_text()
     with tempfile.TemporaryDirectory(prefix="eagle-island-actions-") as temporary:
         source = Path(temporary) / "Fixture.swift"
-        source.write_text(fixture + "\n" + "\n".join(hosts))
+        localization = 'enum LaraL10n { static func text(en: String, es: String) -> String { en } }'
+        source.write_text(fixture + "\n" + localization + "\n" + "\n".join(hosts))
         for mode in ("-Onone", "-O"):
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",

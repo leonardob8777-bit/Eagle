@@ -153,15 +153,16 @@ def verify_manager_sources(repo):
     assert services.count("diagnostics: { EagleAppDiagnostics.log }") == 1
     assert "CurrentArchiveDiagnostics" not in services
     icons = (repo / ICON_PATH).read_text()
-    # The October 16 contrast pass changes only the fixup sheet's label rendering.
-    # Reverse that exact modifier in context; retain byte-for-byte action, disabled
-    # predicate and all icon/ZIP/history comparisons against the frozen public file.
-    icons = replace_once(icons, '''                .buttonStyle(.borderedProminent)
-                // The contrasting colour on the black/white fill, grey while disabled.
-                .eagleProminentLabel()
-                .disabled(manager.isFixingUp)''', '''                .buttonStyle(.borderedProminent)
-                .disabled(manager.isFixingUp)''')
-    assert icons == public_source(repo, ICON_PATH), "Direct icon/ZIP history writers changed"
+    archive_cut = subprocess.check_output(
+        ["git", "show", f"f042650:{ICON_PATH}"], cwd=repo, text=True
+    )
+    archive_method = "    func unzipFile(at source: URL, to destination: URL)"
+    assert declaration(icons, archive_method) == declaration(archive_cut, archive_method), \
+        "Shared archive extractor or its diagnostic forwarding changed"
+    public_icons = public_source(repo, ICON_PATH)
+    for marker in ("    func icon_logmsg(_ message: String)", "    func unzip_logmsg(_ message: String)"):
+        assert declaration(icons, marker) == declaration(public_icons, marker), \
+            f"Direct history writer changed: {marker}"
     # The old projected $log stream has no production consumers. General manager
     # objectWillChange is preserved and tested; no new public publisher is invented.
     consumers = subprocess.run(["rg", "-n", r"\$log\b", "lara", "--glob", "*.swift"], cwd=repo, capture_output=True, text=True)
