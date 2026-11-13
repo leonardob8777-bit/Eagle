@@ -200,6 +200,18 @@ nonisolated struct CompleteStyleSelection: Sendable {
     let passcodePack: CompleteStylePack?
     let cardPack: CompleteStylePack?
 
+    var previewComponents: [CompleteStyleComponent] {
+        CompleteStyleComponent.allCases.filter { pack(for: $0) != nil }
+    }
+
+    func pack(for component: CompleteStyleComponent) -> CompleteStylePack? {
+        switch component {
+        case .wallpaper: return wallpaperPack
+        case .passcode: return passcodePack
+        case .card: return cardPack
+        }
+    }
+
     var selectedCount: Int {
         [wallpaperPack, passcodePack, cardPack].compactMap { $0 }.count
     }

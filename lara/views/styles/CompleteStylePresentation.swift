@@ -47,3 +47,29 @@ extension CompleteStyleResultState {
         }
     }
 }
+
+extension CompleteStylePreviewStatus {
+    var title: String {
+        switch self {
+        case .requiresAccess: return EagleLocalization.text(en: "Access", es: "Acceso")
+        case .ready: return EagleLocalization.text(en: "Ready", es: "Listo")
+        case .willSkip: return EagleLocalization.text(en: "Will skip", es: "Se omitirá")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .requiresAccess: return "lock.fill"
+        case .ready: return "checkmark.circle.fill"
+        case .willSkip: return "minus.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .requiresAccess: return .orange
+        case .ready: return .green
+        case .willSkip: return .secondary
+        }
+    }
+}

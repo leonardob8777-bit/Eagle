@@ -1,5 +1,16 @@
 # Eagle independence progress — 2026-11-09
 
+## Complete Styles live preview — 2026-11-13
+
+Reference before this change is `45487dd`. EagleCore supplies the live
+preview page order, pack per component and display status. The app maps
+that status to the existing copy, symbols and colors.
+
+An isolated comparison passed 343 selections and 24 status cases.
+Project membership, localization, Vietnamese coverage and Passcode screen
+checks passed. The independent module and unsigned iOS arm64e app built
+in Debug and Release. Visual validation on iPhone remains pending.
+
 ## Complete Styles results — 2026-11-13
 
 Reference before this change is `9f6bda9`. EagleCore owns the result

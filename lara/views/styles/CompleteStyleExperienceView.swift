@@ -1,10 +1,7 @@
 import SwiftUI
 
 struct CompleteStyleLivePreviewView: View {
-    let title: String
-    let wallpaperPack: CompleteStylePack?
-    let passcodePack: CompleteStylePack?
-    let cardPack: CompleteStylePack?
+    let selection: CompleteStyleSelection
     let onApply: (() -> Void)?
 
     @ObservedObject private var manager = CompleteStyleManager.shared
@@ -19,26 +16,22 @@ struct CompleteStyleLivePreviewView: View {
         cardPack: CompleteStylePack?,
         onApply: (() -> Void)? = nil
     ) {
-        self.title = title
-        self.wallpaperPack = wallpaperPack
-        self.passcodePack = passcodePack
-        self.cardPack = cardPack
+        selection = CompleteStyleSelection(
+            title: title,
+            wallpaperPack: wallpaperPack,
+            passcodePack: passcodePack,
+            cardPack: cardPack
+        )
         self.onApply = onApply
     }
 
-    private var components: [CompleteStyleComponent] {
-        var result: [CompleteStyleComponent] = []
-        if wallpaperPack != nil { result.append(.wallpaper) }
-        if passcodePack != nil { result.append(.passcode) }
-        if cardPack != nil { result.append(.card) }
-        return result
-    }
-
     var body: some View {
+        let components = selection.previewComponents
+
         NavigationStack {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(title)
+                    Text(selection.title)
                         .font(.title2.bold())
                     Text(EagleLocalization.text(
                         en: "Real assets and compatibility before changing your iPhone",
@@ -51,7 +44,7 @@ struct CompleteStyleLivePreviewView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
 
-                preflightBar
+                preflightBar(components: components)
                     .padding(.horizontal, 20)
                     .padding(.top, 10)
 
@@ -121,20 +114,26 @@ struct CompleteStyleLivePreviewView: View {
         }
     }
 
-    private var preflightBar: some View {
+    private func preflightBar(components: [CompleteStyleComponent]) -> some View {
         HStack(spacing: 8) {
             ForEach(components) { component in
+                let status = CompleteStylePreviewStatus(
+                    component: component,
+                    accessReady: mgr.sbxready,
+                    passcodeAvailable: manager.passcodeAvailable,
+                    cardAvailable: manager.cardAvailable
+                )
                 HStack(spacing: 5) {
-                    Image(systemName: preflightSymbol(for: component))
-                    Text(preflightTitle(for: component))
+                    Image(systemName: status.systemImage)
+                    Text(status.title)
                         .lineLimit(1)
                 }
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(preflightColor(for: component))
+                .foregroundStyle(status.color)
                 .padding(.horizontal, 9)
                 .frame(height: 29)
                 .background(
-                    preflightColor(for: component).opacity(0.10),
+                    status.color.opacity(0.10),
                     in: Capsule()
                 )
             }
@@ -145,46 +144,13 @@ struct CompleteStyleLivePreviewView: View {
         }
     }
 
-    private func preflightIsReady(_ component: CompleteStyleComponent) -> Bool {
-        guard mgr.sbxready else { return false }
-        switch component {
-        case .wallpaper: return true
-        case .passcode: return manager.passcodeAvailable
-        case .card: return manager.cardAvailable
-        }
-    }
-
-    private func preflightTitle(for component: CompleteStyleComponent) -> String {
-        guard mgr.sbxready else { return EagleLocalization.text(en: "Access", es: "Acceso") }
-        return preflightIsReady(component)
-            ? EagleLocalization.text(en: "Ready", es: "Listo")
-            : EagleLocalization.text(en: "Will skip", es: "Se omitirá")
-    }
-
-    private func preflightSymbol(for component: CompleteStyleComponent) -> String {
-        guard mgr.sbxready else { return "lock.fill" }
-        return preflightIsReady(component) ? "checkmark.circle.fill" : "minus.circle.fill"
-    }
-
-    private func preflightColor(for component: CompleteStyleComponent) -> Color {
-        guard mgr.sbxready else { return .orange }
-        return preflightIsReady(component) ? .green : .secondary
-    }
-
     @ViewBuilder
     private func previewPage(_ component: CompleteStyleComponent) -> some View {
-        switch component {
-        case .wallpaper:
-            if let wallpaperPack {
-                CompleteWallpaperLivePage(pack: wallpaperPack)
-            }
-        case .passcode:
-            if let passcodePack {
-                CompletePasscodeLivePage(pack: passcodePack)
-            }
-        case .card:
-            if let cardPack {
-                CompleteCardLivePage(pack: cardPack)
+        if let pack = selection.pack(for: component) {
+            switch component {
+            case .wallpaper: CompleteWallpaperLivePage(pack: pack)
+            case .passcode: CompletePasscodeLivePage(pack: pack)
+            case .card: CompleteCardLivePage(pack: pack)
             }
         }
     }
