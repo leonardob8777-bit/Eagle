@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer depth rendering — 2026-11-13
+
+EagleComposerDepthRenderer owns Vision segmentation, mask preparation and
+the background, subject and composite layers. EagleCore owns the three
+intensity values and their original stored identifiers. Composer keeps
+the localized labels.
+
+A temporary iOS 26.5 Simulator fixture compared the renderers against
+109118f using the same simulated mask. All three intensities produced
+identical layer images and coverage, and the production renderer
+rejected two empty-image inputs. Project membership, Vietnamese coverage
+and Passcode screen checks passed. The independent module and unsigned
+iOS arm64e app built in Debug and Release. Real-photo segmentation and
+physical iPhone validation remain pending.
+
 ## Eagle Composer Smart Focus — 2026-11-13
 
 The EagleComposerFocusAnalyzer adapter owns Vision-based focus analysis,
