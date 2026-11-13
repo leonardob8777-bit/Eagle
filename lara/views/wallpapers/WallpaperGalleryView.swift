@@ -45,8 +45,7 @@ struct WallpaperGalleryView: View {
         )
     }
 
-    /// The plain catalogue (no search, no favourites filter, not a single matching wallpaper) is laid
-    /// out as a showcase: one featured wallpaper, then the personal collection and Eagle's gallery.
+    /// Browse the personal collection and Eagle's gallery when no filter is active.
     private var showsShowcase: Bool {
         matchingWallpaperID == nil && !showsFavoritesOnly && searchText.isEmpty
     }
@@ -59,12 +58,20 @@ struct WallpaperGalleryView: View {
                 } else if let error = gallery.errorMessage,
                           gallery.wallpapers.isEmpty {
                     errorView(error)
-                } else if displayedItems.isEmpty {
-                    emptyView
-                } else if showsShowcase {
-                    showcase
                 } else {
-                    grid(displayedItems)
+                    let items = displayedItems
+                    if items.isEmpty {
+                        emptyView
+                    } else {
+                        // Both sections use the same HOT badge winner.
+                        let hotID = likes.hottest(.wallpaper, among: items.map(\.id))
+                        let favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
+                        if showsShowcase {
+                            showcase(items, favoriteIDs: favoriteIDs, hotID: hotID)
+                        } else {
+                            grid(items, favoriteIDs: favoriteIDs, hotID: hotID)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -217,20 +224,23 @@ struct WallpaperGalleryView: View {
     }
 
     @ViewBuilder
-    private var showcase: some View {
-        let items = displayedItems
+    private func showcase(_ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?) -> some View {
         let personal = items.filter(\.isPersonal)
         let eagle = items.filter { !$0.isPersonal }
 
         if !personal.isEmpty {
-            section(LaraL10n.text(en: "Personal collection", es: "Colección personal"), personal)
+            section(LaraL10n.text(en: "Personal collection", es: "Colección personal"), personal,
+                    favoriteIDs: favoriteIDs, hotID: hotID)
         }
         if !eagle.isEmpty {
-            section(LaraL10n.text(en: "Eagle Gallery", es: "Galería Eagle"), eagle)
+            section(LaraL10n.text(en: "Eagle Gallery", es: "Galería Eagle"), eagle,
+                    favoriteIDs: favoriteIDs, hotID: hotID)
         }
     }
 
-    private func section(_ title: String, _ items: [EagleWallpaper]) -> some View {
+    private func section(
+        _ title: String, _ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?
+    ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
@@ -242,15 +252,12 @@ struct WallpaperGalleryView: View {
             }
             .eagleBackdropText()
             .padding(.horizontal, 4)
-            grid(items)
+            grid(items, favoriteIDs: favoriteIDs, hotID: hotID)
         }
     }
 
-    private func grid(_ items: [EagleWallpaper]) -> some View {
+    private func grid(_ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?) -> some View {
         LazyVGrid(columns: columns, alignment: .center, spacing: 22) {
-            let favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
-            // One HOT tag for the whole gallery: the most liked wallpaper on screen.
-            let hotID = likes.hottest(.wallpaper, among: displayedItems.map(\.id))
             ForEach(items) { wallpaper in
                 let favorite = favoriteIDs.contains(wallpaper.id)
                 VStack(spacing: 8) {

@@ -1,5 +1,16 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper gallery render inputs — 2026-11-13
+
+The gallery computes the filtered collection once when drawing its content
+and passes the visible items, favorite IDs and HOT badge winner to the grids.
+The HOT winner is chosen across all visible wallpapers, including when the
+gallery is split into the personal and Eagle sections.
+
+The collection and access fixtures passed. The source change also removes
+repeated sorting and favorite decoding between the sections. Unsigned iOS
+arm64e builds passed in Debug and Release. Visual validation is pending.
+
 ## Wallpaper favorite updates — 2026-11-13
 
 The wallpaper grid and detail screen now use the same EagleCore function
