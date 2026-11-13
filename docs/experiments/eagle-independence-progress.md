@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper gallery collection rules — 2026-11-13
+
+Reference before this change is `8732bfe`. EagleCore now filters compatible
+wallpapers, companion entries, favorites and search results. The screen
+supplies its existing likes sorting function.
+
+The fixture compares the Core function with the previous screen body over
+480 scenarios. It checks sort inputs and ordering, searches across all
+existing fields, malformed favorites and the hidden companion entry route.
+The source check confirms the screen's argument bindings.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Visual gallery validation on iPhone remains pending.
+
 ## Wallpaper image sharing service — 2026-11-13
 
 Reference before this change is `6d0bd08`. EagleServices now prepares the

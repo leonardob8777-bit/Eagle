@@ -18,6 +18,7 @@ import tempfile
 
 
 APP_CORE_RELATIVE_PATHS = (
+    "lara/EagleCore/Wallpapers/EagleWallpaperCollection.swift",
     "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift",
     "lara/EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
     "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift",

@@ -35,26 +35,14 @@ struct WallpaperGalleryView: View {
     }
 
     private var displayedItems: [EagleWallpaper] {
-        var items = gallery.wallpapers.filter(\.isCompatibleWithCurrentIOS)
-        if let matchingWallpaperID {
-            items = items.filter { $0.id == matchingWallpaperID }
-        } else {
-            items = items.filter(\.listed)
-        }
-        if showsFavoritesOnly {
-            let favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
-            items = items.filter { favoriteIDs.contains($0.id) }
-        }
-        // Most liked first, in every section and in search results.
-        items = likes.sortedByLikes(items, .wallpaper, id: \.id)
-        guard !searchText.isEmpty else { return items }
-        let query = searchText.lowercased()
-        return items.filter {
-            $0.name.lowercased().contains(query) ||
-            $0.displayName.lowercased().contains(query) ||
-            ($0.description ?? "").lowercased().contains(query) ||
-            $0.authorLine.lowercased().contains(query)
-        }
+        EagleWallpaperCollection.visible(
+            gallery.wallpapers,
+            matchingWallpaperID: matchingWallpaperID,
+            showsFavoritesOnly: showsFavoritesOnly,
+            favoriteIDsJSON: favoriteIDsJSON,
+            searchText: searchText,
+            sort: { likes.sortedByLikes($0, .wallpaper, id: \.id) }
+        )
     }
 
     /// The plain catalogue (no search, no favourites filter, not a single matching wallpaper) is laid
