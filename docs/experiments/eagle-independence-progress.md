@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper gallery state service — 2026-11-13
+
+Reference before this change is `282ad26`. `EagleWallpaperGalleryStore`
+in EagleServices now owns catalog loading state, installation progress,
+result messages and the request to open Wallpapers. The gallery grid,
+detail screen and Home load task use its shared instance.
+
+The source comparison confirmed the moved method bodies, observation and
+caller bindings. The service uses Eagle localization directly. Its access
+implementation still depends on the inherited manager, PosterBoard adapters
+and installer.
+Transport fixtures and unsigned iOS arm64e app builds passed in Debug and
+Release. Runtime installation on iPhone remains unverified.
+
 ## Wallpaper gallery transport — 2026-11-13
 
 Reference before this change is `d114d4a`. The wallpaper gallery now calls

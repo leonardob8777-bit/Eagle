@@ -210,7 +210,7 @@ struct EagleHomeView: View {
             .eagleStatusBarVeil()
             // The two catalogs are read once at launch, so NEW shows here before the galleries open.
             .task {
-                await WallpaperCatalogManager.shared.load()
+                await EagleWallpaperGalleryStore.shared.load()
                 await EaglePasscodeGalleryStore.shared.loadThemes()
             }
             .sheet(isPresented: $showingSettings) {

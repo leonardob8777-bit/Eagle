@@ -1,149 +1,10 @@
 import SwiftUI
-import Combine
 import CryptoKit
 import AVKit
 
-@MainActor
-final class WallpaperCatalogManager: ObservableObject {
-    static let shared = WallpaperCatalogManager()
-
-    @Published private(set) var wallpapers: [EagleWallpaper] = []
-    @Published private(set) var isLoading = false
-    @Published private(set) var errorMessage: String?
-    @Published private(set) var installingID: String?
-    @Published private(set) var resultMessage: String?
-    @Published private(set) var didInstall = false
-
-    func load(forceRefresh: Bool = false) async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-
-        do {
-            wallpapers = try await EagleWallpaperGalleryTransport.live.fetch(forceRefresh: forceRefresh)
-            EagleNewItems.shared.observe(.wallpaper, ids: wallpapers.filter(\.listed).map(\.id))
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
-    }
-
-    func install(_ wallpaper: EagleWallpaper) async {
-        guard installingID == nil else { return }
-        let engine = EaglePosterBoardAccesses.selected
-        let prepared = laramgr.shared.sbxready
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
-           (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
-            resultMessage = LaraL10n.text(
-                en: "Record the installation method with the gallery information button before the adapter test.",
-                es: "Registra el método de instalación con el botón de información antes de probar el adaptador."
-            )
-            return
-        }
-        guard engine.canAttemptAccess else {
-            if engine.identifier == "kamui" {
-                resultMessage = LaraL10n.text(
-                    en: "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.",
-                    es: "Kamui no puede iniciar: esta prueba requiere iOS 27.0.1–27.2 y un App Group válido en la firma de Eagle. Ejecuta primero el diagnóstico de la galería."
-                )
-            } else if engine.identifier == "worse_query" {
-                resultMessage = LaraL10n.text(
-                    en: "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.",
-                    es: "worse_query no puede iniciar: esta comparación requiere iOS 27.2 y un App Group válido en la firma de Eagle."
-                )
-            } else {
-                resultMessage = LaraL10n.text(
-                    en: "Prepare Eagle before installing a wallpaper.",
-                    es: "Prepara el acceso de Eagle antes de instalar un fondo."
-                )
-            }
-            return
-        }
-        if !wallpaper.isCompatibleWithCurrentIOS {
-            resultMessage = EagleWallpaperError.requiresIOS(wallpaper.minimumIOSMajor).localizedDescription
-            return
-        }
-
-        installingID = wallpaper.id
-        resultMessage = nil
-        didInstall = false
-        globallogger.log("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
-
-        do {
-            let data = try await EagleWallpaperGalleryTransport.live.download(wallpaper)
-            let result = try await Task.detached(priority: .userInitiated) {
-                try TendiesInstaller.install(data: data, engine: engine)
-            }.value
-            // Coconut never refreshes collections or changes the language; Eagle keeps its refresh
-            // only on the prepared route, where it can write PosterBoard's preferences.
-            if prepared && engine.identifier == "darksword" {
-                let refreshed = PosterBoardWriter.refreshCollections()
-                globallogger.log("(wallpaper) collection refresh requested, success=\(refreshed)")
-            }
-            didInstall = true
-            if engine.identifier != "darksword" {
-                resultMessage = LaraL10n.text(
-                    en: "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.",
-                    es: "Se copió y verificó la lectura de un fondo de prueba. Compruébalo en Fondos; el botón de restauración de la galería retira este elemento de prueba."
-                )
-            } else if !prepared {
-                // Saved-UUID route: the copy cannot be read back, so no "verified" claim (as Coconut).
-                resultMessage = LaraL10n.text(
-                    en: "Eagle sent \(wallpaper.displayName) to Wallpapers. If it is not there yet, close Wallpapers from the app switcher and look in Collections.",
-                    es: "Eagle envió \(wallpaper.displayName) a Fondos. Si todavía no aparece, cierra Fondos desde el selector de apps y búscalo en Colecciones."
-                )
-            } else if result.installedCount == 0, result.existingCount > 0 {
-                resultMessage = LaraL10n.text(
-                    en: "\(wallpaper.displayName) is already imported. Open Wallpapers and select it; close Wallpapers from the app switcher if it does not appear immediately.",
-                    es: "\(wallpaper.displayName) ya está importado. Abre Fondos y selecciónalo; si no aparece de inmediato, cierra Fondos desde el selector de apps."
-                )
-            } else if result.installedCount == 1 {
-                resultMessage = LaraL10n.text(
-                    en: "\(wallpaper.displayName) was imported and verified. Open Wallpapers and select it; close Wallpapers from the app switcher if it does not appear immediately.",
-                    es: "\(wallpaper.displayName) se importó y verificó. Abre Fondos y selecciónalo; si no aparece de inmediato, cierra Fondos desde el selector de apps."
-                )
-            } else {
-                resultMessage = LaraL10n.text(
-                    en: "Imported and verified \(result.installedCount) wallpapers from \(wallpaper.displayName). Open Wallpapers and select one.",
-                    es: "Se importaron y verificaron \(result.installedCount) fondos de \(wallpaper.displayName). Abre Fondos y selecciona uno."
-                )
-            }
-        } catch {
-            didInstall = false
-            resultMessage = error.localizedDescription
-        }
-        installingID = nil
-        // Read now: the screen shows and clears the result while this waits.
-        if didInstall {
-            // Like Coconut: let the move settle, then open the wallpaper gallery.
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            openWallpaperPicker()
-        }
-    }
-
-    @discardableResult
-    func openWallpaperPicker() -> Bool {
-        let opened = "com.apple.PosterBoard".withCString { launch_app($0) } == 0
-        globallogger.log("(wallpaper) PosterBoard launch success=\(opened)")
-        if !opened {
-            didInstall = false
-            resultMessage = LaraL10n.text(
-                en: "Eagle imported the wallpaper, but Wallpapers could not be opened. Open Wallpapers manually and select the new item.",
-                es: "Eagle importó el fondo, pero no pudo abrir Fondos. Abre Fondos manualmente y selecciona el elemento nuevo."
-            )
-        }
-        return opened
-    }
-
-    func clearResult() {
-        resultMessage = nil
-        didInstall = false
-    }
-}
-
 struct WallpaperGalleryView: View {
     let matchingWallpaperID: String?
-    @ObservedObject private var gallery = WallpaperCatalogManager.shared
+    @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
     @ObservedObject private var mgr = laramgr.shared
     @ObservedObject private var likes = EagleLikes.shared
     @ObservedObject private var newItems = EagleNewItems.shared
@@ -627,7 +488,7 @@ private struct EaglePhoneFrame: View {
 private struct EagleWallpaperDetail: View {
     let wallpaper: EagleWallpaper
 
-    @ObservedObject private var gallery = WallpaperCatalogManager.shared
+    @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
     @ObservedObject private var mgr = laramgr.shared
     @AppStorage(EagleWallpaperFavorites.storageKey)
     private var favoriteIDsJSON = "[]"

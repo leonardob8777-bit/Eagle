@@ -85,7 +85,7 @@ for screen in [
 
 home = (root / "lara/views/new/EagleHomeView.swift").read_text()
 assert home.count("""            .task {
-                await WallpaperCatalogManager.shared.load()
+                await EagleWallpaperGalleryStore.shared.load()
                 await EaglePasscodeGalleryStore.shared.loadThemes()
             }""") == 1
 assert "PasscodeGalleryManager" not in home
