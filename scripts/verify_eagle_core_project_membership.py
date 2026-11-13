@@ -93,6 +93,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleResult.swift",
+    "lara/EagleCore/Styles/EagleSavedComposition.swift",
     "lara/EagleCore/Archives/EagleZIPArchive.swift",
     "lara/EagleCore/Wallpapers/EagleTendiesPackage.swift",
     "lara/EagleCore/Wallpapers/EagleWallpaper.swift",

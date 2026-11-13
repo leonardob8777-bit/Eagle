@@ -8,46 +8,16 @@ import UIKit
 import Vision
 import CoreImage
 
-private enum LaraMatchSourceKind: String, Codable, Sendable {
-    case photo = "Foto"
-    case video = "Video"
-
+private extension EagleComposerSourceKind {
     var localizedTitle: String {
         switch self {
-        case .photo: return LaraL10n.text(en: "Photo", es: "Foto")
-        case .video: return LaraL10n.text(en: "Video", es: "Video")
+        case .photo: return EagleLocalization.text(en: "Photo", es: "Foto")
+        case .video: return EagleLocalization.text(en: "Video", es: "Video")
         }
     }
 }
 
-private struct LaraMatchStoredTone: Codable, Sendable {
-    let red: Double
-    let green: Double
-    let blue: Double
-
-    init(_ tone: CompleteStyleTone) {
-        red = tone.red
-        green = tone.green
-        blue = tone.blue
-    }
-
-    var tone: CompleteStyleTone {
-        CompleteStyleTone(red: red, green: green, blue: blue)
-    }
-}
-
-private struct LaraSavedMatch: Codable, Identifiable, Sendable {
-    let id: UUID
-    let createdAt: Date
-    let name: String
-    let sourceKind: LaraMatchSourceKind
-    let matchedPackID: String
-    let intensityRawValue: String?
-    let tones: [LaraMatchStoredTone]
-    let thumbnail: Data
-}
-
-private struct LaraSmartFocusProfile {
+private struct EagleComposerFocusProfile {
     let focusPoint: CGPoint
     let importantRegion: CGRect
     let faceRegions: [CGRect]
@@ -62,37 +32,37 @@ private struct LaraSmartFocusProfile {
 
     var localizedSummary: String {
         if faceCount == 1 {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "One face protected from the clock and edges",
                 es: "Un rostro protegido del reloj y los bordes"
             )
         }
         if faceCount > 1 {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "\(faceCount) faces kept inside the safe composition",
                 es: "\(faceCount) rostros conservados dentro de la composición segura"
             )
         }
-        return LaraL10n.text(
+        return EagleLocalization.text(
             en: "The main visual subject stays inside the safe composition",
             es: "El sujeto visual principal permanece dentro de la composición segura"
         )
     }
 }
 
-private struct LaraMatchAnalysis {
+private struct EagleComposerAnalysis {
     let sourceImage: UIImage
-    let sourceKind: LaraMatchSourceKind
+    let sourceKind: EagleComposerSourceKind
     let tones: [CompleteStyleTone]
     let matchedPack: CompleteStylePack
-    let smartFocus: LaraSmartFocusProfile
+    let smartFocus: EagleComposerFocusProfile
 
     var cardPack: CompleteStylePack {
         CompleteStylePack(
             id: matchedPack.id,
             name: "Eagle Composer",
-            tagline: LaraL10n.text(en: "Created from your colors.", es: "Creado desde tus colores."),
-            summary: LaraL10n.text(
+            tagline: EagleLocalization.text(en: "Created from your colors.", es: "Creado desde tus colores."),
+            summary: EagleLocalization.text(
                 en: "A composition generated locally from your image.",
                 es: "Una composición generada localmente a partir de tu imagen."
             ),
@@ -111,7 +81,7 @@ private struct LaraMatchAnalysis {
     }
 }
 
-private enum LaraMatchError: LocalizedError {
+private enum EagleComposerError: LocalizedError {
     case unsupportedSelection
     case videoFrameFailed
     case paletteFailed
@@ -119,16 +89,16 @@ private enum LaraMatchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unsupportedSelection:
-            return LaraL10n.text(en: "Eagle could not read that photo or video. Try another item.", es: "Eagle no pudo leer esa foto o video. Prueba con otro elemento.")
+            return EagleLocalization.text(en: "Eagle could not read that photo or video. Try another item.", es: "Eagle no pudo leer esa foto o video. Prueba con otro elemento.")
         case .videoFrameFailed:
-            return LaraL10n.text(en: "A frame could not be extracted from the video.", es: "No se pudo obtener un fotograma del video.")
+            return EagleLocalization.text(en: "A frame could not be extracted from the video.", es: "No se pudo obtener un fotograma del video.")
         case .paletteFailed:
-            return LaraL10n.text(en: "The image does not contain enough color information.", es: "La imagen no contiene suficiente información de color.")
+            return EagleLocalization.text(en: "The image does not contain enough color information.", es: "La imagen no contiene suficiente información de color.")
         }
     }
 }
 
-private struct LaraMatchMovie: Transferable {
+private struct EagleComposerMovie: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {
@@ -138,14 +108,14 @@ private struct LaraMatchMovie: Transferable {
             let destination = FileManager.default.temporaryDirectory
                 .appendingPathComponent("EagleMatch-\(UUID().uuidString).mov")
             try FileManager.default.copyItem(at: received.file, to: destination)
-            return LaraMatchMovie(url: destination)
+            return EagleComposerMovie(url: destination)
         }
     }
 }
 
-private enum LaraSmartFocusAnalyzer {
-    static func analyze(_ sourceImage: UIImage) -> LaraSmartFocusProfile {
-        let image = sourceImage.laraComposerNormalized
+private enum EagleComposerFocusAnalyzer {
+    static func analyze(_ sourceImage: UIImage) -> EagleComposerFocusProfile {
+        let image = sourceImage.composerNormalized
         guard let cgImage = image.cgImage else {
             return fallbackProfile(for: image)
         }
@@ -182,7 +152,7 @@ private enum LaraSmartFocusAnalyzer {
             focus = attentionCenter
         }
 
-        return LaraSmartFocusProfile(
+        return EagleComposerFocusProfile(
             focusPoint: clipped(focus),
             importantRegion: important,
             faceRegions: faces,
@@ -199,14 +169,14 @@ private enum LaraSmartFocusAnalyzer {
         return profile.qualityScore + faceBonus + attentionBonus - edgePenalty
     }
 
-    private static func fallbackProfile(for image: UIImage) -> LaraSmartFocusProfile {
+    private static func fallbackProfile(for image: UIImage) -> EagleComposerFocusProfile {
         let score: Double
         if let cgImage = image.cgImage {
             score = visualQuality(of: cgImage)
         } else {
             score = 0.5
         }
-        return LaraSmartFocusProfile(
+        return EagleComposerFocusProfile(
             focusPoint: CGPoint(x: 0.5, y: 0.5),
             importantRegion: CGRect(x: 0.25, y: 0.22, width: 0.5, height: 0.56),
             faceRegions: [],
@@ -303,29 +273,29 @@ private enum LaraSmartFocusAnalyzer {
     }
 }
 
-private enum LaraDepthSubjectKind {
+private enum EagleComposerDepthSubjectKind {
     case person
     case foreground
 
     var localizedTitle: String {
         switch self {
         case .person:
-            return LaraL10n.text(en: "Person depth", es: "Profundidad de persona")
+            return EagleLocalization.text(en: "Person depth", es: "Profundidad de persona")
         case .foreground:
-            return LaraL10n.text(en: "Subject depth", es: "Profundidad de sujeto")
+            return EagleLocalization.text(en: "Subject depth", es: "Profundidad de sujeto")
         }
     }
 }
 
-private struct LaraDepthResult {
+private struct EagleComposerDepthResult {
     let background: UIImage
     let subject: UIImage
     let composite: UIImage
-    let kind: LaraDepthSubjectKind
+    let kind: EagleComposerDepthSubjectKind
     let coverage: Double
 }
 
-private enum LaraDepthEngine {
+private enum EagleComposerDepthRenderer {
     private static let ciContext = CIContext(options: [
         .cacheIntermediates: false,
         .useSoftwareRenderer: false
@@ -335,9 +305,9 @@ private enum LaraDepthEngine {
         maskSource: UIImage,
         styledImage: UIImage,
         intensity: EagleComposerIntensity
-    ) -> LaraDepthResult? {
-        guard let maskCG = maskSource.laraComposerNormalized.cgImage,
-              let styledCG = styledImage.laraComposerNormalized.cgImage else {
+    ) -> EagleComposerDepthResult? {
+        guard let maskCG = maskSource.composerNormalized.cgImage,
+              let styledCG = styledImage.composerNormalized.cgImage else {
             return nil
         }
 
@@ -390,7 +360,7 @@ private enum LaraDepthEngine {
             return nil
         }
 
-        return LaraDepthResult(
+        return EagleComposerDepthResult(
             background: background,
             subject: subject,
             composite: composite,
@@ -401,7 +371,7 @@ private enum LaraDepthEngine {
 
     private static func generateMask(
         from image: CGImage
-    ) -> (mask: CIImage, kind: LaraDepthSubjectKind)? {
+    ) -> (mask: CIImage, kind: EagleComposerDepthSubjectKind)? {
         if #available(iOS 17.0, *) {
             let request = VNGenerateForegroundInstanceMaskRequest()
             let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
@@ -508,10 +478,10 @@ private enum LaraDepthEngine {
 }
 
 @MainActor
-private final class LaraMatchStore: ObservableObject {
-    static let shared = LaraMatchStore()
+private final class EagleCompositionStore: ObservableObject {
+    static let shared = EagleCompositionStore()
 
-    @Published private(set) var matches: [LaraSavedMatch] = []
+    @Published private(set) var matches: [EagleSavedComposition] = []
     private let storageURL: URL
 
     private init() {
@@ -523,23 +493,23 @@ private final class LaraMatchStore: ObservableObject {
     }
 
     func save(
-        _ analysis: LaraMatchAnalysis,
+        _ analysis: EagleComposerAnalysis,
         intensity: EagleComposerIntensity
     ) throws {
-        guard let thumbnail = analysis.sourceImage.laraMatchThumbnailData else {
-            throw LaraMatchError.paletteFailed
+        guard let thumbnail = analysis.sourceImage.composerThumbnailData else {
+            throw EagleComposerError.paletteFailed
         }
-        let match = LaraSavedMatch(
+        let match = EagleSavedComposition(
             id: UUID(),
             createdAt: Date(),
-            name: LaraL10n.text(
+            name: EagleLocalization.text(
                 en: "Composer · \(analysis.matchedPack.localizedName)",
                 es: "Composer · \(analysis.matchedPack.localizedName)"
             ),
             sourceKind: analysis.sourceKind,
             matchedPackID: analysis.matchedPack.id,
             intensityRawValue: intensity.rawValue,
-            tones: analysis.tones.map(LaraMatchStoredTone.init),
+            tones: analysis.tones.map(EagleComposerStoredTone.init),
             thumbnail: thumbnail
         )
         matches.insert(match, at: 0)
@@ -547,31 +517,31 @@ private final class LaraMatchStore: ObservableObject {
         try persist()
     }
 
-    func delete(_ match: LaraSavedMatch) {
+    func delete(_ match: EagleSavedComposition) {
         matches.removeAll { $0.id == match.id }
         try? persist()
     }
 
-    func analysis(from match: LaraSavedMatch) -> LaraMatchAnalysis? {
+    func analysis(from match: EagleSavedComposition) -> EagleComposerAnalysis? {
         guard let image = UIImage(data: match.thumbnail),
               let pack = CompleteStylePack.all.first(where: { $0.id == match.matchedPackID }),
               match.tones.count >= 3 else { return nil }
-        return LaraMatchAnalysis(
+        return EagleComposerAnalysis(
             sourceImage: image,
             sourceKind: match.sourceKind,
             tones: Array(match.tones.prefix(3)).map(\.tone),
             matchedPack: pack,
-            smartFocus: LaraSmartFocusAnalyzer.analyze(image)
+            smartFocus: EagleComposerFocusAnalyzer.analyze(image)
         )
     }
 
-    func intensity(from match: LaraSavedMatch) -> EagleComposerIntensity {
+    func intensity(from match: EagleSavedComposition) -> EagleComposerIntensity {
         match.intensityRawValue.flatMap(EagleComposerIntensity.init(rawValue:)) ?? .balanced
     }
 
     private func load() {
         guard let data = try? Data(contentsOf: storageURL),
-              let decoded = try? PropertyListDecoder().decode([LaraSavedMatch].self, from: data) else {
+              let decoded = try? PropertyListDecoder().decode([EagleSavedComposition].self, from: data) else {
             return
         }
         matches = decoded
@@ -584,7 +554,7 @@ private final class LaraMatchStore: ObservableObject {
     }
 }
 
-private enum LaraMatchPaletteExtractor {
+private enum EagleComposerPaletteExtractor {
     private struct Bucket {
         var count = 0
         var red = 0.0
@@ -601,25 +571,25 @@ private enum LaraMatchPaletteExtractor {
         }
     }
 
-    static func analyze(_ image: UIImage, sourceKind: LaraMatchSourceKind) throws -> LaraMatchAnalysis {
-        let normalized = image.laraComposerNormalized
+    static func analyze(_ image: UIImage, sourceKind: EagleComposerSourceKind) throws -> EagleComposerAnalysis {
+        let normalized = image.composerNormalized
         let sampled = try sample(normalized)
         let tones = curatedTones(from: sampled)
-        guard tones.count == 3 else { throw LaraMatchError.paletteFailed }
+        guard tones.count == 3 else { throw EagleComposerError.paletteFailed }
         let match = CompleteStylePack.all.min { left, right in
             distance(tones, from: left.tones) < distance(tones, from: right.tones)
         } ?? CompleteStylePack.all[0]
-        return LaraMatchAnalysis(
+        return EagleComposerAnalysis(
             sourceImage: normalized,
             sourceKind: sourceKind,
             tones: tones,
             matchedPack: match,
-            smartFocus: LaraSmartFocusAnalyzer.analyze(normalized)
+            smartFocus: EagleComposerFocusAnalyzer.analyze(normalized)
         )
     }
 
     private static func sample(_ image: UIImage) throws -> [(tone: CompleteStyleTone, weight: Int)] {
-        guard let cgImage = image.cgImage else { throw LaraMatchError.paletteFailed }
+        guard let cgImage = image.cgImage else { throw EagleComposerError.paletteFailed }
         let width = 48
         let height = 48
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -631,7 +601,7 @@ private enum LaraMatchPaletteExtractor {
             bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { throw LaraMatchError.paletteFailed }
+        ) else { throw EagleComposerError.paletteFailed }
         context.interpolationQuality = .medium
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
 
@@ -744,26 +714,26 @@ private enum EagleComposerIntensity: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .soft: return LaraL10n.text(en: "Soft", es: "Suave")
-        case .balanced: return LaraL10n.text(en: "Balanced", es: "Equilibrado")
-        case .bold: return LaraL10n.text(en: "Bold", es: "Intenso")
+        case .soft: return EagleLocalization.text(en: "Soft", es: "Suave")
+        case .balanced: return EagleLocalization.text(en: "Balanced", es: "Equilibrado")
+        case .bold: return EagleLocalization.text(en: "Bold", es: "Intenso")
         }
     }
 
     var detail: String {
         switch self {
         case .soft:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Keeps the photo natural with quiet accents.",
                 es: "Conserva la foto natural con acentos discretos."
             )
         case .balanced:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Adds contrast and color without taking over.",
                 es: "Añade contraste y color sin dominar la imagen."
             )
         case .bold:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Uses richer color and a stronger graphic finish.",
                 es: "Usa colores más vivos y un acabado gráfico marcado."
             )
@@ -794,7 +764,7 @@ private struct EagleCompositionAssets {
     let centeredWallpaper: UIImage
     let card: UIImage
     let passcodeImages: [String: Data]
-    let depthKind: LaraDepthSubjectKind?
+    let depthKind: EagleComposerDepthSubjectKind?
     let depthCoverage: Double
 
     var cardData: Data? { card.pngData() }
@@ -808,7 +778,7 @@ private struct EagleCompositionAssets {
 
 private enum EagleCompositionRenderer {
     static func render(
-        analysis: LaraMatchAnalysis,
+        analysis: EagleComposerAnalysis,
         intensity: EagleComposerIntensity
     ) throws -> EagleCompositionAssets {
         let focusedBase = renderWallpaperBase(analysis: analysis, usesSmartFocus: true)
@@ -823,14 +793,14 @@ private enum EagleCompositionRenderer {
             analysis: analysis,
             intensity: intensity
         )
-        let depth = LaraDepthEngine.create(
+        let depth = EagleComposerDepthRenderer.create(
             maskSource: focusedBase,
             styledImage: focusedWallpaper,
             intensity: intensity
         )
         let card = renderCard(analysis: analysis, intensity: intensity)
         let digits = renderDigits(analysis: analysis, intensity: intensity)
-        guard digits.count == 10 else { throw LaraMatchError.paletteFailed }
+        guard digits.count == 10 else { throw EagleComposerError.paletteFailed }
         return EagleCompositionAssets(
             wallpaper: depth?.composite ?? focusedWallpaper,
             wallpaperBackground: depth?.background ?? focusedWallpaper,
@@ -844,7 +814,7 @@ private enum EagleCompositionRenderer {
     }
 
     private static func renderWallpaperBase(
-        analysis: LaraMatchAnalysis,
+        analysis: EagleComposerAnalysis,
         usesSmartFocus: Bool
     ) -> UIImage {
         let target = AnimatedWallpaperBuilder.recommendedPixelSize()
@@ -863,7 +833,7 @@ private enum EagleCompositionRenderer {
 
     private static func styleWallpaper(
         _ base: UIImage,
-        analysis: LaraMatchAnalysis,
+        analysis: EagleComposerAnalysis,
         intensity: EagleComposerIntensity
     ) -> UIImage {
         let target = base.size
@@ -897,7 +867,7 @@ private enum EagleCompositionRenderer {
     }
 
     private static func renderCard(
-        analysis: LaraMatchAnalysis,
+        analysis: EagleComposerAnalysis,
         intensity: EagleComposerIntensity
     ) -> UIImage {
         let target = CGSize(width: 1016, height: 640)
@@ -936,7 +906,7 @@ private enum EagleCompositionRenderer {
     }
 
     private static func renderDigits(
-        analysis: LaraMatchAnalysis,
+        analysis: EagleComposerAnalysis,
         intensity: EagleComposerIntensity
     ) -> [String: Data] {
         let target = CGSize(width: 202, height: 202)
@@ -1110,12 +1080,12 @@ private enum EagleCompositionRenderer {
     }
 }
 
-struct LaraMatchView: View {
+struct EagleComposerView: View {
     @ObservedObject private var manager = CompleteStyleManager.shared
     @ObservedObject private var mgr = laramgr.shared
-    @ObservedObject private var store = LaraMatchStore.shared
+    @ObservedObject private var store = EagleCompositionStore.shared
     @State private var pickerItem: PhotosPickerItem?
-    @State private var analysis: LaraMatchAnalysis?
+    @State private var analysis: EagleComposerAnalysis?
     @State private var composition: EagleCompositionAssets?
     @State private var intensity: EagleComposerIntensity = .balanced
     @State private var renderToken = UUID()
@@ -1143,26 +1113,26 @@ struct LaraMatchView: View {
                         VStack(spacing: 0) {
                             matchToggle(
                                 .wallpaper,
-                                detail: LaraL10n.text(en: "Generated from your image", es: "Generado desde tu imagen"),
+                                detail: EagleLocalization.text(en: "Generated from your image", es: "Generado desde tu imagen"),
                                 isOn: $includeWallpaper
                             )
                             Divider().padding(.leading, 52)
                             matchToggle(
                                 .passcode,
-                                detail: LaraL10n.text(en: "Ten coordinated digits", es: "Diez números coordinados"),
+                                detail: EagleLocalization.text(en: "Ten coordinated digits", es: "Diez números coordinados"),
                                 isOn: $includePasscode
                             )
                             Divider().padding(.leading, 52)
                             matchToggle(
                                 .card,
-                                detail: LaraL10n.text(en: "Photo artwork with adaptive contrast", es: "Diseño fotográfico con contraste adaptativo"),
+                                detail: EagleLocalization.text(en: "Photo artwork with adaptive contrast", es: "Diseño fotográfico con contraste adaptativo"),
                                 isOn: $includeCard
                             )
                         }
                         .padding(.top, 8)
                     } label: {
                         Label(
-                            LaraL10n.text(en: "What Eagle will apply", es: "Qué aplicará Eagle"),
+                            EagleLocalization.text(en: "What Eagle will apply", es: "Qué aplicará Eagle"),
                             systemImage: "checklist"
                         )
                             .font(.subheadline.weight(.semibold))
@@ -1181,7 +1151,7 @@ struct LaraMatchView: View {
                 savedMatches
 
                 Label(
-                    LaraL10n.text(
+                    EagleLocalization.text(
                         en: "Everything is created on your iPhone. Eagle never uploads your photo or video.",
                         es: "Todo se crea en tu iPhone. Eagle nunca sube tu foto ni tu video."
                     ),
@@ -1204,7 +1174,7 @@ struct LaraMatchView: View {
                         progressCard
                     }
                     Button { apply(analysis, composition: composition) } label: {
-                        Label(LaraL10n.text(en: "Apply composition", es: "Aplicar composición"), systemImage: "wand.and.sparkles")
+                        Label(EagleLocalization.text(en: "Apply composition", es: "Aplicar composición"), systemImage: "wand.and.sparkles")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(EagleApplyButtonStyle(busy: manager.isWorking))
@@ -1229,7 +1199,7 @@ struct LaraMatchView: View {
                     ) {
                         Image(systemName: "arrow.triangle.2.circlepath.camera")
                     }
-                    .accessibilityLabel(LaraL10n.text(en: "Choose another photo or video", es: "Elegir otra foto o video"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Choose another photo or video", es: "Elegir otra foto o video"))
                 }
             }
         }
@@ -1269,9 +1239,9 @@ struct LaraMatchView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(LaraL10n.text(en: "One image. One complete phone.", es: "Una imagen. Un teléfono completo."))
+            Text(EagleLocalization.text(en: "One image. One complete phone.", es: "Una imagen. Un teléfono completo."))
                 .font(.title2.bold())
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Smart Focus protects the subject while Eagle creates a wallpaper, passcode, and Wallet card around it.",
                 es: "Smart Focus protege al sujeto mientras Eagle crea a su alrededor un fondo, código y tarjeta de Wallet."
             ))
@@ -1301,10 +1271,10 @@ struct LaraMatchView: View {
                 }
                 VStack(spacing: 4) {
                     Text(isProcessing
-                        ? LaraL10n.text(en: "Finding the subject and best composition…", es: "Buscando el sujeto y la mejor composición…")
-                        : LaraL10n.text(en: "Choose photo or video", es: "Elegir foto o video"))
+                        ? EagleLocalization.text(en: "Finding the subject and best composition…", es: "Buscando el sujeto y la mejor composición…")
+                        : EagleLocalization.text(en: "Choose photo or video", es: "Elegir foto o video"))
                         .font(.headline)
-                    Text(LaraL10n.text(en: "A video frame works too", es: "También puedes usar un fotograma de video"))
+                    Text(EagleLocalization.text(en: "A video frame works too", es: "También puedes usar un fotograma de video"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -1324,7 +1294,7 @@ struct LaraMatchView: View {
     }
 
     private func resultHero(
-        _ analysis: LaraMatchAnalysis,
+        _ analysis: EagleComposerAnalysis,
         composition: EagleCompositionAssets
     ) -> some View {
         ZStack(alignment: .bottomLeading) {
@@ -1341,7 +1311,7 @@ struct LaraMatchView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(analysis.sourceKind.localizedTitle, systemImage: analysis.sourceKind == .video ? "video.fill" : "photo.fill")
                     .font(.caption.weight(.semibold))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Your \(intensity.title.lowercased()) composition",
                     es: "Tu composición \(intensity.title.lowercased())"
                 ))
@@ -1366,11 +1336,11 @@ struct LaraMatchView: View {
         }
     }
 
-    private func intensityControl(_ analysis: LaraMatchAnalysis) -> some View {
+    private func intensityControl(_ analysis: EagleComposerAnalysis) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label(
-                    LaraL10n.text(en: "Visual strength", es: "Intensidad visual"),
+                    EagleLocalization.text(en: "Visual strength", es: "Intensidad visual"),
                     systemImage: "dial.medium"
                 )
                 .font(.headline)
@@ -1380,7 +1350,7 @@ struct LaraMatchView: View {
                     .foregroundStyle(analysis.tones[1].color)
             }
 
-            Picker(LaraL10n.text(en: "Visual strength", es: "Intensidad visual"), selection: $intensity) {
+            Picker(EagleLocalization.text(en: "Visual strength", es: "Intensidad visual"), selection: $intensity) {
                 ForEach(EagleComposerIntensity.allCases) { option in
                     Text(option.title).tag(option)
                 }
@@ -1397,7 +1367,7 @@ struct LaraMatchView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private func palette(_ analysis: LaraMatchAnalysis) -> some View {
+    private func palette(_ analysis: EagleComposerAnalysis) -> some View {
         HStack(spacing: 10) {
             ForEach(Array(analysis.tones.enumerated()), id: \.offset) { _, tone in
                 RoundedRectangle(cornerRadius: 15, style: .continuous)
@@ -1413,7 +1383,7 @@ struct LaraMatchView: View {
     }
 
     private func recommendation(
-        _ analysis: LaraMatchAnalysis,
+        _ analysis: EagleComposerAnalysis,
         composition: EagleCompositionAssets
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1432,8 +1402,8 @@ struct LaraMatchView: View {
                 }
                 Spacer()
                 Text(composition.depthKind == nil
-                    ? LaraL10n.text(en: "ACTIVE", es: "ACTIVO")
-                    : LaraL10n.text(en: "DEPTH READY", es: "PROFUNDIDAD LISTA"))
+                    ? EagleLocalization.text(en: "ACTIVE", es: "ACTIVO")
+                    : EagleLocalization.text(en: "DEPTH READY", es: "PROFUNDIDAD LISTA"))
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -1444,17 +1414,17 @@ struct LaraMatchView: View {
                 smartMetric(
                     icon: analysis.smartFocus.faceCount > 0 ? "person.crop.circle.fill" : "scope",
                     value: analysis.smartFocus.faceCount > 0
-                        ? LaraL10n.text(
+                        ? EagleLocalization.text(
                             en: "\(analysis.smartFocus.faceCount) face\(analysis.smartFocus.faceCount == 1 ? "" : "s")",
                             es: "\(analysis.smartFocus.faceCount) rostro\(analysis.smartFocus.faceCount == 1 ? "" : "s")"
                         )
-                        : LaraL10n.text(en: "Main subject", es: "Sujeto principal")
+                        : EagleLocalization.text(en: "Main subject", es: "Sujeto principal")
                 )
                 smartMetric(
                     icon: analysis.sourceKind == .video ? "film.stack.fill" : "crop",
                     value: analysis.sourceKind == .video
-                        ? LaraL10n.text(en: "Best of 7 frames", es: "Mejor de 7 cuadros")
-                        : LaraL10n.text(en: "3 smart crops", es: "3 recortes inteligentes")
+                        ? EagleLocalization.text(en: "Best of 7 frames", es: "Mejor de 7 cuadros")
+                        : EagleLocalization.text(en: "3 smart crops", es: "3 recortes inteligentes")
                 )
             }
 
@@ -1462,17 +1432,17 @@ struct LaraMatchView: View {
 
             matchSummaryRow(
                 .wallpaper,
-                value: LaraL10n.text(en: "Subject placed below the clock", es: "Sujeto colocado debajo del reloj"),
+                value: EagleLocalization.text(en: "Subject placed below the clock", es: "Sujeto colocado debajo del reloj"),
                 color: analysis.tones[2].color
             )
             matchSummaryRow(
                 .passcode,
-                value: LaraL10n.text(en: "Adaptive glass digits", es: "Números de vidrio adaptativos"),
+                value: EagleLocalization.text(en: "Adaptive glass digits", es: "Números de vidrio adaptativos"),
                 color: analysis.tones[1].color
             )
             matchSummaryRow(
                 .card,
-                value: LaraL10n.text(en: "Independent subject-aware crop", es: "Recorte independiente consciente del sujeto"),
+                value: EagleLocalization.text(en: "Independent subject-aware crop", es: "Recorte independiente consciente del sujeto"),
                 color: analysis.tones[0].color
             )
         }
@@ -1489,17 +1459,17 @@ struct LaraMatchView: View {
                 .foregroundStyle(composition.depthKind == nil ? Color.secondary : Color.indigo)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(composition.depthKind?.localizedTitle ?? LaraL10n.text(
+                Text(composition.depthKind?.localizedTitle ?? EagleLocalization.text(
                     en: "Safe flat fallback",
                     es: "Alternativa plana segura"
                 ))
                 .font(.subheadline.weight(.semibold))
                 Text(composition.depthKind == nil
-                    ? LaraL10n.text(
+                    ? EagleLocalization.text(
                         en: "No reliable mask was forced; Smart Focus remains intact.",
                         es: "No se forzó una máscara poco fiable; Smart Focus permanece intacto."
                     )
-                    : LaraL10n.text(
+                    : EagleLocalization.text(
                         en: "Background and subject will be installed as separate PosterBoard layers.",
                         es: "El fondo y el sujeto se instalarán como capas separadas de PosterBoard."
                     ))
@@ -1528,12 +1498,12 @@ struct LaraMatchView: View {
     }
 
     private func actions(
-        _ analysis: LaraMatchAnalysis,
+        _ analysis: EagleComposerAnalysis,
         composition: EagleCompositionAssets
     ) -> some View {
         VStack(spacing: 10) {
             Button { showPreview = true } label: {
-                Label(LaraL10n.text(en: "Full preview", es: "Vista previa completa"), systemImage: "eye.fill")
+                Label(EagleLocalization.text(en: "Full preview", es: "Vista previa completa"), systemImage: "eye.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(EagleSecondaryButtonStyle())
@@ -1541,7 +1511,7 @@ struct LaraMatchView: View {
             Button {
                 do {
                     try store.save(analysis, intensity: intensity)
-                    savedMessage = LaraL10n.text(
+                    savedMessage = EagleLocalization.text(
                         en: "Composition saved. You can find it under My Compositions.",
                         es: "Composición guardada. Puedes recuperarla desde Mis composiciones."
                     )
@@ -1549,7 +1519,7 @@ struct LaraMatchView: View {
                     errorMessage = error.localizedDescription
                 }
             } label: {
-                Label(LaraL10n.text(en: "Save to My Compositions", es: "Guardar en Mis composiciones"), systemImage: "bookmark")
+                Label(EagleLocalization.text(en: "Save to My Compositions", es: "Guardar en Mis composiciones"), systemImage: "bookmark")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(EaglePressableStyle(kind: .card))
@@ -1562,7 +1532,7 @@ struct LaraMatchView: View {
     private var savedMatches: some View {
         if !store.matches.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text(LaraL10n.text(en: "My Compositions", es: "Mis composiciones"))
+                Text(EagleLocalization.text(en: "My Compositions", es: "Mis composiciones"))
                     .font(.headline)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
@@ -1582,7 +1552,7 @@ struct LaraMatchView: View {
                                 Button(role: .destructive) {
                                     store.delete(match)
                                 } label: {
-                                    Label(LaraL10n.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
+                                    Label(EagleLocalization.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
                                 }
                             }
                         }
@@ -1592,7 +1562,7 @@ struct LaraMatchView: View {
         }
     }
 
-    private func savedMatchCard(_ match: LaraSavedMatch) -> some View {
+    private func savedMatchCard(_ match: EagleSavedComposition) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
                 if let image = UIImage(data: match.thumbnail) {
@@ -1639,9 +1609,9 @@ struct LaraMatchView: View {
     private var composingCard: some View {
         VStack(spacing: 13) {
             ProgressView().controlSize(.large)
-            Text(LaraL10n.text(en: "Creating your system…", es: "Creando tu sistema…"))
+            Text(EagleLocalization.text(en: "Creating your system…", es: "Creando tu sistema…"))
                 .font(.headline)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Preparing a clock-safe wallpaper, ten digits, and a Wallet crop.",
                 es: "Preparando un fondo con espacio para el reloj, diez números y un recorte para Wallet."
             ))
@@ -1656,7 +1626,7 @@ struct LaraMatchView: View {
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
-    private func savedMatchName(_ match: LaraSavedMatch) -> String {
+    private func savedMatchName(_ match: EagleSavedComposition) -> String {
         let savedIntensity = store.intensity(from: match)
         return "Composer · \(savedIntensity.title)"
     }
@@ -1701,7 +1671,7 @@ struct LaraMatchView: View {
     }
 
     private func apply(
-        _ analysis: LaraMatchAnalysis,
+        _ analysis: EagleComposerAnalysis,
         composition: EagleCompositionAssets
     ) {
         manager.apply(custom: CompleteCustomStyleSelection(
@@ -1715,7 +1685,7 @@ struct LaraMatchView: View {
     }
 
     private func rebuildComposition(
-        from analysis: LaraMatchAnalysis,
+        from analysis: EagleComposerAnalysis,
         using selectedIntensity: EagleComposerIntensity? = nil
     ) {
         let token = UUID()
@@ -1757,25 +1727,25 @@ struct LaraMatchView: View {
             if supportsImage {
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data) else {
-                    throw LaraMatchError.unsupportedSelection
+                    throw EagleComposerError.unsupportedSelection
                 }
-                let result = try LaraMatchPaletteExtractor.analyze(image, sourceKind: .photo)
+                let result = try EagleComposerPaletteExtractor.analyze(image, sourceKind: .photo)
                 analysis = result
                 rebuildComposition(from: result)
                 return
             }
 
             if supportsVideo,
-               let movie = try await item.loadTransferable(type: LaraMatchMovie.self) {
+               let movie = try await item.loadTransferable(type: EagleComposerMovie.self) {
                 defer { try? FileManager.default.removeItem(at: movie.url) }
                 let frame = try await bestVideoFrame(from: movie.url)
-                let result = try LaraMatchPaletteExtractor.analyze(frame, sourceKind: .video)
+                let result = try EagleComposerPaletteExtractor.analyze(frame, sourceKind: .video)
                 analysis = result
                 rebuildComposition(from: result)
                 return
             }
 
-            throw LaraMatchError.unsupportedSelection
+            throw EagleComposerError.unsupportedSelection
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1785,7 +1755,7 @@ struct LaraMatchView: View {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration)
         guard duration.seconds.isFinite, duration.seconds > 0 else {
-            throw LaraMatchError.videoFrameFailed
+            throw EagleComposerError.videoFrameFailed
         }
 
         let fractions: [Double] = [0.08, 0.20, 0.34, 0.50, 0.66, 0.80, 0.92]
@@ -1811,7 +1781,7 @@ struct LaraMatchView: View {
                 _, image, _, result, error in
                 lock.lock()
                 if result == .succeeded, let image {
-                    candidates.append(UIImage(cgImage: image).laraComposerNormalized)
+                    candidates.append(UIImage(cgImage: image).composerNormalized)
                 } else {
                     finalError = error ?? finalError
                 }
@@ -1823,12 +1793,12 @@ struct LaraMatchView: View {
 
                 if finished {
                     let ranked = completedCandidates.map {
-                        (image: $0, score: LaraSmartFocusAnalyzer.videoFrameScore($0))
+                        (image: $0, score: EagleComposerFocusAnalyzer.videoFrameScore($0))
                     }
                     if let best = ranked.max(by: { $0.score < $1.score }) {
                         continuation.resume(returning: best.image)
                     } else {
-                        continuation.resume(throwing: completedError ?? LaraMatchError.videoFrameFailed)
+                        continuation.resume(throwing: completedError ?? EagleComposerError.videoFrameFailed)
                     }
                 }
             }
@@ -1837,7 +1807,7 @@ struct LaraMatchView: View {
 }
 
 private struct EagleComposerPreviewView: View {
-    let analysis: LaraMatchAnalysis
+    let analysis: EagleComposerAnalysis
     let composition: EagleCompositionAssets
     let intensity: EagleComposerIntensity
     let includeWallpaper: Bool
@@ -1854,9 +1824,9 @@ private struct EagleComposerPreviewView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(LaraL10n.text(en: "See the system, not separate parts", es: "Mira el sistema, no piezas separadas"))
+                        Text(EagleLocalization.text(en: "See the system, not separate parts", es: "Mira el sistema, no piezas separadas"))
                             .font(.title2.bold())
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "The clock below is an iOS preview layer. It is not baked into your wallpaper.",
                             es: "El reloj de abajo es una capa de vista previa de iOS. No está dibujado dentro del fondo."
                         ))
@@ -1864,9 +1834,9 @@ private struct EagleComposerPreviewView: View {
                         .foregroundStyle(.secondary)
                     }
 
-                    Picker(LaraL10n.text(en: "Screen", es: "Pantalla"), selection: $page) {
-                        Text(LaraL10n.text(en: "Lock Screen", es: "Bloqueo")).tag(0)
-                        Text(LaraL10n.text(en: "Passcode", es: "Código")).tag(1)
+                    Picker(EagleLocalization.text(en: "Screen", es: "Pantalla"), selection: $page) {
+                        Text(EagleLocalization.text(en: "Lock Screen", es: "Bloqueo")).tag(0)
+                        Text(EagleLocalization.text(en: "Passcode", es: "Código")).tag(1)
                     }
                     .pickerStyle(.segmented)
 
@@ -1875,7 +1845,7 @@ private struct EagleComposerPreviewView: View {
 
                     if includeCard {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label(LaraL10n.text(en: "Wallet card", es: "Tarjeta de Wallet"), systemImage: "creditcard.fill")
+                            Label(EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet"), systemImage: "creditcard.fill")
                                 .font(.headline)
                             Image(uiImage: composition.card)
                                 .resizable()
@@ -1905,7 +1875,7 @@ private struct EagleComposerPreviewView: View {
                         dismiss()
                         apply()
                     } label: {
-                        Label(LaraL10n.text(en: "Apply this composition", es: "Aplicar esta composición"), systemImage: "wand.and.sparkles")
+                        Label(EagleLocalization.text(en: "Apply this composition", es: "Aplicar esta composición"), systemImage: "wand.and.sparkles")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(EagleApplyButtonStyle())
@@ -1916,7 +1886,7 @@ private struct EagleComposerPreviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(LaraL10n.text(en: "Close", es: "Cerrar")) { dismiss() }
+                    Button(EagleLocalization.text(en: "Close", es: "Cerrar")) { dismiss() }
                 }
             }
         }
@@ -1955,8 +1925,8 @@ private struct EagleComposerPreviewView: View {
 
             Label(
                 revealsCenteredCrop
-                    ? LaraL10n.text(en: "Centered crop", es: "Recorte centrado")
-                    : LaraL10n.text(en: "Hold to compare without Smart Focus", es: "Mantén pulsado para comparar sin Smart Focus"),
+                    ? EagleLocalization.text(en: "Centered crop", es: "Recorte centrado")
+                    : EagleLocalization.text(en: "Hold to compare without Smart Focus", es: "Mantén pulsado para comparar sin Smart Focus"),
                 systemImage: revealsCenteredCrop ? "circle.grid.cross" : "hand.tap.fill"
             )
             .font(.caption.weight(.semibold))
@@ -1975,7 +1945,7 @@ private struct EagleComposerPreviewView: View {
 
     private var lockScreenOverlay: some View {
         VStack(spacing: 0) {
-            Text(LaraL10n.text(en: "Thursday, August 13", es: "jueves, 13 de agosto"))
+            Text(EagleLocalization.text(en: "Thursday, August 13", es: "jueves, 13 de agosto"))
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .padding(.top, 48)
             Text("9:41")
@@ -1999,7 +1969,7 @@ private struct EagleComposerPreviewView: View {
         ZStack {
             Rectangle().fill(.black.opacity(0.26))
             VStack(spacing: 11) {
-                Text(LaraL10n.text(en: "Enter Passcode", es: "Ingresa el código"))
+                Text(EagleLocalization.text(en: "Enter Passcode", es: "Ingresa el código"))
                     .font(.headline)
                     .foregroundStyle(.white)
                     .padding(.top, 50)
@@ -2073,10 +2043,10 @@ struct CompleteStyleComparisonView: View {
                         Text("Código")
                             .font(.headline)
                         HStack(alignment: .top, spacing: 12) {
-                            comparisonPasscodeCard(title: LaraL10n.text(en: "Current", es: "Actual")) {
+                            comparisonPasscodeCard(title: EagleLocalization.text(en: "Current", es: "Actual")) {
                                 CurrentPasscodeGrid(images: currentDigits)
                             }
-                            comparisonPasscodeCard(title: LaraL10n.text(en: "New", es: "Nuevo")) {
+                            comparisonPasscodeCard(title: EagleLocalization.text(en: "New", es: "Nuevo")) {
                                 AsyncImage(url: proposedPasscodePack.passcodePreviewURL) { phase in
                                     if case .success(let image) = phase {
                                         image.resizable().scaledToFit()
@@ -2090,8 +2060,8 @@ struct CompleteStyleComparisonView: View {
 
                     Label(
                         mgr.sbxready
-                            ? LaraL10n.text(en: "The comparison uses the device's current files.", es: "La comparación usa los archivos actuales del dispositivo.")
-                            : LaraL10n.text(en: "Prepare Eagle so it can read the current design.", es: "Prepara el acceso de Eagle para poder leer el diseño actual."),
+                            ? EagleLocalization.text(en: "The comparison uses the device's current files.", es: "La comparación usa los archivos actuales del dispositivo.")
+                            : EagleLocalization.text(en: "Prepare Eagle so it can read the current design.", es: "Prepara el acceso de Eagle para poder leer el diseño actual."),
                         systemImage: mgr.sbxready ? "checkmark.shield.fill" : "lock.fill"
                     )
                     .font(.footnote)
@@ -2253,7 +2223,7 @@ private struct CurrentPasscodeGrid: View {
 }
 
 private extension UIImage {
-    var laraComposerNormalized: UIImage {
+    var composerNormalized: UIImage {
         guard imageOrientation != .up else { return self }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -2263,7 +2233,7 @@ private extension UIImage {
         }
     }
 
-    var laraMatchThumbnailData: Data? {
+    var composerThumbnailData: Data? {
         let maximum: CGFloat = 1600
         let scale = min(1, maximum / max(size.width, size.height))
         let target = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))

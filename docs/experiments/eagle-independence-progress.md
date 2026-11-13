@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer identity and saved records — 2026-11-13
+
+Reference before this change is `46c3bcc`. The Styles home route now
+opens EagleComposerView, which uses EagleLocalization directly. The
+saved composition model lives in EagleCore. Composer keeps the existing
+Application Support/LaraMatches/Matches.plist path and its encoded fields.
+
+Photo and video records encoded by the previous models decoded with the
+new models and re-encoded to the same plist content. Project membership,
+Vietnamese coverage and Passcode navigation checks passed. Composer
+still uses the existing access and apply flow. The independent module
+and unsigned iOS arm64e app built in Debug and Release. Physical iPhone
+validation remains pending.
+
 ## Styles home presentation — 2026-11-13
 
 Reference before this change is `0a861e5`. The Styles landing screen

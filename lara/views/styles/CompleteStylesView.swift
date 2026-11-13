@@ -2046,7 +2046,7 @@ struct CompleteStylesView: View {
                 // Eagle's two creative tools, side by side.
                 HStack(alignment: .top, spacing: 12) {
                     NavigationLink {
-                        LaraMatchView()
+                        EagleComposerView()
                     } label: {
                         EagleStyleToolTile(
                             title: "Eagle Composer",
