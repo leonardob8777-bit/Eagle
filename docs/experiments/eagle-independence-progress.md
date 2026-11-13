@@ -1,5 +1,16 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper catalog model and favorites — 2026-11-13
+
+Reference before this change is `c5a95f6`. EagleCore now owns the wallpaper
+catalog entry, catalog URL and favorite ID serialization. The entry uses
+Eagle localization directly. The gallery still owns loading and installation.
+
+The source comparison and offline fixture passed for catalog defaults, URL
+resolution, duplicate favorite IDs and the existing favorite storage format.
+The independent module and unsigned iOS arm64e app built in Debug and Release.
+Gallery behavior on iPhone remains unverified.
+
 ## Settings and Laboratory presentation — 2026-11-13
 
 Reference before this change is `74a486b`. Settings now renders its own
