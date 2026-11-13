@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer phone preview — 2026-11-13
+
+EagleComposerPhonePreview renders the Lock Screen and Passcode previews
+from supplied artwork. It owns the temporary centered-crop gesture state.
+The sheet supplies the selected page and retains the navigation and apply
+actions.
+
+An isolated iOS 26.5 Simulator ImageRenderer comparison against 21b2b44
+produced identical PNGs for both pages. The source comparison verified
+the centered-crop gesture wiring. Project membership, Passcode navigation
+and Vietnamese coverage passed. Unsigned iOS arm64e app builds passed
+in Debug and Release. Interactive iPhone validation remains pending.
+
 ## Eagle Composer source analysis and saved preview recovery — 2026-11-13
 
 The EagleComposerAnalysis adapter owns the analysis of normalized source
