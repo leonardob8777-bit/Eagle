@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer render coordination — 2026-11-13
+
+EagleComposerRenderCoordinator owns background rendering and publishes
+only the latest request's result. The view retains the selected intensity,
+artwork dimensions, and error presentation.
+
+An isolated iOS 26.5 Simulator fixture verified worker execution, main
+thread delivery of the current error, and rejection of stale errors and
+successes. Strict concurrency typechecking, project membership and
+Passcode navigation checks passed. The independent module and unsigned
+iOS arm64e app built in Debug and Release. Interactive iPhone validation
+remains pending.
+
 ## Eagle Composer media selection — 2026-11-13
 
 EagleComposerMediaImport owns PhotosPicker transfer, media type routing,

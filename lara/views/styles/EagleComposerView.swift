@@ -105,9 +105,8 @@ struct EagleComposerView: View {
     @ObservedObject private var store = EagleCompositionStore.shared
     @State private var pickerItem: PhotosPickerItem?
     @State private var analysis: EagleComposerAnalysis?
-    @State private var composition: EagleCompositionAssets?
+    @StateObject private var renderCoordinator = EagleComposerRenderCoordinator()
     @State private var intensity: EagleComposerIntensity = .balanced
-    @State private var renderToken = UUID()
     @State private var isProcessing = false
     @State private var errorMessage: String?
     @State private var savedMessage: String?
@@ -116,6 +115,8 @@ struct EagleComposerView: View {
     @State private var includeCard = true
     @State private var showPreview = false
     @State private var showComponents = false
+
+    private var composition: EagleCompositionAssets? { renderCoordinator.composition }
 
     var body: some View {
         ScrollView {
@@ -711,29 +712,12 @@ struct EagleComposerView: View {
         from analysis: EagleComposerAnalysis,
         using selectedIntensity: EagleComposerIntensity? = nil
     ) {
-        let token = UUID()
-        renderToken = token
-        composition = nil
-        let chosenIntensity = selectedIntensity ?? intensity
-        let wallpaperSize = AnimatedWallpaperBuilder.recommendedPixelSize()
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result {
-                try EagleCompositionRenderer.render(
-                    analysis: analysis,
-                    intensity: chosenIntensity,
-                    wallpaperSize: wallpaperSize
-                )
-            }
-            DispatchQueue.main.async {
-                guard renderToken == token else { return }
-                switch result {
-                case .success(let rendered):
-                    composition = rendered
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
-                }
-            }
+        renderCoordinator.rebuild(
+            from: analysis,
+            intensity: selectedIntensity ?? intensity,
+            wallpaperSize: AnimatedWallpaperBuilder.recommendedPixelSize()
+        ) { error in
+            errorMessage = error.localizedDescription
         }
     }
 
