@@ -4,14 +4,12 @@ import CoreVideo
 import UIKit
 import Vision
 
-@MainActor
-enum EagleComposerDepthSubjectKind {
+nonisolated enum EagleComposerDepthSubjectKind {
     case person
     case foreground
 }
 
-@MainActor
-struct EagleComposerDepthResult {
+nonisolated struct EagleComposerDepthResult {
     let background: UIImage
     let subject: UIImage
     let composite: UIImage
@@ -19,8 +17,7 @@ struct EagleComposerDepthResult {
     let coverage: Double
 }
 
-@MainActor
-enum EagleComposerDepthRenderer {
+nonisolated enum EagleComposerDepthRenderer {
     private static let ciContext = CIContext(options: [
         .cacheIntermediates: false,
         .useSoftwareRenderer: false

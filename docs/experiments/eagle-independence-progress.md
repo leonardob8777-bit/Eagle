@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer artwork rendering — 2026-11-13
+
+The EagleCompositionRenderer adapter generates both wallpaper crops, the
+card and the ten digit images. Composer captures the wallpaper size on
+the main actor before scheduling rendering on its existing worker queue.
+The render token still discards stale results.
+
+An isolated iOS 26.5 Simulator comparison against c0a0ae3 matched image
+output for all 18 style and intensity combinations with a synthetic
+source and a fixed wallpaper size. Project membership, Passcode screen
+and Vietnamese coverage checks passed. The independent module and
+unsigned iOS arm64e app built in Debug and Release. Physical iPhone
+validation remains pending.
+
 ## Eagle Composer depth rendering — 2026-11-13
 
 EagleComposerDepthRenderer owns Vision segmentation, mask preparation and

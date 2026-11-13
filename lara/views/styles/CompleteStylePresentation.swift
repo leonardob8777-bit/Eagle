@@ -21,7 +21,6 @@ extension CompleteStyleComponent {
 
 extension CompleteStyleTone {
     var color: Color { Color(red: red, green: green, blue: blue) }
-    var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
 }
 
 extension CompleteStylePack {

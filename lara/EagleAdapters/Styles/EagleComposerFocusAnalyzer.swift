@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 import Vision
 
-struct EagleComposerFocusProfile {
+nonisolated struct EagleComposerFocusProfile {
     let focusPoint: CGPoint
     let importantRegion: CGRect
     let faceRegions: [CGRect]
@@ -18,8 +18,7 @@ struct EagleComposerFocusProfile {
 
 }
 
-@MainActor
-enum EagleComposerFocusAnalyzer {
+nonisolated enum EagleComposerFocusAnalyzer {
     static func analyze(_ sourceImage: UIImage) -> EagleComposerFocusProfile {
         let image = sourceImage.composerNormalized
         guard let cgImage = image.cgImage else {
@@ -180,7 +179,7 @@ enum EagleComposerFocusAnalyzer {
 }
 
 extension UIImage {
-    var composerNormalized: UIImage {
+    nonisolated var composerNormalized: UIImage {
         guard imageOrientation != .up else { return self }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
