@@ -746,31 +746,9 @@ struct EagleComposerView: View {
         }
 
         do {
-            let supportsImage = item.supportedContentTypes.contains { $0.conforms(to: .image) }
-            let supportsVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
-
-            if supportsImage {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else {
-                    throw EagleComposerError.unsupportedSelection
-                }
-                let result = try EagleComposerAnalysis.analyze(image, sourceKind: .photo)
-                analysis = result
-                rebuildComposition(from: result)
-                return
-            }
-
-            if supportsVideo,
-               let movie = try await item.loadTransferable(type: EagleComposerMovie.self) {
-                defer { try? FileManager.default.removeItem(at: movie.url) }
-                let frame = try await EagleComposerVideo.bestFrame(from: movie.url)
-                let result = try EagleComposerAnalysis.analyze(frame, sourceKind: .video)
-                analysis = result
-                rebuildComposition(from: result)
-                return
-            }
-
-            throw EagleComposerError.unsupportedSelection
+            let result = try await EagleComposerMediaImport.load(item)
+            analysis = result
+            rebuildComposition(from: result)
         } catch {
             errorMessage = error.localizedDescription
         }

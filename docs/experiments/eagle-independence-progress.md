@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer media selection — 2026-11-13
+
+EagleComposerMediaImport owns PhotosPicker transfer, media type routing,
+source analysis and cleanup of transferred movie files. The view
+continues to own selection state, progress and render scheduling.
+
+An isolated iOS 26.5 Simulator check injected photo and movie transfers.
+It verified image precedence, rejection of absent, corrupt or unsupported
+media, video analysis, and temporary file cleanup on success and failure.
+The adapter passed strict concurrency typechecking. Project membership
+and Passcode navigation checks passed. The independent module and
+unsigned iOS arm64e app built in Debug and Release. The real Photos
+picker and iPhone validation remain pending.
+
 ## Eagle Composer phone preview — 2026-11-13
 
 EagleComposerPhonePreview renders the Lock Screen and Passcode previews
