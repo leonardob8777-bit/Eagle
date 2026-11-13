@@ -23,7 +23,7 @@ struct TweaksView: View {
                             .disabled(!mgr.vfsready)
                     }
                     if EagleFeatureProfile.includes(.springBoardCustomizer) {
-                        NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
+                        NavigationLink("SpringBoard Customizer", destination: SpringBoardView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.vfsready)
                     }
                 }

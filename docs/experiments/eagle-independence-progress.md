@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## SpringBoard Customizer access boundary — 2026-11-13
+
+Reference before this cut: `9b28166`. The two replacement-file writes in
+`SBCustomizerHandler`, the option write in `SpringBoardView` and its
+user-requested respring now enter through `EagleSpringBoardCustomizerAccess`.
+The Tweaks navigation supplies the same shared manager to the view; static
+replacement operations use the same manager through the live adapter. The
+writer still calls the original `lara_overwritefile` with unchanged target
+paths, data and fallback policy. Existing error propagation, option handling,
+recipe files and restart timing are unchanged. The option branch continues to
+handle its write result as before; this cut does not change that policy.
+
+The isolated fixture checks exact target/data forwarding, success and failure
+result propagation and one requested respring without device writes. Dock
+recipe safety fixtures pass, including rollback and missing-original cases.
+Project membership validates 185 sources (102 Core, 48 adapters, 35 services)
+and rejects 414 invalid cases. Unsigned arm64e app builds pass in Debug and
+Release. Physical-device effects and restoration remain pending; the adapter
+still delegates to the inherited native writer.
+
 ## File manager access boundary — 2026-11-13
 
 Reference before this cut: `0769fb1`. `SantanderView`, `DirectoryView` and

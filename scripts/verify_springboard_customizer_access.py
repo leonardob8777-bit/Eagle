@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Check SpringBoard Customizer writes and restart forwarding without device changes."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+for path in (
+    "lara/views/tweaks/sbcustomizer/SBCustomizerHandler.swift",
+    "lara/views/tweaks/sbcustomizer/SpringBoardView.swift",
+):
+    assert "laramgr" not in (root / path).read_text(), path
+
+swift = r'''
+import Foundation
+
+final class laramgr {
+    static let shared = laramgr()
+    var calls: [String] = []
+    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+        calls.append("write:\(target):\(data.count)")
+        return (data == Data("valid".utf8), "recorded")
+    }
+    func respring() { calls.append("respring") }
+}
+
+@main struct Checks {
+    static func main() {
+        let manager = laramgr()
+        let access = EagleSpringBoardCustomizerAccess.legacy(manager: manager)
+        let target = "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockDark.materialrecipe"
+        let accepted = access.write(Data("valid".utf8), to: target)
+        let rejected = access.write(Data("bad".utf8), to: target)
+        precondition(accepted.ok && accepted.message == "recorded")
+        precondition(!rejected.ok && rejected.message == "recorded")
+        access.requestRespring()
+        precondition(manager.calls == ["write:\(target):5", "write:\(target):3", "respring"])
+        precondition(laramgr.shared.calls.isEmpty)
+        print("PASS: same target/data, result propagation and user-requested respring")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-sb-customizer-") as directory:
+    folder = Path(directory)
+    source = folder / "Checks.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift"),
+        str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)

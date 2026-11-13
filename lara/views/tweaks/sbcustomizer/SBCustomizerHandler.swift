@@ -122,9 +122,9 @@ class SpringboardColorManager {
             }
             let replacementFile = try Data(contentsOf: url)
 
-            let result = laramgr.shared.lara_overwritefile(
-                target: "\(folder)\(file)\(ext)",
-                data: replacementFile
+            let result = EagleSpringBoardCustomizerAccess.live.write(
+                replacementFile,
+                to: "\(folder)\(file)\(ext)"
             )
 
             if !result.ok {
@@ -329,9 +329,9 @@ class SpringboardColorManager {
                 : bgDir.appendingPathComponent(file + ext)
             let newData = try Data(contentsOf: sourceURL)
 
-            let result = laramgr.shared.lara_overwritefile(
-                target: "\(folder)\(file)\(ext)",
-                data: newData
+            let result = EagleSpringBoardCustomizerAccess.live.write(
+                newData,
+                to: "\(folder)\(file)\(ext)"
             )
 
             if !result.ok {

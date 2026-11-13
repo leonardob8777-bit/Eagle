@@ -62,7 +62,7 @@ struct SpringBoardView: View {
         .init(value: getDefaultStr(forKey: "NotifShadow"), key: "NotifShadow", sbType: .notifShadow, title: NSLocalizedString("Notification Banner Shadow", comment: "Springboard tool"), shortTitle: "Notification Shadow", imageName: "platter.filled.top.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
     ]
 
-    let mgr: laramgr
+    let access: EagleSpringBoardCustomizerAccess
     let replacementPaths: [String: [String]] = [
         SpringBoardOptions.DockHidden.rawValue: ["CoreMaterial.framework/dockDark.materialrecipe", "CoreMaterial.framework/dockLight.materialrecipe"],
         SpringBoardOptions.HomeBarHidden.rawValue: ["MaterialKit.framework/Assets.car"],
@@ -249,7 +249,7 @@ struct SpringBoardView: View {
         if failed {
             Alertinator.shared.alert(title: "useless ass alert", body: "something failed while applying tweaks")
         } else {
-            Alertinator.shared.alert(title: "Success!", body: "Respring to see changes.", actionLabel: "Respring", action: { mgr.respring() })
+            Alertinator.shared.alert(title: "Success!", body: "Respring to see changes.", actionLabel: "Respring", action: { access.requestRespring() })
         }
     }
     
@@ -278,7 +278,7 @@ struct SpringBoardView: View {
                     } else {
                         let randomGarbage = Data("###".utf8)
                         
-                        let result = laramgr.shared.lara_overwritefile(target: "/System/Library/PrivateFrameworks/" + path, data: randomGarbage)
+                        let result = access.write(randomGarbage, to: "/System/Library/PrivateFrameworks/" + path)
                         
                         if result.ok {
                             print("i hope it worked")
