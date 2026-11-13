@@ -69,11 +69,11 @@ enum santanderfs {
             return listsbx(item: item)
         }
 
-        let mgr = laramgr.shared
-        guard mgr.vfsready else {
+        let access = EagleFileManagerAccess.live
+        guard access.isVFSReady else {
             return santanderlisting(items: [], empty: "VFS not ready.")
         }
-        guard let entries = mgr.vfslistdir(path: item.path) else {
+        guard let entries = access.list(at: item.path) else {
             return santanderlisting(items: [], empty: "Unable to list directory.")
         }
 
@@ -300,7 +300,7 @@ enum santanderfs {
 
     static func writefile(path: String, data: Data, readsbx: Bool, writevfs: Bool) -> Bool {
         if writevfs {
-            return laramgr.shared.vfsoverwritewithdata(target: path, data: data)
+            return EagleFileManagerAccess.live.overwrite(at: path, data: data)
         }
         guard readsbx else { return false }
         do {
@@ -322,7 +322,7 @@ enum santanderfs {
             }
             return handle.readData(ofLength: max)
         }
-        return laramgr.shared.vfsread(path: path, maxSize: max)
+        return EagleFileManagerAccess.live.read(at: path, maximumSize: max)
     }
 
     static func preparetemp(item: santanderitem, readsbx: Bool, maxbytes: Int64) -> URL? {

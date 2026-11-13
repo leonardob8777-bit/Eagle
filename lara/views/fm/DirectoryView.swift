@@ -566,7 +566,7 @@ struct santanderdirview: View {
         guard let clipitem = clip.item else { return }
 
         if writevfs && !entry.isdir && !clipitem.isdir {
-            let ok = laramgr.shared.vfsoverwritefromlocalpath(target: entry.path, source: clipitem.path)
+            let ok = EagleFileManagerAccess.live.overwrite(at: entry.path, from: clipitem.path)
             if ok {
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {

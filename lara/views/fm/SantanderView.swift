@@ -12,7 +12,7 @@ struct SantanderView: View {
     let startpath: String
 
     @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedmethod: method = .hybrid
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var access = EagleFileManagerAccess.live
     
     @State private var showsecret: Bool = false
 
@@ -31,11 +31,11 @@ struct SantanderView: View {
     private var ready: Bool {
         switch selectedmethod {
         case .sbx:
-            return mgr.sbxready
+            return access.isSandboxReady
         case .vfs:
-            return mgr.vfsready
+            return access.isVFSReady
         case .hybrid:
-            return mgr.sbxready && mgr.vfsready
+            return access.isSandboxReady && access.isVFSReady
         }
     }
 

@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## File manager access boundary — 2026-11-13
+
+Reference before this cut: `0769fb1`. `SantanderView`, `DirectoryView` and
+`FileSystemHelpers` now use `EagleFileManagerAccess` for live sandbox/VFS
+readiness and the four file-manager VFS operations: list, read, write bytes,
+and overwrite from a local file. The adapter forwards to the same shared
+`laramgr` and exposes its observation publisher, preserving the existing
+readiness updates. Local sandbox file operations, path selection, failure
+messages and user-triggered replace flow are unchanged. This is a boundary
+around the current engine; it does not grant any new filesystem access.
+
+An isolated recording-manager fixture verifies live readiness changes,
+observation identity, exact paths, sizes and operation forwarding without
+touching device files. Project membership validates 184 sources (102 Core,
+48 adapters, 34 services) and rejects 411 invalid cases. The unsigned arm64e
+app builds pass in Debug and Release. Physical-device VFS behavior remains
+pending, and `laramgr` still supplies the live implementation behind this
+adapter.
+
 ## Passcode gallery payload validation in EagleCore — 2026-11-11
 
 Reference before this cut: `445c7c6`. The gallery's preview and package byte
