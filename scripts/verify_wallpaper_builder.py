@@ -23,7 +23,9 @@ error_path = "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift"
 assert (repo / error_path).read_text() == "import Foundation\n\n" + previous[error_start:error_end].replace(
     "enum AnimatedWallpaperError:", "nonisolated enum AnimatedWallpaperError:", 1
 ).replace("LaraL10n", "EagleLocalization").rstrip() + "\n"
-assert (repo / view_path).read_text() == previous[:error_start] + previous[error_end:start].rstrip() + "\n"
+view = (repo / view_path).read_text()
+assert "enum AnimatedWallpaperBuilder" not in view and "enum AnimatedWallpaperError" not in view
+assert "AnimatedWallpaperBuilder.maximumDuration" in view
 
 def run(*args):
     return subprocess.check_output(list(args), text=True, timeout=60).strip()

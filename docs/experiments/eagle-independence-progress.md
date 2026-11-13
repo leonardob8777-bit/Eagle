@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## PosterBoard writer service and path comparison — 2026-11-13
+
+Reference before this change is `e6e1442`. EagleServices now contains the
+PosterBoard writer and its descriptor fingerprints, import recovery and
+refresh helpers. The existing import bridge and provenance remain in that
+service.
+
+The temporary-file fixture reproduced unequal fingerprints for identical
+copies when enumeration returned a different /var versus /private/var path
+spelling. Fingerprinting now normalizes the descriptor root and each regular
+file before deriving its relative path. The fixture passes identical copies,
+canonical aliases, hidden metadata, same-size corruption, missing required
+files and missing-container denial. Selective installer rollback tests pass.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Physical import and readback remain unverified.
+
 ## Wallpaper descriptor builder — 2026-11-13
 
 Reference before this change is `0d0aa49`. EagleServices now contains the
