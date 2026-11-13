@@ -9,14 +9,18 @@ store = repo / "lara/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift"
 source = store.read_text()
 for forbidden in ("laramgr", "globallogger", "launch_app", "PosterBoardWriter"):
     assert forbidden not in source, forbidden
+view = (repo / "lara/views/wallpapers/WallpaperGalleryView.swift").read_text()
+assert "laramgr" not in view
+assert view.count("@ObservedObject private var access = EagleWallpaperGalleryAccess.live") == 2
+assert "access.canAttemptInstallation()" in view
 
 fixture = r"""
 import Combine
 import Foundation
 
-@MainActor final class laramgr {
+@MainActor final class laramgr: ObservableObject {
     static let shared = laramgr()
-    var sbxready = false
+    @Published var sbxready = false
 }
 @MainActor final class RecordingLog {
     var messages: [String] = []
@@ -39,10 +43,11 @@ import Foundation
 }
 nonisolated struct Engine: Sendable {
     let identifier = "darksword"
-    let canAttemptAccess = false
+    let canAttemptAccess: Bool
 }
 @MainActor enum EaglePosterBoardAccesses {
-    static var selected: Engine { Engine() }
+    static var installReady = false
+    static var selected: Engine { Engine(canAttemptAccess: installReady) }
 }
 nonisolated struct InstallResult: Sendable {
     let installedCount: Int
@@ -73,9 +78,19 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
     @MainActor static func main() {
         let manager = laramgr()
         let access = EagleWallpaperGalleryAccess.legacy(manager: manager)
+        precondition(access.objectWillChange === manager.objectWillChange)
+        var observations = 0
+        let observation = access.objectWillChange.sink { observations += 1 }
         precondition(!access.isPrepared())
         manager.sbxready = true
         precondition(access.isPrepared())
+        precondition(observations == 1)
+        precondition(!access.canAttemptInstallation())
+        EaglePosterBoardAccesses.installReady = true
+        precondition(access.canAttemptInstallation())
+        EaglePosterBoardAccesses.installReady = false
+        precondition(!access.canAttemptInstallation())
+        observation.cancel()
         precondition(!access.refreshCollections())
         PosterBoardWriter.refreshResult = true
         precondition(access.refreshCollections())

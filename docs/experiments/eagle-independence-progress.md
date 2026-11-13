@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper screen access observation — 2026-11-13
+
+Reference before this change is `ec76ab5`. The wallpaper grid and detail
+screen observe `EagleWallpaperGalleryAccess`. The access object forwards
+the manager's change publisher and queries installation readiness from the
+selected PosterBoard adapter. Both screens now receive preparation updates
+through the Eagle interface.
+
+The fixture checks publisher identity, delivery of a preparation change,
+live installation readiness, picker results and diagnostic messages.
+The source comparison confirmed the three screen substitutions.
+Diagnostic and selective rollback fixtures also passed.
+Unsigned iOS arm64e app builds passed in Debug and Release.
+Visual readiness updates on iPhone remain pending.
+
 ## PosterBoard concurrency contract — 2026-11-13
 
 Reference before this change is `ae1b0f5`. The PosterBoard access protocol

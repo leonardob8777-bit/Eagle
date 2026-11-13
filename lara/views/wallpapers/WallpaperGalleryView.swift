@@ -5,7 +5,7 @@ import AVKit
 struct WallpaperGalleryView: View {
     let matchingWallpaperID: String?
     @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var access = EagleWallpaperGalleryAccess.live
     @ObservedObject private var likes = EagleLikes.shared
     @ObservedObject private var newItems = EagleNewItems.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -460,7 +460,7 @@ private struct EagleWallpaperDetail: View {
     let wallpaper: EagleWallpaper
 
     @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var access = EagleWallpaperGalleryAccess.live
     @AppStorage(EagleWallpaperFavorites.storageKey)
     private var favoriteIDsJSON = "[]"
     /// Observed so Add appears as soon as PosterBoard's UUID is saved.
@@ -469,7 +469,7 @@ private struct EagleWallpaperDetail: View {
 
     /// Prepared access, or PosterBoard's saved UUID: Prepare is only needed while neither exists.
     private var canInstall: Bool {
-        EaglePosterBoardAccesses.selected.canAttemptAccess
+        access.canAttemptInstallation()
     }
     private var isPosterBoardExperiment: Bool {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
