@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Run the production wallpaper builder in a temporary iOS Simulator."""
+from pathlib import Path
+import json
+import platform
+import subprocess
+import tempfile
+import uuid
+
+repo = Path(__file__).resolve().parents[1]
+view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
+previous = subprocess.check_output(["git", "show", f"0d0aa49:{view_path}"], cwd=repo, text=True)
+marker = "nonisolated enum AnimatedWallpaperBuilder"
+start = previous.index(marker)
+builder_path = "lara/EagleServices/Wallpapers/EagleWallpaperBuilder.swift"
+assert (repo / builder_path).read_text() == (
+    "import AVFoundation\nimport Foundation\nimport UIKit\n\n"
+    + previous[start:].replace("LaraL10n", "EagleLocalization")
+)
+error_start = previous.index("enum AnimatedWallpaperError:")
+error_end = previous.index("nonisolated enum PosterBoardWriter", error_start)
+error_path = "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift"
+assert (repo / error_path).read_text() == "import Foundation\n\n" + previous[error_start:error_end].replace(
+    "enum AnimatedWallpaperError:", "nonisolated enum AnimatedWallpaperError:", 1
+).replace("LaraL10n", "EagleLocalization").rstrip() + "\n"
+assert (repo / view_path).read_text() == previous[:error_start] + previous[error_end:start].rstrip() + "\n"
+
+def run(*args):
+    return subprocess.check_output(list(args), text=True, timeout=60).strip()
+
+runtimes = json.loads(run("xcrun", "simctl", "list", "runtimes", "-j"))["runtimes"]
+runtime = next(r for r in runtimes if r["isAvailable"] and r["name"].startswith("iOS ")
+               and platform.machine() in r["supportedArchitectures"])
+device_type = next(d["identifier"] for d in runtime["supportedDeviceTypes"] if d["productFamily"] == "iPhone")
+sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path")
+with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory:
+    binary = Path(directory) / "verify"
+    sources = [
+        "lara/EagleCore/Localization/EagleLocalization.swift", error_path,
+        builder_path, "scripts/verify_wallpaper_builder.swift",
+    ]
+    subprocess.run([
+        "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
+        "-default-isolation", "MainActor", "-target", f"{platform.machine()}-apple-ios16.0-simulator",
+        "-sdk", sdk, *[str(repo / source) for source in sources], "-o", str(binary),
+    ], check=True, timeout=60)
+    device = run("xcrun", "simctl", "create", f"Eagle-Builder-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
+    try:
+        run("xcrun", "simctl", "boot", device)
+        run("xcrun", "simctl", "bootstatus", device, "-b")
+        print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
+    finally:
+        subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
+        run("xcrun", "simctl", "delete", device)

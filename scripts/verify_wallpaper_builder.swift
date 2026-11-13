@@ -1,0 +1,80 @@
+import AVFoundation
+import UIKit
+
+@main struct Checks {
+    @MainActor static func main() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let size = CGSize(width: 64, height: 96)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let still = try AnimatedWallpaperBuilder.build(
+            stillImage: image, floatingImage: image, name: "Fixture", targetSize: size
+        )
+        defer { try? FileManager.default.removeItem(at: still.workingRoot) }
+        let files = FileManager.default.enumerator(at: still.descriptorURL, includingPropertiesForKeys: nil)!
+            .allObjects.compactMap { $0 as? URL }
+        precondition(files.contains { $0.lastPathComponent == "subject.png" })
+        precondition(files.filter { $0.pathExtension == "jpg" }.count == 2)
+        let plist = files.first { $0.lastPathComponent == "Wallpaper.plist" }!
+        let metadata = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as! [String: Any]
+        precondition(metadata["name"] as? String == "Fixture")
+        precondition(files.filter { $0.lastPathComponent == "main.caml" }.count == 2)
+
+        let video = root.appendingPathComponent("fixture.mov")
+        let writer = try AVAssetWriter(outputURL: video, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 64, AVVideoHeightKey: 96,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input, sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB,
+                kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 96,
+            ]
+        )
+        writer.add(input)
+        precondition(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for index in 0..<5 {
+            while !input.isReadyForMoreMediaData { await Task.yield() }
+            var buffer: CVPixelBuffer?
+            precondition(CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer) == kCVReturnSuccess)
+            let pixel = buffer!
+            CVPixelBufferLockBaseAddress(pixel, [])
+            memset(CVPixelBufferGetBaseAddress(pixel), Int32(index * 30), CVPixelBufferGetDataSize(pixel))
+            CVPixelBufferUnlockBaseAddress(pixel, [])
+            precondition(adaptor.append(pixel, withPresentationTime: CMTime(value: Int64(index), timescale: 15)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        precondition(writer.status == .completed)
+        let animated = try await AnimatedWallpaperBuilder.build(
+            video: video, autoReverses: true, targetSize: size, isCancelled: { false }, progress: { _, _ in }
+        )
+        defer { try? FileManager.default.removeItem(at: animated.workingRoot) }
+        let animationFiles = FileManager.default.enumerator(
+            at: animated.descriptorURL, includingPropertiesForKeys: nil
+        )!.allObjects.compactMap { $0 as? URL }
+        precondition(animationFiles.filter { $0.pathExtension == "jpg" }.count >= 2)
+        let caml = animationFiles.filter { $0.lastPathComponent == "main.caml" }
+        let contents = try caml.map { try String(contentsOf: $0, encoding: .utf8) }
+        precondition(contents.contains { $0.contains("autoreverses=\"1\"") })
+        func workDirectories() throws -> Set<String> {
+            Set(try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("EaglePoster-") })
+        }
+        let before = try workDirectories()
+        do {
+            _ = try await AnimatedWallpaperBuilder.build(
+                video: video, autoReverses: false, targetSize: size, isCancelled: { true }, progress: { _, _ in }
+            )
+            fatalError("Accepted cancellation")
+        } catch AnimatedWallpaperError.cancelled {}
+        let after = try workDirectories()
+        precondition(before == after)
+        print("PASS: real still/depth descriptor, synthetic video conversion, reverse flag and cancellation cleanup")
+    }
+}

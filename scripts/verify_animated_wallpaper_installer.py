@@ -14,9 +14,10 @@ expected = previous[start:end].replace(
     "final class AnimatedWallpaperInstaller:", "@MainActor\nfinal class EagleAnimatedWallpaperInstaller:", 1
 ).replace("LaraL10n", "EagleLocalization")
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
-assert (repo / view_path).read_text() == (previous[:start] + previous[end:]).replace(
-    "AnimatedWallpaperInstaller(access:", "EagleAnimatedWallpaperInstaller(access:"
-)
+view = (repo / view_path).read_text()
+assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1
+assert "class AnimatedWallpaperCancellation" not in view
+assert "class AnimatedWallpaperInstaller" not in view
 with tempfile.TemporaryDirectory(prefix="eagle-animated-installer-") as directory:
     binary = Path(directory) / "verify"
     subprocess.run([

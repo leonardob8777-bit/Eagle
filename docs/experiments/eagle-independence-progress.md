@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper descriptor builder — 2026-11-13
+
+Reference before this change is `0d0aa49`. EagleServices now contains the
+shared image and video descriptor builder used by the animated wallpaper
+screen and style features. Its localized errors live in EagleCore.
+The source comparison confirms the extracted builder and error bodies.
+
+The installer fixture passed preparation, cancellation, retry and saved UUID
+checks after the extraction.
+The production builder also passed an iOS 26.5 Simulator fixture covering
+still and foreground images, synthetic video conversion, the reverse flag
+and cancellation cleanup. The independent module and unsigned iOS arm64e
+app built in Debug and Release. Physical wallpaper behavior remains pending.
+
 ## Animated wallpaper installer service — 2026-11-13
 
 Reference before this change is `3530fcc`. EagleServices now owns the
