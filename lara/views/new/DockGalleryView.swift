@@ -699,7 +699,7 @@ struct DockGalleryView: View {
                             .accessibilityHidden(true)
                     }
 
-                    LaraRemoteMediaPreview(
+                    EagleGalleryMediaPreview(
                         url: theme.presentationPreviewURL,
                         animated: theme.frameCount > 1,
                         contentMode: .fill,

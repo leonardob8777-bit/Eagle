@@ -2953,7 +2953,7 @@ private struct CompleteStylePreview: View {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(Color.black)
 
-            LaraRemoteMediaPreview(
+            EagleGalleryMediaPreview(
                 url: pack.wallpaperPreviewURL,
                 animated: false,
                 contentMode: .fill,

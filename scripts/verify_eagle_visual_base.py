@@ -76,6 +76,7 @@ def inline_aura_animation_visuals(source):
 def inline_dock_apply_visuals(source):
     from gallery_restore_test_support import normalize_restore_gate
     source = normalize_restore_gate(source, "Dock")
+    source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
     # Eagle 1.0.7 added the shared likes presentation after this verifier's
     # frozen Dock baseline. Project only those counted additions away before
     # applying the older visual-base projection below.
@@ -228,6 +229,7 @@ def inline_dock_apply_visuals(source):
 
 
 def inline_island_apply_visuals(source):
+    source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
     # Polish pass (16 Oct): opaque summary cards and press feedback on the small buttons.
     for radius, count in ((24, 1), (20, 2)):
         source = counted(source, f""".background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: {radius}, style: .continuous))

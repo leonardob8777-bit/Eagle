@@ -1,13 +1,6 @@
 import SwiftUI
 
-typealias LaraRemoteMediaPreview = EagleRemoteMediaPreview<EagleRainbowSpinner, EagleGalleryPresentationMotion>
-
-extension EnvironmentValues {
-    var laraMediaPreviewsEnabled: Bool {
-        get { eagleMediaPreviewsEnabled }
-        set { eagleMediaPreviewsEnabled = newValue }
-    }
-}
+typealias EagleGalleryMediaPreview = EagleRemoteMediaPreview<EagleRainbowSpinner, EagleGalleryPresentationMotion>
 
 extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner, ImageMotion == EagleGalleryPresentationMotion {
     init(
@@ -31,7 +24,7 @@ extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner,
             onReady: onReady,
             loadingIndicator: { EagleRainbowSpinner(size: 22) },
             imageMotion: { EagleGalleryPresentationMotion(active: $0) },
-            localizedText: { en, es in LaraL10n.text(en: en, es: es) }
+            localizedText: { en, es in EagleLocalization.text(en: en, es: es) }
         )
     }
 }

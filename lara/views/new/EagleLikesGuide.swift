@@ -112,7 +112,7 @@ struct EagleLikesGuide: View {
     private var likesDemo: some View {
         let preview = "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/previews/wallpapers/hora-dorada.png"
         return EagleDeviceFrame {
-            LaraRemoteMediaPreview(url: URL(string: preview), animated: false,
+            EagleGalleryMediaPreview(url: URL(string: preview), animated: false,
                                    contentMode: .fill, showsRetry: false)
         }
         .frame(height: 166)

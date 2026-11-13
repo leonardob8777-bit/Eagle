@@ -40,7 +40,7 @@ loader = loader.replace(load_guard, '''
 media = "\n".join((
     loader,
     (repo / "lara/EagleAdapters/EagleRemoteMediaPreview.swift").read_text(),
-    (repo / "lara/views/new/LaraRemoteMediaPreview.swift").read_text(),
+    (repo / "lara/views/new/EagleGalleryMediaPreview.swift").read_text(),
 ))
 presentation = (repo / "lara/views/new/IslandGalleryPresentation.swift").read_text()
 motion = (repo / "lara/views/new/EagleGalleryMotion.swift").read_text()

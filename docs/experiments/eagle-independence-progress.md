@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Gallery media preview composition — 2026-11-13
+
+Reference before this change is `0b0a72a`. All ten media preview call sites
+now use `EagleGalleryMediaPreview`, which composes Eagle's preview renderer,
+spinner, motion and localization. Both app tabs now set
+`eagleMediaPreviewsEnabled` directly. This removes the Lara preview
+composition and its forwarding environment property from the app.
+
+The preview checks cover renderer parity, active tab wiring and environment
+value behavior. The loader check now compares against Eagle 1.0.7
+(`f28c7a3`), which includes local preview loading and updated cache limits.
+The Dock callback checks cover theme changes and delayed deliveries.
+Unsigned arm64e app builds passed in Debug and Release. Visual behavior on
+iPhone remains unverified. The Island action, passcode host and log history
+source comparisons also fail on the reference commit.
+
 ## Extra Tools manager boundary — 2026-11-13
 
 Reference before this cut: `08684ff`. `ToolsView` now receives

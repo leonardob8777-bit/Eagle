@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the owned media view against public Eagle and its environment bridge."""
+"""Check the owned media view against public Eagle and the gallery composition."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,18 +7,12 @@ import tempfile
 from verify_eagle_core_module_build import declaration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/LaraRemoteMediaPreview.swift"
+PUBLIC_VIEW_PATH = "lara/views/new/LaraRemoteMediaPreview.swift"
+GALLERY_PATH = "lara/views/new/EagleGalleryMediaPreview.swift"
 OWNED_PATH = "lara/EagleAdapters/EagleRemoteMediaPreview.swift"
-EXPECTED_BRIDGE = '''import SwiftUI
+EXPECTED_COMPOSITION = '''import SwiftUI
 
-typealias LaraRemoteMediaPreview = EagleRemoteMediaPreview<EagleRainbowSpinner, EagleGalleryPresentationMotion>
-
-extension EnvironmentValues {
-    var laraMediaPreviewsEnabled: Bool {
-        get { eagleMediaPreviewsEnabled }
-        set { eagleMediaPreviewsEnabled = newValue }
-    }
-}
+typealias EagleGalleryMediaPreview = EagleRemoteMediaPreview<EagleRainbowSpinner, EagleGalleryPresentationMotion>
 
 extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner, ImageMotion == EagleGalleryPresentationMotion {
     init(
@@ -42,7 +36,7 @@ extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner,
             onReady: onReady,
             loadingIndicator: { EagleRainbowSpinner(size: 22) },
             imageMotion: { EagleGalleryPresentationMotion(active: $0) },
-            localizedText: { en, es in LaraL10n.text(en: en, es: es) }
+            localizedText: { en, es in EagleLocalization.text(en: en, es: es) }
         )
     }
 }
@@ -89,41 +83,44 @@ def expected_preview(public):
 def verify_sources(repo, public=None):
     if public is None:
         public = subprocess.run(
-            ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"],
+            ["git", "show", f"{PUBLIC_COMMIT}:{PUBLIC_VIEW_PATH}"],
             cwd=repo, check=True, capture_output=True, text=True, timeout=55,
         ).stdout
     owned = (repo / OWNED_PATH).read_text()
-    bridge = (repo / VIEW_PATH).read_text()
+    composition = (repo / GALLERY_PATH).read_text()
     assert owned == expected_preview(public), "Owned preview rendering/lifecycle differs from public projection"
-    assert bridge == EXPECTED_BRIDGE, "Preview defaults, environment forwarding or dependency binding changed"
+    assert composition == EXPECTED_COMPOSITION, "Preview defaults or dependency binding changed"
+    shell = (repo / "lara/views/new/EagleAppShellView.swift").read_text()
+    for section in ("access", "customize"):
+        assert shell.count(
+            f".environment(\\.eagleMediaPreviewsEnabled, selectedSection == .{section})"
+        ) == 1
+    for path in (repo / "lara").rglob("*.swift"):
+        source = path.read_text()
+        assert "LaraRemoteMediaPreview" not in source and "laraMediaPreviewsEnabled" not in source, path
     assert all(name not in owned for name in (
         "Lara", "lara", "laramgr", "RemoteCall", "DarkSword", "AnyView",
         "EagleRainbowSpinner", "EagleGalleryPresentationMotion",
     )), "Owned view depends on app-specific presentation or native services"
-    return owned, bridge
+    return owned, composition
 
 
-def verify_environment(owned, bridge):
-    # Exercise the real old/new keys together, without mounting a view or networking.
+def verify_environment(owned):
+    # Exercise the production key without mounting a view or networking.
     fixture = "import SwiftUI\n\n" + "\n\n".join((
         declaration(owned, "private struct EagleMediaPreviewsEnabledKey:"),
         declaration(owned, "extension EnvironmentValues {"),
-        declaration(bridge, "extension EnvironmentValues {"),
     )) + r'''
 @main struct MediaEnvironmentChecks {
     @MainActor static func main() {
         var values = EnvironmentValues()
-        precondition(values.eagleMediaPreviewsEnabled && values.laraMediaPreviewsEnabled)
-        for value in [false, true, true, false] {
-            values.laraMediaPreviewsEnabled = value
-            precondition(values.eagleMediaPreviewsEnabled == value)
-            values.eagleMediaPreviewsEnabled = !value
-            precondition(values.laraMediaPreviewsEnabled == !value)
-        }
+        precondition(values.eagleMediaPreviewsEnabled)
+        values.eagleMediaPreviewsEnabled = false
+        precondition(!values.eagleMediaPreviewsEnabled)
         var copy = values
-        copy.laraMediaPreviewsEnabled = !values.eagleMediaPreviewsEnabled
-        precondition(copy.eagleMediaPreviewsEnabled != values.laraMediaPreviewsEnabled)
-        print("PASS: default, bidirectional preview environment writes and copied values")
+        copy.eagleMediaPreviewsEnabled = true
+        precondition(copy.eagleMediaPreviewsEnabled && !values.eagleMediaPreviewsEnabled)
+        print("PASS: default, override and copied preview environment values")
     }
 }
 '''
@@ -143,9 +140,9 @@ def verify_environment(owned, bridge):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    owned, bridge = verify_sources(repo)
-    print("PASS: complete public preview/animated-renderer projection and exact app dependency bridge", flush=True)
-    verify_environment(owned, bridge)
+    owned, _ = verify_sources(repo)
+    print("PASS: complete public preview/animated-renderer projection and gallery composition and active tab wiring", flush=True)
+    verify_environment(owned)
 
 
 if __name__ == "__main__":

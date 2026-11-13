@@ -57,7 +57,7 @@ def verify_texts(view, services, store):
     previous = view.replace(VIEW_BINDING, OLD_VIEW_BINDING, 1)
     previous = previous.replace(anchor, OLD_BOOTSTRAP + anchor, 1)
     assert hashlib.sha256(previous.encode()).hexdigest() == PREVIOUS_VIEW_SHA, \
-        "Screen changed beyond the counted Store composition move"
+        "Screen changed beyond the Store and media preview composition moves"
     assert hashlib.sha256(store.encode()).hexdigest() == STORE_SHA, "Store implementation changed"
 
 
@@ -102,7 +102,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     verify_sources(repo)
     verify_manager_sources(repo)
-    print(f"PASS: exact two-edit screen move, unchanged Store/defaults and {negative_cases(repo)} rejected regressions", flush=True)
+    print(f"PASS: screen composition moves, unchanged Store/defaults and {negative_cases(repo)} rejected regressions", flush=True)
     if args.source_only:
         return
     architecture = platform.machine()

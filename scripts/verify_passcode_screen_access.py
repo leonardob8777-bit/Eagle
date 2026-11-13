@@ -20,6 +20,7 @@ def exact_changes(path, changes, expected_commit=None):
         before = before.replace('LaraL10n', 'EagleLocalization')
     if expected_commit is None:
         before = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
+        before = before.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     assert before == current, path
 
 

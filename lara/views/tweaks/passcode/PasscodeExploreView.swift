@@ -295,7 +295,7 @@ struct PasscodeStyleThumbnail: View {
         VStack(spacing: 8) {
             Button(action: onOpen) {
                 EagleDeviceFrame {
-                    LaraRemoteMediaPreview(
+                    EagleGalleryMediaPreview(
                         url: previewURL,
                         animated: false,
                         contentMode: .fill,
@@ -388,7 +388,7 @@ struct PasscodeStyleSheet: View {
                         if let html {
                             EaglePasscodeHTMLPreview(html: html)
                         } else {
-                            LaraRemoteMediaPreview(
+                            EagleGalleryMediaPreview(
                                 url: gallery.previewURL(for: theme),
                                 animated: false,
                                 contentMode: .fill,

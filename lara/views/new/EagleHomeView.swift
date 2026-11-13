@@ -1000,7 +1000,7 @@ private struct LaraFeatureCard: View {
 
     private func coverPhone(_ address: String) -> some View {
         EagleDeviceFrame {
-            LaraRemoteMediaPreview(
+            EagleGalleryMediaPreview(
                 url: URL(string: address),
                 animated: false,
                 contentMode: .fill,

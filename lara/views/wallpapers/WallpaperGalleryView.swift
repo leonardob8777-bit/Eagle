@@ -898,7 +898,7 @@ private struct EagleWallpaperArtwork: View {
         ZStack {
             // Thumbnails use the light still image; the animated preview (a few MB) only when the
             // wallpaper is open.
-            LaraRemoteMediaPreview(
+            EagleGalleryMediaPreview(
                 url: animated ? wallpaper.previewURL : (wallpaper.stillPreviewURL ?? wallpaper.previewURL),
                 animated: animated,
                 contentMode: contentMode,

@@ -20,7 +20,7 @@ struct EagleAppShellView: View {
                 // Rebuilt in the new language at once (cards that hold no language state otherwise
                 // keep their old text until reopened). The tab itself stays where it is.
                 .id(language)
-                .environment(\.laraMediaPreviewsEnabled, selectedSection == .access)
+                .environment(\.eagleMediaPreviewsEnabled, selectedSection == .access)
                 .environment(\.eagleTabIsCurrent, selectedSection == .access)
                 .tabItem {
                     Label(LaraL10n.text(en: "Access", es: "Acceso"), systemImage: "lock.shield.fill")
@@ -29,7 +29,7 @@ struct EagleAppShellView: View {
 
             EagleHomeView()
                 .id(language)
-                .environment(\.laraMediaPreviewsEnabled, selectedSection == .customize)
+                .environment(\.eagleMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)
                 .tabItem {
                     Label(LaraL10n.text(en: "Customize", es: "Personalizar"), systemImage: "sparkles")

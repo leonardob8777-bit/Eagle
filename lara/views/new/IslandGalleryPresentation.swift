@@ -665,7 +665,7 @@ private struct IslandGalleryArtworkImage: View {
     var body: some View {
         Group {
             if artwork.isRemote {
-                LaraRemoteMediaPreview(url: animated ? artwork.motionURL : artwork.posterURL,
+                EagleGalleryMediaPreview(url: animated ? artwork.motionURL : artwork.posterURL,
                                        animated: animated, contentMode: compact ? .fill : .fit,
                                        showsRetry: !compact, compactPlaceholder: compact, background: .clear,
                                        presentationMotion: presentationMotion && !animated)

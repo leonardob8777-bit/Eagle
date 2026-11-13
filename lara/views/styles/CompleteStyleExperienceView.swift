@@ -199,7 +199,7 @@ private struct CompleteWallpaperLivePage: View {
                 RoundedRectangle(cornerRadius: 42, style: .continuous)
                     .fill(.black)
 
-                LaraRemoteMediaPreview(
+                EagleGalleryMediaPreview(
                     url: pack.wallpaperPreviewURL,
                     animated: true,
                     contentMode: .fill,
@@ -451,7 +451,7 @@ struct CompleteStyleMixerView: View {
             HStack(alignment: .bottom, spacing: -24) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 27, style: .continuous).fill(.black)
-                    LaraRemoteMediaPreview(
+                    EagleGalleryMediaPreview(
                         url: wallpaperPack.wallpaperPreviewURL,
                         animated: false,
                         contentMode: .fill,

@@ -17,7 +17,7 @@ private struct MediaPreviewKey: EnvironmentKey {
     static let defaultValue = true
 }
 extension EnvironmentValues {
-    var laraMediaPreviewsEnabled: Bool {
+    var eagleMediaPreviewsEnabled: Bool {
         get { self[MediaPreviewKey.self] }
         set { self[MediaPreviewKey.self] = newValue }
     }

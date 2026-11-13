@@ -79,6 +79,7 @@ for screen in [
 ]:
     before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
     changed = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
+    changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
     assert changed == (root / screen).read_text()
