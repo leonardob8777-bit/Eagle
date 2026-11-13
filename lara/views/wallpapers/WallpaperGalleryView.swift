@@ -3,62 +3,6 @@ import Combine
 import CryptoKit
 import AVKit
 
-enum EagleWallpaperError: LocalizedError {
-    case invalidResponse
-    case invalidPackage
-    case packageTooLarge
-    case packageIntegrity
-    case noDescriptors
-    case tooManyDescriptors
-    case requiresIOS(Int)
-    case unsupportedExtension
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidResponse:
-            return LaraL10n.text(
-                en: "The catalog is unavailable right now. Check your connection and try again.",
-                es: "No se pudo obtener el catálogo en este momento. Comprueba tu conexión e inténtalo otra vez."
-            )
-        case .invalidPackage:
-            return LaraL10n.text(
-                en: "This wallpaper package does not have a compatible structure.",
-                es: "El archivo de este fondo no tiene una estructura compatible."
-            )
-        case .packageTooLarge:
-            return LaraL10n.text(
-                en: "This file is too large to process safely on your iPhone.",
-                es: "El archivo supera el límite seguro de tamaño para procesarlo en el iPhone."
-            )
-        case .packageIntegrity:
-            return LaraL10n.text(
-                en: "The downloaded wallpaper does not match the published package.",
-                es: "El fondo descargado no coincide con el paquete publicado."
-            )
-        case .noDescriptors:
-            return LaraL10n.text(
-                en: "This package does not contain a wallpaper Eagle can install.",
-                es: "Este paquete no contiene fondos que Eagle pueda instalar."
-            )
-        case .tooManyDescriptors:
-            return LaraL10n.text(
-                en: "This package contains too many wallpapers for one installation.",
-                es: "El paquete contiene demasiados fondos para una sola instalación."
-            )
-        case .requiresIOS(let major):
-            return LaraL10n.text(
-                en: "This wallpaper requires iOS \(major).",
-                es: "Este fondo requiere iOS \(major)."
-            )
-        case .unsupportedExtension:
-            return LaraL10n.text(
-                en: "This package uses a wallpaper category Eagle does not recognize yet.",
-                es: "Este paquete usa una categoría de fondos que Eagle todavía no reconoce."
-            )
-        }
-    }
-}
-
 private enum EagleWallpaperService {
     static func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] {
         let bundled = try bundledWallpapers()
@@ -76,33 +20,7 @@ private enum EagleWallpaperService {
         guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json",
                                         subdirectory: "EaglePrivateWallpapers") else { return [] }
         let data = try Data(contentsOf: url)
-        guard data.count <= 1024 * 1024 else { throw EagleWallpaperError.invalidPackage }
-        struct Manifest: Decodable {
-            let schemaVersion: Int
-            let wallpapers: [EagleWallpaper]
-        }
-        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
-        guard manifest.schemaVersion == 1, manifest.wallpapers.count <= 64,
-              Set(manifest.wallpapers.map(\.id)).count == manifest.wallpapers.count,
-              manifest.wallpapers.allSatisfy({ item in
-                  item.isBundled && !item.id.isEmpty &&
-                  item.id.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-").contains($0) }) &&
-                  item.byteCount > 0 && item.byteCount <= TendiesInstaller.maximumCompressedSize &&
-                  (16...27).contains(item.minimumIOSMajor) &&
-                  item.sha256.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil &&
-                  item.downloadURL?.isFileURL == true &&
-                  item.previewURL?.isFileURL == true &&
-                  item.stillPreviewURL?.isFileURL == true &&
-                  item.motionPreviewURL?.isFileURL == true
-              }) else { throw EagleWallpaperError.invalidPackage }
-        return manifest.wallpapers
-    }
-
-    /// Still and motion previews may only come from Eagle-Gallery's wallpaper previews.
-    private static func isGalleryPreview(_ url: URL?) -> Bool {
-        guard let url else { return false }
-        return url.scheme == "https" && url.host == "raw.githubusercontent.com" &&
-            url.path.hasPrefix("/leonardob8777-bit/Eagle-Gallery/main/previews/wallpapers/")
+        return try EagleWallpaperCatalog.decodeBundled(data)
     }
 
     private static func fetchRemote(forceRefresh: Bool) async throws -> [EagleWallpaper] {
@@ -116,32 +34,7 @@ private enum EagleWallpaperService {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw EagleWallpaperError.invalidResponse
         }
-        guard data.count <= 1024 * 1024 else { throw EagleWallpaperError.invalidResponse }
-        struct Manifest: Decodable {
-            let schemaVersion: Int
-            let wallpapers: [EagleWallpaper]
-        }
-        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
-        guard manifest.schemaVersion == 1,
-              manifest.wallpapers.count <= 1000,
-              Set(manifest.wallpapers.map(\.id)).count == manifest.wallpapers.count,
-              manifest.wallpapers.allSatisfy({ item in
-                  !item.id.isEmpty &&
-                  item.id.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-").contains($0) }) &&
-                  item.byteCount > 0 && item.byteCount <= TendiesInstaller.maximumCompressedSize &&
-                  (16...27).contains(item.minimumIOSMajor) &&
-                  item.sha256.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil &&
-                  !item.isBundled && item.downloadURL?.scheme == "https" && item.previewURL?.scheme == "https" &&
-                  (item.stillPreview == nil || isGalleryPreview(item.stillPreviewURL)) &&
-                  (item.motionPreview == nil || isGalleryPreview(item.motionPreviewURL)) &&
-                  ((item.foregroundPreview == nil && item.foregroundSha256 == nil && item.foregroundByteCount == nil) ||
-                   (item.foregroundPreviewURL?.scheme == "https" &&
-                    item.foregroundPreviewURL?.host == "raw.githubusercontent.com" &&
-                    item.foregroundPreviewURL?.path.hasPrefix("/leonardob8777-bit/Eagle-Gallery/main/previews/wallpapers/foreground/") == true &&
-                    item.foregroundByteCount.map { $0 > 0 && $0 <= 20 * 1024 * 1024 } == true &&
-                    item.foregroundSha256?.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil))
-              }) else { throw EagleWallpaperError.invalidResponse }
-        return manifest.wallpapers
+        return try EagleWallpaperCatalog.decodeRemote(data)
     }
 
     static func download(_ wallpaper: EagleWallpaper) async throws -> Data {

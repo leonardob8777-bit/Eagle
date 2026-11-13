@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper catalog validation — 2026-11-13
+
+Reference before this change is `38bc5fa`. EagleCore now decodes bundled and
+remote wallpaper manifests and supplies the gallery's localized errors.
+The gallery service reads the bundled file, checks the remote HTTP response,
+and combines the two catalogs with bundled entries taking precedence.
+
+The offline fixture accepted valid bundled and remote entries and rejected
+duplicate IDs, unsupported schema versions, oversized manifests, missing
+resources, disallowed preview origins and invalid digest metadata. The
+independent Core module and unsigned arm64e app compiled in Debug and
+Release. Gallery behavior on iPhone remains unverified.
+
 ## Wallpaper catalog model and favorites — 2026-11-13
 
 Reference before this change is `c5a95f6`. EagleCore now owns the wallpaper

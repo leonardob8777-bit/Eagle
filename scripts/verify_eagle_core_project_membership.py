@@ -90,6 +90,8 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Archives/EagleZIPArchive.swift",
     "lara/EagleCore/Wallpapers/EagleTendiesPackage.swift",
     "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
+    "lara/EagleCore/Wallpapers/EagleWallpaperCatalog.swift",
+    "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
     "lara/EagleCore/Wallpapers/EagleWallpaperFavorites.swift",
     "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
     "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift",
