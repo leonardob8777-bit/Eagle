@@ -165,6 +165,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Styles/EagleComposerDepthRenderer.swift",
     "lara/EagleAdapters/Styles/EagleComposerFocusAnalyzer.swift",
     "lara/EagleAdapters/Styles/EagleComposerPaletteExtractor.swift",
+    "lara/EagleAdapters/Styles/EagleComposerVideo.swift",
     "lara/EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
     "lara/EagleAdapters/Appearance/EagleVisualTheme.swift",
     "lara/EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift",

@@ -1,8 +1,6 @@
 import SwiftUI
 import PhotosUI
-import CoreTransferable
 import UniformTypeIdentifiers
-import AVFoundation
 import UIKit
 
 private extension EagleComposerSourceKind {
@@ -57,21 +55,6 @@ private extension EagleComposerAnalysis {
             passcodePreview: matchedPack.passcodePreview,
             passcodeAuthor: matchedPack.passcodeAuthor
         )
-    }
-}
-
-private struct EagleComposerMovie: Transferable {
-    let url: URL
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(contentType: .movie) { movie in
-            SentTransferredFile(movie.url)
-        } importing: { received in
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("EagleMatch-\(UUID().uuidString).mov")
-            try FileManager.default.copyItem(at: received.file, to: destination)
-            return EagleComposerMovie(url: destination)
-        }
     }
 }
 
@@ -820,7 +803,7 @@ struct EagleComposerView: View {
             if supportsVideo,
                let movie = try await item.loadTransferable(type: EagleComposerMovie.self) {
                 defer { try? FileManager.default.removeItem(at: movie.url) }
-                let frame = try await bestVideoFrame(from: movie.url)
+                let frame = try await EagleComposerVideo.bestFrame(from: movie.url)
                 let result = try analyzeComposition(frame, sourceKind: .video)
                 analysis = result
                 rebuildComposition(from: result)
@@ -849,60 +832,6 @@ struct EagleComposerView: View {
             matchedPack: palette.matchedPack,
             smartFocus: EagleComposerFocusAnalyzer.analyze(normalized)
         )
-    }
-
-    private func bestVideoFrame(from url: URL) async throws -> UIImage {
-        let asset = AVURLAsset(url: url)
-        let duration = try await asset.load(.duration)
-        guard duration.seconds.isFinite, duration.seconds > 0 else {
-            throw EagleComposerError.videoFrameFailed
-        }
-
-        let fractions: [Double] = [0.08, 0.20, 0.34, 0.50, 0.66, 0.80, 0.92]
-        let times = fractions.map {
-            NSValue(time: CMTime(
-                seconds: min(max(0, duration.seconds * $0), max(0, duration.seconds - 0.001)),
-                preferredTimescale: 600
-            ))
-        }
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 1600, height: 1600)
-        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
-        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
-
-        return try await withCheckedThrowingContinuation { continuation in
-            let lock = NSLock()
-            var remaining = times.count
-            var candidates: [UIImage] = []
-            var finalError: Error?
-
-            generator.generateCGImagesAsynchronously(forTimes: times) {
-                _, image, _, result, error in
-                lock.lock()
-                if result == .succeeded, let image {
-                    candidates.append(UIImage(cgImage: image).composerNormalized)
-                } else {
-                    finalError = error ?? finalError
-                }
-                remaining -= 1
-                let finished = remaining == 0
-                let completedCandidates = finished ? candidates : []
-                let completedError = finalError
-                lock.unlock()
-
-                if finished {
-                    let ranked = completedCandidates.map {
-                        (image: $0, score: EagleComposerFocusAnalyzer.videoFrameScore($0))
-                    }
-                    if let best = ranked.max(by: { $0.score < $1.score }) {
-                        continuation.resume(returning: best.image)
-                    } else {
-                        continuation.resume(throwing: completedError ?? EagleComposerError.videoFrameFailed)
-                    }
-                }
-            }
-        }
     }
 }
 

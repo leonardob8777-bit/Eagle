@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle Composer video import — 2026-11-13
+
+EagleComposerVideo owns the movie transfer representation and selection
+of the best of seven sampled frames. An unfair lock owns the callback
+state while scoring stays outside the lock. The screen keeps its existing
+picker routing and temporary file cleanup.
+
+An isolated iOS 26.5 Simulator check matched the selected PNG against
+8720eff for two synthetic clips, including a rotated track. Corrupt and
+missing files failed as expected. Project membership, strict concurrency
+typechecking for the adapter and Passcode navigation checks passed. The
+independent module and unsigned iOS arm64e app built in Debug and Release.
+Physical iPhone and Photos picker validation remain pending.
+
 ## Eagle Composer artwork rendering — 2026-11-13
 
 The EagleCompositionRenderer adapter generates both wallpaper crops, the
