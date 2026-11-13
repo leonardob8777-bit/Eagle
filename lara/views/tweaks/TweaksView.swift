@@ -105,7 +105,7 @@ struct TweaksView: View {
                 }
                 
                 if EagleFeatureProfile.includes(.extraTools) {
-                    NavigationLink("Extra Tools", destination: ToolsView())
+                    NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))
                 }
             }
             .disabled(!mgr.dsready)

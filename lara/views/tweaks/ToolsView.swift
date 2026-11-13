@@ -14,7 +14,7 @@ struct procentry: Identifiable, Hashable {
 }
 
 struct ToolsView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject var access: EagleToolsAccess
     @State private var isaslr: Bool = aslrstate
     @State var showtoken: Bool = false
     @AppStorage("lara.sbx.issuedToken") private var token: String = ""
@@ -43,7 +43,7 @@ struct ToolsView: View {
     
     var body: some View {
         List {
-            if !mgr.dsready {
+            if !access.isEngineReady {
                 Section {
                     Text("Kernel R/W is not ready. Run the exploit first.")
                         .foregroundColor(.secondary)
@@ -83,13 +83,13 @@ struct ToolsView: View {
             
             Section {
                 Button("Respring") {
-                    mgr.respring()
+                    access.requestRespring()
                 }
                 
                 HStack {
                     Text("ourproc: ")
                     Spacer()
-                    Text(mgr.dsready ? String(format: "0x%llx", ds_get_our_proc()) : "N/A")
+                    Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_proc()) : "N/A")
                         .foregroundColor(.secondary)
                         .monospaced()
                 }
@@ -97,7 +97,7 @@ struct ToolsView: View {
                 HStack {
                     Text("ourtask: ")
                     Spacer()
-                    Text(mgr.dsready ? String(format: "0x%llx", ds_get_our_task()) : "N/A")
+                    Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A")
                         .foregroundColor(.secondary)
                         .monospaced()
                 }
@@ -164,7 +164,7 @@ struct ToolsView: View {
 
             Section {
                 Button {
-                    if mgr.PPHelper() {
+                    if access.preparePocketPosterHashes() {
                         status = "Succeeded. Open the Pocket Poster app, open settings and tap Detect."
                     } else {
                         status = "Failed. Check logs."
@@ -172,7 +172,7 @@ struct ToolsView: View {
                 } label: {
                     Text("Pocket Poster Helper")
                 }
-                .disabled(!mgr.sbxready)
+                .disabled(!access.isSandboxReady)
             } header: {
                 Text("Pocket Poster")
             } footer: {
@@ -182,7 +182,7 @@ struct ToolsView: View {
             Section {
                 HStack {
                     if showtoken {
-                        Text(mgr.sbxready ? "tkn" : "No Saved Token.")
+                        Text(access.isSandboxReady ? "tkn" : "No Saved Token.")
                             .foregroundColor(.secondary)
                             .monospaced()
                     } else {
@@ -244,11 +244,11 @@ struct ToolsView: View {
                 }
 
                 Button {
-                    token = mgr.sbxissuetoken(extClass: issueclass.rawValue, path: issuepath) ?? ""
+                    token = access.issueToken(extensionClass: issueclass.rawValue, path: issuepath) ?? ""
                 } label: {
                     Text("Issue Token")
                 }
-                .disabled(!mgr.sbxready)
+                .disabled(!access.isSandboxReady)
             } header: {
                 Text("Sandbox")
             }
@@ -256,7 +256,7 @@ struct ToolsView: View {
         .navigationTitle("Tools")
         .eagleStatus($status, title: "Tools")
         .onAppear {
-            if mgr.dsready {
+            if access.isEngineReady {
                 getaslrstate()
                 isaslr = aslrstate
             }

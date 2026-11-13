@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Extra Tools manager boundary — 2026-11-13
+
+Reference before this cut: `08684ff`. `ToolsView` now receives
+`EagleToolsAccess` from Tweaks navigation instead of reading the shared
+`laramgr` directly. The service exposes live engine/sandbox readiness and
+forwards the existing respring, Pocket Poster helper and sandbox-token
+requests. The view retains its native ASLR, process-address, process-crash,
+UID/PID diagnostics and the existing `lara.sbx.issuedToken` storage key.
+Those native and persisted dependencies still need separate review; this
+cut does not change the engine or token behavior.
+
+The isolated fixture verifies exact view/host substitutions and checks
+readiness, observation, Pocket Poster result, token class/path/result and
+respring without device operations. Project membership validates 189 sources
+(102 Core, 48 adapters, 39 services) and rejects 426 invalid cases. The
+independent Core/adapter module and unsigned arm64e app builds pass in Debug
+and Release. Physical behavior remains unverified.
+
 ## Three-app-limit access boundary — 2026-11-13
 
 Reference before this cut: `90cc723`. `AppsView` now receives
