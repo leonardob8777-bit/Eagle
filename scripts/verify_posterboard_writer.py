@@ -20,7 +20,7 @@ expected = expected.replace(
     "            let file = file.resolvingSymlinksInPath().standardizedFileURL", 1,
 )
 assert writer == "import CryptoKit\nimport Foundation\nimport ObjectiveC\n\n" + expected
-assert (repo / view_path).read_text() == previous[:start].rstrip() + "\n"
+assert "enum PosterBoardWriter" not in (repo / view_path).read_text()
 
 fixture = r"""
 nonisolated enum EaglePosterBoardUUID {

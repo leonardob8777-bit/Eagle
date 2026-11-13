@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper screen localization — 2026-11-13
+
+The wallpaper gallery and animated wallpaper screen use EagleLocalization
+directly. Gallery loading and retry messages follow the app language, with
+Chinese, Russian and Vietnamese entries for the new English keys.
+
+The language coverage check exposed two untranslated Wallet backup
+messages. Both now have Chinese, Russian and Vietnamese entries. The
+localization, wallpaper collection, access and fingerprint checks passed.
+Unsigned iOS arm64e builds passed in Debug and Release. Visual validation
+on iPhone remains pending.
+
 ## Wallpaper gallery render inputs — 2026-11-13
 
 The gallery computes the filtered collection once when drawing its content

@@ -121,6 +121,11 @@ enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "The original card design could not be backed up. No changes were made.": "Не удалось сохранить резервную копию исходного оформления карты. Изменения не внесены.",
+        "The original card information could not be backed up. No changes were made.": "Не удалось сохранить резервную копию исходных данных карты. Изменения не внесены.",
+        "Loading the wallpaper collection…": "Загрузка коллекции обоев…",
+        "Looking for wallpapers and preparing their previews.": "Ищем обои и готовим их предпросмотр.",
+        "Could not load the wallpaper collection": "Не удалось загрузить коллекцию обоев",
         "Record the installation method with the gallery information button before the adapter test.": "Перед проверкой адаптера укажите способ установки с помощью кнопки информации в галерее.",
         "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.": "Не удаётся запустить worse_query: для сравнения нужны iOS 27.2 и действующая App Group в подписи Eagle.",
         "Verify experimental wallpaper access": "Проверить экспериментальный доступ к обоям",

@@ -11,8 +11,8 @@ private enum WallpaperMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         self == .explore
-            ? LaraL10n.text(en: "Gallery", es: "Galería")
-            : LaraL10n.text(en: "Create", es: "Crear")
+            ? EagleLocalization.text(en: "Gallery", es: "Galería")
+            : EagleLocalization.text(en: "Create", es: "Crear")
     }
 }
 
@@ -90,7 +90,7 @@ struct AnimatedWallpapersView: View {
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Wallpapers", es: "Fondos"))
+        .navigationTitle(EagleLocalization.text(en: "Wallpapers", es: "Fondos"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: mode) { selectedMode in
             if selectedMode == .explore {
@@ -109,9 +109,9 @@ struct AnimatedWallpapersView: View {
         .onChange(of: message) { value in
             guard let value else { return }
             let installed = installer.didInstall
-            EagleNotifications.shared.show(title: LaraL10n.text(en: "Animated wallpapers", es: "Fondos animados"),
+            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Animated wallpapers", es: "Fondos animados"),
                 message: value, kind: installed ? .success : .information,
-                actionTitle: installed ? LaraL10n.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
+                actionTitle: installed ? EagleLocalization.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
                 action: installed ? { installer.openWallpaperPicker() } : nil)
             message = nil
         }
@@ -148,12 +148,12 @@ struct AnimatedWallpapersView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Your video, on the Lock Screen",
                 es: "Tu video, en la pantalla de bloqueo"
             ))
                 .font(.title2.weight(.bold))
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Pick a short clip. Eagle adapts it and adds it to the iOS wallpaper collection.",
                 es: "Elige un clip corto. Eagle lo adapta y lo agrega a la colección de fondos de iOS."
             ))
@@ -187,7 +187,7 @@ struct AnimatedWallpapersView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "play.rectangle.on.rectangle.fill")
                         .font(.system(size: 38, weight: .medium))
-                    Text(LaraL10n.text(en: "Select a video", es: "Selecciona un video"))
+                    Text(EagleLocalization.text(en: "Select a video", es: "Selecciona un video"))
                         .font(.headline)
                 }
                 .foregroundStyle(.white.opacity(0.82))
@@ -215,8 +215,8 @@ struct AnimatedWallpapersView: View {
         .shadow(color: .black.opacity(0.13), radius: 20, y: 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(movieURL == nil
-            ? LaraL10n.text(en: "Empty preview", es: "Vista previa vacía")
-            : LaraL10n.text(en: "Animated wallpaper preview", es: "Vista previa del fondo animado"))
+            ? EagleLocalization.text(en: "Empty preview", es: "Vista previa vacía")
+            : EagleLocalization.text(en: "Animated wallpaper preview", es: "Vista previa del fondo animado"))
     }
 
     // Slow, soft aurora that orbits behind the empty preview so the mock feels
@@ -250,9 +250,9 @@ struct AnimatedWallpapersView: View {
         VStack(spacing: 0) {
             Toggle(isOn: $autoReverses) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(LaraL10n.text(en: "Smooth loop", es: "Repetición suave"))
+                    Text(EagleLocalization.text(en: "Smooth loop", es: "Repetición suave"))
                         .font(.body.weight(.medium))
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "The video plays backward before starting over.",
                         es: "El video vuelve hacia atrás antes de comenzar otra vez."
                     ))
@@ -275,8 +275,8 @@ struct AnimatedWallpapersView: View {
         VStack(spacing: 12) {
             PhotosPicker(selection: $pickerItem, matching: .videos) {
                 Label(movieURL == nil
-                    ? LaraL10n.text(en: "Choose video", es: "Elegir video")
-                    : LaraL10n.text(en: "Choose another video", es: "Elegir otro video"),
+                    ? EagleLocalization.text(en: "Choose video", es: "Elegir video")
+                    : EagleLocalization.text(en: "Choose another video", es: "Elegir otro video"),
                     systemImage: "photo.on.rectangle")
                     .frame(maxWidth: .infinity)
             }
@@ -301,7 +301,7 @@ struct AnimatedWallpapersView: View {
                     }
                     ProgressView(value: installer.progress)
 
-                    Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+                    Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
                         installer.cancel()
                     }
                     .font(.footnote.weight(.medium))
@@ -319,8 +319,8 @@ struct AnimatedWallpapersView: View {
                                 .tint(EagleVisualTheme.actionText)
                         }
                         Text(installer.isWorking
-                            ? LaraL10n.text(en: "Preparing wallpaper…", es: "Preparando fondo…")
-                            : LaraL10n.text(en: "Add to Wallpapers", es: "Agregar a Fondos"))
+                            ? EagleLocalization.text(en: "Preparing wallpaper…", es: "Preparando fondo…")
+                            : EagleLocalization.text(en: "Add to Wallpapers", es: "Agregar a Fondos"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -333,14 +333,14 @@ struct AnimatedWallpapersView: View {
 
     private var attribution: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Up to 12 seconds. Audio is not included.",
                 es: "Hasta 12 segundos. El audio no se incluye."
             ))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
-            Link(LaraL10n.text(en: "Powered by Pocket Poster", es: "Tecnología basada en Pocket Poster"), destination: URL(string: "https://github.com/leminlimez/Pocket-Poster")!)
+            Link(EagleLocalization.text(en: "Powered by Pocket Poster", es: "Tecnología basada en Pocket Poster"), destination: URL(string: "https://github.com/leminlimez/Pocket-Poster")!)
                 .font(.footnote.weight(.medium))
         }
         .padding(.top, 4)

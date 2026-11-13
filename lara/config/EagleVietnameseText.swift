@@ -121,6 +121,11 @@ enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "The original card design could not be backed up. No changes were made.": "Không thể sao lưu thiết kế gốc của thẻ. Không có thay đổi nào được thực hiện.",
+        "The original card information could not be backed up. No changes were made.": "Không thể sao lưu thông tin gốc của thẻ. Không có thay đổi nào được thực hiện.",
+        "Loading the wallpaper collection…": "Đang tải bộ sưu tập hình nền…",
+        "Looking for wallpapers and preparing their previews.": "Đang tìm hình nền và chuẩn bị bản xem trước.",
+        "Could not load the wallpaper collection": "Không thể tải bộ sưu tập hình nền",
         "Record the installation method with the gallery information button before the adapter test.": "Ghi lại phương thức cài đặt bằng nút thông tin trong thư viện trước khi thử bộ chuyển đổi.",
         "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.": "Không thể chạy worse_query: phép so sánh này cần iOS 27.2 và App Group hợp lệ trong chữ ký Eagle.",
         "Verify experimental wallpaper access": "Xác minh quyền truy cập hình nền thử nghiệm",

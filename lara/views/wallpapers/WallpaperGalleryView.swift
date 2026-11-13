@@ -79,7 +79,7 @@ struct WallpaperGalleryView: View {
         }
         .searchable(
             text: $searchText,
-            prompt: LaraL10n.text(en: "Search wallpaper or creator", es: "Buscar fondo o creador")
+            prompt: EagleLocalization.text(en: "Search wallpaper or creator", es: "Buscar fondo o creador")
         )
         .refreshable { await gallery.load(forceRefresh: true) }
         .task {
@@ -98,11 +98,11 @@ struct WallpaperGalleryView: View {
                     Image(systemName: showsFavoritesOnly ? "heart.fill" : "heart")
                 }
                 .accessibilityLabel(showsFavoritesOnly
-                    ? LaraL10n.text(en: "Show all wallpapers", es: "Mostrar todos los fondos")
-                    : LaraL10n.text(en: "Show favorite wallpapers", es: "Mostrar fondos favoritos"))
+                    ? EagleLocalization.text(en: "Show all wallpapers", es: "Mostrar todos los fondos")
+                    : EagleLocalization.text(en: "Show favorite wallpapers", es: "Mostrar fondos favoritos"))
                 .accessibilityValue(showsFavoritesOnly
-                    ? LaraL10n.text(en: "Favorites only", es: "Solo favoritos")
-                    : LaraL10n.text(en: "All wallpapers", es: "Todos los fondos"))
+                    ? EagleLocalization.text(en: "Favorites only", es: "Solo favoritos")
+                    : EagleLocalization.text(en: "All wallpapers", es: "Todos los fondos"))
             }
             if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -111,7 +111,7 @@ struct WallpaperGalleryView: View {
                     } label: {
                         Image(systemName: "info.circle")
                     }
-                    .accessibilityLabel(LaraL10n.text(
+                    .accessibilityLabel(EagleLocalization.text(
                         en: "Record read-only PosterBoard diagnosis",
                         es: "Registrar diagnóstico de PosterBoard sin cambios"
                     ))
@@ -123,7 +123,7 @@ struct WallpaperGalleryView: View {
                     } label: {
                         Image(systemName: "checkmark.shield")
                     }
-                    .accessibilityLabel(LaraL10n.text(
+                    .accessibilityLabel(EagleLocalization.text(
                         en: "Verify experimental wallpaper access",
                         es: "Verificar acceso experimental a Fondos"
                     ))
@@ -138,7 +138,7 @@ struct WallpaperGalleryView: View {
                     } label: {
                         Image(systemName: "arrow.uturn.backward.circle")
                     }
-                    .accessibilityLabel(LaraL10n.text(
+                    .accessibilityLabel(EagleLocalization.text(
                         en: "Restore last adapter test wallpaper",
                         es: "Restaurar el último fondo de prueba del adaptador"
                     ))
@@ -146,7 +146,7 @@ struct WallpaperGalleryView: View {
                 }
             }
         }
-        .alert(LaraL10n.text(en: "PosterBoard adapter test", es: "Prueba del adaptador de PosterBoard"),
+        .alert(EagleLocalization.text(en: "PosterBoard adapter test", es: "Prueba del adaptador de PosterBoard"),
                isPresented: Binding(get: { kamuiResult != nil },
                                     set: { if !$0 { kamuiResult = nil } })) {
             Button("OK", role: .cancel) { kamuiResult = nil }
@@ -157,7 +157,7 @@ struct WallpaperGalleryView: View {
             NavigationStack {
                 Form {
                     if ProcessInfo.processInfo.operatingSystemVersion.minorVersion == 2 {
-                        Picker(LaraL10n.text(en: "Access adapter", es: "Adaptador de acceso"),
+                        Picker(EagleLocalization.text(en: "Access adapter", es: "Adaptador de acceso"),
                                selection: Binding(
                                    get: { EagleKamuiBridge.latestInstalledAdapterIdentifier() ?? experimentalAdapter },
                                    set: { if EagleKamuiBridge.latestInstalledAdapterIdentifier() == nil {
@@ -170,11 +170,11 @@ struct WallpaperGalleryView: View {
                         .disabled(EagleKamuiBridge.latestInstalledAdapterIdentifier() != nil)
                     }
                     TextField(
-                        LaraL10n.text(en: "Installation method", es: "Método de instalación"),
+                        EagleLocalization.text(en: "Installation method", es: "Método de instalación"),
                         text: $kamuiInstallMethod
                     )
                     .textInputAutocapitalization(.never)
-                    Button(LaraL10n.text(en: "Record read-only diagnosis", es: "Registrar diagnóstico sin cambios")) {
+                    Button(EagleLocalization.text(en: "Record read-only diagnosis", es: "Registrar diagnóstico sin cambios")) {
                         let method = kamuiInstallMethod.trimmingCharacters(in: .whitespacesAndNewlines)
                         kamuiInstallMethod = method
                         choosingKamuiInstallMethod = false
@@ -183,10 +183,10 @@ struct WallpaperGalleryView: View {
                     .disabled(kamuiInstallMethod.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                               kamuiInstallMethod == "unknown")
                 }
-                .navigationTitle(LaraL10n.text(en: "PosterBoard diagnosis", es: "Diagnóstico de PosterBoard"))
+                .navigationTitle(EagleLocalization.text(en: "PosterBoard diagnosis", es: "Diagnóstico de PosterBoard"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(LaraL10n.text(en: "Cancel", es: "Cancelar")) {
+                        Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) {
                             choosingKamuiInstallMethod = false
                         }
                     }
@@ -229,11 +229,11 @@ struct WallpaperGalleryView: View {
         let eagle = items.filter { !$0.isPersonal }
 
         if !personal.isEmpty {
-            section(LaraL10n.text(en: "Personal collection", es: "Colección personal"), personal,
+            section(EagleLocalization.text(en: "Personal collection", es: "Colección personal"), personal,
                     favoriteIDs: favoriteIDs, hotID: hotID)
         }
         if !eagle.isEmpty {
-            section(LaraL10n.text(en: "Eagle Gallery", es: "Galería Eagle"), eagle,
+            section(EagleLocalization.text(en: "Eagle Gallery", es: "Galería Eagle"), eagle,
                     favoriteIDs: favoriteIDs, hotID: hotID)
         }
     }
@@ -273,8 +273,8 @@ struct WallpaperGalleryView: View {
                         } label: {
                             Label(
                                 favorite
-                                    ? LaraL10n.text(en: "Remove like", es: "Quitar me gusta")
-                                    : LaraL10n.text(en: "Like", es: "Me gusta"),
+                                    ? EagleLocalization.text(en: "Remove like", es: "Quitar me gusta")
+                                    : EagleLocalization.text(en: "Like", es: "Me gusta"),
                                 systemImage: favorite ? "heart.slash" : "heart"
                             )
                         }
@@ -321,10 +321,13 @@ struct WallpaperGalleryView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 EagleRainbowSpinner(size: 22)
-                Text("Cargando la colección…")
+                Text(EagleLocalization.text(en: "Loading the wallpaper collection…", es: "Cargando la colección…"))
                     .font(.headline)
             }
-            Text("Buscando fondos y preparando sus vistas previas.")
+            Text(EagleLocalization.text(
+                en: "Looking for wallpapers and preparing their previews.",
+                es: "Buscando fondos y preparando sus vistas previas."
+            ))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -336,13 +339,16 @@ struct WallpaperGalleryView: View {
 
     private func errorView(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("No pudimos cargar la colección", systemImage: "wifi.exclamationmark")
+            Label(
+                EagleLocalization.text(en: "Could not load the wallpaper collection", es: "No pudimos cargar la colección"),
+                systemImage: "wifi.exclamationmark"
+            )
                 .font(.headline)
                 .foregroundStyle(.orange)
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Button("Intentar de nuevo") {
+            Button(EagleLocalization.text(en: "Try again", es: "Intentar de nuevo")) {
                 Task { await gallery.load(forceRefresh: true) }
             }
             .buttonStyle(.borderedProminent)
@@ -379,30 +385,30 @@ struct WallpaperGalleryView: View {
     private var emptyTitle: String {
         if showsFavoritesOnly {
             return searchText.isEmpty
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "No favorite wallpapers yet",
                     es: "Todavía no hay fondos favoritos"
                 )
-                : LaraL10n.text(
+                : EagleLocalization.text(
                     en: "No matching favorites",
                     es: "No hay favoritos coincidentes"
                 )
         }
         return searchText.isEmpty
-            ? LaraL10n.text(en: "Eagle wallpapers are coming soon", es: "Pronto habrá fondos Eagle")
-            : LaraL10n.text(en: "No results", es: "Sin resultados")
+            ? EagleLocalization.text(en: "Eagle wallpapers are coming soon", es: "Pronto habrá fondos Eagle")
+            : EagleLocalization.text(en: "No results", es: "Sin resultados")
     }
 
     private var emptyMessage: String {
         if showsFavoritesOnly && searchText.isEmpty {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Tap the heart on a wallpaper to save it here.",
                 es: "Toca el corazón de un fondo para guardarlo aquí."
             )
         }
         return searchText.isEmpty
-            ? LaraL10n.text(en: "New wallpapers will appear here when published.", es: "Los fondos nuevos aparecerán aquí al publicarse.")
-            : LaraL10n.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador.")
+            ? EagleLocalization.text(en: "New wallpapers will appear here when published.", es: "Los fondos nuevos aparecerán aquí al publicarse.")
+            : EagleLocalization.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador.")
     }
 }
 
@@ -520,7 +526,7 @@ private struct EagleWallpaperDetail: View {
                             EagleRoundAction(systemImage: "play.fill")
                         }
                         .buttonStyle(EaglePressableStyle(kind: .swatch))
-                        .accessibilityLabel(LaraL10n.text(en: "Watch video preview", es: "Ver video de muestra"))
+                        .accessibilityLabel(EagleLocalization.text(en: "Watch video preview", es: "Ver video de muestra"))
                     }
 
                     Button {
@@ -530,13 +536,13 @@ private struct EagleWallpaperDetail: View {
                     }
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
                     .disabled(isPreparingDownload)
-                    .accessibilityLabel(LaraL10n.text(en: "Save or share image", es: "Guardar o compartir imagen"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Save or share image", es: "Guardar o compartir imagen"))
                 }
                 .padding(.horizontal, 4)
 
                 if isIncompatible {
                     Label(
-                        LaraL10n.text(
+                        EagleLocalization.text(
                             en: "Requires iOS \(wallpaper.minimumIOSMajor)",
                             es: "Requiere iOS \(wallpaper.minimumIOSMajor)"
                         ),
@@ -551,9 +557,9 @@ private struct EagleWallpaperDetail: View {
                 if isPosterBoardExperiment {
                     Label(
                         canInstall
-                            ? LaraL10n.text(en: "Experimental wallpaper test: check access in the gallery before adding one item.",
+                            ? EagleLocalization.text(en: "Experimental wallpaper test: check access in the gallery before adding one item.",
                                             es: "Prueba experimental de fondos: comprueba el acceso en la galería antes de agregar un elemento.")
-                            : LaraL10n.text(en: "This test requires an App Group in the installed app's signature.",
+                            : EagleLocalization.text(en: "This test requires an App Group in the installed app's signature.",
                                             es: "Esta prueba requiere un App Group en la firma de la app instalada."),
                         systemImage: "checkmark.shield"
                     )
@@ -577,8 +583,8 @@ private struct EagleWallpaperDetail: View {
                             Image(systemName: "arrow.down.circle.fill")
                         }
                         Text(isInstalling
-                            ? LaraL10n.text(en: "Downloading and installing…", es: "Descargando e instalando…")
-                            : LaraL10n.text(en: "Add to Wallpapers", es: "Agregar a Fondos"))
+                            ? EagleLocalization.text(en: "Downloading and installing…", es: "Descargando e instalando…")
+                            : EagleLocalization.text(en: "Add to Wallpapers", es: "Agregar a Fondos"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -592,9 +598,9 @@ private struct EagleWallpaperDetail: View {
         .onChange(of: gallery.resultMessage) { value in
             guard let value else { return }
             let installed = gallery.didInstall
-            EagleNotifications.shared.show(title: LaraL10n.text(en: "Wallpapers", es: "Fondos"),
+            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
                 message: value, kind: installed ? .success : .error,
-                actionTitle: installed ? LaraL10n.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
+                actionTitle: installed ? EagleLocalization.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
                 action: installed ? { gallery.openWallpaperPicker() } : nil)
             gallery.clearResult()
         }
@@ -620,7 +626,7 @@ private struct EagleWallpaperDetail: View {
             shareImage = EagleWallpaperShareImage(url: destination)
         } catch {
             EagleNotifications.shared.show(
-                title: LaraL10n.text(en: "Wallpapers", es: "Fondos"),
+                title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
                 message: error.localizedDescription,
                 kind: .error
             )

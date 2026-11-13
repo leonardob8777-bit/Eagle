@@ -143,6 +143,11 @@ enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "The original card design could not be backed up. No changes were made.": "无法备份原卡片设计。未进行任何更改。",
+        "The original card information could not be backed up. No changes were made.": "无法备份原卡片信息。未进行任何更改。",
+        "Loading the wallpaper collection…": "正在加载壁纸合集…",
+        "Looking for wallpapers and preparing their previews.": "正在查找壁纸并准备预览。",
+        "Could not load the wallpaper collection": "无法加载壁纸合集",
         "Record the installation method with the gallery information button before the adapter test.": "测试访问适配器前，请使用图库中的信息按钮记录安装方式。",
         "worse_query cannot start: this comparison requires iOS 27.2 and a usable App Group in Eagle's signature.": "无法启动 worse_query：此比较需要 iOS 27.2，且 Eagle 的签名中必须包含可用的 App Group。",
         "Verify experimental wallpaper access": "验证实验性壁纸访问权限",
