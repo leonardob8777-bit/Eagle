@@ -3,64 +3,6 @@ import Combine
 import CryptoKit
 import AVKit
 
-private enum EagleWallpaperService {
-    static func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] {
-        let bundled = try bundledWallpapers()
-        do {
-            let remote = try await fetchRemote(forceRefresh: forceRefresh)
-            let localIDs = Set(bundled.map(\.id))
-            return bundled + remote.filter { !localIDs.contains($0.id) }
-        } catch {
-            if !bundled.isEmpty { return bundled }
-            throw error
-        }
-    }
-
-    private static func bundledWallpapers() throws -> [EagleWallpaper] {
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json",
-                                        subdirectory: "EaglePrivateWallpapers") else { return [] }
-        let data = try Data(contentsOf: url)
-        return try EagleWallpaperCatalog.decodeBundled(data)
-    }
-
-    private static func fetchRemote(forceRefresh: Bool) async throws -> [EagleWallpaper] {
-        var request = URLRequest(url: EagleWallpaperCatalogLocation.catalogURL)
-        request.timeoutInterval = 30
-        if forceRefresh {
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-        }
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw EagleWallpaperError.invalidResponse
-        }
-        return try EagleWallpaperCatalog.decodeRemote(data)
-    }
-
-    static func download(_ wallpaper: EagleWallpaper) async throws -> Data {
-        guard let url = wallpaper.downloadURL else { throw URLError(.badURL) }
-        let data: Data
-        if wallpaper.isBundled {
-            guard url.isFileURL else { throw EagleWallpaperError.invalidPackage }
-            data = try Data(contentsOf: url, options: .mappedIfSafe)
-        } else {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 120
-            let (downloaded, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                throw EagleWallpaperError.invalidResponse
-            }
-            data = downloaded
-        }
-        guard data.count == wallpaper.byteCount,
-              data.count <= TendiesInstaller.maximumCompressedSize,
-              Data(SHA256.hash(data: data)).map({ String(format: "%02x", $0) }).joined() == wallpaper.sha256.lowercased() else {
-            throw EagleWallpaperError.packageIntegrity
-        }
-        return data
-    }
-}
-
 @MainActor
 final class WallpaperCatalogManager: ObservableObject {
     static let shared = WallpaperCatalogManager()
@@ -78,7 +20,7 @@ final class WallpaperCatalogManager: ObservableObject {
         errorMessage = nil
 
         do {
-            wallpapers = try await EagleWallpaperService.fetch(forceRefresh: forceRefresh)
+            wallpapers = try await EagleWallpaperGalleryTransport.live.fetch(forceRefresh: forceRefresh)
             EagleNewItems.shared.observe(.wallpaper, ids: wallpapers.filter(\.listed).map(\.id))
         } catch {
             errorMessage = error.localizedDescription
@@ -128,7 +70,7 @@ final class WallpaperCatalogManager: ObservableObject {
         globallogger.log("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
 
         do {
-            let data = try await EagleWallpaperService.download(wallpaper)
+            let data = try await EagleWallpaperGalleryTransport.live.download(wallpaper)
             let result = try await Task.detached(priority: .userInitiated) {
                 try TendiesInstaller.install(data: data, engine: engine)
             }.value

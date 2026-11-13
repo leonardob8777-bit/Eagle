@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper gallery transport — 2026-11-13
+
+Reference before this change is `d114d4a`. The wallpaper gallery now calls
+an Eagle adapter for bundled and remote catalogs and package downloads.
+EagleCore validates catalog entries and provides the package size limit.
+The adapter handles duplicate IDs across catalogs, bundled fallback and
+package integrity. Installation remains in the gallery manager.
+
+The transport fixture uses temporary resources and simulated HTTP responses
+to cover timeouts and cache policy, catalog merging, fallback, download
+errors and package size and SHA-256 validation.
+The independent module and unsigned iOS arm64e app built in Debug and Release.
+Gallery behavior on iPhone remains unverified.
+
 ## Wallpaper catalog validation — 2026-11-13
 
 Reference before this change is `38bc5fa`. EagleCore now decodes bundled and
