@@ -2,28 +2,7 @@ import SwiftUI
 import PhotosUI
 import AVKit
 import AVFoundation
-import Combine
 import CoreTransferable
-import UniformTypeIdentifiers
-import CryptoKit
-
-struct LaraMovie: Transferable {
-    let url: URL
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(contentType: .movie) { movie in
-            SentTransferredFile(movie.url)
-        } importing: { received in
-            let fm = FileManager.default
-            let folder = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Wallpaper Drafts", isDirectory: true)
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            let destination = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
-            try fm.copyItem(at: received.file, to: destination)
-            return LaraMovie(url: destination)
-        }
-    }
-}
 
 private enum WallpaperMode: String, CaseIterable, Identifiable {
     case explore
@@ -371,7 +350,7 @@ struct AnimatedWallpapersView: View {
         loadingSelection = true
         Task {
             do {
-                guard let movie = try await item.loadTransferable(type: LaraMovie.self) else {
+                guard let movie = try await item.loadTransferable(type: EagleWallpaperMovie.self) else {
                     throw AnimatedWallpaperError.invalidVideo
                 }
                 let durationTime = try await AVURLAsset(url: movie.url).load(.duration)

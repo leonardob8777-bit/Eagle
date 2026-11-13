@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper video transfer component — 2026-11-13
+
+Reference before this change is `741e5c0`. `EagleWallpaperMovie` in
+EagleServices owns the movie transfer representation used by the wallpaper
+picker. It copies the received video into Documents/Wallpaper Drafts with
+the existing unique .mov filename.
+
+The source comparison confirms the transfer callbacks and picker call.
+The component passes isolated type checking with complete concurrency
+checking and warnings treated as errors.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Import through the device photo picker remains unverified.
+
 ## PosterBoard writer service and path comparison — 2026-11-13
 
 Reference before this change is `e6e1442`. EagleServices now contains the
