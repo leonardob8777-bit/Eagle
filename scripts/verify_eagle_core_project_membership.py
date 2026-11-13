@@ -155,6 +155,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/views/new/EagleTouchPoint.swift",
     "lara/EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift",
     "lara/EagleAdapters/Gallery/EagleGalleryPositionStorage.swift",
+    "lara/EagleAdapters/Styles/EagleActiveStyleStorage.swift",
     "lara/EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
     "lara/EagleAdapters/Appearance/EagleVisualTheme.swift",
     "lara/EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift",

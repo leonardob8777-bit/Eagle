@@ -407,21 +407,14 @@ final class CompleteStyleManager: ObservableObject {
     @Published private(set) var activeVisualPackID: String?
     @Published private(set) var canUndo = false
 
-    private let activePackKey = "lara.completeStyles.activePack"
-    private let activeNameKey = "lara.completeStyles.activeName"
-    private let activeVisualPackKey = "lara.completeStyles.activeVisualPack"
+    private let activeStyleStorage = EagleActiveStyleStorage(defaults: .standard)
     private let wallpaperPathsKey = "lara.completeStyles.wallpaperPaths"
 
     private init() {
-        activePackID = UserDefaults.standard.string(forKey: activePackKey)
-        activeStyleName = UserDefaults.standard.string(forKey: activeNameKey)
-        activeVisualPackID = UserDefaults.standard.string(forKey: activeVisualPackKey)
-        if activeStyleName == nil,
-           let activePackID,
-           let migrated = CompleteStylePack.all.first(where: { $0.id == activePackID }) {
-            activeStyleName = migrated.localizedName
-            activeVisualPackID = migrated.id
-        }
+        let selection = activeStyleStorage.load()
+        activePackID = selection.packID
+        activeStyleName = selection.name
+        activeVisualPackID = selection.visualPackID
         canUndo = CompleteStyleUndoStore.shared.hasSnapshot
     }
 
@@ -1447,17 +1440,7 @@ final class CompleteStyleManager: ObservableObject {
         activeStyleName = name
         activePackID = packID
         activeVisualPackID = visualPackID
-        setDefault(name, forKey: activeNameKey)
-        setDefault(packID, forKey: activePackKey)
-        setDefault(visualPackID, forKey: activeVisualPackKey)
-    }
-
-    private func setDefault(_ value: String?, forKey key: String) {
-        if let value {
-            UserDefaults.standard.set(value, forKey: key)
-        } else {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
+        activeStyleStorage.save(name: name, packID: packID, visualPackID: visualPackID)
     }
 
     private func rememberWallpaperPaths(_ paths: [String]) {

@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Active style preferences — 2026-11-13
+
+Reference before this change is `41e80f8`. EagleActiveStyleStorage owns
+the three existing preferences for the active style. Loading recovers
+the localized display name and visual pack for legacy pack IDs in
+memory. Saving and clearing use the original keys.
+
+A temporary preference suite passed 12 cases covering the six legacy
+IDs, empty and unknown values, custom mixes, replacement and cleanup.
+Project membership and localization passed. The independent module and
+unsigned iOS arm64e app passed Debug and Release. Preference readback
+on a physical iPhone remains pending.
+
 ## Complete Styles catalog and selection — 2026-11-13
 
 Reference before this change is `822b679`. EagleCore now owns the six
