@@ -204,32 +204,18 @@ struct WallpaperGalleryView: View {
     private func diagnoseKamuiAccess(method: String) {
         let engine = EaglePosterBoardAccesses.selected
         Task {
-            let diagnosis = await Task.detached(priority: .userInitiated) {
-                engine.diagnose(installationMethod: method)
-            }.value
-            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
-            kamuiResult = diagnosis.report
+            kamuiResult = await EaglePosterBoardDiagnosticService.live.diagnose(
+                engine: engine, method: method
+            )
         }
     }
 
     private func checkKamuiAccess() {
         let engine = EaglePosterBoardAccesses.selected
         Task {
-            let method = kamuiInstallMethod
-            let diagnosis = await Task.detached(priority: .userInitiated) {
-                engine.diagnose(installationMethod: method)
-            }.value
-            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
-            do {
-                let proof = try await Task.detached(priority: .userInitiated) {
-                    try engine.verifyAccess()
-                }.value
-                globallogger.log("(posterboard access) engine=\(engine.identifier) verified=YES \(proof.detail)")
-                kamuiResult = proof.detail
-            } catch {
-                globallogger.log("(posterboard access) engine=\(engine.identifier) verified=NO error=\(error.localizedDescription)")
-                kamuiResult = error.localizedDescription
-            }
+            kamuiResult = await EaglePosterBoardDiagnosticService.live.verify(
+                engine: engine, method: kamuiInstallMethod
+            )
         }
     }
 
@@ -237,24 +223,9 @@ struct WallpaperGalleryView: View {
         let engine = EaglePosterBoardAccesses.selected
         guard let destination = engine.latestInstalledDestination else { return }
         Task {
-            let method = kamuiInstallMethod
-            let diagnosis = await Task.detached(priority: .userInitiated) {
-                engine.diagnose(installationMethod: method)
-            }.value
-            globallogger.log("(posterboard diagnosis) \(diagnosis.report)")
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    let before = try engine.verifyAccess()
-                    try engine.restoreDescriptor(at: destination)
-                    let after = try engine.verifyAccess()
-                    return "Removed \(destination.lastPathComponent). Before: \(before.detail). After: \(after.detail)."
-                }.value
-                globallogger.log("(posterboard restore) \(result)")
-                kamuiResult = result
-            } catch {
-                globallogger.log("(posterboard restore) failed=\(error.localizedDescription)")
-                kamuiResult = error.localizedDescription
-            }
+            kamuiResult = await EaglePosterBoardDiagnosticService.live.restore(
+                engine: engine, destination: destination, method: kamuiInstallMethod
+            )
         }
     }
 

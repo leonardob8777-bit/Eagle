@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## PosterBoard gallery diagnostic service — 2026-11-13
+
+Reference before this change is `374eb0b`. The gallery sends its selected
+adapter and installation method to an Eagle service for diagnosis, access
+verification and selective recovery. The view captures the adapter and
+receipt destination before starting each requested operation.
+
+The recording fixture checks diagnosis, verification, recovery ordering
+and error propagation, including failure during the final access check.
+It compiles with Swift 5 minimal concurrency checking. Complete concurrency
+checking reports sending warnings for the inherited non-Sendable access
+protocol captured by the detached workers.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Physical access and selective recovery remain unverified.
+
 ## Tendies installer service — 2026-11-13
 
 Reference before this change is `d0d5107`. The Tendies installer and result

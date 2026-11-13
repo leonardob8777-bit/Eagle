@@ -1,0 +1,52 @@
+import Foundation
+
+/// Diagnostic and selective recovery actions requested by the wallpaper gallery.
+@MainActor
+struct EaglePosterBoardDiagnosticService {
+    let record: (String) -> Void
+
+    static let live = EaglePosterBoardDiagnosticService(record: { globallogger.log($0) })
+
+    func diagnose(engine: any EaglePosterBoardAccess, method: String) async -> String {
+        let diagnosis = await Task.detached(priority: .userInitiated) {
+            engine.diagnose(installationMethod: method)
+        }.value
+        record("(posterboard diagnosis) \(diagnosis.report)")
+        return diagnosis.report
+    }
+
+    func verify(engine: any EaglePosterBoardAccess, method: String) async -> String {
+        _ = await diagnose(engine: engine, method: method)
+        do {
+            let proof = try await Task.detached(priority: .userInitiated) {
+                try engine.verifyAccess()
+            }.value
+            record("(posterboard access) engine=\(engine.identifier) verified=YES \(proof.detail)")
+            return proof.detail
+        } catch {
+            record("(posterboard access) engine=\(engine.identifier) verified=NO error=\(error.localizedDescription)")
+            return error.localizedDescription
+        }
+    }
+
+    func restore(
+        engine: any EaglePosterBoardAccess,
+        destination: URL,
+        method: String
+    ) async -> String {
+        _ = await diagnose(engine: engine, method: method)
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                let before = try engine.verifyAccess()
+                try engine.restoreDescriptor(at: destination)
+                let after = try engine.verifyAccess()
+                return "Removed \(destination.lastPathComponent). Before: \(before.detail). After: \(after.detail)."
+            }.value
+            record("(posterboard restore) \(result)")
+            return result
+        } catch {
+            record("(posterboard restore) failed=\(error.localizedDescription)")
+            return error.localizedDescription
+        }
+    }
+}
