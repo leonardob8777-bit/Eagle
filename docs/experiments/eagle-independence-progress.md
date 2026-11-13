@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## PosterBoard concurrency contract — 2026-11-13
+
+Reference before this change is `ae1b0f5`. The PosterBoard access protocol
+and its result values now conform to Sendable. The three production
+adapters satisfy the contract using their immutable stored fields.
+The protocol is included in the independent EagleCore source registry.
+
+The diagnostic fixture passes complete concurrency checking with warnings
+treated as errors in Swift 5 and Swift 6. Installer recovery checks also
+pass. Its recording adapter protects its mutable event history with a lock
+and uses immutable configuration.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Physical access and recovery validation remain pending.
+
 ## PosterBoard gallery diagnostic service — 2026-11-13
 
 Reference before this change is `374eb0b`. The gallery sends its selected

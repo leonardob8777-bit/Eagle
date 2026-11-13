@@ -1,13 +1,13 @@
 import Foundation
 
-nonisolated struct PosterBoardInstallResult {
+nonisolated struct PosterBoardInstallResult: Sendable {
     let destination: URL
     let wasCreated: Bool
 }
 
 /// Eagle's PosterBoard boundary. The .tendies parser and gallery never need to
 /// know how a sandbox extension, prepared sandbox, or future transport works.
-nonisolated protocol EaglePosterBoardAccess {
+nonisolated protocol EaglePosterBoardAccess: Sendable {
     var identifier: String { get }
     var sourceCommit: String { get }
     var maximumDescriptorsPerInstall: Int { get }
@@ -19,7 +19,7 @@ nonisolated protocol EaglePosterBoardAccess {
     var latestInstalledDestination: URL? { get }
 }
 
-nonisolated struct EaglePosterBoardAccessResult {
+nonisolated struct EaglePosterBoardAccessResult: Sendable {
     let canRead: Bool
     let canWrite: Bool
     let writeProbeVerified: Bool
@@ -28,7 +28,7 @@ nonisolated struct EaglePosterBoardAccessResult {
 
 /// A snapshot is read-only. Candidate paths and entitlements are observations,
 /// never proof that PosterBoard can be opened or modified.
-nonisolated struct EaglePosterBoardDiagnosis {
+nonisolated struct EaglePosterBoardDiagnosis: Sendable {
     let engine: String
     let sourceCommit: String
     let machine: String

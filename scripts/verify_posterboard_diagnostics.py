@@ -12,9 +12,10 @@ sources = [
 ]
 with tempfile.TemporaryDirectory(prefix="eagle-poster-diagnostics-") as directory:
     binary = Path(directory) / "verify"
-    subprocess.run([
-        "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
-        "-default-isolation", "MainActor", "-strict-concurrency=minimal", "-warnings-as-errors",
-        *[str(repo / path) for path in sources], "-o", str(binary),
-    ], check=True)
-    subprocess.run([str(binary)], check=True, timeout=20)
+    for version in ("5", "6"):
+        subprocess.run([
+            "xcrun", "swiftc", "-parse-as-library", "-swift-version", version,
+            "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
+            *[str(repo / path) for path in sources], "-o", str(binary),
+        ], check=True)
+        subprocess.run([str(binary)], check=True, timeout=20)

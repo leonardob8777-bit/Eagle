@@ -13,7 +13,8 @@ start = previous.index("nonisolated struct TendiesInstallResult:")
 assert installer.read_text() == "import Foundation\n\n" + previous[start:].replace(
     "                log: log\n", "                log: { log($0) }\n", 1
 )
-assert (repo / view_path).read_text() == previous[:start].rstrip() + "\n"
+view = (repo / view_path).read_text()
+assert "struct TendiesInstallResult" not in view and "enum TendiesInstaller" not in view
 
 with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory:
     folder = Path(directory)

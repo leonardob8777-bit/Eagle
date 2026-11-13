@@ -13,21 +13,37 @@ nonisolated enum AnimatedWallpaperError: Error {
 }
 @MainActor let globallogger = FixtureLog()
 
-nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess {
+nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess, @unchecked Sendable {
     let identifier = "fixture"
     let sourceCommit = "fixture"
-    var maximumDescriptorsPerInstall = 64
+    let maximumDescriptorsPerInstall: Int
+    let canWrite: Bool
+    let failOnCall: Int?
+    let failRestore: Bool
     @MainActor var canAttemptAccess: Bool { true }
-    var canWrite = true
-    var failOnCall: Int?
-    var failRestore = false
-    var calls: [String] = []
-    var restored: [URL] = []
-    var descriptorPaths: [URL] = []
     var latestInstalledDestination: URL? { nil }
 
+    // The fixture's recording state is shared with worker tasks.
+    private let lock = NSRecursiveLock()
+    private var recordedCalls: [String] = []
+    private var recordedRestores: [URL] = []
+    private var recordedDescriptors: [URL] = []
+    var calls: [String] { lock.withLock { recordedCalls } }
+    var restored: [URL] { lock.withLock { recordedRestores } }
+    var descriptorPaths: [URL] { lock.withLock { recordedDescriptors } }
+
+    init(maximumDescriptorsPerInstall: Int = 64, canWrite: Bool = true,
+         failOnCall: Int? = nil, failRestore: Bool = false) {
+        self.maximumDescriptorsPerInstall = maximumDescriptorsPerInstall
+        self.canWrite = canWrite
+        self.failOnCall = failOnCall
+        self.failRestore = failRestore
+    }
+
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
-        calls.append("diagnose")
+        lock.lock()
+        defer { lock.unlock() }
+        recordedCalls.append("diagnose")
         return EaglePosterBoardDiagnosis(
             engine: identifier, sourceCommit: sourceCommit, machine: "fixture",
             version: "fixture", build: "fixture", installationMethod: installationMethod,
@@ -35,17 +51,21 @@ nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess {
         )
     }
     func verifyAccess() throws -> EaglePosterBoardAccessResult {
-        calls.append("verify")
+        lock.lock()
+        defer { lock.unlock() }
+        recordedCalls.append("verify")
         return EaglePosterBoardAccessResult(
             canRead: true, canWrite: canWrite, writeProbeVerified: canWrite, detail: "fixture"
         )
     }
     func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
+        lock.lock()
+        defer { lock.unlock() }
         let index = descriptorPaths.count
         precondition(provider == EagleTendiesProvider.collections)
         precondition(FileManager.default.fileExists(atPath: descriptor.path))
-        descriptorPaths.append(descriptor)
-        calls.append("install-\(index)")
+        recordedDescriptors.append(descriptor)
+        recordedCalls.append("install-\(index)")
         if index == failOnCall { throw FixtureFailure.install }
         return PosterBoardInstallResult(
             destination: URL(fileURLWithPath: "/fixture/\(index)"),
@@ -53,8 +73,10 @@ nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess {
         )
     }
     func restoreDescriptor(at destination: URL) throws {
-        restored.append(destination)
-        calls.append("restore")
+        lock.lock()
+        defer { lock.unlock() }
+        recordedRestores.append(destination)
+        recordedCalls.append("restore")
         if failRestore { throw FixtureFailure.restore }
     }
 }
@@ -83,8 +105,7 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
         precondition(success.restored.isEmpty)
         precondition(success.descriptorPaths.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
 
-        let denied = RecordingPosterBoard()
-        denied.canWrite = false
+        let denied = RecordingPosterBoard(canWrite: false)
         do {
             _ = try TendiesInstaller.install(data: data, engine: denied)
             fatalError("Accepted access denial")
@@ -92,9 +113,7 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
         precondition(denied.calls == ["diagnose", "verify"])
 
         for failRestore in [false, true] {
-            let failed = RecordingPosterBoard()
-            failed.failOnCall = 2
-            failed.failRestore = failRestore
+            let failed = RecordingPosterBoard(failOnCall: 2, failRestore: failRestore)
             do {
                 _ = try TendiesInstaller.install(data: data, engine: failed)
                 fatalError("Accepted failed descriptor")
@@ -104,8 +123,7 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
             precondition(failed.descriptorPaths.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
         }
 
-        let limited = RecordingPosterBoard()
-        limited.maximumDescriptorsPerInstall = 1
+        let limited = RecordingPosterBoard(maximumDescriptorsPerInstall: 1)
         do {
             _ = try TendiesInstaller.install(data: data, engine: limited)
             fatalError("Accepted too many descriptors")
