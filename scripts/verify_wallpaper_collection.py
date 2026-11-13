@@ -19,7 +19,7 @@ bridge = r"""private var displayedItems: [EagleWallpaper] {
             sort: { likes.sortedByLikes($0, .wallpaper, id: \.id) }
         )
     }"""
-assert (repo / view_path).read_text() == previous.replace(body, bridge, 1)
+assert declaration((repo / view_path).read_text(), "private var displayedItems:") == bridge
 signature = """static func reference(
         _ wallpapers: [EagleWallpaper], matchingWallpaperID: String?,
         showsFavoritesOnly: Bool, favoriteIDsJSON: String, searchText: String,
@@ -70,7 +70,14 @@ import Foundation
         let normal = EagleWallpaperCollection.visible(items, matchingWallpaperID: nil,
             showsFavoritesOnly: false, favoriteIDsJSON: "[]", searchText: "", sort: { $0 })
         precondition(normal.map(\.id) == ["one", "two"])
+        let added = EagleWallpaperFavorites.toggled("one", in: #"["two","two"]"#)
+        precondition(added.isFavorite && added.json == #"["one","two"]"#)
+        let removed = EagleWallpaperFavorites.toggled("one", in: added.json)
+        precondition(!removed.isFavorite && removed.json == #"["two"]"#)
+        let recovered = EagleWallpaperFavorites.toggled("paired", in: "invalid")
+        precondition(recovered.isFavorite && recovered.json == #"["paired"]"#)
         print("PASS: \(scenarios) collection scenarios, compatible and companion items, favorite decoding, search and sort ordering")
+        print("PASS: favorite addition, removal, and recovery from malformed storage")
     }
 """
 fixture += "\n    @MainActor " + reference + "\n}\n"

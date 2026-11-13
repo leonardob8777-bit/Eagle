@@ -1,5 +1,16 @@
 # Eagle independence progress — 2026-11-09
 
+## Wallpaper favorite updates — 2026-11-13
+
+The wallpaper grid and detail screen now use the same EagleCore function
+to add or remove a favorite. The function returns the serialized IDs and
+the new state used by the likes service. The existing storage key and
+sorted JSON format support favorites saved by earlier builds.
+
+The collection fixture covers adding and removing favorites, duplicate
+IDs and recovery from malformed storage. Unsigned arm64e builds passed in
+Debug and Release.
+
 ## Wallpaper gallery collection rules — 2026-11-13
 
 Reference before this change is `8732bfe`. EagleCore now filters compatible

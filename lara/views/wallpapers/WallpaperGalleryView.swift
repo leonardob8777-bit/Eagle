@@ -304,13 +304,9 @@ struct WallpaperGalleryView: View {
     }
 
     private func toggleFavorite(_ wallpaper: EagleWallpaper) {
-        var favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
-        let liked = favoriteIDs.insert(wallpaper.id).inserted
-        if !liked {
-            favoriteIDs.remove(wallpaper.id)
-        }
-        favoriteIDsJSON = EagleWallpaperFavorites.encode(favoriteIDs)
-        EagleLikes.shared.setLiked(.wallpaper, wallpaper.id, liked: liked)
+        let favorite = EagleWallpaperFavorites.toggled(wallpaper.id, in: favoriteIDsJSON)
+        favoriteIDsJSON = favorite.json
+        EagleLikes.shared.setLiked(.wallpaper, wallpaper.id, liked: favorite.isFavorite)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
@@ -601,13 +597,9 @@ private struct EagleWallpaperDetail: View {
     }
 
     private func toggleLike() {
-        var favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
-        let liked = favoriteIDs.insert(wallpaper.id).inserted
-        if !liked {
-            favoriteIDs.remove(wallpaper.id)
-        }
-        favoriteIDsJSON = EagleWallpaperFavorites.encode(favoriteIDs)
-        EagleLikes.shared.setLiked(.wallpaper, wallpaper.id, liked: liked)
+        let favorite = EagleWallpaperFavorites.toggled(wallpaper.id, in: favoriteIDsJSON)
+        favoriteIDsJSON = favorite.json
+        EagleLikes.shared.setLiked(.wallpaper, wallpaper.id, liked: favorite.isFavorite)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
