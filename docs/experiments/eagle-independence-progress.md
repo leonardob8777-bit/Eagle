@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Tendies installer service — 2026-11-13
+
+Reference before this change is `d0d5107`. The Tendies installer and result
+type now live in EagleServices. The gallery and complete styles share that
+implementation. Its log callback uses an explicit closure for Sendable
+checking.
+
+The fixture compiles the real package parser and installer with a recording
+PosterBoard adapter. It checks access denial, descriptor limits, new and
+existing counts, selective rollback after partial failure, preservation of
+the original failure when rollback also fails, and temporary file cleanup.
+The access fixture and unsigned iOS arm64e app builds passed in Debug and
+Release. Physical installation and restoration remain pending.
+
 ## Wallpaper gallery access boundary — 2026-11-13
 
 Reference before this change is `5c08036`. The gallery store receives

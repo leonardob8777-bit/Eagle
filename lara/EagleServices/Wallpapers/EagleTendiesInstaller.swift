@@ -1,0 +1,77 @@
+import Foundation
+
+nonisolated struct TendiesInstallResult: Sendable {
+    let installedCount: Int
+    let existingCount: Int
+    let installedDestinations: [URL]
+}
+
+nonisolated enum TendiesInstaller {
+    static let maximumCompressedSize = EagleTendiesPackage.maximumCompressedSize
+
+    static func install(
+        data: Data,
+        engine: any EaglePosterBoardAccess = EagleDarkSwordPosterBoardAccess()
+    ) throws -> TendiesInstallResult {
+        do {
+            return try EagleTendiesPackage.withDescriptors(
+                data: data,
+                maximumDescriptorsPerInstall: engine.maximumDescriptorsPerInstall,
+                log: { log($0) }
+            ) { descriptors in
+                let method = UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown"
+                let diagnosis = engine.diagnose(installationMethod: method)
+                log("(posterboard diagnosis) \(diagnosis.report)")
+                let access = try engine.verifyAccess()
+                guard access.canWrite else { throw AnimatedWallpaperError.posterBoardUnavailable }
+                log("(wallpaper) engine=\(engine.identifier), writeProbeVerified=\(access.writeProbeVerified), " +
+                    "access=\(access.detail)")
+
+                var installed: [URL] = []
+                var existingCount = 0
+                do {
+                    for descriptor in descriptors {
+                        log(
+                            "(wallpaper) preparing \(descriptor.url.lastPathComponent) for \(descriptor.extensionIdentifier)"
+                        )
+                        // A fresh identity lets PosterBoard recognize each imported descriptor.
+                        try EagleTendiesPackage.randomize(descriptor: descriptor.url, log: log)
+                        let result = try engine.installDescriptor(descriptor.url,
+                                                                  provider: descriptor.extensionIdentifier)
+                        log("(wallpaper) descriptor sent to \(result.destination.lastPathComponent), " +
+                            "accessCanRead=\(access.canRead), created=\(result.wasCreated)")
+                        if result.wasCreated {
+                            installed.append(result.destination)
+                        } else {
+                            existingCount += 1
+                        }
+                    }
+                    return TendiesInstallResult(
+                        installedCount: installed.count,
+                        existingCount: existingCount,
+                        installedDestinations: installed
+                    )
+                } catch {
+                    for destination in installed {
+                        try? engine.restoreDescriptor(at: destination)
+                    }
+                    throw error
+                }
+            }
+        } catch let error as EagleTendiesPackageError {
+            switch error {
+            case .invalidPackage: throw EagleWallpaperError.invalidPackage
+            case .packageTooLarge: throw EagleWallpaperError.packageTooLarge
+            case .noDescriptors: throw EagleWallpaperError.noDescriptors
+            case .tooManyDescriptors: throw EagleWallpaperError.tooManyDescriptors
+            case .unsupportedExtension: throw EagleWallpaperError.unsupportedExtension
+            }
+        }
+    }
+
+    private static func log(_ message: String) {
+        Task { @MainActor in
+            globallogger.log(message)
+        }
+    }
+}
