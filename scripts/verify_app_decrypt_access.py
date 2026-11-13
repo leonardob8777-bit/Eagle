@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Verify the app-decrypt view boundary and recording adapter without device operations."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+view = (root / "lara/views/tweaks/DecryptView.swift").read_text()
+assert "laramgr" not in view
+for symbol in (
+    "set_log_callback", "find_process_pid", "is_encrypted(",
+    "is_encrypted_path", "launch_app(", "decrypt_binary_pid",
+):
+    assert symbol not in view, symbol
+assert "DecryptView(access: .legacy(manager: mgr))" in (
+    root / "lara/views/tweaks/TweaksView.swift"
+).read_text()
+
+swift = r'''
+import Combine
+import Foundation
+
+final class laramgr: ObservableObject {
+    static let shared = laramgr()
+    @Published var sbxready = false
+    @Published var dsready = false
+    var messages: [String] = []
+    func logmsg(_ message: String) { messages.append(message) }
+}
+
+func set_log_callback(_ callback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?) {}
+func find_process_pid(_ name: String) -> pid_t { 0 }
+func is_encrypted(_ path: String, _ executable: String) -> Int32 { 0 }
+func is_encrypted_path(_ path: String) -> Int32 { 0 }
+func launch_app(_ bundleID: String) -> Int32 { 0 }
+func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32 { 0 }
+
+@main struct Checks {
+    static func main() {
+        let manager = laramgr()
+        var calls: [String] = []
+        let access = EagleAppDecryptAccess(
+            objectWillChange: manager.objectWillChange,
+            sandboxReady: { manager.sbxready },
+            engineReady: { manager.dsready },
+            log: { calls.append("log:" + $0) },
+            installLogCallback: { calls.append("callback") },
+            processID: { calls.append("pid:" + $0); return 41 },
+            encryptionStatus: { calls.append("app:\($0):\($1)"); return 1 },
+            pathEncryptionStatus: { calls.append("binary:" + $0); return -1 },
+            launchApplication: { calls.append("launch:" + $0); return 3 },
+            decryptBinary: { calls.append("decrypt:\($0):\($1):\($2)"); return 7 }
+        )
+        precondition(access.objectWillChange === manager.objectWillChange)
+        precondition(!access.isSandboxReady && !access.isEngineReady)
+        manager.sbxready = true
+        manager.dsready = true
+        precondition(access.isSandboxReady && access.isEngineReady)
+        access.startLogging()
+        access.record("saved")
+        precondition(access.pid(for: "Demo") == 41)
+        precondition(access.encryption(of: "/Apps/Demo.app", executable: "Demo") == 1)
+        precondition(access.encryption(of: "/Apps/Demo.app/Frameworks/F") == -1)
+        precondition(access.launch("com.example.demo") == 3)
+        precondition(access.decrypt("/input", pid: 41, to: "/output") == 7)
+        precondition(calls == [
+            "callback", "log:saved", "pid:Demo", "app:/Apps/Demo.app:Demo",
+            "binary:/Apps/Demo.app/Frameworks/F", "launch:com.example.demo",
+            "decrypt:/input:41:/output",
+        ])
+        let legacy = EagleAppDecryptAccess.legacy(manager: manager)
+        precondition(legacy.objectWillChange === manager.objectWillChange)
+        precondition(legacy.isSandboxReady && legacy.isEngineReady)
+        legacy.record("legacy")
+        precondition(manager.messages == ["legacy"])
+        print("PASS: app decrypt view boundary, readiness, results and exact forwarding")
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix="eagle-app-decrypt-access-") as directory:
+    folder = Path(directory)
+    source = folder / "Checks.swift"
+    source.write_text(swift)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / "lara/EagleServices/Apps/EagleAppDecryptAccess.swift"),
+        str(source), "-o", str(binary),
+    ], check=True)
+    subprocess.run([str(binary)], check=True, timeout=20)

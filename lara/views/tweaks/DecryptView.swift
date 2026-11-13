@@ -22,7 +22,7 @@ enum DecryptStatus {
 }
 
 struct DecryptView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject var access: EagleAppDecryptAccess
     @State private var query = ""
     @State private var apps: [DecryptApp] = []
     @State private var decryptingbid: String? = nil
@@ -41,7 +41,7 @@ struct DecryptView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !mgr.sbxready {
+                if !access.isSandboxReady {
                     Section {
                         Text("Sandbox escape not ready. Run the sandbox escape first.")
                             .foregroundColor(.secondary)
@@ -55,7 +55,7 @@ struct DecryptView: View {
                     Button(action: loadApps) {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .disabled(!mgr.sbxready || decryptingbid != nil)
+                    .disabled(!access.isSandboxReady || decryptingbid != nil)
                 }
 
                 if let error = errormsg {
@@ -82,19 +82,13 @@ struct DecryptView: View {
             .navigationTitle("App Decrypt")
         }
         .onAppear {
-            set_log_callback { msg in
-                guard let msg = msg else { return }
-                let s = String(cString: msg)
-                DispatchQueue.main.async {
-                    laramgr.shared.logmsg("(decrypt) \(s)")
-                }
-            }
-            if mgr.sbxready { loadApps() }
+            access.startLogging()
+            if access.isSandboxReady { loadApps() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if let app = pendingdecrypt {
                 pendingdecrypt = nil
-                let pid = find_process_pid(app.executable)
+                let pid = access.pid(for: app.executable)
                 if pid > 0 {
                     doDecrypt(app, pid: pid)
                 } else {
@@ -103,13 +97,13 @@ struct DecryptView: View {
                 }
             }
         }
-        .onChange(of: mgr.sbxready) { ready in
+        .onChange(of: access.isSandboxReady) { ready in
             if ready { loadApps() } else { apps.removeAll() }
         }
     }
 
     func loadApps() {
-        guard mgr.sbxready else { return }
+        guard access.isSandboxReady else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             var results: [DecryptApp] = []
             let bundleFolder = "/private/var/containers/Bundle/Application"
@@ -146,7 +140,7 @@ struct DecryptView: View {
                         else if let img = UIImage(contentsOfFile: iconpath + ".png") { icon = img }
                     }
 
-                    let encResult = is_encrypted(fullAppPath, executable)
+                    let encResult = access.encryption(of: fullAppPath, executable: executable)
                     let status: DecryptStatus
                     if encResult > 0 { status = .encrypted }
                     else if encResult == 0 { status = .unencrypted }
@@ -169,8 +163,8 @@ struct DecryptView: View {
 
     func startDecrypt(_ app: DecryptApp) {
         guard decryptingbid == nil && pendingdecrypt == nil else { return }
-        guard mgr.dsready else { errormsg = "Darksword not ready, run the exploit first."; return }
-        guard mgr.sbxready else { errormsg = "Sandbox not escaped."; return }
+        guard access.isEngineReady else { errormsg = "Darksword not ready, run the exploit first."; return }
+        guard access.isSandboxReady else { errormsg = "Sandbox not escaped."; return }
 
         let appurl = URL(fileURLWithPath: app.bundlePath)
         var total: Int64 = 0
@@ -197,7 +191,7 @@ struct DecryptView: View {
         errormsg = nil
         decryptingbid = app.bundleID
 
-        let pid = find_process_pid(app.executable)
+        let pid = access.pid(for: app.executable)
         if pid > 0 {
             doDecrypt(app, pid: pid)
         } else {
@@ -208,7 +202,7 @@ struct DecryptView: View {
                 UIApplication.shared.endBackgroundTask(bgTask)
             }
 
-            let ret = launch_app(app.bundleID)
+            let ret = access.launch(app.bundleID)
             guard ret == 0 else {
                 UIApplication.shared.endBackgroundTask(bgTask)
                 pendingdecrypt = nil
@@ -219,13 +213,13 @@ struct DecryptView: View {
 
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2.5) {
                 if let bundleIdentifier = Bundle.main.bundleIdentifier {
-                    launch_app(bundleIdentifier)
+                    _ = access.launch(bundleIdentifier)
                 }
                 usleep(500000)
 
                 if self.pendingdecrypt != nil {
                     self.pendingdecrypt = nil
-                    let foundPid = find_process_pid(app.executable)
+                    let foundPid = access.pid(for: app.executable)
                     if foundPid > 0 {
                         DispatchQueue.main.async {
                             self.doDecrypt(app, pid: foundPid)
@@ -257,7 +251,7 @@ struct DecryptView: View {
         let payloadAppPath = payloadDir + "/" + appName
         let ipaPath = documentspath + "/Decrypted/" + ipaName
 
-        laramgr.shared.logmsg("(decrypt) decrypting \(app.bundleID)...")
+        access.record("(decrypt) decrypting \(app.bundleID)...")
 
         DispatchQueue.global(qos: .userInitiated).async {
             let fm = FileManager.default
@@ -269,7 +263,7 @@ struct DecryptView: View {
                 DispatchQueue.main.async {
                     decryptingbid = nil
                     errormsg = "Failed to enumerate bundle for copy"
-                    laramgr.shared.logmsg("(decrypt) cannot enumerate \(app.bundlePath)")
+                    access.record("(decrypt) cannot enumerate \(app.bundlePath)")
                 }
                 return
             }
@@ -287,12 +281,12 @@ struct DecryptView: View {
             }
 
             let mainBinary = destAppPath + "/" + app.executable
-            let mainRet = decrypt_binary_pid((app.bundlePath + "/" + app.executable), pid, mainBinary)
+            let mainRet = access.decrypt(app.bundlePath + "/" + app.executable, pid: pid, to: mainBinary)
             guard mainRet == 0 else {
                 DispatchQueue.main.async {
                     decryptingbid = nil
                     errormsg = "Failed to decrypt main binary"
-                    laramgr.shared.logmsg("(decrypt) main binary decrypt failed")
+                    access.record("(decrypt) main binary decrypt failed")
                 }
                 return
             }
@@ -306,10 +300,10 @@ struct DecryptView: View {
                     let fwName = (fw as NSString).deletingPathExtension
                     let fwBinary = frameworksPath + "/" + fw + "/" + fwName
                     if !fm.fileExists(atPath: fwBinary) { continue }
-                    if is_encrypted_path(fwBinary) > 0 {
-                        let fwRet = decrypt_binary_pid(fwBinary, pid, fwBinary)
+                    if access.encryption(of: fwBinary) > 0 {
+                        let fwRet = access.decrypt(fwBinary, pid: pid, to: fwBinary)
                         if fwRet != 0 {
-                            laramgr.shared.logmsg("(decrypt) framework \(fwName) decrypt failed")
+                            access.record("(decrypt) framework \(fwName) decrypt failed")
                         }
                     }
                 }
@@ -321,7 +315,7 @@ struct DecryptView: View {
                 DispatchQueue.main.async {
                     decryptingbid = nil
                     errormsg = "Failed to move app bundle: \(error.localizedDescription)"
-                    laramgr.shared.logmsg("(decrypt) move failed: \(error.localizedDescription)")
+                    access.record("(decrypt) move failed: \(error.localizedDescription)")
                 }
                 return
             }
@@ -335,7 +329,7 @@ struct DecryptView: View {
                 DispatchQueue.main.async {
                     decryptingbid = nil
                     errormsg = "Failed to create ipa: \(error.localizedDescription)"
-                    laramgr.shared.logmsg("(decrypt) zip failed: \(error.localizedDescription)")
+                    access.record("(decrypt) zip failed: \(error.localizedDescription)")
                 }
                 return
             }
@@ -344,7 +338,7 @@ struct DecryptView: View {
 
             DispatchQueue.main.async {
                 decryptingbid = nil
-                laramgr.shared.logmsg("(decrypt) ipa saved to \(ipaPath)")
+                access.record("(decrypt) ipa saved to \(ipaPath)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     presentShareSheet(with: URL(fileURLWithPath: ipaPath))
                 }

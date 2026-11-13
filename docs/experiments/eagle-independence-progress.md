@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## App Decrypt access boundary — 2026-11-13
+
+Reference before this cut: `bf08554`. `DecryptView` now receives
+`EagleAppDecryptAccess` from Tweaks navigation. The view observes the same
+preparation state and routes logging, encryption checks, process lookup,
+launch and binary decryption through that Eagle service. The live adapter
+forwards to the same `laramgr` and native functions. Bundle enumeration,
+background resume, copy, archive, errors and timing remain in the view. This
+does not change the DarkSword engine or grant new access; the native decrypt
+implementation and `laramgr` are still inherited dependencies behind the
+adapter.
+
+The isolated fixture checks live readiness, observation, method arguments,
+return values and logging without device operations. Project membership
+validates 186 sources (102 Core, 48 adapters, 36 services) and rejects 417
+invalid cases. The independent Core/adapter module and unsigned arm64e app
+builds pass in Debug and Release. Physical decryption and IPA export remain
+unverified on a device.
+
 ## SpringBoard Customizer access boundary — 2026-11-13
 
 Reference before this cut: `9b28166`. The two replacement-file writes in

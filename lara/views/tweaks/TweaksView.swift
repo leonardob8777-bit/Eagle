@@ -41,7 +41,7 @@ struct TweaksView: View {
                             .disabled(!mgr.vfsready)
                     }
                     if EagleFeatureProfile.includes(.appDecrypt) {
-                        NavigationLink("App Decrypt", destination: DecryptView())
+                        NavigationLink("App Decrypt", destination: DecryptView(access: .legacy(manager: mgr)))
                             .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.threeAppBypass) {
