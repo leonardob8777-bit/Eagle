@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Passcode gallery payload validation in EagleCore — 2026-11-11
+
+Reference before this cut: `445c7c6`. The gallery's preview and package byte
+checks moved into `EaglePasscodeGalleryPayload` in EagleCore. The store still
+builds requests, checks the package HTTP status, maintains downloading state
+and writes the verified package to Documents. The Core helper preserves the
+preview's exact-200 status, 512 KiB cap, byte count, SHA-256 and UTF-8 rule,
+and the package's 50 MiB cap, byte count and SHA-256 rule. It returns the same
+corrupt-file error on invalid bytes; package HTTP failures still return the
+same server-response error before validation.
+
+The isolated fixture checks valid payloads, uppercase expected digests,
+incorrect status, wrong sizes, bad hashes and invalid UTF-8. The existing
+transport fixture runs the production store with injected network responses,
+while source comparisons pin the moved checks and call sites. Catalog
+validation remains covered by its own fixture. Project membership validates
+183 sources (102 Core, 48 adapters, 33 services) and rejects 408 invalid
+cases. The independent Core/adapter module and unsigned arm64e app builds pass
+in Debug and Release. Physical-device validation remains pending.
+
 ## Passcode catalog validation in EagleCore — 2026-11-11
 
 Reference before this cut: `6e8b227`. The JSON decode and admission rules for a

@@ -8,7 +8,6 @@
 import Foundation
 import SwiftUI
 import Combine
-import CryptoKit
 
 @MainActor
 final class EaglePasscodeGalleryStore: ObservableObject {
@@ -53,13 +52,12 @@ final class EaglePasscodeGalleryStore: ObservableObject {
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
         let (data, response) = try await transport.requestData(request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              data.count == expectedBytes, data.count <= 512 * 1024,
-              Data(SHA256.hash(data: data)).map({ String(format: "%02x", $0) }).joined() == expectedSHA.lowercased(),
-              let html = String(data: data, encoding: .utf8) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return html
+        return try EaglePasscodeGalleryPayload.previewHTML(
+            data,
+            statusCode: (response as? HTTPURLResponse)?.statusCode,
+            expectedBytes: expectedBytes,
+            expectedSHA: expectedSHA
+        )
     }
 
     func isDownloading(_ theme: PasscodeGalleryTheme) -> Bool { downloading.contains(theme.id) }
@@ -110,11 +108,11 @@ final class EaglePasscodeGalleryStore: ObservableObject {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
-        guard data.count == expectedBytes,
-              data.count <= 50 * 1024 * 1024,
-              Data(SHA256.hash(data: data)).map({ String(format: "%02x", $0) }).joined() == expectedSHA.lowercased() else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        try EaglePasscodeGalleryPayload.validatePackage(
+            data,
+            expectedBytes: expectedBytes,
+            expectedSHA: expectedSHA
+        )
         let dest = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(theme.id + ".passthm")
         try data.write(to: dest, options: .atomic)

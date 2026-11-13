@@ -37,12 +37,40 @@ assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift").read
     "    static func decode(_ data: Data, baseURL: URL) throws -> PasscodeRepoData {\n"
     + parse_body + "    }\n}\n"
 )
-assert prior_store[:parse_start] + (
+expected_store = prior_store[:parse_start] + (
     "        return try EaglePasscodeGalleryCatalog.decode(\n"
     "            data,\n"
     "            baseURL: url.deletingLastPathComponent()\n"
     "        )\n"
-) + prior_store[parse_end:] == (root / store_path).read_text()
+) + prior_store[parse_end:]
+preview_start = expected_store.index("        guard let http = response as? HTTPURLResponse, http.statusCode == 200,\n")
+preview_end = expected_store.index("    }\n\n    func isDownloading", preview_start)
+preview_body = expected_store[preview_start:preview_end]
+assert "data.count <= 512 * 1024" in preview_body and "SHA256.hash(data: data)" in preview_body
+expected_store = expected_store[:preview_start] + (
+    "        return try EaglePasscodeGalleryPayload.previewHTML(\n"
+    "            data,\n"
+    "            statusCode: (response as? HTTPURLResponse)?.statusCode,\n"
+    "            expectedBytes: expectedBytes,\n"
+    "            expectedSHA: expectedSHA\n"
+    "        )\n"
+) + expected_store[preview_end:]
+package_start = expected_store.index("        guard data.count == expectedBytes,\n")
+package_end = expected_store.index("        let dest = FileManager.default.urls", package_start)
+package_body = expected_store[package_start:package_end]
+assert "data.count <= 50 * 1024 * 1024" in package_body and "SHA256.hash(data: data)" in package_body
+expected_store = expected_store[:package_start] + (
+    "        try EaglePasscodeGalleryPayload.validatePackage(\n"
+    "            data,\n"
+    "            expectedBytes: expectedBytes,\n"
+    "            expectedSHA: expectedSHA\n"
+    "        )\n"
+) + expected_store[package_end:]
+expected_store = expected_store.replace("import CryptoKit\n", "")
+assert expected_store == (root / store_path).read_text()
+payload = (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift").read_text()
+assert "Data(SHA256.hash(data: data))" in payload
+assert payload.count("Data(SHA256.hash(data: data))") == 2
 for screen in [
     "lara/views/tweaks/passcode/PasscodeView.swift",
     "lara/views/tweaks/passcode/PasscodeExploreView.swift",
@@ -144,6 +172,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
         str(root / "lara/EagleCore/Localization/EagleLocalization.swift"),
         str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift"),
         str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift"),
+        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift"),
         str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
         str(root / store_path), str(source), "-o", str(binary),
     ], check=True)
