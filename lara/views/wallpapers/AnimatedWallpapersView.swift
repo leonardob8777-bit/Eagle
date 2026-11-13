@@ -77,14 +77,14 @@ private struct WallpaperModeTabs: View {
 }
 
 struct AnimatedWallpapersView: View {
-    @ObservedObject private var mgr = laramgr.shared
-    @StateObject private var installer = AnimatedWallpaperInstaller()
+    @ObservedObject private var access = EagleWallpaperGalleryAccess.live
+    @StateObject private var installer = AnimatedWallpaperInstaller(access: .live)
     /// Observed so Add appears as soon as PosterBoard's UUID is saved.
     @AppStorage(EaglePosterBoardUUID.storageKey) private var savedPosterBoardUUID = ""
 
     /// Prepared access, or PosterBoard's saved UUID: Prepare is only needed while neither exists.
     private var canInstall: Bool {
-        mgr.sbxready || (!savedPosterBoardUUID.isEmpty && EaglePosterBoardUUID.allowsInstallWithoutPreparing)
+        access.isPrepared() || (!savedPosterBoardUUID.isEmpty && EaglePosterBoardUUID.allowsInstallWithoutPreparing)
     }
 
     @State private var pickerItem: PhotosPickerItem?
@@ -469,9 +469,14 @@ final class AnimatedWallpaperInstaller: ObservableObject {
     @Published private(set) var didInstall = false
 
     private let cancellation = AnimatedWallpaperCancellation()
+    private let access: EagleWallpaperGalleryAccess
+
+    init(access: EagleWallpaperGalleryAccess) {
+        self.access = access
+    }
 
     func install(video: URL, autoReverses: Bool) {
-        let prepared = laramgr.shared.sbxready
+        let prepared = access.isPrepared()
         guard !isWorking, prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else { return }
 
         cancellation.reset()
@@ -513,8 +518,8 @@ final class AnimatedWallpaperInstaller: ObservableObject {
                 await MainActor.run {
                     // As in the gallery: the refresh only on the prepared route (Coconut does none).
                     if prepared {
-                        let refreshed = PosterBoardWriter.refreshCollections()
-                        globallogger.log("(wallpaper) collection refresh requested, success=\(refreshed)")
+                        let refreshed = self.access.refreshCollections()
+                        self.access.record("(wallpaper) collection refresh requested, success=\(refreshed)")
                     }
                     self.progress = 1
                     self.progressLabel = LaraL10n.text(en: "Done", es: "Listo")
@@ -555,8 +560,8 @@ final class AnimatedWallpaperInstaller: ObservableObject {
 
     @discardableResult
     func openWallpaperPicker() -> Bool {
-        let opened = "com.apple.PosterBoard".withCString { launch_app($0) } == 0
-        globallogger.log("(wallpaper) PosterBoard launch success=\(opened)")
+        let opened = access.openPicker()
+        access.record("(wallpaper) PosterBoard launch success=\(opened)")
         if !opened {
             didInstall = false
             resultMessage = LaraL10n.text(

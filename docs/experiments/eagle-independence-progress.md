@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Animated wallpaper preparation access — 2026-11-13
+
+Reference before this change is `f79ad55`. The animated wallpaper screen
+observes `EagleWallpaperGalleryAccess` and supplies it to its installer.
+Preparation checks, collection refresh, picker launch and related logs now
+use that interface.
+
+The source comparison covers saved-UUID admission, video conversion,
+cancellation and installation sequencing after the access substitutions.
+The existing access fixture passed its preparation observation, refresh,
+picker and diagnostic checks.
+Unsigned iOS arm64e app builds passed in Debug and Release.
+Video import and visible wallpaper behavior on iPhone remain pending.
+
 ## Wallpaper screen access observation — 2026-11-13
 
 Reference before this change is `ec76ab5`. The wallpaper grid and detail
