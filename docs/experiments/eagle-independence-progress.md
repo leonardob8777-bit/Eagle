@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle app navigation and welcome localization — 2026-11-15
+
+The app entry, tab shell, home, welcome and compatibility center now use
+EagleLanguage and EagleLocalization directly. The existing preference key,
+language refresh, localized strings and routes are preserved. The two
+release-note preview scripts use the same localization type name.
+
+A source comparison against cd8b678 confirmed that only localization
+identifiers changed. Localization preference and translation checks,
+Passcode navigation and Laboratory route checks passed. Unsigned iOS
+arm64e app builds passed in Debug and Release. On-device language
+switching remains unverified for this change.
+
 ## Eagle Composer render coordination — 2026-11-13
 
 EagleComposerRenderCoordinator owns background rendering and publishes

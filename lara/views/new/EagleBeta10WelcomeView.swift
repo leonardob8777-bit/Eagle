@@ -9,7 +9,7 @@ struct EagleBeta10WelcomeView: View {
     /// Called as the welcome starts dissolving, so the host can settle the app underneath.
     var onReveal: () -> Void = {}
 
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     private let colorScheme: ColorScheme = .dark
 
     private var support: EagleSupportAssessment {
@@ -93,7 +93,7 @@ struct EagleBeta10WelcomeView: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
 
-                    Text(LaraL10n.text(en: "Updates", es: "Actualizaciones"))
+                    Text(EagleLocalization.text(en: "Updates", es: "Actualizaciones"))
                         .font(.headline)
                         .foregroundStyle(Color(white: 0.14))
                         .padding(.top, max(geometry.safeAreaInsets.top, windowTopInset) + 10)
@@ -114,7 +114,7 @@ struct EagleBeta10WelcomeView: View {
                             }
                             .opacity(min(1, max(0, (Double(lift) - 0.28) / 0.14)))
                             Button(action: finishWelcome) {
-                                Text(LaraL10n.text(en: "Get started", es: "Empezar"))
+                                Text(EagleLocalization.text(en: "Get started", es: "Empezar"))
                                     .font(.headline)
                                     .foregroundStyle(.black)
                                     .frame(maxWidth: .infinity, minHeight: 54)
@@ -259,7 +259,7 @@ struct EagleBeta10WelcomeView: View {
             VStack(spacing: 16) {
                 EagleWordmark(logoSize: 58, nameSize: 34, spacing: 12)
 
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Eagle, now with likes.",
                     es: "Eagle, ahora con likes."
                 ))
@@ -298,14 +298,14 @@ struct EagleBeta10WelcomeView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(LaraL10n.text(en: "This device", es: "Este dispositivo"))
+                            Text(EagleLocalization.text(en: "This device", es: "Este dispositivo"))
                                 .font(.headline)
                                 .fixedSize()
                             Spacer(minLength: 8)
                             supportBadge
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(LaraL10n.text(en: "This device", es: "Este dispositivo"))
+                            Text(EagleLocalization.text(en: "This device", es: "Este dispositivo"))
                                 .font(.headline)
                             supportBadge
                         }
@@ -340,8 +340,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "heart.fill",
                 color: .primary,
-                title: LaraL10n.text(en: "Likes and HOT", es: "Likes y HOT"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Likes and HOT", es: "Likes y HOT"),
+                detail: EagleLocalization.text(
                     en: "Like wallpapers, passcode styles, and Dock and Island themes. The most liked come first and wear HOT.",
                     es: "Da like a fondos, estilos de código y temas de Dock e Isla. Los más gustados salen primero con HOT."
                 )
@@ -350,8 +350,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "person.fill",
                 color: .primary,
-                title: LaraL10n.text(en: "People online", es: "Personas en línea"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "People online", es: "Personas en línea"),
+                detail: EagleLocalization.text(
                     en: "See how many people have Eagle open right now, on Customize and Access.",
                     es: "Mira cuántas personas tienen Eagle abierto ahora mismo, en Customize y Acceso."
                 )
@@ -360,8 +360,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "globe",
                 color: .primary,
-                title: LaraL10n.text(en: "Now in Russian and Vietnamese", es: "Ahora en ruso y vietnamita"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Now in Russian and Vietnamese", es: "Ahora en ruso y vietnamita"),
+                detail: EagleLocalization.text(
                     en: "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.",
                     es: "Elige Русский o Tiếng Việt en Ajustes → Idioma. Eagle ya habla inglés, español, chino, ruso y vietnamita."
                 )
@@ -370,8 +370,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "circle.grid.3x3.fill",
                 color: .primary,
-                title: LaraL10n.text(en: "25 new passcode styles", es: "25 estilos de código nuevos"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "25 new passcode styles", es: "25 estilos de código nuevos"),
+                detail: EagleLocalization.text(
                     en: "15 sets of symbols instead of numbers, like Planets, Iced Out, Sports or Manga Tokyo, plus 10 number styles.",
                     es: "15 juegos de símbolos en vez de números, como Planetas, Iced Out, Deportes o Manga Tokio, y 10 estilos de números."
                 )
@@ -380,8 +380,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "photo.on.rectangle",
                 color: .primary,
-                title: LaraL10n.text(en: "New wallpapers without updating", es: "Fondos nuevos sin actualizar"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "New wallpapers without updating", es: "Fondos nuevos sin actualizar"),
+                detail: EagleLocalization.text(
                     en: "New wallpapers and passcode styles arrive online, no new version needed. What's new wears NEW for a week.",
                     es: "Los fondos y estilos de código nuevos llegan en línea, sin otra versión. Lo nuevo lleva NEW durante una semana."
                 )
@@ -390,8 +390,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "iphone",
                 color: .primary,
-                title: LaraL10n.text(en: "Redesigned galleries", es: "Galerías rediseñadas"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Redesigned galleries", es: "Galerías rediseñadas"),
+                detail: EagleLocalization.text(
                     en: "Wallpapers, Passcode, Styles, Card, Dock and App Name Color, with complete iPhone previews and fewer buttons.",
                     es: "Fondos, Código, Estilos, Tarjeta, Dock y Color de nombres, con iPhones completos y menos botones."
                 )
@@ -400,8 +400,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "ipad",
                 color: .primary,
-                title: LaraL10n.text(en: "Prepare on compatible iPads", es: "Preparar en iPads compatibles"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Prepare on compatible iPads", es: "Preparar en iPads compatibles"),
+                detail: EagleLocalization.text(
                     en: "Compatible iPads can use Prepare on supported iPadOS versions. Individual effects still need testing on iPad.",
                     es: "Los iPads compatibles pueden usar Preparar en las versiones admitidas de iPadOS. Los efectos aún necesitan pruebas en iPad."
                 )
@@ -410,8 +410,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "arrow.down.circle",
                 color: .primary,
-                title: LaraL10n.text(en: "A much lighter Eagle", es: "Una Eagle mucho más ligera"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "A much lighter Eagle", es: "Una Eagle mucho más ligera"),
+                detail: EagleLocalization.text(
                     en: "Wallpaper previews download when you open them, keeping the app smaller.",
                     es: "Las vistas previas se descargan al abrirlas para mantener la app más ligera."
                 )
@@ -422,15 +422,15 @@ struct EagleBeta10WelcomeView: View {
     private var fixesCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                LaraL10n.text(en: "Polished details", es: "Detalles mejorados"),
+                EagleLocalization.text(en: "Polished details", es: "Detalles mejorados"),
                 systemImage: "checkmark.circle",
                 color: .primary
             )
             welcomeRow(
                 icon: "character.bubble",
                 color: .primary,
-                title: LaraL10n.text(en: "One language at a time", es: "Un solo idioma"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "One language at a time", es: "Un solo idioma"),
+                detail: EagleLocalization.text(
                     en: "No more English and Spanish mixed together. Wallpaper and passcode names follow your language.",
                     es: "Ya no se mezclan inglés y español. Los nombres de fondos y códigos siguen tu idioma."
                 )
@@ -439,8 +439,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "lock.shield",
                 color: .primary,
-                title: LaraL10n.text(en: "Prepare when you need it", es: "Preparar cuando lo necesitas"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Prepare when you need it", es: "Preparar cuando lo necesitas"),
+                detail: EagleLocalization.text(
                     en: "In Passcode, Prepare appears inside the style you open. Once ready, the same button says Use style.",
                     es: "En Código, Preparar aparece dentro del estilo que abres. Cuando está listo, el mismo botón dice Usar estilo."
                 )
@@ -449,8 +449,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "bell",
                 color: .primary,
-                title: LaraL10n.text(en: "Better notifications", es: "Mejores notificaciones"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Better notifications", es: "Mejores notificaciones"),
+                detail: EagleLocalization.text(
                     en: "Tap or swipe up to close them. They speak your language and show the icon of each section.",
                     es: "Tócalas o desliza hacia arriba para cerrarlas. Salen en tu idioma y con el icono de cada sección."
                 )
@@ -459,8 +459,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "bolt",
                 color: .primary,
-                title: LaraL10n.text(en: "Faster previews", es: "Vistas previas más rápidas"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Faster previews", es: "Vistas previas más rápidas"),
+                detail: EagleLocalization.text(
                     en: "Wallpaper and passcode previews are much lighter, so the galleries load sooner.",
                     es: "Las vistas previas de fondos y códigos pesan mucho menos, así que las galerías cargan antes."
                 )
@@ -469,8 +469,8 @@ struct EagleBeta10WelcomeView: View {
             welcomeRow(
                 icon: "gearshape",
                 color: .primary,
-                title: LaraL10n.text(en: "Settings, renewed", es: "Ajustes renovado"),
-                detail: LaraL10n.text(
+                title: EagleLocalization.text(en: "Settings, renewed", es: "Ajustes renovado"),
+                detail: EagleLocalization.text(
                     en: "Language and the Eagle background now live in Settings. Icon Studio is set aside for now.",
                     es: "El idioma y el fondo Eagle ahora están en Ajustes. Icon Studio se retira por ahora."
                 )
@@ -480,7 +480,7 @@ struct EagleBeta10WelcomeView: View {
 
     private var compatibilityCard: some View {
         welcomeCard {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "This update does not add support for new iOS versions. Check your device in Access → Compatibility.",
                 es: "Esta actualización no añade soporte para nuevas versiones de iOS. Consulta tu dispositivo en Acceso → Compatibilidad."
             ))
@@ -493,7 +493,7 @@ struct EagleBeta10WelcomeView: View {
     private var referenceDeviceCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                LaraL10n.text(en: "Reference device", es: "Dispositivo de referencia"),
+                EagleLocalization.text(en: "Reference device", es: "Dispositivo de referencia"),
                 systemImage: "iphone.gen3",
                 color: .cyan
             )
@@ -501,7 +501,7 @@ struct EagleBeta10WelcomeView: View {
             Text("iPhone 16 Pro · iOS 18.6.2 (22G100)")
                 .font(.headline)
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Physical reference for development. Results can vary by device and iOS version.",
                 es: "Referencia física de desarrollo. Los resultados pueden variar según el dispositivo y la versión de iOS."
             ))
@@ -513,7 +513,7 @@ struct EagleBeta10WelcomeView: View {
 
     private var safetyNote: some View {
         Label {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Back up important data, apply one feature at a time, and stop after any reboot, timeout, or protected-call error. You can review compatibility again from Eagle Home.",
                 es: "Respalda tus datos importantes, aplica una función a la vez y detente ante cualquier reinicio, espera agotada o error de llamada protegida. Puedes volver a revisar la compatibilidad desde Inicio."
             ))
@@ -604,13 +604,13 @@ struct EagleBeta10WelcomeView: View {
     private var supportTitle: String {
         switch support.status {
         case .possible:
-            return LaraL10n.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
+            return EagleLocalization.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
         case .testedNeedsMoreTesting:
-            return LaraL10n.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
+            return EagleLocalization.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
         case .supported:
-            return LaraL10n.text(en: "SUPPORTED", es: "COMPATIBLE")
+            return EagleLocalization.text(en: "SUPPORTED", es: "COMPATIBLE")
         case .unsupported:
-            return LaraL10n.text(en: "BLOCKED", es: "BLOQUEADO")
+            return EagleLocalization.text(en: "BLOCKED", es: "BLOQUEADO")
         }
     }
 
@@ -680,7 +680,7 @@ private struct EagleSwipeHint: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
     @State private var sweep = false
-    private let label = LaraL10n.text(en: "Swipe up", es: "Desliza hacia arriba")
+    private let label = EagleLocalization.text(en: "Swipe up", es: "Desliza hacia arriba")
 
     var body: some View {
         VStack(spacing: 10) {

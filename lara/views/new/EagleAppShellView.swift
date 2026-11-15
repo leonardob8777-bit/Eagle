@@ -11,7 +11,7 @@ struct EagleAppShellView: View {
     @ObservedObject private var sceneManager = EagleSceneManager.shared
     @State private var selectedSection = EagleAppSection.customize
     /// Observed so the tab titles and contents change language at once, like the rest of the app.
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
 
     private let shellBackground = Color(uiColor: .systemGroupedBackground)
 
@@ -24,7 +24,7 @@ struct EagleAppShellView: View {
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .access)
                 .environment(\.eagleTabIsCurrent, selectedSection == .access)
                 .tabItem {
-                    Label(LaraL10n.text(en: "Access", es: "Acceso"), systemImage: "lock.shield.fill")
+                    Label(EagleLocalization.text(en: "Access", es: "Acceso"), systemImage: "lock.shield.fill")
                 }
                 .tag(EagleAppSection.access)
 
@@ -33,7 +33,7 @@ struct EagleAppShellView: View {
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)
                 .tabItem {
-                    Label(LaraL10n.text(en: "Customize", es: "Personalizar"), systemImage: "sparkles")
+                    Label(EagleLocalization.text(en: "Customize", es: "Personalizar"), systemImage: "sparkles")
                 }
                 .tag(EagleAppSection.customize)
         }
@@ -52,7 +52,7 @@ struct EagleAppShellView: View {
         .overlay {
             if sceneManager.isApplying {
                 EagleBlockingProgress(
-                    title: LaraL10n.text(
+                    title: EagleLocalization.text(
                         en: "Applying Scene safely",
                         es: "Aplicando Scene de forma segura"
                     ),
@@ -85,7 +85,7 @@ struct TelegramSafariView: UIViewControllerRepresentable {
 private struct EagleBeta10AccessView: View {
     @ObservedObject private var sceneManager = EagleSceneManager.shared
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @State private var showingSettings = false
     @State private var showingTelegram = false
 
@@ -99,7 +99,7 @@ private struct EagleBeta10AccessView: View {
                     if sceneManager.hasPendingShortcut {
                         VStack(alignment: .leading, spacing: 10) {
                             Label(
-                                LaraL10n.text(en: "Scene waiting", es: "Scene en espera"),
+                                EagleLocalization.text(en: "Scene waiting", es: "Scene en espera"),
                                 systemImage: "bolt.shield.fill"
                             )
                             .font(.headline)
@@ -119,7 +119,7 @@ private struct EagleBeta10AccessView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(LaraL10n.text(en: "Prepare report", es: "Reporte de Preparar"))
+                        Text(EagleLocalization.text(en: "Prepare report", es: "Reporte de Preparar"))
                             .font(.headline)
                             .eagleBackdropText()
                             .padding(.horizontal, 2)
@@ -130,7 +130,7 @@ private struct EagleBeta10AccessView: View {
                     .eagleScrollDepth()
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(LaraL10n.text(en: "Access tools", es: "Herramientas de acceso"))
+                        Text(EagleLocalization.text(en: "Access tools", es: "Herramientas de acceso"))
                             .font(.headline)
                             .eagleBackdropText()
                             .padding(.horizontal, 2)
@@ -139,8 +139,8 @@ private struct EagleBeta10AccessView: View {
                         VStack(spacing: 0) {
                             NavigationLink(destination: EagleCompatibilityCenterView()) {
                                 accessRow(
-                                    title: LaraL10n.text(en: "Compatibility", es: "Compatibilidad"),
-                                    subtitle: LaraL10n.text(
+                                    title: EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"),
+                                    subtitle: EagleLocalization.text(
                                         en: "Device support and reports",
                                         es: "Compatibilidad y reportes"
                                     ),
@@ -154,7 +154,7 @@ private struct EagleBeta10AccessView: View {
                             NavigationLink(destination: EagleSystemView()) {
                                 accessRow(
                                     title: "Eagle System",
-                                    subtitle: LaraL10n.text(
+                                    subtitle: EagleLocalization.text(
                                         en: "Guardian and recovery",
                                         es: "Guardian y recuperación"
                                     ),
@@ -262,7 +262,7 @@ private struct EagleBeta10AccessView: View {
                 }
                 .frame(width: 54, height: 54)
 
-                Text(LaraL10n.text(en: "Text me", es: "Escríbeme"))
+                Text(EagleLocalization.text(en: "Text me", es: "Escríbeme"))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.primary)
                     .eagleRainbowSweep()
@@ -289,7 +289,7 @@ private struct EagleBeta10AccessView: View {
                 .ignoresSafeArea()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LaraL10n.text(en: "Text me", es: "Escríbeme"))
+        .accessibilityLabel(EagleLocalization.text(en: "Text me", es: "Escríbeme"))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -299,9 +299,9 @@ private struct EagleBeta10AccessView: View {
                 .foregroundStyle(.primary)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 3) {
-                Text(LaraL10n.text(en: "You stay in control", es: "Tú mantienes el control"))
+                Text(EagleLocalization.text(en: "You stay in control", es: "Tú mantienes el control"))
                     .font(.subheadline.weight(.semibold))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Preparation starts only when you press Prepare iPhone.",
                     es: "La preparación comienza solo cuando pulsas Preparar iPhone."
                 ))

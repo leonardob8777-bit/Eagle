@@ -29,7 +29,7 @@ parts = [declaration(m) for m in [
 assert sum(p.count('welcomeRow(') for p in parts[:3]) >= 6
 assert 'iOS 26.0 – iOS 26.0.1' not in ''.join(parts)
 code = '''import SwiftUI
-enum LaraL10n {
+enum EagleLocalization {
     static func text(en: String, es: String) -> String {
         if ProcessInfo.processInfo.arguments.contains("--vi") { return EagleVietnameseText.translate(en) }
         if ProcessInfo.processInfo.arguments.contains("--ru") { return EagleRussianText.translate(en) }

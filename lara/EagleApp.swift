@@ -17,7 +17,7 @@ struct EagleApp: App {
     private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @Environment(\.scenePhase) var scenephase
     @AppStorage("keepAlive") private var keepalive: Bool = false
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @AppStorage(EagleAppearanceMode.storageKey)
     private var appearanceModeRaw = EagleAppearanceMode.dark.rawValue
     // The welcome is shown once per installation of Eagle, including an IPA installed over an existing copy.

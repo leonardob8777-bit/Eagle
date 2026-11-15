@@ -6,7 +6,7 @@ struct EagleHomeView: View {
     @ObservedObject private var newItems = EagleNewItems.shared
     /// NEW on each option this version of Eagle changed, until it is opened.
     @ObservedObject private var releaseNews = EagleReleaseNews.shared
-    @AppStorage(LaraLanguage.storageKey) private var language = LaraLanguage.english
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @AppStorage("eagle.home.homeLabelColor.beta10Seen")
     private var hasSeenHomeLabelColorBeta10 = false
     @AppStorage("eagle.home.islandGallery.galleryStabilitySeen")
@@ -43,7 +43,7 @@ struct EagleHomeView: View {
                             NavigationLink(destination: auraStudioDestination) {
                                 AuraStudioHeroCard(
                                     title: "Aura Studio",
-                                    subtitle: LaraL10n.text(
+                                    subtitle: EagleLocalization.text(
                                         en: "Dynamic Island neon, rainbow, and glow.",
                                         es: "Neón, arcoíris y brillo para Dynamic Island."
                                     )
@@ -53,7 +53,7 @@ struct EagleHomeView: View {
                             .eagleScrollDepth()
 
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(LaraL10n.text(en: "Customize one part", es: "Personalizar una parte"))
+                                Text(EagleLocalization.text(en: "Customize one part", es: "Personalizar una parte"))
                                     .font(.headline)
                                     .eagleBackdropText()
                                     .padding(.horizontal, 2)
@@ -62,8 +62,8 @@ struct EagleHomeView: View {
                                 VStack(spacing: 0) {
                                     NavigationLink(destination: islandGalleryDestination.onAppear { releaseNews.markSeen("islandGallery") }) {
                                         LaraToolRow(
-                                            title: LaraL10n.text(en: "Island Gallery", es: "Galería Island"),
-                                            subtitle: LaraL10n.text(
+                                            title: EagleLocalization.text(en: "Island Gallery", es: "Galería Island"),
+                                            subtitle: EagleLocalization.text(
                                                 en: "Photo styles with intense halos",
                                                 es: "Estilos fotográficos con halos intensos"
                                             ),
@@ -77,8 +77,8 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: dockGalleryDestination.onAppear { releaseNews.markSeen("dockGallery") }) {
                                         LaraToolRow(
-                                            title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"),
-                                            subtitle: LaraL10n.text(
+                                            title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"),
+                                            subtitle: EagleLocalization.text(
                                                 en: "Artwork behind your Dock apps",
                                                 es: "Arte detrás de las apps del Dock"
                                             ),
@@ -93,7 +93,7 @@ struct EagleHomeView: View {
                                     NavigationLink(destination: hideSurfacesDestination) {
                                         LaraToolRow(
                                             title: "Hide Dock + Island",
-                                            subtitle: LaraL10n.text(en: "System visibility", es: "Visibilidad del sistema"),
+                                            subtitle: EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema"),
                                             systemImage: "eye.slash.fill",
                                             accent: .indigo,
                                             badge: newBadge(.hideSurfaces, !hasSeenHideSurfaces)
@@ -104,8 +104,8 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: AnimatedWallpapersView().onAppear { releaseNews.markSeen("wallpapers") }) {
                                     LaraToolRow(
-                                        title: LaraL10n.text(en: "Wallpapers", es: "Fondos"),
-                                        subtitle: LaraL10n.text(en: "Explore or create", es: "Explora o crea"),
+                                        title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
+                                        subtitle: EagleLocalization.text(en: "Explore or create", es: "Explora o crea"),
                                         systemImage: "photo.on.rectangle.angled",
                                         accent: Color(red: 0.34, green: 0.31, blue: 0.88),
                                         badge: newBadge(.wallpapers, newItems.hasNew(.wallpaper))
@@ -116,8 +116,8 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: PasscodeView(access: passcodeAccess).onAppear { releaseNews.markSeen("passcode") }) {
                                         LaraToolRow(
-                                            title: LaraL10n.text(en: "Passcode", es: "Código"),
-                                            subtitle: LaraL10n.text(en: "Unlock key styles", es: "Números de desbloqueo"),
+                                            title: EagleLocalization.text(en: "Passcode", es: "Código"),
+                                            subtitle: EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo"),
                                             systemImage: "circle.grid.3x3.fill",
                                             accent: Color(red: 0.56, green: 0.28, blue: 0.72),
                                             badge: newBadge(.passcode, newItems.hasNew(.passcode))
@@ -128,8 +128,8 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: CardView().onAppear { releaseNews.markSeen("cards") }) {
                                         LaraToolRow(
-                                            title: LaraL10n.text(en: "Cards", es: "Tarjetas"),
-                                            subtitle: LaraL10n.text(en: "Wallet design", es: "Diseño de Wallet"),
+                                            title: EagleLocalization.text(en: "Cards", es: "Tarjetas"),
+                                            subtitle: EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet"),
                                             systemImage: "creditcard.fill",
                                             accent: Color(red: 0.08, green: 0.48, blue: 0.52),
                                             badge: newBadge(.cards)
@@ -141,7 +141,7 @@ struct EagleHomeView: View {
                                     NavigationLink(destination: DockCustomizerView().onAppear { releaseNews.markSeen("dock") }) {
                                         LaraToolRow(
                                             title: "Dock",
-                                            subtitle: LaraL10n.text(en: "Fit up to six apps", es: "Hasta seis apps"),
+                                            subtitle: EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps"),
                                             systemImage: "dock.rectangle",
                                             accent: Color(red: 0.12, green: 0.46, blue: 0.86),
                                             badge: newBadge(.dock)
@@ -152,8 +152,8 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: homeLabelColorDestination.onAppear { releaseNews.markSeen("homeLabelColor") }) {
                                         LaraToolRow(
-                                            title: LaraL10n.text(en: "App Name Color", es: "Color de nombres"),
-                                            subtitle: LaraL10n.text(
+                                            title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres"),
+                                            subtitle: EagleLocalization.text(
                                                 en: "Solid Home Screen text colors · Advanced",
                                                 es: "Colores sólidos para los textos de Inicio · Avanzado"
                                             ),
@@ -175,8 +175,8 @@ struct EagleHomeView: View {
 
                             NavigationLink(destination: CompleteStylesView().onAppear { releaseNews.markSeen("completeStyles") }) {
                                 LaraFeatureCard(
-                                    title: LaraL10n.text(en: "Styles", es: "Estilos"),
-                                    subtitle: LaraL10n.text(
+                                    title: EagleLocalization.text(en: "Styles", es: "Estilos"),
+                                    subtitle: EagleLocalization.text(
                                         en: "A complete look for your wallpaper, passcode, and card.",
                                         es: "Un aspecto completo para el fondo, el código y tu tarjeta."
                                     ),
@@ -220,7 +220,7 @@ struct EagleHomeView: View {
                 LaboratoryToolsView()
             }
             .alert(
-                LaraL10n.text(en: "You'll lose features", es: "Perderás funciones"),
+                EagleLocalization.text(en: "You'll lose features", es: "Perderás funciones"),
                 isPresented: Binding(
                     get: { pendingDowngrade != nil },
                     set: { if !$0 { pendingDowngrade = nil } }
@@ -234,12 +234,12 @@ struct EagleHomeView: View {
                     flashChannelActivation(target)
                     pendingDowngrade = nil
                 } label: {
-                    Text(LaraL10n.text(en: "Switch anyway", es: "Cambiar igualmente"))
+                    Text(EagleLocalization.text(en: "Switch anyway", es: "Cambiar igualmente"))
                 }
                 Button(role: .cancel) {
                     pendingDowngrade = nil
                 } label: {
-                    Text(LaraL10n.text(en: "Cancel", es: "Cancelar"))
+                    Text(EagleLocalization.text(en: "Cancel", es: "Cancelar"))
                 }
             } message: { target in
                 Text(downgradeMessage(for: target))
@@ -257,7 +257,7 @@ struct EagleHomeView: View {
     private var laboratoryTools: some View {
         Button { showingLaboratory = true } label: {
             LaraToolRow(
-                title: LaraL10n.text(en: "Laboratory tools", es: "Herramientas de Laboratorio"),
+                title: EagleLocalization.text(en: "Laboratory tools", es: "Herramientas de Laboratorio"),
                 subtitle: "Kernelcache · RemoteCall",
                 systemImage: "testtube.2",
                 accent: .primary
@@ -292,7 +292,7 @@ struct EagleHomeView: View {
                 .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(LaraL10n.text(en: "Feature channel", es: "Canal de funciones"))
+        .accessibilityLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"))
     }
 
     private func channelButton(_ channel: EagleReleaseChannel) -> some View {
@@ -334,7 +334,7 @@ struct EagleHomeView: View {
         .animation(.easeInOut(duration: 0.18), value: isSelected)
         .accessibilityLabel(channel.title)
         .accessibilityValue(
-            isSelected ? LaraL10n.text(en: "Active", es: "Activo") : ""
+            isSelected ? EagleLocalization.text(en: "Active", es: "Activo") : ""
         )
         .accessibilityHint(channel.explanation)
     }
@@ -389,7 +389,7 @@ struct EagleHomeView: View {
         let names = lostFeatures(switchingTo: target)
             .map(\.title)
             .joined(separator: ", ")
-        return LaraL10n.text(
+        return EagleLocalization.text(
             en: "Switching to \(target.title) makes these features unavailable: \(names). Existing visual effects are not removed automatically; restore them normally or respring. You can get the features back by moving up a level again.",
             es: "Cambiar a \(target.title) deja estas funciones no disponibles: \(names). Los efectos visuales existentes no se eliminan automáticamente; restáuralos normalmente o haz respring. Puedes recuperar las funciones volviendo a subir de nivel."
         )
@@ -433,7 +433,7 @@ struct EagleHomeView: View {
                 .accessibilityHidden(true)
 
             TextField(
-                LaraL10n.text(en: "Search tools", es: "Buscar herramientas"),
+                EagleLocalization.text(en: "Search tools", es: "Buscar herramientas"),
                 text: $toolSearchQuery
             )
             .focused($isToolSearchFocused)
@@ -444,11 +444,11 @@ struct EagleHomeView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .frame(minHeight: 44)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "Search tools",
                 es: "Buscar herramientas"
             ))
-            .accessibilityHint(LaraL10n.text(
+            .accessibilityHint(EagleLocalization.text(
                 en: "Searches every customization tool.",
                 es: "Busca en todas las herramientas de personalización."
             ))
@@ -462,7 +462,7 @@ struct EagleHomeView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(EaglePressableStyle(kind: .swatch))
-                .accessibilityLabel(LaraL10n.text(
+                .accessibilityLabel(EagleLocalization.text(
                     en: "Clear search",
                     es: "Limpiar búsqueda"
                 ))
@@ -486,13 +486,13 @@ struct EagleHomeView: View {
                     .font(.title2)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "No matching tools",
                     es: "No hay herramientas coincidentes"
                 ))
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Try another customization name.",
                     es: "Prueba otro nombre de personalización."
                 ))
@@ -536,7 +536,7 @@ struct EagleHomeView: View {
             } label: {
                 toolSearchRow(for: route)
             }
-            .accessibilityHint(LaraL10n.text(
+            .accessibilityHint(EagleLocalization.text(
                 en: "Opens \(route.title)",
                 es: "Abre \(route.title)"
             ))
@@ -561,7 +561,7 @@ struct EagleHomeView: View {
     /// NEW when this version brought something to the option, or when `also` holds (new gallery items,
     /// or an older version's news not opened yet).
     private func newBadge(_ route: LaraHomeToolRoute, _ also: Bool = false) -> String? {
-        releaseNews.isNew(route.rawValue) || also ? LaraL10n.text(en: "NEW", es: "NUEVO") : nil
+        releaseNews.isNew(route.rawValue) || also ? EagleLocalization.text(en: "NEW", es: "NUEVO") : nil
     }
 
     @ViewBuilder
@@ -644,22 +644,22 @@ private enum LaraHomeToolRoute: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .completeStyles: return LaraL10n.text(en: "Styles", es: "Estilos")
+        case .completeStyles: return EagleLocalization.text(en: "Styles", es: "Estilos")
         case .eagleSystem: return "Eagle System"
-        case .wallpapers: return LaraL10n.text(en: "Wallpapers", es: "Fondos")
+        case .wallpapers: return EagleLocalization.text(en: "Wallpapers", es: "Fondos")
         case .homeLabelColor:
-            return LaraL10n.text(en: "App Name Color", es: "Color de nombres")
-        case .cards: return LaraL10n.text(en: "Cards", es: "Tarjetas")
-        case .passcode: return LaraL10n.text(en: "Passcode", es: "Código")
+            return EagleLocalization.text(en: "App Name Color", es: "Color de nombres")
+        case .cards: return EagleLocalization.text(en: "Cards", es: "Tarjetas")
+        case .passcode: return EagleLocalization.text(en: "Passcode", es: "Código")
         case .dock: return "Dock"
         case .islandGallery:
-            return LaraL10n.text(en: "Island Gallery", es: "Galería Island")
+            return EagleLocalization.text(en: "Island Gallery", es: "Galería Island")
         case .dockGallery:
-            return LaraL10n.text(en: "Dock Gallery", es: "Galería Dock")
+            return EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")
         case .hideSurfaces:
             return "Hide Dock + Island"
         case .advancedSettings:
-            return LaraL10n.text(en: "Advanced system tools", es: "Herramientas avanzadas")
+            return EagleLocalization.text(en: "Advanced system tools", es: "Herramientas avanzadas")
         case .auraStudio: return "Aura Studio"
         }
     }
@@ -667,35 +667,35 @@ private enum LaraHomeToolRoute: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .hideSurfaces:
-            return LaraL10n.text(en: "System visibility", es: "Visibilidad del sistema")
+            return EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema")
         case .completeStyles:
-            return LaraL10n.text(en: "Complete visual styles", es: "Estilos visuales completos")
+            return EagleLocalization.text(en: "Complete visual styles", es: "Estilos visuales completos")
         case .eagleSystem:
-            return LaraL10n.text(en: "Guardian and recovery", es: "Guardian y recuperación")
+            return EagleLocalization.text(en: "Guardian and recovery", es: "Guardian y recuperación")
         case .wallpapers:
-            return LaraL10n.text(en: "Explore or create", es: "Explora o crea")
+            return EagleLocalization.text(en: "Explore or create", es: "Explora o crea")
         case .homeLabelColor:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Solid Home Screen text colors · Advanced",
                 es: "Colores sólidos para los textos de Inicio · Avanzado"
             )
         case .cards:
-            return LaraL10n.text(en: "Wallet design", es: "Diseño de Wallet")
+            return EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet")
         case .passcode:
-            return LaraL10n.text(en: "Unlock key styles", es: "Números de desbloqueo")
+            return EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo")
         case .dock:
-            return LaraL10n.text(en: "Fit up to six apps", es: "Hasta seis apps")
+            return EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps")
         case .islandGallery:
-            return LaraL10n.text(en: "Live and static Island themes", es: "Temas Island Live y estáticos")
+            return EagleLocalization.text(en: "Live and static Island themes", es: "Temas Island Live y estáticos")
         case .dockGallery:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Artwork behind your Dock apps",
                 es: "Arte detrás de las apps del Dock"
             )
         case .advancedSettings:
-            return LaraL10n.text(en: "Expert controls", es: "Controles expertos")
+            return EagleLocalization.text(en: "Expert controls", es: "Controles expertos")
         case .auraStudio:
-            return LaraL10n.text(en: "System neon controls", es: "Controles de neón del sistema")
+            return EagleLocalization.text(en: "System neon controls", es: "Controles de neón del sistema")
         }
     }
 
@@ -847,7 +847,7 @@ private struct LaraFeatureCard: View {
             if let badge {
                 EagleNewBadge(text: badge)
                     .padding(12)
-                    .accessibilityLabel(LaraL10n.text(en: "New", es: "Nuevo"))
+                    .accessibilityLabel(EagleLocalization.text(en: "New", es: "Nuevo"))
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -1183,7 +1183,7 @@ private struct LaraToolRow: View {
         .accessibilityLabel(title)
         .accessibilityValue(
             badgeCount != nil
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "\(subtitle). \(badgeCount ?? 0) features",
                     es: "\(subtitle). \(badgeCount ?? 0) funciones"
                 )

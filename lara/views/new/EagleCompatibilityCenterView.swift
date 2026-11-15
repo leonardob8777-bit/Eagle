@@ -21,33 +21,33 @@ struct EagleCompatibilityCenterView: View {
         List {
             Section {
                 statusRow(
-                    title: LaraL10n.text(en: "Prepare engine", es: "Motor de preparación"),
+                    title: EagleLocalization.text(en: "Prepare engine", es: "Motor de preparación"),
                     value: supportTitle,
                     systemImage: supportIcon,
                     color: supportColor
                 )
 
                 statusRow(
-                    title: LaraL10n.text(en: "Dynamic Island", es: "Isla Dinámica"),
+                    title: EagleLocalization.text(en: "Dynamic Island", es: "Isla Dinámica"),
                     value: islandTitle,
                     systemImage: islandIcon,
                     color: islandColor
                 )
 
                 statusRow(
-                    title: LaraL10n.text(en: "Device", es: "Dispositivo"),
+                    title: EagleLocalization.text(en: "Device", es: "Dispositivo"),
                     value: island.displayModel,
                     systemImage: "iphone",
                     color: .blue
                 )
 
-                Text(support.message(spanish: LaraL10n.language == .spanish))
+                Text(support.message(spanish: EagleLocalization.language == .spanish))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
                 // The first header sits on the light top of the backdrop: on a small opaque pill, like
                 // Eagle's other labels, so it reads there too.
-                Text(LaraL10n.text(en: "This iPhone", es: "Este iPhone"))
+                Text(EagleLocalization.text(en: "This iPhone", es: "Este iPhone"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 10)
@@ -59,7 +59,7 @@ struct EagleCompatibilityCenterView: View {
 
             Section {
                 Picker(
-                    LaraL10n.text(en: "Feature channel", es: "Canal de funciones"),
+                    EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"),
                     selection: Binding(
                         get: { channel },
                         set: {
@@ -73,9 +73,9 @@ struct EagleCompatibilityCenterView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .accessibilityLabel(LaraL10n.text(en: "Feature channel", es: "Canal de funciones"))
+                .accessibilityLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"))
                 .accessibilityValue(channel.title)
-                .accessibilityHint(LaraL10n.text(
+                .accessibilityHint(EagleLocalization.text(
                     en: "Stable keeps only verified features. Advanced adds Scenes. Laboratory unlocks advanced system tools.",
                     es: "Estable mantiene solo funciones verificadas. Avanzado añade Escenas. Laboratorio desbloquea herramientas avanzadas del sistema."
                 ))
@@ -108,16 +108,16 @@ struct EagleCompatibilityCenterView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(feature.title)
                     .accessibilityValue(enabled
-                        ? LaraL10n.text(en: "Available", es: "Disponible")
-                        : LaraL10n.text(
+                        ? EagleLocalization.text(en: "Available", es: "Disponible")
+                        : EagleLocalization.text(
                             en: "Requires \(feature.minimumChannel.title)",
                             es: "Requiere \(feature.minimumChannel.title)"
                         ))
                 }
             } header: {
-                Text(LaraL10n.text(en: "Feature policy", es: "Política de funciones"))
+                Text(EagleLocalization.text(en: "Feature policy", es: "Política de funciones"))
             } footer: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Changing channel changes real feature availability. It never changes the supported iOS range or bypasses Prepare safety checks.",
                     es: "Cambiar el canal modifica la disponibilidad real de funciones. Nunca cambia el rango de iOS compatible ni evita las comprobaciones de Preparar."
                 ))
@@ -128,7 +128,7 @@ struct EagleCompatibilityCenterView: View {
                     showingLogs = true
                 } label: {
                     Label(
-                        LaraL10n.text(en: "Open live logs", es: "Abrir logs en vivo"),
+                        EagleLocalization.text(en: "Open live logs", es: "Abrir logs en vivo"),
                         systemImage: "terminal"
                     )
                 }
@@ -141,16 +141,16 @@ struct EagleCompatibilityCenterView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             } header: {
-                Text(LaraL10n.text(en: "Support", es: "Soporte"))
+                Text(EagleLocalization.text(en: "Support", es: "Soporte"))
             } footer: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "The snapshot contains no logs. A diagnostic report is created only when you request it and never runs during Prepare.",
                     es: "El resumen no contiene logs. El reporte de diagnóstico se crea solo cuando lo solicitas y nunca se ejecuta durante Preparar."
                 ))
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Compatibility", es: "Compatibilidad"))
+        .navigationTitle(EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingLogs) {
             LogsView(logger: globallogger)
@@ -205,13 +205,13 @@ struct EagleCompatibilityCenterView: View {
     private var supportTitle: String {
         switch support.status {
         case .supported:
-            return LaraL10n.text(en: "Supported", es: "Compatible")
+            return EagleLocalization.text(en: "Supported", es: "Compatible")
         case .testedNeedsMoreTesting:
-            return LaraL10n.text(en: "Limited testing", es: "Pruebas limitadas")
+            return EagleLocalization.text(en: "Limited testing", es: "Pruebas limitadas")
         case .possible:
-            return LaraL10n.text(en: "Laboratory", es: "Laboratorio")
+            return EagleLocalization.text(en: "Laboratory", es: "Laboratorio")
         case .unsupported:
-            return LaraL10n.text(en: "Unsupported", es: "No compatible")
+            return EagleLocalization.text(en: "Unsupported", es: "No compatible")
         }
     }
 
@@ -230,11 +230,11 @@ struct EagleCompatibilityCenterView: View {
     private var islandTitle: String {
         switch island.availability {
         case .supported:
-            return LaraL10n.text(en: "Available", es: "Disponible")
+            return EagleLocalization.text(en: "Available", es: "Disponible")
         case .unsupported:
-            return LaraL10n.text(en: "Not present", es: "No presente")
+            return EagleLocalization.text(en: "Not present", es: "No presente")
         case .unknown:
-            return LaraL10n.text(en: "Needs verification", es: "Requiere verificación")
+            return EagleLocalization.text(en: "Needs verification", es: "Requiere verificación")
         }
     }
 
