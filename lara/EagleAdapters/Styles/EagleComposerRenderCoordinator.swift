@@ -43,3 +43,45 @@ final class EagleComposerRenderCoordinator: ObservableObject {
         }
     }
 }
+
+/// Keeps media selection order separate from the order imports happen to finish.
+@MainActor
+final class EagleComposerSelectionCoordinator: ObservableObject {
+    @Published private(set) var isProcessing = false
+    private var latestRequest: UUID?
+    private var task: Task<Void, Never>?
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        latestRequest = nil
+        isProcessing = false
+    }
+
+    func load<Value>(
+        operation: @escaping @MainActor () async throws -> Value,
+        onSuccess: @escaping @MainActor (Value) -> Void,
+        onError: @escaping @MainActor (Error) -> Void,
+        onFinish: @escaping @MainActor () -> Void
+    ) {
+        cancel()
+        let request = UUID()
+        latestRequest = request
+        isProcessing = true
+        task = Task { @MainActor [weak self] in
+            let result: Result<Value, Error>
+            do { result = .success(try await operation()) }
+            catch { result = .failure(error) }
+            guard let self, self.latestRequest == request, !Task.isCancelled else { return }
+            self.latestRequest = nil
+            self.task = nil
+            self.isProcessing = false
+            switch result {
+            case .success(let value): onSuccess(value)
+            case .failure(let error): onError(error)
+            }
+            // A callback can start another selection; do not clear its picker.
+            if self.latestRequest == nil { onFinish() }
+        }
+    }
+}

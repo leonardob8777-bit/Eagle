@@ -4,11 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from feature_safety_deltas import font_view
+
 root = Path(__file__).resolve().parents[1]
 view_path = 'lara/views/tweaks/FontPicker.swift'
-assert (root / view_path).read_text() == subprocess.check_output(
+assert (root / view_path).read_text() == font_view(subprocess.check_output(
     ['git', 'show', f'6ff7296:{view_path}'], cwd=root, text=True
-), 'Font screen or apply flow changed'
+)), 'Font screen or apply flow changed'
 store = (root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift').read_text()
 transport = (root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift').read_text()
 assert 'URLSession.shared' not in store

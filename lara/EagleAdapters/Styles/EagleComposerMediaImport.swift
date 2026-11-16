@@ -24,13 +24,16 @@ enum EagleComposerMediaImport {
             guard let data = try await imageData(), let image = UIImage(data: data) else {
                 throw EagleComposerError.unsupportedSelection
             }
+            try Task.checkCancellation()
             return try EagleComposerAnalysis.analyze(image, sourceKind: .photo)
         }
 
         if contentTypes.contains(where: { $0.conforms(to: .movie) }),
            let imported = try await movie() {
             defer { try? FileManager.default.removeItem(at: imported.url) }
+            try Task.checkCancellation()
             let frame = try await EagleComposerVideo.bestFrame(from: imported.url)
+            try Task.checkCancellation()
             return try EagleComposerAnalysis.analyze(frame, sourceKind: .video)
         }
 

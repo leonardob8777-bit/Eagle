@@ -195,10 +195,12 @@ final class EagleFontRepositoryStore: ObservableObject {
 
         guard let remoteurl = URL(string: font.url) else { return }
         guard let localurl = localfonturl(repo: repo, font: font) else { return }
-        if FileManager.default.fileExists(atPath: localurl.path) { return }
+        if EagleFontRepositoryTransport.isFont(at: localurl) { return }
 
         do {
             let tempurl = try await transport.download(remoteurl)
+            defer { try? FileManager.default.removeItem(at: tempurl) }
+            try EagleFontRepositoryTransport.validateFont(at: tempurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {
@@ -220,10 +222,12 @@ final class EagleFontRepositoryStore: ObservableObject {
 
         guard let remoteurl = URL(string: emoji.url) else { return }
         guard let localurl = localemojiurl(repo: repo, emoji: emoji) else { return }
-        if FileManager.default.fileExists(atPath: localurl.path) { return }
+        if EagleFontRepositoryTransport.isFont(at: localurl) { return }
 
         do {
             let tempurl = try await transport.download(remoteurl)
+            defer { try? FileManager.default.removeItem(at: tempurl) }
+            try EagleFontRepositoryTransport.validateFont(at: tempurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {

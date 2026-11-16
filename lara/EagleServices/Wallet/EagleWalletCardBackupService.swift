@@ -14,8 +14,12 @@ struct EagleWalletCardBackupService {
     var fileManager: FileManager = .default
 
     func saveIfMissing(source: String, backup: String, maximumSize: Int) -> EagleWalletCardBackupResult {
-        guard !fileManager.fileExists(atPath: backup) else { return .existing }
-        guard let data = files.readPreferLocal(path: source, maximumSize: maximumSize) else { return .failed }
-        return files.writePreferLocal(path: backup, data: data) ? .created : .failed
+        if fileManager.fileExists(atPath: backup) {
+            return files.readCompletePreferLocal(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
+        }
+        guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize),
+              files.writePreferLocal(path: backup, data: data),
+              files.readCompletePreferLocal(path: backup, maximumSize: maximumSize) == data else { return .failed }
+        return .created
     }
 }

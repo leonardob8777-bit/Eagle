@@ -9,6 +9,8 @@ struct EagleWalletCardFileAccess {
     let vfsRead: (_ path: String, _ maximumSize: Int) -> Data?
     let vfsWrite: (_ path: String, _ data: Data) -> Bool
 
+    var vfsFileSize: (String) -> Int64 = { _ in -1 }
+
     func readVFS(path: String, maximumSize: Int) -> Data? {
         guard vfsReady() else { return nil }
         return vfsRead(path, maximumSize)
@@ -19,6 +21,24 @@ struct EagleWalletCardFileAccess {
             return data.count > maximumSize ? data.prefix(maximumSize) : data
         }
         return readVFS(path: path, maximumSize: maximumSize)
+    }
+
+    /// Destructive edits and backups require a full file, never a preview prefix.
+    func readCompletePreferLocal(path: String, maximumSize: Int) -> Data? {
+        guard maximumSize > 0 else { return nil }
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+           let size = (attributes[.size] as? NSNumber)?.int64Value {
+            guard size > 0, size <= Int64(maximumSize) else { return nil }
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                guard data.count == Int(size) else { return nil }
+                return data
+            }
+        }
+        guard vfsReady() else { return nil }
+        let size = vfsFileSize(path)
+        guard size > 0, size <= Int64(maximumSize),
+              let data = vfsRead(path, maximumSize), data.count == Int(size) else { return nil }
+        return data
     }
 
     func writePreferLocal(path: String, data: Data) -> Bool {
@@ -44,7 +64,8 @@ extension EagleWalletCardFileAccess {
             },
             vfsWrite: { path, data in
                 manager.vfsoverwritewithdata(target: path, data: data)
-            }
+            },
+            vfsFileSize: { manager.vfssize(path: $0) }
         )
     }
 }

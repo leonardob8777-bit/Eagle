@@ -5,6 +5,8 @@ import re
 import subprocess
 import tempfile
 
+from feature_safety_deltas import font_view, font_store
+
 root = Path(__file__).resolve().parents[1]
 reference = 'e0a867d'
 path = 'lara/views/tweaks/FontPicker.swift'
@@ -41,7 +43,7 @@ expected_current_view = previous_view.replace('EagleFontRepositoryStore.isDefaul
                                               'repostore.isDefaultRepo(repo.url)')
 expected_current_view = expected_current_view.replace('EagleFontRepositoryStore.defaultRepoURL',
                                                       'repostore.defaultRepoURL')
-assert expected_current_view == (root / path).read_text(), 'Repository screen changed outside settings binding'
+assert font_view(expected_current_view) == (root / path).read_text(), 'Repository screen changed outside settings binding'
 
 service_path = root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift'
 service = service_path.read_text()
@@ -79,7 +81,7 @@ expected_downloads = expected_downloads.replace(
     'let (repodata, _) = try await URLSession.shared.data(from: repourl)',
     'let repodata = try await transport.fetch(repourl)'
 )
-assert expected_downloads == service[service.index(download_start):], \
+assert font_store(expected_downloads) == service[service.index(download_start):], \
     'Repository download and decoding behavior changed'
 assert all(name not in service for name in ('laramgr', 'DarkSword', 'RemoteCall', 'SwiftUI'))
 print('PASS: repository screen and service match the reference outside relocation and naming', flush=True)

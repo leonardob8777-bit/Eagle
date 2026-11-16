@@ -152,6 +152,11 @@ struct FontPicker: View {
                                     fontLibrary.save(customfonts)
                                     return
                                 }
+                                guard EagleFontRepositoryTransport.isFont(at: URL(fileURLWithPath: font.path)) else {
+                                    access.record("Selected file is not a readable font")
+                                    EagleNotifications.shared.result(false, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: LaraL10n.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
+                                    return
+                                }
                                 let success = access.write(target: selectedTarget.path, source: font.path)
                                 success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
                                 EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: success
@@ -356,6 +361,10 @@ struct repofontrow: View {
 
         Button {
             if iddownloaded, let localurl {
+                guard EagleFontRepositoryTransport.isFont(at: localurl) else {
+                    Task { await repostore.dlfont(font, repo: repo) }
+                    return
+                }
                 let success = access.write(
                     target: EagleFontTargets.standard,
                     source: localurl.path
@@ -401,6 +410,10 @@ private struct repoemojirow: View {
                 access.record("emoji font must be .ttc, got .\(localurl.pathExtension)")
             		return
         		}
+                guard EagleFontRepositoryTransport.isFont(at: localurl) else {
+                    Task { await repostore.dlemoji(emoji, repo: repo) }
+                    return
+                }
                 let success = access.write(target: emojipath, source: localurl.path)
                 success ? access.record("emoji changed to \(emoji.name)") : access.record("failed to change emojis")
                 EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Emoji", es: "Emoji"), message: success

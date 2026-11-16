@@ -29,6 +29,8 @@ before = before.replace(old_observation, new_observation)
 before = before.replace("mgr.sbxready", "access.sandboxReady")
 before = before.replace("mgr.respring()", "access.respring()")
 current = (root / view_path).read_text()
+# Safety delta: backup/restore/document reads now require complete file data.
+current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 for start, end in [
     ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),
     ("    private func applycardnum(card: carditem, newsuffix: String) {", "    private func restorepassjson("),
@@ -63,6 +65,7 @@ import Foundation
     var writes: [(String, Data)] = []
     var readResult: Data? = Data([8, 9])
     var writeResult = true
+    func vfssize(path: String) -> Int64 { 2 }
     func vfsread(path: String, maxSize: Int) -> Data? {
         reads.append((path, maxSize))
         return readResult

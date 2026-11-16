@@ -107,7 +107,8 @@ struct EagleComposerView: View {
     @State private var analysis: EagleComposerAnalysis?
     @StateObject private var renderCoordinator = EagleComposerRenderCoordinator()
     @State private var intensity: EagleComposerIntensity = .balanced
-    @State private var isProcessing = false
+    @StateObject private var selectionCoordinator = EagleComposerSelectionCoordinator()
+    private var isProcessing: Bool { selectionCoordinator.isProcessing }
     @State private var errorMessage: String?
     @State private var savedMessage: String?
     @State private var includeWallpaper = true
@@ -225,8 +226,9 @@ struct EagleComposerView: View {
         }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
-            Task { await process(item) }
+            process(item)
         }
+        .onDisappear { selectionCoordinator.cancel() }
         .onChange(of: intensity) { _ in
             guard let analysis else { return }
             rebuildComposition(from: analysis)
@@ -559,6 +561,8 @@ struct EagleComposerView: View {
                         ForEach(store.matches) { match in
                             Button {
                                 if let restored = EagleComposerAnalysis.restore(from: match) {
+                                    selectionCoordinator.cancel()
+                                    pickerItem = nil
                                     let restoredIntensity = match.intensity
                                     intensity = restoredIntensity
                                     analysis = restored
@@ -721,21 +725,17 @@ struct EagleComposerView: View {
         }
     }
 
-    private func process(_ item: PhotosPickerItem) async {
-        isProcessing = true
+    private func process(_ item: PhotosPickerItem) {
         errorMessage = nil
-        defer {
-            isProcessing = false
-            pickerItem = nil
-        }
-
-        do {
-            let result = try await EagleComposerMediaImport.load(item)
-            analysis = result
-            rebuildComposition(from: result)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        selectionCoordinator.load(
+            operation: { try await EagleComposerMediaImport.load(item) },
+            onSuccess: { result in
+                analysis = result
+                rebuildComposition(from: result)
+            },
+            onError: { errorMessage = $0.localizedDescription },
+            onFinish: { pickerItem = nil }
+        )
     }
 }
 

@@ -456,7 +456,7 @@ struct CardView: View {
             status = LaraL10n.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
             return
         }
-        guard let data = fileAccess.readPreferLocal(path: backuppath, maximumSize: 16 * 1024 * 1024) else {
+        guard let data = fileAccess.readCompletePreferLocal(path: backuppath, maximumSize: 16 * 1024 * 1024) else {
             status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
@@ -482,7 +482,7 @@ struct CardView: View {
     }
 
     private func readpassjson(for card: carditem) -> Data? {
-        if let data = fileAccess.readPreferLocal(path: passjsonpath(for: card), maximumSize: 512 * 1024) {
+        if let data = fileAccess.readCompletePreferLocal(path: passjsonpath(for: card), maximumSize: 512 * 1024) {
             return data
         }
         return nil
@@ -535,7 +535,7 @@ struct CardView: View {
             status = LaraL10n.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
             return
         }
-        guard let data = fileAccess.readPreferLocal(path: backup, maximumSize: 512 * 1024) else {
+        guard let data = fileAccess.readCompletePreferLocal(path: backup, maximumSize: 512 * 1024) else {
             status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }

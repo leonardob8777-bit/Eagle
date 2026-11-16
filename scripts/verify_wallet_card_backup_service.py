@@ -8,6 +8,8 @@ root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"e4b535e:{view_path}"], cwd=root, text=True)
 current = (root / view_path).read_text()
+# Safety delta: backup/restore/document reads now require complete file data.
+current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 image_apply = current.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
 json_apply = current.split("    private func applycardnum(", 1)[1].split("    private func restorepassjson(", 1)[0]
 assert image_apply.index("guard backupifneeded(card: card) else") < image_apply.index("fileAccess.writePreferLocal(")
@@ -37,6 +39,7 @@ import Foundation
     var writes: [(String, Data)] = []
     var readResult: Data? = Data([8, 9])
     var writeResult = false
+    func vfssize(path: String) -> Int64 { readResult.map { Int64($0.count) } ?? -1 }
     func vfsread(path: String, maxSize: Int) -> Data? {
         reads.append((path, maxSize))
         return readResult
@@ -89,8 +92,23 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "Failed write leaves no local backup")
         manager.writeResult = true
         let vfsWritten = service.saveIfMissing(source: source.path, backup: deniedBackup.path, maximumSize: 16 * 1024 * 1024)
-        require(vfsWritten == .created && manager.writes.count == 2,
-                "Successful VFS fallback allows backup completion")
+        require(vfsWritten == .failed && manager.writes.count == 2,
+                "Unverified VFS backup readback stops the edit")
+        let oversized = root.appendingPathComponent("oversized.png")
+        let oversizedBackup = root.appendingPathComponent("oversized.png.backup")
+        try Data(repeating: 7, count: 16 * 1024 * 1024 + 1).write(to: oversized)
+        require(service.saveIfMissing(source: oversized.path, backup: oversizedBackup.path, maximumSize: 16 * 1024 * 1024) == .failed,
+                "Oversized source must not create a prefix backup")
+        require(!FileManager.default.fileExists(atPath: oversizedBackup.path), "No partial original created")
+        let emptyBackup = root.appendingPathComponent("empty.backup")
+        try Data().write(to: emptyBackup)
+        require(service.saveIfMissing(source: source.path, backup: emptyBackup.path, maximumSize: 4096) == .failed,
+                "Empty existing backup blocks edits")
+        manager.readResult = Data([8])
+        var incomplete = files
+        incomplete.vfsFileSize = { _ in 10 }
+        require(incomplete.readCompletePreferLocal(path: missing.path, maximumSize: 4096) == nil,
+                "Short native read cannot be a complete original")
         print("PASS: first-copy bytes, existing backup, read/write failures and VFS fallback results")
     }
 }
