@@ -96,6 +96,8 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Localization/EagleLocalization.swift",
     "lara/EagleCore/Preferences/EaglePreferenceKeys.swift",
     "lara/EagleCore/Preferences/EaglePreferenceTypes.swift",
+    "lara/EagleCore/Files/EagleFileItem.swift",
+    "lara/EagleCore/Files/EagleFileCollection.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleResult.swift",

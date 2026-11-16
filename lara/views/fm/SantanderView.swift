@@ -11,7 +11,7 @@ import Combine
 struct SantanderView: View {
     let startpath: String
 
-    @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedmethod: method = .hybrid
+    @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedmethod: EagleAccessMethod = .hybrid
     @ObservedObject private var access = EagleFileManagerAccess.live
     
     @State private var showsecret: Bool = false

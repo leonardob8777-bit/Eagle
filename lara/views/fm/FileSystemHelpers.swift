@@ -27,11 +27,6 @@ struct santandermsg: Identifiable {
     let text: String
 }
 
-enum santandersort: String, CaseIterable {
-    case az
-    case za
-}
-
 struct santanderlisting {
     let items: [santanderitem]
     let empty: String?
@@ -98,7 +93,7 @@ enum santanderfs {
 
         do {
             let names = try fm.contentsOfDirectory(atPath: item.path)
-            let mode = fmAppsDisplayMode(rawValue: UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? "") ?? .appName
+            let mode = EagleFileManagerAppsDisplayMode(rawValue: UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? "") ?? .appName
             let bundledirs = [
                 "/private/var/containers/Bundle/Application",
                 "/var/containers/Bundle/Application"
@@ -150,37 +145,19 @@ enum santanderfs {
     }
 
     static func filteritems(all: [santanderitem], base: String, query: String, showhidden: Bool, recsearch: Bool, sort: santandersort, readsbx: Bool) -> [santanderitem] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var items: [santanderitem]
-
-        if !q.isEmpty && recsearch && readsbx {
-            items = recsearchsbx(root: base, query: q)
-        } else if !q.isEmpty {
-            items = all.filter { $0.display.localizedCaseInsensitiveContains(q) || $0.path.localizedCaseInsensitiveContains(q) }
-        } else {
-            items = all
-        }
-
-        if q.isEmpty && !showhidden {
-            items = items.filter { !$0.name.hasPrefix(".") }
-        }
-
-        switch sort {
-        case .az:
-            items.sort { $0.display.localizedCaseInsensitiveCompare($1.display) == .orderedAscending }
-        case .za:
-            items.sort { $0.display.localizedCaseInsensitiveCompare($1.display) == .orderedDescending }
-        }
-
-        return items
+        EagleFileCollection.visible(
+            all: all,
+            query: query,
+            showsHiddenFiles: showhidden,
+            sort: sort,
+            recursiveSearch: recsearch && readsbx ? { recsearchsbx(root: base, query: $0) } : nil
+        )
     }
 
     static func emptymessage(shown: [santanderitem], all: [santanderitem], query: String, showhidden: Bool, fallback: String?) -> String? {
-        guard shown.isEmpty else { return nil }
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !q.isEmpty { return "No matching items." }
-        if !showhidden && !all.isEmpty { return "No visible items. Enable hidden files to show dotfiles." }
-        return fallback ?? "Directory is empty."
+        EagleFileCollection.emptyMessage(
+            shown: shown, all: all, query: query, showsHiddenFiles: showhidden, fallback: fallback
+        )
     }
 
     static func recsearchsbx(root: String, query: String) -> [santanderitem] {

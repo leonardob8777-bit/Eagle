@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## File manager representation and collection — 2026-11-16
+
+EagleCore owns file item identity, display information, file icons, sort
+order, collection filtering and empty-list messages. The existing file
+helpers supply the optional recursive search callback. File Manager reads
+the Eagle preference types directly, with aliases for existing item callers.
+
+An isolated comparison against d01e32d matched 448 filtering scenarios,
+all empty-message alternatives and recursive callback use. It checked
+hidden files, repeated display names and file representation. Project
+membership and the file access adapter checks passed. The independent
+module and unsigned iOS arm64e app built in Debug and Release.
+Physical iPhone directory browsing remains pending.
+
 ## Settings and Laboratory separation — 2026-11-16
 
 General Settings and LaboratoryToolsView now have separate sources and
