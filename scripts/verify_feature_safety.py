@@ -9,7 +9,9 @@ root = Path(__file__).resolve().parents[1]
 coordinator = declaration((root / 'lara/EagleAdapters/Styles/EagleComposerRenderCoordinator.swift').read_text(),
                           '@MainActor\nfinal class EagleComposerSelectionCoordinator:')
 view = (root / 'lara/views/styles/EagleComposerView.swift').read_text()
-assert 'selectionCoordinator.load(' in view and '.onDisappear { selectionCoordinator.cancel() }' in view
+assert 'selectionCoordinator.load(' in view
+on_disappear = declaration(view, '.onDisappear')
+assert 'selectionCoordinator.cancel()' in on_disappear and 'pickerItem = nil' in on_disappear
 assert 'selectionCoordinator.cancel()\n                                    pickerItem = nil' in view
 assert 'Task { await process(item) }' not in view
 font = (root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift').read_text()

@@ -228,7 +228,10 @@ struct EagleComposerView: View {
             guard let item else { return }
             process(item)
         }
-        .onDisappear { selectionCoordinator.cancel() }
+        .onDisappear {
+            selectionCoordinator.cancel()
+            pickerItem = nil
+        }
         .onChange(of: intensity) { _ in
             guard let analysis else { return }
             rebuildComposition(from: analysis)
