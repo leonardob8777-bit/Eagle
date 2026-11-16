@@ -15,10 +15,7 @@ struct santanderfileview: View {
 
     @State private var preview: EagleFilePreview = .loading
     @State private var resources = EagleFilePreviewResources()
-    @State private var editing = false
-    @State private var editable = false
-    @State private var text = ""
-    @State private var original = ""
+    @State private var editor = EagleFileEditor()
     @State private var query = ""
     @State private var msg: EagleFileMessage?
     @State private var exporturl: URL?
@@ -32,8 +29,8 @@ struct santanderfileview: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             case let .text(value, canedit):
-                if editing && canedit {
-                    TextEditor(text: $text)
+                if editor.isEditing && canedit {
+                    TextEditor(text: $editor.text)
                         .font(.system(.body, design: .monospaced))
                         .padding(.horizontal, 4)
                 } else {
@@ -81,8 +78,8 @@ struct santanderfileview: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if caneditfile {
-                    Button(editing ? "Save" : "Edit") {
-                        if editing {
+                    Button(editor.isEditing ? "Save" : "Edit") {
+                        if editor.isEditing {
                             save()
                         } else {
                             startedit()
@@ -142,61 +139,34 @@ struct santanderfileview: View {
                 }
                 guard resources.accept(request, createdFiles: createdFiles) else { return }
                 preview = loaded.preview
-                text = loaded.text
-                original = loaded.text
-                editable = loaded.editable
+                editor.receive(text: loaded.text, editable: loaded.editable)
                 exporturl = outurl
             }
         }
     }
 
     private func startedit() {
-        guard editable else {
+        guard editor.beginEditing() else {
             msg = EagleFileMessage(title: "Edit Unavailable", text: "This file type isn't editable in the viewer.")
             return
         }
-        editing = true
-        text = original
     }
 
     private func save() {
-        let data: Data
-
-        if item.path.hasSuffix(".plist") {
-            do {
-                let obj = try PropertyListSerialization.propertyList(
-                    from: Data(text.utf8),
-                    options: [],
-                    format: nil
-                )
-
-                data = try PropertyListSerialization.data(
-                    fromPropertyList: obj,
-                    format: .binary,
-                    options: 0
-                )
-            } catch {
-                msg = EagleFileMessage(
-                    title: "Save Failed",
-                    text: "Invalid plist format."
-                )
-                return
-            }
-        } else {
-            data = Data(text.utf8)
+        let result = editor.save(path: item.path) { data in
+            santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)
         }
-        
-        let ok = santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)
-        if ok {
-            editing = false
-            original = text
-            preview = .text(text, true)
+        switch result {
+        case .saved:
+            preview = .text(editor.text, true)
             msg = EagleFileMessage(title: "Saved", text: "File updated.")
             if !readsbx {
                 exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
                 resources.retainCreatedFile(exporturl)
             }
-        } else {
+        case .invalidPropertyList:
+            msg = EagleFileMessage(title: "Save Failed", text: "Invalid plist format.")
+        case .writeFailed:
             msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
         }
     }

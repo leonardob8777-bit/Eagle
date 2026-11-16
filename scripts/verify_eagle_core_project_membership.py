@@ -100,6 +100,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Files/EagleFileInformation.swift",
     "lara/EagleCore/Files/EagleFileModels.swift",
     "lara/EagleCore/Files/EagleFileContent.swift",
+    "lara/EagleCore/Files/EagleFileEditor.swift",
     "lara/EagleCore/Files/EagleFileCollection.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",

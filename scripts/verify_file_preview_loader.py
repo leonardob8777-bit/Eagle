@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_editor import verify_editor_migration
 
 
 def verify_source_migration(root):
@@ -54,7 +55,8 @@ import UniformTypeIdentifiers
     assert all(symbol not in adapter for symbol in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword"))
     expected_view = view.replace(preview + "\n\n", "", 1).replace("\n" + loaded + "\n", "\n", 1)
     expected_view = expected_view.replace("santanderpreview", "EagleFilePreview").rstrip() + "\n"
-    assert (root / view_path).read_text() == expected_view, "Viewer edit, save, ownership or export changed"
+    # Validate the editor extraction, then compare its reference with this migration.
+    assert verify_editor_migration(root) == expected_view, "Viewer edit, save, ownership or export changed"
     expected_helper = helper.replace(load, '''static func loadfile(item: santanderitem, readsbx: Bool) -> EagleLoadedFile {
         EagleFilePreviewLoader.load(
             item: item,

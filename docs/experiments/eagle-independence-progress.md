@@ -1,5 +1,26 @@
 # Eagle independence progress — 2026-11-09
 
+## File editor state and save preparation — 2026-11-16
+
+EagleFileEditor in Core owns the editor text, original text, editing state and
+save preparation. It validates and converts lowercase `.plist` paths to binary
+plists and passes other text as UTF-8 to an injected write operation. Only a
+successful write commits the original text and ends editing. FileView binds to
+this state and retains its existing messages, access flags and export refresh.
+The actual file-access routines and native engine are unchanged.
+
+Run `python3 scripts/verify_file_editor.py` to compare 80 save cases with
+reference commit 36973e8 using the actual before/after view handlers and
+simulated writes/exports. Coverage includes invalid plists with no write,
+binary plist content, UTF-8, case-sensitive suffix handling, both access flags,
+successful and failed writes, failed-write retry, read-only editing, export
+tracking and reloading. Source comparison preserves the rest of the viewer.
+Preview selection, temporary-copy cleanup, directory-store and file-manager
+access checks passed. Project membership passed for 243 sources and rejected
+516 invalid cases. The independent module and unsigned iOS arm64e app built in
+Debug and Release.
+Physical iPhone editing, saving and export validation remain pending.
+
 ## File preview selection and read boundary — 2026-11-16
 
 EagleFilePreviewLoader owns the preview state/result types, media classification
