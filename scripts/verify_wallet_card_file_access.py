@@ -30,6 +30,7 @@ before = before.replace("mgr.sbxready", "access.sandboxReady")
 before = before.replace("mgr.respring()", "access.respring()")
 current = (root / view_path).read_text()
 # Safety delta: backup/restore/document reads now require complete file data.
+current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
 current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 for start, end in [
     ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),

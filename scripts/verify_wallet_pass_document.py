@@ -9,6 +9,7 @@ view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"0e54808:{view_path}"], cwd=root, text=True)
 current = (root / view_path).read_text()
 # Safety delta: backup/restore/document reads now require complete file data.
+current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
 current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 seams = [
     ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),

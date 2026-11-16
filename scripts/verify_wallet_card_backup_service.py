@@ -9,6 +9,10 @@ view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"e4b535e:{view_path}"], cwd=root, text=True)
 current = (root / view_path).read_text()
 # Safety delta: backup/restore/document reads now require complete file data.
+for method, backup in [("restoreimg", "backuppath"), ("restorepassjson", "backup")]:
+    action = current.split(f"    private func {method}(", 1)[1].split("    private func ", 1)[0]
+    assert action.index(f"backupService.readVerifiedBackup(path: {backup},") < action.index("fileAccess.writePreferLocal(")
+current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
 current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 image_apply = current.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
 json_apply = current.split("    private func applycardnum(", 1)[1].split("    private func restorepassjson(", 1)[0]
@@ -57,7 +61,10 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let backup = root.appendingPathComponent("card.png.backup")
         let manager = laramgr()
         let files = EagleWalletCardFileAccess.legacy(manager: manager)
-        let service = EagleWalletCardBackupService(files: files)
+        let domain = "wallet-backup-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let service = EagleWalletCardBackupService(files: files, defaults: defaults)
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Construction has no file operation")
         let original = Data([1, 2, 3])
         try original.write(to: source)
@@ -65,6 +72,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(first == .created, "First backup reports success")
         let firstBackup = try Data(contentsOf: backup)
         require(firstBackup == original, "First backup preserves original bytes")
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
+                "A confirmed backup remains usable for restoration")
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Local backup avoids VFS")
         try Data([4, 5]).write(to: source)
         let existing = service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
@@ -109,7 +118,57 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         incomplete.vfsFileSize = { _ in 10 }
         require(incomplete.readCompletePreferLocal(path: missing.path, maximumSize: 4096) == nil,
                 "Short native read cannot be a complete original")
-        print("PASS: first-copy bytes, existing backup, read/write failures and VFS fallback results")
+        for reportsSuccess in [false, true] {
+            let partial = root.appendingPathComponent("partial-\(reportsSuccess)/card.backup")
+            var writes = 0
+            let partialFiles = EagleWalletCardFileAccess(
+                vfsReady: { true }, vfsRead: { _, _ in nil },
+                vfsWrite: { path, _ in
+                    writes += 1
+                    do {
+                        try FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try Data([9]).write(to: URL(fileURLWithPath: path))
+                    } catch { preconditionFailure(error.localizedDescription) }
+                    return reportsSuccess
+                }
+            )
+            let partialService = EagleWalletCardBackupService(files: partialFiles, defaults: defaults)
+            require(partialService.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .failed,
+                    "Partial failed or mismatched backup cannot succeed")
+            require(!FileManager.default.fileExists(atPath: partial.path), "Newly owned partial backup is discarded")
+            // Recreate the failed bytes as though cleanup were denied or the app
+            // relaunched before cleanup. The persistent marker must reject it.
+            try Data([9]).write(to: partial)
+            let retry = EagleWalletCardBackupService(files: partialFiles, defaults: UserDefaults(suiteName: domain)!)
+            require(retry.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .failed && writes == 1,
+                    "Unverified partial backup is never accepted as legacy")
+            require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == nil,
+                    "Restore rejects unverified bytes even when the whole partial file can be read")
+            let rejectedBytes = try Data(contentsOf: partial)
+            require(rejectedBytes == Data([9]), "Retry does not delete an existing backup")
+            try FileManager.default.removeItem(at: partial)
+            require(service.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .created,
+                    "A later attempt with no backup can create and verify a complete copy")
+            require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == Data([4, 5]),
+                    "Successful retry clears the pending marker")
+        }
+        let unexpectedDirectory = root.appendingPathComponent("directory-fallback/card.backup")
+        let sentinel = unexpectedDirectory.appendingPathComponent("keep")
+        let directoryCollision = EagleWalletCardFileAccess(
+            vfsReady: { true }, vfsRead: { _, _ in nil },
+            vfsWrite: { _, _ in
+                do {
+                    try FileManager.default.createDirectory(at: unexpectedDirectory, withIntermediateDirectories: true)
+                    try Data([5]).write(to: sentinel)
+                } catch { preconditionFailure(error.localizedDescription) }
+                return false
+            }
+        )
+        let safeCleanup = EagleWalletCardBackupService(files: directoryCollision, defaults: defaults)
+        require(safeCleanup.saveIfMissing(source: source.path, backup: unexpectedDirectory.path, maximumSize: 4096) == .failed,
+                "A directory at the failed backup destination cannot become an original")
+        require(FileManager.default.fileExists(atPath: sentinel.path), "Cleanup must not remove an unexpected directory")
+        print("PASS: first-copy bytes, preserved existing backups, read/write failures, unverified retry and restore rejection, verified retry and VFS fallback")
     }
 }
 '''
