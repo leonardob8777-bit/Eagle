@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_sandbox_directory_listing import verify_listing_migration
 
 
 def verify_reader_migration(root):
@@ -37,7 +38,8 @@ def verify_reader_migration(root):
     expected = expected.replace(declaration(previous, "static func sbxfilesize("), '''static func sbxfilesize(path: String) -> Int64? {
         EagleFileReader.sandboxFileSize(path: path)
     }''', 1)
-    assert (root / path).read_text() == expected, "File helper changed outside read/copy delegation"
+    # Validate the subsequent listing/name extraction, then compare its reference.
+    assert verify_listing_migration(root) == expected, "File helper changed outside read/copy delegation"
     reader = (root / "lara/EagleAdapters/Files/EagleFileReader.swift").read_text()
     assert [line for line in reader.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(symbol not in reader for symbol in ("laramgr", "RemoteCall", "vfs_", "DarkSword", "UIKit", "SwiftUI"))

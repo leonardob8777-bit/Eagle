@@ -57,67 +57,15 @@ enum santanderfs {
     }
 
     static func listsbx(item: santanderitem) -> EagleDirectoryListing {
-        let fm = FileManager.default
-        var isdir = ObjCBool(false)
-        let exists = fm.fileExists(atPath: item.path, isDirectory: &isdir)
-        guard exists, isdir.boolValue else {
-            return EagleDirectoryListing(items: [], empty: "Directory no longer exists.")
-        }
-        guard fm.isReadableFile(atPath: item.path) else {
-            return EagleDirectoryListing(items: [], empty: "Cannot list directory (missing permissions).")
-        }
-
-        do {
-            let names = try fm.contentsOfDirectory(atPath: item.path)
-            let mode = EagleFileManagerAppsDisplayMode(rawValue: UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? "") ?? .appName
-            let bundledirs = [
-                "/private/var/containers/Bundle/Application",
-                "/var/containers/Bundle/Application"
-            ]
-            var appnames: [String: String] = [:]
-
-            if mode == .appName {
-                appnames = appnamecache()
-            }
-
-            let items = names.map { name in
-                let full = item.path == "/" ? "/" + name : item.path + "/" + name
-                var isdir = ObjCBool(false)
-                fm.fileExists(atPath: full, isDirectory: &isdir)
-                var display = name
-                var isApp = false
-                var appUDID = ""
-
-                if mode != .UUID, isdir.boolValue {
-                    if bundledirs.contains(item.path), mode == .appName {
-                        display = bundleappname(at: full) ?? name
-                        isApp = true
-                        appUDID = name
-                    } else if let bundleid = bundleidforcontainer(at: full) {
-                        switch mode {
-                        case .appName:
-                            display = appnames[bundleid] ?? bundleid
-                            isApp = true
-                            appUDID = name
-                        case .bundleID:
-                            display = bundleid
-                        case .UUID:
-                            break
-                        }
-                    }
-                }
-
-                return santanderitem(path: full, isdir: isdir.boolValue, display: display, isApp: isApp, appUDID: appUDID)
-            }
-
-            return EagleDirectoryListing(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
-        } catch {
-            let err = error as NSError
-            if err.domain == NSCocoaErrorDomain && err.code == NSFileReadNoPermissionError {
-                return EagleDirectoryListing(items: [], empty: "Cannot list directory (missing permissions).")
-            }
-            return EagleDirectoryListing(items: [], empty: "Unable to list directory: \(err.localizedDescription)")
-        }
+        EagleSandboxDirectoryListing.list(
+            item: item,
+            displayMode: {
+                EagleFileManagerAppsDisplayMode(rawValue: UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? "") ?? .appName
+            },
+            applicationNames: { appnamecache() },
+            applicationName: { bundleappname(at: $0) },
+            containerIdentifier: { bundleidforcontainer(at: $0) }
+        )
     }
 
     static func filteritems(all: [santanderitem], base: String, query: String, showhidden: Bool, recsearch: Bool, sort: santandersort, readsbx: Bool) -> [santanderitem] {
@@ -297,45 +245,14 @@ enum santanderfs {
     }
 
     static func appnamecache() -> [String: String] {
-        let fm = FileManager.default
-        let bundlepath = "/private/var/containers/Bundle/Application"
-        guard let apps = try? fm.contentsOfDirectory(atPath: bundlepath) else { return [:] }
-        var out: [String: String] = [:]
-
-        for app in apps {
-            let apppath = bundlepath + "/" + app
-            guard let contents = try? fm.contentsOfDirectory(atPath: apppath) else { continue }
-            for item in contents where item.hasSuffix(".app") {
-                let infopath = apppath + "/" + item + "/Info.plist"
-                guard let plist = NSDictionary(contentsOf: URL(fileURLWithPath: infopath)),
-                      let bundleid = plist["CFBundleIdentifier"] as? String else { continue }
-                let appname = (plist["CFBundleDisplayName"] as? String) ??
-                    (plist["CFBundleName"] as? String) ??
-                    (plist["CFBundleExecutable"] as? String) ??
-                    bundleid
-                out[bundleid] = appname
-                break
-            }
-        }
-
-        return out
+        EagleApplicationNames.cache()
     }
 
     static func bundleappname(at path: String) -> String? {
-        guard let contents = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
-        for item in contents where item.hasSuffix(".app") {
-            let infopath = path + "/" + item + "/Info.plist"
-            guard let plist = NSDictionary(contentsOf: URL(fileURLWithPath: infopath)) else { continue }
-            return (plist["CFBundleDisplayName"] as? String) ??
-                (plist["CFBundleName"] as? String) ??
-                (plist["CFBundleExecutable"] as? String)
-        }
-        return nil
+        EagleApplicationNames.bundleName(at: path)
     }
 
     static func bundleidforcontainer(at path: String) -> String? {
-        let meta = path + "/.com.apple.mobile_container_manager.metadata.plist"
-        guard let plist = NSDictionary(contentsOf: URL(fileURLWithPath: meta)) else { return nil }
-        return plist["MCMMetadataIdentifier"] as? String
+        EagleApplicationNames.containerIdentifier(at: path)
     }
 }

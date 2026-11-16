@@ -1,5 +1,30 @@
 # Eagle independence progress — 2026-11-09
 
+## Sandbox directory listing and application names — 2026-11-16
+
+EagleSandboxDirectoryListing owns sandbox directory presentation and receives
+the display mode and application metadata through explicit callbacks.
+EagleApplicationNames owns the bundle/container metadata scan and existing name
+fallbacks. The compatibility helper still supplies the saved display preference;
+the adapter requests it after successfully reading the directory, preserving
+the previous timing. UUID, Bundle ID and App Name behavior, both bundle roots,
+item order, app flags and messages are preserved. Native access, recursive
+search and file mutations are unchanged.
+
+Run `python3 scripts/verify_sandbox_directory_listing.py` for 30 differential
+listing cases against da1fa69, plus simulated Foundation permission/read errors.
+Run `python3 scripts/verify_application_names.py` for 19 bundle-name cases,
+eight metadata cases and cache fallback/order comparison with the same commit.
+The fixtures use scratch directories and XML/binary plists; they do not scan
+applications or protected containers on an iPhone. Read/copy, preview cleanup,
+editor, access and directory-store regression checks passed. Project membership
+passed for 246 sources and rejected 525 invalid cases. The unsigned arm64e app
+and independent module built in Debug and Release. The isolated module initially
+exceeded its 55-second compile timeout, including a serial retry; allowing 180
+seconds for that compile step resolved the timeout without changing compiler
+flags, membership or symbol checks. Physical iPhone directory presentation and
+application-name validation remain pending.
+
 ## Bounded file reads and temporary-copy access — 2026-11-16
 
 EagleFileReader owns sandbox file reads, size checks and creation of temporary

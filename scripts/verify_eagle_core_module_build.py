@@ -12,8 +12,8 @@ import subprocess
 import tempfile
 
 
-def run(command):
-    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=55)
+def run(command, timeout=55):
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
 
 
 STORE_RELATIVE_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift"
@@ -121,8 +121,8 @@ def main():
 
     repo = Path(__file__).resolve().parents[1]
     membership = inspect_membership(load_project(repo), repo)
-    assert membership["core_count"] == 126 and membership["adapter_count"] == 69
-    assert membership["service_count"] == 49 and membership["source_count"] == 244
+    assert membership["core_count"] == 126 and membership["adapter_count"] == 71
+    assert membership["service_count"] == 49 and membership["source_count"] == 246
     assert membership["source_paths"] == list(APP_VALIDATION_RELATIVE_PATHS)
     print(
         f"PASS: real project membership verified for {membership['source_count']} sources "
@@ -172,7 +172,7 @@ def main():
                     *map(str, core_sources), *map(str, adapter_sources),
                     str(press_style),
                     str(bootstrap), "-o", str(library),
-                ])
+                ], timeout=180)  # Allow the full module to rebuild its cold SDK cache.
             except subprocess.CalledProcessError as error:
                 if error.stdout:
                     print(error.stdout[-8000:].rstrip(), flush=True)
