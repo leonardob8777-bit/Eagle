@@ -7,3 +7,4 @@ typealias santandernav = EagleFileNavigation
 typealias santandermsg = EagleFileMessage
 typealias santanderlisting = EagleDirectoryListing
 typealias santanderfiledoc = EagleFileDocument
+typealias FileInfoProperties = EagleFileInformation

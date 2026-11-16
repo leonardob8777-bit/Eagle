@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## File metadata model and reader — 2026-11-16
+
+EagleFileInformation in Core owns the information shown in the file details
+sheet. EagleFileMetadata reads that information through Foundation APIs.
+The sheet uses the adapter directly and the original helper remains a
+compatibility entry point.
+
+A temporary-file comparison against 32da2bf matched nine cases covering
+files, directories, empty contents, Unicode paths, symlinks, missing paths
+and permissions. Source comparison preserved the sheet's fields and body.
+Directory loading and file access checks passed. The independent module
+and unsigned iOS arm64e app built in Debug and Release. Physical iPhone
+file details validation remains pending.
+
 ## File content presentation and export document — 2026-11-16
 
 EagleFileContent in Core formats file data for the viewer. It preserves

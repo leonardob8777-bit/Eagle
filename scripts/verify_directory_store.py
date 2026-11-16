@@ -61,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
         str(code), str(root / "lara/EagleServices/Files/EagleDirectoryStore.swift"),
         str(root / "lara/EagleCore/Files/EagleFileCollection.swift"),
         str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+        str(root / "lara/EagleCore/Files/EagleFileInformation.swift"),
         str(root / "lara/EagleCore/Files/EagleFileModels.swift"),
         str(root / "lara/EagleAdapters/Files/EagleFileClipboard.swift"),
         str(root / "lara/EagleAdapters/Files/EagleFileDocument.swift"),

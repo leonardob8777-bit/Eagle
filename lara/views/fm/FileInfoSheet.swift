@@ -8,26 +8,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct FileInfoProperties {
-    var id = UUID()
-    var fileExists: Bool
-    var kind: String
-    var uttype: String
-    var size: Int
-    var created: String
-    var modified: String
-    var isSymlink: Bool
-    var posixPerms: String
-    var owner: String
-    var group: String
-    var readable: Bool
-    var writable: Bool
-    var executable: Bool
-}
-
 struct infosheetcontent: View {
     let entry: santanderitem
-    @State private var fileInfo: FileInfoProperties?
+    @State private var fileInfo: EagleFileInformation?
     
     var body: some View {
         Group {
@@ -37,7 +20,7 @@ struct infosheetcontent: View {
                 ProgressView()
                     .onAppear {
                         DispatchQueue.global(qos: .userInitiated).async {
-                            let info = santanderfs.fileDetails(path: entry.path)
+                            let info = EagleFileMetadata.read(path: entry.path)
                             DispatchQueue.main.async {
                                 fileInfo = info
                             }
@@ -52,7 +35,7 @@ struct santanderinfosheet: View {
     @Environment(\.dismiss) var dismiss
     
     var name: String
-    var file: FileInfoProperties
+    var file: EagleFileInformation
     
     var body: some View {
         NavigationStack {
