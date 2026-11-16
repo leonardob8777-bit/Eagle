@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Shared preference migration — 2026-11-15
+
+EagleCore defines the existing access-method and log-display preference
+keys. The Preferences adapter owns migration and the compatible writes
+used by Settings. Startup continues to call the same migration API.
+
+An isolated comparison against 33da8d2 matched 1,764 combinations of old
+and current preferences, corrupt method values and migration versions.
+Repeated runs preserved migrated data. Diagnostic capture and rotation,
+project membership and Passcode navigation checks also passed.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Physical iPhone preference readback remains pending.
+
 ## Customize card presentation — 2026-11-15
 
 EagleHomeCards contains the feature card, Aura hero, tool row and count

@@ -1,12 +1,5 @@
 import Foundation
 
-enum EaglePreferenceKeys {
-    static let accessMethod = "selectedMethod"
-    static let legacyAccessMethod = "selectedmethod"
-    static let disableLogDividers = "loggerNoBS"
-    static let legacyDisableLogDividers = "loggernobullshit"
-}
-
 enum EaglePreferenceMigration {
     private static let versionKey = "eagle.preferenceMigration.version"
     private static let currentVersion = 1

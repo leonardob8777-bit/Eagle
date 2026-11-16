@@ -15,6 +15,9 @@ from verify_eagle_log_history import verify_manager_sources
 
 INTEGRATION_REFERENCE = "fcdc40b"
 LOGS_VIEW = "lara/views/app/LogsView.swift"
+KEYS_PATH = "lara/EagleCore/Preferences/EaglePreferenceKeys.swift"
+MIGRATION_PATH = "lara/EagleAdapters/Preferences/EaglePreferenceMigration.swift"
+
 SEARCH_PATH = "lara/EagleCore/Diagnostics/EagleLogSearch.swift"
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -73,10 +76,17 @@ def verify_sources(repo):
     # delivery, file consumers and lifecycle retain their existing connection.
     verify_manager_sources(repo)
     for path in (
-        "lara/classes/EaglePrepareDiagnostics.swift", "lara/config/EaglePreferenceMigration.swift",
+        "lara/classes/EaglePrepareDiagnostics.swift",
     ):
         assert (repo / path).read_text() == public_source(repo, path), f"Unrelated consumer changed: {path}"
     from verify_eagle_core_module_build import declaration
+
+    previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")
+    migration_start = previous_preferences.index("enum EaglePreferenceMigration")
+    assert (repo / KEYS_PATH).read_text() == previous_preferences[:migration_start].rstrip().replace(
+        "enum EaglePreferenceKeys", "nonisolated enum EaglePreferenceKeys", 1
+    ) + "\n"
+    assert (repo / MIGRATION_PATH).read_text() == "import Foundation\n\n" + previous_preferences[migration_start:]
 
     expected_view = public_source(repo, LOGS_VIEW)
     old_filter = declaration(expected_view, "    private var filteredLogs:")
@@ -120,7 +130,7 @@ def main():
         executable = work / "logger-checks"
         run([
             "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / OWNED_PATH),
-            str(repo / LEGACY_PATH), str(repo / "lara/config/EaglePreferenceMigration.swift"),
+            str(repo / LEGACY_PATH), str(repo / KEYS_PATH), str(repo / MIGRATION_PATH),
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])
