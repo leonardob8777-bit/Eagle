@@ -179,25 +179,14 @@ enum santanderfs {
         EagleFileMetadata.read(path: path)
     }
 
-    static func loadfile(item: santanderitem, readsbx: Bool) -> santanderloadedfile {
-        if isimage(item) {
-            if let data = readdata(path: item.path, readsbx: readsbx, max: 8 * 1024 * 1024),
-               let img = UIImage(data: data) {
-                return santanderloadedfile(preview: .image(img), text: "", editable: false)
-            }
-        }
-
-        if ismedia(item), let url = preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024) {
-            return santanderloadedfile(preview: .media(url), text: "", editable: false)
-        }
-
-        guard let data = readdata(path: item.path, readsbx: readsbx, max: 2 * 1024 * 1024) else {
-            let err = readsbx ? "Failed to read file.\n\n" + unreadabledetails(path: item.path) : "Failed to read file."
-            return santanderloadedfile(preview: .error(err), text: err, editable: false)
-        }
-
-        let rendered = render(data: data)
-        return santanderloadedfile(preview: .text(rendered.text, rendered.editable), text: rendered.text, editable: rendered.editable)
+    static func loadfile(item: santanderitem, readsbx: Bool) -> EagleLoadedFile {
+        EagleFilePreviewLoader.load(
+            item: item,
+            readsSandbox: readsbx,
+            readData: { readdata(path: $0, readsbx: readsbx, max: $1) },
+            prepareMedia: { preparetemp(item: $0, readsbx: readsbx, maxbytes: $1) },
+            unreadableDetails: { unreadabledetails(path: $0) }
+        )
     }
 
     static func writefile(path: String, data: Data, readsbx: Bool, writevfs: Bool) -> Bool {
@@ -266,19 +255,11 @@ enum santanderfs {
     }
 
     static func isimage(_ item: santanderitem) -> Bool {
-        if let type = item.type, type.isSubtype(of: .image) { return true }
-        let ext = (item.path as NSString).pathExtension.lowercased()
-        return ["png", "jpg", "jpeg", "gif", "heic", "heif", "bmp", "tif", "tiff", "webp"].contains(ext)
+        EagleFilePreviewLoader.isImage(item)
     }
 
     static func ismedia(_ item: santanderitem) -> Bool {
-        if let type = item.type, type.isSubtype(of: .audio) || type.isSubtype(of: .movie) || type.isSubtype(of: .video) {
-            return true
-        }
-        let ext = (item.path as NSString).pathExtension.lowercased()
-        if ["mp4", "mov", "m4v", "avi", "mkv"].contains(ext) { return true }
-        if ["mp3", "m4a", "m4b", "aac", "aiff", "wav", "caf", "flac", "opus", "ogg", "wma", "amr", "3gp"].contains(ext) { return true }
-        return false
+        EagleFilePreviewLoader.isMedia(item)
     }
 
     static func render(data: Data) -> (text: String, editable: Bool) {

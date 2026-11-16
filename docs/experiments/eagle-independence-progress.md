@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## File preview selection and read boundary — 2026-11-16
+
+EagleFilePreviewLoader owns the preview state/result types, media classification
+and selection of image, media, text or an error. It receives explicit callbacks
+for reading data, preparing a media URL and describing an unreadable file.
+FileView uses Eagle's preview model. The existing helper forwards those
+callbacks to the same access and temporary-copy routines, preserving the
+8 MiB image, 2 MiB content and 128 MiB media limits and fallback order.
+Native access and file writes remain unchanged behind the compatibility helper.
+
+Run `python3 scripts/verify_file_preview_loader.py` to compare 24 preview cases,
+68 type classifications, exact read sequences/limits and the actual integration
+wrapper with reference commit 9d28946. The host fixture simulates reads and image
+decoding; it does not validate UIKit decoding or media playback on an iPhone.
+Source comparison also preserves editing, saving, exporting and copy ownership.
+The preview-copy cleanup, directory-store and file-manager access checks passed.
+Project membership passed for 242 sources and rejected 516 invalid cases. The
+independent module and unsigned iOS arm64e app built in Debug and Release.
+Physical iPhone preview, playback and export validation remain pending.
+
 ## File preview lifetime and temporary copies — 2026-11-16
 
 EagleFilePreviewResources tracks the files created for the preview and

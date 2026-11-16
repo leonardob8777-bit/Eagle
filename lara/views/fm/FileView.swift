@@ -8,20 +8,12 @@
 import SwiftUI
 import _AVKit_SwiftUI
 
-enum santanderpreview {
-    case loading
-    case text(String, Bool)
-    case image(UIImage)
-    case media(URL)
-    case error(String)
-}
-
 struct santanderfileview: View {
     let item: santanderitem
     let readsbx: Bool
     let writevfs: Bool
 
-    @State private var preview: santanderpreview = .loading
+    @State private var preview: EagleFilePreview = .loading
     @State private var resources = EagleFilePreviewResources()
     @State private var editing = false
     @State private var editable = false
@@ -232,10 +224,4 @@ struct santanderfileview: View {
     private func cleanup() {
         resources.close()
     }
-}
-
-struct santanderloadedfile {
-    let preview: santanderpreview
-    let text: String
-    let editable: Bool
 }

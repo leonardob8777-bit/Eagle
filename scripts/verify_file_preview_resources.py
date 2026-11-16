@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_preview_loader import verify_source_migration
 
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/fm/FileView.swift"
@@ -14,7 +15,9 @@ reference = "f8db7a0"
 def previous(path):
     return subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
 
-view = (root / view_path).read_text()
+# Validate the current loader extraction, then compare its reference sources
+# with the earlier ownership migration. Runtime cleanup uses the current helper.
+view, helpers = verify_source_migration(root)
 expected = previous(view_path)
 expected = expected.replace(
     "    @State private var preview: santanderpreview = .loading\n",
@@ -53,7 +56,6 @@ expected = expected.replace(
 )
 assert view == expected, "Viewer ownership, reader bindings, edit handling or export wiring changed"
 
-helpers = (root / helpers_path).read_text()
 expected_helpers = previous(helpers_path)
 before = declaration(expected_helpers, "static func preparetemp(")
 after = before.replace(
@@ -68,7 +70,7 @@ after = before.replace(
     1,
 ).replace("        return url\n", "        completed = true\n        return url\n", 1)
 assert helpers == expected_helpers.replace(before, after, 1)
-method = declaration(helpers, "static func preparetemp(")
+method = declaration((root / helpers_path).read_text(), "static func preparetemp(")
 # Only the temporary destination and VFS reads are simulated.
 method = method.replace("NSTemporaryDirectory()", "copyRoot.path")
 fixture = (root / "scripts/verify_file_preview_resources.swift").read_text()
