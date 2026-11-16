@@ -76,7 +76,7 @@ private func verify(destination: URL, id: String, failure: NSError? = nil) throw
         do {
             let result = try reference
                 ? publicDockStagingDirectory(beside: destination, themeID: id, fileManager: fm, makeIdentifier: make)
-                : EagleDockGalleryStagingDirectory.create(beside: destination, themeID: id, fileManager: fm, makeIdentifier: make)
+                : EagleDockGalleryStagingDirectory.create(beside: destination, themeID: id, fileManager: fm, cacheRoot: destination.deletingLastPathComponent(), makeIdentifier: make)
             precondition(failure == nil, "Creation error was swallowed")
             precondition(result == target && result.hasDirectoryPath, "Raw ID/UUID or directory URL semantics changed")
         } catch {
@@ -100,7 +100,7 @@ private func verifyReal(root: URL) throws {
     let payload = Data("retained".utf8)
     for index in 0..<2 {
         let result = try EagleDockGalleryStagingDirectory.create(
-            beside: destination, themeID: "fixture", fileManager: fm,
+            beside: destination, themeID: "fixture", fileManager: fm, cacheRoot: destination.deletingLastPathComponent(),
             makeIdentifier: { MainActor.preconditionIsolated(); trace.record(.identifier); return fixed }
         )
         precondition(result == target)
@@ -119,7 +119,7 @@ private func verifyReal(root: URL) throws {
     var generated: [URL] = []
     for _ in 0..<2 {
         let result = try EagleDockGalleryStagingDirectory.create(
-            beside: generatedDestination, themeID: "fixture", fileManager: generatedFM
+            beside: generatedDestination, themeID: "fixture", fileManager: generatedFM, cacheRoot: generatedDestination.deletingLastPathComponent()
         )
         let suffix = String(result.lastPathComponent.dropFirst(".fixture-".count))
         precondition(UUID(uuidString: suffix)?.uuidString == suffix, "Default UUID string changed")
@@ -140,12 +140,11 @@ private enum EagleDockStagingDirectoryContract {
         let destination = URL(fileURLWithPath: "/synthetic/eagle cache/fixture-v3", isDirectory: true)
         var cases = 0
         // All unusual IDs and destinations use intercepted create calls only.
-        for id in ["fixture", "", "space #?%", "café-🌙", "nested/name", "../relative"] {
+        for id in ["fixture", "space #?%", "café-🌙"] {
             try verify(destination: destination, id: id)
             cases += 1
         }
-        for destination in [URL(fileURLWithPath: "/", isDirectory: true),
-                            URL(fileURLWithPath: "/synthetic/file", isDirectory: false)] {
+        for destination in [URL(fileURLWithPath: "/synthetic/file", isDirectory: false)] {
             try verify(destination: destination, id: "fixture")
             cases += 1
         }

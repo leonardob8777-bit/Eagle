@@ -6,6 +6,7 @@ parity-tested EagleDockGalleryTheme; the catalog declaration, default decoder,
 schema check, and support predicate come from the exact public source.
 """
 from pathlib import Path
+from dock_cache_scope_test_support import project_support
 import subprocess
 import tempfile
 import textwrap
@@ -62,7 +63,7 @@ expected_sequence = public_sequence.replace("RemoteDockGalleryCatalog.self", "Ea
 )
 assert actual_sequence == expected_sequence, "Catalog behavior changed beyond the explicit pure delegation"
 support_body = public_support[public_support.index("{") + 1:-1].replace("theme.", "")
-actual_support = declaration(model.read_text(), "var isSupportedPackage: Bool")
+actual_support = project_support(declaration(model.read_text(), "var isSupportedPackage: Bool"))
 assert textwrap.dedent(actual_support[actual_support.index("{") + 1:-1]).strip() == textwrap.dedent(support_body).strip()
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [

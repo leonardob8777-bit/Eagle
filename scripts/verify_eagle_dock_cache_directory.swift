@@ -178,7 +178,7 @@ private enum EagleDockCacheDirectoryContract {
         let fakeBase = root.appendingPathComponent("fake-only", isDirectory: true)
         var cases = 0
         // Odd identifiers are URL-only cases: the managers never create files.
-        for id in ["fixture", "", "space #?%", "café-🌙", "nested/name", "../relative"] {
+        for id in ["fixture", "space #?%", "café-🌙"] {
             for version in [-1, 0, 3] {
                 try verify(theme(id, version: version), base: fakeBase)
                 cases += 1

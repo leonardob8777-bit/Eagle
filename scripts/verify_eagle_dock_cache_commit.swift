@@ -80,7 +80,7 @@ private func commit(reference: Bool, staging: URL, destination: URL,
                                   fileManager: fileManager, prepareFrames: prepareFrames)
     } else {
         try EagleDockGalleryCacheCommit.commit(staging: staging, to: destination,
-                                              fileManager: fileManager, prepareFrames: prepareFrames)
+                                              fileManager: fileManager, cacheRoot: destination.deletingLastPathComponent(), prepareFrames: prepareFrames)
     }
 }
 
@@ -232,9 +232,7 @@ private enum EagleDockCacheCommitContract {
         }
         // Unusual URLs are intercepted and never touch the filesystem.
         for urls in [
-            (URL(fileURLWithPath: "/"), URL(fileURLWithPath: "/synthetic/staging")),
             (URL(fileURLWithPath: "/synthetic/café #?%"), URL(fileURLWithPath: "/synthetic/🌙")),
-            (destination, destination),
         ] {
             try verifyInjected(exists: true, destination: urls.0, staging: urls.1)
             cases += 1

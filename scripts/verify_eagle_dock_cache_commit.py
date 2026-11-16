@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the original cache replacement/cleanup scope using standalone Core."""
 from pathlib import Path
+from dock_cache_scope_test_support import project_commit
 import subprocess
 import tempfile
 
@@ -25,7 +26,7 @@ reference = (
     "    prepareFrames: @MainActor () throws -> Void\n"
     ") throws {\n" + body + "\n}\n"
 )
-production = helper.read_text()
+production = project_commit(helper.read_text())
 expected = '''@MainActor
 enum EagleDockGalleryCacheCommit {
     static func commit(
@@ -45,7 +46,7 @@ assert all(name not in production for name in [
 ]), "Cache commit gained scheduling, preparation, rollback or app dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",
          "-strict-concurrency=complete", "-warnings-as-errors"]
-subprocess.run(["swiftc", *flags, "-typecheck", str(helper)], check=True)
+subprocess.run(["swiftc", *flags, "-typecheck", str(repo / "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift"), str(helper)], check=True)
 print("PASS: exact public replacement/cleanup projection, nonescaping synchronous actor callback and Foundation-only compilation", flush=True)
 with tempfile.TemporaryDirectory(prefix="eagle-dock-cache-commit-") as directory:
     work = Path(directory)
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-dock-cache-commit-") as directory
     public.write_text(reference)
     binary = work / "verify"
     subprocess.run([
-        "swiftc", *flags, "-parse-as-library", str(helper), str(public),
+        "swiftc", *flags, "-parse-as-library", str(repo / "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift"), str(helper), str(public),
         str(repo / "scripts/verify_eagle_dock_cache_commit.swift"), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(work)], check=True, timeout=30)

@@ -36,10 +36,38 @@ nonisolated struct EagleDockGalleryTheme: Decodable, Identifiable, Hashable, Sen
     }
     var duration: Double { Double(frameCount) / fps }
 
+    var hasSafeCacheIdentifier: Bool {
+        EagleDockGalleryCachePath.isSafeIdentifier(id)
+    }
+
     var isSupportedPackage: Bool {
-        ((frameCount == 17 && fps == 6) ||
+        hasSafeCacheIdentifier && ((frameCount == 17 && fps == 6) ||
          (frameCount == 1 && fps == 1)) &&
             width == 1146 && height == 318 &&
             byteCount > 0 && byteCount <= 30 * 1024 * 1024
+    }
+}
+
+/// A Dock cache key is one filesystem component, never a relative/absolute path.
+nonisolated enum EagleDockGalleryCachePath {
+    static func isSafeIdentifier(_ value: String) -> Bool {
+        !value.isEmpty && value != "." && value != ".." &&
+            !value.contains("/") && !value.contains("\\") &&
+            !value.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
+    static func isDirectChild(_ child: URL, of root: URL) -> Bool {
+        guard child.isFileURL, root.isFileURL,
+              !child.pathComponents.contains("."), !child.pathComponents.contains(".."),
+              isSafeIdentifier(child.lastPathComponent) else { return false }
+        let parent = root.standardizedFileURL
+        let candidate = child.standardizedFileURL
+        guard candidate.deletingLastPathComponent().path == parent.path,
+              (try? FileManager.default.destinationOfSymbolicLink(atPath: candidate.path)) == nil else {
+            return false
+        }
+        let resolvedParent = parent.resolvingSymlinksInPath()
+        let expected = resolvedParent.appendingPathComponent(candidate.lastPathComponent)
+        return candidate.resolvingSymlinksInPath().path == expected.path
     }
 }

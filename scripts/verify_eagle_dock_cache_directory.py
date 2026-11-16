@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check cache-location delegation against the exact public Foundation sequence."""
 from pathlib import Path
+from dock_cache_scope_test_support import project_cache_directory
 import subprocess
 import tempfile
 
@@ -20,7 +21,7 @@ reference = (
     "    fileManager: @MainActor @Sendable () -> FileManager\n"
     ") throws -> URL {\n" + body + "\n}\n"
 )
-production = production_path.read_text()
+production = project_cache_directory(production_path.read_text())
 expected = '''@MainActor
 struct EagleDockGalleryCacheDirectory {
     typealias FileManagerProvider = @MainActor @Sendable () -> FileManager

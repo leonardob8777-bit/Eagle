@@ -18,12 +18,14 @@ enum EagleDockGalleryPackagePreparer {
         let files = archive.files
 
         let fm = FileManager.default
+        let cacheRoot = try EagleDockGalleryCacheDirectory.cacheRoot(fileManager: fm)
         let staging = try EagleDockGalleryStagingDirectory.create(
             beside: destination,
             themeID: theme.id,
-            fileManager: fm
+            fileManager: fm,
+            cacheRoot: cacheRoot
         )
-        try EagleDockGalleryCacheCommit.commit(staging: staging, to: destination, fileManager: fm) {
+        try EagleDockGalleryCacheCommit.commit(staging: staging, to: destination, fileManager: fm, cacheRoot: cacheRoot) {
             for entry in files {
                 let frameData = try archive.extract(entry)
                 try EagleDockGalleryFrameImage.validate(frameData, theme: theme)
