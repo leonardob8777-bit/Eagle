@@ -38,20 +38,20 @@ final class EagleDirectoryStore: ObservableObject {
 
         DispatchQueue.global(qos: .userInitiated).async {
             let listing = santanderfs.listdir(item: item, readsbx: readsbx)
-            let shown = santanderfs.filteritems(
+            let shown = EagleFileCollection.visible(
                 all: listing.items,
-                base: item.path,
                 query: query,
-                showhidden: showhidden,
-                recsearch: recsearch,
+                showsHiddenFiles: showhidden,
                 sort: sort,
-                readsbx: readsbx
+                recursiveSearch: recsearch && readsbx
+                    ? { EagleFilePaths.recursiveSearch(root: item.path, query: $0) }
+                    : nil
             )
-            let empty = santanderfs.emptymessage(
+            let empty = EagleFileCollection.emptyMessage(
                 shown: shown,
                 all: listing.items,
                 query: query,
-                showhidden: showhidden,
+                showsHiddenFiles: showhidden,
                 fallback: listing.empty
             )
 

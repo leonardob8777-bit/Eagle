@@ -68,61 +68,6 @@ enum santanderfs {
         )
     }
 
-    static func filteritems(all: [santanderitem], base: String, query: String, showhidden: Bool, recsearch: Bool, sort: santandersort, readsbx: Bool) -> [santanderitem] {
-        EagleFileCollection.visible(
-            all: all,
-            query: query,
-            showsHiddenFiles: showhidden,
-            sort: sort,
-            recursiveSearch: recsearch && readsbx ? { recsearchsbx(root: base, query: $0) } : nil
-        )
-    }
-
-    static func emptymessage(shown: [santanderitem], all: [santanderitem], query: String, showhidden: Bool, fallback: String?) -> String? {
-        EagleFileCollection.emptyMessage(
-            shown: shown, all: all, query: query, showsHiddenFiles: showhidden, fallback: fallback
-        )
-    }
-
-    static func recsearchsbx(root: String, query: String) -> [santanderitem] {
-        let fm = FileManager.default
-        var out: [santanderitem] = []
-        guard let en = fm.enumerator(atPath: root) else { return [] }
-
-        for case let name as String in en {
-            let full = (root as NSString).appendingPathComponent(name)
-            var isdir = ObjCBool(false)
-            fm.fileExists(atPath: full, isDirectory: &isdir)
-
-            if name.localizedCaseInsensitiveContains(query) || full.localizedCaseInsensitiveContains(query) {
-                out.append(santanderitem(path: full, isdir: isdir.boolValue))
-            }
-        }
-
-        return out
-    }
-
-    static func uniquepath(base: String) -> String {
-        let fm = FileManager.default
-        if !fm.fileExists(atPath: base) { return base }
-
-        let dir = (base as NSString).deletingLastPathComponent
-        let file = (base as NSString).lastPathComponent
-        let ext = (file as NSString).pathExtension
-        let stem = ext.isEmpty ? file : (file as NSString).deletingPathExtension
-
-        var i = 1
-        while true {
-            let suffix = i == 1 ? " copy" : " copy \(i)"
-            let name = ext.isEmpty ? "\(stem)\(suffix)" : "\(stem)\(suffix).\(ext)"
-            let candidate = (dir as NSString).appendingPathComponent(name)
-            if !fm.fileExists(atPath: candidate) {
-                return candidate
-            }
-            i += 1
-        }
-    }
-
     static func fileDetails(path: String) -> FileInfoProperties {
         EagleFileMetadata.read(path: path)
     }

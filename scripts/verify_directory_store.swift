@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import os
 
-// Reads are simulated. The production store and collection rules are compiled unchanged.
+// Listings are simulated. A temporary directory exercises the real recursive search.
 nonisolated enum santanderfs {
     struct Read: Sendable {
         let listing: santanderlisting
@@ -26,9 +26,6 @@ nonisolated enum santanderfs {
         return read.listing
     }
 
-    static func recsearchsbx(root: String, query: String) -> [santanderitem] {
-        fatalError("These scenarios must not request recursive access")
-    }
 }
 
 @main
@@ -89,8 +86,31 @@ struct Checks {
         try await waitUntil { !store.loading }
         precondition(store.allitems == [first, hidden, last])
         precondition(store.shownitems == [last, first])
+
+        // Recursive search can find nested items outside the immediate listing,
+        // and must stay disabled when Foundation reads are unavailable.
+        let root = URL(fileURLWithPath: CommandLine.arguments[1])
+        let directory = root.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let file = directory.appendingPathComponent("Match.txt")
+        try Data().write(to: file)
+        let parent = EagleFileItem(path: root.path, isdir: true)
+        let childDirectory = EagleFileItem(path: directory.path, isdir: true)
+        for readsSandbox in [true, false] {
+            let search = EagleDirectoryStore(item: parent, readsbx: readsSandbox, writevfs: false)
+            search.recsearch = true
+            let read = santanderfs.enqueue([childDirectory])
+            search.load(query: "  match  ")
+            precondition(read.started.wait(timeout: .now() + 3) == .success)
+            search.recsearch = false
+            read.release.signal()
+            try await waitUntil { !search.loading }
+            precondition(search.allitems == [childDirectory])
+            precondition(search.shownitems.map(\.path) == (readsSandbox ? [file.path] : []))
+            precondition(search.emptymsg == (readsSandbox ? nil : "No matching items."))
+        }
         withExtendedLifetime(subscription) {}
-        print("PASS: latest directory results, pending spinner, failure message, setting snapshots and main-thread delivery")
+        print("PASS: latest directory results, pending spinner, failure messages, setting snapshots, recursive read gate and main-thread delivery")
     }
 
     @MainActor

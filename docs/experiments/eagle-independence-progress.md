@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Recursive file search and copy names — 2026-11-16
+
+`EagleFilePaths` owns recursive search through Foundation and the choice of an
+available destination name for paste and upload. `EagleDirectoryStore` now
+calls the Eagle collection rules directly and requests recursive search only
+when enabled and direct reads are available. The existing replace decision,
+file writes and listing access remain in their current callers.
+
+`verify_file_paths.py` matched seven searches and six destination names
+against `bb0ecc3` using scratch files. It checked hidden items and Unicode,
+verified that search did not traverse a directory symlink, and compared
+original file contents after naming collisions. The directory-store test
+verified the recursive read gate and that stale loads cannot replace current
+results. Editor, preview cleanup, read bounds and file access checks passed.
+The project membership check passed for 247 sources. The independent iOS
+module and the unsigned arm64e app built in Debug and Release.
+Physical iPhone search, paste and upload validation remain pending.
+
 ## Audit corrections before further extraction — 2026-11-16
 
 The audit reference is `586a55d`, retained at `audit/reference-586a55d`.

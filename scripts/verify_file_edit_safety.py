@@ -26,7 +26,14 @@ def verify_edit_safety(root):
         if path.endswith("EagleFileEditor.swift"):
             assert normalized.count("    case editUnavailable\n") == 1
             normalized = normalized.replace("    case editUnavailable\n", "", 1)
-        assert normalized == previous, "Unexpected change outside edit safety methods: " + path
+        expected = previous
+        if path.endswith("FileSystemHelpers.swift"):
+            # DirectoryStore and DirectoryView now call Eagle's own collection
+            # and path components. All other helper code still compares.
+            for name in ("filteritems", "emptymessage", "recsearchsbx", "uniquepath"):
+                method = declaration(expected, f"static func {name}(")
+                expected = expected.replace("    " + method + "\n\n", "", 1)
+        assert normalized == expected, "Unexpected change outside approved methods: " + path
         references[path] = previous
     return references
 

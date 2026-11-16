@@ -458,7 +458,7 @@ struct santanderdirview: View {
         }
 
         let base = (item.path as NSString).appendingPathComponent(clipitem.name)
-        let dest = replace ? base : santanderfs.uniquepath(base: base)
+        let dest = replace ? base : EagleFilePaths.availableCopyPath(base: base)
 
         do {
             if replace && FileManager.default.fileExists(atPath: dest) {
@@ -549,7 +549,7 @@ struct santanderdirview: View {
         defer { url.stopAccessingSecurityScopedResource() }
 
         let base = (item.path as NSString).appendingPathComponent(url.lastPathComponent)
-        let dest = santanderfs.uniquepath(base: base)
+        let dest = EagleFilePaths.availableCopyPath(base: base)
 
         do {
             if FileManager.default.fileExists(atPath: dest) {
