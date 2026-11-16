@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Settings and Laboratory separation — 2026-11-16
+
+General Settings and LaboratoryToolsView now have separate sources and
+share the same visual components. EagleCore owns the three preference
+types. Compatibility aliases retain existing consumers and stored raw
+values. Laboratory retains its existing manager and native operation calls.
+
+Source comparison against d26c242 preserved the screen bodies, bindings
+and action ordering after the type substitutions and visibility changes.
+All nine preference values and aliases passed isolated checks. Project
+membership, Passcode navigation, Laboratory routes and Vietnamese coverage
+passed. The independent module and unsigned iOS arm64e app built in
+Debug and Release. Physical iPhone Settings validation remains pending.
+
 ## Shared preference migration — 2026-11-15
 
 EagleCore defines the existing access-method and log-display preference
