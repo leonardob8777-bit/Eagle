@@ -59,6 +59,13 @@ assert all(value not in helpers for value in (
 harness = r'''
 import Foundation
 enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+// Unranked offline fixture; no network or preference writes.
+struct EagleLikes {
+    enum Kind { case dock }
+    static let shared = Self()
+    func sortedByLikes<T>(_ items: [T], _ kind: Kind, id: (T) -> String) -> [T] { items }
+    func setLiked(_ kind: Kind, _ id: String, liked: Bool) {}
+}
 ''' + theme_alias + r'''
 nonisolated extension EagleDockGalleryTheme {
     init(id: String, frameCount: Int) {
@@ -79,6 +86,7 @@ struct UIImpactFeedbackGenerator {
     func impactOccurred() {}
 }
 private final class Harness {
+    let likes = EagleLikes.shared
     var remoteGallery = Store()
     private var session = EagleDockGallerySession()
     var activeRemoteID = ""

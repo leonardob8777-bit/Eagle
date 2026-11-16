@@ -22,16 +22,16 @@ def main():
     aura = read(AURA)
     checks = [
         (dock, lambda v: dock_check(v, read(SERVICES_PATH), read(STORE_PATH)), [
-            (".eagleSymbolPop(favoriteIDs.contains(theme.id))", ".eagleSymbolPop(true)"),
+            ("id: theme.id, isLiked: favoriteIDs.contains(theme.id)", "id: theme.id, isLiked: true"),
             ("EagleAmbientTimeline(paused: !remoteGallery.loading)", "EagleAmbientTimeline(paused: false)"),
             ("Task { await remoteGallery.load(force: true) }", "Task { await remoteGallery.load(force: false) }"),
             (".disabled(remoteGallery.loading)", ".disabled(false)"),
             (".safeAreaInset(edge: .bottom, spacing: 0)", ".safeAreaInset(edge: .top, spacing: 0)"),
         ]),
         (island, lambda v: island_check(v, read(MODEL)), [
-            (".eagleSymbolPop(favorites.contains(item.id))", ".eagleSymbolPop(true)"),
+            ("id: item.id, isLiked: favorites.contains(item.id)", "id: item.id, isLiked: true"),
             (".animation(.easeInOut(duration: 0.22), value: isSelected)", ".animation(.linear, value: isSelected)"),
-            ("Button { toggleFavorite(item) }", "Button { select(item) }"),
+            ("                    toggleFavorite(item)", "                    select(item)"),
             (".disabled(applying || visibleArtworks.count < 2)", ".disabled(false)"),
             (".eagleActionBar()", ".padding()"),
         ]),
@@ -73,8 +73,8 @@ def main():
     assert "DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { EagleArrival.shared.arrive() }" in shell
     arrival = read("lara/views/new/EagleArrival.swift")
     assert "guard !arrived else { return }\n        arrived = true" in arrival
-    root = read("lara/lara.swift")
-    assert root.index("EagleAppShellView()") < root.index("EagleBeta10WelcomeView(onContinue:")
+    root = read("lara/EagleApp.swift")
+    assert root.index("EagleAppShellView(passcodeAccess: passcodeAccess)") < root.index("EagleBeta10WelcomeView(onContinue:")
     assert ".allowsHitTesting(!showingStableUpdate && !showingLaunchSplash)" in root
     assert ".accessibilityHidden(showingStableUpdate || showingLaunchSplash)" in root
 

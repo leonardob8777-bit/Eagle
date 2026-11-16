@@ -41,12 +41,20 @@ helpers = "\n".join(declaration(marker) for marker in [
 ])
 stub = r'''
 enum LaraL10n { static func text(en: String, es: String) -> String { es } }
+// Unranked offline fixture; no network or preference writes.
+struct EagleLikes {
+    enum Kind { case island }
+    static let shared = Self()
+    func sortedByLikes<T>(_ items: [T], _ kind: Kind, id: (T) -> String) -> [T] { items }
+    func setLiked(_ kind: Kind, _ id: String, liked: Bool) {}
+}
 enum IslandLiveMedia {
     static let previewURL = URL(string: "https://example.test/singularity-live.gif")!
     static let posterURL = URL(string: "https://example.test/singularity-live.png")!
 }
 struct UISelectionFeedbackGenerator { func selectionChanged() {} }
 @MainActor final class Harness {
+    let likes = EagleLikes.shared
     var selectedRaw = IslandGalleryStyle.starlight.rawValue
     var selectedID = ""
     var favoritesJSON = "[]"
