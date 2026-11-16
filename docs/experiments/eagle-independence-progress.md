@@ -1,5 +1,16 @@
 # Eagle independence progress — 2026-11-09
 
+## Log viewer search — 2026-11-15
+
+The log viewer uses EagleDiagnosticLogger and EagleLocalization directly.
+EagleCore filters the entries once for display and copying. The existing
+log export path and writer are preserved.
+
+The diagnostic verifier tracks the current EagleApp lifecycle. Its
+fixtures passed search, rendering data, rotation, and stdout/stderr
+capture checks. The independent module and unsigned iOS arm64e app built
+in Debug and Release. Interactive iPhone search and sharing remain pending.
+
 ## Release channel policy — 2026-11-15
 
 EagleCore owns release-channel identifiers, feature availability and the

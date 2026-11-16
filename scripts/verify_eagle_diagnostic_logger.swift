@@ -50,6 +50,15 @@ extension PublicDiagnosticLogger: LoggerProbe {}
     }
 
     static func presentation(_ root: URL) async throws {
+        let entries = ["Águila 🦅\nsecond line", "Warning: timeout", "AGUILA", "Warning: timeout", ""]
+        precondition(EagleLogSearch.matches(in: entries, query: " \n\t ") == entries)
+        precondition(EagleLogSearch.matches(in: entries, query: " aguila ") == [entries[0], entries[2]])
+        precondition(EagleLogSearch.matches(in: entries, query: "TIMEOUT") == [entries[1], entries[3]])
+        precondition(EagleLogSearch.matches(in: entries, query: "🦅\nsecond") == [entries[0]])
+        precondition(EagleLogSearch.matches(in: entries, query: "missing").isEmpty)
+        precondition(EagleLogSearch.matches(in: [], query: "").isEmpty)
+        print("PASS: log search preserves whitespace handling, case and accent matching, order and duplicate entries")
+
         for disabled in [false, true] {
             setDividersDisabled(disabled)
             let ownedDirectory = try directory(root, "owned-\(disabled)")

@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct LogsView: View {
-    @ObservedObject var logger: Logger
+    @ObservedObject var logger: EagleDiagnosticLogger
     @Environment(\.dismiss) private var dismiss
     @AppStorage(EaglePreferenceKeys.disableLogDividers)
     private var combinesLogEntries = true
@@ -20,19 +20,9 @@ struct LogsView: View {
         return docs.appendingPathComponent("lara.log")
     }()
 
-    private var filteredLogs: [String] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return logger.logs }
-        return logger.logs.filter {
-            $0.range(
-                of: query,
-                options: [.caseInsensitive, .diacriticInsensitive],
-                locale: .current
-            ) != nil
-        }
-    }
-
     var body: some View {
+        let filteredLogs = EagleLogSearch.matches(in: logger.logs, query: searchText)
+
         NavigationStack {
             List {
                 if filteredLogs.isEmpty {
@@ -42,11 +32,11 @@ struct LogsView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(searchText.isEmpty
-                            ? LaraL10n.text(en: "No logs yet", es: "Todavía no hay logs")
-                            : LaraL10n.text(en: "No matching logs", es: "No hay logs coincidentes"))
+                            ? EagleLocalization.text(en: "No logs yet", es: "Todavía no hay logs")
+                            : EagleLocalization.text(en: "No matching logs", es: "No hay logs coincidentes"))
                             .font(.headline)
                         if !searchText.isEmpty {
-                            Text(LaraL10n.text(
+                            Text(EagleLocalization.text(
                                 en: "Try another word or clear the search.",
                                 es: "Prueba otra palabra o limpia la búsqueda."
                             ))
@@ -72,17 +62,17 @@ struct LogsView: View {
                     }
                 }
             }
-            .navigationTitle(LaraL10n.text(en: "Logs", es: "Registros"))
+            .navigationTitle(EagleLocalization.text(en: "Logs", es: "Registros"))
             .searchable(
                 text: $searchText,
-                prompt: LaraL10n.text(en: "Search logs", es: "Buscar en los logs")
+                prompt: EagleLocalization.text(en: "Search logs", es: "Buscar en los logs")
             )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
                         dismiss()
                     } label: {
-                        Text(LaraL10n.text(en: "Close", es: "Cerrar"))
+                        Text(EagleLocalization.text(en: "Close", es: "Cerrar"))
                             .foregroundStyle(EagleVisualTheme.accent)
                     }
                 }
@@ -91,7 +81,7 @@ struct LogsView: View {
                     ShareLink(item: logsURL) {
                         Image(systemName: "square.and.arrow.up")
                     }
-                    .accessibilityLabel(LaraL10n.text(en: "Share log file", es: "Compartir archivo de logs"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Share log file", es: "Compartir archivo de logs"))
 
                     Button {
                         copy(filteredLogs.joined(separator: "\n\n"))
@@ -100,8 +90,8 @@ struct LogsView: View {
                     }
                     .disabled(filteredLogs.isEmpty)
                     .accessibilityLabel(copied
-                        ? LaraL10n.text(en: "Copied", es: "Copiado")
-                        : LaraL10n.text(en: "Copy visible logs", es: "Copiar logs visibles"))
+                        ? EagleLocalization.text(en: "Copied", es: "Copiado")
+                        : EagleLocalization.text(en: "Copy visible logs", es: "Copiar logs visibles"))
                     
                 }
             }

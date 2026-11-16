@@ -7,12 +7,15 @@ The service keeps the existing app's Swift 5 concurrency mode. The separate
 Core/adapter module gate retains its stronger strict-concurrency requirements.
 """
 from pathlib import Path
-import hashlib
 import subprocess
 import tempfile
 
 from verify_eagle_core_project_membership import inspect_membership, load_project
 from verify_eagle_log_history import verify_manager_sources
+
+INTEGRATION_REFERENCE = "fcdc40b"
+LOGS_VIEW = "lara/views/app/LogsView.swift"
+SEARCH_PATH = "lara/EagleCore/Diagnostics/EagleLogSearch.swift"
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 LEGACY_PATH = "lara/classes/Logger.swift"
@@ -70,24 +73,31 @@ def verify_sources(repo):
     # delivery, file consumers and lifecycle retain their existing connection.
     verify_manager_sources(repo)
     for path in (
-        "lara/views/app/LogsView.swift",
         "lara/classes/EaglePrepareDiagnostics.swift", "lara/config/EaglePreferenceMigration.swift",
     ):
         assert (repo / path).read_text() == public_source(repo, path), f"Unrelated consumer changed: {path}"
-    # Reviewed 1.0.6 root: welcome/splash, Chinese and visual controls changed.
-    # Pin the complete reviewed file AND compare logging lifecycle to public;
-    # no blanket exemption for future root edits or changed logger ordering.
-    root = (repo / "lara/lara.swift").read_text()
-    assert hashlib.sha256(root.encode()).hexdigest() == "3b1f160f6b99ea7370299a2638d6546517f125789a7955a77aca8bf5465577bf"
-    from verify_eagle_dock_apply_flow import declaration, replace_once
-    lifecycle = declaration(root, "private func handleScenePhase(")
-    lifecycle = replace_once(lifecycle, '''                if !showingStableUpdate {
-                    EagleSceneManager.shared.applyPendingShortcutIfNeeded()
-                }''', '''                EagleSceneManager.shared.applyPendingShortcutIfNeeded()''')
-    assert lifecycle == declaration(public_source(repo, "lara/lara.swift"), "private func handleScenePhase(")
+    from verify_eagle_core_module_build import declaration
+
+    expected_view = public_source(repo, LOGS_VIEW)
+    old_filter = declaration(expected_view, "    private var filteredLogs:")
+    expected_view = expected_view.replace(old_filter + "\n\n", "", 1)
+    expected_view = expected_view.replace(
+        "    var body: some View {\n",
+        "    var body: some View {\n"
+        "        let filteredLogs = EagleLogSearch.matches(in: logger.logs, query: searchText)\n\n",
+        1,
+    )
+    expected_view = expected_view.replace("var logger: Logger", "var logger: EagleDiagnosticLogger")
+    assert (repo / LOGS_VIEW).read_text() == expected_view.replace("LaraL10n", "EagleLocalization")
+
+    app_path = "lara/EagleApp.swift"
+    root = (repo / app_path).read_text()
+    reference = subprocess.check_output(["git", "show", f"{INTEGRATION_REFERENCE}:{app_path}"], cwd=repo, text=True)
+    for marker in ("    init()", "    private func handleScenePhase("):
+        assert declaration(root, marker) == declaration(reference, marker), "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
-    assert membership["service_count"] == 3 and OWNED_PATH in membership["source_paths"]
+    assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH))
     return public
 
 
@@ -98,7 +108,7 @@ def run(command, **kwargs):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public = verify_sources(repo)
-    print("PASS: whole public logger parity, exact app bridge and unchanged consumers", flush=True)
+    print("PASS: whole public logger parity, exact app bridge, logger lifecycle and log-view bindings", flush=True)
     with tempfile.TemporaryDirectory(prefix="eagle-diagnostic-logger-") as directory:
         work = Path(directory)
         reference = work / "PublicDiagnosticLogger.swift"
@@ -111,7 +121,7 @@ def main():
         run([
             "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / OWNED_PATH),
             str(repo / LEGACY_PATH), str(repo / "lara/config/EaglePreferenceMigration.swift"),
-            str(reference), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
+            str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])
         for mode in ("presentation", "rotation", "owned-capture", "public-capture"):

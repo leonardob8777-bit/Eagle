@@ -35,6 +35,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Fonts/EagleFontRepositorySettings.swift",
     "lara/EagleCore/SystemColor/EagleSystemColorPatch.swift",
     "lara/EagleCore/SystemColor/EagleSystemColorArchive.swift",
+    "lara/EagleCore/Diagnostics/EagleLogSearch.swift",
     "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",
     "lara/EagleCore/Access/EaglePrepareEngine.swift",
     "lara/EagleCore/Access/EaglePrepareAttemptJournal.swift",
