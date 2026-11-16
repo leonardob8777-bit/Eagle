@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## File browser navigation and clipboard state — 2026-11-16
+
+EagleFileNavigation owns each browser's root and stack, and EagleFileClipboard
+owns the shared internal selection. EagleCore supplies the clipboard item,
+directory listing and message data. Existing consumers can use compatibility
+aliases while the file screens use the Eagle state types directly.
+
+An isolated fixture checked independent navigation instances, root/stack
+publication order, shared and isolated clipboards, aliases and message IDs.
+Source comparison against 012e76b preserved filesystem call sites. The
+directory-store concurrency gate and file access checks passed. The
+independent module and unsigned iOS arm64e app built in Debug and Release.
+Interactive iPhone browsing and clipboard validation remain pending.
+
 ## Directory loading state — 2026-11-16
 
 EagleDirectoryStore owns the file-manager directory state and asynchronous

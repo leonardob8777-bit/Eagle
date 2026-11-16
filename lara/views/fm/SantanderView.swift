@@ -64,12 +64,12 @@ private struct santanderroot: View {
     let readsbx: Bool
     let writevfs: Bool
 
-    @StateObject private var nav: santandernav
+    @StateObject private var nav: EagleFileNavigation
 
     init(startpath: String, readsbx: Bool, writevfs: Bool) {
         self.readsbx = readsbx
         self.writevfs = writevfs
-        _nav = StateObject(wrappedValue: santandernav(root: santanderitem(path: startpath, isdir: true)))
+        _nav = StateObject(wrappedValue: EagleFileNavigation(root: santanderitem(path: startpath, isdir: true)))
     }
 
     var body: some View {
@@ -85,20 +85,6 @@ private struct santanderroot: View {
                     }
                 }
         }
-    }
-}
-
-final class santandernav: ObservableObject {
-    @Published var root: santanderitem
-    @Published var stack: [santanderitem] = []
-
-    init(root: santanderitem) {
-        self.root = root
-    }
-
-    func go(_ item: santanderitem) {
-        root = item
-        stack.removeAll()
     }
 }
 

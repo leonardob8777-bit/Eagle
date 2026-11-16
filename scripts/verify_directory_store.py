@@ -34,16 +34,22 @@ expected = expected.replace(
     "            DispatchQueue.main.async {\n                guard self.latestRequest == request else { return }\n",
 )
 assert declaration(store, "final class EagleDirectoryStore:") == expected
-assert view == reference.replace(original_model + "\n\n", "", 1).replace(
-    "santanderdirmodel", "EagleDirectoryStore"
-)
+expected_view = reference.replace(original_model + "\n\n", "", 1)
+for before, after in (
+    ("santanderdirmodel", "EagleDirectoryStore"),
+    ("santandernav", "EagleFileNavigation"),
+    ("santanderclipitem", "EagleFileClipboardItem"),
+    ("santanderclip", "EagleFileClipboard"),
+    ("santandermsg", "EagleFileMessage"),
+):
+    expected_view = expected_view.replace(before, after)
+assert view == expected_view
 
-listing = declaration(helpers, "struct santanderlisting").replace("struct ", "nonisolated struct ", 1)
 methods = "\n".join(declaration(helpers, marker) for marker in (
     "static func filteritems(", "static func emptymessage(",
 ))
 fixture = (root / "scripts/verify_directory_store.swift").read_text()
-fixture += "\n" + listing + "\nnonisolated extension santanderfs {\n" + methods + "\n}\n"
+fixture += "\nnonisolated extension santanderfs {\n" + methods + "\n}\n"
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     work = Path(temporary)
     code = work / "Fixture.swift"
@@ -55,6 +61,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
         str(code), str(root / "lara/EagleServices/Files/EagleDirectoryStore.swift"),
         str(root / "lara/EagleCore/Files/EagleFileCollection.swift"),
         str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+        str(root / "lara/EagleCore/Files/EagleFileModels.swift"),
+        str(root / "lara/EagleAdapters/Files/EagleFileClipboard.swift"),
+        str(root / "lara/EagleAdapters/Files/EagleFileNavigation.swift"),
         str(root / "lara/config/LegacyFileManagerTypes.swift"), "-o", str(binary),
     ], check=True, timeout=55)
     subprocess.run([str(binary)], check=True, timeout=20)

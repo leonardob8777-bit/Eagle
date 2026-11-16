@@ -7,30 +7,6 @@
 
 import Foundation
 import UniformTypeIdentifiers
-import Combine
-
-struct santanderclipitem {
-    let path: String
-    let isdir: Bool
-    let name: String
-}
-
-final class santanderclip: ObservableObject {
-    static let shared = santanderclip()
-    @Published var item: santanderclipitem?
-    init() {}
-}
-
-struct santandermsg: Identifiable {
-    let id = UUID()
-    let title: String
-    let text: String
-}
-
-struct santanderlisting {
-    let items: [santanderitem]
-    let empty: String?
-}
 
 enum SantanderChown {
     static func chown(path: String, uid: UInt32, gid: UInt32) -> Bool {
@@ -57,8 +33,8 @@ enum santanderfs {
         try FileManager.default.removeItem(atPath: path)
     }
 
-    static func listdir(item: santanderitem, readsbx: Bool) -> santanderlisting {
-        guard item.isdir else { return santanderlisting(items: [], empty: "Not a directory.") }
+    static func listdir(item: santanderitem, readsbx: Bool) -> EagleDirectoryListing {
+        guard item.isdir else { return EagleDirectoryListing(items: [], empty: "Not a directory.") }
 
         if readsbx {
             return listsbx(item: item)
@@ -66,10 +42,10 @@ enum santanderfs {
 
         let access = EagleFileManagerAccess.live
         guard access.isVFSReady else {
-            return santanderlisting(items: [], empty: "VFS not ready.")
+            return EagleDirectoryListing(items: [], empty: "VFS not ready.")
         }
         guard let entries = access.list(at: item.path) else {
-            return santanderlisting(items: [], empty: "Unable to list directory.")
+            return EagleDirectoryListing(items: [], empty: "Unable to list directory.")
         }
 
         let items = entries.map { entry in
@@ -77,18 +53,18 @@ enum santanderfs {
             return santanderitem(path: full, isdir: entry.isDir)
         }
 
-        return santanderlisting(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
+        return EagleDirectoryListing(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
     }
 
-    static func listsbx(item: santanderitem) -> santanderlisting {
+    static func listsbx(item: santanderitem) -> EagleDirectoryListing {
         let fm = FileManager.default
         var isdir = ObjCBool(false)
         let exists = fm.fileExists(atPath: item.path, isDirectory: &isdir)
         guard exists, isdir.boolValue else {
-            return santanderlisting(items: [], empty: "Directory no longer exists.")
+            return EagleDirectoryListing(items: [], empty: "Directory no longer exists.")
         }
         guard fm.isReadableFile(atPath: item.path) else {
-            return santanderlisting(items: [], empty: "Cannot list directory (missing permissions).")
+            return EagleDirectoryListing(items: [], empty: "Cannot list directory (missing permissions).")
         }
 
         do {
@@ -134,13 +110,13 @@ enum santanderfs {
                 return santanderitem(path: full, isdir: isdir.boolValue, display: display, isApp: isApp, appUDID: appUDID)
             }
 
-            return santanderlisting(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
+            return EagleDirectoryListing(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
         } catch {
             let err = error as NSError
             if err.domain == NSCocoaErrorDomain && err.code == NSFileReadNoPermissionError {
-                return santanderlisting(items: [], empty: "Cannot list directory (missing permissions).")
+                return EagleDirectoryListing(items: [], empty: "Cannot list directory (missing permissions).")
             }
-            return santanderlisting(items: [], empty: "Unable to list directory: \(err.localizedDescription)")
+            return EagleDirectoryListing(items: [], empty: "Unable to list directory: \(err.localizedDescription)")
         }
     }
 

@@ -97,6 +97,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/Preferences/EaglePreferenceKeys.swift",
     "lara/EagleCore/Preferences/EaglePreferenceTypes.swift",
     "lara/EagleCore/Files/EagleFileItem.swift",
+    "lara/EagleCore/Files/EagleFileModels.swift",
     "lara/EagleCore/Files/EagleFileCollection.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
@@ -143,6 +144,8 @@ APP_CORE_RELATIVE_PATHS = (
 )
 APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Home/EagleReleaseNews.swift",
+    "lara/EagleAdapters/Files/EagleFileNavigation.swift",
+    "lara/EagleAdapters/Files/EagleFileClipboard.swift",
     "lara/EagleAdapters/Preferences/EaglePreferenceMigration.swift",
     "lara/EagleAdapters/Access/EagleSandboxFileWriter.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",

@@ -27,7 +27,7 @@ struct santanderfileview: View {
     @State private var text = ""
     @State private var original = ""
     @State private var query = ""
-    @State private var msg: santandermsg?
+    @State private var msg: EagleFileMessage?
     @State private var exporturl: URL?
     @State private var showexport = false
 
@@ -116,7 +116,7 @@ struct santanderfileview: View {
             defaultFilename: item.name
         ) { result in
             if case .failure(let err) = result {
-                msg = santandermsg(title: "Export Failed", text: err.localizedDescription)
+                msg = EagleFileMessage(title: "Export Failed", text: err.localizedDescription)
             }
         }
     }
@@ -151,7 +151,7 @@ struct santanderfileview: View {
 
     private func startedit() {
         guard editable else {
-            msg = santandermsg(title: "Edit Unavailable", text: "This file type isn't editable in the viewer.")
+            msg = EagleFileMessage(title: "Edit Unavailable", text: "This file type isn't editable in the viewer.")
             return
         }
         editing = true
@@ -175,7 +175,7 @@ struct santanderfileview: View {
                     options: 0
                 )
             } catch {
-                msg = santandermsg(
+                msg = EagleFileMessage(
                     title: "Save Failed",
                     text: "Invalid plist format."
                 )
@@ -190,12 +190,12 @@ struct santanderfileview: View {
             editing = false
             original = text
             preview = .text(text, true)
-            msg = santandermsg(title: "Saved", text: "File updated.")
+            msg = EagleFileMessage(title: "Saved", text: "File updated.")
             if !readsbx {
                 exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
             }
         } else {
-            msg = santandermsg(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
+            msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
         }
     }
 
