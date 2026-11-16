@@ -6,3 +6,4 @@ typealias santanderclip = EagleFileClipboard
 typealias santandernav = EagleFileNavigation
 typealias santandermsg = EagleFileMessage
 typealias santanderlisting = EagleDirectoryListing
+typealias santanderfiledoc = EagleFileDocument

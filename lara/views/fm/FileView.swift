@@ -111,7 +111,7 @@ struct santanderfileview: View {
         }
         .fileExporter(
             isPresented: $showexport,
-            document: santanderfiledoc(url: exporturl ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("empty")),
+            document: EagleFileDocument(url: exporturl ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("empty")),
             contentType: item.type ?? .data,
             defaultFilename: item.name
         ) { result in

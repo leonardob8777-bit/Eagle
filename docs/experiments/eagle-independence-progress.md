@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## File content presentation and export document — 2026-11-16
+
+EagleFileContent in Core formats file data for the viewer. It preserves
+the encoding attempts, read-only plist display and bounded binary dump.
+EagleFileDocument owns the SwiftUI export representation.
+
+An isolated comparison against b036df1 matched 23 content samples,
+including old encodings, empty files and binary and XML plists. Source
+comparison preserved the file read, editing and export callbacks.
+The directory loading and file access adapter checks passed. The
+independent module and unsigned iOS arm64e app built in Debug and Release.
+Physical iPhone viewing and export validation remain pending.
+
 ## File browser navigation and clipboard state — 2026-11-16
 
 EagleFileNavigation owns each browser's root and stack, and EagleFileClipboard
