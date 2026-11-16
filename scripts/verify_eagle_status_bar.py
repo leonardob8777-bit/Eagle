@@ -2,6 +2,7 @@
 """Source integration gates for the status-bar fix; runtime UI checks live with its IPA."""
 from pathlib import Path
 import hashlib
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,12 +35,14 @@ def verify(root, backdrop, notice):
         assert fragment in backdrop, fragment
     assert 'EagleStatusBar.adopt(controller, from: scene)' in notice
     assert 'overlay.windowLevel = .normal + 1' in notice
-    assert 'override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }' in notice
+    assert 'override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView?' in notice
+    assert 'guard !area.isEmpty, area.insetBy(dx: -6, dy: -10).contains(point) else { return nil }' in notice
+    assert 'return super.hitTest(point, with: event)' in notice
     assert '.makeKey' not in notice
 
 
 def main():
-    paths = ['lara/lara.swift', 'lara/views/new/EagleBackdrop.swift', 'lara/views/new/EagleDynamicNotification.swift']
+    paths = ['lara/EagleApp.swift', 'lara/views/new/EagleBackdrop.swift', 'lara/views/new/EagleDynamicNotification.swift']
     values = [(ROOT / p).read_text() for p in paths]
     verify(*values)
     mutations = [
@@ -57,6 +60,7 @@ def main():
         (1, 'return owner.preferredStatusBarStyle.rawValue', 'return UIStatusBarStyle.default.rawValue'),
         (1, 'return owner.prefersStatusBarHidden', 'return false'),
         (2, 'EagleStatusBar.adopt(controller, from: scene)', ''),
+        (2, 'guard !area.isEmpty, area.insetBy(dx: -6, dy: -10).contains(point) else { return nil }', ''),
     ]
     for index, before, after in mutations:
         changed = values.copy()
@@ -67,13 +71,15 @@ def main():
         except AssertionError:
             continue
         raise AssertionError('Accepted status regression: ' + before)
-    for path, expected in [
-        ('lara/classes/laramgr.swift', '318983f67aa2af3896e0deadac2a079f52d440a5aeba2810fa6401b0d99cd24b'),
-        ('Config/lara.entitlements', '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'),
-    ]:
-        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected
-    print('PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; 14 rejected mutations')
-    print('PASS: native manager and entitlements unchanged; these checks do not replace simulator/device rendering tests')
+    # The manager has been deliberately decomposed since the original status-bar
+    # change. Pin this audit's reference; its dedicated lifecycle gates validate
+    # those extracted coordinators separately.
+    manager_path = 'lara/classes/laramgr.swift'
+    reference_manager = subprocess.check_output(['git', 'show', '586a55d:' + manager_path], cwd=ROOT)
+    assert (ROOT / manager_path).read_bytes() == reference_manager
+    assert hashlib.sha256((ROOT / 'Config/lara.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
+    print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
+    print('PASS: manager unchanged from audit reference 586a55d and original entitlement hash preserved; these checks do not replace rendering tests')
 
 
 if __name__ == '__main__':

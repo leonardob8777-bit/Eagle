@@ -44,8 +44,8 @@ assert 'let appliedIntensity = EagleStoredThemeValues.intensity(intensity)' in d
 assert 'eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))' in dock
 assert 'UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")' in dock
 preview = (root / 'lara/views/new/DockCustomizerView.swift').read_text()
-assert 'let previewCapacity = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)' in preview
-assert 'ForEach(0..<previewCapacity' in preview
+assert 'let count = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)' in preview
+assert 'ForEach(0..<count' in preview
 assert 'ForEach(0..<selectedCapacity' not in preview
 tests = r'''
 for raw in [Int.min, -1, Int(UInt32.max) + 1, Int.max] {
