@@ -6,26 +6,22 @@ import Combine
 /// afterwards each added item is NEW for a week, or until it is opened.
 @MainActor
 final class EagleNewItems: ObservableObject {
-    static let shared = EagleNewItems()
+    static let shared = EagleNewItems(defaults: .standard)
 
     enum Kind: String {
         case wallpaper, passcode
     }
 
-    private struct Record: Codable {
-        var known: Set<String> = []
-        /// First time each new item was seen.
-        var fresh: [String: Date] = [:]
-    }
+    @Published private var records: [Kind: EagleGalleryNewsRecord] = [:]
+    private let defaults: UserDefaults
+    private let now: () -> Date
 
-    private static let lifetime: TimeInterval = 7 * 24 * 60 * 60
-
-    @Published private var records: [Kind: Record] = [:]
-
-    private init() {
+    init(defaults: UserDefaults, now: @escaping () -> Date = Date.init) {
+        self.defaults = defaults
+        self.now = now
         for kind in [Kind.wallpaper, .passcode] {
-            if let data = UserDefaults.standard.data(forKey: Self.storageKey(kind)),
-               let record = try? JSONDecoder().decode(Record.self, from: data) {
+            if let data = defaults.data(forKey: Self.storageKey(kind)),
+               let record = try? JSONDecoder().decode(EagleGalleryNewsRecord.self, from: data) {
                 records[kind] = record
             }
         }
@@ -46,38 +42,30 @@ final class EagleNewItems: ObservableObject {
         guard !ids.isEmpty else { return }
         guard var record = records[kind] else {
             // First look at this gallery: all of it is the starting point, not news.
-            save(Record(known: Set(ids)), kind)
+            save(EagleGalleryNewsRecord(known: Set(ids)), kind)
             return
         }
-        let now = Date()
-        let added = ids.filter { !record.known.contains($0) }
-        guard !added.isEmpty else { return }
-        for id in added {
-            record.known.insert(id)
-            record.fresh[id] = now
-        }
+        guard record.observe(ids, at: now()) else { return }
         save(record, kind)
     }
 
     /// The item was opened: it is no longer news.
     func markSeen(_ kind: Kind, _ id: String) {
-        guard var record = records[kind], record.fresh.removeValue(forKey: id) != nil else { return }
+        guard var record = records[kind], record.markSeen(id) else { return }
         save(record, kind)
     }
 
     private func pruneExpired() {
-        let cutoff = Date().addingTimeInterval(-Self.lifetime)
-        for (kind, record) in records {
-            var pruned = record
-            pruned.fresh = record.fresh.filter { $0.value > cutoff }
-            if pruned.fresh.count != record.fresh.count { save(pruned, kind) }
+        let date = now()
+        for (kind, var record) in records where record.pruneExpired(at: date) {
+            save(record, kind)
         }
     }
 
-    private func save(_ record: Record, _ kind: Kind) {
+    private func save(_ record: EagleGalleryNewsRecord, _ kind: Kind) {
         records[kind] = record
         if let data = try? JSONEncoder().encode(record) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey(kind))
+            defaults.set(data, forKey: Self.storageKey(kind))
         }
     }
 

@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Gallery item news — 2026-11-15
+
+EagleCore owns the rules for known items, new entries, seen entries and
+expiry. The Gallery adapter publishes updates and persists the existing
+per-gallery JSON records under their original preference keys. Expiry
+is checked when the adapter loads saved records.
+
+An isolated preference suite verified legacy decoding and readback,
+initial and repeated catalogs, the seven-day boundary, seen-state and
+separate wallpaper and passcode lists. Gallery access and catalog
+transport checks passed. The independent module and unsigned iOS arm64e
+app built in Debug and Release. Interactive iPhone validation remains
+pending.
+
 ## Home release news — 2026-11-15
 
 EagleReleaseNews lives beside the Home adapters and consumes typed
