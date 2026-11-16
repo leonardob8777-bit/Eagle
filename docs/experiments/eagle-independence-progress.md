@@ -1,5 +1,42 @@
 # Eagle independence progress — 2026-11-09
 
+## Audit corrections before further extraction — 2026-11-16
+
+The audit reference is `586a55d`, retained at `audit/reference-586a55d`.
+Review covered app composition and preferences, file management, galleries,
+Aura, Composer, Prepare and session ownership, wallpaper imports, and tool
+services. The baseline host run passed 162 of 194 checks. The failing fixtures
+included old app and view names, constructor snapshots, and test programs
+that omitted dependencies introduced by later extractions.
+
+- File editing requires a complete read within the 2 MiB preview limit.
+  Empty files keep an empty edit buffer.
+- Dock validates cache identifiers and confines staging and replacement
+  to direct children of its cache directory.
+- Background quarantine completes a waiting preparation once with failure
+  after publishing the safety lock. Later results remain quarantined.
+- PosterBoard stops on unreadable or invalid existing preferences and cleans
+  only the staging paths created by the current import.
+- Wallet checks complete original reads and verifies new backups before
+  accepting them. A backup recorded as incomplete also blocks restore.
+- Font downloads require successful HTTP responses and readable font data.
+  Composer cancels superseded imports and ignores their results.
+
+The corrected code passed 67 focused host checks, including reruns of all
+32 baseline failures. The unsigned iOS arm64e app and the independent iOS
+Core module built in Debug and Release.
+The Dock package pipeline passed 23 package and nine catalog scenarios in a
+disposable iOS 26.5 simulator using fixture responses and cached files.
+The gallery services fixture also passed shared store identity, localization
+and diagnostic delivery checks on a disposable simulator.
+Native source, entitlements, Xcode configuration and the legacy manager
+match the audit reference.
+
+The package preparation work that can stall the Dock UI remains pending.
+Existing Wallet backups without a size or verification record cannot be
+retrospectively checked against the original bytes. The historical device
+freeze and restart remain pending validation on the physical iPhone.
+
 ## Sandbox directory listing and application names — 2026-11-16
 
 EagleSandboxDirectoryListing owns sandbox directory presentation and receives
