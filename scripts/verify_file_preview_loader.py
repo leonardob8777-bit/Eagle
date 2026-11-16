@@ -7,6 +7,7 @@ import tempfile
 from verify_eagle_core_module_build import declaration
 from verify_file_editor import verify_editor_migration
 from verify_file_reader import verify_reader_migration
+from verify_file_edit_safety import verify_edit_safety
 
 
 def verify_source_migration(root):
@@ -52,7 +53,7 @@ import UniformTypeIdentifiers
     expected_adapter += image.replace("isimage", "isImage").replace("santanderitem", "EagleFileItem") + "\n\n    "
     expected_adapter += media.replace("ismedia", "isMedia").replace("santanderitem", "EagleFileItem") + "\n}\n"
     adapter = (root / "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift").read_text()
-    assert adapter == expected_adapter, "Preview selection, limits or model changed during extraction"
+    assert verify_edit_safety(root)["lara/EagleAdapters/Files/EagleFilePreviewLoader.swift"] == expected_adapter, "Preview selection, limits or model changed during extraction"
     assert all(symbol not in adapter for symbol in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword"))
     expected_view = view.replace(preview + "\n\n", "", 1).replace("\n" + loaded + "\n", "\n", 1)
     expected_view = expected_view.replace("santanderpreview", "EagleFilePreview").rstrip() + "\n"

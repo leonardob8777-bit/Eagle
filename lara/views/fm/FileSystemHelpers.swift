@@ -133,7 +133,12 @@ enum santanderfs {
             readsSandbox: readsbx,
             readData: { readdata(path: $0, readsbx: readsbx, max: $1) },
             prepareMedia: { preparetemp(item: $0, readsbx: readsbx, maxbytes: $1) },
-            unreadableDetails: { unreadabledetails(path: $0) }
+            unreadableDetails: { unreadabledetails(path: $0) },
+            fileSize: { path in
+                if readsbx { return sbxfilesize(path: path) }
+                let size = vfs_filesize(path)
+                return size >= 0 ? size : nil
+            }
         )
     }
 

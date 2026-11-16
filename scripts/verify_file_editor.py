@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_edit_safety import verify_edit_safety
 
 
 def verify_editor_migration(root):
@@ -50,7 +51,7 @@ def verify_editor_migration(root):
             msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
         }
     }''', 1)
-    assert (root / path).read_text() == expected, "Viewer changed outside editor state, validation and save delegation"
+    assert verify_edit_safety(root)[path] == expected, "Viewer changed outside editor state, validation and save delegation"
     core = (root / "lara/EagleCore/Files/EagleFileEditor.swift").read_text()
     assert [line for line in core.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(symbol not in core for symbol in (

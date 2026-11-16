@@ -25,7 +25,8 @@ nonisolated enum EagleFilePreviewLoader {
         readsSandbox: Bool,
         readData: (String, Int) -> Data?,
         prepareMedia: (EagleFileItem, Int64) -> URL?,
-        unreadableDetails: (String) -> String
+        unreadableDetails: (String) -> String,
+        fileSize: (String) -> Int64?
     ) -> EagleLoadedFile {
         if isImage(item) {
             if let data = readData(item.path, 8 * 1024 * 1024),
@@ -38,13 +39,28 @@ nonisolated enum EagleFilePreviewLoader {
             return EagleLoadedFile(preview: .media(url), text: "", editable: false)
         }
 
-        guard let data = readData(item.path, 2 * 1024 * 1024) else {
+        let textLimit = 2 * 1024 * 1024
+        guard let data = readData(item.path, textLimit + 1) else {
             let err = readsSandbox ? "Failed to read file.\n\n" + unreadableDetails(item.path) : "Failed to read file."
             return EagleLoadedFile(preview: .error(err), text: err, editable: false)
         }
 
-        let rendered = EagleFileContent.render(data: data)
-        return EagleLoadedFile(preview: .text(rendered.text, rendered.editable), text: rendered.text, editable: rendered.editable)
+        let expectedSize = fileSize(item.path)
+        let exceedsLimit = data.count > textLimit || (expectedSize.map { $0 > Int64(textLimit) } ?? false)
+        let isComplete = !exceedsLimit && expectedSize == Int64(data.count)
+        let rendered = EagleFileContent.render(data: Data(data.prefix(textLimit)))
+        let editable = rendered.editable && isComplete
+        let notice: String
+        if exceedsLimit {
+            notice = "\n\nPreview limited to 2 MiB. Editing is disabled."
+        } else if !isComplete {
+            notice = "\n\nFile could not be read completely. Editing is disabled."
+        } else {
+            notice = ""
+        }
+        // The empty-file placeholder is presentation, never editable content.
+        let text = data.isEmpty ? "" : rendered.text
+        return EagleLoadedFile(preview: .text(rendered.text + notice, editable), text: text, editable: editable)
     }
 
     static func isImage(_ item: EagleFileItem) -> Bool {

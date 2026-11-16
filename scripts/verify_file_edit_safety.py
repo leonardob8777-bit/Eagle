@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Verify read completeness and empty editor data without device/native access."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+from verify_eagle_core_module_build import declaration
+
+
+def verify_edit_safety(root):
+    # Freeze the rest of each file while exercising the intentional method
+    # changes with production Swift below. No duplicated method implementation.
+    scopes = {
+        "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift": ["static func load("],
+        "lara/views/fm/FileSystemHelpers.swift": ["static func loadfile("],
+        "lara/views/fm/FileView.swift": ["    private func save()"],
+        "lara/EagleCore/Files/EagleFileEditor.swift": ["mutating func save("],
+    }
+    references = {}
+    for path, markers in scopes.items():
+        previous = subprocess.check_output(["git", "show", "586a55d:" + path], cwd=root, text=True)
+        current = (root / path).read_text()
+        normalized = current
+        for marker in markers:
+            normalized = normalized.replace(declaration(current, marker), declaration(previous, marker), 1)
+        if path.endswith("EagleFileEditor.swift"):
+            assert normalized.count("    case editUnavailable\n") == 1
+            normalized = normalized.replace("    case editUnavailable\n", "", 1)
+        assert normalized == previous, "Unexpected change outside edit safety methods: " + path
+        references[path] = previous
+    return references
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    verify_edit_safety(root)
+    adapter = (root / "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift").read_text().replace("import UIKit\n", "", 1)
+    with tempfile.TemporaryDirectory(prefix="eagle-editor-safety-") as temporary:
+        work = Path(temporary)
+        source = work / "Adapter.swift"
+        source.write_text(adapter)
+        binary = work / "verify"
+        subprocess.run([
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+            str(source), str(root / "scripts/verify_file_edit_safety.swift"),
+            str(root / "lara/EagleCore/Files/EagleFileEditor.swift"),
+            str(root / "lara/EagleCore/Files/EagleFileContent.swift"),
+            str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+            str(root / "lara/EagleAdapters/Files/EagleFileReader.swift"), "-o", str(binary),
+        ], check=True, timeout=55)
+        subprocess.run([str(binary), temporary], check=True, timeout=30)
+
+if __name__ == "__main__":
+    main()

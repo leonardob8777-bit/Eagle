@@ -168,6 +168,8 @@ struct santanderfileview: View {
             msg = EagleFileMessage(title: "Save Failed", text: "Invalid plist format.")
         case .writeFailed:
             msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
+        case .editUnavailable:
+            msg = EagleFileMessage(title: "Edit Unavailable", text: "This file type isn't editable in the viewer.")
         }
     }
 

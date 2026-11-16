@@ -7,6 +7,7 @@ nonisolated enum EagleFileSaveResult: Equatable {
     case saved
     case invalidPropertyList
     case writeFailed
+    case editUnavailable
 }
 
 nonisolated struct EagleFileEditor {
@@ -29,6 +30,7 @@ nonisolated struct EagleFileEditor {
     }
 
     mutating func save(path: String, write: (Data) -> Bool) -> EagleFileSaveResult {
+        guard isEditing && isEditable else { return .editUnavailable }
         let data: Data
         if path.hasSuffix(".plist") {
             do {

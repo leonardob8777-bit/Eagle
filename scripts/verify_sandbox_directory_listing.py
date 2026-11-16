@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_edit_safety import verify_edit_safety
 
 
 def verify_listing_migration(root):
@@ -35,7 +36,7 @@ def verify_listing_migration(root):
     }
     for marker, replacement in replacements.items():
         expected = expected.replace(declaration(previous, marker), replacement, 1)
-    assert (root / path).read_text() == expected, "File access, recursive search or mutation changed outside listing/name delegation"
+    assert verify_edit_safety(root)[path] == expected, "File access, recursive search or mutation changed outside listing/name delegation"
     adapter = (root / "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift").read_text()
     assert [line for line in adapter.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(name not in adapter for name in ("UserDefaults", "laramgr", "RemoteCall", "vfs_", "santander"))

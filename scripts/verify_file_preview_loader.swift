@@ -47,6 +47,15 @@ nonisolated class PreviewFixture {
     }
 
     func unreadabledetails(path: String) -> String { details(path: path) }
+    func sbxfilesize(path: String) -> Int64? {
+        calls.append("size:" + path)
+        return data.map { Int64($0.count) }
+    }
+    func vfs_filesize(_ path: String) -> Int64 {
+        calls.append("size:" + path)
+        return data.map { Int64($0.count) } ?? -1
+    }
+
 }
 
 // The extracted reference and integration methods call these instance methods.
@@ -97,13 +106,19 @@ nonisolated func snapshot(_ result: EagleLoadedFile) -> String {
                     item: item, readsSandbox: sandbox,
                     readData: { reader.read(path: $0, maximum: $1, sandbox: sandbox) },
                     prepareMedia: { reader.prepare(item: $0, maximum: $1, sandbox: sandbox) },
-                    unreadableDetails: { reader.details(path: $0) }
+                    unreadableDetails: { reader.details(path: $0) },
+                    fileSize: { reader.sbxfilesize(path: $0) }
                 )
                 let bound = BoundPreview(data: data, mediaURL: url)
                 let integrated = bound.loadfile(item: item, readsbx: sandbox)
-                precondition(snapshot(actual) == snapshot(expected), name)
-                precondition(snapshot(integrated) == snapshot(expected), name)
-                precondition(reader.calls == previous.calls && bound.calls == previous.calls, name)
+                let legacyComparable = name == "empty"
+                    ? EagleLoadedFile(preview: expected.preview, text: "", editable: expected.editable)
+                    : expected
+                precondition(snapshot(actual) == snapshot(legacyComparable), name)
+                precondition(snapshot(integrated) == snapshot(legacyComparable), name)
+                let previousCalls = previous.calls.map { $0.replacingOccurrences(of: ":2097152", with: ":2097153") }
+                let expectedCalls = previousCalls + (previousCalls.last?.hasSuffix(":2097153") == true && data != nil ? ["size:" + item.path] : [])
+                precondition(reader.calls == expectedCalls && bound.calls == expectedCalls, name)
                 if name == "photo.PNG" {
                     precondition(reader.calls == ["read:\(sandbox):\(item.path):8388608"])
                 }
@@ -112,11 +127,11 @@ nonisolated func snapshot(_ result: EagleLoadedFile) -> String {
                 }
                 if name == "broken.jpg" {
                     precondition(reader.calls == [
-                        "read:\(sandbox):\(item.path):8388608", "read:\(sandbox):\(item.path):2097152",
+                        "read:\(sandbox):\(item.path):8388608", "read:\(sandbox):\(item.path):2097153", "size:" + item.path,
                     ])
                 }
                 if name == "missing.txt" {
-                    let calls = ["read:\(sandbox):\(item.path):2097152"]
+                    let calls = ["read:\(sandbox):\(item.path):2097153"]
                     precondition(reader.calls == calls + (sandbox ? ["details:\(item.path)"] : []))
                 }
                 cases += 1
