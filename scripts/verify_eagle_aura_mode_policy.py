@@ -9,7 +9,9 @@ PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
 VIEW = "lara/views/new/AuraStudioView.swift"
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift"
 MODE = "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"
-FEATURES = "lara/config/EagleFeaturePolicy.swift"
+FEATURES = "lara/EagleCore/Features/EagleReleaseChannelPolicy.swift"
+SCENE_FEATURES = "lara/config/EagleFeaturePolicy.swift"
+LOCALIZATION = "lara/EagleCore/Localization/EagleLocalization.swift"
 MARKERS = ["private func policyAllows(", "private func normalizedMode("]
 BRIDGES = ['''private func policyAllows(
         _ mode: AuraStudioMode,
@@ -90,7 +92,13 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
     verify_texts(view, core)
-    assert (repo / FEATURES).read_text() == public_file(FEATURES), "Feature policy changed"
+    previous = public_file(SCENE_FEATURES)
+    scene_marker = "    /// Resolves a saved Scene Aura profile"
+    assert (repo / SCENE_FEATURES).read_text() == "import Foundation\n\nextension EagleFeaturePolicy {\n" + previous[previous.index(scene_marker):]
+    current = (repo / FEATURES).read_text()
+    shared = current[:current.index("\n\n    static func lostFeatures(")]
+    expected = previous[:previous.index(scene_marker)].rstrip()
+    assert shared.replace("nonisolated enum", "enum").replace("EagleLocalization", "LaraL10n") == expected
     cases = [
         (0, "isIsland: target == .island", "isIsland: true"),
         (0, "pulseAllowed: { EagleFeaturePolicy.allows(.auraPulse, channel: releaseChannel) }", "pulseAllowed: { true }"),
@@ -129,7 +137,8 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode, str(repo / MODE),
-                            str(repo / CORE), str(repo / FEATURES), str(source), "-o", str(binary)],
+                            str(repo / CORE), str(repo / FEATURES), str(repo / SCENE_FEATURES),
+                            str(repo / LOCALIZATION), str(source), "-o", str(binary)],
                            check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)
 

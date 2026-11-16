@@ -6,8 +6,8 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 home = (root / "lara/views/new/EagleHomeView.swift").read_text()
-policy = (root / "lara/config/EagleFeaturePolicy.swift").read_text()
-language = (root / "lara/EagleCore/Localization/EagleLocalization.swift").read_text() + "\n" + (root / "lara/config/LaraLanguage.swift").read_text()
+policy = (root / "lara/EagleCore/Features/EagleReleaseChannelPolicy.swift").read_text()
+language = (root / "lara/EagleCore/Localization/EagleLocalization.swift").read_text()
 
 def block(source, marker):
     start = source.index(marker)
@@ -32,8 +32,6 @@ assert """let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
             includesAdvancedSettings: EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel)
         )""" in home
 assert "toolSearchResults(results)" in home
-# Scene types are irrelevant to routing; retain the complete production policy.
-stubs = "enum EagleSceneAuraMode { case glow, pulse, rainbow, tint }; enum EagleSceneAuraTarget { case island, dock }\n"
 test = r'''
 for channel in EagleReleaseChannel.allCases {
     let labExpected = channel == .experimental
@@ -54,13 +52,29 @@ for channel in EagleReleaseChannel.allCases {
     precondition(search("  ").isEmpty)
     precondition(search("no such tool").isEmpty)
 }
+for current in EagleReleaseChannel.allCases {
+    for target in EagleReleaseChannel.allCases {
+        let expected: [EagleProductFeature]
+        switch (current, target) {
+        case (.experimental, .stable):
+            expected = [.scenes, .auraPulse, .islandTint, .homeIconNeon, .homeLabelColor, .advancedSystemTools]
+        case (.experimental, .beta):
+            expected = [.islandTint, .advancedSystemTools]
+        case (.beta, .stable):
+            expected = [.scenes, .auraPulse, .homeIconNeon, .homeLabelColor]
+        default:
+            expected = []
+        }
+        precondition(EagleFeaturePolicy.lostFeatures(from: current, to: target) == expected)
+    }
+}
 precondition(EagleFeaturePolicy.channel(from: "corrupt") == .stable)
 print("PASS: Laboratory accessible/searchable only in Laboratory; existing routes preserved; unknown channels fail closed")
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-laboratory-qa-") as directory:
     directory = Path(directory)
     source = directory / "main.swift"
-    source.write_text("import Foundation\n" + language + stubs + policy + route + test)
+    source.write_text("import Foundation\n" + language + policy + route + test)
     executable = directory / "routes"
     subprocess.run(["xcrun", "swiftc", str(source), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)

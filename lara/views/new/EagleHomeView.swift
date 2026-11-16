@@ -384,15 +384,8 @@ struct EagleHomeView: View {
         }
     }
 
-    private func lostFeatures(switchingTo target: EagleReleaseChannel) -> [EagleProductFeature] {
-        let stillAvailable = Set(EagleFeaturePolicy.availableFeatures(channel: target))
-        return EagleFeaturePolicy
-            .availableFeatures(channel: currentChannel)
-            .filter { !stillAvailable.contains($0) }
-    }
-
     private func downgradeMessage(for target: EagleReleaseChannel) -> String {
-        let names = lostFeatures(switchingTo: target)
+        let names = EagleFeaturePolicy.lostFeatures(from: currentChannel, to: target)
             .map(\.title)
             .joined(separator: ", ")
         return EagleLocalization.text(

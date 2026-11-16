@@ -1,8 +1,7 @@
 import Foundation
 
 typealias AuraStudioMode = EagleAuraStudioMode
-// Only unrelated UI localization / Scene type dependencies are stubbed.
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+// Only the unrelated Scene types are stubbed.
 enum EagleSceneAuraMode { case glow, pulse, rainbow, tint }
 enum EagleSceneAuraTarget { case island, dock }
 

@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Release channel policy — 2026-11-15
+
+EagleCore owns release-channel identifiers, feature availability and the
+ordered list of features lost when switching channels. Customize uses
+that list in its existing downgrade message. The Scene Aura policy
+remains in the app as an extension, with its existing rules.
+
+The updated Laboratory route check covers all nine channel pairs.
+The Aura parity check compared normalization and eligibility in both
+Debug and optimized builds. The independent module and unsigned iOS
+arm64e app built in Debug and Release. Physical iPhone validation
+remains pending.
+
 ## Home tool search — 2026-11-15
 
 EagleCore owns Customize search routes, localized search text, keyword
