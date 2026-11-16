@@ -72,7 +72,7 @@ after = before.replace(
 assert helpers == expected_helpers.replace(before, after, 1)
 method = declaration((root / helpers_path).read_text(), "static func preparetemp(")
 # Only the temporary destination and VFS reads are simulated.
-method = method.replace("NSTemporaryDirectory()", "copyRoot.path")
+method = method.replace("maximumSize: maxbytes,", "maximumSize: maxbytes,\n            temporaryDirectory: copyRoot,", 1)
 fixture = (root / "scripts/verify_file_preview_resources.swift").read_text()
 fixture += "\n@MainActor extension CopyFixture {\n" + method + "\n}\n"
 with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory:
@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(source), str(root / "lara/EagleAdapters/Files/EagleFilePreviewResources.swift"),
+        str(root / "lara/EagleAdapters/Files/EagleFileReader.swift"),
         str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
         "-o", str(executable),
     ], check=True, timeout=55)

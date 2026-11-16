@@ -6,6 +6,7 @@ import tempfile
 
 from verify_eagle_core_module_build import declaration
 from verify_file_editor import verify_editor_migration
+from verify_file_reader import verify_reader_migration
 
 
 def verify_source_migration(root):
@@ -68,7 +69,8 @@ import UniformTypeIdentifiers
     }''', 1)
     for original, old_name, new_name in ((image, "isimage", "isImage"), (media, "ismedia", "isMedia")):
         expected_helper = expected_helper.replace(original, "static func " + old_name + "(_ item: santanderitem) -> Bool {\n        EagleFilePreviewLoader." + new_name + "(item)\n    }", 1)
-    assert (root / helper_path).read_text() == expected_helper, "Read/write or temporary-copy implementation changed"
+    # Verify the reader extraction before comparing its reference helper.
+    assert verify_reader_migration(root) == expected_helper, "Read/write or temporary-copy integration changed"
     return view, helper
 
 

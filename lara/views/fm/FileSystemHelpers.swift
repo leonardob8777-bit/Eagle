@@ -204,54 +204,27 @@ enum santanderfs {
     }
 
     static func readdata(path: String, readsbx: Bool, max: Int) -> Data? {
-        if readsbx {
-            let url = URL(fileURLWithPath: path)
-            guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-            defer { try? handle.close() }
-            if #available(iOS 13.4, *) {
-                return try? handle.read(upToCount: max) ?? Data()
-            }
-            return handle.readData(ofLength: max)
-        }
-        return EagleFileManagerAccess.live.read(at: path, maximumSize: max)
+        EagleFileReader.read(
+            path: path,
+            readsSandbox: readsbx,
+            maximumSize: max,
+            outsideRead: { EagleFileManagerAccess.live.read(at: $0, maximumSize: $1) }
+        )
     }
 
     static func preparetemp(item: santanderitem, readsbx: Bool, maxbytes: Int64) -> URL? {
-        if readsbx {
-            guard let size = sbxfilesize(path: item.path), size > 0, size <= maxbytes else { return nil }
-            return URL(fileURLWithPath: item.path)
-        }
-
-        let size = vfs_filesize(item.path)
-        guard size > 0, size <= maxbytes else { return nil }
-
-        let ext = (item.path as NSString).pathExtension
-        let name = "santander_" + UUID().uuidString + (ext.isEmpty ? "" : ".\(ext)")
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { return nil }
-        var completed = false
-        defer {
-            if !completed {
-                try? FileManager.default.removeItem(at: url)
+        EagleFileReader.prepareTemporary(
+            path: item.path,
+            readsSandbox: readsbx,
+            maximumSize: maxbytes,
+            outsideFileSize: { vfs_filesize($0) },
+            outsideRead: { path, count, offset in
+                var bytes = [UInt8](repeating: 0, count: count)
+                let got = vfs_read(path, &bytes, count, off_t(offset))
+                guard got > 0, got <= count else { return nil }
+                return Data(bytes.prefix(Int(got)))
             }
-        }
-
-        guard let handle = try? FileHandle(forWritingTo: url) else { return nil }
-        defer { try? handle.close() }
-
-        let chunk = 1024 * 1024
-        var off: Int64 = 0
-        while off < size {
-            let want = Int(min(Int64(chunk), size - off))
-            var buf = [UInt8](repeating: 0, count: want)
-            let got = vfs_read(item.path, &buf, want, off_t(off))
-            if got <= 0 { return nil }
-            handle.write(Data(buf.prefix(Int(got))))
-            off += Int64(got)
-        }
-
-        completed = true
-        return url
+        )
     }
 
     static func isimage(_ item: santanderitem) -> Bool {
@@ -320,11 +293,7 @@ enum santanderfs {
     }
 
     static func sbxfilesize(path: String) -> Int64? {
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-           let size = attrs[.size] as? NSNumber {
-            return size.int64Value
-        }
-        return nil
+        EagleFileReader.sandboxFileSize(path: path)
     }
 
     static func appnamecache() -> [String: String] {

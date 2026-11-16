@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Bounded file reads and temporary-copy access — 2026-11-16
+
+EagleFileReader owns sandbox file reads, size checks and creation of temporary
+copies. Outside-sandbox reads and sizes arrive through explicit callbacks;
+the compatibility helper wires them to the existing native and manager calls.
+The engine itself is unchanged. Directly readable files retain their original
+URL. Copied files preserve the existing temporary naming and 1 MiB chunk size.
+Empty or oversized chunks are rejected, and a throwing FileHandle write removes
+the incomplete copy instead of returning it or using the old nonthrowing write.
+
+Run `python3 scripts/verify_file_reader.py` to compare 24 reads, nine original
+path cases and eight copy scenarios with reference af7f23e. It checks exact
+read calls, short reads, size limits, invalid chunks and failed-copy cleanup.
+Native reads are simulated; sandbox reads and temporary output use actual
+scratch files. A separate child process with its own file-size limit verifies
+a real FileHandle write failure and cleanup without changing host/app limits.
+Preview ownership/selection, all 80 editor save cases, directory-store and
+file-manager access checks passed. Project membership passed for 244 sources
+and rejected 519 invalid cases. The independent module and unsigned iOS arm64e
+app built in Debug and Release. Physical iPhone file reads, playback and export
+remain pending.
+
 ## File editor state and save preparation — 2026-11-16
 
 EagleFileEditor in Core owns the editor text, original text, editing state and
