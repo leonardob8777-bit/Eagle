@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from verify_posterboard_safety import verify_source_changes
 
 repo = Path(__file__).resolve().parents[1]
 view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
@@ -19,7 +20,7 @@ expected = expected.replace(
     "            guard values.isRegularFile == true else { continue }\n"
     "            let file = file.resolvingSymlinksInPath().standardizedFileURL", 1,
 )
-assert writer == "import CryptoKit\nimport Foundation\nimport ObjectiveC\n\n" + expected
+assert verify_source_changes(repo) == "import CryptoKit\nimport Foundation\nimport ObjectiveC\n\n" + expected
 assert "enum PosterBoardWriter" not in (repo / view_path).read_text()
 
 fixture = r"""

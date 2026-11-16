@@ -123,30 +123,74 @@ nonisolated enum PosterBoardWriter {
             .appendingPathComponent("Library/Preferences/com.apple.PosterBoard.unprotectedUserDefaults.plist")
 
         do {
-            var values: [String: Any] = [:]
-            var format: PropertyListSerialization.PropertyListFormat = .binary
-            if let existing = try? Data(contentsOf: preferences), !existing.isEmpty {
-                values = try PropertyListSerialization.propertyList(
-                    from: existing,
-                    options: [],
-                    format: &format
-                ) as? [String: Any] ?? [:]
-            }
-
-            values["PBF_LOCALE_DID_CHANGE"] = false
-            values["PBF_RESET_FILE_PROTECTIONS"] = true
-            let encoded = try PropertyListSerialization.data(
-                fromPropertyList: values,
-                format: format == .openStep ? .binary : format,
-                options: 0
-            )
-            try encoded.write(to: preferences, options: .atomic)
+            try writeRefreshPreferences(at: preferences)
             log("(wallpaper) requested PosterBoard cache and file-protection refresh")
             return true
         } catch {
             log("(wallpaper) PosterBoard refresh request failed: \(error.localizedDescription)")
             return false
         }
+    }
+
+    private static func writeRefreshPreferences(
+        at preferences: URL,
+        read: (URL) throws -> Data = { try Data(contentsOf: $0) },
+        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
+    ) throws {
+        let existing: Data?
+        do {
+            existing = try read(preferences)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+            error.code == NSFileReadNoSuchFileError {
+            // A dangling link can fail to read even though the entry exists.
+            let entryExists: Bool
+            do {
+                _ = try FileManager.default.attributesOfItem(atPath: preferences.path)
+                entryExists = true
+            } catch let metadataError as NSError where metadataError.domain == NSCocoaErrorDomain &&
+                [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(metadataError.code) {
+                entryExists = false
+            }
+            guard !entryExists else { throw error }
+            existing = nil
+        }
+        var values: [String: Any] = [:]
+        var format: PropertyListSerialization.PropertyListFormat = .binary
+        if let existing {
+            guard let dictionary = try PropertyListSerialization.propertyList(
+                from: existing, options: [], format: &format
+            ) as? [String: Any] else {
+                throw CocoaError(.propertyListReadCorrupt)
+            }
+            values = dictionary
+        }
+        values["PBF_LOCALE_DID_CHANGE"] = false
+        values["PBF_RESET_FILE_PROTECTIONS"] = true
+        let encoded = try PropertyListSerialization.data(
+            fromPropertyList: values,
+            format: format == .openStep ? .binary : format,
+            options: 0
+        )
+        try write(encoded, preferences)
+    }
+
+    /// Finish the copy in a private directory before moving it into the import path.
+    private static func withStagedDescriptor<T>(
+        descriptor: URL,
+        destinationName: String,
+        documents: URL,
+        operation: (URL) throws -> T
+    ) throws -> T {
+        let fm = FileManager.default
+        let root = documents.appendingPathComponent(".eagle-poster-staging-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let copy = root.appendingPathComponent("descriptor", isDirectory: true)
+        try fm.copyItem(at: descriptor, to: copy)
+        let staging = documents.appendingPathComponent(destinationName, isDirectory: true)
+        try fm.moveItem(at: copy, to: staging)
+        defer { try? fm.removeItem(at: staging) }
+        return try operation(staging)
     }
 
     private static func descriptorFingerprint(at descriptor: URL) throws -> DescriptorFingerprint {
@@ -210,19 +254,15 @@ nonisolated enum PosterBoardWriter {
         }
 
         let bridge = documents.appendingPathComponent(".Trash", isDirectory: false)
-        let staging = documents.appendingPathComponent(
-            destination.lastPathComponent,
-            isDirectory: true
-        )
         var bridgeCreated = false
         var importCompleted = false
+        var importAttempted = false
 
         defer {
             // The saved-UUID route cannot see the destination, so there is nothing it may remove.
-            if !importCompleted && canVerify {
+            if importAttempted && !importCompleted && canVerify {
                 try? fm.removeItem(at: destination)
             }
-            try? fm.removeItem(at: staging)
             if bridgeCreated {
                 try? fm.removeItem(at: bridge)
             }
@@ -241,41 +281,46 @@ nonisolated enum PosterBoardWriter {
         )
         bridgeCreated = true
 
-        try fm.copyItem(at: descriptor, to: staging)
-        var resultingURL: NSURL?
-        try fm.trashItem(at: staging, resultingItemURL: &resultingURL)
+        try withStagedDescriptor(
+            descriptor: descriptor, destinationName: destination.lastPathComponent,
+            documents: documents
+        ) { staging in
+            var resultingURL: NSURL?
+            importAttempted = true
+            try fm.trashItem(at: staging, resultingItemURL: &resultingURL)
 
-        guard canVerify else {
-            // iOS may report a move to the app's ordinary trash: when it names a destination, it must
-            // be PosterBoard's (Coconut's check). The same folder can appear as /var or /private/var.
-            if let resultingURL {
-                func comparable(_ url: URL) -> String {
-                    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-                    return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+            guard canVerify else {
+                // iOS may report a move to the app's ordinary trash: when it names a destination, it must
+                // be PosterBoard's (Coconut's check). The same folder can appear as /var or /private/var.
+                if let resultingURL {
+                    func comparable(_ url: URL) -> String {
+                        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+                        return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+                    }
+                    let actual = comparable(resultingURL as URL)
+                    guard actual == comparable(destination) || actual.contains("/PRBPosterExtensionDataStore/") else {
+                        throw AnimatedWallpaperError.installationFailed
+                    }
                 }
-                let actual = comparable(resultingURL as URL)
-                guard actual == comparable(destination) || actual.contains("/PRBPosterExtensionDataStore/") else {
-                    throw AnimatedWallpaperError.installationFailed
-                }
+                // Without access the copy cannot be read back; like Coconut, a clean move is the result.
+                importCompleted = true
+                log("(wallpaper) saved-UUID route moved \(destination.lastPathComponent) into PosterBoard")
+                return
             }
-            // Without access the copy cannot be read back; like Coconut, a clean move is the result.
+
+            guard fm.fileExists(atPath: destination.path) else {
+                throw AnimatedWallpaperError.installationFailed
+            }
+            let importedFingerprint = try descriptorFingerprint(at: destination)
+            guard importedFingerprint == expectedFingerprint else {
+                throw AnimatedWallpaperError.invalidDescriptor
+            }
+
             importCompleted = true
-            log("(wallpaper) saved-UUID route moved \(destination.lastPathComponent) into PosterBoard")
-            return
+            log(
+                "(wallpaper) Lara bridge imported and verified \(destination.lastPathComponent)"
+            )
         }
-
-        guard fm.fileExists(atPath: destination.path) else {
-            throw AnimatedWallpaperError.installationFailed
-        }
-        let importedFingerprint = try descriptorFingerprint(at: destination)
-        guard importedFingerprint == expectedFingerprint else {
-            throw AnimatedWallpaperError.invalidDescriptor
-        }
-
-        importCompleted = true
-        log(
-            "(wallpaper) Lara bridge imported and verified \(destination.lastPathComponent)"
-        )
     }
 
     private static func sha256(of file: URL) throws -> Data {
