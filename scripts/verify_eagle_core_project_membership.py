@@ -137,6 +137,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift",
 )
 APP_ADAPTER_RELATIVE_PATHS = (
+    "lara/EagleAdapters/Home/EagleReleaseNews.swift",
     "lara/EagleAdapters/Access/EagleSandboxFileWriter.swift",
     "lara/EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",
     "lara/EagleAdapters/Access/EagleRemoteApplicationEffects.swift",

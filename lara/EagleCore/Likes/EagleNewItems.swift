@@ -85,36 +85,3 @@ final class EagleNewItems: ObservableObject {
         "eagle.newItems.\(kind.rawValue)"
     }
 }
-
-/// The Customize options this version of Eagle brings something new to. Each shows NEW until it is
-/// opened once. Kept per version, so installing a new IPA over an existing Eagle shows that version's
-/// news again, while a plain relaunch remembers what was already opened.
-@MainActor
-final class EagleReleaseNews: ObservableObject {
-    static let shared = EagleReleaseNews()
-
-    /// What 1.0.7 brings, matching its updates window. Update it with each release (EagleHomeToolRoute IDs).
-    private static let version = "1.0.7"
-    private static let sections: Set<String> = [
-        "wallpapers", "passcode", "islandGallery", "dockGallery",
-        "cards", "dock", "homeLabelColor", "completeStyles",
-    ]
-
-    private static var storageKey: String { "eagle.releaseNews.\(version).opened" }
-
-    @Published private var opened: Set<String>
-
-    private init() {
-        opened = Set(UserDefaults.standard.stringArray(forKey: Self.storageKey) ?? [])
-    }
-
-    func isNew(_ section: String) -> Bool {
-        Self.sections.contains(section) && !opened.contains(section)
-    }
-
-    func markSeen(_ section: String) {
-        guard isNew(section) else { return }
-        opened.insert(section)
-        UserDefaults.standard.set(Array(opened).sorted(), forKey: Self.storageKey)
-    }
-}

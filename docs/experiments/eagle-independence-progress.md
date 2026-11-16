@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Home release news — 2026-11-15
+
+EagleReleaseNews lives beside the Home adapters and consumes typed
+EagleHomeToolRoute values from both entry paths. The Home view uses one
+badge rule for cards and search results. The versioned preference still
+holds raw route IDs so it can read previously opened sections.
+
+An isolated preference suite verified all route IDs, version separation,
+readback, preservation of other stored IDs and publication only when a
+new section is marked seen. The independent module and unsigned iOS
+arm64e app built in Debug and Release. Interactive iPhone validation
+remains pending.
+
 ## Log viewer search — 2026-11-15
 
 The log viewer uses EagleDiagnosticLogger and EagleLocalization directly.

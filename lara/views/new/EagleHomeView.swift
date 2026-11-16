@@ -66,7 +66,7 @@ struct EagleHomeView: View {
                                     .accessibilityAddTraits(.isHeader)
 
                                 VStack(spacing: 0) {
-                                    NavigationLink(destination: islandGalleryDestination.onAppear { releaseNews.markSeen("islandGallery") }) {
+                                    NavigationLink(destination: islandGalleryDestination.onAppear { releaseNews.markSeen(.islandGallery) }) {
                                         LaraToolRow(
                                             title: EagleLocalization.text(en: "Island Gallery", es: "Galería Island"),
                                             subtitle: EagleLocalization.text(
@@ -75,13 +75,13 @@ struct EagleHomeView: View {
                                             ),
                                             systemImage: "capsule.fill",
                                             accent: Color(red: 0.69, green: 0.32, blue: 0.87),
-                                            badge: newBadge(.islandGallery, !hasSeenIslandGallery)
+                                            badge: newBadge(.islandGallery)
                                         )
                                     }
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: dockGalleryDestination.onAppear { releaseNews.markSeen("dockGallery") }) {
+                                    NavigationLink(destination: dockGalleryDestination.onAppear { releaseNews.markSeen(.dockGallery) }) {
                                         LaraToolRow(
                                             title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"),
                                             subtitle: EagleLocalization.text(
@@ -90,7 +90,7 @@ struct EagleHomeView: View {
                                             ),
                                             systemImage: "dock.rectangle",
                                             accent: Color(red: 1.00, green: 0.18, blue: 0.62),
-                                            badge: newBadge(.dockGallery, !hasSeenDockGallery)
+                                            badge: newBadge(.dockGallery)
                                         )
                                     }
 
@@ -102,37 +102,37 @@ struct EagleHomeView: View {
                                             subtitle: EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema"),
                                             systemImage: "eye.slash.fill",
                                             accent: .indigo,
-                                            badge: newBadge(.hideSurfaces, !hasSeenHideSurfaces)
+                                            badge: newBadge(.hideSurfaces)
                                         )
                                     }
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: AnimatedWallpapersView().onAppear { releaseNews.markSeen("wallpapers") }) {
+                                    NavigationLink(destination: AnimatedWallpapersView().onAppear { releaseNews.markSeen(.wallpapers) }) {
                                     LaraToolRow(
                                         title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
                                         subtitle: EagleLocalization.text(en: "Explore or create", es: "Explora o crea"),
                                         systemImage: "photo.on.rectangle.angled",
                                         accent: Color(red: 0.34, green: 0.31, blue: 0.88),
-                                        badge: newBadge(.wallpapers, newItems.hasNew(.wallpaper))
+                                        badge: newBadge(.wallpapers)
                                     )
                                 }
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: PasscodeView(access: passcodeAccess).onAppear { releaseNews.markSeen("passcode") }) {
+                                    NavigationLink(destination: PasscodeView(access: passcodeAccess).onAppear { releaseNews.markSeen(.passcode) }) {
                                         LaraToolRow(
                                             title: EagleLocalization.text(en: "Passcode", es: "Código"),
                                             subtitle: EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo"),
                                             systemImage: "circle.grid.3x3.fill",
                                             accent: Color(red: 0.56, green: 0.28, blue: 0.72),
-                                            badge: newBadge(.passcode, newItems.hasNew(.passcode))
+                                            badge: newBadge(.passcode)
                                         )
                                     }
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: CardView().onAppear { releaseNews.markSeen("cards") }) {
+                                    NavigationLink(destination: CardView().onAppear { releaseNews.markSeen(.cards) }) {
                                         LaraToolRow(
                                             title: EagleLocalization.text(en: "Cards", es: "Tarjetas"),
                                             subtitle: EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet"),
@@ -144,7 +144,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: DockCustomizerView().onAppear { releaseNews.markSeen("dock") }) {
+                                    NavigationLink(destination: DockCustomizerView().onAppear { releaseNews.markSeen(.dock) }) {
                                         LaraToolRow(
                                             title: "Dock",
                                             subtitle: EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps"),
@@ -156,7 +156,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: homeLabelColorDestination.onAppear { releaseNews.markSeen("homeLabelColor") }) {
+                                    NavigationLink(destination: homeLabelColorDestination.onAppear { releaseNews.markSeen(.homeLabelColor) }) {
                                         LaraToolRow(
                                             title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres"),
                                             subtitle: EagleLocalization.text(
@@ -165,7 +165,7 @@ struct EagleHomeView: View {
                                             ),
                                             systemImage: "textformat",
                                             accent: Color(red: 0.36, green: 0.30, blue: 0.88),
-                                            badge: newBadge(.homeLabelColor, !hasSeenHomeLabelColorBeta10)
+                                            badge: newBadge(.homeLabelColor)
                                         )
                                     }
 
@@ -179,7 +179,7 @@ struct EagleHomeView: View {
                                 }
                             }
 
-                            NavigationLink(destination: CompleteStylesView().onAppear { releaseNews.markSeen("completeStyles") }) {
+                            NavigationLink(destination: CompleteStylesView().onAppear { releaseNews.markSeen(.completeStyles) }) {
                                 LaraFeatureCard(
                                     title: EagleLocalization.text(en: "Styles", es: "Estilos"),
                                     subtitle: EagleLocalization.text(
@@ -500,7 +500,7 @@ struct EagleHomeView: View {
         } else {
             NavigationLink {
                 toolDestination(for: route)
-                    .onAppear { releaseNews.markSeen(route.rawValue) }
+                    .onAppear { releaseNews.markSeen(route) }
             } label: {
                 toolSearchRow(for: route)
             }
@@ -517,19 +517,27 @@ struct EagleHomeView: View {
             subtitle: route.subtitle,
             systemImage: route.systemImage,
             accent: route.accent,
-            badge: newBadge(route, (route == .islandGallery && !hasSeenIslandGallery) ||
-                (route == .dockGallery && !hasSeenDockGallery) ||
-                (route == .hideSurfaces && !hasSeenHideSurfaces) ||
-                (route == .homeLabelColor && !hasSeenHomeLabelColorBeta10) ||
-                (route == .wallpapers && newItems.hasNew(.wallpaper)) ||
-                (route == .passcode && newItems.hasNew(.passcode)))
+            badge: newBadge(route)
         )
     }
 
-    /// NEW when this version brought something to the option, or when `also` holds (new gallery items,
-    /// or an older version's news not opened yet).
-    private func newBadge(_ route: EagleHomeToolRoute, _ also: Bool = false) -> String? {
-        releaseNews.isNew(route.rawValue) || also ? EagleLocalization.text(en: "NEW", es: "NUEVO") : nil
+    private func newBadge(_ route: EagleHomeToolRoute) -> String? {
+        if releaseNews.isNew(route) || hasOtherNews(for: route) {
+            return EagleLocalization.text(en: "NEW", es: "NUEVO")
+        }
+        return nil
+    }
+
+    private func hasOtherNews(for route: EagleHomeToolRoute) -> Bool {
+        switch route {
+        case .islandGallery: return !hasSeenIslandGallery
+        case .dockGallery: return !hasSeenDockGallery
+        case .hideSurfaces: return !hasSeenHideSurfaces
+        case .homeLabelColor: return !hasSeenHomeLabelColorBeta10
+        case .wallpapers: return newItems.hasNew(.wallpaper)
+        case .passcode: return newItems.hasNew(.passcode)
+        case .auraStudio, .completeStyles, .eagleSystem, .cards, .dock, .advancedSettings: return false
+        }
     }
 
     @ViewBuilder

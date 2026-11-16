@@ -65,7 +65,7 @@ for path in (
         for line in before.splitlines() if 'PasscodeView(' in line
     ]
     if path.endswith('EagleHomeView.swift'):
-        expected = [line.replace('.legacy(manager: mgr)', 'passcodeAccess') for line in expected]
+        expected = [line.replace('.legacy(manager: mgr)', 'passcodeAccess').replace('markSeen("passcode")', 'markSeen(.passcode)') for line in expected]
     actual = [line for line in (root / path).read_text().splitlines() if 'PasscodeView(' in line]
     assert expected and actual == expected, (path, actual, expected)
 app = (root / 'lara/EagleApp.swift').read_text()
