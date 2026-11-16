@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = "441e208"
 view_path = "lara/views/tweaks/ShowHiddenIconsView.swift"
@@ -32,7 +34,7 @@ host = host.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manage
 host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
 host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")
 assert host.count('ShowHiddenIconsView(access: .legacy(manager: mgr))') == 1
-assert host == (root / host_path).read_text(), "Hidden Icons host gate changed"
+assert normalize_tweaks_host(host) == (root / host_path).read_text(), "Hidden Icons host gate changed"
 service = (root / "lara/EagleServices/Preferences/EagleHiddenIconsAccess.swift").read_text()
 assert 'fileloc' not in current and 'fileloc' not in service
 assert '"/var/Managed Preferences/mobile/.GlobalPreferences.plist"' in service

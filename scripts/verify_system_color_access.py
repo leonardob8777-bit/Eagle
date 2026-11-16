@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = '3476a10'
 path = 'lara/views/tweaks/SystemColor.swift'
@@ -38,7 +40,7 @@ before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager:
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
 assert before.count('SystemColor(mgr: mgr)') == 1
-assert before.replace('SystemColor(mgr: mgr)', 'SystemColor(access: .legacy(manager: mgr))') == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('SystemColor(mgr: mgr)', 'SystemColor(access: .legacy(manager: mgr))')) == (root / path).read_text()
 print('PASS: editor, parser, validation, cleanup and host gates unchanged', flush=True)
 
 swift = r'''

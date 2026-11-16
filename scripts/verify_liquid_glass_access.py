@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = "4021d0b"
 view_path = "lara/views/tweaks/liquidglass/LiquidGlassView.swift"
@@ -80,7 +82,7 @@ host = host.replace(old, new)
 old_hidden = 'ShowHiddenIconsView(mgr: mgr)'
 new_hidden = 'ShowHiddenIconsView(access: .legacy(manager: mgr))'
 assert host.count(old_hidden) == 1
-assert host.replace(old_hidden, new_hidden) == (root / host_path).read_text(), "Host gate or navigation changed"
+assert normalize_tweaks_host(host.replace(old_hidden, new_hidden)) == (root / host_path).read_text(), "Host gate or navigation changed"
 print("PASS: Liquid Glass screen/host parity outside access and document seams", flush=True)
 
 swift = r'''

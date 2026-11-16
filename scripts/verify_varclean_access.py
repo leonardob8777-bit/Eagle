@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = '1ee1434'
 path = 'lara/views/tweaks/VarCleanView.swift'
@@ -16,7 +18,7 @@ assert before == (root / path).read_text(), 'VarClean scan, selection, confirmat
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
-assert before == (root / path).read_text()
+assert normalize_tweaks_host(before) == (root / path).read_text()
 print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
 
 swift = r'''

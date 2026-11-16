@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = "e81f1b3ea2180f572605821a09aff89c3d0bd57e"
 view_path = "lara/views/tweaks/mobilegestalt/GestaltView.swift"
@@ -75,7 +77,7 @@ assert host.count('ShowHiddenIconsView(mgr: mgr)') == 1
 host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
 host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
 host = host.replace('ShowHiddenIconsView(mgr: mgr)', 'ShowHiddenIconsView(access: .legacy(manager: mgr))')
-assert host == (root / host_path).read_text()
+assert normalize_tweaks_host(host) == (root / host_path).read_text()
 print("PASS: screen/host parity outside access, document and validation seams; write and confirmation unchanged", flush=True)
 
 swift = r'''

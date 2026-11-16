@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = "e5aa4ac"
 path = "lara/views/tweaks/OTAView.swift"
@@ -28,7 +30,7 @@ before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(mana
 before = before.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 assert before.count('OTAView()') == 1
 before = before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')
-assert before.replace('OTAView()', 'OTAView(access: .live)') == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('OTAView()', 'OTAView(access: .live)')) == (root / path).read_text()
 print("PASS: OTA screen and host parity outside access substitutions", flush=True)
 
 swift = r'''

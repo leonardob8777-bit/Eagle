@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = 'affcaf8'
 path = 'lara/views/tweaks/FontPicker.swift'
@@ -32,7 +34,7 @@ host_path = 'lara/views/tweaks/TweaksView.swift'
 host = subprocess.check_output(['git', 'show', f'{reference}:{host_path}'], cwd=root, text=True)
 old = 'FontPicker(mgr: mgr)'
 assert host.count(old) == 1
-assert host.replace(old, 'FontPicker(access: .legacy(manager: mgr))') == (root / host_path).read_text()
+assert normalize_tweaks_host(host.replace(old, 'FontPicker(access: .legacy(manager: mgr))')) == (root / host_path).read_text()
 print('PASS: Font Picker and host parity outside access substitutions', flush=True)
 
 swift = r'''

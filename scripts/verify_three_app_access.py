@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 path = "lara/views/tweaks/AppsView.swift"
 before = subprocess.check_output(["git", "show", f"90cc723:{path}"], cwd=root, text=True)
@@ -24,10 +26,10 @@ assert expected.count("access(mp, F_OK)") == 2, "Darwin access calls changed"
 host = "lara/views/tweaks/TweaksView.swift"
 before = subprocess.check_output(["git", "show", f"90cc723:{host}"], cwd=root, text=True)
 assert before.count('NavigationLink("3 App Bypass", destination: AppsView())') == 1
-assert before.replace(
+assert normalize_tweaks_host(before.replace(
     'NavigationLink("3 App Bypass", destination: AppsView())',
     'NavigationLink("3 App Bypass", destination: AppsView(engine: .legacy(manager: mgr)))',
-) == (root / host).read_text()
+)) == (root / host).read_text()
 
 swift = r'''
 import Combine

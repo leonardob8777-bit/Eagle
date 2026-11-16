@@ -1,0 +1,31 @@
+"""Compose documented later access-constructor cuts without masking host UI/gates."""
+
+def normalize_tweaks_host(source):
+    # Each individual access test still proves its own original constructor cut.
+    # Later independently tested feature cuts only change these exact arguments;
+    # labels, feature policy, readiness gates and every other byte stay compared.
+    legacy = {
+        'VarCleanView()': 'VarCleanView(access: .legacy(manager: mgr))',
+        'WhitelistView()': 'WhitelistView(access: .legacy(manager: mgr))',
+        'CustomView(mgr: mgr)': 'CustomView(access: .legacy(manager: mgr))',
+        'SystemColor(mgr: mgr)': 'SystemColor(access: .legacy(manager: mgr))',
+        'OTAView()': 'OTAView(access: .live)',
+        'OTAView(mgr: mgr)': 'OTAView(access: .live)',
+        'ScreenTimeView()': 'ScreenTimeView(access: .live)',
+        'ScreenTimeView(mgr: mgr)': 'ScreenTimeView(access: .live)',
+        'ShowHiddenIconsView(mgr: mgr)': 'ShowHiddenIconsView(access: .legacy(manager: mgr))',
+        'ShowHiddenIconsView()': 'ShowHiddenIconsView(access: .legacy(manager: mgr))',
+        'LiquidGlassView()': 'LiquidGlassView(access: .legacy(manager: mgr))',
+        'LiquidGlassView(mgr: mgr)': 'LiquidGlassView(access: .legacy(manager: mgr))',
+        'GestaltView(mgr: mgr)': 'GestaltView(access: .legacy(manager: mgr))',
+        'FontPicker(mgr: mgr)': 'FontPicker(access: .legacy(manager: mgr))',
+        'PasscodeView(mgr: mgr)': 'PasscodeView(access: .legacy(manager: mgr))',
+        'SpringBoardView(mgr: mgr)': 'SpringBoardView(access: .legacy(manager: mgr))',
+        'DecryptView()': 'DecryptView(access: .legacy(manager: mgr))',
+        'AppsView()': 'AppsView(engine: .legacy(manager: mgr))',
+        'dirtyZeroView()': 'dirtyZeroView(access: .legacy(manager: mgr))',
+        'ToolsView()': 'ToolsView(access: .legacy(manager: mgr))',
+    }
+    for old, new in legacy.items():
+        source = source.replace(old, new)
+    return source

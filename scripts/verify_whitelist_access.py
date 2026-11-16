@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_access_contract import normalize_tweaks_host
+
 root = Path(__file__).resolve().parents[1]
 reference = '9aaae00'
 path = 'lara/views/tweaks/WhitelistView.swift'
@@ -19,7 +21,7 @@ current = current[:current.index(start_new)] + '<patch service>\n' + current[cur
 assert before == current, 'Whitelist readiness, actions, file order, readback or UI changed'
 path = 'lara/views/tweaks/TweaksView.swift'
 before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-assert before == (root / path).read_text()
+assert normalize_tweaks_host(before) == (root / path).read_text()
 print('PASS: exact Whitelist screen/host parity outside access substitutions', flush=True)
 
 swift = r'''
