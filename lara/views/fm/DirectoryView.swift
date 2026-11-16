@@ -9,63 +9,6 @@ import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 
-final class santanderdirmodel: ObservableObject {
-    @Published var allitems: [santanderitem] = []
-    @Published var shownitems: [santanderitem] = []
-    @Published var emptymsg: String?
-    @Published var loading = false
-
-    let item: santanderitem
-    let readsbx: Bool
-    let writevfs: Bool
-
-    var sort: santandersort = .az
-    var showhidden = true
-    var recsearch = false
-
-    init(item: santanderitem, readsbx: Bool, writevfs: Bool) {
-        self.item = item
-        self.readsbx = readsbx
-        self.writevfs = writevfs
-    }
-
-    func load(query: String = "") {
-        loading = true
-        let item = item
-        let readsbx = readsbx
-        let sort = sort
-        let showhidden = showhidden
-        let recsearch = recsearch
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            let listing = santanderfs.listdir(item: item, readsbx: readsbx)
-            let shown = santanderfs.filteritems(
-                all: listing.items,
-                base: item.path,
-                query: query,
-                showhidden: showhidden,
-                recsearch: recsearch,
-                sort: sort,
-                readsbx: readsbx
-            )
-            let empty = santanderfs.emptymessage(
-                shown: shown,
-                all: listing.items,
-                query: query,
-                showhidden: showhidden,
-                fallback: listing.empty
-            )
-
-            DispatchQueue.main.async {
-                self.allitems = listing.items
-                self.shownitems = shown
-                self.emptymsg = empty
-                self.loading = false
-            }
-        }
-    }
-}
-
 struct santanderdirview: View {
     let item: santanderitem
     let readsbx: Bool
@@ -75,7 +18,7 @@ struct santanderdirview: View {
     @ObservedObject private var clip = santanderclip.shared
     @AppStorage("fmRecursiveSearch") private var recsearch = false
 
-    @StateObject private var model: santanderdirmodel
+    @StateObject private var model: EagleDirectoryStore
     @State private var query = ""
     @State private var showimport = false
     @State private var msg: santandermsg?
@@ -92,7 +35,7 @@ struct santanderdirview: View {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
-        _model = StateObject(wrappedValue: santanderdirmodel(item: item, readsbx: readsbx, writevfs: writevfs))
+        _model = StateObject(wrappedValue: EagleDirectoryStore(item: item, readsbx: readsbx, writevfs: writevfs))
     }
 
     var body: some View {

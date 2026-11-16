@@ -1,5 +1,20 @@
 # Eagle independence progress — 2026-11-09
 
+## Directory loading state — 2026-11-16
+
+EagleDirectoryStore owns the file-manager directory state and asynchronous
+loading. Only the current request can publish its directory, visible
+items, empty message and loading state. The service retains the existing
+reader and filtering bindings.
+
+Run python3 scripts/verify_directory_store.py to reproduce controlled
+out-of-order reads with simulated data. It checks stale-result rejection,
+loading-state ownership, failure messages, settings captured at request
+time and main-thread publication. Source comparison covers the existing
+directory view and load calls. Project membership and file access adapter
+checks passed. The independent module and unsigned iOS arm64e app built
+in Debug and Release. Physical iPhone directory validation remains pending.
+
 ## File manager representation and collection — 2026-11-16
 
 EagleCore owns file item identity, display information, file icons, sort
