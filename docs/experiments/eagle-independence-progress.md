@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## File preview lifetime and temporary copies — 2026-11-16
+
+EagleFilePreviewResources tracks the files created for the preview and
+export. Closing invalidates pending loads and removes tracked copies.
+A stale completion cleans its created files without replacing the active
+preview. Directly readable source files are never registered for cleanup.
+The existing copy helper removes partial output when a read fails.
+
+Run python3 scripts/verify_file_preview_resources.py to verify source
+preservation inside a temporary directory, owned media/export cleanup,
+stale and closed requests, repeated closing, partial-read cleanup and
+destination creation failure. The fixture uses simulated VFS reads and
+temporary files. The regression, project-membership, file-manager access and
+directory-store checks passed. The independent module and unsigned arm64e
+app builds passed in Debug and Release. Physical iPhone preview/export
+validation remains pending.
+
 ## File metadata model and reader — 2026-11-16
 
 EagleFileInformation in Core owns the information shown in the file details

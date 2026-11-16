@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Check preview ownership and partial-copy cleanup with temporary files and simulated reads."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+from verify_eagle_core_module_build import declaration
+
+root = Path(__file__).resolve().parents[1]
+view_path = "lara/views/fm/FileView.swift"
+helpers_path = "lara/views/fm/FileSystemHelpers.swift"
+reference = "f8db7a0"
+
+def previous(path):
+    return subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
+
+view = (root / view_path).read_text()
+expected = previous(view_path)
+expected = expected.replace(
+    "    @State private var preview: santanderpreview = .loading\n",
+    "    @State private var preview: santanderpreview = .loading\n"
+    "    @State private var resources = EagleFilePreviewResources()\n",
+    1,
+)
+expected = expected.replace(
+    "    private func load() {\n        preview = .loading",
+    "    private func load() {\n        let resources = resources\n"
+    "        let request = resources.begin()\n        preview = .loading",
+    1,
+)
+expected = expected.replace(
+    "            DispatchQueue.main.async {\n                preview = loaded.preview",
+    """            DispatchQueue.main.async {
+                var createdFiles: [URL] = []
+                if !readsbx {
+                    if let outurl { createdFiles.append(outurl) }
+                    if case let .media(url) = loaded.preview { createdFiles.append(url) }
+                }
+                guard resources.accept(request, createdFiles: createdFiles) else { return }
+                preview = loaded.preview""",
+    1,
+)
+expected = expected.replace(
+    "                exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)\n",
+    "                exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)\n"
+    "                resources.retainCreatedFile(exporturl)\n",
+    1,
+)
+expected = expected.replace(
+    declaration(expected, "    private func cleanup()"),
+    "    private func cleanup() {\n        resources.close()\n    }",
+    1,
+)
+assert view == expected, "Viewer ownership, reader bindings, edit handling or export wiring changed"
+
+helpers = (root / helpers_path).read_text()
+expected_helpers = previous(helpers_path)
+before = declaration(expected_helpers, "static func preparetemp(")
+after = before.replace(
+    "        FileManager.default.createFile(atPath: url.path, contents: nil)",
+    """        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { return nil }
+        var completed = false
+        defer {
+            if !completed {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }""",
+    1,
+).replace("        return url\n", "        completed = true\n        return url\n", 1)
+assert helpers == expected_helpers.replace(before, after, 1)
+method = declaration(helpers, "static func preparetemp(")
+# Only the temporary destination and VFS reads are simulated.
+method = method.replace("NSTemporaryDirectory()", "copyRoot.path")
+fixture = (root / "scripts/verify_file_preview_resources.swift").read_text()
+fixture += "\n@MainActor extension CopyFixture {\n" + method + "\n}\n"
+with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory:
+    work = Path(directory)
+    source = work / "Fixture.swift"
+    source.write_text(fixture)
+    executable = work / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(source), str(root / "lara/EagleAdapters/Files/EagleFilePreviewResources.swift"),
+        str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+        "-o", str(executable),
+    ], check=True, timeout=55)
+    subprocess.run([str(executable), str(work)], check=True, timeout=20)

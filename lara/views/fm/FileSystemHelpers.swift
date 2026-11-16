@@ -239,7 +239,13 @@ enum santanderfs {
         let ext = (item.path as NSString).pathExtension
         let name = "santander_" + UUID().uuidString + (ext.isEmpty ? "" : ".\(ext)")
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        FileManager.default.createFile(atPath: url.path, contents: nil)
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { return nil }
+        var completed = false
+        defer {
+            if !completed {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
 
         guard let handle = try? FileHandle(forWritingTo: url) else { return nil }
         defer { try? handle.close() }
@@ -255,6 +261,7 @@ enum santanderfs {
             off += Int64(got)
         }
 
+        completed = true
         return url
     }
 

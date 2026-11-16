@@ -22,6 +22,7 @@ struct santanderfileview: View {
     let writevfs: Bool
 
     @State private var preview: santanderpreview = .loading
+    @State private var resources = EagleFilePreviewResources()
     @State private var editing = false
     @State private var editable = false
     @State private var text = ""
@@ -131,6 +132,8 @@ struct santanderfileview: View {
     }
 
     private func load() {
+        let resources = resources
+        let request = resources.begin()
         preview = .loading
         let item = item
         let readsbx = readsbx
@@ -140,6 +143,12 @@ struct santanderfileview: View {
             let outurl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
 
             DispatchQueue.main.async {
+                var createdFiles: [URL] = []
+                if !readsbx {
+                    if let outurl { createdFiles.append(outurl) }
+                    if case let .media(url) = loaded.preview { createdFiles.append(url) }
+                }
+                guard resources.accept(request, createdFiles: createdFiles) else { return }
                 preview = loaded.preview
                 text = loaded.text
                 original = loaded.text
@@ -193,6 +202,7 @@ struct santanderfileview: View {
             msg = EagleFileMessage(title: "Saved", text: "File updated.")
             if !readsbx {
                 exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
+                resources.retainCreatedFile(exporturl)
             }
         } else {
             msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
@@ -220,13 +230,7 @@ struct santanderfileview: View {
     }
 
     private func cleanup() {
-        if case let .media(url) = preview, url.path.hasPrefix(NSTemporaryDirectory()) {
-            try? FileManager.default.removeItem(at: url)
-        }
-        guard let exporturl else { return }
-        if exporturl.path.hasPrefix(NSTemporaryDirectory()) {
-            try? FileManager.default.removeItem(at: exporturl)
-        }
+        resources.close()
     }
 }
 
