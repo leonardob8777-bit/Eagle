@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Customize card presentation — 2026-11-15
+
+EagleHomeCards contains the feature card, Aura hero, tool row and count
+badge. Home supplies their display values and retains the destinations,
+channel state and read-state updates.
+
+A complete source comparison against 9522c65 preserved the four visual
+bodies and Home call sites after the type-name substitutions. Project
+membership, Laboratory routes, Passcode navigation and Vietnamese
+coverage passed. Unsigned iOS arm64e app builds passed in Debug and
+Release. Visual and interactive iPhone validation remain pending.
+
 ## Gallery item news — 2026-11-15
 
 EagleCore owns the rules for known items, new entries, seen entries and
