@@ -25,28 +25,34 @@ assert '.sheet(isPresented: $showingLaboratory) {\n                LaboratoryToo
 assert "if route == .advancedSettings {\n            Button { showingSettings = true }" in home
 assert "SettingsView()" in block(home, "private func toolDestination(")
 
-methods = "\n".join(block(home, marker).replace("private var", "var", 1) for marker in [
-    "private var normalizedToolQuery:", "private var availableToolRoutes:", "private var filteredToolRoutes:",
-])
-route = block(home, "private enum LaraHomeToolRoute:").replace("private enum", "enum", 1)
+route = (root / "lara/EagleCore/Home/EagleHomeToolRoute.swift").read_text()
+assert """let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
+        let results = EagleHomeToolRoute.search(
+            query,
+            includesAdvancedSettings: EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel)
+        )""" in home
+assert "toolSearchResults(results)" in home
 # Scene types are irrelevant to routing; retain the complete production policy.
 stubs = "enum EagleSceneAuraMode { case glow, pulse, rainbow, tint }; enum EagleSceneAuraTarget { case island, dock }\n"
 test = r'''
 for channel in EagleReleaseChannel.allCases {
-    var search = Search(currentChannel: channel)
     let labExpected = channel == .experimental
-    precondition(search.availableToolRoutes.contains(.advancedSettings) == labExpected)
-    precondition(!search.availableToolRoutes.contains(.eagleSystem))
+    let includesAdvanced = EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
+    func search(_ term: String) -> [EagleHomeToolRoute] {
+        EagleHomeToolRoute.search(
+            EagleHomeToolRoute.normalizedQuery(term),
+            includesAdvancedSettings: includesAdvanced
+        )
+    }
+    precondition(!search("guardian").contains(.eagleSystem))
     for term in ["Laboratory", " laboratorio ", "LAB", "RemoteCall", "kernelcache"] {
-        search.toolSearchQuery = term
-        precondition(search.filteredToolRoutes.contains(.advancedSettings) == labExpected, term)
+        precondition(search(term).contains(.advancedSettings) == labExpected, term)
     }
-    for term in ["Hide Dock", "galería", "wallpapers"] {
-        search.toolSearchQuery = term
-        precondition(!search.filteredToolRoutes.isEmpty, term)
-    }
-    search.toolSearchQuery = "  "
-    precondition(search.filteredToolRoutes.isEmpty)
+    precondition(search("Hide Dock") == [.hideSurfaces])
+    precondition(search(" GALERIA ") == [.wallpapers, .islandGallery, .dockGallery])
+    precondition(search("wallpapers") == [.wallpapers])
+    precondition(search("  ").isEmpty)
+    precondition(search("no such tool").isEmpty)
 }
 precondition(EagleFeaturePolicy.channel(from: "corrupt") == .stable)
 print("PASS: Laboratory accessible/searchable only in Laboratory; existing routes preserved; unknown channels fail closed")
@@ -54,8 +60,7 @@ print("PASS: Laboratory accessible/searchable only in Laboratory; existing route
 with tempfile.TemporaryDirectory(prefix="eagle-laboratory-qa-") as directory:
     directory = Path(directory)
     source = directory / "main.swift"
-    source.write_text("import SwiftUI\n" + language + stubs + policy + route +
-                      "\nstruct Search { var currentChannel: EagleReleaseChannel; var toolSearchQuery = \"\"\n" + methods + "\n}\n" + test)
+    source.write_text("import Foundation\n" + language + stubs + policy + route + test)
     executable = directory / "routes"
     subprocess.run(["xcrun", "swiftc", str(source), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)

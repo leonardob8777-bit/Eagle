@@ -26,6 +26,12 @@ struct EagleHomeView: View {
     @State private var showingLaboratory = false
 
     var body: some View {
+        let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
+        let results = EagleHomeToolRoute.search(
+            query,
+            includesAdvancedSettings: EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel)
+        )
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
@@ -38,7 +44,7 @@ struct EagleHomeView: View {
                             .eagleArrival(2)
                     }
 
-                    if normalizedToolQuery.isEmpty {
+                    if query.isEmpty {
                         VStack(alignment: .leading, spacing: 20) {
                             NavigationLink(destination: auraStudioDestination) {
                                 AuraStudioHeroCard(
@@ -192,16 +198,16 @@ struct EagleHomeView: View {
                         }
                         .eagleArrival(3)
                     } else {
-                        toolSearchResults
+                        toolSearchResults(results)
                             // Results slide in and out as the query changes instead of jumping.
-                            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: filteredToolRoutes)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: results)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
                 .padding(.bottom, 36)
                 // Starting or clearing a search crossfades between the tools and the results.
-                .animation(.easeInOut(duration: 0.22), value: normalizedToolQuery.isEmpty)
+                .animation(.easeInOut(duration: 0.22), value: query.isEmpty)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(EagleBackdrop().ignoresSafeArea())
@@ -395,37 +401,6 @@ struct EagleHomeView: View {
         )
     }
 
-    private var normalizedToolQuery: String {
-        toolSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var availableToolRoutes: [LaraHomeToolRoute] {
-        LaraHomeToolRoute.allCases.filter { route in
-            switch route {
-            case .auraStudio, .completeStyles, .wallpapers,
-                    .homeLabelColor, .cards, .passcode, .dock,
-                    .islandGallery, .dockGallery, .hideSurfaces:
-                return true
-            case .advancedSettings:
-                return EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel)
-            case .eagleSystem:
-                return false
-            }
-        }
-    }
-
-    private var filteredToolRoutes: [LaraHomeToolRoute] {
-        guard !normalizedToolQuery.isEmpty else { return [] }
-        return availableToolRoutes.filter { route in
-            let searchableText = "\(route.title) \(route.subtitle) \(route.keywords)"
-            return searchableText.range(
-                of: normalizedToolQuery,
-                options: [.caseInsensitive, .diacriticInsensitive],
-                locale: .current
-            ) != nil
-        }
-    }
-
     private var toolSearchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
@@ -479,8 +454,8 @@ struct EagleHomeView: View {
     }
 
     @ViewBuilder
-    private var toolSearchResults: some View {
-        if filteredToolRoutes.isEmpty {
+    private func toolSearchResults(_ results: [EagleHomeToolRoute]) -> some View {
+        if results.isEmpty {
             VStack(spacing: 9) {
                 Image(systemName: "magnifyingglass")
                     .font(.title2)
@@ -508,9 +483,9 @@ struct EagleHomeView: View {
             .accessibilityElement(children: .combine)
         } else {
             VStack(spacing: 0) {
-                ForEach(filteredToolRoutes) { route in
+                ForEach(results) { route in
                     searchResult(for: route)
-                    if route != filteredToolRoutes.last {
+                    if route != results.last {
                         Divider().padding(.leading, 65)
                     }
                 }
@@ -526,7 +501,7 @@ struct EagleHomeView: View {
     }
 
     @ViewBuilder
-    private func searchResult(for route: LaraHomeToolRoute) -> some View {
+    private func searchResult(for route: EagleHomeToolRoute) -> some View {
         if route == .advancedSettings {
             Button { showingSettings = true } label: { toolSearchRow(for: route) }
         } else {
@@ -543,7 +518,7 @@ struct EagleHomeView: View {
         }
     }
 
-    private func toolSearchRow(for route: LaraHomeToolRoute) -> some View {
+    private func toolSearchRow(for route: EagleHomeToolRoute) -> some View {
         LaraToolRow(
             title: route.title,
             subtitle: route.subtitle,
@@ -560,12 +535,12 @@ struct EagleHomeView: View {
 
     /// NEW when this version brought something to the option, or when `also` holds (new gallery items,
     /// or an older version's news not opened yet).
-    private func newBadge(_ route: LaraHomeToolRoute, _ also: Bool = false) -> String? {
+    private func newBadge(_ route: EagleHomeToolRoute, _ also: Bool = false) -> String? {
         releaseNews.isNew(route.rawValue) || also ? EagleLocalization.text(en: "NEW", es: "NUEVO") : nil
     }
 
     @ViewBuilder
-    private func toolDestination(for route: LaraHomeToolRoute) -> some View {
+    private func toolDestination(for route: EagleHomeToolRoute) -> some View {
         switch route {
         case .completeStyles:
             CompleteStylesView()
@@ -626,79 +601,7 @@ struct EagleHomeView: View {
 
 }
 
-private enum LaraHomeToolRoute: String, CaseIterable, Identifiable {
-    case auraStudio
-    case completeStyles
-    case eagleSystem
-    case wallpapers
-    case homeLabelColor
-    case cards
-    case passcode
-    case dock
-    case islandGallery
-    case dockGallery
-    case hideSurfaces
-    case advancedSettings
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .completeStyles: return EagleLocalization.text(en: "Styles", es: "Estilos")
-        case .eagleSystem: return "Eagle System"
-        case .wallpapers: return EagleLocalization.text(en: "Wallpapers", es: "Fondos")
-        case .homeLabelColor:
-            return EagleLocalization.text(en: "App Name Color", es: "Color de nombres")
-        case .cards: return EagleLocalization.text(en: "Cards", es: "Tarjetas")
-        case .passcode: return EagleLocalization.text(en: "Passcode", es: "Código")
-        case .dock: return "Dock"
-        case .islandGallery:
-            return EagleLocalization.text(en: "Island Gallery", es: "Galería Island")
-        case .dockGallery:
-            return EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")
-        case .hideSurfaces:
-            return "Hide Dock + Island"
-        case .advancedSettings:
-            return EagleLocalization.text(en: "Advanced system tools", es: "Herramientas avanzadas")
-        case .auraStudio: return "Aura Studio"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .hideSurfaces:
-            return EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema")
-        case .completeStyles:
-            return EagleLocalization.text(en: "Complete visual styles", es: "Estilos visuales completos")
-        case .eagleSystem:
-            return EagleLocalization.text(en: "Guardian and recovery", es: "Guardian y recuperación")
-        case .wallpapers:
-            return EagleLocalization.text(en: "Explore or create", es: "Explora o crea")
-        case .homeLabelColor:
-            return EagleLocalization.text(
-                en: "Solid Home Screen text colors · Advanced",
-                es: "Colores sólidos para los textos de Inicio · Avanzado"
-            )
-        case .cards:
-            return EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet")
-        case .passcode:
-            return EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo")
-        case .dock:
-            return EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps")
-        case .islandGallery:
-            return EagleLocalization.text(en: "Live and static Island themes", es: "Temas Island Live y estáticos")
-        case .dockGallery:
-            return EagleLocalization.text(
-                en: "Artwork behind your Dock apps",
-                es: "Arte detrás de las apps del Dock"
-            )
-        case .advancedSettings:
-            return EagleLocalization.text(en: "Expert controls", es: "Controles expertos")
-        case .auraStudio:
-            return EagleLocalization.text(en: "System neon controls", es: "Controles de neón del sistema")
-        }
-    }
-
+private extension EagleHomeToolRoute {
     var systemImage: String {
         switch self {
         case .hideSurfaces: return "eye.slash.fill"
@@ -730,26 +633,6 @@ private enum LaraHomeToolRoute: String, CaseIterable, Identifiable {
         case .dockGallery: return Color(red: 1.00, green: 0.18, blue: 0.62)
         case .advancedSettings: return .orange
         case .auraStudio: return Color(red: 0.10, green: 0.78, blue: 1.00)
-        }
-    }
-
-    var keywords: String {
-        switch self {
-        case .hideSurfaces: return "hide dock island ocultar isla fondo background visibility visibilidad"
-        case .completeStyles: return "style styles estilo estilos complete completo visual"
-        case .eagleSystem: return "system sistema guardian recovery recuperación"
-        case .wallpapers: return "wallpaper wallpapers fondo fondos creator creador gallery galería"
-        case .homeLabelColor:
-            return "text color label labels name names texto color nombre nombres home inicio solid sólido"
-        case .cards: return "card cards tarjeta tarjetas wallet"
-        case .passcode: return "passcode code código unlock desbloqueo key keys números"
-        case .dock: return "dock apps icons iconos capacity capacidad"
-        case .islandGallery:
-            return "island isla gallery galería live static saves themes temas shadow sombra"
-        case .dockGallery:
-            return "dock gallery galería art arte photo foto theme tema apps"
-        case .advancedSettings: return "advanced avanzado settings ajustes expert experto kernelcache laboratory laboratorio lab remotecall"
-        case .auraStudio: return "aura neon neón island isla dock glow"
         }
     }
 }

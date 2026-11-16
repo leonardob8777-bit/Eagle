@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Home tool search — 2026-11-15
+
+EagleCore owns Customize search routes, localized search text, keyword
+matching and ordering. The view supplies the active feature policy and
+reuses one result list for rendering and animation.
+
+A comparison against 37c3eb0 matched route IDs and order for 57 searches
+across the three release channels. Laboratory visibility, Passcode
+navigation, project membership and Vietnamese coverage checks passed.
+The independent module and unsigned iOS arm64e app built in Debug and
+Release. Interactive iPhone search validation remains pending.
+
 ## Eagle app navigation and welcome localization — 2026-11-15
 
 The app entry, tab shell, home, welcome and compatibility center now use

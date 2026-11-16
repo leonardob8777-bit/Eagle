@@ -93,7 +93,7 @@ final class EagleNewItems: ObservableObject {
 final class EagleReleaseNews: ObservableObject {
     static let shared = EagleReleaseNews()
 
-    /// What 1.0.7 brings, matching its updates window. Update it with each release (LaraHomeToolRoute ids).
+    /// What 1.0.7 brings, matching its updates window. Update it with each release (EagleHomeToolRoute IDs).
     private static let version = "1.0.7"
     private static let sections: Set<String> = [
         "wallpapers", "passcode", "islandGallery", "dockGallery",

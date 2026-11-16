@@ -89,6 +89,7 @@ APP_CORE_RELATIVE_PATHS = (
     "lara/EagleCore/IslandGallery/EagleIslandGalleryRecovery.swift",
     "lara/EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift",
     "lara/EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift",
+    "lara/EagleCore/Home/EagleHomeToolRoute.swift",
     "lara/EagleCore/Localization/EagleLocalization.swift",
     "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
