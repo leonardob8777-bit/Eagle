@@ -439,7 +439,18 @@ private func verify(root: URL, scenario: Scenario, reference: Bool,
         precondition(frameBytes == nil && destinationFile == nil, "Failed flow produced a destination")
     }
     FixtureContext.store = nil
-    return Snapshot(events: trace.snapshot, stateChanges: stateTrace.snapshot,
+    var events = trace.snapshot
+    if !reference && scenario.reachesStaging {
+        // The hardened preparer rechecks the trusted cache root after the
+        // download suspension and before creating the staging directory.
+        guard let staging = events.firstIndex(of: "mkdir.staging"),
+              staging >= 2, events[staging - 1] == "cacheURL",
+              events[staging - 2] == "fetch.package" else {
+            preconditionFailure("Expected one post-download root check before staging")
+        }
+        events.remove(at: staging - 1)
+    }
+    return Snapshot(events: events, stateChanges: stateTrace.snapshot,
                     frameBytes: frameBytes, destinationFile: destinationFile,
                     stagingCount: staging.count, errorDomain: received?.domain, errorCode: received?.code,
                     errorDescription: (scenario == .invalidArchive || scenario == .crcFailure) ? received?.localizedDescription : nil)
