@@ -117,6 +117,14 @@ struct EagleRemoteCallFreshSessionCoordinator {
             completion(session, error)
         }
 
+        store.registerFreshSessionCancellation { reason in
+            guard !preparation.completed else { return }
+            preparation.completed = true
+            // Quarantine already ended this attempt and published its safety
+            // state. Notify the waiter without rewriting a newer generation.
+            completion(nil, reason)
+        }
+
         let deadline = max(4, timeout)
         DispatchQueue.main.asyncAfter(deadline: .now() + deadline) { [weak host] in
             guard let host,

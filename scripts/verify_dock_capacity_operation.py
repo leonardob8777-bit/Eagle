@@ -26,37 +26,41 @@ final class UIApplication {
     enum State { case active, background }
     var applicationState = State.active
 }
-final class RemoteCall {
+nonisolated final class RemoteCall: @unchecked Sendable {
     var isHealthy = true
     var lastCallTimedOut = false
+    let lastError: String? = nil
+    let pid: Int32 = 42
     let started = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
     var result: Int32 = 0
     var requested = 0
 }
-func set_dock_icon_count(_ process: RemoteCall, _ count: Int32) -> Int32 {
+nonisolated func set_dock_icon_count(_ process: RemoteCall, _ count: Int32) -> Int32 {
     process.requested = Int(count)
     process.started.signal()
     precondition(process.proceed.wait(timeout: .now() + 5) == .success)
     return process.result
 }
-final class Manager {
+nonisolated func find_process_pid(_ process: UnsafePointer<CChar>) -> Int32 { 42 }
+final class Manager: EagleRemoteCallExclusiveHost {
     var fileopinprogress = false
     var dsrunning = false
     var dsready = true
     var rcrunning = false
     var rcready = true
-    var rcNativeCallInFlight = false
+    let remoteSessions = EagleRemoteCallSessionStore()
+    var rcNativeCallInFlight: Bool { remoteSessions.nativeCallInFlight }
     var rcSafetyLocked = false
-    var rcNativeCallLabel: String?
+    var rcNativeCallLabel: String? { remoteSessions.nativeCallLabel }
     var rcLastError: String?
-    var storedSBProc: RemoteCall? = RemoteCall()
-    var sbProc: RemoteCall? { storedSBProc }
+    init() { remoteSessions.replaceSession(RemoteCall()) }
+    var sbProc: RemoteCall? { remoteSessions.session }
     func logmsg(_ message: String) {}
-    func remoteCallSessionIssue(_ session: RemoteCall, process: String) -> String? { nil }
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcLastError = reason }
     func rcinit(process: String, completion: (Bool) -> Void) { rcready = true; completion(false) }
 '''
+swift += block(manager, "private var remoteCallAdmission:") + "\n"
 swift += block(manager, "func beginExclusiveRemoteCall(") + "\n"
 swift += block(manager, "func endExclusiveRemoteCall(") + "\n}\n"
 swift += r'''
@@ -77,6 +81,7 @@ func drain(_ done: () -> Bool) {
     while !done() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
     precondition(done(), "Action did not finish")
 }
+@MainActor func verifyCapacity() {
 for unhealthy in [false, true] {
     let mgr = Manager(), view: Dock
     view = Dock(mgr)
@@ -113,11 +118,20 @@ do {
     precondition(!view.isApplying && !mgr.rcNativeCallInFlight)
 }
 print("PASS: Dock owns session through completion; competing themes rejected; timeout cannot report success; invalid capacities/background/failed init send nothing")
+}
+MainActor.assumeIsolated { verifyCapacity() }
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-dock-operation-") as directory:
     directory = Path(directory)
     code = directory / "main.swift"
     code.write_text(swift)
     binary = directory / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
+    access = root / "lara/EagleAdapters/Access"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor", "-warnings-as-errors",
+        str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        str(access / "EagleRemoteCallSessionStore.swift"),
+        str(access / "EagleRemoteCallSessionValidator.swift"),
+        str(access / "EagleRemoteCallExclusiveCoordinator.swift"), str(code), "-o", str(binary),
+    ], check=True, timeout=55)
     subprocess.run([str(binary)], check=True)

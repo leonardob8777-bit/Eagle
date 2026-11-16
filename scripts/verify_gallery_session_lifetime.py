@@ -2,6 +2,7 @@
 """Exercise production gallery preflight and ownership gates with fake sessions."""
 from pathlib import Path
 import argparse
+import re
 import subprocess
 import tempfile
 
@@ -22,7 +23,10 @@ def method(source, marker):
 
 common = r'''
 import Foundation
-final class RemoteCall {
+nonisolated final class RemoteCall: @unchecked Sendable {
+    let isHealthy = true
+    let lastCallTimedOut = false
+    let lastError: String? = nil
     var destroyed = false
     var rawPID: Int32 = 42
     var isolated = true
@@ -41,18 +45,23 @@ final class UIApplication {
     enum State { case active, background }
     var applicationState = State.active
 }
-final class Manager {
+nonisolated func find_process_pid(_ process: UnsafePointer<CChar>) -> Int32 { 42 }
+final class Manager: EagleRemoteCallExclusiveHost {
     var fileopinprogress = false
-    var storedSBProc: RemoteCall?
+    let remoteSessions = EagleRemoteCallSessionStore()
+    var storedSBProc: RemoteCall? {
+        get { remoteSessions.session }
+        set { remoteSessions.replaceSession(newValue) }
+    }
     var rcready = true
     var rcrunning = false
-    var rcNativeCallInFlight = false
+    var rcNativeCallInFlight: Bool { remoteSessions.nativeCallInFlight }
     var rcSafetyLocked = false
-    var rcNativeCallLabel: String?
+    var rcNativeCallLabel: String? { remoteSessions.nativeCallLabel }
     var rcLastError: String?
     func logmsg(_ text: String) {}
-    func remoteCallSessionIssue(_ session: RemoteCall, process: String) -> String? { nil }
 '''
+common += method(manager_source, 'private var remoteCallAdmission:') + '\n'
 common += method(manager_source, 'func beginExclusiveRemoteCall(') + '\n'
 common += method(manager_source, 'func endExclusiveRemoteCall(') + '\n}\n'
 common += r'''
@@ -89,8 +98,12 @@ tests = r'''
         }
         candidate.rawPID = 43
         precondition(!executor.run(candidate) && !manager.rcNativeCallInFlight)
+        precondition(!manager.rcready, "A rejected session must lose readiness")
+        manager.rcready = true
         candidate.rawPID = 0
         precondition(!executor.run(candidate) && !manager.rcNativeCallInFlight)
+        precondition(!manager.rcready)
+        manager.rcready = true
         candidate.rawPID = 42; candidate.isolated = false
         precondition(!executor.run(candidate) && !manager.rcNativeCallInFlight)
         candidate.isolated = true
@@ -126,6 +139,10 @@ with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
         guards = source[start:end]
         # Dock creates its ID in this block; other executors do so beforehand.
         prelude = common.replace('        let operationID = "qa"\n', '') if 'let operationID =' in guards else common
+        for binding, line in [('target', '        let target = Target()\n'),
+                              ('component', '        let component = 1\n')]:
+            if not re.search(r'\b' + binding + r'\b', guards):
+                prelude = prelude.replace(line, '')
         if not args.baseline:
             assert guards.index('beginExclusiveRemoteCall') < guards.index('process.pid')
             assert 'defer { manager.endExclusiveRemoteCall(label: label) }' in guards
@@ -133,8 +150,14 @@ with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
         swift = Path(temp) / 'Test.swift'
         swift.write_text(prelude + guards + tests)
         binary = Path(temp) / 'test'
-        compiled = subprocess.run(['swiftc', '-swift-version', '5', '-parse-as-library', str(swift), '-o', str(binary)],
-                                  capture_output=True, text=True)
+        access = root / 'lara/EagleAdapters/Access'
+        compiled = subprocess.run([
+            'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor', '-warnings-as-errors', '-parse-as-library',
+            str(root / 'lara/EagleCore/Access/EagleRemoteCallAdmission.swift'),
+            str(access / 'EagleRemoteCallSessionStore.swift'),
+            str(access / 'EagleRemoteCallSessionValidator.swift'),
+            str(access / 'EagleRemoteCallExclusiveCoordinator.swift'), str(swift), '-o', str(binary),
+        ], capture_output=True, text=True, timeout=55)
         assert compiled.returncode == 0, compiled.stderr
         result = subprocess.run([str(binary)], capture_output=True, text=True)
         if args.baseline:

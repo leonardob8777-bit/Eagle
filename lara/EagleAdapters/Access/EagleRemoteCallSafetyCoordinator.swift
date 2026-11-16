@@ -20,6 +20,7 @@ struct EagleRemoteCallSafetyCoordinator {
         store: EagleRemoteCallSessionStore,
         host: any EagleRemoteCallSafetyHost
     ) {
+        let cancelFreshSession = store.takeFreshSessionCancellation()
         store.advanceGeneration()
         store.endFreshSession()
         host.publishRemoteCallSafetyLock(reason: reason)
@@ -28,6 +29,9 @@ struct EagleRemoteCallSafetyCoordinator {
         host.rcfailed = true
         host.rcLastError = reason
         host.logmsg("remote call safety lock: \(reason)")
+        // Publish every safety field before waking an awaiting caller. This
+        // reports failure only; it neither cancels native work nor unlocks it.
+        cancelFreshSession?(reason)
     }
 }
 #endif

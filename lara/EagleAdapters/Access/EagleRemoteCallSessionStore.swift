@@ -26,6 +26,7 @@ final class EagleRemoteCallSessionStore {
     private(set) var nativeCallLabel: String?
     private(set) var daemonRunning = false
     private var daemonQueue: [EagleRemoteCallDaemonRequest] = []
+    private var freshSessionCancellation: ((String) -> Void)?
 
     @discardableResult
     func advanceGeneration() -> UInt64 {
@@ -50,6 +51,7 @@ final class EagleRemoteCallSessionStore {
 
     func resetTransientLifecycle() {
         freshSessionInFlight = false
+        freshSessionCancellation = nil
         nativeCallInFlight = false
         nativeCallLabel = nil
     }
@@ -61,6 +63,20 @@ final class EagleRemoteCallSessionStore {
 
     func endFreshSession() {
         freshSessionInFlight = false
+        freshSessionCancellation = nil
+    }
+
+    func registerFreshSessionCancellation(_ cancellation: @escaping (String) -> Void) {
+        precondition(freshSessionInFlight && freshSessionCancellation == nil)
+        freshSessionCancellation = cancellation
+    }
+
+    /// Detach before publishing cancellation: the callback may synchronously
+    /// reenter the facade, but must never be delivered for another attempt.
+    func takeFreshSessionCancellation() -> ((String) -> Void)? {
+        let cancellation = freshSessionCancellation
+        freshSessionCancellation = nil
+        return cancellation
     }
 
     func beginExclusiveCall(label: String) -> Bool {
