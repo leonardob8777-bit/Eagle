@@ -91,9 +91,9 @@ def negative_cases(repo):
 
 
 def main():
-    from verify_eagle_core_project_membership import APP_CORE_RELATIVE_PATHS, APP_ADAPTER_RELATIVE_PATHS
+    from dock_store_test_sources import store_sources
     from verify_eagle_dock_store_pipeline import run, select_runtime
-    from verify_eagle_log_history import BINDING_PATH, verify_manager_sources
+    from verify_eagle_log_history import BINDING_PATH, DELIVERY_PATH, HISTORY_PATH, verify_manager_sources
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime-version", default="26.5")
@@ -108,8 +108,10 @@ def main():
     architecture = platform.machine()
     assert architecture in ("arm64", "x86_64")
     sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"]).stdout.strip()
-    sources = [repo / path for path in (*APP_CORE_RELATIVE_PATHS, *APP_ADAPTER_RELATIVE_PATHS, SERVICES_PATH, BINDING_PATH)]
-    sources.append(repo / "lara/views/new/EaglePressableStyle.swift")
+    core_sources, adapter_sources = store_sources(repo, localized=True)
+    sources = core_sources + adapter_sources + [
+        repo / path for path in (SERVICES_PATH, BINDING_PATH, DELIVERY_PATH, HISTORY_PATH)
+    ]
     assert len(sources) == len(set(sources)), "Compile each production source once"
     with tempfile.TemporaryDirectory(prefix="eagle-gallery-services-") as directory:
         work = Path(directory).resolve()

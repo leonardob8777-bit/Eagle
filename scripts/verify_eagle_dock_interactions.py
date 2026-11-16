@@ -14,6 +14,12 @@ CATEGORY_MARKER = "private func selectMediaFilter(_ filter: MediaFilter)"
 STEP_MARKER = "private func stepRemote(_ step: Int)"
 FAVORITE_MARKER = "private func toggleFavorite(_ theme: RemoteDockGalleryTheme)"
 BEGIN_MARKER = "private func beginGalleryVisit()"
+FAVORITE_LIKES = """        let wasLiked = favoriteIDs.contains(theme.id)
+        defer {
+            let liked = favoriteIDs.contains(theme.id)
+            if liked != wasLiked { EagleLikes.shared.setLiked(.dock, theme.id, liked: liked) }
+        }
+"""
 FAVORITE_INLINE = """private func toggleFavorite(_ theme: RemoteDockGalleryTheme) {
         let ids = EagleDockGalleryFavorites.toggling(favoriteIDs, id: theme.id)
         guard let json = EagleDockGalleryFavorites.encode(ids) else { return }
@@ -160,7 +166,12 @@ def verify_core(source):
     )
 
 
-def inline_interactions(source):
+def project_favorite_likes(method):
+    """Validate the later mirror callback before comparing the local toggle."""
+    return replace_counted(method, FAVORITE_LIKES, "")
+
+
+def inline_interactions(source, *, includes_likes=True):
     repo = Path(__file__).resolve().parents[1]
     verify_core((repo / CORE_PATH).read_text())
     for marker, screen, original in (
@@ -170,7 +181,8 @@ def inline_interactions(source):
         (BEGIN_MARKER, BEGIN_SCREEN, BEGIN_INLINE),
     ):
         actual = declaration(source, marker)
-        assert compact(actual) == compact(screen), f"Interaction screen wiring changed: {marker}"
+        projected = project_favorite_likes(actual) if marker == FAVORITE_MARKER and includes_likes else actual
+        assert compact(projected) == compact(screen), f"Interaction screen wiring changed: {marker}"
         source = replace_counted(source, actual, original)
     return source
 
@@ -212,6 +224,7 @@ def verify_negatives(current, core):
         ("core", "updated.beginVisit()", "_ = updated.visitStarted"),
         ("current", "readFavorites: { favoriteIDs }", "readFavorites: { [] }"),
         ("current", "writeFavoritesJSON: { favoriteIDsJSON = $0 }", "writeFavoritesJSON: { _ in }"),
+        ("current", "if liked != wasLiked", "if liked == wasLiked"),
     ]
     for field, old, new, *counts in cases:
         region = core if field == "core" else "\n".join(declaration(current, marker) for marker in (CATEGORY_MARKER, STEP_MARKER, FAVORITE_MARKER, BEGIN_MARKER))
@@ -231,6 +244,8 @@ def host_fixture(current):
         ("OwnedInteractionFixture", tuple(declaration(current, marker) for marker in (CATEGORY_MARKER, STEP_MARKER, FAVORITE_MARKER, BEGIN_MARKER))),
     ):
         category, step, favorite, begin = bodies
+        if name == "OwnedInteractionFixture":
+            favorite = project_favorite_likes(favorite)
         favorite = replace_counted(favorite, "UISelectionFeedbackGenerator().selectionChanged()", 'feedback("favorite")')
         joined = "\n".join((category, step, favorite, begin))
         joined = replace_counted(joined, "UISelectionFeedbackGenerator().selectionChanged()", 'feedback("category")')

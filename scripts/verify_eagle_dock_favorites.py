@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_dock_builtin_theme import compact, declaration
-from verify_eagle_dock_interactions import inline_interactions
+from verify_eagle_dock_interactions import inline_interactions, project_favorite_likes
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -169,7 +169,7 @@ def swiftui_projection(values):
     view = declaration(values["current"], VIEW_MARKER)
     storage = next(line.strip() for line in view.splitlines() if STORAGE in line)
     getter = declaration(view, GETTER_MARKER)
-    toggle = declaration(view, TOGGLE_MARKER)
+    toggle = project_favorite_likes(declaration(view, TOGGLE_MARKER))
     return "import Foundation\nimport SwiftUI\nimport UIKit\n\nprivate struct FavoritesStorageFixture: View {\n" + """
     private typealias RemoteDockGalleryTheme = EagleDockGalleryTheme
 """ + storage + "\n" + getter + "\n" + toggle + "\n" + """

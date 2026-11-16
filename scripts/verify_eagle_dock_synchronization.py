@@ -182,13 +182,18 @@ def verify_negatives(values):
 
 
 def host_fixture(current):
+    from verify_eagle_dock_collection import GETTER_MARKER, project_collection_likes
+
     helpers = []
     for marker, replacement in (
         ("private var visibleRemoteThemes: [RemoteDockGalleryTheme]", "func computeVisible() -> [RemoteDockGalleryTheme]"),
         ("private var selectedRemoteTheme: RemoteDockGalleryTheme?", "func computeSelected() -> RemoteDockGalleryTheme?"),
         ("private func rememberViewedTheme()", "func computeRemember()"),
     ):
-        helpers.append(replace_counted(declaration(current, marker), marker, replacement, "host read/effect instrumentation"))
+        method = declaration(current, marker)
+        if marker == GETTER_MARKER:
+            method = project_collection_likes(method)
+        helpers.append(replace_counted(method, marker, replacement, "host read/effect instrumentation"))
     previous = replace_counted(INLINE_SYNC, "update.additions.shuffled()", "shuffle(update.additions)", "reference deterministic shuffle")
     screen = replace_counted(declaration(current, SYNC_MARKER), "$0.shuffled()", "shuffle($0)", "screen deterministic shuffle")
     return "import Foundation\n\nextension SynchronizationStorage {\n" + "\n".join(helpers) + "\n}\n" + "\n".join(

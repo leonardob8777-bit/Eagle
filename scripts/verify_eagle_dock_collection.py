@@ -41,6 +41,9 @@ GETTER = """private var visibleRemoteThemes: [RemoteDockGalleryTheme] {
             favorites: favorites
         )
     }"""
+LIKES_COMMENT = "        // Most liked first; themes nobody liked yet keep this visit's shuffled order.\n"
+LIKES_CALL_START = "        return likes.sortedByLikes(EagleDockGalleryCollection.visible("
+LIKES_CALL_END = r"        ), .dock, id: \.id)"
 
 
 def replace_counted(source, old, new, label):
@@ -63,6 +66,13 @@ def project_view_collection(source):
     return replace_counted(source, getter, GETTER, "visible themes delegation")
 
 
+def project_collection_likes(getter):
+    """Check the exact ordering call before comparing the underlying collection."""
+    getter = replace_counted(getter, LIKES_COMMENT, "", "Likes ordering comment")
+    getter = replace_counted(getter, LIKES_CALL_START, "        return EagleDockGalleryCollection.visible(", "Likes ordering input")
+    return replace_counted(getter, LIKES_CALL_END, "        )", "Likes ordering surface/identifier")
+
+
 def _verify_contract(public_view, current, model):
     code = re.sub(r"//[^\n]*", "", model)
     actual = declaration(code, OWNED_MARKER)
@@ -72,7 +82,7 @@ def _verify_contract(public_view, current, model):
     assert code.replace(actual, "", 1).split() == ["import", "Foundation"], (
         "Collection gained imports, shared state or external code"
     )
-    assert compact(declaration(current, GETTER_MARKER)) == compact(GETTER), (
+    assert compact(project_collection_likes(declaration(current, GETTER_MARKER))) == compact(GETTER), (
         "Caller changed favorite snapshot position or themes/order/filter/favorites inputs"
     )
 
@@ -108,8 +118,9 @@ def verify_memory_negatives(values):
         ("current", "orderedIDs: shuffledRemoteIDs,", "orderedIDs: shuffledRemoteIDs.sorted(),"),
         ("current", "filter: mediaFilter,", "filter: .still,"),
         ("current", "favorites: favorites\n", "favorites: []\n"),
-        ("current", "let favorites = favoriteIDs\n        return EagleDockGalleryCollection.visible", "let favorites: Set<String> = []\n        return EagleDockGalleryCollection.visible"),
+        ("current", "let favorites = favoriteIDs", "let favorites: Set<String> = []"),
         ("current", "favorites: favorites\n", "favorites: favoriteIDs\n"),
+        ("current", LIKES_CALL_END, LIKES_CALL_END.replace(".dock", ".island")),
     ]
     for field, old, new in cases:
         altered = values.copy()
@@ -144,7 +155,7 @@ def runtime_projection(values):
 
 def swiftui_projection(values):
     view = declaration(values["current"], VIEW_MARKER)
-    getter = declaration(view, GETTER_MARKER)
+    getter = project_collection_likes(declaration(view, GETTER_MARKER))
     bindings = screen_bindings(view, ("mediaFilter", "shuffledRemoteIDs"))
     return "import Foundation\nimport SwiftUI\n\nprivate struct CollectionBindingFixture: View {\n" + """
     private typealias RemoteDockGalleryTheme = EagleDockGalleryTheme

@@ -11,6 +11,7 @@ import tempfile
 
 from verify_eagle_dock_builtin_theme import declaration
 from verify_eagle_dock_session import add_session_sources
+from verify_eagle_dock_interactions import project_favorite_likes
 from verify_eagle_dock_favorites import (
     verify_sources, verify_memory_negatives, replace_counted,
     GETTER_MARKER, TOGGLE_MARKER, MODEL_PATH, THEME_PATH,
@@ -21,6 +22,8 @@ def screen_fixture(source, name):
     getter = declaration(source, GETTER_MARKER)
     getter = replace_counted(getter, GETTER_MARKER, "func computeFavoriteIDs() -> Set<String>", "getter instrumentation")
     toggle = declaration(source, TOGGLE_MARKER)
+    if name == "OwnedFavoriteToggleFixture":
+        toggle = project_favorite_likes(toggle)
     toggle = replace_counted(toggle, TOGGLE_MARKER, TOGGLE_MARKER.removeprefix("private "), "fixture visibility")
     toggle = replace_counted(toggle, "UISelectionFeedbackGenerator().selectionChanged()",
                               "events.append(.feedback)", "inert feedback spy")

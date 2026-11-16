@@ -19,9 +19,7 @@ import tempfile
 import uuid
 import zipfile
 import zlib
-from verify_eagle_core_project_membership import (
-    APP_CORE_RELATIVE_PATHS, APP_ADAPTER_RELATIVE_PATHS,
-)
+from dock_store_test_sources import store_sources
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -263,15 +261,10 @@ def main():
     generated = generated_stores(public)
     runner = repo / "scripts/verify_eagle_dock_store_pipeline.swift"
     assert runner.is_file(), "The bounded Gallery store pipeline runner is required"
-    core_sources = [repo / path for path in APP_CORE_RELATIVE_PATHS]
-    adapter_sources = [repo / path for path in APP_ADAPTER_RELATIVE_PATHS]
-    assert len(core_sources) == 76 and len(adapter_sources) == 24
-    adapter_sources.append(repo / "lara/views/new/EaglePressableStyle.swift")
-    assert APP_ADAPTER_RELATIVE_PATHS.count(PACKAGE_PREPARER_PATH) == 1
-    assert APP_ADAPTER_RELATIVE_PATHS.count(PACKAGE_CACHE_PATH) == 1
-    assert APP_ADAPTER_RELATIVE_PATHS.count(PACKAGE_PREPARATION_PATH) == 1
-    assert APP_ADAPTER_RELATIVE_PATHS.count(OWNED_STORE_PATH) == 1
-    assert all(path.is_file() for path in core_sources + adapter_sources)
+    core_sources, adapter_sources = store_sources(repo)
+    assert all(adapter_sources.count(repo / path) == 1 for path in (
+        PACKAGE_PREPARER_PATH, PACKAGE_CACHE_PATH, PACKAGE_PREPARATION_PATH, OWNED_STORE_PATH,
+    ))
     owned_store = (repo / OWNED_STORE_PATH).read_text()
     assert all(value not in owned_store for value in (
         "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword", "LaraL10n",

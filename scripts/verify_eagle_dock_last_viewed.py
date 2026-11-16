@@ -82,12 +82,14 @@ def verify_negatives(values):
 
 
 def screen_fixture(values, name, owned):
+    from verify_eagle_dock_collection import project_collection_likes
+
     # Both sides retain the prior owned one-snapshot getter. Only the remember
     # helper differs, so this does not erase/claim public getter-count parity.
     selected = declaration(values["current"], SELECTED_MARKER)
     selected = replace_counted(selected, SELECTED_MARKER,
                                "func computeSelected() -> RemoteDockGalleryTheme?", "selected getter read spy")
-    visible = declaration(values["current"], VISIBLE_MARKER)
+    visible = project_collection_likes(declaration(values["current"], VISIBLE_MARKER))
     visible = replace_counted(visible, VISIBLE_MARKER,
                               "func computeVisible() -> [RemoteDockGalleryTheme]", "visible getter read spy")
     remember = declaration(values["current" if owned else "public_view"], REMEMBER_MARKER)

@@ -91,7 +91,9 @@ def _verify_contract(public_enum, public_view, current, model):
     )
     assert current.count(UI_ALIAS) == 1, "The screen must use the exact private owned filter alias"
     assert "enum MediaFilter:" not in current, "The screen still owns its filter declaration"
-    expanded = inline_preview_readiness(inline_legacy_mapping(inline_lifecycle(inline_interactions(inline_synchronization(inline_apply_flow(current))))))
+    # The full visual projection already verifies and removes the later Likes wiring.
+    visual_baseline = inline_synchronization(inline_apply_flow(current))
+    expanded = inline_preview_readiness(inline_legacy_mapping(inline_lifecycle(inline_interactions(visual_baseline, includes_likes=False))))
     actual_view = declaration(expanded, VIEW_MARKER)
     assert compact(actual_view) == compact(expected_view(public_view, public_enum)), (
         "Original Gallery differs beyond counted filter/request/session delegations and owned shared Store binding"

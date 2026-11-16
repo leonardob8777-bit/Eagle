@@ -68,12 +68,14 @@ def verify_negatives(values):
 
 
 def screen_fixture(values, name, owned):
+    from verify_eagle_dock_collection import project_collection_likes
+
     if owned:
         tail = reconciliation_tail(values["current"])
     else:
         tail = replace_counted(reconciliation_tail(values["public_view"]), PUBLIC_REPLACEMENT,
                                OLD_RECOVERY, "previous owned replacement rule/single-list read")
-    getter = declaration(values["current"], "private var visibleRemoteThemes: [RemoteDockGalleryTheme]")
+    getter = project_collection_likes(declaration(values["current"], "private var visibleRemoteThemes: [RemoteDockGalleryTheme]"))
     getter = replace_counted(getter, "private var visibleRemoteThemes: [RemoteDockGalleryTheme]",
                              "func computeVisible() -> [RemoteDockGalleryTheme]", "instrument getter access only")
     return "final class " + name + " {\n" + """
