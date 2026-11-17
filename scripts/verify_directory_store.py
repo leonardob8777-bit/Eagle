@@ -90,7 +90,24 @@ assert expected_view.count(old_upload) == 1
 expected_view = expected_view.replace(
     old_upload, "            try EagleLocalFileCopy.copy(from: url, to: URL(fileURLWithPath: dest))", 1
 )
-assert view == expected_view, "Directory controls changed outside verified read, path and copy composition"
+for previous, current in (
+    ("""            guard let dest = try EagleFilePaths.renamePath(item: entry, to: newname) else { return }
+            santanderfs.clearImmutableIfPossible(atPath: entry.path)
+            try FileManager.default.moveItem(atPath: entry.path, toPath: dest)""",
+     """            let renamed = try EagleLocalFileChanges.rename(item: entry, to: newname) { path in
+                santanderfs.clearImmutableIfPossible(atPath: path)
+            }
+            guard renamed else { return }"""),
+    ("""            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
+            try FileManager.default.createDirectory(atPath: dest, withIntermediateDirectories: false, attributes: nil)""",
+     "            try EagleLocalFileChanges.createFolder(name: name, in: item.path)"),
+    ("""            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
+            try Data(text.utf8).write(to: URL(fileURLWithPath: dest), options: .atomic)""",
+     "            try EagleLocalFileChanges.createFile(name: name, in: item.path, text: text)"),
+):
+    assert expected_view.count(previous) == 1
+    expected_view = expected_view.replace(previous, current, 1)
+assert view == expected_view, "Directory controls changed outside verified read and local operation composition"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     work = Path(temporary)

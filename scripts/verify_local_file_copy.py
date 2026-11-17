@@ -17,6 +17,7 @@ def main():
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
             str(root / "scripts/verify_local_file_copy.swift"),
             str(root / "lara/EagleAdapters/Files/EagleLocalFileCopy.swift"),
+            str(root / "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift"),
             "-o", str(binary),
         ], check=True, timeout=120)
         subprocess.run([str(binary), str(scratch)], check=True, timeout=30)

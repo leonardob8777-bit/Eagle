@@ -14,10 +14,8 @@ nonisolated enum EagleLocalFileCopy {
         }
         let originalIdentity = try FileIdentity(at: destination, fileManager: fileManager)
 
-        let staging = destination.deletingLastPathComponent()
-            .appendingPathComponent(".eagle-copy-" + UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(
-            at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
+        let staging = try EagleFileStagingDirectory.create(
+            beside: destination, prefix: ".eagle-copy-", fileManager: fileManager
         )
         var removeStaging = true
         defer {

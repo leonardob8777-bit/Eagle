@@ -155,6 +155,8 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift",
     "lara/EagleAdapters/Files/EagleFileReader.swift",
     "lara/EagleAdapters/Files/EagleFilePaths.swift",
+    "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift",
+    "lara/EagleAdapters/Files/EagleLocalFileChanges.swift",
     "lara/EagleAdapters/Files/EagleLocalFileCopy.swift",
     "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
     "lara/EagleAdapters/Files/EagleApplicationNames.swift",

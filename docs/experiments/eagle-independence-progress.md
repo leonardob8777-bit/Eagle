@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Local creation and rename service — 2026-11-16
+
+`EagleLocalFileChanges` owns creation of folders and text files and renaming
+local items. It uses Eagle path validation and reports whether rename moved
+the item so the view can reload only after a change. A new text file is
+written in a private sibling directory before Foundation moves it to the
+chosen name. Ordinary move semantics reject a destination that already
+exists. Creation and clipboard replacement share staging directory creation.
+
+The scratch fixture passed nine creation and rename cases, including a
+destination that appears during publication; existing bytes and unrelated
+staging were preserved. Copy, path and directory-store checks passed, and
+project membership verified 251 sources and rejected 540 invalid cases.
+The unsigned arm64e Debug app and the optimized standalone iOS file library
+built. Physical iPhone validation remains pending.
+
 ## Local copy and replacement recovery — 2026-11-16
 
 `EagleLocalFileCopy` owns local paste, replacement and upload copies. A

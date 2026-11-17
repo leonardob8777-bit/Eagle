@@ -363,9 +363,10 @@ struct santanderdirview: View {
         }
 
         do {
-            guard let dest = try EagleFilePaths.renamePath(item: entry, to: newname) else { return }
-            santanderfs.clearImmutableIfPossible(atPath: entry.path)
-            try FileManager.default.moveItem(atPath: entry.path, toPath: dest)
+            let renamed = try EagleLocalFileChanges.rename(item: entry, to: newname) { path in
+                santanderfs.clearImmutableIfPossible(atPath: path)
+            }
+            guard renamed else { return }
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Rename Failed", text: error.localizedDescription)
@@ -379,8 +380,7 @@ struct santanderdirview: View {
         }
 
         do {
-            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
-            try FileManager.default.createDirectory(atPath: dest, withIntermediateDirectories: false, attributes: nil)
+            try EagleLocalFileChanges.createFolder(name: name, in: item.path)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "New Folder Failed", text: error.localizedDescription)
@@ -394,8 +394,7 @@ struct santanderdirview: View {
         }
 
         do {
-            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
-            try Data(text.utf8).write(to: URL(fileURLWithPath: dest), options: .atomic)
+            try EagleLocalFileChanges.createFile(name: name, in: item.path, text: text)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Create File Failed", text: error.localizedDescription)
