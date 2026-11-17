@@ -409,15 +409,8 @@ struct santanderdirview: View {
         }
         guard let clipitem = clip.item else { return }
 
-        if clipitem.isdir && (item.path == clipitem.path || item.path.hasPrefix(clipitem.path + "/")) {
-            msg = EagleFileMessage(title: "Paste Failed", text: "Cannot paste a folder into itself.")
-            return
-        }
-
-        let base = (item.path as NSString).appendingPathComponent(clipitem.name)
-        let dest = replace ? base : EagleFilePaths.availableCopyPath(base: base)
-
         do {
+            let dest = try EagleFilePaths.pastePath(item: clipitem, in: item.path, replacing: replace)
             if replace && FileManager.default.fileExists(atPath: dest) {
                 try santanderfs.removeItemClearingImmutable(atPath: dest)
             }
@@ -446,16 +439,12 @@ struct santanderdirview: View {
             return
         }
 
-        if clipitem.isdir && (entry.path == clipitem.path || entry.path.hasPrefix(clipitem.path + "/")) {
-            msg = EagleFileMessage(title: "Replace Failed", text: "Cannot replace with a folder into itself.")
-            return
-        }
-
         do {
-            if FileManager.default.fileExists(atPath: entry.path) {
-                try santanderfs.removeItemClearingImmutable(atPath: entry.path)
+            let dest = try EagleFilePaths.replacementPath(item: clipitem, at: entry.path)
+            if FileManager.default.fileExists(atPath: dest) {
+                try santanderfs.removeItemClearingImmutable(atPath: dest)
             }
-            try FileManager.default.copyItem(atPath: clipitem.path, toPath: entry.path)
+            try FileManager.default.copyItem(atPath: clipitem.path, toPath: dest)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Replace Failed", text: error.localizedDescription)

@@ -31,6 +31,7 @@ def main():
             str(code),
             str(root / "lara/EagleAdapters/Files/EagleFilePaths.swift"),
             str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+            str(root / "lara/EagleCore/Files/EagleFileModels.swift"),
             "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=20)

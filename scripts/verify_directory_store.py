@@ -55,6 +55,17 @@ for action, call in (
     start = old.index("        let trimmed")
     end = old.index("        do {\n", start) + len("        do {\n")
     expected_view = expected_view.replace(old, old[:start] + "        do {\n" + call + "\n" + old[end:], 1)
+for action, plan in (
+    ("paste", "            let dest = try EagleFilePaths.pastePath(item: clipitem, in: item.path, replacing: replace)"),
+    ("replace", "            let dest = try EagleFilePaths.replacementPath(item: clipitem, at: entry.path)"),
+):
+    old = declaration(expected_view, f"private func {action}(")
+    start = old.index("        if clipitem.isdir")
+    end = old.index("        do {\n", start) + len("        do {\n")
+    mutations = old[end:]
+    if action == "replace":
+        mutations = mutations.replace("atPath: entry.path", "atPath: dest").replace("toPath: entry.path", "toPath: dest")
+    expected_view = expected_view.replace(old, old[:start] + "        do {\n" + plan + "\n" + mutations, 1)
 assert view == expected_view, "Directory controls or mutations changed outside read and path composition"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:

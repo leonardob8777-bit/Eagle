@@ -41,6 +41,85 @@ nonisolated enum EagleFilePaths {
         }
     }
 
+    static func pastePath(item: EagleFileClipboardItem, in directory: String, replacing: Bool) throws -> String {
+        let base = (directory as NSString).appendingPathComponent(item.name)
+        let destination = replacing ? base : availableCopyPath(base: base)
+        try checkCopy(
+            item: item,
+            destination: destination,
+            replacing: replacing,
+            recursiveError: .pasteIntoItself
+        )
+        return destination
+    }
+
+    static func replacementPath(item: EagleFileClipboardItem, at destination: String) throws -> String {
+        try checkCopy(item: item, destination: destination, replacing: true, recursiveError: .replaceIntoItself)
+        return destination
+    }
+
+    private static func checkCopy(
+        item: EagleFileClipboardItem,
+        destination: String,
+        replacing: Bool,
+        recursiveError: CopyPathError
+    ) throws {
+        let sourceAttributes = try FileManager.default.attributesOfItem(atPath: item.path)
+        let sourceIsDirectory = item.isdir || (sourceAttributes[.type] as? FileAttributeType) == .typeDirectory
+        let sourceEntry = entryResolvingParent(item.path)
+        let source = sourceEntry.resolvingSymlinksInPath()
+        let target = entryResolvingParent(destination).resolvingSymlinksInPath()
+        let sourceID = fileIdentifier(source)
+        let targetID = fileIdentifier(target)
+        if source.path == target.path || sourceID?.isEqual(targetID) == true {
+            throw sourceIsDirectory ? recursiveError : CopyPathError.sameItem
+        }
+        if sourceIsDirectory && isInside(target, directory: source, identifier: sourceID) {
+            throw recursiveError
+        }
+        if replacing &&
+            (isInside(sourceEntry, directory: target, identifier: targetID) ||
+             isInside(source, directory: target, identifier: targetID)) {
+            throw CopyPathError.destinationContainsSource
+        }
+    }
+
+    private static func entryResolvingParent(_ path: String) -> URL {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard url.path != "/" else { return url }
+        // The leaf may be absent or a symlink that must be preserved as an entry.
+        return url.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent)
+    }
+
+    private static func fileIdentifier(_ url: URL) -> NSObject? {
+        (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier) as? NSObject
+    }
+
+    private static func isInside(_ item: URL, directory: URL, identifier: NSObject?) -> Bool {
+        let directoryParts = directory.pathComponents
+        let itemParts = item.pathComponents
+        if itemParts.count > directoryParts.count && itemParts.starts(with: directoryParts) { return true }
+        guard let identifier else { return false }
+
+        // Identity also covers alternate spellings on case-insensitive volumes.
+        var parent = item.deletingLastPathComponent()
+        while !parent.path.isEmpty && parent.path != "/" {
+            if identifier.isEqual(fileIdentifier(parent)) { return true }
+            parent.deleteLastPathComponent()
+        }
+        return false
+    }
+
+    private enum CopyPathError: String, LocalizedError {
+        case pasteIntoItself = "Cannot paste a folder into itself."
+        case replaceIntoItself = "Cannot replace with a folder into itself."
+        case sameItem = "Source and destination are the same item."
+        case destinationContainsSource = "The destination folder contains the original item."
+
+        var errorDescription: String? { rawValue }
+    }
+
     static func recursiveSearch(root: String, query: String) -> [EagleFileItem] {
         let fm = FileManager.default
         var out: [EagleFileItem] = []

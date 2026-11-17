@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Paste and replacement path planning — 2026-11-16
+
+The direct-read file browser asks `EagleFilePaths` to plan paste and replacement
+before the view removes a destination. Planning checks that the original
+exists and rejects self-replacement, a folder copied into itself, and a
+replacement that would remove a folder containing the original. It compares
+file identifiers, resolved paths and a symlink's own location to account for
+aliases. A normal paste can create a numbered copy next to the original.
+
+The scratch-path fixture passed four valid plans and ten rejections,
+including symlinks, missing originals and ancestor destinations. It checked
+messages, directory entries and file bytes. The directory store gate covers
+the view's path checks before local mutation and its separate VFS routing.
+The unsigned arm64e Debug app and an optimized standalone iOS path library
+built. Physical iPhone validation remains pending.
+
 ## File and folder name validation — 2026-11-16
 
 `EagleFilePaths` now owns name and destination validation for creating files,
