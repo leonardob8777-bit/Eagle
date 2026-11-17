@@ -7,6 +7,21 @@ import tempfile
 from verify_eagle_core_module_build import declaration
 
 
+def verify_local_mutation_migration(root):
+    path = "lara/views/fm/FileSystemHelpers.swift"
+    previous = subprocess.check_output(["git", "show", "18d896a:" + path], cwd=root, text=True)
+    expected = previous
+    for marker in ("static func clearImmutableIfPossible(", "static func removeItemClearingImmutable("):
+        method = "    " + declaration(previous, marker) + "\n\n"
+        assert expected.count(method) == 1
+        expected = expected.replace(method, "", 1)
+    call = "            clearImmutableIfPossible(atPath: path)"
+    assert expected.count(call) == 1
+    expected = expected.replace(call, "            EagleLocalFileAttributes.clearImmutableIfPossible(atPath: path)", 1)
+    assert (root / path).read_text() == expected, "Read, write or preview bindings changed outside local mutation extraction"
+    return previous
+
+
 def verify_edit_safety(root):
     # Freeze the rest of each file while exercising the intentional method
     # changes with production Swift below. No duplicated method implementation.
@@ -19,7 +34,10 @@ def verify_edit_safety(root):
     references = {}
     for path, markers in scopes.items():
         previous = subprocess.check_output(["git", "show", "586a55d:" + path], cwd=root, text=True)
-        current = (root / path).read_text()
+        current = (
+            verify_local_mutation_migration(root)
+            if path.endswith("FileSystemHelpers.swift") else (root / path).read_text()
+        )
         normalized = current
         for marker in markers:
             normalized = normalized.replace(declaration(current, marker), declaration(previous, marker), 1)

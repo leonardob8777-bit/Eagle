@@ -1,9 +1,20 @@
-// Local creation and rename operations extracted from DirectoryView.swift.
+// Local mutations extracted from DirectoryView.swift and FileSystemHelpers.swift.
 // Original author: lunginspector, 22/05/2026.
 
 import Foundation
 
 nonisolated enum EagleLocalFileChanges {
+    static func remove(
+        at path: String,
+        fileManager: FileManager = .default,
+        systemMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) throws {
+        EagleLocalFileAttributes.clearImmutableIfPossible(
+            atPath: path, fileManager: fileManager, systemMajorVersion: systemMajorVersion
+        )
+        try fileManager.removeItem(atPath: path)
+    }
+
     static func rename(
         item: EagleFileItem,
         to name: String,

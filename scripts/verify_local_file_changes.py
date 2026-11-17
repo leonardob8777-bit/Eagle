@@ -10,6 +10,7 @@ def main():
     sources = [
         "scripts/verify_local_file_changes.swift",
         "lara/EagleAdapters/Files/EagleLocalFileChanges.swift",
+        "lara/EagleAdapters/Files/EagleLocalFileAttributes.swift",
         "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift",
         "lara/EagleAdapters/Files/EagleFilePaths.swift",
         "lara/EagleCore/Files/EagleFileItem.swift",

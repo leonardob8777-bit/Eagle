@@ -107,7 +107,15 @@ for previous, current in (
 ):
     assert expected_view.count(previous) == 1
     expected_view = expected_view.replace(previous, current, 1)
+assert expected_view.count("santanderfs.clearImmutableIfPossible(") == 5
+expected_view = expected_view.replace(
+    "santanderfs.clearImmutableIfPossible(", "EagleLocalFileAttributes.clearImmutableIfPossible("
+)
+previous_remove = "try santanderfs.removeItemClearingImmutable(atPath: entry.path)"
+assert expected_view.count(previous_remove) == 1
+expected_view = expected_view.replace(previous_remove, "try EagleLocalFileChanges.remove(at: entry.path)", 1)
 assert view == expected_view, "Directory controls changed outside verified read and local operation composition"
+assert "santanderfs" not in view, "Directory screen regained a dependency on the inherited helper"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     work = Path(temporary)

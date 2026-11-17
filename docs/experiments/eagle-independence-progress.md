@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Local immutable attributes and removal — 2026-11-16
+
+`EagleLocalFileAttributes` owns the existing Foundation preparation that
+clears only the immutable attribute on iOS 16. Preparation errors remain
+ignored so the subsequent operation reports its own error.
+`EagleLocalFileChanges` now owns local removal, with the same preparation
+before deletion. The directory view no longer calls `santanderfs`;
+its access restrictions, confirmations, messages and reloads are preserved.
+The local-write helper uses the same Eagle attribute preparation.
+
+The scratch fixture passed simulated version and attribute-error cases,
+file and folder deletion, operation ordering and exact removal errors.
+It verified that neighboring content survives and only selected scratch
+targets are removed. Reader, preview, export ownership, editor safety,
+directory-store, copy and creation regressions passed. Project membership
+verified 252 sources and rejected 543 invalid cases. The unsigned arm64e
+Debug app and the optimized standalone iOS local-file library built.
+Physical iPhone validation remains pending.
+
 ## Local creation and rename service — 2026-11-16
 
 `EagleLocalFileChanges` owns creation of folders and text files and renaming

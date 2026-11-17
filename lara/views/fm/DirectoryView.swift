@@ -273,14 +273,14 @@ struct santanderdirview: View {
         }
         .sheet(item: $chmoditem) { entry in
             santanderchmodsheet(item: entry) { mode in
-                santanderfs.clearImmutableIfPossible(atPath: entry.path)
+                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
                 let ok = entry.path.withCString { apfs_mod($0, mode) == 0 }
                 msg = EagleFileMessage(title: "Chmod", text: ok ? "Operation completed." : "Operation failed.")
             }
         }
         .sheet(item: $chownitem) { entry in
             santanderchownsheet(item: entry) { uid, gid in
-                santanderfs.clearImmutableIfPossible(atPath: entry.path)
+                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
                 let ok = entry.path.withCString { apfs_own($0, uid, gid) == 0 }
                 msg = EagleFileMessage(title: "Chown", text: ok ? "Operation completed." : "Operation failed.")
             }
@@ -364,7 +364,7 @@ struct santanderdirview: View {
 
         do {
             let renamed = try EagleLocalFileChanges.rename(item: entry, to: newname) { path in
-                santanderfs.clearImmutableIfPossible(atPath: path)
+                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: path)
             }
             guard renamed else { return }
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -414,7 +414,7 @@ struct santanderdirview: View {
                 from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
                 replacing: replace
             ) { destination in
-                santanderfs.clearImmutableIfPossible(atPath: destination.path)
+                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
             }
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
@@ -446,7 +446,7 @@ struct santanderdirview: View {
                 from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
                 replacing: true
             ) { destination in
-                santanderfs.clearImmutableIfPossible(atPath: destination.path)
+                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
             }
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
@@ -461,7 +461,7 @@ struct santanderdirview: View {
         }
 
         do {
-            try santanderfs.removeItemClearingImmutable(atPath: entry.path)
+            try EagleLocalFileChanges.remove(at: entry.path)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Delete Failed", text: error.localizedDescription)
