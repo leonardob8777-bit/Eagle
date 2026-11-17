@@ -3,9 +3,9 @@ import Foundation
 import os
 
 // Listings are simulated. A temporary directory exercises the real recursive search.
-nonisolated enum santanderfs {
+nonisolated enum ListingFixture {
     struct Read: Sendable {
-        let listing: santanderlisting
+        let listing: EagleDirectoryListing
         let started = DispatchSemaphore(value: 0)
         let release = DispatchSemaphore(value: 0)
     }
@@ -13,12 +13,12 @@ nonisolated enum santanderfs {
     static let pending = OSAllocatedUnfairLock(initialState: [Read]())
 
     static func enqueue(_ items: [EagleFileItem], empty: String? = nil) -> Read {
-        let read = Read(listing: santanderlisting(items: items, empty: empty))
+        let read = Read(listing: EagleDirectoryListing(items: items, empty: empty))
         pending.withLock { $0.append(read) }
         return read
     }
 
-    static func listdir(item: santanderitem, readsbx: Bool) -> santanderlisting {
+    static func read(_ item: EagleFileItem, _ readsSandbox: Bool) -> EagleDirectoryListing {
         precondition(!Thread.isMainThread)
         let read = pending.withLock { $0.removeFirst() }
         read.started.signal()
@@ -34,7 +34,7 @@ struct Checks {
     static func main() async throws {
         let store = EagleDirectoryStore(
             item: EagleFileItem(path: "/fixture", isdir: true),
-            readsbx: true, writevfs: false
+            readsbx: true, writevfs: false, readDirectory: { ListingFixture.read($0, $1) }
         )
         let first = EagleFileItem(path: "/fixture/first", isdir: false)
         let last = EagleFileItem(path: "/fixture/last", isdir: false)
@@ -45,10 +45,10 @@ struct Checks {
         }
 
         // The latest completed load remains visible if an older read finishes later.
-        let oldRead = santanderfs.enqueue([first])
+        let oldRead = ListingFixture.enqueue([first])
         store.load(query: "first")
         precondition(oldRead.started.wait(timeout: .now() + 3) == .success)
-        let newRead = santanderfs.enqueue([last])
+        let newRead = ListingFixture.enqueue([last])
         store.load(query: "last")
         precondition(newRead.started.wait(timeout: .now() + 3) == .success)
         newRead.release.signal()
@@ -59,10 +59,10 @@ struct Checks {
         precondition(store.allitems == [last] && !visibleEvents.contains([first.path]))
 
         // An obsolete completion must not clear the spinner while the latest read waits.
-        let prior = santanderfs.enqueue([first])
+        let prior = ListingFixture.enqueue([first])
         store.load()
         precondition(prior.started.wait(timeout: .now() + 3) == .success)
-        let latest = santanderfs.enqueue([], empty: "Unable to list directory.")
+        let latest = ListingFixture.enqueue([], empty: "Unable to list directory.")
         store.load()
         precondition(latest.started.wait(timeout: .now() + 3) == .success)
         prior.release.signal()
@@ -75,7 +75,7 @@ struct Checks {
 
         // Sorting and hidden-file settings are captured when the request starts.
         let hidden = EagleFileItem(path: "/fixture/.hidden", isdir: false)
-        let sorted = santanderfs.enqueue([first, hidden, last])
+        let sorted = ListingFixture.enqueue([first, hidden, last])
         store.showhidden = false
         store.sort = .za
         store.load()
@@ -97,9 +97,15 @@ struct Checks {
         let parent = EagleFileItem(path: root.path, isdir: true)
         let childDirectory = EagleFileItem(path: directory.path, isdir: true)
         for readsSandbox in [true, false] {
-            let search = EagleDirectoryStore(item: parent, readsbx: readsSandbox, writevfs: false)
+            let search = EagleDirectoryStore(
+                item: parent, readsbx: readsSandbox, writevfs: false,
+                readDirectory: { item, sandbox in
+                    precondition(item == parent && sandbox == readsSandbox)
+                    return ListingFixture.read(item, sandbox)
+                }
+            )
             search.recsearch = true
-            let read = santanderfs.enqueue([childDirectory])
+            let read = ListingFixture.enqueue([childDirectory])
             search.load(query: "  match  ")
             precondition(read.started.wait(timeout: .now() + 3) == .success)
             search.recsearch = false

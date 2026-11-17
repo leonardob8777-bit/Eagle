@@ -6,6 +6,8 @@ import Foundation
 
 @MainActor
 final class EagleDirectoryStore: ObservableObject {
+    typealias ReadDirectory = @Sendable (EagleFileItem, Bool) -> EagleDirectoryListing
+
     @Published var allitems: [EagleFileItem] = []
     @Published var shownitems: [EagleFileItem] = []
     @Published var emptymsg: String?
@@ -19,11 +21,13 @@ final class EagleDirectoryStore: ObservableObject {
     var showhidden = true
     var recsearch = false
     private var latestRequest: UUID?
+    private let readDirectory: ReadDirectory
 
-    init(item: EagleFileItem, readsbx: Bool, writevfs: Bool) {
+    init(item: EagleFileItem, readsbx: Bool, writevfs: Bool, readDirectory: @escaping ReadDirectory) {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
+        self.readDirectory = readDirectory
     }
 
     func load(query: String = "") {
@@ -35,9 +39,10 @@ final class EagleDirectoryStore: ObservableObject {
         let sort = sort
         let showhidden = showhidden
         let recsearch = recsearch
+        let readDirectory = readDirectory
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let listing = santanderfs.listdir(item: item, readsbx: readsbx)
+            let listing = readDirectory(item, readsbx)
             let shown = EagleFileCollection.visible(
                 all: listing.items,
                 query: query,

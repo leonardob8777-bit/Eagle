@@ -30,9 +30,13 @@ def verify_edit_safety(root):
         if path.endswith("FileSystemHelpers.swift"):
             # DirectoryStore and DirectoryView now call Eagle's own collection
             # and path components. All other helper code still compares.
-            for name in ("filteritems", "emptymessage", "recsearchsbx", "uniquepath"):
+            for name in (
+                "filteritems", "emptymessage", "recsearchsbx", "uniquepath",
+                "listdir", "listsbx", "appnamecache", "bundleappname", "bundleidforcontainer",
+            ):
                 method = declaration(expected, f"static func {name}(")
-                expected = expected.replace("    " + method + "\n\n", "", 1)
+                expected = expected.replace("    " + method + "\n", "", 1).replace("\n\n\n", "\n\n")
+            expected = expected.removesuffix("\n\n}\n") + "\n}\n" if expected.endswith("\n\n}\n") else expected
         assert normalized == expected, "Unexpected change outside approved methods: " + path
         references[path] = previous
     return references

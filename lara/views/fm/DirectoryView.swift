@@ -35,7 +35,10 @@ struct santanderdirview: View {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
-        _model = StateObject(wrappedValue: EagleDirectoryStore(item: item, readsbx: readsbx, writevfs: writevfs))
+        _model = StateObject(wrappedValue: EagleDirectoryStore(
+            item: item, readsbx: readsbx, writevfs: writevfs,
+            readDirectory: { EagleDirectoryListingSource.live(item: $0, readsSandbox: $1) }
+        ))
     }
 
     var body: some View {

@@ -33,41 +33,6 @@ enum santanderfs {
         try FileManager.default.removeItem(atPath: path)
     }
 
-    static func listdir(item: santanderitem, readsbx: Bool) -> EagleDirectoryListing {
-        guard item.isdir else { return EagleDirectoryListing(items: [], empty: "Not a directory.") }
-
-        if readsbx {
-            return listsbx(item: item)
-        }
-
-        let access = EagleFileManagerAccess.live
-        guard access.isVFSReady else {
-            return EagleDirectoryListing(items: [], empty: "VFS not ready.")
-        }
-        guard let entries = access.list(at: item.path) else {
-            return EagleDirectoryListing(items: [], empty: "Unable to list directory.")
-        }
-
-        let items = entries.map { entry in
-            let full = item.path == "/" ? "/" + entry.name : item.path + "/" + entry.name
-            return santanderitem(path: full, isdir: entry.isDir)
-        }
-
-        return EagleDirectoryListing(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
-    }
-
-    static func listsbx(item: santanderitem) -> EagleDirectoryListing {
-        EagleSandboxDirectoryListing.list(
-            item: item,
-            displayMode: {
-                EagleFileManagerAppsDisplayMode(rawValue: UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? "") ?? .appName
-            },
-            applicationNames: { appnamecache() },
-            applicationName: { bundleappname(at: $0) },
-            containerIdentifier: { bundleidforcontainer(at: $0) }
-        )
-    }
-
     static func fileDetails(path: String) -> FileInfoProperties {
         EagleFileMetadata.read(path: path)
     }
@@ -192,17 +157,5 @@ enum santanderfs {
 
     static func sbxfilesize(path: String) -> Int64? {
         EagleFileReader.sandboxFileSize(path: path)
-    }
-
-    static func appnamecache() -> [String: String] {
-        EagleApplicationNames.cache()
-    }
-
-    static func bundleappname(at path: String) -> String? {
-        EagleApplicationNames.bundleName(at: path)
-    }
-
-    static func bundleidforcontainer(at path: String) -> String? {
-        EagleApplicationNames.containerIdentifier(at: path)
     }
 }

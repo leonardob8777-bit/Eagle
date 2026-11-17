@@ -1,5 +1,25 @@
 # Eagle independence progress — 2026-11-09
 
+## Directory listing source — 2026-11-16
+
+`EagleDirectoryListingSource` owns directory read selection, existing readiness
+checks and conversion of entries into Eagle file items. `EagleDirectoryStore`
+receives a read operation explicitly from the directory view. The store can
+be exercised independently of the access implementation and the former
+Santander listing helper. The production source uses the existing display
+preference and file-manager access.
+
+`verify_directory_listing_source.py` checks eight routing cases with
+simulated access and verifies UUID and Bundle ID display with scratch files
+and process-only preferences. The sandbox listing comparison covers 30 cases;
+the state and request ordering checks exercise the injected source on the
+same background queue. The project check verified 248 registered sources and
+the unsigned arm64e app built in Debug and Release.
+A Swift 5 typecheck of the previous store with simulated access confirmed
+the existing MainActor warning at the background listing call. The new
+app composition retains that warning at its compatibility connection.
+Physical iPhone directory validation remains pending.
+
 ## Recursive file search and copy names — 2026-11-16
 
 `EagleFilePaths` owns recursive search through Foundation and the choice of an

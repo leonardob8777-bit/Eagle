@@ -29,9 +29,16 @@ typealias santanderitem = EagleFileItem
 }
 
 @MainActor enum CurrentListing {
-    static func appnamecache() -> [String: String] { ListingFixture.appnamecache() }
-    static func bundleappname(at path: String) -> String? { ListingFixture.bundleappname(at: path) }
-    static func bundleidforcontainer(at path: String) -> String? { ListingFixture.bundleidforcontainer(at: path) }
+    static func listsbx(item: EagleFileItem) -> EagleDirectoryListing {
+        EagleSandboxDirectoryListing.list(
+            item: item,
+            displayMode: { EagleFileManagerAppsDisplayMode(rawValue: ListingFixture.rawMode) ?? .appName },
+            applicationNames: { ListingFixture.appnamecache() },
+            applicationName: { ListingFixture.bundleappname(at: $0) },
+            containerIdentifier: { ListingFixture.bundleidforcontainer(at: $0) },
+            bundleDirectories: ListingFixture.bundleRoots
+        )
+    }
 }
 
 // Exercise explicit Foundation errors without relying on host account permissions.

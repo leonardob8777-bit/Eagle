@@ -48,19 +48,14 @@ def verify_listing_migration(root):
 def main():
     root = Path(__file__).resolve().parents[1]
     previous = verify_listing_migration(root)
-    current = (root / "lara/views/fm/FileSystemHelpers.swift").read_text()
     fixture = (root / "scripts/verify_sandbox_directory_listing.swift").read_text()
-    for name, source in (("ReferenceListing", previous), ("CurrentListing", current)):
-        method = declaration(source, "static func listsbx(")
-        # Keep real temporary-directory reads, substitute the preference source
-        # and iOS-only bundle-root paths. Metadata callbacks are identical.
-        method = method.replace('UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? ""', "ListingFixture.rawMode")
-        if name == "ReferenceListing":
-            method = method.replace('"/private/var/containers/Bundle/Application"', "ListingFixture.bundleRoots[0]")
-            method = method.replace('"/var/containers/Bundle/Application"', "ListingFixture.bundleRoots[1]")
-        else:
-            method = method.replace("containerIdentifier: { bundleidforcontainer(at: $0) }", "containerIdentifier: { bundleidforcontainer(at: $0) },\n            bundleDirectories: ListingFixture.bundleRoots")
-        fixture += "\n@MainActor extension " + name + " {\n" + method + "\n}\n"
+    # Compare the Foundation adapter to the original listing using the same
+    # preference, metadata callbacks and scratch bundle roots on both sides.
+    method = declaration(previous, "static func listsbx(")
+    method = method.replace('UserDefaults.standard.string(forKey: "selectedFMAppsDisplayMode") ?? ""', "ListingFixture.rawMode")
+    method = method.replace('"/private/var/containers/Bundle/Application"', "ListingFixture.bundleRoots[0]")
+    method = method.replace('"/var/containers/Bundle/Application"', "ListingFixture.bundleRoots[1]")
+    fixture += "\n@MainActor extension ReferenceListing {\n" + method + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-directory-listing-") as directory:
         work = Path(directory)
         code = work / "Fixture.swift"
