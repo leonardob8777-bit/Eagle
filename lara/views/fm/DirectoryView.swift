@@ -411,10 +411,12 @@ struct santanderdirview: View {
 
         do {
             let dest = try EagleFilePaths.pastePath(item: clipitem, in: item.path, replacing: replace)
-            if replace && FileManager.default.fileExists(atPath: dest) {
-                try santanderfs.removeItemClearingImmutable(atPath: dest)
+            try EagleLocalFileCopy.copy(
+                from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
+                replacing: replace
+            ) { destination in
+                santanderfs.clearImmutableIfPossible(atPath: destination.path)
             }
-            try FileManager.default.copyItem(atPath: clipitem.path, toPath: dest)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Paste Failed", text: error.localizedDescription)
@@ -441,10 +443,12 @@ struct santanderdirview: View {
 
         do {
             let dest = try EagleFilePaths.replacementPath(item: clipitem, at: entry.path)
-            if FileManager.default.fileExists(atPath: dest) {
-                try santanderfs.removeItemClearingImmutable(atPath: dest)
+            try EagleLocalFileCopy.copy(
+                from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
+                replacing: true
+            ) { destination in
+                santanderfs.clearImmutableIfPossible(atPath: destination.path)
             }
-            try FileManager.default.copyItem(atPath: clipitem.path, toPath: dest)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Replace Failed", text: error.localizedDescription)
@@ -498,10 +502,7 @@ struct santanderdirview: View {
         let dest = EagleFilePaths.availableCopyPath(base: base)
 
         do {
-            if FileManager.default.fileExists(atPath: dest) {
-                try santanderfs.removeItemClearingImmutable(atPath: dest)
-            }
-            try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: dest))
+            try EagleLocalFileCopy.copy(from: url, to: URL(fileURLWithPath: dest))
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Upload Failed", text: error.localizedDescription)

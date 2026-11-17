@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## Local copy and replacement recovery — 2026-11-16
+
+`EagleLocalFileCopy` owns local paste, replacement and upload copies. A
+replacement stages the new item next to the destination before moving the
+existing item. It rechecks the destination's identity after staging, restores
+the original if publication fails, and reports the saved path if restoration
+is blocked. An ordinary copy or upload lets Foundation reject an occupied
+name.
+
+The scratch fixture passed nine cases, including successful file and folder
+replacement, occupied names, missing or partial sources, a destination that
+changes during staging, publication failure and restoration blocked by a
+new item. The directory-store gate verifies the view's copy bindings and
+the project membership gate covers 249 sources. The unsigned arm64e Debug
+app and the optimized standalone iOS copy adapter built. Physical iPhone
+validation remains pending.
+
 ## Paste and replacement path planning — 2026-11-16
 
 The direct-read file browser asks `EagleFilePaths` to plan paste and replacement

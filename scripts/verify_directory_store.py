@@ -66,7 +66,31 @@ for action, plan in (
     if action == "replace":
         mutations = mutations.replace("atPath: entry.path", "atPath: dest").replace("toPath: entry.path", "toPath: dest")
     expected_view = expected_view.replace(old, old[:start] + "        do {\n" + plan + "\n" + mutations, 1)
-assert view == expected_view, "Directory controls or mutations changed outside read and path composition"
+for condition, replacing in (
+    ("replace && FileManager.default.fileExists(atPath: dest)", "replace"),
+    ("FileManager.default.fileExists(atPath: dest)", "true"),
+):
+    previous_copy = f"""            if {condition} {{
+                try santanderfs.removeItemClearingImmutable(atPath: dest)
+            }}
+            try FileManager.default.copyItem(atPath: clipitem.path, toPath: dest)"""
+    current_copy = f"""            try EagleLocalFileCopy.copy(
+                from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
+                replacing: {replacing}
+            ) {{ destination in
+                santanderfs.clearImmutableIfPossible(atPath: destination.path)
+            }}"""
+    assert expected_view.count(previous_copy) == 1
+    expected_view = expected_view.replace(previous_copy, current_copy, 1)
+old_upload = """            if FileManager.default.fileExists(atPath: dest) {
+                try santanderfs.removeItemClearingImmutable(atPath: dest)
+            }
+            try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: dest))"""
+assert expected_view.count(old_upload) == 1
+expected_view = expected_view.replace(
+    old_upload, "            try EagleLocalFileCopy.copy(from: url, to: URL(fileURLWithPath: dest))", 1
+)
+assert view == expected_view, "Directory controls changed outside verified read, path and copy composition"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     work = Path(temporary)
