@@ -1,5 +1,32 @@
 # Eagle independence progress — 2026-11-09
 
+## PNG icon writer and backup storage — 2026-11-16
+
+`EagleIconFileAccess` receives the icon writer's full success/message result.
+`EagleIconFileServices` captures the supplied current manager and retains its
+existing SBX write with VFS fallback. `EagleIconBackupFiles` owns backup names,
+selection, copying, legacy-name migration and restoration using explicit
+directories and an injected writer. The app supplies the existing backup root.
+
+The current backup still takes priority over the legacy name, existing copies
+remain untouched, and missing sources do not trigger migration. Restoration
+skips absent backups and stops at the first read or write error with the same
+behavior and error text. It retains code 2 and adds no ownership or readback;
+the separate apply handler retains code 6 and its existing permission and
+byte-verification sequence. Rendering, live sessions and persistent keys are
+unchanged.
+
+Twelve differential scratch cases matched the four methods from `0f1d203`,
+including complete directory snapshots, neighboring bytes, migration, Unicode,
+missing files, failed copies, read/write errors, ordering, empty bytes and
+duplicates. Writer tests verified exact arguments/results, default VFS
+fallback, supplied-manager isolation and lazy composition. The five apply
+pipeline cases and file, archive, diagnostic and directory regressions passed.
+The full caller and moved-method comparisons passed. Project membership
+verified 260 sources and rejected 564 invalid cases. The unsigned arm64e
+Debug app and isolated Core/adapter iOS libraries in Debug and Release built.
+Physical icon application and restoration remain pending.
+
 ## File permissions and icon ownership boundary — 2026-11-16
 
 `EagleFilePermissionsAccess` defines the existing mode and owner operations.

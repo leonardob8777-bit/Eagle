@@ -27,6 +27,8 @@ def main():
         "lara/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift",
         "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
         "lara/EagleServices/Files/EagleFilePermissionsServices.swift",
+        "lara/EagleAdapters/IconThemes/EagleIconFileAccess.swift",
+        "lara/EagleServices/Files/EagleIconFileServices.swift",
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-file-permissions-") as directory:
         work = Path(directory)

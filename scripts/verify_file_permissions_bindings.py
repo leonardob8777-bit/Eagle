@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from verify_eagle_core_module_build import declaration
+from verify_icon_file_bindings import verify_icon_file_migration
 
 
 def verify_permissions_migration(root):
@@ -33,7 +34,7 @@ def verify_permissions_migration(root):
     old_owner = "SantanderChown.chown("
     assert expected_icon.count(old_owner) == 2
     expected_icon = expected_icon.replace(old_owner, "EagleFilePermissionsServices.live.changeOwner(")
-    assert (root / paths["icon"]).read_text() == expected_icon, \
+    assert verify_icon_file_migration(root) == expected_icon, \
         "Icon preparation, write, finalization, verification or other behavior changed"
 
     service = (root / "lara/EagleServices/Files/EagleFilePermissionsServices.swift").read_text()

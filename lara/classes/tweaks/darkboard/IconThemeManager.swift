@@ -129,50 +129,25 @@ struct LaraThemedApp: Identifiable, Hashable {
         return nil
     }
 
+    private var iconBackups: EagleIconBackupFiles {
+        EagleIconBackupFiles(directory: originalIconsDir, bundleIdentifier: bundleIdentifier, version: version)
+    }
+
     func backupIconURL(fileName: String) -> URL {
-        originalIconsDir.appendingPathComponent(bundleIdentifier + "----" + version + "----" + fileName)
+        iconBackups.backupURL(fileName: fileName)
     }
 
     func backedUpIconURL(fileName: String) -> URL? {
-        let fm = FileManager.default
-        let newURL = backupIconURL(fileName: fileName)
-        let oldURL = originalIconsDir.appendingPathComponent(bundleIdentifier + "----" + fileName)
-
-        if fm.fileExists(atPath: newURL.path) {
-            return newURL
-        } else if fm.fileExists(atPath: oldURL.path) {
-            return oldURL
-        }
-        return nil
+        iconBackups.backedUpURL(fileName: fileName)
     }
 
     func backUpPNGIcons() {
-        let fm = FileManager.default
-        for pngIconPath in pngIconPaths {
-            let legacyURL = originalIconsDir.appendingPathComponent(bundleIdentifier + "----" + pngIconPath)
-            let newURL = backupIconURL(fileName: pngIconPath)
-            let sourceURL = bundleURL.appendingPathComponent(pngIconPath)
-
-            guard fm.fileExists(atPath: sourceURL.path) else { continue }
-            if fm.fileExists(atPath: newURL.path) {
-                continue
-            } else if fm.fileExists(atPath: legacyURL.path) {
-                try? fm.moveItem(at: legacyURL, to: newURL)
-            } else {
-                try? fm.copyItem(at: sourceURL, to: newURL)
-            }
-        }
+        iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
     }
 
     func restorePNGIcons() throws {
-        for iconName in pngIconPaths {
-            guard let originalURL = backedUpIconURL(fileName: iconName) else { continue }
-            let iconURL = bundleURL.appendingPathComponent(iconName)
-            let data = try Data(contentsOf: originalURL)
-            let result = laramgr.shared.lara_overwritefile(target: iconURL.path, data: data)
-            if !result.ok {
-                throw NSError(domain: "IconThemer", code: 2, userInfo: [NSLocalizedDescriptionKey: "\(bundleIdentifier): \(result.message)"])
-            }
+        try iconBackups.restore(names: pngIconPaths, bundleURL: bundleURL) { path, data in
+            EagleIconFileServices.live.write(path: path, data: data)
         }
     }
 
@@ -298,7 +273,7 @@ struct LaraThemedApp: Identifiable, Hashable {
             )
         }
 
-        let overwrite = laramgr.shared.lara_overwritefile(target: iconURL.path, data: data)
+        let overwrite = EagleIconFileServices.live.write(path: iconURL.path, data: data)
         guard overwrite.ok else {
             throw NSError(
                 domain: "IconThemer",
