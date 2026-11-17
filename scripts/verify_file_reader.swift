@@ -57,7 +57,7 @@ typealias santanderitem = EagleFileItem
         let item = EagleFileItem(path: "/simulated/input.txt", isdir: false)
         if CommandLine.arguments.last == "--write-failure" {
             let before = try ReadFixture.copies()
-            precondition(CurrentReader.preparetemp(item: item, readsbx: false, maxbytes: 4096) == nil)
+            precondition(CurrentReader.prepareTemporary(item: item, readsSandbox: false, maximumSize: 4096) == nil)
             let after = try ReadFixture.copies()
             precondition(before == after, "Write failure leaked a partial copy")
             precondition(ReadFixture.calls == ["size:\(item.path)", "chunk:\(item.path):32:0"])
@@ -72,7 +72,7 @@ typealias santanderitem = EagleFileItem
             for limit in [0, 1, 8, 1024] {
                 ReadFixture.calls = []
                 let expected = ReferenceReader.readdata(path: url.path, readsbx: true, max: limit)
-                let actual = CurrentReader.readdata(path: url.path, readsbx: true, max: limit)
+                let actual = CurrentReader.read(path: url.path, readsSandbox: true, maximumSize: limit)
                 precondition(actual == expected && actual == Data(data.prefix(limit)))
                 precondition(ReadFixture.calls.isEmpty)
                 readCases += 1
@@ -80,7 +80,7 @@ typealias santanderitem = EagleFileItem
             let local = EagleFileItem(path: url.path, isdir: false)
             for limit: Int64 in [0, 1, 4096] {
                 let expected = ReferenceReader.preparetemp(item: local, readsbx: true, maxbytes: limit)
-                let actual = CurrentReader.preparetemp(item: local, readsbx: true, maxbytes: limit)
+                let actual = CurrentReader.prepareTemporary(item: local, readsSandbox: true, maximumSize: limit)
                 precondition(actual == expected)
                 precondition(actual == (data.isEmpty || Int64(data.count) > limit ? nil : url))
                 let unchanged = try Data(contentsOf: url)
@@ -95,7 +95,7 @@ typealias santanderitem = EagleFileItem
                     let expected = ReferenceReader.readdata(path: path, readsbx: sandbox, max: limit)
                     let calls = ReadFixture.calls
                     ReadFixture.calls = []
-                    let actual = CurrentReader.readdata(path: path, readsbx: sandbox, max: limit)
+                    let actual = CurrentReader.read(path: path, readsSandbox: sandbox, maximumSize: limit)
                     precondition(actual == expected && ReadFixture.calls == calls)
                     readCases += 1
                 }
@@ -117,7 +117,7 @@ typealias santanderitem = EagleFileItem
             let expected = ReferenceReader.preparetemp(item: item, readsbx: false, maxbytes: 2 * 1024 * 1024)
             let calls = ReadFixture.calls
             ReadFixture.calls = []
-            let actual = CurrentReader.preparetemp(item: item, readsbx: false, maxbytes: 2 * 1024 * 1024)
+            let actual = CurrentReader.prepareTemporary(item: item, readsSandbox: false, maximumSize: 2 * 1024 * 1024)
             precondition((expected == nil) == (actual == nil) && ReadFixture.calls == calls)
             if let expected, let actual {
                 let oldData = try Data(contentsOf: expected)
@@ -134,7 +134,7 @@ typealias santanderitem = EagleFileItem
         ReadFixture.failureOffset = nil
         ReadFixture.shortRead = nil
         ReadFixture.invalidCount = true
-        precondition(CurrentReader.preparetemp(item: item, readsbx: false, maxbytes: 4096) == nil)
+        precondition(CurrentReader.prepareTemporary(item: item, readsSandbox: false, maximumSize: 4096) == nil)
         ReadFixture.invalidCount = false
         for chunk in [Data(), Data(repeating: 1, count: 33)] {
             precondition(EagleFileReader.prepareTemporary(
@@ -145,7 +145,7 @@ typealias santanderitem = EagleFileItem
         let afterInvalid = try ReadFixture.copies()
         precondition(afterInvalid == baseline)
         ReadFixture.root = root.appendingPathComponent("missing-directory")
-        precondition(CurrentReader.preparetemp(item: item, readsbx: false, maxbytes: 4096) == nil)
+        precondition(CurrentReader.prepareTemporary(item: item, readsSandbox: false, maximumSize: 4096) == nil)
         ReadFixture.root = root
         let afterCreation = try ReadFixture.copies()
         precondition(afterCreation == baseline)

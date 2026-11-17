@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_content_bindings import verify_content_migration
 
 
 def verify_local_mutation_migration(root):
@@ -18,7 +19,7 @@ def verify_local_mutation_migration(root):
     call = "            clearImmutableIfPossible(atPath: path)"
     assert expected.count(call) == 1
     expected = expected.replace(call, "            EagleLocalFileAttributes.clearImmutableIfPossible(atPath: path)", 1)
-    assert (root / path).read_text() == expected, "Read, write or preview bindings changed outside local mutation extraction"
+    assert verify_content_migration(root)["helper"] == expected, "Read, write or preview bindings changed outside local mutation extraction"
     return previous
 
 
@@ -34,10 +35,12 @@ def verify_edit_safety(root):
     references = {}
     for path, markers in scopes.items():
         previous = subprocess.check_output(["git", "show", "586a55d:" + path], cwd=root, text=True)
-        current = (
-            verify_local_mutation_migration(root)
-            if path.endswith("FileSystemHelpers.swift") else (root / path).read_text()
-        )
+        if path.endswith("FileSystemHelpers.swift"):
+            current = verify_local_mutation_migration(root)
+        elif path.endswith("FileView.swift"):
+            current = verify_content_migration(root)["view"]
+        else:
+            current = (root / path).read_text()
         normalized = current
         for marker in markers:
             normalized = normalized.replace(declaration(current, marker), declaration(previous, marker), 1)

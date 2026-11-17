@@ -1,5 +1,35 @@
 # Eagle independence progress — 2026-11-09
 
+## File-content access and app composition — 2026-11-16
+
+`EagleFileContentAccess` owns file-viewer read, preview, save and temporary-copy
+composition through four injected operations. `EagleFileContentServices`
+binds those operations to the current app access implementation. The viewer
+uses this composition and `santanderfs` has been removed. `SantanderChown`
+and its icon consumers remain in place.
+
+Read routing, byte limits, metadata, atomic local saves and temporary-copy
+ownership are preserved. VFS writes retain priority when local reads are
+also available; a failed VFS write never falls back to a local overwrite.
+The native calls and their arguments are unchanged.
+
+Scratch tests passed local and simulated VFS routing, exact write bytes,
+failure paths, complete and incomplete previews, copy bounds and partial-copy
+cleanup. The existing 80 save cases, 24 read cases, nine original-path checks,
+eight copy scenarios, 24 preview cases and 68 type classifications passed,
+as did editor safety, export ownership, directory state and access forwarding.
+The binding gate checks the complete viewer/helper migration and compiles
+the production app composition with simulated access. Project membership
+verified 254 sources and rejected 549 invalid cases.
+
+The unsigned arm64e Debug app built. Isolated Core and adapter libraries
+built for iOS in Debug and Release with strict concurrency and warnings as
+errors. The app's two file-viewer warnings concern its background access to
+the MainActor composition. A typecheck of the complete `c337fa9` helper with
+simulated access confirmed the two corresponding actor-boundary warnings
+at the previous background calls. This extraction preserves that boundary;
+physical access, concurrency and file-viewer validation remain pending.
+
 ## Local immutable attributes and removal — 2026-11-16
 
 `EagleLocalFileAttributes` owns the existing Foundation preparation that

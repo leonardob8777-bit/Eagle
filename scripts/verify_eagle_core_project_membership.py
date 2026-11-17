@@ -154,6 +154,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/Files/EagleFilePreviewResources.swift",
     "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift",
     "lara/EagleAdapters/Files/EagleFileReader.swift",
+    "lara/EagleAdapters/Files/EagleFileContentAccess.swift",
     "lara/EagleAdapters/Files/EagleFilePaths.swift",
     "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift",
     "lara/EagleAdapters/Files/EagleLocalFileAttributes.swift",
@@ -226,6 +227,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
 APP_SERVICE_RELATIVE_PATHS = (
     "lara/EagleServices/Files/EagleDirectoryStore.swift",
     "lara/EagleServices/Files/EagleDirectoryListingSource.swift",
+    "lara/EagleServices/Files/EagleFileContentServices.swift",
     "lara/EagleServices/Wallpapers/EagleWallpaperShareService.swift",
     "lara/EagleServices/Wallpapers/EagleWallpaperMovie.swift",
     "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift",

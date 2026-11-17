@@ -46,6 +46,14 @@ nonisolated class PreviewFixture {
         prepare(item: item, maximum: maxbytes, sandbox: readsbx)
     }
 
+    func read(path: String, readsSandbox: Bool, maximumSize: Int) -> Data? {
+        read(path: path, maximum: maximumSize, sandbox: readsSandbox)
+    }
+
+    func prepareTemporary(item: EagleFileItem, readsSandbox: Bool, maximumSize: Int64) -> URL? {
+        prepare(item: item, maximum: maximumSize, sandbox: readsSandbox)
+    }
+
     func unreadabledetails(path: String) -> String { details(path: path) }
     func sbxfilesize(path: String) -> Int64? {
         calls.append("size:" + path)
@@ -58,8 +66,8 @@ nonisolated class PreviewFixture {
 
 }
 
-// The extracted reference and integration methods call these instance methods.
-// Replacing only their static keyword avoids any shared mutable global fixture.
+// Extracted reference and current binding methods call these instance methods.
+// Each fixture keeps its own independent call log.
 nonisolated final class LegacyPreview: PreviewFixture {}
 nonisolated final class BoundPreview: PreviewFixture {}
 
@@ -110,7 +118,7 @@ nonisolated func snapshot(_ result: EagleLoadedFile) -> String {
                     fileSize: { reader.sbxfilesize(path: $0) }
                 )
                 let bound = BoundPreview(data: data, mediaURL: url)
-                let integrated = bound.loadfile(item: item, readsbx: sandbox)
+                let integrated = bound.load(item: item, readsSandbox: sandbox)
                 let legacyComparable = name == "empty"
                     ? EagleLoadedFile(preview: expected.preview, text: "", editable: expected.editable)
                     : expected

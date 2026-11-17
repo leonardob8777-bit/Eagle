@@ -46,6 +46,28 @@ def verify_reader_migration(root):
     return previous
 
 
+def content_reader_methods(root, temporary_directory):
+    """Extract the current read/copy methods and the real app callback bodies."""
+    access = (root / "lara/EagleAdapters/Files/EagleFileContentAccess.swift").read_text()
+    services = (root / "lara/EagleServices/Files/EagleFileContentServices.swift").read_text()
+    methods = "\n\n".join(
+        declaration(access, marker).replace("func ", "static func ", 1)
+        for marker in ("func read(", "func prepareTemporary(")
+    )
+    default_directory = "URL(fileURLWithPath: NSTemporaryDirectory())"
+    assert methods.count(default_directory) == 1
+    methods = methods.replace(default_directory, temporary_directory, 1)
+    for name, signature in (
+        ("readOutside", "(String, Int) -> Data?"),
+        ("outsideFileSize", "(String) -> Int64"),
+        ("readOutsideChunk", "(String, Int, Int64) -> Data?"),
+    ):
+        binding = declaration(services, name + ": {")
+        callback = binding[len(name + ": "):]
+        methods += "\n\nstatic var " + name + ": " + signature + " {\n    " + callback + "\n}"
+    return methods
+
+
 def limit_copy_output():
     # Restrict only the dedicated child process, never the app or host shell.
     signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
@@ -56,18 +78,12 @@ def limit_copy_output():
 def main():
     root = Path(__file__).resolve().parents[1]
     reference = verify_reader_migration(root)
-    current = (root / "lara/views/fm/FileSystemHelpers.swift").read_text()
     fixture = (root / "scripts/verify_file_reader.swift").read_text()
-    for name, source in (("ReferenceReader", reference), ("CurrentReader", current)):
-        markers = ["static func readdata(", "static func preparetemp("]
-        if name == "ReferenceReader":
-            markers.append("static func sbxfilesize(")
-        methods = "\n\n".join(declaration(source, marker) for marker in markers)
-        if name == "ReferenceReader":
-            methods = methods.replace("NSTemporaryDirectory()", "ReadFixture.root.path")
-        else:
-            methods = methods.replace("maximumSize: maxbytes,", "maximumSize: maxbytes,\n            temporaryDirectory: ReadFixture.root,", 1)
-        fixture += "\n@MainActor extension " + name + " {\n" + methods + "\n}\n"
+    methods = "\n\n".join(declaration(reference, marker) for marker in (
+        "static func readdata(", "static func preparetemp(", "static func sbxfilesize(",
+    )).replace("NSTemporaryDirectory()", "ReadFixture.root.path")
+    fixture += "\n@MainActor extension ReferenceReader {\n" + methods + "\n}\n"
+    fixture += "\n@MainActor extension CurrentReader {\n" + content_reader_methods(root, "ReadFixture.root") + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-file-reader-") as directory:
         work = Path(directory)
         code = work / "Fixture.swift"

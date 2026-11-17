@@ -13,6 +13,16 @@ enum CopyFixture {
     }
 }
 
+@MainActor enum EagleFileManagerAccess {
+    static let live = UnusedFileAccess()
+}
+
+@MainActor struct UnusedFileAccess {
+    func read(at path: String, maximumSize: Int) -> Data? {
+        preconditionFailure("Temporary-copy fixtures must use chunked reads")
+    }
+}
+
 @MainActor
 func vfs_filesize(_ path: String) -> Int64 {
     CopyFixture.simulatedSize
@@ -80,7 +90,7 @@ struct Checks {
         }
         let before = try copies()
         CopyFixture.failureOffset = nil
-        let copied = CopyFixture.preparetemp(item: item, readsbx: false, maxbytes: 2 * 1024 * 1024)!
+        let copied = CopyFixture.prepareTemporary(item: item, readsSandbox: false, maximumSize: 2 * 1024 * 1024)!
         let copiedData = try Data(contentsOf: copied)
         precondition(copiedData == Data((0..<32).map(UInt8.init)))
         let copyRequest = resources.begin()
@@ -92,25 +102,25 @@ struct Checks {
         for offset: Int64 in [0, 1024 * 1024] {
             CopyFixture.simulatedSize = 1024 * 1024 + 13
             CopyFixture.failureOffset = offset
-            precondition(CopyFixture.preparetemp(item: item, readsbx: false, maxbytes: 2 * 1024 * 1024) == nil)
+            precondition(CopyFixture.prepareTemporary(item: item, readsSandbox: false, maximumSize: 2 * 1024 * 1024) == nil)
             let afterFailure = try copies()
             precondition(afterFailure == before, "A failed copy leaked a partial file")
         }
         CopyFixture.simulatedSize = 3 * 1024 * 1024
-        precondition(CopyFixture.preparetemp(item: item, readsbx: false, maxbytes: 2 * 1024 * 1024) == nil)
+        precondition(CopyFixture.prepareTemporary(item: item, readsSandbox: false, maximumSize: 2 * 1024 * 1024) == nil)
         let afterLimit = try copies()
         precondition(afterLimit == before)
 
         CopyFixture.simulatedSize = 32
         CopyFixture.failureOffset = nil
         CopyFixture.copyRoot = root.appendingPathComponent("missing-output-directory")
-        precondition(CopyFixture.preparetemp(item: item, readsbx: false, maxbytes: 4096) == nil)
+        precondition(CopyFixture.prepareTemporary(item: item, readsSandbox: false, maximumSize: 4096) == nil)
         CopyFixture.copyRoot = root
         let afterCreationFailure = try copies()
         precondition(afterCreationFailure == before)
 
         let local = EagleFileItem(path: source.path, isdir: false)
-        precondition(CopyFixture.preparetemp(item: local, readsbx: true, maxbytes: 4096) == source)
+        precondition(CopyFixture.prepareTemporary(item: local, readsSandbox: true, maximumSize: 4096) == source)
         precondition(exists(source))
         print("PASS: source preservation, owned copies, stale and closed requests, repeated close and partial-read cleanup")
     }

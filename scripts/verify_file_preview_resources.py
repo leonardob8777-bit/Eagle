@@ -6,6 +6,7 @@ import tempfile
 
 from verify_eagle_core_module_build import declaration
 from verify_file_preview_loader import verify_source_migration
+from verify_file_reader import content_reader_methods
 
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/fm/FileView.swift"
@@ -16,7 +17,7 @@ def previous(path):
     return subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
 
 # Validate the current loader extraction, then compare its reference sources
-# with the earlier ownership migration. Runtime cleanup uses the current helper.
+# with the earlier ownership migration. Runtime cleanup uses current access code.
 view, helpers = verify_source_migration(root)
 expected = previous(view_path)
 expected = expected.replace(
@@ -70,11 +71,11 @@ after = before.replace(
     1,
 ).replace("        return url\n", "        completed = true\n        return url\n", 1)
 assert helpers == expected_helpers.replace(before, after, 1)
-method = declaration((root / helpers_path).read_text(), "static func preparetemp(")
-# Only the temporary destination and VFS reads are simulated.
-method = method.replace("maximumSize: maxbytes,", "maximumSize: maxbytes,\n            temporaryDirectory: copyRoot,", 1)
+# Only the temporary destination and native reads are simulated. The methods
+# and app callback bodies come from the production content-access sources.
+methods = content_reader_methods(root, "copyRoot")
 fixture = (root / "scripts/verify_file_preview_resources.swift").read_text()
-fixture += "\n@MainActor extension CopyFixture {\n" + method + "\n}\n"
+fixture += "\n@MainActor extension CopyFixture {\n" + methods + "\n}\n"
 with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory:
     work = Path(directory)
     source = work / "Fixture.swift"

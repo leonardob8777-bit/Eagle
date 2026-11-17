@@ -88,13 +88,14 @@ def main():
     fixture = (root / "scripts/verify_file_preview_loader.swift").read_text()
     fixture += "\nnonisolated extension LegacyPreview {\n" + methods + "\n}\n"
     # Compile the actual integration wrapper as well, with the same read fixture.
-    current = (root / "lara/views/fm/FileSystemHelpers.swift").read_text()
-    bound = declaration(current, "static func loadfile(").replace("static func", "func", 1)
+    current = (root / "lara/EagleAdapters/Files/EagleFileContentAccess.swift").read_text()
+    bound = declaration(current, "func load(")
     # Check the direct component bindings, then use scratch fixture metadata
     # so both the archived and current flows can run without device access.
     for production, simulated in (
         ("unreadableDetails: EagleFileMetadata.unreadableDetails,", "unreadableDetails: { unreadabledetails(path: $0) },"),
         ("return EagleFileReader.sandboxFileSize(path: path)", "return sbxfilesize(path: path)"),
+        ("outsideFileSize(path)", "vfs_filesize(path)"),
     ):
         assert bound.count(production) == 1
         bound = bound.replace(production, simulated, 1)

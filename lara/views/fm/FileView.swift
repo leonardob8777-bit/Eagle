@@ -128,8 +128,8 @@ struct santanderfileview: View {
         let readsbx = readsbx
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = santanderfs.loadfile(item: item, readsbx: readsbx)
-            let outurl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
+            let loaded = EagleFileContentServices.live.load(item: item, readsSandbox: readsbx)
+            let outurl = EagleFileContentServices.live.prepareTemporary(item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024)
 
             DispatchQueue.main.async {
                 var createdFiles: [URL] = []
@@ -154,14 +154,14 @@ struct santanderfileview: View {
 
     private func save() {
         let result = editor.save(path: item.path) { data in
-            santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)
+            EagleFileContentServices.live.write(path: item.path, data: data, readsSandbox: readsbx, writesVFS: writevfs)
         }
         switch result {
         case .saved:
             preview = .text(editor.text, true)
             msg = EagleFileMessage(title: "Saved", text: "File updated.")
             if !readsbx {
-                exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
+                exporturl = EagleFileContentServices.live.prepareTemporary(item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024)
                 resources.retainCreatedFile(exporturl)
             }
         case .invalidPropertyList:
