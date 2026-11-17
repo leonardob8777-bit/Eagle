@@ -59,9 +59,10 @@ def main():
     current = (root / "lara/views/fm/FileSystemHelpers.swift").read_text()
     fixture = (root / "scripts/verify_file_reader.swift").read_text()
     for name, source in (("ReferenceReader", reference), ("CurrentReader", current)):
-        methods = "\n\n".join(declaration(source, marker) for marker in (
-            "static func readdata(", "static func preparetemp(", "static func sbxfilesize(",
-        ))
+        markers = ["static func readdata(", "static func preparetemp("]
+        if name == "ReferenceReader":
+            markers.append("static func sbxfilesize(")
+        methods = "\n\n".join(declaration(source, marker) for marker in markers)
         if name == "ReferenceReader":
             methods = methods.replace("NSTemporaryDirectory()", "ReadFixture.root.path")
         else:

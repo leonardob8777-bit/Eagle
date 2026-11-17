@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## File preview metadata diagnostics — 2026-11-16
+
+The file viewer uses `EagleFileMetadata` for unreadable-file diagnostics and
+`EagleFileReader` for local size checks. The inherited helper no longer
+duplicates diagnostics or forwards unused detail, classification and
+rendering calls.
+
+`verify_file_metadata_diagnostics.py` matched five scratch-file cases against
+`1057b15`, including file type, size, permissions, links, and missing paths.
+It verified that source bytes, permissions and links were preserved. Preview
+selection, limited reads, edit safety, temporary-copy cleanup and directory
+state checks passed. Unsigned arm64e Debug and Release app builds passed.
+Physical iPhone validation remains pending.
+
 ## Directory listing source — 2026-11-16
 
 `EagleDirectoryListingSource` owns directory read selection, existing readiness

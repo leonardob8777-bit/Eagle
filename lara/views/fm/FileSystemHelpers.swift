@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import UniformTypeIdentifiers
 
 enum SantanderChown {
     static func chown(path: String, uid: UInt32, gid: UInt32) -> Bool {
@@ -33,19 +32,15 @@ enum santanderfs {
         try FileManager.default.removeItem(atPath: path)
     }
 
-    static func fileDetails(path: String) -> FileInfoProperties {
-        EagleFileMetadata.read(path: path)
-    }
-
     static func loadfile(item: santanderitem, readsbx: Bool) -> EagleLoadedFile {
         EagleFilePreviewLoader.load(
             item: item,
             readsSandbox: readsbx,
             readData: { readdata(path: $0, readsbx: readsbx, max: $1) },
             prepareMedia: { preparetemp(item: $0, readsbx: readsbx, maxbytes: $1) },
-            unreadableDetails: { unreadabledetails(path: $0) },
+            unreadableDetails: EagleFileMetadata.unreadableDetails,
             fileSize: { path in
-                if readsbx { return sbxfilesize(path: path) }
+                if readsbx { return EagleFileReader.sandboxFileSize(path: path) }
                 let size = vfs_filesize(path)
                 return size >= 0 ? size : nil
             }
@@ -88,74 +83,5 @@ enum santanderfs {
                 return Data(bytes.prefix(Int(got)))
             }
         )
-    }
-
-    static func isimage(_ item: santanderitem) -> Bool {
-        EagleFilePreviewLoader.isImage(item)
-    }
-
-    static func ismedia(_ item: santanderitem) -> Bool {
-        EagleFilePreviewLoader.isMedia(item)
-    }
-
-    static func render(data: Data) -> (text: String, editable: Bool) {
-        EagleFileContent.render(data: data)
-    }
-
-    static func unreadabledetails(path: String) -> String {
-        let fm = FileManager.default
-        var lines: [String] = []
-
-        var isdir = ObjCBool(false)
-        let exists = fm.fileExists(atPath: path, isDirectory: &isdir)
-        lines.append("Exists: \(exists ? "yes" : "no")")
-        if exists {
-            lines.append("Kind: \(isdir.boolValue ? "directory" : "regular item")")
-        }
-
-        let url = URL(fileURLWithPath: path)
-        let keys: Set<URLResourceKey> = [.contentTypeKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey]
-        if let values = try? url.resourceValues(forKeys: keys) {
-            if let type = values.contentType {
-                lines.append("UTType: \(type.identifier)")
-            }
-            if let size = values.fileSize {
-                lines.append("Size: \(size) bytes")
-            }
-            if let sym = values.isSymbolicLink {
-                lines.append("Symlink: \(sym ? "yes" : "no")")
-            }
-            if values.isSymbolicLink == true,
-               let target = try? fm.destinationOfSymbolicLink(atPath: path) {
-                lines.append("Symlink target: \(target)")
-            }
-            if let alias = values.isAliasFile {
-                lines.append("Alias file: \(alias ? "yes" : "no")")
-            }
-        }
-
-        if let attrs = try? fm.attributesOfItem(atPath: path) {
-            if let filetype = attrs[.type] as? FileAttributeType {
-                lines.append("File attribute type: \(filetype.rawValue)")
-            }
-            if let owner = attrs[.ownerAccountName] as? String {
-                lines.append("Owner: \(owner)")
-            }
-            if let group = attrs[.groupOwnerAccountName] as? String {
-                lines.append("Group: \(group)")
-            }
-            if let perms = attrs[.posixPermissions] as? NSNumber {
-                lines.append(String(format: "POSIX perms: %04o", perms.intValue))
-            }
-        }
-
-        lines.append("Readable: \(fm.isReadableFile(atPath: path) ? "yes" : "no")")
-        lines.append("Writable: \(fm.isWritableFile(atPath: path) ? "yes" : "no")")
-        lines.append("Executable: \(fm.isExecutableFile(atPath: path) ? "yes" : "no")")
-        return lines.joined(separator: "\n")
-    }
-
-    static func sbxfilesize(path: String) -> Int64? {
-        EagleFileReader.sandboxFileSize(path: path)
     }
 }

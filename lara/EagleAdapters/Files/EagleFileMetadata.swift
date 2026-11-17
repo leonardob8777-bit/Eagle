@@ -73,4 +73,57 @@ nonisolated enum EagleFileMetadata {
 
         return info
     }
+
+    static func unreadableDetails(path: String) -> String {
+        let fm = FileManager.default
+        var lines: [String] = []
+
+        var isdir = ObjCBool(false)
+        let exists = fm.fileExists(atPath: path, isDirectory: &isdir)
+        lines.append("Exists: \(exists ? "yes" : "no")")
+        if exists {
+            lines.append("Kind: \(isdir.boolValue ? "directory" : "regular item")")
+        }
+
+        let url = URL(fileURLWithPath: path)
+        let keys: Set<URLResourceKey> = [.contentTypeKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey]
+        if let values = try? url.resourceValues(forKeys: keys) {
+            if let type = values.contentType {
+                lines.append("UTType: \(type.identifier)")
+            }
+            if let size = values.fileSize {
+                lines.append("Size: \(size) bytes")
+            }
+            if let sym = values.isSymbolicLink {
+                lines.append("Symlink: \(sym ? "yes" : "no")")
+            }
+            if values.isSymbolicLink == true,
+               let target = try? fm.destinationOfSymbolicLink(atPath: path) {
+                lines.append("Symlink target: \(target)")
+            }
+            if let alias = values.isAliasFile {
+                lines.append("Alias file: \(alias ? "yes" : "no")")
+            }
+        }
+
+        if let attrs = try? fm.attributesOfItem(atPath: path) {
+            if let filetype = attrs[.type] as? FileAttributeType {
+                lines.append("File attribute type: \(filetype.rawValue)")
+            }
+            if let owner = attrs[.ownerAccountName] as? String {
+                lines.append("Owner: \(owner)")
+            }
+            if let group = attrs[.groupOwnerAccountName] as? String {
+                lines.append("Group: \(group)")
+            }
+            if let perms = attrs[.posixPermissions] as? NSNumber {
+                lines.append(String(format: "POSIX perms: %04o", perms.intValue))
+            }
+        }
+
+        lines.append("Readable: \(fm.isReadableFile(atPath: path) ? "yes" : "no")")
+        lines.append("Writable: \(fm.isWritableFile(atPath: path) ? "yes" : "no")")
+        lines.append("Executable: \(fm.isExecutableFile(atPath: path) ? "yes" : "no")")
+        return lines.joined(separator: "\n")
+    }
 }

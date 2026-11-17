@@ -28,15 +28,17 @@ def verify_edit_safety(root):
             normalized = normalized.replace("    case editUnavailable\n", "", 1)
         expected = previous
         if path.endswith("FileSystemHelpers.swift"):
-            # DirectoryStore and DirectoryView now call Eagle's own collection
-            # and path components. All other helper code still compares.
+            # Later extractions removed these directory and metadata methods.
+            # All other helper code still compares.
             for name in (
                 "filteritems", "emptymessage", "recsearchsbx", "uniquepath",
                 "listdir", "listsbx", "appnamecache", "bundleappname", "bundleidforcontainer",
+                "fileDetails", "isimage", "ismedia", "render", "unreadabledetails", "sbxfilesize",
             ):
                 method = declaration(expected, f"static func {name}(")
                 expected = expected.replace("    " + method + "\n", "", 1).replace("\n\n\n", "\n\n")
             expected = expected.removesuffix("\n\n}\n") + "\n}\n" if expected.endswith("\n\n}\n") else expected
+            expected = expected.replace("import UniformTypeIdentifiers\n", "", 1)
         assert normalized == expected, "Unexpected change outside approved methods: " + path
         references[path] = previous
     return references
