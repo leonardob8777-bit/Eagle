@@ -1,5 +1,30 @@
 # Eagle independence progress — 2026-11-09
 
+## File permissions and icon ownership boundary — 2026-11-16
+
+`EagleFilePermissionsAccess` defines the existing mode and owner operations.
+`EagleDarkSwordFilePermissions` supplies mode changes through the same APFS
+call and delegates owner changes to `EagleDarkSwordAPFSOwnership`.
+`EagleFilePermissionsServices` provides the app composition. Directory actions
+retain their attribute preparation and messages; the icon handler retains
+owner 501:501, overwrite, owner 33:33 and byte verification in that order.
+`SantanderChown` and the unused `FileSystemHelpers.swift` have been removed.
+
+The fixture passed nine mode and 15 ownership forwarding cases, including
+Unicode paths, integer bounds and success/failure return codes. Five icon
+pipeline cases exercised the production handler with simulated native calls
+and scratch writes: success and failure at preparation, overwrite, finalization
+and readback. They checked exact errors, early stopping and neighboring bytes.
+This preserves existing failure behavior; it adds no rollback on finalization
+or verification failure.
+
+Full caller comparisons against `a9ff4d0` admit only the four permission-call
+changes and helper removal. Read, preview, editor, export ownership, directory,
+archive and diagnostic regressions passed. Project membership verified 257
+sources and rejected 555 invalid cases. The unsigned arm64e Debug app and
+isolated Core/adapter iOS libraries in Debug and Release built. Native
+permission changes and themed-icon behavior on the iPhone remain unverified.
+
 ## File-content access and app composition — 2026-11-16
 
 `EagleFileContentAccess` owns file-viewer read, preview, save and temporary-copy

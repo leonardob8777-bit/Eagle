@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Verify permission routing and full caller preservation without native access."""
+from pathlib import Path
+import subprocess
+
+from verify_eagle_core_module_build import declaration
+
+
+def verify_permissions_migration(root):
+    paths = {
+        "helper": "lara/views/fm/FileSystemHelpers.swift",
+        "directory": "lara/views/fm/DirectoryView.swift",
+        "icon": "lara/classes/tweaks/darkboard/IconThemeManager.swift",
+    }
+    previous = {
+        key: subprocess.check_output(["git", "show", "a9ff4d0:" + path], cwd=root, text=True)
+        for key, path in paths.items()
+    }
+    helper = root / paths["helper"]
+    assert not helper.exists() and not helper.is_symlink(), "Unused legacy helper has returned"
+    expected_directory = previous["directory"]
+    for old, new in (
+        ("entry.path.withCString { apfs_mod($0, mode) == 0 }",
+         "EagleFilePermissionsServices.live.changeMode(path: entry.path, mode: mode)"),
+        ("entry.path.withCString { apfs_own($0, uid, gid) == 0 }",
+         "EagleFilePermissionsServices.live.changeOwner(path: entry.path, uid: uid, gid: gid)"),
+    ):
+        assert expected_directory.count(old) == 1
+        expected_directory = expected_directory.replace(old, new, 1)
+    assert (root / paths["directory"]).read_text() == expected_directory, \
+        "Directory restrictions, attribute preparation, controls or messages changed"
+    expected_icon = previous["icon"]
+    old_owner = "SantanderChown.chown("
+    assert expected_icon.count(old_owner) == 2
+    expected_icon = expected_icon.replace(old_owner, "EagleFilePermissionsServices.live.changeOwner(")
+    assert (root / paths["icon"]).read_text() == expected_icon, \
+        "Icon preparation, write, finalization, verification or other behavior changed"
+
+    service = (root / "lara/EagleServices/Files/EagleFilePermissionsServices.swift").read_text()
+    assert service == '''import Foundation
+
+/// App composition for the existing APFS permission operations.
+@MainActor
+enum EagleFilePermissionsServices {
+    static let live: any EagleFilePermissionsAccess = EagleDarkSwordFilePermissions()
+}
+''', "Permission composition or isolation changed"
+    adapter = (root / "lara/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift").read_text()
+    assert declaration(adapter, "func changeMode(") == '''func changeMode(path: String, mode: UInt16) -> Bool {
+        path.withCString { pointer in
+            apfs_mod(pointer, mode_t(mode)) == 0
+        }
+    }''', "Mode arguments or native success criteria changed"
+    assert declaration(adapter, "func changeOwner(") == '''func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool {
+        EagleDarkSwordAPFSOwnership().changeOwner(path: path, uid: uid, gid: gid)
+    }''', "Ownership stopped using the existing adapter"
+    assert "apfs_own" not in adapter, "Native ownership was duplicated"
+    contract = (root / "lara/EagleCore/Access/EagleFilePermissionsAccess.swift").read_text()
+    assert contract == '''import Foundation
+
+nonisolated protocol EagleFilePermissionsAccess: Sendable {
+    func changeMode(path: String, mode: UInt16) -> Bool
+    func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool
+}
+''', "Permission interface gained another responsibility"
+    return previous
+
+
+if __name__ == "__main__":
+    verify_permissions_migration(Path(__file__).resolve().parents[1])
+    print("PASS: full directory and icon callers preserve behavior; legacy helper removed; permission composition uses existing ownership adapter")

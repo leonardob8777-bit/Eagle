@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_file_permissions_bindings import verify_permissions_migration
 
 
 def verify_content_migration(root):
@@ -19,7 +20,7 @@ def verify_content_migration(root):
     helper = previous["helper"]
     removed = "\n\n" + declaration(helper, "enum santanderfs") + "\n"
     assert helper.count(removed) == 1
-    assert (root / paths["helper"]).read_text() == helper.replace(removed, "\n", 1), \
+    assert verify_permissions_migration(root)["helper"] == helper.replace(removed, "\n", 1), \
         "Helper changed outside removal of file-content access"
     expected_view = previous["view"]
     for old, new, count in (
@@ -100,7 +101,7 @@ enum EagleFileContentServices {
 }
 '''
     assert service == expected_service, "App engine calls, isolation or chunk validation changed"
-    assert "santanderfs" not in (root / paths["helper"]).read_text()
+    assert "santanderfs" not in verify_permissions_migration(root)["helper"]
     return previous
 
 

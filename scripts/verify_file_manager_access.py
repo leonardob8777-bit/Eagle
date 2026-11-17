@@ -4,13 +4,15 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from verify_file_permissions_bindings import verify_permissions_migration
+
 root = Path(__file__).resolve().parents[1]
 for path in (
     "lara/views/fm/SantanderView.swift",
-    "lara/views/fm/FileSystemHelpers.swift",
     "lara/views/fm/DirectoryView.swift",
 ):
     assert "laramgr" not in (root / path).read_text(), path
+assert "laramgr" not in verify_permissions_migration(root)["helper"]
 
 swift = r'''
 import Combine

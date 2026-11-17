@@ -274,14 +274,14 @@ struct santanderdirview: View {
         .sheet(item: $chmoditem) { entry in
             santanderchmodsheet(item: entry) { mode in
                 EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
-                let ok = entry.path.withCString { apfs_mod($0, mode) == 0 }
+                let ok = EagleFilePermissionsServices.live.changeMode(path: entry.path, mode: mode)
                 msg = EagleFileMessage(title: "Chmod", text: ok ? "Operation completed." : "Operation failed.")
             }
         }
         .sheet(item: $chownitem) { entry in
             santanderchownsheet(item: entry) { uid, gid in
                 EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
-                let ok = entry.path.withCString { apfs_own($0, uid, gid) == 0 }
+                let ok = EagleFilePermissionsServices.live.changeOwner(path: entry.path, uid: uid, gid: gid)
                 msg = EagleFileMessage(title: "Chown", text: ok ? "Operation completed." : "Operation failed.")
             }
         }

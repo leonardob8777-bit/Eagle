@@ -114,6 +114,14 @@ expected_view = expected_view.replace(
 previous_remove = "try santanderfs.removeItemClearingImmutable(atPath: entry.path)"
 assert expected_view.count(previous_remove) == 1
 expected_view = expected_view.replace(previous_remove, "try EagleLocalFileChanges.remove(at: entry.path)", 1)
+for old, new in (
+    ("entry.path.withCString { apfs_mod($0, mode) == 0 }",
+     "EagleFilePermissionsServices.live.changeMode(path: entry.path, mode: mode)"),
+    ("entry.path.withCString { apfs_own($0, uid, gid) == 0 }",
+     "EagleFilePermissionsServices.live.changeOwner(path: entry.path, uid: uid, gid: gid)"),
+):
+    assert expected_view.count(old) == 1
+    expected_view = expected_view.replace(old, new, 1)
 assert view == expected_view, "Directory controls changed outside verified read and local operation composition"
 assert "santanderfs" not in view, "Directory screen regained a dependency on the inherited helper"
 

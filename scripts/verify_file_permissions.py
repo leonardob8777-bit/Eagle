@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Exercise permission forwarding and the icon pipeline with simulated native operations."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+from verify_eagle_core_module_build import declaration
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    icon = (root / "lara/classes/tweaks/darkboard/IconThemeManager.swift").read_text()
+    method = declaration(icon, "    private func overwriteIcon(")
+    assert method.count("EagleFilePermissionsServices.live.changeOwner(") == 2
+    assert "SantanderChown" not in method and "clearImmutable" not in method
+    method = method.replace("private func overwriteIcon(", "func overwriteIcon(", 1)
+    # Observe the production readback position while retaining Foundation's
+    # real file read. All other expressions and control flow are unchanged.
+    readback = "Data(contentsOf: iconURL)"
+    assert method.count(readback) == 1
+    method = method.replace(readback, "FixtureReadback.data(contentsOf: iconURL)", 1)
+    fixture = (root / "scripts/verify_file_permissions.swift").read_text()
+    fixture += "\n@MainActor extension LaraThemedApp {\n" + method + "\n}\n"
+    sources = [
+        "lara/EagleCore/Access/EagleFilePermissionsAccess.swift",
+        "lara/EagleCore/Access/EagleAPFSOwnershipAccess.swift",
+        "lara/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift",
+        "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
+        "lara/EagleServices/Files/EagleFilePermissionsServices.swift",
+    ]
+    with tempfile.TemporaryDirectory(prefix="eagle-file-permissions-") as directory:
+        work = Path(directory)
+        source = work / "Fixture.swift"
+        source.write_text(fixture)
+        scratch = work / "files"
+        scratch.mkdir()
+        binary = work / "verify"
+        subprocess.run([
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+            str(source), *[str(root / path) for path in sources], "-o", str(binary),
+        ], check=True, timeout=120)
+        subprocess.run([str(binary), str(scratch)], check=True, timeout=30)
+
+
+if __name__ == "__main__":
+    main()

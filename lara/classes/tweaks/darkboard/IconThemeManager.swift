@@ -290,7 +290,7 @@ struct LaraThemedApp: Identifiable, Hashable {
     }
 
     private func overwriteIcon(at iconURL: URL, data: Data) throws {
-        guard SantanderChown.chown(path: iconURL.path, uid: 501, gid: 501) else {
+        guard EagleFilePermissionsServices.live.changeOwner(path: iconURL.path, uid: 501, gid: 501) else {
             throw NSError(
                 domain: "IconThemer",
                 code: 6,
@@ -307,7 +307,7 @@ struct LaraThemedApp: Identifiable, Hashable {
             )
         }
 
-        guard SantanderChown.chown(path: iconURL.path, uid: 33, gid: 33) else {
+        guard EagleFilePermissionsServices.live.changeOwner(path: iconURL.path, uid: 33, gid: 33) else {
             throw NSError(
                 domain: "IconThemer",
                 code: 6,

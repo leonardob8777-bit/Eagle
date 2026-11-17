@@ -1,0 +1,200 @@
+import Darwin
+import Foundation
+
+nonisolated enum Operation: Equatable {
+    case mode(String, UInt16)
+    case owner(String, UInt32, UInt32)
+    case write(String, Data)
+    case readback(String)
+}
+
+@MainActor enum Fixture {
+    static var operations: [Operation] = []
+    static var modeResult: Int32 = 0
+    static var ownerResults: [Int32] = []
+    static var writeResult = true
+    static var writeDifferentBytes = false
+    static var selectedPath: String?
+    static let wrongBytes = Data("different bytes from the simulated writer".utf8)
+
+    static func reset() {
+        operations = []
+        modeResult = 0
+        ownerResults = []
+        writeResult = true
+        writeDifferentBytes = false
+        selectedPath = nil
+    }
+}
+
+// These are controlled test functions, not the device's native operations.
+// Every caller in this fixture runs on its @MainActor entry point.
+nonisolated func apfs_mod(_ path: UnsafePointer<CChar>, _ mode: mode_t) -> Int32 {
+    let value = String(cString: path)
+    return MainActor.assumeIsolated {
+        Fixture.operations.append(.mode(value, UInt16(mode)))
+        return Fixture.modeResult
+    }
+}
+
+nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid_t) -> Int32 {
+    let value = String(cString: path)
+    return MainActor.assumeIsolated {
+        Fixture.operations.append(.owner(value, UInt32(uid), UInt32(gid)))
+        return Fixture.ownerResults.isEmpty ? 0 : Fixture.ownerResults.removeFirst()
+    }
+}
+
+@MainActor final class laramgr {
+    static let shared = laramgr()
+
+    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+        precondition(target == Fixture.selectedPath, "A test write escaped the selected scratch file")
+        Fixture.operations.append(.write(target, data))
+        guard Fixture.writeResult else { return (false, "Simulated overwrite failure") }
+        do {
+            try (Fixture.writeDifferentBytes ? Fixture.wrongBytes : data)
+                .write(to: URL(fileURLWithPath: target), options: .atomic)
+        } catch {
+            preconditionFailure("Scratch fixture write failed: \(error)")
+        }
+        return (true, "ok")
+    }
+}
+
+@MainActor enum FixtureReadback {
+    static func data(contentsOf url: URL) throws -> Data {
+        precondition(url.path == Fixture.selectedPath, "Readback escaped the selected scratch file")
+        Fixture.operations.append(.readback(url.path))
+        return try Data(contentsOf: url)
+    }
+}
+
+@MainActor enum LaraL10n {
+    static func text(en: String, es: String) -> String { en }
+}
+
+@MainActor struct LaraThemedApp {
+    let bundleIdentifier: String
+}
+
+@main struct Checks {
+    @MainActor static func main() throws {
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let fm = FileManager.default
+        let nativePath = "/simulated/Álbum 🦅/icon file.png"
+        let access: any EagleFilePermissionsAccess = EagleDarkSwordFilePermissions()
+        var modeCases = 0
+        for mode: UInt16 in [0, 0o755, UInt16.max] {
+            for result: Int32 in [0, -1, 7] {
+                Fixture.reset()
+                Fixture.modeResult = result
+                precondition(access.changeMode(path: nativePath, mode: mode) == (result == 0))
+                precondition(Fixture.operations == [.mode(nativePath, mode)])
+                modeCases += 1
+            }
+        }
+        var ownerCases = 0
+        for (uid, gid): (UInt32, UInt32) in [
+            (0, 0), (501, 501), (33, 33), (UInt32.max, UInt32.max), (1, UInt32.max),
+        ] {
+            for result: Int32 in [0, -1, 7] {
+                Fixture.reset()
+                Fixture.ownerResults = [result]
+                precondition(access.changeOwner(path: nativePath, uid: uid, gid: gid) == (result == 0))
+                precondition(Fixture.operations == [.owner(nativePath, uid, gid)])
+                precondition(Fixture.ownerResults.isEmpty)
+                ownerCases += 1
+            }
+        }
+
+        let selected = root.appendingPathComponent("Icône 🦅.png")
+        let neighbor = root.appendingPathComponent("keep.txt")
+        let original = Data("original icon bytes".utf8)
+        let replacement = Data("replacement icon 秋 🦅".utf8)
+        let neighborBytes = Data("preserve neighboring content".utf8)
+        try neighborBytes.write(to: neighbor)
+        let app = LaraThemedApp(bundleIdentifier: "org.eagle.fixture")
+
+        func prepare() throws {
+            Fixture.reset()
+            Fixture.selectedPath = selected.path
+            try original.write(to: selected)
+        }
+
+        func expectBytes(_ expected: Data, at url: URL) throws {
+            let actual = try Data(contentsOf: url)
+            precondition(actual == expected)
+        }
+
+        func expectNeighbor() throws { try expectBytes(neighborBytes, at: neighbor) }
+
+        func expectFailure(_ expectedDescription: String, action: () throws -> Void) {
+            do {
+                try action()
+            } catch {
+                let error = error as NSError
+                precondition(error.domain == "IconThemer" && error.code == 6)
+                precondition(error.localizedDescription == expectedDescription)
+                return
+            }
+            preconditionFailure("Expected icon pipeline failure")
+        }
+
+        try prepare()
+        try app.overwriteIcon(at: selected, data: replacement)
+        precondition(Fixture.operations == [
+            .owner(selected.path, 501, 501), .write(selected.path, replacement),
+            .owner(selected.path, 33, 33), .readback(selected.path),
+        ])
+        try expectBytes(replacement, at: selected)
+        try expectNeighbor()
+
+        try prepare()
+        Fixture.ownerResults = [-1]
+        expectFailure("org.eagle.fixture: Could not prepare the icon file") {
+            try app.overwriteIcon(at: selected, data: replacement)
+        }
+        precondition(Fixture.operations == [.owner(selected.path, 501, 501)])
+        try expectBytes(original, at: selected)
+        try expectNeighbor()
+
+        try prepare()
+        Fixture.writeResult = false
+        expectFailure("org.eagle.fixture: Simulated overwrite failure") {
+            try app.overwriteIcon(at: selected, data: replacement)
+        }
+        precondition(Fixture.operations == [
+            .owner(selected.path, 501, 501), .write(selected.path, replacement),
+        ])
+        try expectBytes(original, at: selected)
+        try expectNeighbor()
+
+        try prepare()
+        Fixture.ownerResults = [0, -1]
+        expectFailure("org.eagle.fixture: Could not finalize the icon file") {
+            try app.overwriteIcon(at: selected, data: replacement)
+        }
+        precondition(Fixture.operations == [
+            .owner(selected.path, 501, 501), .write(selected.path, replacement),
+            .owner(selected.path, 33, 33),
+        ])
+        try expectBytes(replacement, at: selected)
+        try expectNeighbor()
+
+        try prepare()
+        Fixture.writeDifferentBytes = true
+        expectFailure("org.eagle.fixture: Eagle could not verify \(selected.lastPathComponent) after writing it") {
+            try app.overwriteIcon(at: selected, data: replacement)
+        }
+        precondition(Fixture.operations == [
+            .owner(selected.path, 501, 501), .write(selected.path, replacement),
+            .owner(selected.path, 33, 33), .readback(selected.path),
+        ])
+        try expectBytes(Fixture.wrongBytes, at: selected)
+        try expectNeighbor()
+        let remaining = try fm.contentsOfDirectory(atPath: root.path).sorted()
+        precondition(remaining == [selected.lastPathComponent, neighbor.lastPathComponent].sorted())
+        print("PASS: \(modeCases) mode and \(ownerCases) ownership forwarding cases; 5 icon pipeline cases preserve ordering, exact errors and neighboring scratch bytes; native operations simulated")
+    }
+}

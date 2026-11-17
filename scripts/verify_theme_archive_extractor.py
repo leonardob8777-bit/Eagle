@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import zipfile
 
+from verify_file_permissions_bindings import verify_permissions_migration
+
 root = Path(__file__).resolve().parents[1]
 reference = "be93cff"
 icon_path = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
@@ -39,7 +41,7 @@ screen = screen.replace("                try themeManager.unzipFile(at: zipPath,
 assert screen == subprocess.check_output(
     ["git", "show", f"f042650:{screen_path}"], cwd=root, text=True
 )
-current_icon = (root / icon_path).read_text()
+current_icon = verify_permissions_migration(root)["icon"]
 replacement = '''    func unzipFile(at source: URL, to destination: URL) throws {
         try EagleThemeArchiveExtractor.extract(
             at: source,
@@ -166,4 +168,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     fixture("write-failure", buffer.getvalue())
     fixture("malformed", b"not a ZIP")
     subprocess.run([str(binary), *cases], check=True, timeout=20)
-print("PASS: passcode import and icon manager unchanged outside extraction wiring")
+print("PASS: passcode import and icon manager preserved outside verified archive and permission bindings")
