@@ -362,24 +362,8 @@ struct santanderdirview: View {
             return
         }
 
-        let trimmed = newname.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            msg = EagleFileMessage(title: "Rename Failed", text: "Name cannot be empty.")
-            return
-        }
-        guard !trimmed.contains("/") else {
-            msg = EagleFileMessage(title: "Rename Failed", text: "Name cannot contain '/'.")
-            return
-        }
-        guard trimmed != entry.name else { return }
-
-        let dest = ((entry.path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(trimmed)
-        guard !FileManager.default.fileExists(atPath: dest) else {
-            msg = EagleFileMessage(title: "Rename Failed", text: "A file with that name already exists.")
-            return
-        }
-
         do {
+            guard let dest = try EagleFilePaths.renamePath(item: entry, to: newname) else { return }
             santanderfs.clearImmutableIfPossible(atPath: entry.path)
             try FileManager.default.moveItem(atPath: entry.path, toPath: dest)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -394,23 +378,8 @@ struct santanderdirview: View {
             return
         }
 
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            msg = EagleFileMessage(title: "New Folder Failed", text: "Name cannot be empty.")
-            return
-        }
-        guard !trimmed.contains("/") else {
-            msg = EagleFileMessage(title: "New Folder Failed", text: "Name cannot contain '/'.")
-            return
-        }
-
-        let dest = (item.path as NSString).appendingPathComponent(trimmed)
-        guard !FileManager.default.fileExists(atPath: dest) else {
-            msg = EagleFileMessage(title: "New Folder Failed", text: "A file with that name already exists.")
-            return
-        }
-
         do {
+            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
             try FileManager.default.createDirectory(atPath: dest, withIntermediateDirectories: false, attributes: nil)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
@@ -424,23 +393,8 @@ struct santanderdirview: View {
             return
         }
 
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            msg = EagleFileMessage(title: "Create File Failed", text: "Name cannot be empty.")
-            return
-        }
-        guard !trimmed.contains("/") else {
-            msg = EagleFileMessage(title: "Create File Failed", text: "Name cannot contain '/'.")
-            return
-        }
-
-        let dest = (item.path as NSString).appendingPathComponent(trimmed)
-        guard !FileManager.default.fileExists(atPath: dest) else {
-            msg = EagleFileMessage(title: "Create File Failed", text: "A file with that name already exists.")
-            return
-        }
-
         do {
+            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)
             try Data(text.utf8).write(to: URL(fileURLWithPath: dest), options: .atomic)
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {

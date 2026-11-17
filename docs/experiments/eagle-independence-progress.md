@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## File and folder name validation — 2026-11-16
+
+`EagleFilePaths` now owns name and destination validation for creating files,
+creating folders and renaming items. The directory view retains operation
+availability, file mutations and reloads, and uses the planner's existing
+error text. Submitting the same trimmed name skips the move.
+
+The scratch path fixture checked Unicode and hidden names, whitespace, path
+separators, existing file and directory names, and unchanged rename. It
+compared the exact error messages and verified that the planner leaves
+existing files intact. Directory listing, request ordering and edit safety
+regressions passed. The full unsigned arm64e Debug app and the optimized
+standalone iOS path library built. Physical iPhone validation remains pending.
+
 ## File preview metadata diagnostics — 2026-11-16
 
 The file viewer uses `EagleFileMetadata` for unreadable-file diagnostics and

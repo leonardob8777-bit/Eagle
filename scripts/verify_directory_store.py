@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from verify_eagle_core_module_build import declaration
+
 root = Path(__file__).resolve().parents[1]
 store_path = "lara/EagleServices/Files/EagleDirectoryStore.swift"
 view_path = "lara/views/fm/DirectoryView.swift"
@@ -44,7 +46,16 @@ expected_view = reference(view_path).replace(
             readDirectory: { EagleDirectoryListingSource.live(item: $0, readsSandbox: $1) }
         ))""", 1
 )
-assert view == expected_view, "Directory controls changed outside read source composition"
+for action, call in (
+    ("rename", "            guard let dest = try EagleFilePaths.renamePath(item: entry, to: newname) else { return }"),
+    ("newfolder", "            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)"),
+    ("newfile", "            let dest = try EagleFilePaths.newItemPath(name: name, in: item.path)"),
+):
+    old = declaration(expected_view, f"private func {action}(")
+    start = old.index("        let trimmed")
+    end = old.index("        do {\n", start) + len("        do {\n")
+    expected_view = expected_view.replace(old, old[:start] + "        do {\n" + call + "\n" + old[end:], 1)
+assert view == expected_view, "Directory controls or mutations changed outside read and path composition"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     work = Path(temporary)
