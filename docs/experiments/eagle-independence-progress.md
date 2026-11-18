@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle project and diagnostic wording
+
+The Xcode project, application target and generated scheme are named
+`Eagle`. The build instructions, IPA wrapper and project membership checks
+use the new name. The app product, target reference, bundle identifier,
+signing settings and synchronized source folder are retained.
+
+Battery Aura and Island Aura point users to Compatibility and Open live logs
+to copy recent entries. The instructions use the matching labels in all five
+interface languages. The existing log file and Share action are preserved.
+
+Unsigned arm64e Debug and Release builds succeeded. Both products retain the
+existing bundle identity, version and executable name. Project membership,
+localization, log search, rotation and file persistence checks passed.
+Physical device validation is pending.
+
 ## Retirement of the legacy localization alias
 
 Aura Studio, dynamic notifications and the loading view now call

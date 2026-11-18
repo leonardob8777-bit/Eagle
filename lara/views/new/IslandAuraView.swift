@@ -558,8 +558,8 @@ struct IslandAuraView: View {
             )
         case -14:
             return EagleLocalization.text(
-                en: "Island Aura caught an Objective-C exception and stopped. Copy the end of Documents/lara.log before trying again.",
-                es: "Island Aura detectó una excepción de Objective-C y se detuvo. Copia el final de Documents/lara.log antes de volver a intentarlo."
+                en: "Island Aura caught an Objective-C exception and stopped. Before trying again, go to Compatibility, tap Open live logs, and copy the latest entries.",
+                es: "Island Aura detectó una excepción de Objective-C y se detuvo. Antes de volver a intentarlo, ve a Compatibilidad, toca Abrir logs en vivo y copia las entradas más recientes."
             )
         default:
             return EagleLocalization.text(
