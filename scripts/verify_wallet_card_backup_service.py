@@ -7,6 +7,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"e4b535e:{view_path}"], cwd=root, text=True)
+assert before.count("LaraL10n.text(") == 42
+before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 current = (root / view_path).read_text()
 # Safety delta: backup/restore/document reads now require complete file data.
 for method, backup in [("restoreimg", "backuppath"), ("restorepassjson", "backup")]:

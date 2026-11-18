@@ -40,7 +40,7 @@ helpers = "\n".join(declaration(marker) for marker in [
     "private func restoreSelection(", "private func step(",
 ])
 stub = r'''
-enum LaraL10n { static func text(en: String, es: String) -> String { es } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { es } }
 // Unranked offline fixture; no network or preference writes.
 struct EagleLikes {
     enum Kind { case island }

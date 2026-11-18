@@ -23,7 +23,7 @@ struct ScreenTimeView: View {
         List {
             Section {
                 HStack(spacing: 12) {
-                    Text(LaraL10n.text(en: "launchd configuration", es: "Configuración launchd"))
+                    Text(EagleLocalization.text(en: "launchd configuration", es: "Configuración launchd"))
                     Spacer()
                     if configuration.isChecking {
                         ProgressView()
@@ -37,7 +37,7 @@ struct ScreenTimeView: View {
                 .accessibilityElement(children: .combine)
 
                 HStack {
-                    Text(LaraL10n.text(en: "Preferences backup", es: "Copia de preferencias"))
+                    Text(EagleLocalization.text(en: "Preferences backup", es: "Copia de preferencias"))
                     Spacer()
                     if backupState == .checking {
                         ProgressView()
@@ -55,11 +55,11 @@ struct ScreenTimeView: View {
                 }
             } header: {
                 HeaderLabel(
-                    text: LaraL10n.text(en: "Status", es: "Estado"),
+                    text: EagleLocalization.text(en: "Status", es: "Estado"),
                     icon: "hourglass"
                 )
             } footer: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "This verifies the two primary launchd entries. A reboot is required before changes become effective.",
                     es: "Esto verifica las dos entradas principales de launchd. Se requiere reiniciar para que los cambios sean efectivos."
                 ))
@@ -76,11 +76,11 @@ struct ScreenTimeView: View {
                     .disabled(isWorking || configuration.isConfiguredDisabled)
             } header: {
                 HeaderLabel(
-                    text: LaraL10n.text(en: "Daemons", es: "Procesos del sistema"),
+                    text: EagleLocalization.text(en: "Daemons", es: "Procesos del sistema"),
                     icon: "gearshape.2"
                 )
             } footer: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "ScreenTimeAgent and UsageTrackingAgent are both required to disable Screen Time. Homed and Familycircled are optional.",
                     es: "ScreenTimeAgent y UsageTrackingAgent son necesarios para desactivar Tiempo en Pantalla. Homed y Familycircled son opcionales."
                 ))
@@ -91,9 +91,9 @@ struct ScreenTimeView: View {
                     applyDisable()
                 } label: {
                     if isWorking && actionTargetDisabled == true {
-                        progressLabel(LaraL10n.text(en: "Disabling…", es: "Desactivando…"))
+                        progressLabel(EagleLocalization.text(en: "Disabling…", es: "Desactivando…"))
                     } else {
-                        Text(LaraL10n.text(en: "Disable Screen Time", es: "Desactivar Tiempo en Pantalla"))
+                        Text(EagleLocalization.text(en: "Disable Screen Time", es: "Desactivar Tiempo en Pantalla"))
                     }
                 }
                 .disabled(
@@ -106,9 +106,9 @@ struct ScreenTimeView: View {
                     applyEnable()
                 } label: {
                     if isWorking && actionTargetDisabled == false {
-                        progressLabel(LaraL10n.text(en: "Enabling…", es: "Activando…"))
+                        progressLabel(EagleLocalization.text(en: "Enabling…", es: "Activando…"))
                     } else {
-                        Text(LaraL10n.text(en: "Enable Screen Time", es: "Activar Tiempo en Pantalla"))
+                        Text(EagleLocalization.text(en: "Enable Screen Time", es: "Activar Tiempo en Pantalla"))
                     }
                 }
                 .disabled(
@@ -118,41 +118,41 @@ struct ScreenTimeView: View {
                 )
             } header: {
                 HeaderLabel(
-                    text: LaraL10n.text(en: "Actions", es: "Acciones"),
+                    text: EagleLocalization.text(en: "Actions", es: "Acciones"),
                     icon: "wrench.and.screwdriver"
                 )
             } footer: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Uses the existing Screen Time operation, then verifies the resulting launchd configuration.",
                     es: "Usa la operación existente de Tiempo en Pantalla y después verifica la configuración resultante de launchd."
                 ))
             }
         }
-        .navigationTitle(LaraL10n.text(en: "Screen Time", es: "Tiempo en Pantalla"))
+        .navigationTitle(EagleLocalization.text(en: "Screen Time", es: "Tiempo en Pantalla"))
         .onAppear(perform: refreshConfiguration)
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 refreshConfiguration()
             }
         }
-        .eagleStatus($lastResult, title: LaraL10n.text(en: "Screen Time", es: "Tiempo en Pantalla"))
+        .eagleStatus($lastResult, title: EagleLocalization.text(en: "Screen Time", es: "Tiempo en Pantalla"))
     }
 
     private var configurationTitle: String {
         switch configuration {
         case .checking:
-            return LaraL10n.text(en: "Checking…", es: "Verificando…")
+            return EagleLocalization.text(en: "Checking…", es: "Verificando…")
         case .configuredEnabled:
-            return LaraL10n.text(en: "Enabled", es: "Activada")
+            return EagleLocalization.text(en: "Enabled", es: "Activada")
         case .configuredDisabled:
-            return LaraL10n.text(en: "Disabled", es: "Desactivada")
+            return EagleLocalization.text(en: "Disabled", es: "Desactivada")
         case .partial(let disabled, let total):
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Partial \(disabled)/\(total)",
                 es: "Parcial \(disabled)/\(total)"
             )
         case .unavailable:
-            return LaraL10n.text(en: "Not verified", es: "No verificada")
+            return EagleLocalization.text(en: "Not verified", es: "No verificada")
         }
     }
 
@@ -168,13 +168,13 @@ struct ScreenTimeView: View {
     private var backupTitle: String {
         switch backupState {
         case .checking:
-            return LaraL10n.text(en: "Checking…", es: "Verificando…")
+            return EagleLocalization.text(en: "Checking…", es: "Verificando…")
         case .found:
-            return LaraL10n.text(en: "Found", es: "Encontrada")
+            return EagleLocalization.text(en: "Found", es: "Encontrada")
         case .notFound:
-            return LaraL10n.text(en: "Not found", es: "No encontrada")
+            return EagleLocalization.text(en: "Not found", es: "No encontrada")
         case .unavailable:
-            return LaraL10n.text(en: "Not verified", es: "No verificada")
+            return EagleLocalization.text(en: "Not verified", es: "No verificada")
         }
     }
 
@@ -188,17 +188,17 @@ struct ScreenTimeView: View {
 
     private func unavailableMessage(lastVerifiedDisabled: Bool?) -> String {
         guard let lastVerifiedDisabled else {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Could not verify the plist. No verified configuration is available yet.",
                 es: "No se pudo verificar el plist. Todavía no hay una configuración verificada."
             )
         }
         return lastVerifiedDisabled
-            ? LaraL10n.text(
+            ? EagleLocalization.text(
                 en: "Could not verify the plist. Last verified configuration: disabled.",
                 es: "No se pudo verificar el plist. Última configuración verificada: desactivada."
             )
-            : LaraL10n.text(
+            : EagleLocalization.text(
                 en: "Could not verify the plist. Last verified configuration: enabled.",
                 es: "No se pudo verificar el plist. Última configuración verificada: activada."
             )
@@ -270,11 +270,11 @@ struct ScreenTimeView: View {
         isWorking = false
         actionTargetDisabled = nil
         lastResult = succeeded
-            ? LaraL10n.text(
+            ? EagleLocalization.text(
                 en: "The request completed. Eagle is verifying the saved configuration. Reboot to apply it.",
                 es: "La solicitud terminó. Eagle está verificando la configuración guardada. Reinicia para aplicarla."
             )
-            : LaraL10n.text(
+            : EagleLocalization.text(
                 en: "The operation reported a failure. Eagle will still check for partial changes.",
                 es: "La operación informó un fallo. Eagle comprobará si hubo cambios parciales."
             )

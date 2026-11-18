@@ -1,4 +1,4 @@
-"""Compose documented later access-constructor cuts without masking host UI/gates."""
+"""Compose later constructor and localization name changes without masking host UI or gates."""
 
 def normalize_tweaks_host(source):
     # Each individual access test still proves its own original constructor cut.
@@ -28,4 +28,4 @@ def normalize_tweaks_host(source):
     }
     for old, new in legacy.items():
         source = source.replace(old, new)
-    return source
+    return source.replace('LaraL10n.', 'EagleLocalization.')

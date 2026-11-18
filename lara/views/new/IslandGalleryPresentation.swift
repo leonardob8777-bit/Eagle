@@ -8,10 +8,10 @@ struct IslandGalleryArtwork: Identifiable {
     var id: String { liveTheme?.id ?? (style == .singularityLive ? "singularity-live" : "island-\(style.rawValue)") }
     var isRemote: Bool { style == .singularityLive }
     var isLive: Bool { isRemote && (liveTheme?.isAnimated ?? true) }
-    var title: String { liveTheme.map { LaraL10n.text(en: $0.title, es: $0.titleES) } ?? style.title }
+    var title: String { liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title }
     var subtitle: String {
-        if isLive { return LaraL10n.text(en: "Art in motion. Made for your Island.", es: "Arte en movimiento. Hecho para tu isla.") }
-        if isRemote { return LaraL10n.text(en: "Still art for your Island.", es: "Arte fijo para tu isla.") }
+        if isLive { return EagleLocalization.text(en: "Art in motion. Made for your Island.", es: "Arte en movimiento. Hecho para tu isla.") }
+        if isRemote { return EagleLocalization.text(en: "Still art for your Island.", es: "Arte fijo para tu isla.") }
         return style.subtitle
     }
     var accent: Color {
@@ -31,7 +31,7 @@ typealias IslandGalleryFilter = EagleIslandGalleryFilter
 
 extension EagleIslandGalleryFilter {
     var title: String {
-        title(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        title(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
     func includes(_ artwork: IslandGalleryArtwork, favorites: Set<String>) -> Bool {
         includes(isLive: artwork.isLive, artworkID: artwork.id, favorites: favorites)
@@ -139,7 +139,7 @@ struct IslandGalleryView: View {
                     if loading {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text(LaraL10n.text(en: "Loading collection…", es: "Cargando colección…"))
+                            Text(EagleLocalization.text(en: "Loading collection…", es: "Cargando colección…"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -167,7 +167,7 @@ struct IslandGalleryView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .disabled(loading || applying)
-                    .accessibilityLabel(LaraL10n.text(en: "Refresh collection", es: "Actualizar colección"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
                 }
             }
             .sheet(isPresented: $showAccess) { accessSheet }
@@ -225,8 +225,8 @@ struct IslandGalleryView: View {
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
                     .disabled(reduceMotion)
                     .accessibilityLabel(motionPaused
-                        ? LaraL10n.text(en: "Play preview", es: "Reproducir vista previa")
-                        : LaraL10n.text(en: "Pause preview", es: "Pausar vista previa"))
+                        ? EagleLocalization.text(en: "Play preview", es: "Reproducir vista previa")
+                        : EagleLocalization.text(en: "Pause preview", es: "Pausar vista previa"))
                 }
                 favoriteButton(item)
             }
@@ -251,11 +251,11 @@ struct IslandGalleryView: View {
     private var shadowControl: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(LaraL10n.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
+                Label(EagleLocalization.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(shadowIntensity <= 0.005
-                    ? LaraL10n.text(en: "Off", es: "Sin sombra")
+                    ? EagleLocalization.text(en: "Off", es: "Sin sombra")
                     : "\(Int((shadowIntensity * 100).rounded()))%")
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -263,12 +263,12 @@ struct IslandGalleryView: View {
             Slider(value: $shadowIntensity, in: 0...1, step: 0.01)
                 .tint(.primary)
                 .disabled(applying)
-                .accessibilityLabel(LaraL10n.text(
+                .accessibilityLabel(EagleLocalization.text(
                     en: "Island shadow intensity",
                     es: "Intensidad de sombra de Island"
                 ))
                 .accessibilityValue(shadowIntensity <= 0.005
-                    ? LaraL10n.text(en: "No shadow", es: "Sin sombra")
+                    ? EagleLocalization.text(en: "No shadow", es: "Sin sombra")
                     : "\(Int((shadowIntensity * 100).rounded()))%")
         }
         .padding(.horizontal, 2)
@@ -283,8 +283,8 @@ struct IslandGalleryView: View {
         .buttonStyle(EaglePressableStyle())
         .disabled(applying || visibleArtworks.count < 2)
         .accessibilityLabel(direction < 0
-            ? LaraL10n.text(en: "Previous style", es: "Estilo anterior")
-            : LaraL10n.text(en: "Next style", es: "Estilo siguiente"))
+            ? EagleLocalization.text(en: "Previous style", es: "Estilo anterior")
+            : EagleLocalization.text(en: "Next style", es: "Estilo siguiente"))
         .accessibilityIdentifier(direction < 0 ? "island-previous" : "island-next")
     }
 
@@ -292,8 +292,8 @@ struct IslandGalleryView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 Text(filter == .favorites
-                    ? LaraL10n.text(en: "Your collection", es: "Tu colección")
-                    : LaraL10n.text(en: "Collection", es: "Colección"))
+                    ? EagleLocalization.text(en: "Your collection", es: "Tu colección")
+                    : EagleLocalization.text(en: "Collection", es: "Colección"))
                     .font(.headline).tracking(-0.4)
                 Spacer(minLength: 8)
                 Text("\(visibleArtworks.count)")
@@ -318,7 +318,7 @@ struct IslandGalleryView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(LaraL10n.text(en: "Find a style…", es: "Busca un estilo…"), text: $search)
+            TextField(EagleLocalization.text(en: "Find a style…", es: "Busca un estilo…"), text: $search)
                 .font(.subheadline)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -329,7 +329,7 @@ struct IslandGalleryView: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         .frame(width: 28, height: 36)
                 }
-                .accessibilityLabel(LaraL10n.text(en: "Clear search", es: "Borrar búsqueda"))
+                .accessibilityLabel(EagleLocalization.text(en: "Clear search", es: "Borrar búsqueda"))
             }
         }
         .padding(.horizontal, 14)
@@ -382,7 +382,7 @@ struct IslandGalleryView: View {
                 .disabled(applying)
                 .padding(2)
             }
-            .accessibilityLabel(LaraL10n.text(en: "Preview \(item.title)", es: "Ver \(item.title)"))
+            .accessibilityLabel(EagleLocalization.text(en: "Preview \(item.title)", es: "Ver \(item.title)"))
             .disabled(applying)
             HStack(spacing: 2) {
                 Button(action: action) {
@@ -416,10 +416,10 @@ struct IslandGalleryView: View {
             Image(systemName: filter == .favorites ? "heart" : "sparkle.magnifyingglass")
                 .font(.system(size: 32, weight: .light)).foregroundStyle(.secondary)
             Text(filter == .favorites && search.isEmpty
-                ? LaraL10n.text(en: "No favorites yet", es: "Sin favoritos")
-                : LaraL10n.text(en: "No matching styles.", es: "No encontramos ese estilo."))
+                ? EagleLocalization.text(en: "No favorites yet", es: "Sin favoritos")
+                : EagleLocalization.text(en: "No matching styles.", es: "No encontramos ese estilo."))
                 .font(.headline)
-            Button(LaraL10n.text(en: "Explore all", es: "Explorar todo")) {
+            Button(EagleLocalization.text(en: "Explore all", es: "Explorar todo")) {
                 search = ""
                 selectFilter(.all)
             }
@@ -435,10 +435,10 @@ struct IslandGalleryView: View {
     private var catalogRetry: some View {
         HStack(spacing: 12) {
             Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
-            Text(LaraL10n.text(en: "The Live collection couldn't be refreshed.", es: "No pudimos actualizar la colección Live."))
+            Text(EagleLocalization.text(en: "The Live collection couldn't be refreshed.", es: "No pudimos actualizar la colección Live."))
                 .font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button(LaraL10n.text(en: "Retry", es: "Reintentar")) { Task { await loadCatalog(force: true) } }
+            Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) { Task { await loadCatalog(force: true) } }
                 .font(.caption.weight(.semibold)).disabled(loading || applying)
         }
         .padding(14)
@@ -450,7 +450,7 @@ struct IslandGalleryView: View {
             Image(systemName: "checkmark.seal.fill").foregroundStyle(.mint)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 3) {
-                Text(LaraL10n.text(en: "ON YOUR ISLAND", es: "EN TU ISLAND"))
+                Text(EagleLocalization.text(en: "ON YOUR ISLAND", es: "EN TU ISLAND"))
                     .font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(.secondary)
                 Text(item.title).font(.subheadline.weight(.semibold))
             }
@@ -459,7 +459,7 @@ struct IslandGalleryView: View {
                 Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
             }
             .disabled(applying)
-            .accessibilityLabel(LaraL10n.text(en: "Restore original Island", es: "Restaurar Island original"))
+            .accessibilityLabel(EagleLocalization.text(en: "Restore original Island", es: "Restaurar Island original"))
         }
         .padding(14)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -470,7 +470,7 @@ struct IslandGalleryView: View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.seal.fill")
                 .foregroundStyle(.secondary)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "A previous Island style is active",
                 es: "Hay un estilo anterior activo en Island"
             ))
@@ -481,7 +481,7 @@ struct IslandGalleryView: View {
                     .frame(width: 44, height: 44)
             }
             .disabled(applying)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "Restore original Island",
                 es: "Restaurar Island original"
             ))
@@ -506,10 +506,10 @@ struct IslandGalleryView: View {
                                 : (isActive(item) ? "arrow.clockwise" : "arrow.down.circle.fill"))
                         }
                         Text(!manager.dsready
-                            ? LaraL10n.text(en: "Prepare to apply", es: "Preparar para aplicar")
+                            ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
                             : (isActive(item)
-                                ? LaraL10n.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
-                                : LaraL10n.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)")))
+                                ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
+                                : EagleLocalization.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)")))
                             .font(.headline)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -529,7 +529,7 @@ struct IslandGalleryView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(.red)
-                    .accessibilityLabel(LaraL10n.text(en: "Remove Island theme", es: "Quitar tema de Island"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Remove Island theme", es: "Quitar tema de Island"))
                     .accessibilityIdentifier("island-remove")
                 }
             }
@@ -543,11 +543,11 @@ struct IslandGalleryView: View {
             ScrollView {
                 EagleAccessView(compact: true) { showAccess = false }.padding(20)
             }
-            .navigationTitle(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"))
+            .navigationTitle(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(LaraL10n.text(en: "Done", es: "Listo")) { showAccess = false }
+                    Button(EagleLocalization.text(en: "Done", es: "Listo")) { showAccess = false }
                 }
             }
         }
@@ -641,7 +641,7 @@ struct IslandGalleryView: View {
             applyLive: { await IslandGalleryExecutor.shared.applyLive($0, shadowIntensity: shadowIntensity) },
             applyStyle: { await IslandGalleryExecutor.shared.apply($0.style, shadowIntensity: shadowIntensity) },
             feedback: { UINotificationFeedbackGenerator().notificationOccurred($0.succeeded ? .success : .error) },
-            notify: { EagleNotifications.shared.result($0.succeeded, title: LaraL10n.text(en: "Island Gallery", es: "Galería Island"), message: $0.message) }
+            notify: { EagleNotifications.shared.result($0.succeeded, title: EagleLocalization.text(en: "Island Gallery", es: "Galería Island"), message: $0.message) }
         )
     }
 
@@ -651,7 +651,7 @@ struct IslandGalleryView: View {
             setApplying: { applying = $0 },
             execute: { await IslandGalleryExecutor.shared.restore() },
             feedback: { UINotificationFeedbackGenerator().notificationOccurred($0.succeeded ? .success : .error) },
-            notify: { EagleNotifications.shared.result($0.succeeded, title: LaraL10n.text(en: "Island Gallery", es: "Galería Island"), message: $0.message) }
+            notify: { EagleNotifications.shared.result($0.succeeded, title: EagleLocalization.text(en: "Island Gallery", es: "Galería Island"), message: $0.message) }
         )
     }
 }

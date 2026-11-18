@@ -92,13 +92,13 @@ struct TweaksView: View {
                     }
                 if EagleFeatureProfile.includes(.otaUpdates) {
                         NavigationLink(
-                            LaraL10n.text(en: "OTA Updates", es: "Actualizaciones OTA"),
+                            EagleLocalization.text(en: "OTA Updates", es: "Actualizaciones OTA"),
                             destination: OTAView(access: .live)
                         )
                     }
                 if EagleFeatureProfile.includes(.screenTime) {
                         NavigationLink(
-                            LaraL10n.text(en: "Screen Time", es: "Tiempo en Pantalla"),
+                            EagleLocalization.text(en: "Screen Time", es: "Tiempo en Pantalla"),
                             destination: ScreenTimeView(access: .live)
                         )
                     }
@@ -116,7 +116,7 @@ struct TweaksView: View {
                 }) {
                     Image(systemName: "terminal")
                 }
-                .accessibilityLabel(LaraL10n.text(en: "Open logs", es: "Abrir logs"))
+                .accessibilityLabel(EagleLocalization.text(en: "Open logs", es: "Abrir logs"))
             }
             .sheet(isPresented: $mgr.showLogs) {
                 LogsView(logger: globallogger)

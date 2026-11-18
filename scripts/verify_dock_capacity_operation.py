@@ -19,7 +19,7 @@ def block(source, marker):
 
 swift = r'''
 import Foundation
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 struct EagleDockAlert { let message: String }
 final class UIApplication {
     static let shared = UIApplication()

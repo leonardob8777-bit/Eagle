@@ -68,37 +68,37 @@ private enum CompleteStyleEngineError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .badDownload:
-            return LaraL10n.text(en: "One of the style assets could not be downloaded.", es: "No se pudo descargar uno de los recursos del estilo.")
+            return EagleLocalization.text(en: "One of the style assets could not be downloaded.", es: "No se pudo descargar uno de los recursos del estilo.")
         case .incompletePasscode:
-            return LaraL10n.text(en: "The passcode theme does not contain all ten digits.", es: "El tema del código no contiene los diez números.")
+            return EagleLocalization.text(en: "The passcode theme does not contain all ten digits.", es: "El tema del código no contiene los diez números.")
         case .passcodeTargetsIncomplete:
-            return LaraL10n.text(en: "Eagle found the passcode cache, but not all ten system digits.", es: "Eagle encontró la caché del código, pero no los diez números del sistema.")
+            return EagleLocalization.text(en: "Eagle found the passcode cache, but not all ten system digits.", es: "Eagle encontró la caché del código, pero no los diez números del sistema.")
         case .passcodeUnavailable:
-            return LaraL10n.text(en: "The passcode cache was not found on this iPhone.", es: "No se encontró la caché del código en este iPhone.")
+            return EagleLocalization.text(en: "The passcode cache was not found on this iPhone.", es: "No se encontró la caché del código en este iPhone.")
         case .passcodeWriteFailed(let message):
-            return LaraL10n.text(en: "A passcode digit could not be written: \(message)", es: "No se pudo escribir un número del código: \(message)")
+            return EagleLocalization.text(en: "A passcode digit could not be written: \(message)", es: "No se pudo escribir un número del código: \(message)")
         case .passcodeVerificationFailed:
-            return LaraL10n.text(en: "A passcode digit did not match after writing, so Eagle restored the previous digits.", es: "Un número del código no coincidió después de escribirlo, así que Eagle restauró los números anteriores.")
+            return EagleLocalization.text(en: "A passcode digit did not match after writing, so Eagle restored the previous digits.", es: "Un número del código no coincidió después de escribirlo, así que Eagle restauró los números anteriores.")
         case .passcodeOriginalBackupFailed:
-            return LaraL10n.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
+            return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
         case .cardUnavailable:
-            return LaraL10n.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
+            return EagleLocalization.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
         case .cardImageFailed:
-            return LaraL10n.text(en: "The card design could not be generated.", es: "No se pudo generar el diseño de la tarjeta.")
+            return EagleLocalization.text(en: "The card design could not be generated.", es: "No se pudo generar el diseño de la tarjeta.")
         case .cardBackupFailed:
-            return LaraL10n.text(en: "The original card could not be saved, so Eagle made no change.", es: "No se pudo conservar la tarjeta original; Eagle no realizó el cambio.")
+            return EagleLocalization.text(en: "The original card could not be saved, so Eagle made no change.", es: "No se pudo conservar la tarjeta original; Eagle no realizó el cambio.")
         case .cardWriteFailed(let message):
-            return LaraL10n.text(en: "The card could not be updated: \(message)", es: "No se pudo actualizar la tarjeta: \(message)")
+            return EagleLocalization.text(en: "The card could not be updated: \(message)", es: "No se pudo actualizar la tarjeta: \(message)")
         case .undoPreparationFailed(let component):
-            return LaraL10n.text(en: "Undo could not be prepared for \(component), so Eagle made no change.", es: "No se pudo preparar Deshacer para \(component); Eagle no realizó ese cambio.")
+            return EagleLocalization.text(en: "Undo could not be prepared for \(component), so Eagle made no change.", es: "No se pudo preparar Deshacer para \(component); Eagle no realizó ese cambio.")
         case .undoWriteFailed(let message):
-            return LaraL10n.text(en: "A previous file could not be recovered: \(message)", es: "No se pudo recuperar uno de los archivos anteriores: \(message)")
+            return EagleLocalization.text(en: "A previous file could not be recovered: \(message)", es: "No se pudo recuperar uno de los archivos anteriores: \(message)")
         case .undoUnavailable:
-            return LaraL10n.text(en: "There is no recent change for Eagle to undo.", es: "No hay un cambio reciente que Eagle pueda deshacer.")
+            return EagleLocalization.text(en: "There is no recent change for Eagle to undo.", es: "No hay un cambio reciente que Eagle pueda deshacer.")
         case .cacheWriteFailed:
-            return LaraL10n.text(en: "The asset downloaded, but Eagle could not save it safely.", es: "El recurso se descargó, pero Eagle no pudo guardarlo de forma segura.")
+            return EagleLocalization.text(en: "The asset downloaded, but Eagle could not save it safely.", es: "El recurso se descargó, pero Eagle no pudo guardarlo de forma segura.")
         case .nothingToRestore:
-            return LaraL10n.text(en: "There are no Style changes to restore yet.", es: "Todavía no hay cambios de Estilos para restaurar.")
+            return EagleLocalization.text(en: "There are no Style changes to restore yet.", es: "Todavía no hay cambios de Estilos para restaurar.")
         }
     }
 }
@@ -348,7 +348,7 @@ final class CompleteStyleManager: ObservableObject {
 
     @Published private(set) var isWorking = false
     @Published private(set) var progress: Double = 0
-    @Published private(set) var stage = LaraL10n.text(en: "Preparing", es: "Preparando")
+    @Published private(set) var stage = EagleLocalization.text(en: "Preparing", es: "Preparando")
     @Published private(set) var passcodeAvailable = false
     @Published private(set) var cardAvailable = false
     @Published var lastResult: CompleteStyleRunResult?
@@ -407,8 +407,8 @@ final class CompleteStyleManager: ObservableObject {
         guard !isWorking else { return }
         guard laramgr.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
-                message: LaraL10n.text(en: "Tap Continue under Prepare Access before applying a style.", es: "Pulsa Continuar en Preparar acceso antes de aplicar un estilo."),
+                title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
+                message: EagleLocalization.text(en: "Tap Continue under Prepare Access before applying a style.", es: "Pulsa Continuar en Preparar acceso antes de aplicar un estilo."),
                 components: []
             )
             return
@@ -417,8 +417,8 @@ final class CompleteStyleManager: ObservableObject {
         let selectedCount = selection.selectedCount
         guard selectedCount > 0 else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Choose at least one part", es: "Elige al menos una parte"),
-                message: LaraL10n.text(en: "Turn on Wallpaper, Passcode, or Card in the style options.", es: "Activa Fondo, Código o Tarjeta en las opciones del estilo."),
+                title: EagleLocalization.text(en: "Choose at least one part", es: "Elige al menos una parte"),
+                message: EagleLocalization.text(en: "Turn on Wallpaper, Passcode, or Card in the style options.", es: "Activa Fondo, Código o Tarjeta en las opciones del estilo."),
                 components: []
             )
             return
@@ -426,7 +426,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = LaraL10n.text(en: "Checking compatibility", es: "Comprobando compatibilidad")
+        stage = EagleLocalization.text(en: "Checking compatibility", es: "Comprobando compatibilidad")
         lastResult = nil
 
         Task {
@@ -472,7 +472,7 @@ final class CompleteStyleManager: ObservableObject {
             }
 
             do {
-                stage = LaraL10n.text(en: "Preparing Undo", es: "Preparando Deshacer")
+                stage = EagleLocalization.text(en: "Preparing Undo", es: "Preparando Deshacer")
                 if selection.passcodePack != nil,
                    CompletePasscodeStyleEngine.basePath() != nil {
                     undoSnapshot.passcodeFiles = try CompletePasscodeStyleEngine.snapshot()
@@ -493,18 +493,18 @@ final class CompleteStyleManager: ObservableObject {
             } catch {
                 CompleteStyleUndoStore.shared.discardPending()
                 lastResult = CompleteStyleRunResult(
-                    title: LaraL10n.text(en: "No changes were made", es: "No se realizó ningún cambio"),
-                    message: LaraL10n.text(en: "Eagle could not save the current state for Undo. Your files remain unchanged.", es: "Eagle no pudo guardar el estado actual para Deshacer. Tus archivos permanecen intactos."),
+                    title: EagleLocalization.text(en: "No changes were made", es: "No se realizó ningún cambio"),
+                    message: EagleLocalization.text(en: "Eagle could not save the current state for Undo. Your files remain unchanged.", es: "Eagle no pudo guardar el estado actual para Deshacer. Tus archivos permanecen intactos."),
                     components: []
                 )
                 progress = 0
-                stage = LaraL10n.text(en: "No changes", es: "Sin cambios")
+                stage = EagleLocalization.text(en: "No changes", es: "Sin cambios")
                 isWorking = false
                 return
             }
 
             if let pack = selection.passcodePack {
-                stage = LaraL10n.text(en: "Preparing \(pack.passcodeName)", es: "Preparando \(pack.passcodeName)")
+                stage = EagleLocalization.text(en: "Preparing \(pack.passcodeName)", es: "Preparando \(pack.passcodeName)")
                 do {
                     guard CompletePasscodeStyleEngine.basePath() != nil else {
                         throw CompleteStyleEngineError.passcodeUnavailable
@@ -520,7 +520,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "\(pack.passcodeName), \(count) files verified\(prepared.cameFromCache ? " · cached" : "")",
                             es: "\(pack.passcodeName), \(count) archivos verificados\(prepared.cameFromCache ? " · guardado" : "")"
                         )
@@ -529,7 +529,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .skipped,
-                        detail: LaraL10n.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
+                        detail: EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
                     ))
                 } catch {
                     results.append(.init(
@@ -538,11 +538,11 @@ final class CompleteStyleManager: ObservableObject {
                         detail: error.localizedDescription
                     ))
                 }
-                advance(LaraL10n.text(en: "Passcode complete", es: "Código terminado"))
+                advance(EagleLocalization.text(en: "Passcode complete", es: "Código terminado"))
             }
 
             if let pack = selection.cardPack {
-                stage = LaraL10n.text(en: "Designing card", es: "Diseñando la tarjeta")
+                stage = EagleLocalization.text(en: "Designing card", es: "Diseñando la tarjeta")
                 do {
                     try CompleteCardStyleEngine.apply(pack: pack)
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.card.rawValue)
@@ -550,13 +550,13 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .card,
                         state: .applied,
-                        detail: LaraL10n.text(en: "Design created locally and backed up", es: "Diseño creado localmente y respaldado")
+                        detail: EagleLocalization.text(en: "Design created locally and backed up", es: "Diseño creado localmente y respaldado")
                     ))
                 } catch CompleteStyleEngineError.cardUnavailable {
                     results.append(.init(
                         component: .card,
                         state: .skipped,
-                        detail: LaraL10n.text(en: "No compatible card in Wallet", es: "No hay una tarjeta compatible en Wallet")
+                        detail: EagleLocalization.text(en: "No compatible card in Wallet", es: "No hay una tarjeta compatible en Wallet")
                     ))
                 } catch {
                     results.append(.init(
@@ -565,11 +565,11 @@ final class CompleteStyleManager: ObservableObject {
                         detail: error.localizedDescription
                     ))
                 }
-                advance(LaraL10n.text(en: "Card complete", es: "Tarjeta terminada"))
+                advance(EagleLocalization.text(en: "Card complete", es: "Tarjeta terminada"))
             }
 
             if let pack = selection.wallpaperPack {
-                stage = LaraL10n.text(en: "Installing \(pack.wallpaperName)", es: "Instalando \(pack.wallpaperName)")
+                stage = EagleLocalization.text(en: "Installing \(pack.wallpaperName)", es: "Instalando \(pack.wallpaperName)")
                 do {
                     let prepared = try await installWallpaper(pack)
                     let install = prepared.result
@@ -581,11 +581,11 @@ final class CompleteStyleManager: ObservableObject {
                         component: .wallpaper,
                         state: .applied,
                         detail: install.installedCount > 0
-                            ? LaraL10n.text(
+                            ? EagleLocalization.text(
                                 en: "\(pack.wallpaperName) added to Wallpapers\(prepared.cameFromCache ? " · cached" : "")",
                                 es: "\(pack.wallpaperName) agregado a Fondos\(prepared.cameFromCache ? " · guardado" : "")"
                             )
-                            : LaraL10n.text(en: "\(pack.wallpaperName) was already installed", es: "\(pack.wallpaperName) ya estaba instalado")
+                            : EagleLocalization.text(en: "\(pack.wallpaperName) was already installed", es: "\(pack.wallpaperName) ya estaba instalado")
                     ))
                 } catch {
                     results.append(.init(
@@ -594,7 +594,7 @@ final class CompleteStyleManager: ObservableObject {
                         detail: error.localizedDescription
                     ))
                 }
-                advance(LaraL10n.text(en: "Wallpaper complete", es: "Fondo terminado"))
+                advance(EagleLocalization.text(en: "Wallpaper complete", es: "Fondo terminado"))
             }
 
             let applied = results.filter { $0.state == .applied }.count
@@ -613,30 +613,30 @@ final class CompleteStyleManager: ObservableObject {
 
             var message: String
             if applied == selectedCount {
-                message = LaraL10n.text(en: "The selected parts were applied and verified successfully.", es: "Las partes elegidas se aplicaron y verificaron correctamente.")
+                message = EagleLocalization.text(en: "The selected parts were applied and verified successfully.", es: "Las partes elegidas se aplicaron y verificaron correctamente.")
             } else if applied > 0 {
                 message = failed > 0
-                    ? LaraL10n.text(en: "The style was partially applied. Review each result.", es: "El estilo se aplicó parcialmente. Revisa cada resultado.")
-                    : LaraL10n.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
+                    ? EagleLocalization.text(en: "The style was partially applied. Review each result.", es: "El estilo se aplicó parcialmente. Revisa cada resultado.")
+                    : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
             } else {
-                message = LaraL10n.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
+                message = EagleLocalization.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
             }
             if applied > 0, !undoSaved {
-                message += LaraL10n.text(en: " The originals remain protected, but Undo is unavailable for this action.", es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción.")
+                message += EagleLocalization.text(en: " The originals remain protected, but Undo is unavailable for this action.", es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción.")
             }
 
             lastResult = CompleteStyleRunResult(
                 title: applied > 0
-                    ? LaraL10n.text(
-                        en: "\(LaraL10n.localized(selection.title)) is ready",
-                        es: "\(LaraL10n.localized(selection.title)) está listo"
+                    ? EagleLocalization.text(
+                        en: "\(EagleLocalization.localized(selection.title)) is ready",
+                        es: "\(EagleLocalization.localized(selection.title)) está listo"
                     )
-                    : LaraL10n.text(en: "Style not applied", es: "No se aplicó el estilo"),
+                    : EagleLocalization.text(en: "Style not applied", es: "No se aplicó el estilo"),
                 message: message,
                 components: results
             )
             progress = 1
-            stage = LaraL10n.text(en: "Done", es: "Listo")
+            stage = EagleLocalization.text(en: "Done", es: "Listo")
             isWorking = false
             refreshCompatibility()
 
@@ -650,8 +650,8 @@ final class CompleteStyleManager: ObservableObject {
         guard !isWorking else { return }
         guard laramgr.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
-                message: LaraL10n.text(
+                title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
+                message: EagleLocalization.text(
                     en: "Prepare access before applying this composition.",
                     es: "Prepara el acceso antes de aplicar esta composición."
                 ),
@@ -663,8 +663,8 @@ final class CompleteStyleManager: ObservableObject {
         let selectedCount = selection.selectedCount
         guard selectedCount > 0 else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Choose at least one part", es: "Elige al menos una parte"),
-                message: LaraL10n.text(
+                title: EagleLocalization.text(en: "Choose at least one part", es: "Elige al menos una parte"),
+                message: EagleLocalization.text(
                     en: "Turn on Wallpaper, Passcode, or Card.",
                     es: "Activa Fondo, Código o Tarjeta."
                 ),
@@ -675,7 +675,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = LaraL10n.text(en: "Preparing your composition", es: "Preparando tu composición")
+        stage = EagleLocalization.text(en: "Preparing your composition", es: "Preparando tu composición")
         lastResult = nil
 
         Task {
@@ -721,7 +721,7 @@ final class CompleteStyleManager: ObservableObject {
             }
 
             do {
-                stage = LaraL10n.text(en: "Protecting the current design", es: "Protegiendo el diseño actual")
+                stage = EagleLocalization.text(en: "Protecting the current design", es: "Protegiendo el diseño actual")
                 if selection.passcodeImages != nil,
                    CompletePasscodeStyleEngine.basePath() != nil {
                     undoSnapshot.passcodeFiles = try CompletePasscodeStyleEngine.snapshot()
@@ -742,21 +742,21 @@ final class CompleteStyleManager: ObservableObject {
             } catch {
                 CompleteStyleUndoStore.shared.discardPending()
                 lastResult = CompleteStyleRunResult(
-                    title: LaraL10n.text(en: "No changes were made", es: "No se realizó ningún cambio"),
-                    message: LaraL10n.text(
+                    title: EagleLocalization.text(en: "No changes were made", es: "No se realizó ningún cambio"),
+                    message: EagleLocalization.text(
                         en: "Eagle could not prepare Undo, so your current files were left untouched.",
                         es: "Eagle no pudo preparar Deshacer, por lo que tus archivos actuales no se modificaron."
                     ),
                     components: []
                 )
                 progress = 0
-                stage = LaraL10n.text(en: "No changes", es: "Sin cambios")
+                stage = EagleLocalization.text(en: "No changes", es: "Sin cambios")
                 isWorking = false
                 return
             }
 
             if let images = selection.passcodeImages {
-                stage = LaraL10n.text(en: "Creating coordinated digits", es: "Creando números coordinados")
+                stage = EagleLocalization.text(en: "Creating coordinated digits", es: "Creando números coordinados")
                 do {
                     guard CompletePasscodeStyleEngine.basePath() != nil else {
                         throw CompleteStyleEngineError.passcodeUnavailable
@@ -770,7 +770,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "Ten custom digits generated; \(count) system files verified",
                             es: "Diez números personalizados generados; \(count) archivos del sistema verificados"
                         )
@@ -779,16 +779,16 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .skipped,
-                        detail: LaraL10n.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
+                        detail: EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
                     ))
                 } catch {
                     results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))
                 }
-                advance(LaraL10n.text(en: "Passcode complete", es: "Código terminado"))
+                advance(EagleLocalization.text(en: "Passcode complete", es: "Código terminado"))
             }
 
             if let cardImage = selection.cardImage {
-                stage = LaraL10n.text(en: "Designing your Wallet card", es: "Diseñando tu tarjeta de Wallet")
+                stage = EagleLocalization.text(en: "Designing your Wallet card", es: "Diseñando tu tarjeta de Wallet")
                 do {
                     try CompleteCardStyleEngine.apply(imageData: cardImage)
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.card.rawValue)
@@ -796,7 +796,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .card,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "Artwork generated from your image and verified",
                             es: "Diseño generado desde tu imagen y verificado"
                         )
@@ -805,16 +805,16 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .card,
                         state: .skipped,
-                        detail: LaraL10n.text(en: "No compatible card in Wallet", es: "No hay una tarjeta compatible en Wallet")
+                        detail: EagleLocalization.text(en: "No compatible card in Wallet", es: "No hay una tarjeta compatible en Wallet")
                     ))
                 } catch {
                     results.append(.init(component: .card, state: .failed, detail: error.localizedDescription))
                 }
-                advance(LaraL10n.text(en: "Card complete", es: "Tarjeta terminada"))
+                advance(EagleLocalization.text(en: "Card complete", es: "Tarjeta terminada"))
             }
 
             if let wallpaperImage = selection.wallpaperImage {
-                stage = LaraL10n.text(en: "Building your wallpaper", es: "Creando tu fondo")
+                stage = EagleLocalization.text(en: "Building your wallpaper", es: "Creando tu fondo")
                 var workingRoot: URL?
                 do {
                     let build = try AnimatedWallpaperBuilder.build(
@@ -834,15 +834,15 @@ final class CompleteStyleManager: ObservableObject {
                         state: .applied,
                         detail: install.wasCreated
                             ? (selection.wallpaperFloatingImage == nil
-                                ? LaraL10n.text(
+                                ? EagleLocalization.text(
                                     en: "Your photo was added to the system wallpaper picker",
                                     es: "Tu foto se agregó al selector de fondos del sistema"
                                 )
-                                : LaraL10n.text(
+                                : EagleLocalization.text(
                                     en: "Eagle Depth was added with separate background and floating-subject layers",
                                     es: "Eagle Depth se agregó con capas separadas de fondo y sujeto flotante"
                                 ))
-                            : LaraL10n.text(en: "This wallpaper was already installed", es: "Este fondo ya estaba instalado")
+                            : EagleLocalization.text(en: "This wallpaper was already installed", es: "Este fondo ya estaba instalado")
                     ))
                 } catch {
                     results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
@@ -850,7 +850,7 @@ final class CompleteStyleManager: ObservableObject {
                 if let workingRoot {
                     try? FileManager.default.removeItem(at: workingRoot)
                 }
-                advance(LaraL10n.text(en: "Wallpaper complete", es: "Fondo terminado"))
+                advance(EagleLocalization.text(en: "Wallpaper complete", es: "Fondo terminado"))
             }
 
             let applied = results.filter { $0.state == .applied }.count
@@ -865,19 +865,19 @@ final class CompleteStyleManager: ObservableObject {
 
             var message: String
             if applied == selectedCount {
-                message = LaraL10n.text(
+                message = EagleLocalization.text(
                     en: "Your image now connects every selected part of the phone.",
                     es: "Tu imagen ahora conecta cada parte seleccionada del teléfono."
                 )
             } else if applied > 0 {
                 message = failed > 0
-                    ? LaraL10n.text(en: "The composition was partially applied. Review each result.", es: "La composición se aplicó parcialmente. Revisa cada resultado.")
-                    : LaraL10n.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
+                    ? EagleLocalization.text(en: "The composition was partially applied. Review each result.", es: "La composición se aplicó parcialmente. Revisa cada resultado.")
+                    : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
             } else {
-                message = LaraL10n.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
+                message = EagleLocalization.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
             }
             if applied > 0, !undoSaved {
-                message += LaraL10n.text(
+                message += EagleLocalization.text(
                     en: " The originals remain protected, but Undo is unavailable for this action.",
                     es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción."
                 )
@@ -885,13 +885,13 @@ final class CompleteStyleManager: ObservableObject {
 
             lastResult = CompleteStyleRunResult(
                 title: applied > 0
-                    ? LaraL10n.text(en: "Your composition is ready", es: "Tu composición está lista")
-                    : LaraL10n.text(en: "Composition not applied", es: "No se aplicó la composición"),
+                    ? EagleLocalization.text(en: "Your composition is ready", es: "Tu composición está lista")
+                    : EagleLocalization.text(en: "Composition not applied", es: "No se aplicó la composición"),
                 message: message,
                 components: results
             )
             progress = 1
-            stage = LaraL10n.text(en: "Done", es: "Listo")
+            stage = EagleLocalization.text(en: "Done", es: "Listo")
             isWorking = false
             refreshCompatibility()
 
@@ -905,8 +905,8 @@ final class CompleteStyleManager: ObservableObject {
         guard !isWorking else { return }
         guard laramgr.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
-                message: LaraL10n.text(en: "Prepare access before undoing the latest style.", es: "Prepara el acceso antes de deshacer el último estilo."),
+                title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
+                message: EagleLocalization.text(en: "Prepare access before undoing the latest style.", es: "Prepara el acceso antes de deshacer el último estilo."),
                 components: []
             )
             return
@@ -914,7 +914,7 @@ final class CompleteStyleManager: ObservableObject {
         guard let snapshot = CompleteStyleUndoStore.shared.load() else {
             canUndo = false
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Nothing to undo", es: "Nada que deshacer"),
+                title: EagleLocalization.text(en: "Nothing to undo", es: "Nada que deshacer"),
                 message: CompleteStyleEngineError.undoUnavailable.localizedDescription,
                 components: []
             )
@@ -923,7 +923,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = LaraL10n.text(en: "Recovering previous style", es: "Recuperando el estilo anterior")
+        stage = EagleLocalization.text(en: "Recovering previous style", es: "Recuperando el estilo anterior")
         lastResult = nil
 
         Task {
@@ -936,7 +936,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
-                        detail: LaraL10n.text(en: "Recovered \(count) previous files", es: "Se recuperaron \(count) archivos anteriores")
+                        detail: EagleLocalization.text(en: "Recovered \(count) previous files", es: "Se recuperaron \(count) archivos anteriores")
                     ))
                 } catch {
                     results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))
@@ -948,14 +948,14 @@ final class CompleteStyleManager: ObservableObject {
                 do {
                     guard let cardFile = snapshot.cardFile else {
                         throw CompleteStyleEngineError.undoPreparationFailed(
-                            LaraL10n.text(en: "the card", es: "la tarjeta")
+                            EagleLocalization.text(en: "the card", es: "la tarjeta")
                         )
                     }
                     try CompleteCardStyleEngine.restoreSnapshot(cardFile)
                     results.append(.init(
                         component: .card,
                         state: .applied,
-                        detail: LaraL10n.text(en: "The previous design was recovered", es: "Se recuperó el diseño anterior")
+                        detail: EagleLocalization.text(en: "The previous design was recovered", es: "Se recuperó el diseño anterior")
                     ))
                 } catch {
                     results.append(.init(component: .card, state: .failed, detail: error.localizedDescription))
@@ -980,13 +980,13 @@ final class CompleteStyleManager: ObservableObject {
                         component: .wallpaper,
                         state: !directories.isEmpty || removed > 0 ? .applied : .skipped,
                         detail: !directories.isEmpty
-                            ? LaraL10n.text(
+                            ? EagleLocalization.text(
                                 en: "Rebuilt \(directories.count) previous wallpaper package(s) from \(restored) files",
                                 es: "Se reconstruyeron \(directories.count) fondo(s) anteriores desde \(restored) archivos"
                             )
                             : (removed > 0
-                                ? LaraL10n.text(en: "The wallpaper from the latest change was removed", es: "Se retiró el fondo del último cambio")
-                                : LaraL10n.text(en: "That wallpaper already existed, so it was not removed", es: "Ese fondo ya existía; no fue necesario retirarlo"))
+                                ? EagleLocalization.text(en: "The wallpaper from the latest change was removed", es: "Se retiró el fondo del último cambio")
+                                : EagleLocalization.text(en: "That wallpaper already existed, so it was not removed", es: "Ese fondo ya existía; no fue necesario retirarlo"))
                     ))
                 } catch {
                     results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
@@ -1018,16 +1018,16 @@ final class CompleteStyleManager: ObservableObject {
 
             progress = 1
             stage = failed
-                ? LaraL10n.text(en: "Undo incomplete", es: "Deshacer incompleto")
-                : LaraL10n.text(en: "Change undone", es: "Cambio deshecho")
+                ? EagleLocalization.text(en: "Undo incomplete", es: "Deshacer incompleto")
+                : EagleLocalization.text(en: "Change undone", es: "Cambio deshecho")
             isWorking = false
             lastResult = CompleteStyleRunResult(
                 title: failed
-                    ? LaraL10n.text(en: "Could not undo everything", es: "No se pudo deshacer todo")
-                    : LaraL10n.text(en: "Previous style restored", es: "Volviste al estilo anterior"),
+                    ? EagleLocalization.text(en: "Could not undo everything", es: "No se pudo deshacer todo")
+                    : EagleLocalization.text(en: "Previous style restored", es: "Volviste al estilo anterior"),
                 message: (failed
-                    ? LaraL10n.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
-                    : LaraL10n.text(en: "Eagle recovered the exact state from before the latest change.", es: "Eagle recuperó el estado exacto que existía antes del último cambio.")) +
+                    ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                    : EagleLocalization.text(en: "Eagle recovered the exact state from before the latest change.", es: "Eagle recuperó el estado exacto que existía antes del último cambio.")) +
                     (liveMessage.map { " \($0)" } ?? ""),
                 components: results
             )
@@ -1039,8 +1039,8 @@ final class CompleteStyleManager: ObservableObject {
         guard !isWorking else { return }
         guard laramgr.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
-                message: LaraL10n.text(
+                title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
+                message: EagleLocalization.text(
                     en: "Prepare access before restoring a Guardian checkpoint.",
                     es: "Prepara el acceso antes de restaurar un punto de Guardian."
                 ),
@@ -1054,7 +1054,7 @@ final class CompleteStyleManager: ObservableObject {
             target = try checkpoint.verifiedSnapshot()
         } catch {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
+                title: EagleLocalization.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
                 message: error.localizedDescription,
                 components: []
             )
@@ -1063,7 +1063,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = LaraL10n.text(en: "Creating a recovery point", es: "Creando un punto de recuperación")
+        stage = EagleLocalization.text(en: "Creating a recovery point", es: "Creando un punto de recuperación")
         lastResult = nil
 
         Task {
@@ -1078,7 +1078,7 @@ final class CompleteStyleManager: ObservableObject {
                 changedComponents: []
             )
             rescue.transactionID = UUID()
-            rescue.displayName = LaraL10n.text(
+            rescue.displayName = EagleLocalization.text(
                 en: "Before restoring \(checkpoint.title)",
                 es: "Antes de restaurar \(checkpoint.title)"
             )
@@ -1122,11 +1122,11 @@ final class CompleteStyleManager: ObservableObject {
             } catch {
                 CompleteStyleUndoStore.shared.discardPending()
                 progress = 0
-                stage = LaraL10n.text(en: "Restore stopped", es: "Restauración detenida")
+                stage = EagleLocalization.text(en: "Restore stopped", es: "Restauración detenida")
                 isWorking = false
                 lastResult = CompleteStyleRunResult(
-                    title: LaraL10n.text(en: "Nothing was changed", es: "No se cambió nada"),
-                    message: LaraL10n.text(
+                    title: EagleLocalization.text(en: "Nothing was changed", es: "No se cambió nada"),
+                    message: EagleLocalization.text(
                         en: "Guardian could not protect the current state, so the checkpoint was not restored.",
                         es: "Guardian no pudo proteger el estado actual, así que no restauró el punto."
                     ),
@@ -1136,7 +1136,7 @@ final class CompleteStyleManager: ObservableObject {
             }
 
             var results: [CompleteStyleComponentResult] = []
-            stage = LaraL10n.text(en: "Restoring verified files", es: "Restaurando archivos verificados")
+            stage = EagleLocalization.text(en: "Restoring verified files", es: "Restaurando archivos verificados")
 
             if !target.passcodeFiles.isEmpty {
                 do {
@@ -1144,7 +1144,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "Restored and verified \(count) passcode files",
                             es: "Se restauraron y verificaron \(count) archivos del código"
                         )
@@ -1161,7 +1161,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .card,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "Previous Wallet artwork restored",
                             es: "Se restauró el diseño anterior de Wallet"
                         )
@@ -1184,7 +1184,7 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(
                         component: .wallpaper,
                         state: .applied,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "Rebuilt \(directories.count) wallpaper package(s) from \(count) verified files",
                             es: "Se reconstruyeron \(directories.count) fondo(s) desde \(count) archivos verificados"
                         )
@@ -1202,7 +1202,7 @@ final class CompleteStyleManager: ObservableObject {
                 results.append(.init(
                     component: .wallpaper,
                     state: removed > 0 ? .applied : .skipped,
-                    detail: LaraL10n.text(
+                    detail: EagleLocalization.text(
                         en: removed > 0
                             ? "Removed \(removed) wallpaper addition(s) from that change"
                             : "Those wallpaper additions were already absent",
@@ -1228,7 +1228,7 @@ final class CompleteStyleManager: ObservableObject {
                     applyIcons: target.previousIconThemeNames != nil || target.previousIconShape != nil
                 )
             } else {
-                liveMessage = LaraL10n.text(
+                liveMessage = EagleLocalization.text(
                     en: "Dock and icons were not part of this recovery point.",
                     es: "Dock e iconos no formaban parte de este punto."
                 )
@@ -1237,14 +1237,14 @@ final class CompleteStyleManager: ObservableObject {
             let failed = results.contains { $0.state == .failed }
             progress = 1
             stage = failed
-                ? LaraL10n.text(en: "Restore incomplete", es: "Restauración incompleta")
-                : LaraL10n.text(en: "Checkpoint restored", es: "Punto restaurado")
+                ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
+                : EagleLocalization.text(en: "Checkpoint restored", es: "Punto restaurado")
             isWorking = false
             lastResult = CompleteStyleRunResult(
                 title: failed
-                    ? LaraL10n.text(en: "Some files need another attempt", es: "Algunos archivos necesitan otro intento")
-                    : LaraL10n.text(en: "Guardian restore complete", es: "Restauración de Guardian terminada"),
-                message: LaraL10n.text(
+                    ? EagleLocalization.text(en: "Some files need another attempt", es: "Algunos archivos necesitan otro intento")
+                    : EagleLocalization.text(en: "Guardian restore complete", es: "Restauración de Guardian terminada"),
+                message: EagleLocalization.text(
                     en: "Eagle restored only files whose checkpoint passed verification. \(liveMessage)",
                     es: "Eagle restauró solo archivos cuyo punto pasó la verificación. \(liveMessage)"
                 ),
@@ -1259,8 +1259,8 @@ final class CompleteStyleManager: ObservableObject {
         guard !isWorking else { return }
         guard laramgr.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
-                message: LaraL10n.text(en: "Prepare access before restoring.", es: "Prepara el acceso antes de restaurar."),
+                title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
+                message: EagleLocalization.text(en: "Prepare access before restoring.", es: "Prepara el acceso antes de restaurar."),
                 components: []
             )
             return
@@ -1268,7 +1268,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = LaraL10n.text(en: "Restoring originals", es: "Restaurando originales")
+        stage = EagleLocalization.text(en: "Restoring originals", es: "Restaurando originales")
 
         Task {
             var results: [CompleteStyleComponentResult] = []
@@ -1279,8 +1279,8 @@ final class CompleteStyleManager: ObservableObject {
                     component: .passcode,
                     state: restored ? .applied : .skipped,
                     detail: restored
-                        ? LaraL10n.text(en: "Original digits restored", es: "Números originales restaurados")
-                        : LaraL10n.text(en: "No passcode backup was available", es: "No había respaldo del código")
+                        ? EagleLocalization.text(en: "Original digits restored", es: "Números originales restaurados")
+                        : EagleLocalization.text(en: "No passcode backup was available", es: "No había respaldo del código")
                 ))
             } catch {
                 results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))
@@ -1293,8 +1293,8 @@ final class CompleteStyleManager: ObservableObject {
                     component: .card,
                     state: restored ? .applied : .skipped,
                     detail: restored
-                        ? LaraL10n.text(en: "Original card restored", es: "Tarjeta original restaurada")
-                        : LaraL10n.text(en: "No card backup was available", es: "No había respaldo de tarjeta")
+                        ? EagleLocalization.text(en: "Original card restored", es: "Tarjeta original restaurada")
+                        : EagleLocalization.text(en: "No card backup was available", es: "No había respaldo de tarjeta")
                 ))
             } catch {
                 results.append(.init(component: .card, state: .failed, detail: error.localizedDescription))
@@ -1308,8 +1308,8 @@ final class CompleteStyleManager: ObservableObject {
                 component: .wallpaper,
                 state: removed > 0 ? .applied : .skipped,
                 detail: removed > 0
-                    ? LaraL10n.text(en: "Removed \(removed) wallpapers added by Styles", es: "Se retiraron \(removed) fondos agregados por Estilos")
-                    : LaraL10n.text(en: "No wallpapers were recorded", es: "No había fondos registrados")
+                    ? EagleLocalization.text(en: "Removed \(removed) wallpapers added by Styles", es: "Se retiraron \(removed) fondos agregados por Estilos")
+                    : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados")
             ))
             UserDefaults.standard.removeObject(forKey: wallpaperPathsKey)
             setActiveStyle(name: nil, packID: nil, visualPackID: nil)
@@ -1317,11 +1317,11 @@ final class CompleteStyleManager: ObservableObject {
             canUndo = false
 
             progress = 1
-            stage = LaraL10n.text(en: "Originals restored", es: "Originales restaurados")
+            stage = EagleLocalization.text(en: "Originals restored", es: "Originales restaurados")
             isWorking = false
             lastResult = CompleteStyleRunResult(
-                title: LaraL10n.text(en: "Restore complete", es: "Restauración terminada"),
-                message: LaraL10n.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios."),
+                title: EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
+                message: EagleLocalization.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios."),
                 components: results
             )
             _ = PosterBoardWriter.refreshCollections()
@@ -1448,14 +1448,14 @@ enum CompletePasscodeStyleEngine {
         let paths = targetPaths(in: basePath).values.flatMap { $0 }
         guard !paths.isEmpty else {
             throw CompleteStyleEngineError.undoPreparationFailed(
-                LaraL10n.text(en: "the passcode", es: "el código")
+                EagleLocalization.text(en: "the passcode", es: "el código")
             )
         }
 
         return try paths.map { path in
             guard let data = read(path, maximumSize: 8 * 1024 * 1024), !data.isEmpty else {
                 throw CompleteStyleEngineError.undoPreparationFailed(
-                    LaraL10n.text(en: "the passcode", es: "el código")
+                    EagleLocalization.text(en: "the passcode", es: "el código")
                 )
             }
             return CompleteStyleFileSnapshot(path: path, data: data)
@@ -1480,7 +1480,7 @@ enum CompletePasscodeStyleEngine {
               files.allSatisfy({ !$0.path.isEmpty && !$0.data.isEmpty }),
               Set(files.map(\.path)).count == files.count else {
             throw CompleteStyleEngineError.undoPreparationFailed(
-                LaraL10n.text(en: "the passcode", es: "el código")
+                EagleLocalization.text(en: "the passcode", es: "el código")
             )
         }
         var restored = 0

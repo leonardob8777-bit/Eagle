@@ -196,6 +196,7 @@ nonisolated struct EagleLiveIconResult {
 @MainActor enum LaraL10n {
     static func text(en: String, es: String) -> String { en }
 }
+typealias EagleLocalization = LaraL10n
 
 @MainActor class WorkflowHost {
     let runtime = FakeRuntime()

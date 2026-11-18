@@ -104,7 +104,7 @@ def verify_sources(repo):
         ("model", "import Foundation", "import Foundation\nimport UIKit"),
         ("view", "isLive: artwork.isLive", "isLive: true"),
         ("view", "artworkID: artwork.id", 'artworkID: "other"'),
-        ("view", "LaraL10n.text(en: $0, es: $1)", "LaraL10n.text(en: $1, es: $0)"),
+        ("view", "EagleLocalization.text(en: $0, es: $1)", "EagleLocalization.text(en: $1, es: $0)"),
     )
     for target, old, new in cases:
         changed = replace_once(view if target == "view" else model, old, new)

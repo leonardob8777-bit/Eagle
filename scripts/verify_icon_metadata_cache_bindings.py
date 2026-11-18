@@ -69,6 +69,7 @@ def verify_icon_metadata_cache_migration(root):
         r"Eagle\1",
         expected,
     )
+    expected = re.sub(r"\bLaraL10n\b", "EagleLocalization", expected)
     assert (root / paths["caller"]).read_text() == expected, \
         "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 

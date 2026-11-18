@@ -65,11 +65,11 @@ struct GalleryPositionControl: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(LaraL10n.text(en: "Position", es: "Posición"))
+                Text(EagleLocalization.text(en: "Position", es: "Posición"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Picker(
-                    LaraL10n.text(en: "Step", es: "Paso"),
+                    EagleLocalization.text(en: "Step", es: "Paso"),
                     selection: $step
                 ) {
                     ForEach([0.25, 0.5, 1.0], id: \.self) { value in
@@ -89,7 +89,7 @@ struct GalleryPositionControl: View {
                         .rotationEffect(.degrees(-360 * resetTurns))
                         .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(LaraL10n.text(
+                .accessibilityLabel(EagleLocalization.text(
                     en: "Reset position",
                     es: "Restablecer posición"
                 ))
@@ -160,7 +160,7 @@ struct GalleryPositionControl: View {
                     in: RoundedRectangle(cornerRadius: 12)
                 )
         }
-        .accessibilityLabel(LaraL10n.text(en: en, es: es))
+        .accessibilityLabel(EagleLocalization.text(en: en, es: es))
         .accessibilityIdentifier("gallery-position-\(symbol)")
         .disabled(
             (dx != 0 && GalleryPosition.component(x + dx * step) ==

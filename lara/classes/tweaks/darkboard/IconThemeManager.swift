@@ -38,9 +38,9 @@ enum EagleIconShape: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .original:
-            return LaraL10n.text(en: "Original", es: "Original")
+            return EagleLocalization.text(en: "Original", es: "Original")
         case .circle:
-            return LaraL10n.text(en: "Circle", es: "Círculo")
+            return EagleLocalization.text(en: "Circle", es: "Círculo")
         case .material:
             return "Material"
         }
@@ -49,17 +49,17 @@ enum EagleIconShape: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .original:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Keeps the familiar iOS shape.",
                 es: "Conserva la forma familiar de iOS."
             )
         case .circle:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Round icons inspired by Pixel launchers.",
                 es: "Iconos redondos inspirados en los Pixel."
             )
         case .material:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "A compact Android-style rounded square.",
                 es: "Un cuadrado redondeado compacto al estilo Android."
             )
@@ -293,7 +293,7 @@ struct EagleThemedApp: Identifiable, Hashable {
                 code: 6,
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                        LaraL10n.text(
+                        EagleLocalization.text(
                             en: "\(bundleIdentifier): Eagle could not verify \(iconURL.lastPathComponent) after writing it",
                             es: "\(bundleIdentifier): Eagle no pudo verificar \(iconURL.lastPathComponent) después de escribirlo"
                         )
@@ -702,7 +702,7 @@ final class IconThemeManager: ObservableObject {
             throw NSError(
                 domain: "IconThemer",
                 code: 11,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "This file is not a readable PNG image.",
                     es: "Este archivo no es una imagen PNG válida."
                 )]
@@ -721,7 +721,7 @@ final class IconThemeManager: ObservableObject {
             throw NSError(
                 domain: "IconThemer",
                 code: 11,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "Eagle saved the icon but could not refresh My Icons.",
                     es: "Eagle guardó el icono, pero no pudo actualizar Mis iconos."
                 )]
@@ -738,7 +738,7 @@ final class IconThemeManager: ObservableObject {
             throw NSError(
                 domain: "IconThemer",
                 code: 9,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "No PNG icons were found. Expected files named `<bundle-id>.png`.",
                     es: "No se encontraron iconos PNG. Se esperaban archivos llamados `<bundle-id>.png`."
                 )]
@@ -774,7 +774,7 @@ final class IconThemeManager: ObservableObject {
             throw NSError(
                 domain: "IconThemer",
                 code: 9,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The package contained PNG files, but none could be read as app icons.",
                     es: "El paquete contenía archivos PNG, pero ninguno se pudo leer como icono de app."
                 )]
@@ -833,7 +833,7 @@ final class IconThemeManager: ObservableObject {
         DispatchQueue.main.async {
             self.isApplying = true
             self.applyProgress = 0
-            self.applyMessage = LaraL10n.text(
+            self.applyMessage = EagleLocalization.text(
                 en: "Preparing icon changes…",
                 es: "Preparando los iconos…"
             )
@@ -849,7 +849,7 @@ final class IconThemeManager: ObservableObject {
             autoreleasepool {
                 DispatchQueue.main.async {
                     self.applyProgress = Double(index) / changeCount
-                    self.applyMessage = LaraL10n.text(
+                    self.applyMessage = EagleLocalization.text(
                         en: "Applying \(change.app.name)",
                         es: "Aplicando \(change.app.name)"
                     )
@@ -871,7 +871,7 @@ final class IconThemeManager: ObservableObject {
 
         DispatchQueue.main.async {
             self.applyProgress = 1.0
-            self.applyMessage = LaraL10n.text(
+            self.applyMessage = EagleLocalization.text(
                 en: "Refreshing the icon cache…",
                 es: "Actualizando la caché de iconos…"
             )
@@ -914,7 +914,7 @@ final class IconThemeManager: ObservableObject {
                 finish(.failure(NSError(
                     domain: "IconThemer",
                     code: 15,
-                    userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                    userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                         en: "Another protected SpringBoard operation is active. Wait and try again.",
                         es: "Hay otra operación protegida de SpringBoard activa. Espera e inténtalo de nuevo."
                     )]
@@ -925,7 +925,7 @@ final class IconThemeManager: ObservableObject {
             DispatchQueue.main.async {
                 self.isApplying = true
                 self.applyProgress = 0.86
-                self.applyMessage = LaraL10n.text(
+                self.applyMessage = EagleLocalization.text(
                     en: "Applying the live Home Screen style…",
                     es: "Aplicando el estilo en vivo…"
                 )
@@ -958,7 +958,7 @@ final class IconThemeManager: ObservableObject {
                     finish(.failure(NSError(
                         domain: "IconThemer",
                         code: 16,
-                        userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                        userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                             en: "SpringBoard restarted during live icon apply. Nothing was reported as applied.",
                             es: "SpringBoard se reinició durante la aplicación de iconos. Nada se marcó como aplicado."
                         )]
@@ -973,7 +973,7 @@ final class IconThemeManager: ObservableObject {
                     finish(.failure(NSError(
                         domain: "IconThemer",
                         code: 17,
-                        userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                        userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                             en: "The live icon call became unhealthy. Close and reopen Eagle before another test.",
                             es: "La llamada de iconos dejó de estar estable. Cierra y abre Eagle antes de otra prueba."
                         )]
@@ -985,7 +985,7 @@ final class IconThemeManager: ObservableObject {
                     finish(.failure(NSError(
                         domain: "IconThemer",
                         code: 13,
-                        userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                        userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                             en: "SpringBoard did not expose any Home Screen app icons. Unlock the phone, return to the Home Screen once, reopen Eagle, and try again.",
                             es: "SpringBoard no mostró iconos de apps. Desbloquea el iPhone, ve una vez a la pantalla de inicio, vuelve a Eagle e inténtalo de nuevo."
                         )]
@@ -1003,7 +1003,7 @@ final class IconThemeManager: ObservableObject {
         DispatchQueue.main.async {
             self.isApplying = true
             self.applyProgress = 0.78
-            self.applyMessage = LaraL10n.text(
+            self.applyMessage = EagleLocalization.text(
                 en: "Connecting to SpringBoard…",
                 es: "Conectando con SpringBoard…"
             )
@@ -1013,7 +1013,7 @@ final class IconThemeManager: ObservableObject {
             finish(.failure(NSError(
                 domain: "IconThemer",
                 code: 12,
-                userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "Complete Eagle setup before applying live icons.",
                     es: "Completa la preparación de Eagle antes de aplicar iconos en vivo."
                 )]
@@ -1031,7 +1031,7 @@ final class IconThemeManager: ObservableObject {
                     code: 12,
                     userInfo: [NSLocalizedDescriptionKey: detail?.isEmpty == false
                         ? detail!
-                        : LaraL10n.text(
+                        : EagleLocalization.text(
                             en: "Eagle could not start the live SpringBoard session.",
                             es: "Eagle no pudo iniciar la sesión en vivo con SpringBoard."
                         )]
@@ -1074,7 +1074,7 @@ final class IconThemeManager: ObservableObject {
 
         isFixingUp = true
         fixupProgress = 0
-        fixupMessage = LaraL10n.text(
+        fixupMessage = EagleLocalization.text(
             en: "Restoring original app icons…",
             es: "Restaurando los iconos originales…"
         )
@@ -1087,7 +1087,7 @@ final class IconThemeManager: ObservableObject {
             for (index, app) in apps.enumerated() {
                 DispatchQueue.main.async {
                     self.fixupProgress = Double(index) / appCount
-                    self.fixupMessage = LaraL10n.text(
+                    self.fixupMessage = EagleLocalization.text(
                         en: "Finishing \(app.name)",
                         es: "Terminando \(app.name)"
                     )
@@ -1102,7 +1102,7 @@ final class IconThemeManager: ObservableObject {
             DispatchQueue.main.async {
                 self.fixupProgress = 1.0
                 self.fixupMessage = errors.isEmpty
-                    ? LaraL10n.text(
+                    ? EagleLocalization.text(
                         en: "Your icons are ready and your apps should work normally.",
                         es: "Tus iconos están listos y las apps deberían funcionar normalmente."
                     )

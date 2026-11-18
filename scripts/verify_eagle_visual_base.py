@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 import subprocess
 
+from gallery_localization_test_support import project_previous_gallery_localization
 from verify_eagle_dock_apply_flow import replace_once
 
 
@@ -80,6 +81,7 @@ def inline_aura_animation_visuals(source):
 
 def inline_dock_apply_visuals(source):
     from gallery_restore_test_support import normalize_restore_gate
+    source = project_previous_gallery_localization(source)
     source = counted(source, "EagleAccessView(compact: true)", "LaraAccessView(compact: true)", 1)
     source = normalize_restore_gate(source, "Dock")
     source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
@@ -251,6 +253,7 @@ def island_release_edits():
 
 
 def inline_island_apply_visuals(source):
+    source = project_previous_gallery_localization(source)
     source = counted(source, "EagleAccessView(compact: true)", "LaraAccessView(compact: true)", 1)
     source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
     for current, previous in island_release_edits():

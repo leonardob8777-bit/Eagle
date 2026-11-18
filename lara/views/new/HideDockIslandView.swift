@@ -105,7 +105,7 @@ private final class EagleDockBackgroundController: ObservableObject {
             UserDefaults.standard.set(hidden, forKey: "eagle.dock.backgroundRecipeHidden")
             return EagleDockBackgroundResult(
                 succeeded: true,
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Dock files verified. Respring to refresh the system background.",
                     es: "Archivos del Dock verificados. Haz respring para actualizar el fondo del sistema."),
                 offersRespring: true)
@@ -116,7 +116,7 @@ private final class EagleDockBackgroundController: ObservableObject {
     }
 
     private func failure(en: String, es: String) -> EagleDockBackgroundResult {
-        EagleDockBackgroundResult(succeeded: false, message: LaraL10n.text(en: en, es: es))
+        EagleDockBackgroundResult(succeeded: false, message: EagleLocalization.text(en: en, es: es))
     }
 
     private func refreshDiskState() {
@@ -166,14 +166,14 @@ struct HideDockIslandView: View {
             VStack(spacing: 16) {
                 systemIslandCard
                 if dockBackgroundController.needsRecovery {
-                    Button(LaraL10n.text(en: "Restore Dock", es: "Restaurar Dock")) {
+                    Button(EagleLocalization.text(en: "Restore Dock", es: "Restaurar Dock")) {
                         updateDockBackgroundVisibility(false)
                     }
                     .disabled(!mgr.dsready || !mgr.hasOffsets)
                 }
                 if !mgr.dsready {
                     Button { showAccess = true } label: {
-                        Label(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"),
+                        Label(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"),
                               systemImage: "lock.shield.fill")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -182,7 +182,7 @@ struct HideDockIslandView: View {
                     .eagleProminentLabel()
                 }
                 if islandReadFailed {
-                    Button(LaraL10n.text(en: "Retry Island status", es: "Reintentar estado de Island")) {
+                    Button(EagleLocalization.text(en: "Retry Island status", es: "Reintentar estado de Island")) {
                         readSystemIslandSetting()
                     }
                 }
@@ -198,25 +198,25 @@ struct HideDockIslandView: View {
         .sheet(isPresented: $showAccess) {
             NavigationStack {
                 ScrollView { EagleAccessView(compact: true) { showAccess = false }.padding(20) }
-                    .navigationTitle(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"))
+                    .navigationTitle(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(LaraL10n.text(en: "Done", es: "Listo")) { showAccess = false }
+                            Button(EagleLocalization.text(en: "Done", es: "Listo")) { showAccess = false }
                         }
                     }
             }
         }
         .onChange(of: notice?.id) { _ in
             guard let value = notice, !value.offersRespring else { return }
-            EagleNotifications.shared.show(title: LaraL10n.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"), message: value.message)
+            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"), message: value.message)
             notice = nil
         }
         .alert(item: Binding(get: { notice?.offersRespring == true ? notice : nil }, set: { notice = $0 })) { notice in
             if notice.offersRespring {
                 return Alert(title: Text("Hide Dock + Island"), message: Text(notice.message),
-                    primaryButton: .default(Text(LaraL10n.text(en: "Respring now", es: "Respring ahora"))) {
+                    primaryButton: .default(Text(EagleLocalization.text(en: "Respring now", es: "Respring ahora"))) {
                         mgr.respring()
-                    }, secondaryButton: .cancel(Text(LaraL10n.text(en: "Later", es: "Después"))))
+                    }, secondaryButton: .cancel(Text(EagleLocalization.text(en: "Later", es: "Después"))))
             }
             return Alert(title: Text("Hide Dock + Island"), message: Text(notice.message),
                          dismissButton: .default(Text("OK")))
@@ -261,16 +261,16 @@ struct HideDockIslandView: View {
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Hide system Island",
                     es: "Ocultar Island del sistema"
                 ))
                 .font(.subheadline.weight(.semibold))
                 Text(!islandSupported
-                     ? LaraL10n.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
+                     ? EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
                      : mgr.sbxready
-                     ? LaraL10n.text(en: "Requires respring", es: "Requiere respring")
-                     : LaraL10n.text(en: "Prepare access first", es: "Prepara el acceso primero"))
+                     ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
+                     : EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -282,7 +282,7 @@ struct HideDockIslandView: View {
                 set: updateSystemIslandSuppression
             ))
             .labelsHidden()
-            .accessibilityLabel(LaraL10n.text(en: "Hide system Island", es: "Ocultar Island del sistema"))
+            .accessibilityLabel(EagleLocalization.text(en: "Hide system Island", es: "Ocultar Island del sistema"))
             .disabled(
                 !islandSupported || islandReadFailed || !mgr.sbxready || isReadingSystemIslandSetting ||
                 isUpdatingIslandSetting || isUpdatingDockBackground
@@ -300,16 +300,16 @@ struct HideDockIslandView: View {
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Hide Dock background",
                     es: "Ocultar fondo del Dock"
                 ))
                 .font(.subheadline.weight(.semibold))
                 Text(!dockSupported
-                     ? LaraL10n.text(en: "Requires iOS 17–18", es: "Requiere iOS 17–18")
+                     ? EagleLocalization.text(en: "Requires iOS 17–18", es: "Requiere iOS 17–18")
                      : mgr.dsready
-                     ? LaraL10n.text(en: "Requires respring", es: "Requiere respring")
-                     : LaraL10n.text(en: "Prepare access first", es: "Prepara el acceso primero"))
+                     ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
+                     : EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -318,7 +318,7 @@ struct HideDockIslandView: View {
 
             if isUpdatingDockBackground {
                 ProgressView()
-                    .accessibilityLabel(LaraL10n.text(en: "Updating Dock", es: "Actualizando Dock"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Updating Dock", es: "Actualizando Dock"))
             }
 
             Toggle("", isOn: Binding(
@@ -326,7 +326,7 @@ struct HideDockIslandView: View {
                 set: updateDockBackgroundVisibility
             ))
             .labelsHidden()
-            .accessibilityLabel(LaraL10n.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"))
+            .accessibilityLabel(EagleLocalization.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"))
             .disabled(
                 !dockSupported || !mgr.dsready || !mgr.hasOffsets || mgr.dsrunning || mgr.rcrunning ||
                 mgr.vfsrunning || mgr.fileopinprogress || scenePhase != .active ||
@@ -339,7 +339,7 @@ struct HideDockIslandView: View {
     private func updateDockBackgroundVisibility(_ enabled: Bool) {
         guard !isUpdatingIslandSetting, !isUpdatingDockBackground else { return }
         guard mgr.dsready else {
-            notice = HideSurfacesNotice(message: LaraL10n.text(
+            notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the Dock background.",
                 es: "Prepara el acceso de Eagle antes de cambiar el fondo del Dock."
             ))
@@ -356,7 +356,7 @@ struct HideDockIslandView: View {
             if result.offersRespring {
                 notice = HideSurfacesNotice(message: result.message, offersRespring: true)
             } else {
-                EagleNotifications.shared.result(result.succeeded, title: LaraL10n.text(en: "Hide Dock", es: "Ocultar Dock"), message: result.message)
+                EagleNotifications.shared.result(result.succeeded, title: EagleLocalization.text(en: "Hide Dock", es: "Ocultar Dock"), message: result.message)
             }
         }
     }
@@ -397,7 +397,7 @@ struct HideDockIslandView: View {
         guard let value = plistBoolean(result.value) else {
             islandReadFailed = true
             systemIslandSuppressed = false
-            notice = HideSurfacesNotice(message: LaraL10n.text(
+            notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Could not read \(suppressSystemIslandKey) as a Boolean value.",
                 es: "No se pudo leer \(suppressSystemIslandKey) como un valor booleano."
             ))
@@ -413,7 +413,7 @@ struct HideDockIslandView: View {
         defer { isUpdatingIslandSetting = false }
         guard mgr.sbxready else {
             systemIslandSuppressed = false
-            notice = HideSurfacesNotice(message: LaraL10n.text(
+            notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the system Island setting.",
                 es: "Prepara el acceso de Eagle antes de cambiar el ajuste de la Island del sistema."
             ))
@@ -437,7 +437,7 @@ struct HideDockIslandView: View {
         }
         guard original.value == nil || plistBoolean(original.value) != nil else {
             islandReadFailed = true
-            notice = HideSurfacesNotice(message: LaraL10n.text(
+            notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "The stored Island setting is invalid. Nothing changed.",
                 es: "El ajuste guardado de Island no es válido. Nada cambió."))
             return
@@ -469,16 +469,16 @@ struct HideDockIslandView: View {
             islandReadFailed = !rollbackVerified
             systemIslandSuppressed = previousValue
             notice = HideSurfacesNotice(message: rollbackVerified
-                ? LaraL10n.text(en: "The change failed. The previous setting was restored.",
+                ? EagleLocalization.text(en: "The change failed. The previous setting was restored.",
                                es: "El cambio falló. Se restauró el ajuste anterior.")
-                : LaraL10n.text(en: "The Island setting could not be verified. Retry its status before another change.",
+                : EagleLocalization.text(en: "The Island setting could not be verified. Retry its status before another change.",
                                es: "No se pudo verificar el ajuste de Island. Reintenta su estado antes de otro cambio."))
             return
         }
 
         systemIslandSuppressed = enabled
 
-        notice = HideSurfacesNotice(message: LaraL10n.text(
+        notice = HideSurfacesNotice(message: EagleLocalization.text(
             en: enabled
                 ? "The system Island will be hidden after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged."
                 : "The system Island will return after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged.",

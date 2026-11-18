@@ -3,7 +3,7 @@ import SwiftUI
 struct EagleNewBadge: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var text = LaraL10n.text(en: "NEW", es: "NUEVO")
+    var text = EagleLocalization.text(en: "NEW", es: "NUEVO")
     /// Only while on screen, like the header's sweep.
     @State private var onScreen = false
 

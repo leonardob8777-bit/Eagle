@@ -5,6 +5,7 @@ import hashlib
 import re
 import subprocess
 import tempfile
+from gallery_localization_test_support import project_previous_gallery_localization
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -49,7 +50,7 @@ HEADERS = ['''static func apply<Artwork, Theme, Response>(
         feedback: @escaping @MainActor @Sendable (Response) -> Void,
         notify: @escaping @MainActor @Sendable (Response) -> Void
     )''']
-LOCALIZED_TITLE = 'LaraL10n.text(en: "Island Gallery", es: "Galería Island")'
+LOCALIZED_TITLE = 'EagleLocalization.text(en: "Island Gallery", es: "Galería Island")'
 CURRENT_BRIDGES = [replace_once(bridge, 'title: "Island Gallery"', f"title: {LOCALIZED_TITLE}")
                    for bridge in BRIDGES]
 
@@ -110,7 +111,8 @@ def verify_sources(repo):
     view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
     verify_texts(view, core)
     from gallery_restore_test_support import normalize_restore_gate
-    executor = normalize_restore_gate((repo / "lara/views/new/IslandGalleryView.swift").read_text(), "Island")
+    executor = (repo / "lara/views/new/IslandGalleryView.swift").read_text()
+    executor = normalize_restore_gate(project_previous_gallery_localization(executor), "Island")
     assert hashlib.sha256(executor.encode()).hexdigest() == \
         "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec", "Inherited executor changed"
     cases = [
@@ -183,7 +185,7 @@ def main():
     fixture = (repo / "scripts/verify_eagle_island_action_flow.swift").read_text()
     with tempfile.TemporaryDirectory(prefix="eagle-island-actions-") as temporary:
         source = Path(temporary) / "Fixture.swift"
-        localization = 'enum LaraL10n { static func text(en: String, es: String) -> String { en } }'
+        localization = 'enum EagleLocalization { static func text(en: String, es: String) -> String { en } }'
         source.write_text(fixture + "\n" + localization + "\n" + "\n".join(hosts))
         for mode in ("-Onone", "-O"):
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")

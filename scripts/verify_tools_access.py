@@ -21,6 +21,7 @@ for old, new, count in [
 assert before == (root / path).read_text(), "Tools native diagnostics, UI or timing changed"
 host = "lara/views/tweaks/TweaksView.swift"
 before = subprocess.check_output(["git", "show", f"08684ff:{host}"], cwd=root, text=True)
+before = before.replace('LaraL10n.', 'EagleLocalization.')
 assert before.count('NavigationLink("Extra Tools", destination: ToolsView())') == 1
 assert before.replace(
     'NavigationLink("Extra Tools", destination: ToolsView())',

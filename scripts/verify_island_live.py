@@ -68,6 +68,7 @@ if args.baseline:
     old_access_call = b"LaraAccessView(compact: true)"
     if dock_baseline.count(old_access_call) == 1:
         dock_baseline = dock_baseline.replace(old_access_call, b"EagleAccessView(compact: true)", 1)
+    dock_baseline = dock_baseline.replace(b"LaraL10n.text(", b"EagleLocalization.text(")
     assert dock_baseline == (repo / "lara/views/new/DockGalleryView.swift").read_bytes()
 
 enum_start = native.rfind("enum {", 0, native.index("EagleIslandAuraGlacier = 5"))

@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Direct localization in galleries and feature screens
+
+Sixteen Swift files now call `EagleLocalization` directly. The 441
+substitutions preserve the calls' arguments, translation strings and
+preference keys. Tests that compare historical gallery sources project
+only the localization identifier back to its earlier spelling.
+
+The unsigned arm64e Debug app compiled. Gallery, Wallet, icon, font,
+settings, passcode and localization checks passed. The remaining
+`LaraL10n` callers are Aura Studio, dynamic notifications and the
+rainbow loading view.
+
 ## Eagle localization names in app screens
 
 The app uses `EagleLanguage` directly. Sixteen Swift files now call

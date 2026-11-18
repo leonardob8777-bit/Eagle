@@ -269,7 +269,7 @@ struct EaglePrepareCrashReportCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
 
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Prepare diagnostics",
                     es: "Diagnóstico de preparación"
                 ))
@@ -278,7 +278,7 @@ struct EaglePrepareCrashReportCard: View {
                 Spacer(minLength: 0)
             }
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "If Prepare fails or the iPhone restarts, create and share this report.",
                 es: "Si Preparar falla o el iPhone se reinicia, crea y comparte este reporte."
             ))
@@ -289,7 +289,7 @@ struct EaglePrepareCrashReportCard: View {
             if let url = diagnostics.reportURL {
                 ShareLink(item: url) {
                     Label(
-                        LaraL10n.text(en: "Share Prepare Report", es: "Compartir reporte de preparación"),
+                        EagleLocalization.text(en: "Share Prepare Report", es: "Compartir reporte de preparación"),
                         systemImage: "square.and.arrow.up"
                     )
                     .frame(maxWidth: .infinity)
@@ -305,7 +305,7 @@ struct EaglePrepareCrashReportCard: View {
                         if diagnostics.isCreatingReport {
                             EagleRainbowSpinner(size: 18)
                         }
-                        Text(LaraL10n.text(en: "Create Prepare Report", es: "Crear reporte de preparación"))
+                        Text(EagleLocalization.text(en: "Create Prepare Report", es: "Crear reporte de preparación"))
                             .frame(maxWidth: .infinity)
                     }
                 }

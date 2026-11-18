@@ -50,10 +50,10 @@ struct CardView: View {
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(LaraL10n.text(en: "Wallet card", es: "Tarjeta de Wallet"))
+                        Text(EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet"))
                             .font(.headline)
                         Text(ending.map { "•••• \($0)" }
-                            ?? LaraL10n.text(en: "No ending shown", es: "Sin terminación visible"))
+                            ?? EagleLocalization.text(en: "No ending shown", es: "Sin terminación visible"))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -65,13 +65,13 @@ struct CardView: View {
                         Button {
                             oneditnum(card)
                         } label: {
-                            Label(LaraL10n.text(en: "Edit card ending", es: "Editar terminación"), systemImage: "number")
+                            Label(EagleLocalization.text(en: "Edit card ending", es: "Editar terminación"), systemImage: "number")
                         }
 
                         Button(role: .destructive) {
                             onrestore(card)
                         } label: {
-                            Label(LaraL10n.text(en: "Restore original", es: "Restaurar original"), systemImage: "arrow.uturn.backward")
+                            Label(EagleLocalization.text(en: "Restore original", es: "Restaurar original"), systemImage: "arrow.uturn.backward")
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -81,7 +81,7 @@ struct CardView: View {
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
                             .overlay { Circle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
                     }
-                    .accessibilityLabel(LaraL10n.text(en: "More options", es: "Más opciones"))
+                    .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
                 }
                 .padding(.horizontal, 4)
 
@@ -89,16 +89,16 @@ struct CardView: View {
                     Button {
                         onreplace(card, .photos)
                     } label: {
-                        Label(LaraL10n.text(en: "Choose from Photos", es: "Elegir de Fotos"), systemImage: "photo.on.rectangle")
+                        Label(EagleLocalization.text(en: "Choose from Photos", es: "Elegir de Fotos"), systemImage: "photo.on.rectangle")
                     }
 
                     Button {
                         onreplace(card, .files)
                     } label: {
-                        Label(LaraL10n.text(en: "Choose from Files", es: "Elegir de Archivos"), systemImage: "folder")
+                        Label(EagleLocalization.text(en: "Choose from Files", es: "Elegir de Archivos"), systemImage: "folder")
                     }
                 } label: {
-                    Text(LaraL10n.text(en: "Change design", es: "Cambiar diseño"))
+                    Text(EagleLocalization.text(en: "Change design", es: "Cambiar diseño"))
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
@@ -209,7 +209,7 @@ struct CardView: View {
                 } else if working && cards.isEmpty {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text(LaraL10n.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
+                        Text(EagleLocalization.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 120)
@@ -219,16 +219,16 @@ struct CardView: View {
                         Image(systemName: "creditcard")
                             .font(.system(size: 30, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Text(LaraL10n.text(en: "No cards found", es: "No encontramos tarjetas"))
+                        Text(EagleLocalization.text(en: "No cards found", es: "No encontramos tarjetas"))
                             .font(.headline)
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "Add a compatible card to Wallet, then search again.",
                             es: "Agrega una tarjeta compatible a Wallet y vuelve a buscar."
                         ))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                        Button(LaraL10n.text(en: "Search again", es: "Buscar de nuevo")) {
+                        Button(EagleLocalization.text(en: "Search again", es: "Buscar de nuevo")) {
                             refresh()
                         }
                         .buttonStyle(EagleSecondaryButtonStyle())
@@ -268,7 +268,7 @@ struct CardView: View {
 
                 // Credit for the original idea, kept small at the end.
                 Link(destination: URL(string: "https://github.com/drkm9743")!) {
-                    Text(LaraL10n.text(en: "Original idea by drkm9743", es: "Idea original de drkm9743"))
+                    Text(EagleLocalization.text(en: "Original idea by drkm9743", es: "Idea original de drkm9743"))
                         .font(.caption.weight(.medium))
                         .frame(maxWidth: .infinity)
                 }
@@ -280,7 +280,7 @@ struct CardView: View {
             .padding(.bottom, 32)
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Card", es: "Tarjeta"))
+        .navigationTitle(EagleLocalization.text(en: "Card", es: "Tarjeta"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -294,10 +294,10 @@ struct CardView: View {
                     }
                 }
                 .disabled(working || !access.sandboxReady)
-                .accessibilityLabel(LaraL10n.text(en: "Search for cards", es: "Buscar tarjetas"))
+                .accessibilityLabel(EagleLocalization.text(en: "Search for cards", es: "Buscar tarjetas"))
             }
         }
-        .alert(LaraL10n.text(en: "Card", es: "Tarjeta"), isPresented: Binding(
+        .alert(EagleLocalization.text(en: "Card", es: "Tarjeta"), isPresented: Binding(
             get: { status != nil },
             set: { presented in
                 if !presented {
@@ -307,38 +307,38 @@ struct CardView: View {
             }
         )) {
             if promptforrespring {
-                Button(LaraL10n.text(en: "Restart interface", es: "Reiniciar interfaz")) {
+                Button(EagleLocalization.text(en: "Restart interface", es: "Reiniciar interfaz")) {
                     status = nil
                     promptforrespring = false
                     access.respring()
                 }
-                Button(LaraL10n.text(en: "Later", es: "Más tarde"), role: .cancel) {
+                Button(EagleLocalization.text(en: "Later", es: "Más tarde"), role: .cancel) {
                     status = nil
                     promptforrespring = false
                 }
             } else {
-                Button(LaraL10n.text(en: "OK", es: "Aceptar")) { status = nil }
+                Button(EagleLocalization.text(en: "OK", es: "Aceptar")) { status = nil }
             }
         } message: {
             Text(status ?? "")
         }
-        .alert(LaraL10n.text(en: "Edit card ending", es: "Editar terminación"), isPresented: $shownumbereditor) {
-            TextField(LaraL10n.text(en: "Ending", es: "Terminación"), text: $cardnuminput)
-            Button(LaraL10n.text(en: "Save", es: "Guardar")) {
+        .alert(EagleLocalization.text(en: "Edit card ending", es: "Editar terminación"), isPresented: $shownumbereditor) {
+            TextField(EagleLocalization.text(en: "Ending", es: "Terminación"), text: $cardnuminput)
+            Button(EagleLocalization.text(en: "Save", es: "Guardar")) {
                 if let card = pendingnumcard {
                     applycardnum(card: card, newsuffix: cardnuminput)
                 }
             }
             if let card = pendingnumcard, haspassjsonbackup(card: card) {
-                Button(LaraL10n.text(en: "Restore original", es: "Restaurar original"), role: .destructive) {
+                Button(EagleLocalization.text(en: "Restore original", es: "Restaurar original"), role: .destructive) {
                     restorepassjson(card: card)
                 }
             }
-            Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
         } message: {
             Text(currentcardnum.isEmpty
-                ? LaraL10n.text(en: "Current ending: none", es: "Terminación actual: ninguna")
-                : LaraL10n.text(en: "Current ending: \(currentcardnum)", es: "Terminación actual: \(currentcardnum)"))
+                ? EagleLocalization.text(en: "Current ending: none", es: "Terminación actual: ninguna")
+                : EagleLocalization.text(en: "Current ending: \(currentcardnum)", es: "Terminación actual: \(currentcardnum)"))
         }
         .sheet(isPresented: $showimgpicker) {
             ImagePicker(imageData: $pickedimgdata)
@@ -402,7 +402,7 @@ struct CardView: View {
 
     private func applyreplace(card: carditem, imgdata: Data) {
         guard let image = UIImage(data: imgdata) else {
-            status = LaraL10n.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
+            status = EagleLocalization.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
             return
         }
 
@@ -421,13 +421,13 @@ struct CardView: View {
         }
 
         guard let data = payload else {
-            status = LaraL10n.text(en: "The image could not be prepared.", es: "No se pudo preparar la imagen.")
+            status = EagleLocalization.text(en: "The image could not be prepared.", es: "No se pudo preparar la imagen.")
             return
         }
 
         guard backupifneeded(card: card) else {
             promptforrespring = false
-            status = LaraL10n.text(
+            status = EagleLocalization.text(
                 en: "The original card design could not be backed up. No changes were made.",
                 es: "No se pudo guardar una copia del diseño original. No se realizó ningún cambio."
             )
@@ -436,9 +436,9 @@ struct CardView: View {
         if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
             clearcache(for: card)
             promptforrespring = true
-            status = LaraL10n.text(en: "The card was updated. Restart the interface now?", es: "La tarjeta se actualizó. ¿Quieres reiniciar la interfaz ahora?")
+            status = EagleLocalization.text(en: "The card was updated. Restart the interface now?", es: "La tarjeta se actualizó. ¿Quieres reiniciar la interfaz ahora?")
         } else {
-            status = LaraL10n.text(en: "The card could not be updated.", es: "No se pudo actualizar la tarjeta.")
+            status = EagleLocalization.text(en: "The card could not be updated.", es: "No se pudo actualizar la tarjeta.")
         }
     }
 
@@ -453,19 +453,19 @@ struct CardView: View {
     private func restoreimg(card: carditem) {
         let backuppath = card.imgpath + ".backup"
         guard FileManager.default.fileExists(atPath: backuppath) else {
-            status = LaraL10n.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
+            status = EagleLocalization.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
             return
         }
         guard let data = backupService.readVerifiedBackup(path: backuppath, maximumSize: 16 * 1024 * 1024) else {
-            status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
+            status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
         if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
             clearcache(for: card)
             promptforrespring = true
-            status = LaraL10n.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")
+            status = EagleLocalization.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")
         } else {
-            status = LaraL10n.text(en: "The original design could not be restored.", es: "No se pudo restaurar el diseño original.")
+            status = EagleLocalization.text(en: "The original design could not be restored.", es: "No se pudo restaurar el diseño original.")
         }
     }
 
@@ -506,45 +506,45 @@ struct CardView: View {
 
     private func applycardnum(card: carditem, newsuffix: String) {
         guard let document = (readpassjson(for: card)).flatMap(EagleWalletPassDocument.init(data:)) else {
-            status = LaraL10n.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
+            status = EagleLocalization.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
             return
         }
         guard backuppassjsonifneeded(card: card) else {
-            status = LaraL10n.text(
+            status = EagleLocalization.text(
                 en: "The original card information could not be backed up. No changes were made.",
                 es: "No se pudo guardar una copia de la información original. No se realizó ningún cambio."
             )
             return
         }
         guard let edited = document.settingSuffix(newsuffix) else {
-            status = LaraL10n.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
+            status = EagleLocalization.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
             return
         }
         if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: edited.data) {
             clearcache(for: card)
             currentcardnum = edited.trimmed
-            status = LaraL10n.text(en: "The card ending was updated.", es: "La terminación se actualizó.")
+            status = EagleLocalization.text(en: "The card ending was updated.", es: "La terminación se actualizó.")
         } else {
-            status = LaraL10n.text(en: "The card ending could not be updated.", es: "No se pudo actualizar la terminación.")
+            status = EagleLocalization.text(en: "The card ending could not be updated.", es: "No se pudo actualizar la terminación.")
         }
     }
 
     private func restorepassjson(card: carditem) {
         let backup = passjsonbackuppath(for: card)
         guard FileManager.default.fileExists(atPath: backup) else {
-            status = LaraL10n.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
+            status = EagleLocalization.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
             return
         }
         guard let data = backupService.readVerifiedBackup(path: backup, maximumSize: 512 * 1024) else {
-            status = LaraL10n.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
+            status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
         if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: data) {
             clearcache(for: card)
             currentcardnum = readcardnum(for: card) ?? ""
-            status = LaraL10n.text(en: "The original card ending was restored.", es: "Se restauró la terminación original.")
+            status = EagleLocalization.text(en: "The original card ending was restored.", es: "Se restauró la terminación original.")
         } else {
-            status = LaraL10n.text(en: "The original card ending could not be restored.", es: "No se pudo restaurar la terminación original.")
+            status = EagleLocalization.text(en: "The original card ending could not be restored.", es: "No se pudo restaurar la terminación original.")
         }
     }
 

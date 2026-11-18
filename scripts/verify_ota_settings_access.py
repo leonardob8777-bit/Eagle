@@ -21,7 +21,7 @@ changes = [
 for old, new in changes:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
-assert before == (root / path).read_text(), "OTA queue, state, readback or presentation changed"
+assert before.replace('LaraL10n.', 'EagleLocalization.') == (root / path).read_text(), "OTA queue, state, readback or presentation changed"
 path = "lara/views/tweaks/TweaksView.swift"
 before = subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')

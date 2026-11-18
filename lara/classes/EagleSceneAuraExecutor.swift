@@ -338,7 +338,7 @@ final class EagleSceneAuraExecutor {
         EagleSceneComponentResult(
             component: component,
             state: state,
-            detail: LaraL10n.text(en: en, es: es)
+            detail: EagleLocalization.text(en: en, es: es)
         )
     }
 

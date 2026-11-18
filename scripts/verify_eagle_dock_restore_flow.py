@@ -77,7 +77,7 @@ def verify_sources(repo):
                             check=True, capture_output=True, text=True, timeout=55).stdout
     assert replace_once(declaration(public, MARKER), PUBLIC_CALL, OWNED_CALL) == PREVIOUS_METHOD, \
         "Pre-extraction Restore differs from the fixed public method beyond the existing port"
-    localized_title = 'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock")'
+    localized_title = 'title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")'
     assert view.count(localized_title) == 3, "Dock notification localization changed"
     return public, view.replace(localized_title, 'title: "Dock Gallery"')
 
@@ -92,7 +92,7 @@ def negatives(repo):
         ("view", "isApplying: { isApplying }", "isApplying: { false }"),
         ("view", "isApplying = $0", "isApplying = true"),
         ("view", OWNED_CALL, "EagleDockGalleryOutcome(succeeded: true, message: \"Restored\")"),
-        ("view", 'title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1',
+        ("view", 'title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"), message: $1',
          'title: "Dock", message: $1'),
         ("view", 'result($0, title:', 'result(true, title:'),
         ("core", "guard !isApplying()", "guard isApplying()"),

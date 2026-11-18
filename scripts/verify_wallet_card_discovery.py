@@ -7,6 +7,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"1158fe5:{view_path}"], cwd=root, text=True)
+assert before.count("LaraL10n.text(") == 42
+before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 old_model = '''    private static let cardfiles = [
         "cardBackground@2x.png",
         "cardBackgroundCombined@2x.png",

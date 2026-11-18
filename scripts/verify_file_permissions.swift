@@ -70,7 +70,7 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
     }
 }
 
-@MainActor enum LaraL10n {
+@MainActor enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
 }
 

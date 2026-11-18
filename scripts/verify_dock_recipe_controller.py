@@ -10,7 +10,7 @@ controller = source[source.index("private final class EagleDockRecipeWork"):
 stub = r'''
 import Foundation
 protocol ObservableObject {}
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 func devicemachine() -> String { "iPhone17,1" }
 func eagleSystemBuild() -> String? { "22G100" }
 struct ProcessInfo {

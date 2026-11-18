@@ -99,6 +99,7 @@ nonisolated struct EagleIconApplyResult {
 @MainActor enum LaraL10n {
     static func text(en: String, es: String) -> String { en }
 }
+typealias EagleLocalization = LaraL10n
 
 @MainActor struct FixtureApp {
     let spec: ChangeSpec

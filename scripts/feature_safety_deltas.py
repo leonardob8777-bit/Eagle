@@ -1,5 +1,6 @@
-"""Explicit expected font safety deltas for earlier extraction parity checks."""
+"""Expected font validation and localization changes for earlier extraction parity checks."""
 def font_view(source):
+    source = source.replace('LaraL10n.', 'EagleLocalization.')
     source = source.replace("            if iddownloaded, let localurl {\n                let success", """            if iddownloaded, let localurl {
                 guard EagleFontRepositoryTransport.isFont(at: localurl) else {
                     Task { await repostore.dlfont(font, repo: repo) }
@@ -14,7 +15,7 @@ def font_view(source):
     needle = '                                let success = access.write(target: selectedTarget.path, source: font.path)'
     return source.replace(needle, '''                                guard EagleFontRepositoryTransport.isFont(at: URL(fileURLWithPath: font.path)) else {
                                     access.record("Selected file is not a readable font")
-                                    EagleNotifications.shared.result(false, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: LaraL10n.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
+                                    EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
                                     return
                                 }
 ''' + needle, 1)

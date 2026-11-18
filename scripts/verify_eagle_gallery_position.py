@@ -65,7 +65,10 @@ def verify_texts(view, core, adapter):
         )'''),
     ]:
         view = replace_once(view, before, after)
-    assert replace_once(view, BRIDGE, original()) == public_file(), "Gallery position controls or filter UI changed"
+    reference = public_file()
+    assert reference.count("LaraL10n.text(") == 4
+    reference = reference.replace("LaraL10n.text(", "EagleLocalization.text(")
+    assert replace_once(view, BRIDGE, original()) == reference, "Gallery position controls or filter UI changed"
     assert (core, adapter) == expected_sources(), "Position rounding, bounds, defaults or keys changed"
 
 

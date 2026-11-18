@@ -140,6 +140,8 @@ struct DockGalleryApplyResult { let succeeded: Bool; let message: String }
     }
 }
 
+typealias EagleLocalization = LaraL10n
+
 @main private enum RestoreFlowChecks {
     static func wait(_ predicate: () -> Bool) async {
         let deadline = Date().addingTimeInterval(4)

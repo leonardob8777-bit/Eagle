@@ -8,12 +8,12 @@ private extension EagleDockGalleryBuiltInTheme {
     var title: String {
         let text = titleText
         if self == .springfield { return text.en }
-        return LaraL10n.text(en: text.en, es: text.es)
+        return EagleLocalization.text(en: text.en, es: text.es)
     }
 
     var subtitle: String {
         let text = subtitleText
-        return LaraL10n.text(en: text.en, es: text.es)
+        return EagleLocalization.text(en: text.en, es: text.es)
     }
 
     var accent: Color {
@@ -25,8 +25,8 @@ private extension EagleDockGalleryBuiltInTheme {
 private typealias RemoteDockGalleryTheme = EagleDockGalleryTheme
 
 private extension EagleDockGalleryTheme {
-    var localizedTitle: String { LaraL10n.text(en: title, es: titleES) }
-    var localizedSubtitle: String { LaraL10n.text(en: subtitle, es: subtitleES) }
+    var localizedTitle: String { EagleLocalization.text(en: title, es: titleES) }
+    var localizedSubtitle: String { EagleLocalization.text(en: subtitle, es: subtitleES) }
     var color: Color { Color(eagleHex: accent) }
 }
 
@@ -244,7 +244,7 @@ private final class DockGalleryExecutor {
             clearVerifiedDock(springBoardPID: response.springBoardPID)
             return DockGalleryApplyResult(
                 succeeded: true,
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "The Dock artwork was removed.",
                     es: "Se quitó el arte del Dock."
                 )
@@ -262,7 +262,7 @@ private final class DockGalleryExecutor {
         let title = style?.title ?? remote?.localizedTitle ?? ""
         return DockGalleryApplyResult(
             succeeded: true,
-            message: LaraL10n.text(
+            message: EagleLocalization.text(
                 en: "\(title) was applied behind the Dock apps.",
                 es: "\(title) se aplicó detrás de las apps del Dock."
             )
@@ -328,7 +328,7 @@ private final class DockGalleryExecutor {
     private func failure(en: String, es: String) -> DockGalleryApplyResult {
         DockGalleryApplyResult(
             succeeded: false,
-            message: LaraL10n.text(en: en, es: es)
+            message: EagleLocalization.text(en: en, es: es)
         )
     }
 
@@ -438,7 +438,7 @@ struct DockGalleryView: View {
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"))
+        .navigationTitle(EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"))
         // Refresh in the navigation bar, as in Island Gallery.
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -446,7 +446,7 @@ struct DockGalleryView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .disabled(remoteGallery.loading || isApplying)
-                .accessibilityLabel(LaraL10n.text(en: "Refresh collection", es: "Actualizar colección"))
+                .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -459,11 +459,11 @@ struct DockGalleryView: View {
                     .padding(20)
                 }
                 .eagleScreenBackdrop()
-                .navigationTitle(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"))
+                .navigationTitle(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button(LaraL10n.text(en: "Done", es: "Listo")) {
+                        Button(EagleLocalization.text(en: "Done", es: "Listo")) {
                             showAccessSetup = false
                         }
                     }
@@ -572,8 +572,8 @@ struct DockGalleryView: View {
                             : "sparkles")
                     }
                     Text(active
-                        ? LaraL10n.text(en: "Remove", es: "Quitar")
-                        : LaraL10n.text(
+                        ? EagleLocalization.text(en: "Remove", es: "Quitar")
+                        : EagleLocalization.text(
                             en: "Apply \(style.title)",
                             es: "Aplicar \(style.title)"
                         ))
@@ -606,7 +606,7 @@ struct DockGalleryView: View {
         if remoteGallery.loading && remoteGallery.themes.isEmpty {
             HStack(spacing: 10) {
                 ProgressView()
-                Text(LaraL10n.text(en: "Loading online collection…", es: "Cargando colección en línea…"))
+                Text(EagleLocalization.text(en: "Loading online collection…", es: "Cargando colección en línea…"))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
@@ -614,7 +614,7 @@ struct DockGalleryView: View {
         } else if let error = remoteGallery.errorMessage, remoteGallery.themes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(error).foregroundStyle(.secondary)
-                Button(LaraL10n.text(en: "Try again", es: "Reintentar")) {
+                Button(EagleLocalization.text(en: "Try again", es: "Reintentar")) {
                     Task { await remoteGallery.load(force: true) }
                 }
                 .buttonStyle(.bordered)
@@ -635,8 +635,8 @@ struct DockGalleryView: View {
                         Image(systemName: mediaFilter == .favorites ? "heart" : "photo")
                             .font(.title2)
                         Text(mediaFilter == .favorites
-                            ? LaraL10n.text(en: "Save your favorites with ♡", es: "Guarda tus favoritos con ♡")
-                            : LaraL10n.text(en: "No styles in this category yet.", es: "Aún no hay estilos en esta categoría."))
+                            ? EagleLocalization.text(en: "Save your favorites with ♡", es: "Guarda tus favoritos con ♡")
+                            : EagleLocalization.text(en: "No styles in this category yet.", es: "Aún no hay estilos en esta categoría."))
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
                     }
@@ -650,11 +650,11 @@ struct DockGalleryView: View {
     private var glowIntensityControl: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(LaraL10n.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
+                Label(EagleLocalization.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(glowIntensity <= 0.005
-                    ? LaraL10n.text(en: "Off", es: "Sin sombra")
+                    ? EagleLocalization.text(en: "Off", es: "Sin sombra")
                     : "\(Int((glowIntensity * 100).rounded()))%")
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -662,7 +662,7 @@ struct DockGalleryView: View {
             Slider(value: $glowIntensity, in: 0...1, step: 0.01)
                 .tint(.primary)
                 .disabled(isApplying || remoteGallery.downloadingID != nil)
-                .accessibilityLabel(LaraL10n.text(en: "Dock light intensity", es: "Intensidad de luz del Dock"))
+                .accessibilityLabel(EagleLocalization.text(en: "Dock light intensity", es: "Intensidad de luz del Dock"))
         }
         .padding(.horizontal, 2)
     }
@@ -818,10 +818,10 @@ struct DockGalleryView: View {
                             : (active ? "arrow.clockwise" : "arrow.down.circle.fill"))
                     }
                     Text(!manager.dsready
-                        ? LaraL10n.text(en: "Prepare to apply", es: "Preparar para aplicar")
+                        ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
                         : (active
-                            ? LaraL10n.text(en: "Reapply \(theme.localizedTitle)", es: "Reaplicar \(theme.localizedTitle)")
-                            : LaraL10n.text(en: "Apply \(theme.localizedTitle)", es: "Aplicar \(theme.localizedTitle)")))
+                            ? EagleLocalization.text(en: "Reapply \(theme.localizedTitle)", es: "Reaplicar \(theme.localizedTitle)")
+                            : EagleLocalization.text(en: "Apply \(theme.localizedTitle)", es: "Aplicar \(theme.localizedTitle)")))
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -839,7 +839,7 @@ struct DockGalleryView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.red)
-                .accessibilityLabel(LaraL10n.text(
+                .accessibilityLabel(EagleLocalization.text(
                     en: "Remove Dock theme",
                     es: "Quitar tema del Dock"
                 ))
@@ -953,9 +953,9 @@ struct DockGalleryView: View {
                 .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(en: "Choose your Dock", es: "Elige tu Dock"))
+                Text(EagleLocalization.text(en: "Choose your Dock", es: "Elige tu Dock"))
                     .font(.headline)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "\(remoteGallery.themes.count) styles available",
                     es: "\(remoteGallery.themes.count) estilos disponibles"
                 ))
@@ -982,7 +982,7 @@ struct DockGalleryView: View {
             }
             .buttonStyle(EaglePressableStyle())
             .disabled(remoteGallery.loading)
-            .accessibilityLabel(LaraL10n.text(en: "Refresh collection", es: "Actualizar colección"))
+            .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
@@ -1015,8 +1015,8 @@ struct DockGalleryView: View {
         .buttonStyle(EaglePressableStyle())
         .disabled(isApplying || remoteGallery.downloadingID != nil || visibleRemoteThemes.count < 2)
         .accessibilityLabel(step < 0
-            ? LaraL10n.text(en: "Previous theme", es: "Tema anterior")
-            : LaraL10n.text(en: "Next theme", es: "Tema siguiente"))
+            ? EagleLocalization.text(en: "Previous theme", es: "Tema anterior")
+            : EagleLocalization.text(en: "Next theme", es: "Tema siguiente"))
     }
 
     private func stepRemote(_ step: Int) {
@@ -1120,8 +1120,8 @@ struct DockGalleryView: View {
         .buttonStyle(EaglePressableStyle())
         .disabled(isApplying)
         .accessibilityLabel(delta < 0
-            ? LaraL10n.text(en: "Previous theme", es: "Tema anterior")
-            : LaraL10n.text(en: "Next theme", es: "Tema siguiente"))
+            ? EagleLocalization.text(en: "Previous theme", es: "Tema anterior")
+            : EagleLocalization.text(en: "Next theme", es: "Tema siguiente"))
     }
 
     private func step(_ delta: Int) {
@@ -1144,7 +1144,7 @@ struct DockGalleryView: View {
                 return EagleDockGalleryOutcome(succeeded: result.succeeded, message: result.message)
             },
             successFeedback: { UINotificationFeedbackGenerator().notificationOccurred(.success) },
-            notify: { EagleNotifications.shared.result($0, title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) }
+            notify: { EagleNotifications.shared.result($0, title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) }
         )
     }
 
@@ -1160,9 +1160,9 @@ struct DockGalleryView: View {
                 await EagleDockGalleryCore(port: CurrentDockGalleryPort()).applyRemote($0)
             },
             successFeedback: { UINotificationFeedbackGenerator().notificationOccurred(.success) },
-            notify: { EagleNotifications.shared.result($0, title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) },
+            notify: { EagleNotifications.shared.result($0, title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) },
             preparationFailureMessage: {
-                LaraL10n.text(
+                EagleLocalization.text(
                     en: "The original theme package could not be downloaded or verified. Nothing changed.",
                     es: "No se pudo descargar o verificar el paquete original. Nada cambió."
                 )
@@ -1176,7 +1176,7 @@ struct DockGalleryView: View {
             setApplying: { isApplying = $0 },
             restore: { await EagleDockGalleryCore(port: CurrentDockGalleryPort()).restore() },
             successFeedback: { UINotificationFeedbackGenerator().notificationOccurred(.success) },
-            notify: { EagleNotifications.shared.result($0, title: LaraL10n.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) }
+            notify: { EagleNotifications.shared.result($0, title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) }
         )
     }
 

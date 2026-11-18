@@ -26,15 +26,15 @@ enum IslandGalleryStyle: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .starlight: return LaraL10n.text(en: "Starlight", es: "Luz estelar")
-        case .inferno: return LaraL10n.text(en: "Inferno", es: "Inferno")
-        case .horizon: return LaraL10n.text(en: "Horizon", es: "Horizonte")
-        case .vortex: return LaraL10n.text(en: "Vortex", es: "Vórtice")
-        case .bubblegum: return LaraL10n.text(en: "Bubblegum", es: "Chicle")
-        case .traffic: return LaraL10n.text(en: "Traffic", es: "Tráfico")
-        case .duckMood: return LaraL10n.text(en: "Duck Mood", es: "Humor de pato")
-        case .blueScreen: return LaraL10n.text(en: "Blue Screen", es: "Pantalla azul")
-        case .walkingFlame: return LaraL10n.text(en: "Walking Flame", es: "Llama ambulante")
+        case .starlight: return EagleLocalization.text(en: "Starlight", es: "Luz estelar")
+        case .inferno: return EagleLocalization.text(en: "Inferno", es: "Inferno")
+        case .horizon: return EagleLocalization.text(en: "Horizon", es: "Horizonte")
+        case .vortex: return EagleLocalization.text(en: "Vortex", es: "Vórtice")
+        case .bubblegum: return EagleLocalization.text(en: "Bubblegum", es: "Chicle")
+        case .traffic: return EagleLocalization.text(en: "Traffic", es: "Tráfico")
+        case .duckMood: return EagleLocalization.text(en: "Duck Mood", es: "Humor de pato")
+        case .blueScreen: return EagleLocalization.text(en: "Blue Screen", es: "Pantalla azul")
+        case .walkingFlame: return EagleLocalization.text(en: "Walking Flame", es: "Llama ambulante")
         case .singularityLive: return "Singularity"
         }
     }
@@ -42,25 +42,25 @@ enum IslandGalleryStyle: Int, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .starlight:
-            return LaraL10n.text(en: "Glossy color and gold stars", es: "Color brillante y estrellas doradas")
+            return EagleLocalization.text(en: "Glossy color and gold stars", es: "Color brillante y estrellas doradas")
         case .inferno:
-            return LaraL10n.text(en: "Crimson stone and dark emblems", es: "Piedra carmesí y emblemas oscuros")
+            return EagleLocalization.text(en: "Crimson stone and dark emblems", es: "Piedra carmesí y emblemas oscuros")
         case .horizon:
-            return LaraL10n.text(en: "Blue horizon and gold clouds", es: "Horizonte azul y nubes doradas")
+            return EagleLocalization.text(en: "Blue horizon and gold clouds", es: "Horizonte azul y nubes doradas")
         case .vortex:
-            return LaraL10n.text(en: "Green energy vortex", es: "Vórtice de energía verde")
+            return EagleLocalization.text(en: "Green energy vortex", es: "Vórtice de energía verde")
         case .bubblegum:
-            return LaraL10n.text(en: "Pink and yellow bubbles", es: "Burbujas rosas y amarillas")
+            return EagleLocalization.text(en: "Pink and yellow bubbles", es: "Burbujas rosas y amarillas")
         case .traffic:
-            return LaraL10n.text(en: "Painted road signs", es: "Señales de tránsito pintadas")
+            return EagleLocalization.text(en: "Painted road signs", es: "Señales de tránsito pintadas")
         case .duckMood:
-            return LaraL10n.text(en: "Classic animated duck close-up", es: "Primer plano de pato animado clásico")
+            return EagleLocalization.text(en: "Classic animated duck close-up", es: "Primer plano de pato animado clásico")
         case .blueScreen:
-            return LaraL10n.text(en: "Electric blue system portrait", es: "Retrato de sistema azul eléctrico")
+            return EagleLocalization.text(en: "Electric blue system portrait", es: "Retrato de sistema azul eléctrico")
         case .walkingFlame:
-            return LaraL10n.text(en: "Surreal street fire portrait", es: "Retrato surrealista de fuego urbano")
+            return EagleLocalization.text(en: "Surreal street fire portrait", es: "Retrato surrealista de fuego urbano")
         case .singularityLive:
-            return LaraL10n.text(en: "Live video · Vortex fit", es: "Video Live · ajuste de Vortex")
+            return EagleLocalization.text(en: "Live video · Vortex fit", es: "Video Live · ajuste de Vortex")
         }
     }
 
@@ -398,7 +398,7 @@ final class IslandGalleryExecutor {
             clearVerifiedIsland(springBoardPID: response.springBoardPID)
             return IslandGalleryApplyResult(
                 succeeded: true,
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "The original Dynamic Island appearance was restored and verified.",
                     es: "Se restauró y verificó la apariencia original de Dynamic Island."
                 )
@@ -413,25 +413,25 @@ final class IslandGalleryExecutor {
             liveTheme: liveTheme,
             shadowIntensity: Double(requestedShadowIntensity) / 100.0
         )
-        let title = liveTheme.map { LaraL10n.text(en: $0.title, es: $0.titleES) } ?? style.title
+        let title = liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title
         if style == .singularityLive && UIAccessibility.isReduceMotionEnabled {
             return IslandGalleryApplyResult(
                 succeeded: true,
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "\(title) was applied as a still image because Reduce Motion is enabled.",
                     es: "\(title) se aplicó como imagen fija porque Reducir movimiento está activado."
                 )
             )
         }
         if style == .singularityLive {
-            return IslandGalleryApplyResult(succeeded: true, message: LaraL10n.text(
+            return IslandGalleryApplyResult(succeeded: true, message: EagleLocalization.text(
                 en: "\(title) was applied with Live playback.",
                 es: "\(title) se aplicó con reproducción Live."
             ))
         }
         return IslandGalleryApplyResult(
             succeeded: true,
-            message: LaraL10n.text(
+            message: EagleLocalization.text(
                 en: "\(style.title) was applied and verified with its \(haloName(for: style)) halo.",
                 es: "\(style.title) se aplicó y verificó con su halo \(haloName(for: style))."
             )
@@ -485,23 +485,23 @@ final class IslandGalleryExecutor {
 
     private func haloName(for style: IslandGalleryStyle) -> String {
         switch style {
-        case .starlight: return LaraL10n.text(en: "magenta", es: "magenta")
-        case .inferno: return LaraL10n.text(en: "red", es: "rojo")
-        case .horizon: return LaraL10n.text(en: "blue", es: "azul")
-        case .vortex: return LaraL10n.text(en: "green", es: "verde")
-        case .bubblegum: return LaraL10n.text(en: "pink", es: "rosa")
-        case .traffic: return LaraL10n.text(en: "orange", es: "naranja")
-        case .duckMood: return LaraL10n.text(en: "orange", es: "naranja")
-        case .blueScreen: return LaraL10n.text(en: "blue", es: "azul")
-        case .walkingFlame: return LaraL10n.text(en: "fire orange", es: "naranja fuego")
-        case .singularityLive: return LaraL10n.text(en: "silver", es: "plateado")
+        case .starlight: return EagleLocalization.text(en: "magenta", es: "magenta")
+        case .inferno: return EagleLocalization.text(en: "red", es: "rojo")
+        case .horizon: return EagleLocalization.text(en: "blue", es: "azul")
+        case .vortex: return EagleLocalization.text(en: "green", es: "verde")
+        case .bubblegum: return EagleLocalization.text(en: "pink", es: "rosa")
+        case .traffic: return EagleLocalization.text(en: "orange", es: "naranja")
+        case .duckMood: return EagleLocalization.text(en: "orange", es: "naranja")
+        case .blueScreen: return EagleLocalization.text(en: "blue", es: "azul")
+        case .walkingFlame: return EagleLocalization.text(en: "fire orange", es: "naranja fuego")
+        case .singularityLive: return EagleLocalization.text(en: "silver", es: "plateado")
         }
     }
 
     private func failure(en: String, es: String) -> IslandGalleryApplyResult {
         IslandGalleryApplyResult(
             succeeded: false,
-            message: LaraL10n.text(en: en, es: es)
+            message: EagleLocalization.text(en: en, es: es)
         )
     }
 

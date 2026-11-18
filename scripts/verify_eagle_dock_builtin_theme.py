@@ -21,12 +21,12 @@ UI_EXTENSION = """private extension EagleDockGalleryBuiltInTheme {
     var title: String {
         let text = titleText
         if self == .springfield { return text.en }
-        return LaraL10n.text(en: text.en, es: text.es)
+        return EagleLocalization.text(en: text.en, es: text.es)
     }
 
     var subtitle: String {
         let text = subtitleText
-        return LaraL10n.text(en: text.en, es: text.es)
+        return EagleLocalization.text(en: text.en, es: text.es)
     }
 
     var accent: Color {
@@ -135,7 +135,7 @@ def verify_memory_negatives(values):
         ("model", "guard let animationAssetPrefix else { return assetName }", "guard let animationAssetPrefix else { return assetName + String(date.timeIntervalSinceReferenceDate) }"),
         ("model", "import Foundation", "import Foundation\nimport UIKit"),
         ("current", UI_ALIAS, "private typealias DockGalleryStyle = DifferentTheme"),
-        ("current", "if self == .springfield { return text.en }", "if self == .springfield { return LaraL10n.text(en: text.en, es: text.es) }"),
+        ("current", "if self == .springfield { return text.en }", "if self == .springfield { return EagleLocalization.text(en: text.en, es: text.es) }"),
         ("current", "return Color(red: components.red, green: components.green, blue: components.blue)", "return Color(red: components.blue, green: components.green, blue: components.red)"),
     ]
     for field, old, new in cases:
@@ -170,6 +170,8 @@ nonisolated struct LocalizationInvocation: Equatable {
     let en: String
     let es: String
 }
+
+typealias EagleLocalization = LaraL10n
 
 @MainActor
 enum LaraL10n {
@@ -219,7 +221,7 @@ def main():
         # This compiles no view, app manager, native code, or installation package.
         swiftui = work / "ExactBuiltInDockSwiftUI.swift"
         swiftui.write_text("import Foundation\nimport SwiftUI\n\n" + UI_ALIAS + "\n\n" + values["ui"] + "\n\n" + """@MainActor
-private enum LaraL10n {
+private enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
 }
 

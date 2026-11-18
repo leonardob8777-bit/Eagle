@@ -19,7 +19,7 @@ def block(marker):
 
 swift = r'''
 import Foundation
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 enum CompleteStyleEngineError: Error {
     case undoPreparationFailed(String), undoWriteFailed(String), passcodeUnavailable
     case passcodeVerificationFailed, passcodeTargetsIncomplete, incompletePasscode

@@ -7,6 +7,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 view_path = "lara/views/tweaks/CardView.swift"
 before = subprocess.check_output(["git", "show", f"024d517:{view_path}"], cwd=root, text=True)
+assert before.count("LaraL10n.text(") == 42
+before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 old_property = "    @ObservedObject private var mgr = laramgr.shared\n"
 assert before.count(old_property) == 1
 before = before.replace(old_property, old_property + "    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }\n", 1)

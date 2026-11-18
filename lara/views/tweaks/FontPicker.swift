@@ -81,7 +81,7 @@ struct FontPicker: View {
                     } else {
                         Section {
                             HStack {
-                                Text(LaraL10n.text(en: "Loading…", es: "Cargando…"))
+                                Text(EagleLocalization.text(en: "Loading…", es: "Cargando…"))
                                 Spacer()
 
                                 if repo.isloading {
@@ -118,7 +118,7 @@ struct FontPicker: View {
                     filteredCustomFonts.isEmpty {
                     Section {
                         Label(
-                            LaraL10n.text(
+                            EagleLocalization.text(
                                 en: "No matching fonts or emoji",
                                 es: "No hay fuentes ni emojis coincidentes"
                             ),
@@ -130,7 +130,7 @@ struct FontPicker: View {
 	                
                 Section {
                     Picker(
-                        LaraL10n.text(
+                        EagleLocalization.text(
                             en: "Target for imported fonts",
                             es: "Destino de fuentes importadas"
                         ),
@@ -154,25 +154,25 @@ struct FontPicker: View {
                                 }
                                 guard EagleFontRepositoryTransport.isFont(at: URL(fileURLWithPath: font.path)) else {
                                     access.record("Selected file is not a readable font")
-                                    EagleNotifications.shared.result(false, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: LaraL10n.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
+                                    EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
                                     return
                                 }
                                 let success = access.write(target: selectedTarget.path, source: font.path)
                                 success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
-                                EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: success
-                                    ? LaraL10n.text(en: "Font applied", es: "Fuente aplicada")
-                                    : LaraL10n.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
+                                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
+                                    ? EagleLocalization.text(en: "Font applied", es: "Fuente aplicada")
+                                    : EagleLocalization.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
                             } label: {
                                 Text(font.name)
                                     .font(viewfontfile(path: font.path, size: 17))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .accessibilityLabel(font.name)
-                            .accessibilityHint(LaraL10n.text(
+                            .accessibilityHint(EagleLocalization.text(
                                 en: "Applies this font to the selected target style.",
                                 es: "Aplica esta fuente al estilo de destino seleccionado."
                             ))
-                            .accessibilityAction(named: LaraL10n.text(
+                            .accessibilityAction(named: EagleLocalization.text(
                                 en: "Remove from library",
                                 es: "Quitar de la biblioteca"
                             )) {
@@ -183,7 +183,7 @@ struct FontPicker: View {
                                     pendingFontRemoval = font
                                 } label: {
                                     Label(
-                                        LaraL10n.text(en: "Remove", es: "Quitar"),
+                                        EagleLocalization.text(en: "Remove", es: "Quitar"),
                                         systemImage: "trash"
                                     )
                                 }
@@ -191,13 +191,13 @@ struct FontPicker: View {
                         }
                     }
                     
-                    Button(LaraL10n.text(en: "Import Font", es: "Importar fuente")) {
+                    Button(EagleLocalization.text(en: "Import Font", es: "Importar fuente")) {
                         showimporter = true
                     }
                 } header: {
-                    Text(LaraL10n.text(en: "Imported fonts", es: "Fuentes importadas"))
+                    Text(EagleLocalization.text(en: "Imported fonts", es: "Fuentes importadas"))
                 } footer: {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Some custom fonts may not work everywhere. Removing a font from this library does not restore a font that is already applied.",
                         es: "Algunas fuentes pueden no funcionar en todas partes. Quitar una fuente de esta biblioteca no restaura una fuente que ya esté aplicada."
                     ))
@@ -215,7 +215,7 @@ struct FontPicker: View {
             .navigationTitle("Font Overwrite")
             .searchable(
                 text: $searchText,
-                prompt: LaraL10n.text(
+                prompt: EagleLocalization.text(
                     en: "Search fonts or emoji",
                     es: "Buscar fuentes o emojis"
                 )
@@ -239,7 +239,7 @@ struct FontPicker: View {
                     } label: {
                         Image(systemName: "shippingbox")
                     }
-                    .accessibilityLabel(LaraL10n.text(
+                    .accessibilityLabel(EagleLocalization.text(
                         en: "Manage font repositories",
                         es: "Administrar repositorios de fuentes"
                     ))
@@ -257,7 +257,7 @@ struct FontPicker: View {
                 titleVisibility: .visible
             ) {
                 Button(
-                    LaraL10n.text(en: "Remove from Library", es: "Quitar de la biblioteca"),
+                    EagleLocalization.text(en: "Remove from Library", es: "Quitar de la biblioteca"),
                     role: .destructive
                 ) {
                     if let font = pendingFontRemoval {
@@ -265,17 +265,17 @@ struct FontPicker: View {
                     }
                     pendingFontRemoval = nil
                 }
-                Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+                Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
                     pendingFontRemoval = nil
                 }
             } message: {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "This deletes Eagle's imported copy. It does not restore a font that is already applied.",
                     es: "Esto elimina la copia importada de Eagle. No restaura una fuente que ya esté aplicada."
                 ))
             }
             .alert(
-                LaraL10n.text(en: "Font Library Error", es: "Error de la biblioteca de fuentes"),
+                EagleLocalization.text(en: "Font Library Error", es: "Error de la biblioteca de fuentes"),
                 isPresented: Binding(
                     get: { fontRemovalError != nil },
                     set: { if !$0 { fontRemovalError = nil } }
@@ -290,9 +290,9 @@ struct FontPicker: View {
 
     private var removalConfirmationTitle: String {
         guard let font = pendingFontRemoval else {
-            return LaraL10n.text(en: "Remove imported font?", es: "¿Quitar fuente importada?")
+            return EagleLocalization.text(en: "Remove imported font?", es: "¿Quitar fuente importada?")
         }
-        return LaraL10n.text(
+        return EagleLocalization.text(
             en: "Remove “\(font.name)” from the library?",
             es: "¿Quitar “\(font.name)” de la biblioteca?"
         )
@@ -323,7 +323,7 @@ struct FontPicker: View {
         do {
             customfonts = try fontLibrary.remove(font, from: customfonts)
         } catch EagleImportedFontLibrary.RemovalError.outsideLibrary {
-            fontRemovalError = LaraL10n.text(
+            fontRemovalError = EagleLocalization.text(
                 en: "Eagle refused to remove a file outside the imported-font folder.",
                 es: "Eagle rechazó borrar un archivo fuera de la carpeta de fuentes importadas."
             )
@@ -370,9 +370,9 @@ struct repofontrow: View {
                     source: localurl.path
                 )
                 success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
-                EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Fonts", es: "Fuentes"), message: success
-                    ? LaraL10n.text(en: "Font applied", es: "Fuente aplicada")
-                    : LaraL10n.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
+                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
+                    ? EagleLocalization.text(en: "Font applied", es: "Fuente aplicada")
+                    : EagleLocalization.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
             } else {
                 Task {
                     await repostore.dlfont(font, repo: repo)
@@ -416,9 +416,9 @@ private struct repoemojirow: View {
                 }
                 let success = access.write(target: emojipath, source: localurl.path)
                 success ? access.record("emoji changed to \(emoji.name)") : access.record("failed to change emojis")
-                EagleNotifications.shared.result(success, title: LaraL10n.text(en: "Emoji", es: "Emoji"), message: success
-                    ? LaraL10n.text(en: "Emoji applied", es: "Emoji aplicados")
-                    : LaraL10n.text(en: "Could not apply the emoji", es: "No se pudieron aplicar los emoji"))
+                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Emoji", es: "Emoji"), message: success
+                    ? EagleLocalization.text(en: "Emoji applied", es: "Emoji aplicados")
+                    : EagleLocalization.text(en: "Could not apply the emoji", es: "No se pudieron aplicar los emoji"))
             } else {
                 Task { await repostore.dlemoji(emoji, repo: repo) }
             }

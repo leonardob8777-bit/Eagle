@@ -41,6 +41,7 @@ def verify_sources(repo):
     public = subprocess.check_output(["git", "show", f"{PUBLIC}:{MEDIA}"], cwd=repo, text=True)
     media, model = [(repo / path).read_text() for path in (MEDIA, MODEL)]
     verify_texts(public, media, model)
+    from gallery_localization_test_support import project_previous_gallery_localization
     from gallery_restore_test_support import normalize_restore_gate
     from verify_eagle_island_filter import inline_filter
     for path, sha in (
@@ -51,7 +52,7 @@ def verify_sources(repo):
         if path.endswith("IslandGalleryPresentation.swift"):
             data = inline_filter(data.decode()).encode()
         else:
-            data = normalize_restore_gate(data.decode(), "Island").encode()
+            data = normalize_restore_gate(project_previous_gallery_localization(data.decode()), "Island").encode()
         assert hashlib.sha256(data).hexdigest() == sha, "Island screen or executor changed beyond counted filter move"
     cases = (
         ("model", "frameCount == 17", "frameCount > 1"),

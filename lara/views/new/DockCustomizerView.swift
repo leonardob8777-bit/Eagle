@@ -21,7 +21,7 @@ struct DockCustomizerView: View {
                 dockPreview
                 capacityPicker
                 Label(
-                    LaraL10n.text(
+                    EagleLocalization.text(
                         en: "After applying, drag apps into the new spaces. A respring returns the standard Dock.",
                         es: "Después de aplicar, arrastra apps a los espacios nuevos. Un respring devuelve el Dock estándar."
                     ),
@@ -52,7 +52,7 @@ struct DockCustomizerView: View {
                     Color.black.opacity(0.14).ignoresSafeArea()
                     VStack(spacing: 12) {
                         EagleRainbowSpinner(size: 28)
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "Updating the Dock…",
                             es: "Actualizando el Dock…"
                         ))
@@ -126,7 +126,7 @@ struct DockCustomizerView: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LaraL10n.text(
+        .accessibilityLabel(EagleLocalization.text(
             en: "Dock preview with \(count) apps",
             es: "Vista previa del Dock con \(count) apps"
         ))
@@ -182,8 +182,8 @@ struct DockCustomizerView: View {
     private var applyButton: some View {
         Button(action: applySelectedCapacity) {
             Text(selectedCapacity == 4
-                 ? LaraL10n.text(en: "Restore Standard Dock", es: "Restaurar Dock estándar")
-                 : LaraL10n.text(en: "Apply \(selectedCapacity)-Icon Dock", es: "Aplicar Dock de \(selectedCapacity) iconos"))
+                 ? EagleLocalization.text(en: "Restore Standard Dock", es: "Restaurar Dock estándar")
+                 : EagleLocalization.text(en: "Apply \(selectedCapacity)-Icon Dock", es: "Aplicar Dock de \(selectedCapacity) iconos"))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
@@ -193,11 +193,11 @@ struct DockCustomizerView: View {
     private func capacityLabel(_ capacity: Int) -> String {
         switch capacity {
         case 4:
-            return LaraL10n.text(en: "Original", es: "Original")
+            return EagleLocalization.text(en: "Original", es: "Original")
         case 5:
-            return LaraL10n.text(en: "Balanced", es: "Equilibrado")
+            return EagleLocalization.text(en: "Balanced", es: "Equilibrado")
         default:
-            return LaraL10n.text(en: "Compact", es: "Compacto")
+            return EagleLocalization.text(en: "Compact", es: "Compacto")
         }
     }
 
@@ -216,14 +216,14 @@ struct DockCustomizerView: View {
         guard UIApplication.shared.applicationState == .active,
               !mgr.dsrunning, !mgr.rcrunning,
               !mgr.rcSafetyLocked else {
-            finishWithError(mgr.rcLastError ?? LaraL10n.text(
+            finishWithError(mgr.rcLastError ?? EagleLocalization.text(
                 en: "Finish the current operation before changing the Dock.",
                 es: "Termina la operación actual antes de cambiar el Dock."
             ))
             return
         }
         guard capacities.contains(selectedCapacity) else {
-            finishWithError(LaraL10n.text(
+            finishWithError(EagleLocalization.text(
                 en: "Choose 4, 5, or 6 Dock icons.",
                 es: "Elige 4, 5 o 6 iconos para el Dock."
             ))
@@ -234,7 +234,7 @@ struct DockCustomizerView: View {
 
         let applyWithSession = {
             guard let process = self.mgr.sbProc else {
-                self.finishWithError(LaraL10n.text(
+                self.finishWithError(EagleLocalization.text(
                     en: "Eagle connected to SpringBoard but did not receive a live session.",
                     es: "Eagle se conectó a SpringBoard, pero no recibió una sesión activa."
                 ))
@@ -243,7 +243,7 @@ struct DockCustomizerView: View {
 
             let operationLabel = "Dock capacity \(UUID().uuidString)"
             guard self.mgr.beginExclusiveRemoteCall(label: operationLabel, expectedSession: process) else {
-                self.finishWithError(self.mgr.rcLastError ?? LaraL10n.text(
+                self.finishWithError(self.mgr.rcLastError ?? EagleLocalization.text(
                     en: "The Dock session is busy or unavailable.",
                     es: "La sesión del Dock está ocupada o no está disponible."
                 ))
@@ -259,12 +259,12 @@ struct DockCustomizerView: View {
                     self.mgr.endExclusiveRemoteCall(label: operationLabel)
                     self.isApplying = false
                     if !healthy {
-                        self.alert = EagleDockAlert(message: LaraL10n.text(
+                        self.alert = EagleDockAlert(message: EagleLocalization.text(
                             en: "The Dock update could not be verified. Fully close and reopen Eagle before another operation.",
                             es: "No se pudo verificar el cambio del Dock. Cierra Eagle completamente y vuelve a abrirlo antes de otra operación."
                         ))
                     } else if capacityResult == 0 {
-                        self.alert = EagleDockAlert(message: LaraL10n.text(
+                        self.alert = EagleDockAlert(message: EagleLocalization.text(
                             en: "The Dock now accepts \(capacity) icons. Return to the Home Screen and drag apps into the new spaces.",
                             es: "El Dock ahora acepta \(capacity) iconos. Vuelve a la pantalla de inicio y arrastra apps a los espacios nuevos."
                         ))
@@ -281,7 +281,7 @@ struct DockCustomizerView: View {
         }
 
         guard mgr.dsready else {
-            finishWithError(LaraL10n.text(
+            finishWithError(EagleLocalization.text(
                 en: "Complete Eagle setup before changing the Dock.",
                 es: "Completa la preparación de Eagle antes de cambiar el Dock."
             ))
@@ -295,7 +295,7 @@ struct DockCustomizerView: View {
                 let detail = self.mgr.rcLastError?.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.finishWithError(detail?.isEmpty == false
                     ? detail!
-                    : LaraL10n.text(
+                    : EagleLocalization.text(
                         en: "Eagle could not start the live SpringBoard session.",
                         es: "Eagle no pudo iniciar la sesión en vivo con SpringBoard."
                     ))
@@ -313,22 +313,22 @@ struct DockCustomizerView: View {
     private func message(forResult result: Int32) -> String {
         switch result {
         case -2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not expose its icon controller.",
                 es: "SpringBoard no mostró su controlador de iconos."
             )
         case -3:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle could not find the active Dock. Unlock the iPhone, visit the Home Screen once, and try again.",
                 es: "Eagle no encontró el Dock activo. Desbloquea el iPhone, visita la pantalla de inicio una vez e inténtalo de nuevo."
             )
         case -5:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard could not confirm the Dock update.",
                 es: "SpringBoard no pudo confirmar el cambio del Dock."
             )
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The Dock was found, but iOS did not accept the new capacity.",
                 es: "Se encontró el Dock, pero iOS no aceptó la nueva capacidad."
             )

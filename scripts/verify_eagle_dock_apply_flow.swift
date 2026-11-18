@@ -129,6 +129,8 @@ enum FlowScenario: String, CaseIterable {
     }
 }
 
+typealias EagleLocalization = LaraL10n
+
 @MainActor enum LaraL10n {
     static func text(en: String, es: String) -> String {
         let context = FlowEnvironment.current!

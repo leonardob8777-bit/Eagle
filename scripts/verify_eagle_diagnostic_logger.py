@@ -75,10 +75,11 @@ def verify_sources(repo):
     # The manager's history move is checked as a complete counted projection;
     # delivery, file consumers and lifecycle retain their existing connection.
     verify_manager_sources(repo)
-    for path in (
-        "lara/classes/EaglePrepareDiagnostics.swift",
-    ):
-        assert (repo / path).read_text() == public_source(repo, path), f"Unrelated consumer changed: {path}"
+    path = "lara/classes/EaglePrepareDiagnostics.swift"
+    diagnostics = public_source(repo, path)
+    assert diagnostics.count("LaraL10n.text(") == 4
+    diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
+    assert (repo / path).read_text() == diagnostics, f"Unrelated consumer changed: {path}"
     from verify_eagle_core_module_build import declaration
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")
