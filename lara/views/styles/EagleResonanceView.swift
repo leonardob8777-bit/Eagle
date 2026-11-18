@@ -35,27 +35,27 @@ enum EagleResonanceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .microphoneDenied:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Microphone access is off. You can enable it in Settings or use Tapprint without a microphone.",
                 es: "El acceso al micrófono está apagado. Puedes activarlo en Ajustes o usar Tapprint sin micrófono."
             )
         case .recordingFailed:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle could not capture a clean sound sample.",
                 es: "Eagle no pudo capturar una muestra de sonido limpia."
             )
         case .tooQuiet:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The sample was almost silent. Try speaking, humming, or tapping closer to the iPhone.",
                 es: "La muestra estaba casi en silencio. Intenta hablar, tararear o tocar más cerca del iPhone."
             )
         case .notEnoughTaps:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Tap at least five times to create a rhythm signature.",
                 es: "Toca al menos cinco veces para crear una firma rítmica."
             )
         case .renderingFailed:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The visual signature could not be rendered.",
                 es: "No se pudo renderizar la firma visual."
             )
@@ -655,7 +655,7 @@ struct EagleResonanceView: View {
                 hero
 
                 Picker(
-                    LaraL10n.text(en: "Resonance source", es: "Fuente de Resonance"),
+                    EagleLocalization.text(en: "Resonance source", es: "Fuente de Resonance"),
                     selection: $mode
                 ) {
                     ForEach(EagleResonanceMode.allCases) { option in
@@ -717,7 +717,7 @@ struct EagleResonanceView: View {
                     .frame(width: 50, height: 50)
                     .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 Spacer()
-                Text(LaraL10n.text(en: "LOCAL SIGNAL", es: "SEÑAL LOCAL"))
+                Text(EagleLocalization.text(en: "LOCAL SIGNAL", es: "SEÑAL LOCAL"))
                     .font(.caption.monospaced().bold())
             }
 
@@ -729,9 +729,9 @@ struct EagleResonanceView: View {
             .frame(height: 72)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(LaraL10n.text(en: "Turn a sound into identity.", es: "Convierte un sonido en identidad."))
+                Text(EagleLocalization.text(en: "Turn a sound into identity.", es: "Convierte un sonido en identidad."))
                     .font(.title2.bold())
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "One signal becomes a layered wallpaper, ten passcode keys, and Wallet artwork derived from that exact sample.",
                     es: "Una señal se convierte en un fondo por capas, diez teclas y un diseño de Wallet derivado de esa muestra exacta."
                 ))
@@ -761,10 +761,10 @@ struct EagleResonanceView: View {
                     .frame(width: 38)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(resonance.isRecording
-                         ? LaraL10n.text(en: "Listening…", es: "Escuchando…")
-                         : LaraL10n.text(en: "Four-second Voiceprint", es: "Voiceprint de cuatro segundos"))
+                         ? EagleLocalization.text(en: "Listening…", es: "Escuchando…")
+                         : EagleLocalization.text(en: "Four-second Voiceprint", es: "Voiceprint de cuatro segundos"))
                         .font(.headline)
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Speak, hum, laugh, or capture a meaningful sound. Eagle uses its shape—not speech recognition.",
                         es: "Habla, tararea, ríe o captura un sonido especial. Eagle usa su forma, no reconocimiento de voz."
                     ))
@@ -795,8 +795,8 @@ struct EagleResonanceView: View {
             } label: {
                 Label(
                     resonance.isRecording
-                        ? LaraL10n.text(en: "Finish now", es: "Terminar ahora")
-                        : LaraL10n.text(en: "Create Voiceprint", es: "Crear Voiceprint"),
+                        ? EagleLocalization.text(en: "Finish now", es: "Terminar ahora")
+                        : EagleLocalization.text(en: "Create Voiceprint", es: "Crear Voiceprint"),
                     systemImage: resonance.isRecording ? "stop.fill" : "mic.fill"
                 )
                 .font(.headline)
@@ -818,9 +818,9 @@ struct EagleResonanceView: View {
     private var tapprintCard: some View {
         VStack(spacing: 16) {
             VStack(spacing: 4) {
-                Text(LaraL10n.text(en: "Tap your signature", es: "Marca tu firma"))
+                Text(EagleLocalization.text(en: "Tap your signature", es: "Marca tu firma"))
                     .font(.headline)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Tap a rhythm from memory. Five to sixteen beats works best and needs no microphone permission.",
                     es: "Toca un ritmo de memoria. Entre cinco y dieciséis golpes funciona mejor y no necesita micrófono."
                 ))
@@ -847,7 +847,7 @@ struct EagleResonanceView: View {
                         .padding(8)
                     VStack(spacing: 5) {
                         Image(systemName: "hand.tap.fill").font(.title)
-                        Text(LaraL10n.text(en: "TAP", es: "TOCA"))
+                        Text(EagleLocalization.text(en: "TAP", es: "TOCA"))
                             .font(.caption.bold())
                     }
                     .foregroundStyle(.white)
@@ -868,7 +868,7 @@ struct EagleResonanceView: View {
             .frame(height: 16)
 
             HStack(spacing: 10) {
-                Button(LaraL10n.text(en: "Clear", es: "Borrar")) {
+                Button(EagleLocalization.text(en: "Clear", es: "Borrar")) {
                     resonance.reset()
                 }
                 .buttonStyle(.bordered)
@@ -876,7 +876,7 @@ struct EagleResonanceView: View {
                 Button {
                     resonance.createTapprint()
                 } label: {
-                    Label(LaraL10n.text(en: "Generate", es: "Generar"), systemImage: "waveform.path.ecg")
+                    Label(EagleLocalization.text(en: "Generate", es: "Generar"), systemImage: "waveform.path.ecg")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -895,9 +895,9 @@ struct EagleResonanceView: View {
     private var renderingCard: some View {
         VStack(spacing: 12) {
             ProgressView().controlSize(.large)
-            Text(LaraL10n.text(en: "Extracting visual DNA…", es: "Extrayendo ADN visual…"))
+            Text(EagleLocalization.text(en: "Extracting visual DNA…", es: "Extrayendo ADN visual…"))
                 .font(.headline)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Mapping energy, rhythm, complexity, and twelve spectral bands.",
                 es: "Mapeando energía, ritmo, complejidad y doce bandas espectrales."
             ))
@@ -918,7 +918,7 @@ struct EagleResonanceView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(LaraL10n.text(en: "Your Resonance", es: "Tu Resonance"))
+                    Text(EagleLocalization.text(en: "Your Resonance", es: "Tu Resonance"))
                         .font(.title3.bold())
                     Text(profile.fingerprint)
                         .font(.caption.monospaced().bold())
@@ -928,7 +928,7 @@ struct EagleResonanceView: View {
                 Button {
                     resonance.reset()
                 } label: {
-                    Label(LaraL10n.text(en: "New", es: "Nueva"), systemImage: "arrow.clockwise")
+                    Label(EagleLocalization.text(en: "New", es: "Nueva"), systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.bordered)
             }
@@ -937,11 +937,11 @@ struct EagleResonanceView: View {
             metrics(profile)
 
             VStack(spacing: 0) {
-                resonanceToggle(.wallpaper, detail: LaraL10n.text(en: "Layered waveform", es: "Onda por capas"), isOn: $includeWallpaper)
+                resonanceToggle(.wallpaper, detail: EagleLocalization.text(en: "Layered waveform", es: "Onda por capas"), isOn: $includeWallpaper)
                 Divider().padding(.leading, 43)
-                resonanceToggle(.passcode, detail: LaraL10n.text(en: "Ten spectral keys", es: "Diez teclas espectrales"), isOn: $includePasscode)
+                resonanceToggle(.passcode, detail: EagleLocalization.text(en: "Ten spectral keys", es: "Diez teclas espectrales"), isOn: $includePasscode)
                 Divider().padding(.leading, 43)
-                resonanceToggle(.card, detail: LaraL10n.text(en: "Matching Wallet signal", es: "Señal coordinada de Wallet"), isOn: $includeCard)
+                resonanceToggle(.card, detail: EagleLocalization.text(en: "Matching Wallet signal", es: "Señal coordinada de Wallet"), isOn: $includeCard)
             }
             .padding(.horizontal, 14)
             .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -955,7 +955,7 @@ struct EagleResonanceView: View {
             apply(profile: profile, assets: assets)
         } label: {
             Label(
-                LaraL10n.text(en: "Apply Resonance", es: "Aplicar Resonance"),
+                EagleLocalization.text(en: "Apply Resonance", es: "Aplicar Resonance"),
                 systemImage: "waveform.badge.plus"
             )
             .font(.headline)
@@ -1015,18 +1015,18 @@ struct EagleResonanceView: View {
     private func metrics(_ profile: EagleResonanceProfile) -> some View {
         HStack(spacing: 9) {
             resonanceMetric(
-                LaraL10n.text(en: "Energy", es: "Energía"),
+                EagleLocalization.text(en: "Energy", es: "Energía"),
                 value: Int(profile.energy * 100)
             )
             resonanceMetric(
-                LaraL10n.text(en: "Texture", es: "Textura"),
+                EagleLocalization.text(en: "Texture", es: "Textura"),
                 value: Int(profile.complexity * 100)
             )
             VStack(spacing: 3) {
                 Text(profile.source.title)
                     .font(.caption.bold())
                     .lineLimit(1)
-                Text(LaraL10n.text(en: "Source", es: "Fuente"))
+                Text(EagleLocalization.text(en: "Source", es: "Fuente"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -1081,9 +1081,9 @@ struct EagleResonanceView: View {
                 .font(.title3)
                 .foregroundStyle(.green)
             VStack(alignment: .leading, spacing: 4) {
-                Text(LaraL10n.text(en: "Sound leaves no recording", es: "El sonido no deja grabación"))
+                Text(EagleLocalization.text(en: "Sound leaves no recording", es: "El sonido no deja grabación"))
                     .font(.subheadline.weight(.semibold))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Voiceprint uses a temporary PCM sample, extracts numbers locally, deletes the sample, and keeps only the generated artwork. Tapprint never opens the microphone.",
                     es: "Voiceprint usa una muestra PCM temporal, extrae números localmente, elimina la muestra y conserva solo el diseño generado. Tapprint nunca abre el micrófono."
                 ))

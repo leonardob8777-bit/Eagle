@@ -26,10 +26,10 @@ struct DarkBoardExploreView: View {
             }
             .padding()
         }
-        .navigationTitle(LaraL10n.text(en: "Explore Themes", es: "Explorar temas"))
+        .navigationTitle(EagleLocalization.text(en: "Explore Themes", es: "Explorar temas"))
         .searchable(
             text: $searchTerm,
-            prompt: LaraL10n.text(en: "Search themes or authors", es: "Buscar temas o autores")
+            prompt: EagleLocalization.text(en: "Search themes or authors", es: "Buscar temas o autores")
         )
         .refreshable {
             await gallery.loadThemes(forceRefresh: true)
@@ -46,7 +46,7 @@ struct DarkBoardExploreView: View {
         .onChange(of: gallery.themes) { _ in updateDisplayedThemes() }
         .alert(item: $alert) { a in
             Alert(
-                title: Text(LaraL10n.text(en: "Theme Gallery", es: "Galería de temas")),
+                title: Text(EagleLocalization.text(en: "Theme Gallery", es: "Galería de temas")),
                 message: Text(a.message),
                 dismissButton: .default(Text("OK"))
             )
@@ -69,13 +69,13 @@ struct DarkBoardExploreView: View {
                 themes.refreshThemes()
                 let count = themes.theme(named: theme.name)?.iconCount ?? 0
                 activeImportName = nil
-                alert = DarkBoardExploreAlert(message: LaraL10n.text(
+                alert = DarkBoardExploreAlert(message: EagleLocalization.text(
                     en: "Imported \(theme.name) with \(count) icons. It is selected and ready to apply.",
                     es: "Se importó \(theme.name) con \(count) iconos. Está seleccionado y listo para aplicar."
                 ))
             } catch {
                 activeImportName = nil
-                alert = DarkBoardExploreAlert(message: LaraL10n.text(
+                alert = DarkBoardExploreAlert(message: EagleLocalization.text(
                     en: "Eagle could not import \(theme.name):\n\n\(error.localizedDescription)",
                     es: "Eagle no pudo importar \(theme.name):\n\n\(error.localizedDescription)"
                 ))
@@ -87,9 +87,9 @@ struct DarkBoardExploreView: View {
         HStack(spacing: 12) {
             ProgressView()
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(en: "Importing Theme", es: "Importando tema"))
+                Text(EagleLocalization.text(en: "Importing Theme", es: "Importando tema"))
                     .font(.headline)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Downloading and checking \(themeName)…",
                     es: "Descargando y comprobando \(themeName)…"
                 ))
@@ -138,7 +138,7 @@ struct DarkBoardExploreView: View {
     private var content: some View {
         if let loadError = gallery.loadError, gallery.themes.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "The community gallery could not be loaded.",
                     es: "No se pudo cargar la galería de la comunidad."
                 ))
@@ -146,7 +146,7 @@ struct DarkBoardExploreView: View {
                 Text(loadError)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button(LaraL10n.text(en: "Try Again", es: "Intentar de nuevo")) {
+                Button(EagleLocalization.text(en: "Try Again", es: "Intentar de nuevo")) {
                     Task {
                         await gallery.loadThemes(forceRefresh: true)
                         updateDisplayedThemes()
@@ -162,14 +162,14 @@ struct DarkBoardExploreView: View {
             VStack(spacing: 12) {
                 ProgressView()
                     .controlSize(.large)
-                Text(LaraL10n.text(en: "Loading themes…", es: "Cargando temas…"))
+                Text(EagleLocalization.text(en: "Loading themes…", es: "Cargando temas…"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 80)
         } else if displayedThemes.isEmpty {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "No themes match your search.",
                 es: "Ningún tema coincide con tu búsqueda."
             ))
@@ -236,7 +236,7 @@ private struct GalleryThemeCard: View {
                     }
                     Spacer()
                     if isImported {
-                        Text(LaraL10n.text(en: "Imported", es: "Importado"))
+                        Text(EagleLocalization.text(en: "Imported", es: "Importado"))
                             .font(.caption.bold())
                             .foregroundStyle(.green)
                     }
@@ -256,8 +256,8 @@ private struct GalleryThemeCard: View {
                         }
 
                         Text(isImported
-                            ? LaraL10n.text(en: "Reimport Theme", es: "Volver a importar")
-                            : LaraL10n.text(en: "Import Theme", es: "Importar tema"))
+                            ? EagleLocalization.text(en: "Reimport Theme", es: "Volver a importar")
+                            : EagleLocalization.text(en: "Import Theme", es: "Importar tema"))
                     }
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 48)
@@ -269,7 +269,7 @@ private struct GalleryThemeCard: View {
                 .buttonStyle(.plain)
                 .disabled(isImportDisabled)
                 .opacity(isImportDisabled && !isDownloading ? 0.55 : 1)
-                .accessibilityHint(LaraL10n.text(
+                .accessibilityHint(EagleLocalization.text(
                     en: "Downloads and adds this theme to Icon Studio.",
                     es: "Descarga y añade este tema a Iconos."
                 ))

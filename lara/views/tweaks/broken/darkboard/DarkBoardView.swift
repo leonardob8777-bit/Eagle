@@ -37,9 +37,9 @@ private enum EagleIconThemeOrder: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .alphabetical:
-            return LaraL10n.text(en: "A–Z", es: "A–Z")
+            return EagleLocalization.text(en: "A–Z", es: "A–Z")
         case .selectedFirst:
-            return LaraL10n.text(en: "Selected first", es: "Seleccionados primero")
+            return EagleLocalization.text(en: "Selected first", es: "Seleccionados primero")
         }
     }
 }
@@ -156,7 +156,7 @@ struct DarkBoardView: View {
                 Button {
                     applyThemes()
                 } label: {
-                    Text(LaraL10n.text(en: "Apply Icons", es: "Aplicar iconos"))
+                    Text(EagleLocalization.text(en: "Apply Icons", es: "Aplicar iconos"))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(
@@ -178,7 +178,7 @@ struct DarkBoardView: View {
                 )
             }
         }
-        .navigationTitle(LaraL10n.text(en: "Icon Studio", es: "Iconos"))
+        .navigationTitle(EagleLocalization.text(en: "Icon Studio", es: "Iconos"))
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(role: .destructive) {
@@ -186,7 +186,7 @@ struct DarkBoardView: View {
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
-                .accessibilityLabel(LaraL10n.text(en: "Restore original icons", es: "Restaurar iconos originales"))
+                .accessibilityLabel(EagleLocalization.text(en: "Restore original icons", es: "Restaurar iconos originales"))
                 .disabled(manager.isApplying)
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -195,7 +195,7 @@ struct DarkBoardView: View {
                 } label: {
                     Image(systemName: "square.and.arrow.down")
                 }
-                .accessibilityLabel(LaraL10n.text(en: "Import icons", es: "Importar iconos"))
+                .accessibilityLabel(EagleLocalization.text(en: "Import icons", es: "Importar iconos"))
                 .disabled(manager.isApplying)
             }
         }
@@ -213,7 +213,7 @@ struct DarkBoardView: View {
                             for: app.bundleIdentifier
                         )
                         pendingSingleIconImport = nil
-                        alert = DarkBoardAlert(message: LaraL10n.text(
+                        alert = DarkBoardAlert(message: EagleLocalization.text(
                             en: "Custom icon assigned to \(app.name). Tap Apply Icons to put it on the Home Screen.",
                             es: "Icono personalizado asignado a \(app.name). Toca Aplicar iconos para verlo en la pantalla de inicio."
                         ))
@@ -229,28 +229,28 @@ struct DarkBoardView: View {
             .interactiveDismissDisabled()
         }
         .confirmationDialog(
-            LaraL10n.text(en: "Restore Original Icons?", es: "¿Restaurar los iconos originales?"),
+            EagleLocalization.text(en: "Restore Original Icons?", es: "¿Restaurar los iconos originales?"),
             isPresented: $showRestoreConfirmation,
             titleVisibility: .visible
         ) {
             Button(
-                LaraL10n.text(en: "Restore Original Icons", es: "Restaurar iconos originales"),
+                EagleLocalization.text(en: "Restore Original Icons", es: "Restaurar iconos originales"),
                 role: .destructive
             ) {
                 manager.selectedIconShape = .original
                 manager.clearSelectionsForFullReset()
                 applyThemes()
             }
-            Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
         } message: {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Eagle will remove theme choices and return supported apps to their original icons.",
                 es: "Eagle quitará los temas seleccionados y devolverá las apps compatibles a sus iconos originales."
             ))
         }
         .alert(item: $alert) { alert in
             Alert(
-                title: Text(LaraL10n.text(en: "Icon Studio", es: "Iconos")),
+                title: Text(EagleLocalization.text(en: "Icon Studio", es: "Iconos")),
                 message: Text(alert.message),
                 dismissButton: .default(Text("OK"))
             )
@@ -258,7 +258,7 @@ struct DarkBoardView: View {
         .overlay {
             if manager.isApplying {
                 progressOverlay(
-                    title: LaraL10n.text(en: "Applying Icons", es: "Aplicando iconos"),
+                    title: EagleLocalization.text(en: "Applying Icons", es: "Aplicando iconos"),
                     message: manager.applyMessage,
                     progress: manager.applyProgress
                 )
@@ -279,7 +279,7 @@ struct DarkBoardView: View {
     private var helperCards: some View {
         VStack(spacing: 12) {
             if !mgr.dsready {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Complete Eagle setup before applying icons. Theme imports are saved privately and do not require SBX.",
                     es: "Completa la preparación de Eagle antes de aplicar iconos. Los temas se guardan de forma privada y no requieren SBX."
                 ))
@@ -293,9 +293,9 @@ struct DarkBoardView: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(LaraL10n.text(en: "Themes", es: "Temas"))
+                    Text(EagleLocalization.text(en: "Themes", es: "Temas"))
                         .font(.headline)
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "\(manager.themes.count) imported",
                         es: "\(manager.themes.count) importados"
                     ))
@@ -303,11 +303,11 @@ struct DarkBoardView: View {
                         .font(.caption)
                 }
                 Spacer()
-                NavigationLink(LaraL10n.text(en: "Explore", es: "Explorar")) {
+                NavigationLink(EagleLocalization.text(en: "Explore", es: "Explorar")) {
                     DarkBoardExploreView()
                 }
                 .buttonStyle(.bordered)
-                NavigationLink(LaraL10n.text(en: "Apps", es: "Apps")) {
+                NavigationLink(EagleLocalization.text(en: "Apps", es: "Apps")) {
                     IconOverridesView()
                 }
                 .buttonStyle(.bordered)
@@ -317,7 +317,7 @@ struct DarkBoardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
             if manager.themes.isEmpty {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Explore community themes, import a `.theme`, `.zip`, or folder, or assign one PNG to an app.",
                     es: "Explora temas, importa un `.theme`, `.zip` o carpeta, o asigna un PNG a una app."
                 ))
@@ -334,9 +334,9 @@ struct DarkBoardView: View {
     private var shapePicker: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(LaraL10n.text(en: "Icon Shape", es: "Forma del icono"))
+                Text(EagleLocalization.text(en: "Icon Shape", es: "Forma del icono"))
                     .font(.headline)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Choose one shape for every supported Home Screen icon.",
                     es: "Elige una forma para cada icono compatible de la pantalla de inicio."
                 ))
@@ -391,7 +391,7 @@ struct DarkBoardView: View {
                     .accessibilityLabel(shape.title)
                     .accessibilityValue(
                         manager.selectedIconShape == shape
-                            ? LaraL10n.text(en: "Selected", es: "Seleccionado")
+                            ? EagleLocalization.text(en: "Selected", es: "Seleccionado")
                             : ""
                     )
                 }
@@ -418,9 +418,9 @@ struct DarkBoardView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(LaraL10n.text(en: "No matching themes", es: "No hay temas coincidentes"))
+                    Text(EagleLocalization.text(en: "No matching themes", es: "No hay temas coincidentes"))
                         .font(.headline)
-                    Button(LaraL10n.text(en: "Clear Search", es: "Limpiar búsqueda")) {
+                    Button(EagleLocalization.text(en: "Clear Search", es: "Limpiar búsqueda")) {
                         themeSearch = ""
                     }
                     .buttonStyle(.bordered)
@@ -455,7 +455,7 @@ struct DarkBoardView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField(
-                    LaraL10n.text(en: "Search themes", es: "Buscar temas"),
+                    EagleLocalization.text(en: "Search themes", es: "Buscar temas"),
                     text: $themeSearch
                 )
                 .textInputAutocapitalization(.never)
@@ -471,7 +471,7 @@ struct DarkBoardView: View {
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(LaraL10n.text(en: "Clear search", es: "Limpiar búsqueda"))
+                    .accessibilityLabel(EagleLocalization.text(en: "Clear search", es: "Limpiar búsqueda"))
                 }
             }
             .padding(.leading, 13)
@@ -504,7 +504,7 @@ struct DarkBoardView: View {
     }
 
     private var themeCountLabel: some View {
-        Text(LaraL10n.text(
+        Text(EagleLocalization.text(
             en: "\(displayedThemes.count) of \(manager.themes.count) themes",
             es: "\(displayedThemes.count) de \(manager.themes.count) temas"
         ))
@@ -515,7 +515,7 @@ struct DarkBoardView: View {
     private var themeOrderMenu: some View {
         Menu {
             Picker(
-                LaraL10n.text(en: "Theme order", es: "Orden de temas"),
+                EagleLocalization.text(en: "Theme order", es: "Orden de temas"),
                 selection: $themeOrder
             ) {
                 ForEach(EagleIconThemeOrder.allCases) { order in
@@ -532,22 +532,22 @@ struct DarkBoardView: View {
         manager.applyLiveIcons { liveResult in
             switch liveResult {
             case .success(let live):
-                var message = LaraL10n.text(
+                var message = EagleLocalization.text(
                     en: "Applied to \(live.shapedIconCount) Home Screen icons.",
                     es: "Aplicado a \(live.shapedIconCount) iconos de la pantalla de inicio."
                 )
                 if live.themedIconCount > 0 {
-                    message += LaraL10n.text(
+                    message += EagleLocalization.text(
                         en: " Custom artwork is live on \(live.themedIconCount) icons.",
                         es: " El diseño personalizado está activo en \(live.themedIconCount) iconos."
                     )
                 } else if hasChosenArtwork {
-                    message += LaraL10n.text(
+                    message += EagleLocalization.text(
                         en: " None of the loaded apps matched this theme's bundle identifiers.",
                         es: " Ninguna app cargada coincidió con los identificadores de este tema."
                     )
                 }
-                message += LaraL10n.text(
+                message += EagleLocalization.text(
                     en: " Changes are immediate and safely reset after a respring or reboot.",
                     es: " Los cambios son inmediatos y se restablecen de forma segura tras un respring o reinicio."
                 )
@@ -574,7 +574,7 @@ struct DarkBoardView: View {
                     throw NSError(
                         domain: "IconThemer",
                         code: 11,
-                        userInfo: [NSLocalizedDescriptionKey: LaraL10n.text(
+                        userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
                             en: "This PNG could not be read as an image.",
                             es: "Este PNG no se pudo leer como imagen."
                         )]
@@ -592,7 +592,7 @@ struct DarkBoardView: View {
                 }
             } else {
                 try manager.importTheme(from: url)
-                alert = DarkBoardAlert(message: LaraL10n.text(
+                alert = DarkBoardAlert(message: EagleLocalization.text(
                     en: "Theme imported and selected. Tap Apply Icons.",
                     es: "Tema importado y seleccionado. Toca Aplicar iconos."
                 ))
@@ -663,7 +663,7 @@ private struct ThemeCardView: View {
                         }
                     }
                 } else {
-                    Text(LaraL10n.text(en: "Preview unavailable", es: "Vista no disponible"))
+                    Text(EagleLocalization.text(en: "Preview unavailable", es: "Vista no disponible"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -681,8 +681,8 @@ private struct ThemeCardView: View {
 
             Button(action: onToggle) {
                 Text(selectionIndex == nil
-                    ? LaraL10n.text(en: "Select", es: "Seleccionar")
-                    : LaraL10n.text(en: "Selected: \(selectionIndex! + 1)", es: "Seleccionado: \(selectionIndex! + 1)"))
+                    ? EagleLocalization.text(en: "Select", es: "Seleccionar")
+                    : EagleLocalization.text(en: "Selected: \(selectionIndex! + 1)", es: "Seleccionado: \(selectionIndex! + 1)"))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(selectionIndex == nil ? Color.secondary.opacity(0.2) : EagleVisualTheme.actionFill)
@@ -691,7 +691,7 @@ private struct ThemeCardView: View {
             }
 
             Button(role: .destructive, action: onDelete) {
-                Text(LaraL10n.text(en: "Remove", es: "Eliminar"))
+                Text(EagleLocalization.text(en: "Remove", es: "Eliminar"))
                     .font(.caption)
             }
         }
@@ -753,10 +753,10 @@ struct IconOverridesView: View {
                 }
             }
         }
-        .navigationTitle(LaraL10n.text(en: "Choose by App", es: "Elegir por app"))
+        .navigationTitle(EagleLocalization.text(en: "Choose by App", es: "Elegir por app"))
         .searchable(
             text: $search,
-            prompt: LaraL10n.text(en: "Search apps", es: "Buscar apps")
+            prompt: EagleLocalization.text(en: "Search apps", es: "Buscar apps")
         )
         .onAppear {
             try? manager.refreshApps()
@@ -786,7 +786,7 @@ private struct OverrideSelectionView: View {
                     manager.removeOverride(for: app.bundleIdentifier)
                     dismiss()
                 } label: {
-                    Text(LaraL10n.text(en: "Use Theme Default", es: "Usar el tema predeterminado"))
+                    Text(EagleLocalization.text(en: "Use Theme Default", es: "Usar el tema predeterminado"))
                 }
             }
 
@@ -803,8 +803,8 @@ private struct OverrideSelectionView: View {
                         VStack(alignment: .leading) {
                             Text(choice.theme.name)
                             Text(choice.theme.name == manager.iconOverrides[app.bundleIdentifier]
-                                ? LaraL10n.text(en: "Current choice", es: "Selección actual")
-                                : LaraL10n.text(en: "Tap to choose", es: "Toca para elegir"))
+                                ? EagleLocalization.text(en: "Current choice", es: "Selección actual")
+                                : EagleLocalization.text(en: "Tap to choose", es: "Toca para elegir"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -866,14 +866,14 @@ private struct SingleIconAppPicker: View {
                     }
                 }
             }
-            .navigationTitle(LaraL10n.text(en: "Choose an App", es: "Elige una app"))
+            .navigationTitle(EagleLocalization.text(en: "Choose an App", es: "Elige una app"))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $search,
-                prompt: LaraL10n.text(en: "Search apps", es: "Buscar apps")
+                prompt: EagleLocalization.text(en: "Search apps", es: "Buscar apps")
             )
             .safeAreaInset(edge: .top) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Where should Eagle use \(fileName)?",
                     es: "¿Dónde debe usar Eagle \(fileName)?"
                 ))
@@ -886,7 +886,7 @@ private struct SingleIconAppPicker: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(LaraL10n.text(en: "Cancel", es: "Cancelar")) {
+                    Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) {
                         onCancel()
                     }
                 }

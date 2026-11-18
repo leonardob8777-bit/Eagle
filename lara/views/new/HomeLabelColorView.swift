@@ -14,7 +14,7 @@ private struct HomeLabelColorPreset: Identifiable {
     let color: Color
 
     var title: String {
-        LaraL10n.text(en: englishName, es: spanishName)
+        EagleLocalization.text(en: englishName, es: spanishName)
     }
 
     static let all: [HomeLabelColorPreset] = [
@@ -169,10 +169,10 @@ struct HomeLabelColorView: View {
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "App Name Color", es: "Color de nombres"))
+        .navigationTitle(EagleLocalization.text(en: "App Name Color", es: "Color de nombres"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isApplying)
-        .eagleNotice(item: $notice, title: LaraL10n.text(en: "App Name Color", es: "Color de nombres")) { $0.message }
+        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres")) { $0.message }
         .overlay {
             if isApplying {
                 ZStack {
@@ -215,8 +215,8 @@ struct HomeLabelColorView: View {
             if hasRecordedEffect {
                 Label(
                     cleanupRequired
-                        ? LaraL10n.text(en: "Restore required", es: "Se requiere restaurar")
-                        : LaraL10n.text(
+                        ? EagleLocalization.text(en: "Restore required", es: "Se requiere restaurar")
+                        : EagleLocalization.text(
                             en: "\(activePageCount) Home page\(activePageCount == 1 ? "" : "s") recorded",
                             es: "\(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s")"
                         ),
@@ -239,14 +239,14 @@ struct HomeLabelColorView: View {
 
     private var previewApps: [(icon: String, name: String, tint: Color)] {
         [
-            ("message.fill", LaraL10n.text(en: "Messages", es: "Mensajes"), .green),
+            ("message.fill", EagleLocalization.text(en: "Messages", es: "Mensajes"), .green),
             ("safari.fill", "Safari", .blue),
-            ("music.note", LaraL10n.text(en: "Music", es: "Música"), .pink),
-            ("camera.fill", LaraL10n.text(en: "Camera", es: "Cámara"), .gray),
-            ("photo.fill", LaraL10n.text(en: "Photos", es: "Fotos"), .orange),
-            ("map.fill", LaraL10n.text(en: "Maps", es: "Mapas"), .teal),
-            ("cloud.sun.fill", LaraL10n.text(en: "Weather", es: "Tiempo"), .cyan),
-            ("gearshape.fill", LaraL10n.text(en: "Settings", es: "Ajustes"), .gray),
+            ("music.note", EagleLocalization.text(en: "Music", es: "Música"), .pink),
+            ("camera.fill", EagleLocalization.text(en: "Camera", es: "Cámara"), .gray),
+            ("photo.fill", EagleLocalization.text(en: "Photos", es: "Fotos"), .orange),
+            ("map.fill", EagleLocalization.text(en: "Maps", es: "Mapas"), .teal),
+            ("cloud.sun.fill", EagleLocalization.text(en: "Weather", es: "Tiempo"), .cyan),
+            ("gearshape.fill", EagleLocalization.text(en: "Settings", es: "Ajustes"), .gray),
         ]
     }
 
@@ -271,7 +271,7 @@ struct HomeLabelColorView: View {
     /// The eight colours and, as the ninth swatch, any colour at all.
     private var colorCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(LaraL10n.text(en: "Text color", es: "Color del texto"))
+            Text(EagleLocalization.text(en: "Text color", es: "Color del texto"))
                 .font(.headline)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 12) {
@@ -288,7 +288,7 @@ struct HomeLabelColorView: View {
                 }
 
                 ColorPicker(
-                    LaraL10n.text(en: "Choose any color", es: "Elegir cualquier color"),
+                    EagleLocalization.text(en: "Choose any color", es: "Elegir cualquier color"),
                     selection: selectedColorBinding,
                     supportsOpacity: false
                 )
@@ -300,7 +300,7 @@ struct HomeLabelColorView: View {
 
             if !policyAllowsApply {
                 Label(
-                    LaraL10n.text(
+                    EagleLocalization.text(
                         en: "Switch the feature channel to Advanced to apply. Restore remains available.",
                         es: "Cambia el canal de funciones a Avanzado para aplicar. Restaurar sigue disponible."
                     ),
@@ -338,25 +338,25 @@ struct HomeLabelColorView: View {
     private var detailsCard: some View {
         DisclosureGroup(isExpanded: $showsDetails) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Visit the Home page you want, reopen Eagle, then apply. Dock, folders, App Library, Dynamic Island, and Prepare are excluded.",
                     es: "Visita la página de inicio deseada, vuelve a abrir Eagle y aplica. Dock, carpetas, Biblioteca, Dynamic Island y Preparar quedan excluidos."
                 ))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "SpringBoard may rebuild labels after changing pages, rotating, or respringing. Restore removes only Eagle's colored copy; the original system label is not modified.",
                     es: "SpringBoard puede reconstruir los nombres al cambiar de página, rotar o hacer respring. Restaurar elimina solo la copia coloreada de Eagle; el nombre original del sistema no se modifica."
                 ))
                 Text(supportedDevice
-                    ? LaraL10n.text(
+                    ? EagleLocalization.text(
                         en: "The access engine supports this device. This effect still needs testing on each device and iOS version.",
                         es: "El motor de acceso admite este dispositivo. Este efecto aún necesita pruebas en cada dispositivo y versión de iOS."
                     )
-                    : LaraL10n.text(
+                    : EagleLocalization.text(
                         en: "The access engine does not support this device and iOS version.",
                         es: "El motor de acceso no admite este dispositivo y esta versión de iOS."
                     ))
                 if let lastResult {
-                    Text(LaraL10n.text(en: "Native result: \(lastResult)", es: "Resultado nativo: \(lastResult)"))
+                    Text(EagleLocalization.text(en: "Native result: \(lastResult)", es: "Resultado nativo: \(lastResult)"))
                         .font(.caption.monospaced())
                         .foregroundStyle(.tertiary)
                 }
@@ -364,7 +364,7 @@ struct HomeLabelColorView: View {
                     LogsView(logger: globallogger)
                 } label: {
                     Label(
-                        LaraL10n.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"),
+                        EagleLocalization.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"),
                         systemImage: "doc.text.magnifyingglass"
                     )
                     .font(.subheadline.weight(.semibold))
@@ -376,10 +376,10 @@ struct HomeLabelColorView: View {
             .padding(.top, 10)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(en: "How it works", es: "Cómo funciona"))
+                Text(EagleLocalization.text(en: "How it works", es: "Cómo funciona"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Only the names on the current Home page change.",
                     es: "Solo cambian los nombres de la página de inicio actual."
                 ))
@@ -401,7 +401,7 @@ struct HomeLabelColorView: View {
         Button {
             run(enabled: true)
         } label: {
-            Text(LaraL10n.text(en: "Apply to Current Page", es: "Aplicar a la página actual"))
+            Text(EagleLocalization.text(en: "Apply to Current Page", es: "Aplicar a la página actual"))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
@@ -415,7 +415,7 @@ struct HomeLabelColorView: View {
         Button {
             run(enabled: false)
         } label: {
-            Text(LaraL10n.text(en: "Restore System Color", es: "Restaurar color del sistema"))
+            Text(EagleLocalization.text(en: "Restore System Color", es: "Restaurar color del sistema"))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleSecondaryButtonStyle())
@@ -458,7 +458,7 @@ struct HomeLabelColorView: View {
         )
 
         guard !isApplying, HomeLabelColorApplyGate.begin() else {
-            notice = HomeLabelColorNotice(message: LaraL10n.text(
+            notice = HomeLabelColorNotice(message: EagleLocalization.text(
                 en: "App Name Color is still finishing the previous operation.",
                 es: "Color de nombres todavía está terminando la operación anterior."
             ))
@@ -472,28 +472,28 @@ struct HomeLabelColorView: View {
         }
 
         guard !enabled || policyAllowsApply else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Select the Advanced feature channel before applying.",
                 es: "Selecciona el canal Avanzado antes de aplicar."
             ))
             return
         }
         guard supportedDevice else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "No system call was sent. The access engine does not support this device and iOS version.",
                 es: "No se envió ninguna llamada. El motor de acceso no admite este dispositivo y esta versión de iOS."
             ))
             return
         }
         guard !isdebugged() else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Stop the Xcode run and open Eagle manually from the Home Screen before applying.",
                 es: "Detén la ejecución de Xcode y abre Eagle manualmente desde Inicio antes de aplicar."
             ))
             return
         }
         guard mgr.dsready, !mgr.rcSafetyLocked else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Prepare Eagle access first, or fully reopen Eagle if the safety lock is active.",
                 es: "Prepara primero el acceso de Eagle o vuelve a abrir la app si el bloqueo de seguridad está activo."
             ))
@@ -501,7 +501,7 @@ struct HomeLabelColorView: View {
         }
 
         isApplying = true
-        operationStage = LaraL10n.text(
+        operationStage = EagleLocalization.text(
             en: "Preparing the current Home page…",
             es: "Preparando la página actual…"
         )
@@ -534,7 +534,7 @@ struct HomeLabelColorView: View {
 
             let label = "Home Label Color \(UUID().uuidString)"
             guard mgr.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
-                finishBeforeCall(LaraL10n.text(
+                finishBeforeCall(EagleLocalization.text(
                     en: "Another protected operation is active. Wait and try again.",
                     es: "Hay otra operación protegida activa. Espera e inténtalo de nuevo."
                 ))
@@ -542,8 +542,8 @@ struct HomeLabelColorView: View {
             }
 
             operationStage = enabled
-                ? LaraL10n.text(en: "Applying and verifying the text color…", es: "Aplicando y verificando el color del texto…")
-                : LaraL10n.text(en: "Restoring the automatic system color…", es: "Restaurando el color automático del sistema…")
+                ? EagleLocalization.text(en: "Applying and verifying the text color…", es: "Aplicando y verificando el color del texto…")
+                : EagleLocalization.text(en: "Restoring the automatic system color…", es: "Restaurando el color automático del sistema…")
 
             var nativeFinished = false
             var deadlineExceeded = false
@@ -554,7 +554,7 @@ struct HomeLabelColorView: View {
                 mgr.quarantineRemoteCall(
                     reason: "Home label color exceeded the 60-second safety deadline"
                 )
-                operationStage = LaraL10n.text(
+                operationStage = EagleLocalization.text(
                     en: "Waiting safely · no automatic retry…",
                     es: "Esperando de forma segura · sin reintento automático…"
                 )
@@ -591,7 +591,7 @@ struct HomeLabelColorView: View {
                     )
 
                     if deadlineExceeded {
-                        notice = HomeLabelColorNotice(message: LaraL10n.text(
+                        notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "The safety deadline expired. Fully close and reopen Eagle before using Restore on the same page.",
                             es: "Venció el límite de seguridad. Cierra y abre Eagle antes de usar Restaurar en la misma página."
                         ))
@@ -604,7 +604,7 @@ struct HomeLabelColorView: View {
                         mgr.quarantineRemoteCall(
                             reason: "Home label color unverified transport/result \(result)"
                         )
-                        notice = HomeLabelColorNotice(message: LaraL10n.text(
+                        notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.",
                             es: "No se pudo verificar el resultado protegido. Cierra Eagle, vuelve a abrirla, regresa a la misma página y usa Restaurar."
                         ))
@@ -615,7 +615,7 @@ struct HomeLabelColorView: View {
                         activePageCount = min(32, max(activePageCount, 0) + 1)
                         activeSpringBoardPID = Int(targetPID)
                         cleanupRequired = false
-                        notice = HomeLabelColorNotice(message: LaraL10n.text(
+                        notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "Applied and verified the selected color on \(result) app name\(result == 1 ? "" : "s") on this page. Dock, folders, App Library, Island, and Prepare were not changed.",
                             es: "Se aplicó y verificó el color elegido en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página. Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
                         ))
@@ -623,7 +623,7 @@ struct HomeLabelColorView: View {
                         activePageCount = max(0, activePageCount - 1)
                         if activePageCount == 0 { activeSpringBoardPID = 0 }
                         cleanupRequired = false
-                        notice = HomeLabelColorNotice(message: LaraL10n.text(
+                        notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "Restored the automatic system color for \(result) app name\(result == 1 ? "" : "s") on this page.",
                             es: "Se restauró el color automático del sistema en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página."
                         ))
@@ -640,36 +640,36 @@ struct HomeLabelColorView: View {
     private func message(for result: Int32, restoring: Bool) -> String {
         switch result {
         case -2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not expose a current root Home page with visible app names. Visit the desired page, reopen Eagle, and try again.",
                 es: "SpringBoard no expuso una página raíz actual con nombres visibles. Visita la página deseada, vuelve a abrir Eagle e inténtalo otra vez."
             )
         case -3:
-            return LaraL10n.text(en: "The selected color is invalid.", es: "El color seleccionado no es válido.")
+            return EagleLocalization.text(en: "The selected color is invalid.", es: "El color seleccionado no es válido.")
         case -4:
-            return LaraL10n.text(en: "The isolated protected thread was unavailable.", es: "El hilo protegido aislado no estaba disponible.")
+            return EagleLocalization.text(en: "The isolated protected thread was unavailable.", es: "El hilo protegido aislado no estaba disponible.")
         case -5:
-            return LaraL10n.text(en: "This device/build is outside the verified allowlist.", es: "Este dispositivo o versión no está en la lista verificada.")
+            return EagleLocalization.text(en: "This device/build is outside the verified allowlist.", es: "Este dispositivo o versión no está en la lista verificada.")
         case -6:
-            return LaraL10n.text(en: "SpringBoard did not expose the complete label-image renderer.", es: "SpringBoard no expuso el renderizador completo de imágenes de nombres.")
+            return EagleLocalization.text(en: "SpringBoard did not expose the complete label-image renderer.", es: "SpringBoard no expuso el renderizador completo de imágenes de nombres.")
         case -8:
-            return LaraL10n.text(en: "The current page hierarchy exceeded the safe limit.", es: "La jerarquía de la página superó el límite seguro.")
+            return EagleLocalization.text(en: "The current page hierarchy exceeded the safe limit.", es: "La jerarquía de la página superó el límite seguro.")
         case -9:
-            return LaraL10n.text(en: "This page already has Eagle-colored app names. Use Restore before applying another color.", es: "Esta página ya tiene nombres coloreados por Eagle. Usa Restaurar antes de aplicar otro color.")
+            return EagleLocalization.text(en: "This page already has Eagle-colored app names. Use Restore before applying another color.", es: "Esta página ya tiene nombres coloreados por Eagle. Usa Restaurar antes de aplicar otro color.")
         case -10:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The color did not verify and the original system labels were restored.",
                 es: "El color no se verificó y se restauraron los nombres originales del sistema."
             )
         case -13:
-            return LaraL10n.text(en: "The page exceeded the safe call budget before changing text.", es: "La página superó el presupuesto seguro antes de cambiar el texto.")
+            return EagleLocalization.text(en: "The page exceeded the safe call budget before changing text.", es: "La página superó el presupuesto seguro antes de cambiar el texto.")
         case -14:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "iOS did not preserve the selected color in every copied label parameter. Nothing was attached or marked active.",
                 es: "iOS no conservó el color elegido en todos los parámetros copiados. No se adjuntó ni marcó nada como activo."
             )
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "App Name Color returned result \(result). \(restoring ? "Restore was not confirmed." : "No active state was recorded.")",
                 es: "Color de nombres devolvió \(result). \(restoring ? "No se confirmó la restauración." : "No se registró ningún estado activo.")"
             )

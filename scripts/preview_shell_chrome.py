@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-shell-preview-") as temporary:
     arrival = (repo / "lara/views/new/EagleArrival.swift").read_text().split("extension View {", 1)[0]
     localization = "\n".join(
         (repo / path).read_text()
-        for path in ("lara/EagleCore/Localization/EagleLocalization.swift", "lara/config/LaraLanguage.swift")
+        for path in ("lara/EagleCore/Localization/EagleLocalization.swift", "lara/config/EagleLocalizationCompatibility.swift")
     )
     swift.write_text("\n".join((shell, stub, arrival, localization)))
     (app / "Info.plist").write_bytes(plistlib.dumps({

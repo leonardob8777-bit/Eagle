@@ -61,8 +61,8 @@ enum EagleSupportSnapshot {
         let island = EagleDynamicIslandCompatibility.current
         let support = eagleSupportAssessment()
         let channel = EagleFeaturePolicy.persistedChannel(defaults: defaults)
-        let language = LaraLanguage(
-            rawValue: defaults.string(forKey: LaraLanguage.storageKey) ?? ""
+        let language = EagleLanguage(
+            rawValue: defaults.string(forKey: EagleLanguage.storageKey) ?? ""
         ) ?? .english
         let prepareSupport = island.isSimulator
             ? "unavailable [simulator]"
@@ -123,12 +123,12 @@ struct EagleSupportSnapshotCard: View {
                     )
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Support Snapshot",
                         es: "Resumen de soporte"
                     ))
                         .font(.headline)
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Share app, device, iOS, and compatibility details without attaching logs.",
                         es: "Comparte la app, el dispositivo, iOS y la compatibilidad sin adjuntar logs."
                     ))
@@ -141,7 +141,7 @@ struct EagleSupportSnapshotCard: View {
                 HStack(spacing: 10) {
                     ShareLink(item: snapshot) {
                         Label(
-                            LaraL10n.text(en: "Share", es: "Compartir"),
+                            EagleLocalization.text(en: "Share", es: "Compartir"),
                             systemImage: "square.and.arrow.up"
                         )
                         .fixedSize(horizontal: true, vertical: false)
@@ -156,7 +156,7 @@ struct EagleSupportSnapshotCard: View {
                 VStack(spacing: 10) {
                     ShareLink(item: snapshot) {
                         Label(
-                            LaraL10n.text(en: "Share", es: "Compartir"),
+                            EagleLocalization.text(en: "Share", es: "Compartir"),
                             systemImage: "square.and.arrow.up"
                         )
                         .frame(maxWidth: .infinity)
@@ -194,8 +194,8 @@ struct EagleSupportSnapshotCard: View {
     private var copyLabel: some View {
         Label(
             copied
-                ? LaraL10n.text(en: "Copied", es: "Copiado")
-                : LaraL10n.text(en: "Copy", es: "Copiar"),
+                ? EagleLocalization.text(en: "Copied", es: "Copiado")
+                : EagleLocalization.text(en: "Copy", es: "Copiar"),
             systemImage: copied ? "checkmark" : "doc.on.doc"
         )
         .fixedSize(horizontal: true, vertical: false)

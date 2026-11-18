@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle localization names in app screens
+
+The app uses `EagleLanguage` directly. Sixteen Swift files now call
+`EagleLocalization` directly, including the system screen, icon views and
+settings. The remaining `LaraL10n` alias lives in
+`EagleLocalizationCompatibility.swift` while other callers migrate.
+
+The 573 call-site substitutions preserve the strings and language preference
+key. The localization fixture passed the historical comparison and 13 cases
+with each resource configuration. The unsigned arm64e Debug app compiled.
+The Vietnamese coverage check still reports the existing missing FontPicker
+phrase `The selected file is not a readable font.`.
+
 ## Eagle names for icon and access types
 
 Six Swift types now use the Eagle prefix. The four icon models keep their

@@ -15,22 +15,22 @@ enum EagleGuardianError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unreadable:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "This recovery point could not be read.",
                 es: "No se pudo leer este punto de recuperación."
             )
         case .unsupported:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "This recovery point was created by an unsupported Eagle format.",
                 es: "Este punto fue creado con un formato de Eagle no compatible."
             )
         case .integrity:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Verification failed. Guardian blocked the restore before changing any file.",
                 es: "La verificación falló. Guardian bloqueó la restauración antes de cambiar archivos."
             )
         case .unsafeSnapshot:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The recovery point contains an unsafe or incomplete file record.",
                 es: "El punto contiene un registro de archivo inseguro o incompleto."
             )
@@ -65,7 +65,7 @@ struct EagleGuardianCheckpoint: Codable, Identifiable {
             CompleteStyleComponent(rawValue: raw)?.title
         }
         return values.isEmpty
-            ? LaraL10n.text(en: "System state", es: "Estado del sistema")
+            ? EagleLocalization.text(en: "System state", es: "Estado del sistema")
             : values.joined(separator: " · ")
     }
 
@@ -171,9 +171,9 @@ final class EagleGuardianStore: ObservableObject {
 
     var statusTitle: String {
         if invalidCheckpointCount > 0 {
-            return LaraL10n.text(en: "Action needed", es: "Requiere atención")
+            return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
-        return LaraL10n.text(en: "Protection verified", es: "Protección verificada")
+        return EagleLocalization.text(en: "Protection verified", es: "Protección verificada")
     }
 
     func archive(_ snapshot: CompleteStyleUndoSnapshot) throws {
@@ -286,8 +286,8 @@ final class EagleGuardianStore: ObservableObject {
             formatVersion: 1,
             id: snapshot.transactionID ?? UUID(),
             createdAt: snapshot.createdAt,
-            title: LaraL10n.localized(
-                snapshot.displayName ?? LaraL10n.text(en: "Eagle change", es: "Cambio de Eagle")
+            title: EagleLocalization.localized(
+                snapshot.displayName ?? EagleLocalization.text(en: "Eagle change", es: "Cambio de Eagle")
             ),
             components: snapshot.changedComponents,
             snapshotPayload: payload,
@@ -315,10 +315,10 @@ final class EagleGuardianStore: ObservableObject {
 extension EagleSceneAuraMode {
     var localizedName: String {
         switch self {
-        case .glow: return LaraL10n.text(en: "Glow", es: "Brillo")
-        case .pulse: return LaraL10n.text(en: "Pulse", es: "Pulso")
-        case .tint: return LaraL10n.text(en: "Tint", es: "Color")
-        case .rainbow: return LaraL10n.text(en: "Rainbow", es: "Arcoíris")
+        case .glow: return EagleLocalization.text(en: "Glow", es: "Brillo")
+        case .pulse: return EagleLocalization.text(en: "Pulse", es: "Pulso")
+        case .tint: return EagleLocalization.text(en: "Tint", es: "Color")
+        case .rainbow: return EagleLocalization.text(en: "Rainbow", es: "Arcoíris")
         }
     }
 }
@@ -326,11 +326,11 @@ extension EagleSceneAuraMode {
 extension EagleSceneComponent {
     var localizedName: String {
         switch self {
-        case .wallpaper: return LaraL10n.text(en: "Wallpaper", es: "Fondo")
-        case .passcode: return LaraL10n.text(en: "Passcode", es: "Código")
-        case .card: return LaraL10n.text(en: "Wallet card", es: "Tarjeta de Wallet")
-        case .dockLayout: return LaraL10n.text(en: "Dock layout", es: "Diseño del Dock")
-        case .icons: return LaraL10n.text(en: "Icons", es: "Iconos")
+        case .wallpaper: return EagleLocalization.text(en: "Wallpaper", es: "Fondo")
+        case .passcode: return EagleLocalization.text(en: "Passcode", es: "Código")
+        case .card: return EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet")
+        case .dockLayout: return EagleLocalization.text(en: "Dock layout", es: "Diseño del Dock")
+        case .icons: return EagleLocalization.text(en: "Icons", es: "Iconos")
         case .islandAura: return "Dynamic Island Aura"
         case .dockAura: return "Dock Aura"
         }
@@ -340,10 +340,10 @@ extension EagleSceneComponent {
 extension EagleSceneResultState {
     var localizedName: String {
         switch self {
-        case .pending: return LaraL10n.text(en: "Pending", es: "Pendiente")
-        case .applied: return LaraL10n.text(en: "Applied", es: "Aplicado")
-        case .skipped: return LaraL10n.text(en: "Skipped", es: "Omitido")
-        case .failed: return LaraL10n.text(en: "Failed", es: "Falló")
+        case .pending: return EagleLocalization.text(en: "Pending", es: "Pendiente")
+        case .applied: return EagleLocalization.text(en: "Applied", es: "Aplicado")
+        case .skipped: return EagleLocalization.text(en: "Skipped", es: "Omitido")
+        case .failed: return EagleLocalization.text(en: "Failed", es: "Falló")
         }
     }
 
@@ -413,10 +413,10 @@ struct EagleScene: Codable, Identifiable, Hashable {
     var localizedName: String {
         guard isBuiltIn else { return name }
         switch name {
-        case "Focus": return LaraL10n.text(en: "Focus", es: "Enfoque")
-        case "Night": return LaraL10n.text(en: "Night", es: "Noche")
-        case "Play": return LaraL10n.text(en: "Play", es: "Juego")
-        case "Calm": return LaraL10n.text(en: "Calm", es: "Calma")
+        case "Focus": return EagleLocalization.text(en: "Focus", es: "Enfoque")
+        case "Night": return EagleLocalization.text(en: "Night", es: "Noche")
+        case "Play": return EagleLocalization.text(en: "Play", es: "Juego")
+        case "Calm": return EagleLocalization.text(en: "Calm", es: "Calma")
         default: return name
         }
     }
@@ -442,31 +442,31 @@ struct EagleScene: Codable, Identifiable, Hashable {
         if isFusion { parts.append("Fusion") }
         if wallpaper {
             parts.append(isFusion
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "Wallpaper \(wallpaperPack?.localizedName ?? "—")",
                     es: "Fondo \(wallpaperPack?.localizedName ?? "—")"
                 )
-                : LaraL10n.text(en: "Wallpaper", es: "Fondo"))
+                : EagleLocalization.text(en: "Wallpaper", es: "Fondo"))
         }
         if passcode {
             parts.append(isFusion
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "Passcode \(passcodePack?.localizedName ?? "—")",
                     es: "Código \(passcodePack?.localizedName ?? "—")"
                 )
-                : LaraL10n.text(en: "Passcode", es: "Código"))
+                : EagleLocalization.text(en: "Passcode", es: "Código"))
         }
         if card {
             parts.append(isFusion
-                ? LaraL10n.text(
+                ? EagleLocalization.text(
                     en: "Card \(cardPack?.localizedName ?? "—")",
                     es: "Tarjeta \(cardPack?.localizedName ?? "—")"
                 )
-                : LaraL10n.text(en: "Card", es: "Tarjeta"))
+                : EagleLocalization.text(en: "Card", es: "Tarjeta"))
         }
         if let dockCapacity { parts.append("Dock \(dockCapacity)") }
         if !iconThemeNames.isEmpty || iconShapeRaw != nil {
-            parts.append(LaraL10n.text(en: "Icons", es: "Iconos"))
+            parts.append(EagleLocalization.text(en: "Icons", es: "Iconos"))
         }
         if let islandAura {
             parts.append("Island \(islandAura.mode.localizedName)")
@@ -577,20 +577,20 @@ enum EagleMomentEngine {
 
         if lowPower {
             return build(
-                name: LaraL10n.text(en: "Essential", es: "Esencial"),
+                name: EagleLocalization.text(en: "Essential", es: "Esencial"),
                 symbol: "battery.25percent",
                 wallpaper: "terminal",
                 passcode: "terminal",
                 card: "obsidian",
                 dock: 4,
-                headline: LaraL10n.text(en: "Less noise, less energy", es: "Menos ruido, menos energía"),
-                reason: LaraL10n.text(
+                headline: EagleLocalization.text(en: "Less noise, less energy", es: "Menos ruido, menos energía"),
+                reason: EagleLocalization.text(
                     en: "Low Power Mode is active, so Moment favors a dark, focused combination and a compact Dock.",
                     es: "El modo de bajo consumo está activo, así que Moment prioriza una combinación oscura y un Dock compacto."
                 ),
                 factors: [
-                    LaraL10n.text(en: "Low Power", es: "Bajo consumo"),
-                    LaraL10n.text(en: "Dark palette", es: "Paleta oscura"),
+                    EagleLocalization.text(en: "Low Power", es: "Bajo consumo"),
+                    EagleLocalization.text(en: "Dark palette", es: "Paleta oscura"),
                     "Dock 4"
                 ],
                 accent: .green
@@ -599,20 +599,20 @@ enum EagleMomentEngine {
 
         if hour >= 21 || hour < 6 {
             return build(
-                name: LaraL10n.text(en: "After Dark", es: "Trasnoche"),
+                name: EagleLocalization.text(en: "After Dark", es: "Trasnoche"),
                 symbol: "moon.stars.fill",
                 wallpaper: "obsidian",
                 passcode: "neon",
                 card: "obsidian",
                 dock: 5,
-                headline: LaraL10n.text(en: "Color without nighttime glare", es: "Color sin brillo nocturno"),
-                reason: LaraL10n.text(
+                headline: EagleLocalization.text(en: "Color without nighttime glare", es: "Color sin brillo nocturno"),
+                reason: EagleLocalization.text(
                     en: "It is late, so Moment keeps the wallpaper and Wallet dark while giving the passcode a controlled neon accent.",
                     es: "Es tarde, así que Moment mantiene oscuros el fondo y Wallet, con un acento neón controlado en el código."
                 ),
                 factors: [
-                    LaraL10n.text(en: "Night", es: "Noche"),
-                    LaraL10n.text(en: "High contrast", es: "Alto contraste"),
+                    EagleLocalization.text(en: "Night", es: "Noche"),
+                    EagleLocalization.text(en: "High contrast", es: "Alto contraste"),
                     "Dock 5"
                 ],
                 accent: .indigo
@@ -621,20 +621,20 @@ enum EagleMomentEngine {
 
         if weekend && hour >= 10 && hour < 21 {
             return build(
-                name: LaraL10n.text(en: "Weekend Energy", es: "Energía de fin de semana"),
+                name: EagleLocalization.text(en: "Weekend Energy", es: "Energía de fin de semana"),
                 symbol: "sparkles",
                 wallpaper: "arcade",
                 passcode: "neon",
                 card: "aero",
                 dock: 6,
-                headline: LaraL10n.text(en: "A brighter, playful mix", es: "Una mezcla más viva y divertida"),
-                reason: LaraL10n.text(
+                headline: EagleLocalization.text(en: "A brighter, playful mix", es: "Una mezcla más viva y divertida"),
+                reason: EagleLocalization.text(
                     en: "It is daytime on the weekend, so Moment opens the palette and gives the Dock maximum useful space.",
                     es: "Es de día durante el fin de semana, así que Moment abre la paleta y da al Dock el máximo espacio útil."
                 ),
                 factors: [
-                    LaraL10n.text(en: "Weekend", es: "Fin de semana"),
-                    LaraL10n.text(en: "Daylight", es: "Luz de día"),
+                    EagleLocalization.text(en: "Weekend", es: "Fin de semana"),
+                    EagleLocalization.text(en: "Daylight", es: "Luz de día"),
                     "Dock 6"
                 ],
                 accent: .orange
@@ -643,20 +643,20 @@ enum EagleMomentEngine {
 
         if !weekend && hour >= 7 && hour < 18 {
             return build(
-                name: LaraL10n.text(en: "Deep Work", es: "Concentración"),
+                name: EagleLocalization.text(en: "Deep Work", es: "Concentración"),
                 symbol: "scope",
                 wallpaper: "terminal",
                 passcode: "terminal",
                 card: "obsidian",
                 dock: 4,
-                headline: LaraL10n.text(en: "Useful information, fewer distractions", es: "Información útil, menos distracciones"),
-                reason: LaraL10n.text(
+                headline: EagleLocalization.text(en: "Useful information, fewer distractions", es: "Información útil, menos distracciones"),
+                reason: EagleLocalization.text(
                     en: "It is a weekday work period, so Moment chooses a precise palette and the standard Dock layout.",
                     es: "Es un período de trabajo entre semana, así que Moment elige una paleta precisa y el Dock estándar."
                 ),
                 factors: [
-                    LaraL10n.text(en: "Weekday", es: "Entre semana"),
-                    LaraL10n.text(en: "Focus", es: "Enfoque"),
+                    EagleLocalization.text(en: "Weekday", es: "Entre semana"),
+                    EagleLocalization.text(en: "Focus", es: "Enfoque"),
                     "Dock 4"
                 ],
                 accent: .green
@@ -664,20 +664,20 @@ enum EagleMomentEngine {
         }
 
         return build(
-            name: LaraL10n.text(en: "Reset", es: "Reinicio"),
+            name: EagleLocalization.text(en: "Reset", es: "Reinicio"),
             symbol: "wind",
             wallpaper: "brisa",
             passcode: "aero",
             card: "brisa",
             dock: 5,
-            headline: LaraL10n.text(en: "A calmer transition", es: "Una transición más tranquila"),
-            reason: LaraL10n.text(
+            headline: EagleLocalization.text(en: "A calmer transition", es: "Una transición más tranquila"),
+            reason: EagleLocalization.text(
                 en: "This is a transition period, so Moment uses a balanced blue palette with comfortable Dock spacing.",
                 es: "Es un período de transición, así que Moment usa una paleta azul equilibrada y un Dock cómodo."
             ),
             factors: [
-                LaraL10n.text(en: "Balanced", es: "Equilibrado"),
-                LaraL10n.text(en: "Calm palette", es: "Paleta tranquila"),
+                EagleLocalization.text(en: "Balanced", es: "Equilibrado"),
+                EagleLocalization.text(en: "Calm palette", es: "Paleta tranquila"),
                 "Dock 5"
             ],
             accent: .cyan
@@ -750,7 +750,7 @@ final class EagleLiveConfigurationController {
             results.append(.init(
                 component: .dockLayout,
                 state: .failed,
-                detail: LaraL10n.text(
+                detail: EagleLocalization.text(
                     en: "The saved Dock capacity is outside the supported 4–6 range.",
                     es: "La capacidad guardada del Dock está fuera del rango compatible de 4 a 6."
                 )
@@ -766,7 +766,7 @@ final class EagleLiveConfigurationController {
             results.append(.init(
                 component: .icons,
                 state: .failed,
-                detail: LaraL10n.text(
+                detail: EagleLocalization.text(
                     en: "The saved icon shape is no longer recognized.",
                     es: "La forma de iconos guardada ya no se reconoce."
                 )
@@ -783,20 +783,20 @@ final class EagleLiveConfigurationController {
                 results.append(.init(
                     component: .dockLayout,
                     state: .pending,
-                    detail: LaraL10n.text(en: "Waiting for Prepare access.", es: "Esperando que prepares el acceso.")
+                    detail: EagleLocalization.text(en: "Waiting for Prepare access.", es: "Esperando que prepares el acceso.")
                 ))
             }
             if shouldApplyIcons {
                 results.append(.init(
                     component: .icons,
                     state: .pending,
-                    detail: LaraL10n.text(en: "Waiting for Prepare access.", es: "Esperando que prepares el acceso.")
+                    detail: EagleLocalization.text(en: "Waiting for Prepare access.", es: "Esperando que prepares el acceso.")
                 ))
             }
             return results
         }
         guard await prepareSpringBoardSession(), let process = laramgr.shared.sbProc else {
-            let detail = LaraL10n.text(
+            let detail = EagleLocalization.text(
                 en: "SpringBoard was unavailable; no live value was reported as applied.",
                 es: "SpringBoard no estuvo disponible; ningún valor en vivo se marcó como aplicado."
             )
@@ -820,8 +820,8 @@ final class EagleLiveConfigurationController {
                 component: .dockLayout,
                 state: result == 0 ? .applied : .failed,
                 detail: result == 0
-                    ? LaraL10n.text(en: "Dock verified with \(validDockCapacity) icons.", es: "Dock verificado con \(validDockCapacity) iconos.")
-                    : LaraL10n.text(en: "Dock returned result \(result) and was not verified.", es: "El Dock devolvió el resultado \(result) y no fue verificado.")
+                    ? EagleLocalization.text(en: "Dock verified with \(validDockCapacity) icons.", es: "Dock verificado con \(validDockCapacity) iconos.")
+                    : EagleLocalization.text(en: "Dock returned result \(result) and was not verified.", es: "El Dock devolvió el resultado \(result) y no fue verificado.")
             ))
         }
 
@@ -830,7 +830,7 @@ final class EagleLiveConfigurationController {
                 results.append(.init(
                     component: .icons,
                     state: .skipped,
-                    detail: LaraL10n.text(
+                    detail: EagleLocalization.text(
                         en: "None of the Scene's icon themes are installed.",
                         es: "Ninguno de los temas de iconos de la Scene está instalado."
                     )
@@ -845,16 +845,16 @@ final class EagleLiveConfigurationController {
                 let verifiedRequestedTheme = requestedNames.isEmpty || value.themedIconCount > 0
                 let missingSuffix = requestedNames.count == validNames.count
                     ? ""
-                    : LaraL10n.text(en: " Some referenced themes were not installed.", es: " Algunos temas referenciados no estaban instalados.")
+                    : EagleLocalization.text(en: " Some referenced themes were not installed.", es: " Algunos temas referenciados no estaban instalados.")
                 results.append(.init(
                     component: .icons,
                     state: verifiedRequestedTheme ? .applied : .failed,
                     detail: verifiedRequestedTheme
-                        ? LaraL10n.text(
+                        ? EagleLocalization.text(
                             en: "\(value.shapedIconCount) Home Screen icons were verified; \(value.themedIconCount) received theme artwork.",
                             es: "Se verificaron \(value.shapedIconCount) iconos de inicio; \(value.themedIconCount) recibieron el tema."
                         ) + missingSuffix
-                        : LaraL10n.text(
+                        : EagleLocalization.text(
                             en: "The icon shape was verified, but no requested theme artwork was applied.",
                             es: "La forma de los iconos se verificó, pero no se aplicó el tema solicitado."
                         )
@@ -998,7 +998,7 @@ final class EagleSceneManager: ObservableObject {
             guard hadPendingShortcut else { return }
             UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingSceneKey)
             UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingMomentKey)
-            notice = EagleNotice(LaraL10n.text(
+            notice = EagleNotice(EagleLocalization.text(
                 en: "Scenes require the Advanced or Laboratory feature channel. Nothing was applied.",
                 es: "Escenas requiere el canal Avanzado o Laboratorio. No se aplicó ningún cambio."
             ))
@@ -1034,7 +1034,7 @@ final class EagleSceneManager: ObservableObject {
 
     func apply(_ scene: EagleScene) {
         guard EagleFeaturePolicy.allows(.scenes) else {
-            notice = EagleNotice(LaraL10n.text(
+            notice = EagleNotice(EagleLocalization.text(
                 en: "Scenes are unavailable on the Stable channel. Choose Advanced in Compatibility first.",
                 es: "Escenas no está disponible en el canal Estable. Elige Avanzado en Compatibilidad primero."
             ))
@@ -1046,7 +1046,7 @@ final class EagleSceneManager: ObservableObject {
         let cardPack = scene.card ? scene.cardPack : nil
         let requestedComponents = scene.requestedComponents
         guard !requestedComponents.isEmpty else {
-            notice = EagleNotice(LaraL10n.text(
+            notice = EagleNotice(EagleLocalization.text(
                 en: "This Scene does not contain any changes.",
                 es: "Esta Scene no contiene cambios."
             ))
@@ -1055,7 +1055,7 @@ final class EagleSceneManager: ObservableObject {
 
         guard hasRequiredAccess(for: scene) else {
             queuePending(scene, components: requestedComponents)
-            notice = EagleNotice(LaraL10n.text(
+            notice = EagleNotice(EagleLocalization.text(
                 en: "This Scene is saved as pending. Prepare Eagle once and it will continue in order from the first component.",
                 es: "Esta Scene quedó pendiente. Prepara Eagle una vez y continuará en orden desde el primer componente."
             ))
@@ -1071,7 +1071,7 @@ final class EagleSceneManager: ObservableObject {
                 do {
                     try EagleGuardianStore.shared.protectLiveChange(named: scene.localizedName)
                 } catch {
-                    notice = EagleNotice(LaraL10n.text(
+                    notice = EagleNotice(EagleLocalization.text(
                         en: "Guardian could not protect the current Home Screen state, so this Scene was not applied.",
                         es: "Guardian no pudo proteger el estado actual de inicio, así que no aplicó esta Scene."
                     ))
@@ -1132,7 +1132,7 @@ final class EagleSceneManager: ObservableObject {
                     results.append(.init(
                         component: component,
                         state: .failed,
-                        detail: LaraL10n.text(
+                        detail: EagleLocalization.text(
                             en: "The referenced Style pack is unavailable; this component was not applied.",
                             es: "El paquete de Estilo referenciado no está disponible; este componente no se aplicó."
                         )
@@ -1210,7 +1210,7 @@ final class EagleSceneManager: ObservableObject {
                 EagleSceneComponentResult(
                     component: $0,
                     state: .pending,
-                    detail: LaraL10n.text(
+                    detail: EagleLocalization.text(
                         en: "Waiting for one explicit Prepare attempt.",
                         es: "Esperando un intento explícito de Preparar."
                     )
@@ -1266,7 +1266,7 @@ final class EagleSceneManager: ObservableObject {
         let skipped = results.filter { $0.state == .skipped }.count
         let failed = results.filter { $0.state == .failed }.count
         let pending = results.filter { $0.state == .pending }.count
-        return LaraL10n.text(
+        return EagleLocalization.text(
             en: "\(scene.localizedName): \(applied) applied, \(skipped) skipped, \(failed) failed, \(pending) pending. Review the component report below.",
             es: "\(scene.localizedName): \(applied) aplicado(s), \(skipped) omitido(s), \(failed) fallido(s), \(pending) pendiente(s). Revisa el informe por componente."
         )
@@ -1302,15 +1302,15 @@ enum EagleCapsuleError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .tooLarge:
-            return LaraL10n.text(en: "This Capsule is larger than the safe limit.", es: "Esta Capsule supera el límite seguro.")
+            return EagleLocalization.text(en: "This Capsule is larger than the safe limit.", es: "Esta Capsule supera el límite seguro.")
         case .unreadable:
-            return LaraL10n.text(en: "This file is not a readable Eagle Capsule.", es: "Este archivo no es una Eagle Capsule legible.")
+            return EagleLocalization.text(en: "This file is not a readable Eagle Capsule.", es: "Este archivo no es una Eagle Capsule legible.")
         case .wrongType:
-            return LaraL10n.text(en: "This Capsule type or version is not supported.", es: "Este tipo o versión de Capsule no es compatible.")
+            return EagleLocalization.text(en: "This Capsule type or version is not supported.", es: "Este tipo o versión de Capsule no es compatible.")
         case .integrity:
-            return LaraL10n.text(en: "The Capsule checksum does not match. Import was blocked.", es: "El checksum de la Capsule no coincide. Se bloqueó la importación.")
+            return EagleLocalization.text(en: "The Capsule checksum does not match. Import was blocked.", es: "El checksum de la Capsule no coincide. Se bloqueó la importación.")
         case .invalidScene:
-            return LaraL10n.text(en: "The Capsule contains an invalid Scene recipe.", es: "La Capsule contiene una receta de Scene no válida.")
+            return EagleLocalization.text(en: "The Capsule contains an invalid Scene recipe.", es: "La Capsule contiene una receta de Scene no válida.")
         }
     }
 }
@@ -1446,8 +1446,8 @@ struct EagleSystemView: View {
                     systemRow(
                         title: "Guardian",
                         subtitle: guardian.checkpoints.isEmpty
-                            ? LaraL10n.text(en: "Verified recovery begins with your next change", es: "La recuperación verificada comienza con tu próximo cambio")
-                            : LaraL10n.text(en: "\(guardian.checkpoints.count) verified recovery points", es: "\(guardian.checkpoints.count) puntos de recuperación verificados"),
+                            ? EagleLocalization.text(en: "Verified recovery begins with your next change", es: "La recuperación verificada comienza con tu próximo cambio")
+                            : EagleLocalization.text(en: "\(guardian.checkpoints.count) verified recovery points", es: "\(guardian.checkpoints.count) puntos de recuperación verificados"),
                         symbol: "checkmark.shield.fill",
                         color: .green
                     )
@@ -1456,10 +1456,10 @@ struct EagleSystemView: View {
                 if scenesAllowed {
                     NavigationLink(destination: EagleScenesView()) {
                         systemRow(
-                            title: LaraL10n.text(en: "Scenes", es: "Escenas"),
+                            title: EagleLocalization.text(en: "Scenes", es: "Escenas"),
                             subtitle: scenes.activeScene.map {
-                                LaraL10n.text(en: "\($0.localizedName) is active", es: "\($0.localizedName) está activa")
-                            } ?? LaraL10n.text(en: "Change the whole mood in one action", es: "Cambia todo el ambiente en una acción"),
+                                EagleLocalization.text(en: "\($0.localizedName) is active", es: "\($0.localizedName) está activa")
+                            } ?? EagleLocalization.text(en: "Change the whole mood in one action", es: "Cambia todo el ambiente en una acción"),
                             symbol: "rectangle.3.group.fill",
                             color: .indigo
                         )
@@ -1468,7 +1468,7 @@ struct EagleSystemView: View {
                     NavigationLink(destination: EagleCapsulesView()) {
                         systemRow(
                             title: "Capsules",
-                            subtitle: LaraL10n.text(en: "Share safe, checksum-verified Scenes", es: "Comparte Escenas seguras y verificadas"),
+                            subtitle: EagleLocalization.text(en: "Share safe, checksum-verified Scenes", es: "Comparte Escenas seguras y verificadas"),
                             symbol: "shippingbox.fill",
                             color: .orange
                         )
@@ -1476,8 +1476,8 @@ struct EagleSystemView: View {
                 } else {
                     NavigationLink(destination: EagleCompatibilityCenterView()) {
                         systemRow(
-                            title: LaraL10n.text(en: "Scenes require Advanced", es: "Escenas requiere Avanzado"),
-                            subtitle: LaraL10n.text(
+                            title: EagleLocalization.text(en: "Scenes require Advanced", es: "Escenas requiere Avanzado"),
+                            subtitle: EagleLocalization.text(
                                 en: "Open Compatibility to choose the Advanced channel",
                                 es: "Abre Compatibilidad para elegir el canal Avanzado"
                             ),
@@ -1485,7 +1485,7 @@ struct EagleSystemView: View {
                             color: .secondary
                         )
                     }
-                    .accessibilityHint(LaraL10n.text(
+                    .accessibilityHint(EagleLocalization.text(
                         en: "Opens feature channel settings",
                         es: "Abre los ajustes del canal de funciones"
                     ))
@@ -1494,7 +1494,7 @@ struct EagleSystemView: View {
                 HStack(alignment: .top, spacing: 11) {
                     Image(systemName: "lock.doc.fill")
                         .foregroundStyle(.blue)
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: scenesAllowed
                             ? "One engine connects all three: every Scene uses Guardian, and every Capsule can contain only a validated Scene recipe."
                             : "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.",
@@ -1533,8 +1533,8 @@ struct EagleSystemView: View {
                 Spacer()
                 Label(
                     guardian.invalidCheckpointCount == 0
-                        ? LaraL10n.text(en: "Verified", es: "Verificado")
-                        : LaraL10n.text(en: "Review", es: "Revisar"),
+                        ? EagleLocalization.text(en: "Verified", es: "Verificado")
+                        : EagleLocalization.text(en: "Review", es: "Revisar"),
                     systemImage: guardian.invalidCheckpointCount == 0 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.caption.weight(.bold))
@@ -1542,9 +1542,9 @@ struct EagleSystemView: View {
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(LaraL10n.text(en: "One tap. One safe way back.", es: "Un toque. Una forma segura de volver."))
+                Text(EagleLocalization.text(en: "One tap. One safe way back.", es: "Un toque. Una forma segura de volver."))
                     .font(.title2.bold())
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Scenes for speed, Guardian for confidence, Capsules for sharing.",
                     es: "Scenes para velocidad, Guardian para confianza y Capsules para compartir."
                 ))
@@ -1634,7 +1634,7 @@ struct EagleGuardianView: View {
                     emptyTimeline
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(LaraL10n.text(en: "Recovery timeline", es: "Línea de recuperación"))
+                        Text(EagleLocalization.text(en: "Recovery timeline", es: "Línea de recuperación"))
                             .font(.title3.bold())
                             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -1654,41 +1654,41 @@ struct EagleGuardianView: View {
         .onAppear { guardian.refresh() }
         .refreshable { guardian.refresh() }
         .confirmationDialog(
-            LaraL10n.text(en: "Restore this recovery point?", es: "¿Restaurar este punto?"),
+            EagleLocalization.text(en: "Restore this recovery point?", es: "¿Restaurar este punto?"),
             isPresented: Binding(
                 get: { restoreCandidate != nil },
                 set: { if !$0 { restoreCandidate = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button(LaraL10n.text(en: "Restore verified state", es: "Restaurar estado verificado")) {
+            Button(EagleLocalization.text(en: "Restore verified state", es: "Restaurar estado verificado")) {
                 if let restoreCandidate {
                     styleManager.restoreGuardianCheckpoint(restoreCandidate)
                 }
                 self.restoreCandidate = nil
             }
-            Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
                 restoreCandidate = nil
             }
         } message: {
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Guardian will create a new recovery point first, verify every stored file, and then restore.",
                 es: "Guardian creará primero un punto nuevo, verificará cada archivo guardado y luego restaurará."
             ))
         }
         .confirmationDialog(
-            LaraL10n.text(en: "Delete recovery point?", es: "¿Eliminar punto de recuperación?"),
+            EagleLocalization.text(en: "Delete recovery point?", es: "¿Eliminar punto de recuperación?"),
             isPresented: Binding(
                 get: { deleteCandidate != nil },
                 set: { if !$0 { deleteCandidate = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button(LaraL10n.text(en: "Delete", es: "Eliminar"), role: .destructive) {
+            Button(EagleLocalization.text(en: "Delete", es: "Eliminar"), role: .destructive) {
                 if let deleteCandidate { guardian.delete(deleteCandidate) }
                 self.deleteCandidate = nil
             }
-            Button(LaraL10n.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
                 deleteCandidate = nil
             }
         }
@@ -1722,11 +1722,11 @@ struct EagleGuardianView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(guardian.statusTitle).font(.title2.bold())
                 Text(guardian.invalidCheckpointCount == 0
-                     ? LaraL10n.text(
+                     ? EagleLocalization.text(
                         en: "Every visible recovery point passed payload and per-file verification.",
                         es: "Cada punto visible pasó la verificación del paquete y de cada archivo."
                      )
-                     : LaraL10n.text(
+                     : EagleLocalization.text(
                         en: "\(guardian.invalidCheckpointCount) damaged point(s) are hidden and can never be restored.",
                         es: "\(guardian.invalidCheckpointCount) punto(s) dañados están ocultos y nunca se podrán restaurar."
                      ))
@@ -1735,9 +1735,9 @@ struct EagleGuardianView: View {
             }
 
             HStack(spacing: 10) {
-                guardianMetric(value: "\(guardian.checkpoints.count)", label: LaraL10n.text(en: "Points", es: "Puntos"))
-                guardianMetric(value: "12", label: LaraL10n.text(en: "Rolling limit", es: "Límite"))
-                guardianMetric(value: "2×", label: LaraL10n.text(en: "Verified", es: "Verificado"))
+                guardianMetric(value: "\(guardian.checkpoints.count)", label: EagleLocalization.text(en: "Points", es: "Puntos"))
+                guardianMetric(value: "12", label: EagleLocalization.text(en: "Rolling limit", es: "Límite"))
+                guardianMetric(value: "2×", label: EagleLocalization.text(en: "Verified", es: "Verificado"))
             }
         }
         .padding(20)
@@ -1759,13 +1759,13 @@ struct EagleGuardianView: View {
     private func pendingCard(_ checkpoint: EagleGuardianCheckpoint) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(
-                LaraL10n.text(en: "Interrupted change detected", es: "Se detectó un cambio interrumpido"),
+                EagleLocalization.text(en: "Interrupted change detected", es: "Se detectó un cambio interrumpido"),
                 systemImage: "bolt.shield.fill"
             )
             .font(.headline)
             .foregroundStyle(.orange)
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Eagle found a protected state from an operation that did not finish. You can recover it or discard it after checking your phone.",
                 es: "Eagle encontró un estado protegido de una operación que no terminó. Puedes recuperarlo o descartarlo después de revisar tu iPhone."
             ))
@@ -1773,13 +1773,13 @@ struct EagleGuardianView: View {
                 .foregroundStyle(.secondary)
 
             HStack {
-                Button(LaraL10n.text(en: "Recover", es: "Recuperar")) {
+                Button(EagleLocalization.text(en: "Recover", es: "Recuperar")) {
                     restoreCandidate = checkpoint
                 }
                 .buttonStyle(.borderedProminent)
                 // The contrasting colour on the black/white fill, grey while disabled.
                 .eagleProminentLabel()
-                Button(LaraL10n.text(en: "Discard", es: "Descartar"), role: .destructive) {
+                Button(EagleLocalization.text(en: "Discard", es: "Descartar"), role: .destructive) {
                     guardian.discardPendingRecovery()
                 }
                 .buttonStyle(.bordered)
@@ -1795,9 +1795,9 @@ struct EagleGuardianView: View {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 34))
                 .foregroundStyle(.secondary)
-            Text(LaraL10n.text(en: "Your timeline starts automatically", es: "Tu línea comienza automáticamente"))
+            Text(EagleLocalization.text(en: "Your timeline starts automatically", es: "Tu línea comienza automáticamente"))
                 .font(.headline)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Apply a Style or Scene. Eagle will protect the files it is about to touch—there is no backup button to remember.",
                 es: "Aplica un Estilo o Scene. Eagle protegerá los archivos que va a tocar; no hay un botón de respaldo que recordar."
             ))
@@ -1838,13 +1838,13 @@ struct EagleGuardianView: View {
                 HStack(spacing: 12) {
                     Label("\(checkpoint.manifest.count)", systemImage: "doc.fill")
                     Label(ByteCountFormatter.string(fromByteCount: Int64(checkpoint.verifiedByteCount), countStyle: .file), systemImage: "externaldrive.fill")
-                    Label(LaraL10n.text(en: "Verified", es: "Verificado"), systemImage: "checkmark.seal.fill")
+                    Label(EagleLocalization.text(en: "Verified", es: "Verificado"), systemImage: "checkmark.seal.fill")
                         .foregroundStyle(.green)
                 }
                 .font(.caption2)
 
                 HStack {
-                    Button(LaraL10n.text(en: "Restore", es: "Restaurar")) {
+                    Button(EagleLocalization.text(en: "Restore", es: "Restaurar")) {
                         restoreCandidate = checkpoint
                     }
                     .buttonStyle(.bordered)
@@ -1867,9 +1867,9 @@ struct EagleGuardianView: View {
 
     private var guardianRules: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(LaraL10n.text(en: "Guardian rules", es: "Reglas de Guardian"), systemImage: "lock.fill")
+            Label(EagleLocalization.text(en: "Guardian rules", es: "Reglas de Guardian"), systemImage: "lock.fill")
                 .font(.headline)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "• A new restore never starts until the current files are protected.\n• A damaged checksum is blocked, not ignored.\n• Only Eagle-owned wallpaper additions are removed.\n• The newest 12 points are kept automatically.",
                 es: "• Una restauración no comienza hasta proteger los archivos actuales.\n• Un checksum dañado se bloquea, no se ignora.\n• Solo se retiran fondos agregados por Eagle.\n• Se conservan automáticamente los 12 puntos más recientes."
             ))
@@ -1908,7 +1908,7 @@ struct EagleScenesView: View {
 
                 momentCard
 
-                Text(LaraL10n.text(en: "Ready-made Scenes", es: "Scenes listas"))
+                Text(EagleLocalization.text(en: "Ready-made Scenes", es: "Scenes listas"))
                     .font(.title3.bold())
 
                 ForEach(EagleScene.builtIns) { scene in
@@ -1916,13 +1916,13 @@ struct EagleScenesView: View {
                 }
 
                 HStack {
-                    Text(LaraL10n.text(en: "Your Scenes", es: "Tus Scenes"))
+                    Text(EagleLocalization.text(en: "Your Scenes", es: "Tus Scenes"))
                         .font(.title3.bold())
                     Spacer()
                     Button {
                         showingEditor = true
                     } label: {
-                        Label(LaraL10n.text(en: "New", es: "Nueva"), systemImage: "plus")
+                        Label(EagleLocalization.text(en: "New", es: "Nueva"), systemImage: "plus")
                     }
                     .buttonStyle(.bordered)
                 }
@@ -1934,9 +1934,9 @@ struct EagleScenesView: View {
                         VStack(spacing: 10) {
                             Image(systemName: "plus.rectangle.on.rectangle")
                                 .font(.title)
-                            Text(LaraL10n.text(en: "Create your first Scene", es: "Crea tu primera Scene"))
+                            Text(EagleLocalization.text(en: "Create your first Scene", es: "Crea tu primera Scene"))
                                 .font(.headline)
-                            Text(LaraL10n.text(
+                            Text(EagleLocalization.text(
                                 en: "Choose one look, the parts you want, and your Dock. Eagle handles the order and recovery.",
                                 es: "Elige un estilo, las partes que quieres y tu Dock. Eagle controla el orden y la recuperación."
                             ))
@@ -1955,7 +1955,7 @@ struct EagleScenesView: View {
                         sceneCard(scene)
                             .contextMenu {
                                 Button(role: .destructive) { manager.delete(scene) } label: {
-                                    Label(LaraL10n.text(en: "Delete Scene", es: "Eliminar Scene"), systemImage: "trash")
+                                    Label(EagleLocalization.text(en: "Delete Scene", es: "Eliminar Scene"), systemImage: "trash")
                                 }
                             }
                     }
@@ -1990,7 +1990,7 @@ struct EagleScenesView: View {
         .overlay {
             if manager.isApplying {
                 EagleBlockingProgress(
-                    title: LaraL10n.text(en: "Applying Scene safely", es: "Aplicando Scene de forma segura"),
+                    title: EagleLocalization.text(en: "Applying Scene safely", es: "Aplicando Scene de forma segura"),
                     progress: manager.progress
                 )
             }
@@ -2002,8 +2002,8 @@ struct EagleScenesView: View {
             HStack {
                 Label(
                     report.isPending
-                        ? LaraL10n.text(en: "Scene pending", es: "Scene pendiente")
-                        : LaraL10n.text(en: "Last Scene result", es: "Último resultado de Scene"),
+                        ? EagleLocalization.text(en: "Scene pending", es: "Scene pendiente")
+                        : EagleLocalization.text(en: "Last Scene result", es: "Último resultado de Scene"),
                     systemImage: report.isPending ? "clock.badge.exclamationmark" : "checklist"
                 )
                 .font(.headline)
@@ -2050,13 +2050,13 @@ struct EagleScenesView: View {
                     .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 Spacer()
                 Text(manager.activeScene == nil
-                     ? LaraL10n.text(en: "ONE TAP", es: "UN TOQUE")
-                     : LaraL10n.text(en: "ACTIVE", es: "ACTIVA"))
+                     ? EagleLocalization.text(en: "ONE TAP", es: "UN TOQUE")
+                     : EagleLocalization.text(en: "ACTIVE", es: "ACTIVA"))
                     .font(.caption.monospaced().bold())
             }
-            Text(manager.activeScene?.localizedName ?? LaraL10n.text(en: "Your phone, by moment", es: "Tu iPhone, según el momento"))
+            Text(manager.activeScene?.localizedName ?? EagleLocalization.text(en: "Your phone, by moment", es: "Tu iPhone, según el momento"))
                 .font(.title2.bold())
-            Text(manager.activeScene?.summary ?? LaraL10n.text(
+            Text(manager.activeScene?.summary ?? EagleLocalization.text(
                 en: "A Scene coordinates Style, Dock, and optional icons as one protected transaction.",
                 es: "Una Scene coordina Estilo, Dock e iconos opcionales como una transacción protegida."
             ))
@@ -2115,14 +2115,14 @@ struct EagleScenesView: View {
                 Button {
                     previewScene = moment.scene
                 } label: {
-                    Label(LaraL10n.text(en: "Preview", es: "Vista previa"), systemImage: "eye.fill")
+                    Label(EagleLocalization.text(en: "Preview", es: "Vista previa"), systemImage: "eye.fill")
                 }
                 .buttonStyle(.bordered)
 
                 Button {
                     manager.apply(moment.scene)
                 } label: {
-                    Label(LaraL10n.text(en: "Use Moment", es: "Usar Moment"), systemImage: "sparkles")
+                    Label(EagleLocalization.text(en: "Use Moment", es: "Usar Moment"), systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(EagleVisualTheme.actionFill)
@@ -2132,12 +2132,12 @@ struct EagleScenesView: View {
                     Button {
                         let saved = moment.scene.importedCopy()
                         manager.save(saved)
-                        manager.notice = EagleNotice(LaraL10n.text(
+                        manager.notice = EagleNotice(EagleLocalization.text(
                             en: "\(saved.localizedName) was saved to Your Scenes.",
                             es: "\(saved.localizedName) se guardó en Tus Scenes."
                         ))
                     } label: {
-                        Label(LaraL10n.text(en: "Save as Scene", es: "Guardar como Scene"), systemImage: "square.and.arrow.down")
+                        Label(EagleLocalization.text(en: "Save as Scene", es: "Guardar como Scene"), systemImage: "square.and.arrow.down")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -2196,9 +2196,9 @@ struct EagleScenesView: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel(LaraL10n.text(en: "Preview Scene", es: "Vista previa de Scene"))
+                .accessibilityLabel(EagleLocalization.text(en: "Preview Scene", es: "Vista previa de Scene"))
 
-                Button(LaraL10n.text(en: "Apply", es: "Aplicar")) {
+                Button(EagleLocalization.text(en: "Apply", es: "Aplicar")) {
                     manager.apply(scene)
                 }
                 .buttonStyle(EagleApplyButtonStyle(busy: manager.isApplying, compact: true))
@@ -2221,10 +2221,10 @@ private enum EagleSceneAuraColorPreset: String, CaseIterable, Identifiable {
 
     var localizedName: String {
         switch self {
-        case .cyan: return LaraL10n.text(en: "Electric cyan", es: "Cian eléctrico")
-        case .violet: return LaraL10n.text(en: "Deep violet", es: "Violeta intenso")
-        case .pink: return LaraL10n.text(en: "Neon pink", es: "Rosa neón")
-        case .amber: return LaraL10n.text(en: "Warm amber", es: "Ámbar cálido")
+        case .cyan: return EagleLocalization.text(en: "Electric cyan", es: "Cian eléctrico")
+        case .violet: return EagleLocalization.text(en: "Deep violet", es: "Violeta intenso")
+        case .pink: return EagleLocalization.text(en: "Neon pink", es: "Rosa neón")
+        case .amber: return EagleLocalization.text(en: "Warm amber", es: "Ámbar cálido")
         }
     }
 
@@ -2301,25 +2301,25 @@ private struct EagleSceneEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(LaraL10n.text(en: "Scene name", es: "Nombre de la Scene"), text: $name)
+                    TextField(EagleLocalization.text(en: "Scene name", es: "Nombre de la Scene"), text: $name)
                         .textInputAutocapitalization(.words)
-                    Picker(LaraL10n.text(en: "Look", es: "Estilo"), selection: $packID) {
+                    Picker(EagleLocalization.text(en: "Look", es: "Estilo"), selection: $packID) {
                         ForEach(CompleteStylePack.all) { pack in
                             Label(pack.localizedName, systemImage: pack.symbol).tag(pack.id)
                         }
                     }
                 } header: {
-                    Text(LaraL10n.text(en: "Identity", es: "Identidad"))
+                    Text(EagleLocalization.text(en: "Identity", es: "Identidad"))
                 }
 
                 Section {
-                    Toggle(LaraL10n.text(en: "Wallpaper", es: "Fondo"), isOn: $wallpaper)
-                    Toggle(LaraL10n.text(en: "Passcode", es: "Código"), isOn: $passcode)
-                    Toggle(LaraL10n.text(en: "Wallet card", es: "Tarjeta de Wallet"), isOn: $card)
+                    Toggle(EagleLocalization.text(en: "Wallpaper", es: "Fondo"), isOn: $wallpaper)
+                    Toggle(EagleLocalization.text(en: "Passcode", es: "Código"), isOn: $passcode)
+                    Toggle(EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet"), isOn: $card)
                 } header: {
-                    Text(LaraL10n.text(en: "Style parts", es: "Partes del estilo"))
+                    Text(EagleLocalization.text(en: "Style parts", es: "Partes del estilo"))
                 } footer: {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Unavailable parts are skipped without stopping compatible ones.",
                         es: "Las partes no disponibles se omiten sin detener las compatibles."
                     ))
@@ -2327,27 +2327,27 @@ private struct EagleSceneEditorView: View {
 
                 Section {
                     Toggle(
-                        LaraL10n.text(en: "Mix a different Style for each part", es: "Mezclar un Estilo diferente en cada parte"),
+                        EagleLocalization.text(en: "Mix a different Style for each part", es: "Mezclar un Estilo diferente en cada parte"),
                         isOn: $fusion
                     )
 
                     if fusion {
                         if wallpaper {
-                            Picker(LaraL10n.text(en: "Wallpaper look", es: "Estilo del fondo"), selection: $wallpaperPackID) {
+                            Picker(EagleLocalization.text(en: "Wallpaper look", es: "Estilo del fondo"), selection: $wallpaperPackID) {
                                 ForEach(CompleteStylePack.all) { pack in
                                     Text(pack.localizedName).tag(pack.id)
                                 }
                             }
                         }
                         if passcode {
-                            Picker(LaraL10n.text(en: "Passcode look", es: "Estilo del código"), selection: $passcodePackID) {
+                            Picker(EagleLocalization.text(en: "Passcode look", es: "Estilo del código"), selection: $passcodePackID) {
                                 ForEach(CompleteStylePack.all) { pack in
                                     Text(pack.localizedName).tag(pack.id)
                                 }
                             }
                         }
                         if card {
-                            Picker(LaraL10n.text(en: "Card look", es: "Estilo de tarjeta"), selection: $cardPackID) {
+                            Picker(EagleLocalization.text(en: "Card look", es: "Estilo de tarjeta"), selection: $cardPackID) {
                                 ForEach(CompleteStylePack.all) { pack in
                                     Text(pack.localizedName).tag(pack.id)
                                 }
@@ -2358,11 +2358,11 @@ private struct EagleSceneEditorView: View {
                     Text("Scene Fusion")
                 } footer: {
                     Text(fusion
-                         ? LaraL10n.text(
+                         ? EagleLocalization.text(
                             en: "Fusion creates one protected Scene from several Eagle Styles.",
                             es: "Fusion crea una Scene protegida desde varios Estilos de Eagle."
                          )
-                         : LaraL10n.text(
+                         : EagleLocalization.text(
                             en: "Optional. Leave this off to keep one consistent look.",
                             es: "Opcional. Déjalo apagado para conservar un solo estilo."
                          ))
@@ -2376,14 +2376,14 @@ private struct EagleSceneEditorView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle(
-                        LaraL10n.text(en: "Include current icon setup", es: "Incluir configuración actual de iconos"),
+                        EagleLocalization.text(en: "Include current icon setup", es: "Incluir configuración actual de iconos"),
                         isOn: $includeCurrentIcons
                     )
                     .disabled(iconManager.selectedThemeNames.isEmpty && iconManager.selectedIconShape == .original)
                 } header: {
-                    Text(LaraL10n.text(en: "Home Screen", es: "Pantalla de inicio"))
+                    Text(EagleLocalization.text(en: "Home Screen", es: "Pantalla de inicio"))
                 } footer: {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Eagle stores theme names, never third-party icon files, inside a Scene.",
                         es: "Eagle guarda nombres de temas, nunca archivos de iconos de terceros, dentro de una Scene."
                     ))
@@ -2392,12 +2392,12 @@ private struct EagleSceneEditorView: View {
                 Section {
                     Toggle("Dynamic Island Aura", isOn: $includeIslandAura)
                     if includeIslandAura {
-                        Picker(LaraL10n.text(en: "Island effect", es: "Efecto de Island"), selection: $islandAuraMode) {
+                        Picker(EagleLocalization.text(en: "Island effect", es: "Efecto de Island"), selection: $islandAuraMode) {
                             ForEach(islandAuraModes) { mode in
                                 Text(mode.localizedName).tag(mode)
                             }
                         }
-                        Picker(LaraL10n.text(en: "Island color", es: "Color de Island"), selection: $islandAuraColor) {
+                        Picker(EagleLocalization.text(en: "Island color", es: "Color de Island"), selection: $islandAuraColor) {
                             ForEach(EagleSceneAuraColorPreset.allCases) { preset in
                                 Label(preset.localizedName, systemImage: "circle.fill")
                                     .foregroundStyle(preset.color)
@@ -2408,12 +2408,12 @@ private struct EagleSceneEditorView: View {
 
                     Toggle("Dock Aura", isOn: $includeDockAura)
                     if includeDockAura {
-                        Picker(LaraL10n.text(en: "Dock effect", es: "Efecto del Dock"), selection: $dockAuraMode) {
+                        Picker(EagleLocalization.text(en: "Dock effect", es: "Efecto del Dock"), selection: $dockAuraMode) {
                             ForEach(dockAuraModes) { mode in
                                 Text(mode.localizedName).tag(mode)
                             }
                         }
-                        Picker(LaraL10n.text(en: "Dock color", es: "Color del Dock"), selection: $dockAuraColor) {
+                        Picker(EagleLocalization.text(en: "Dock color", es: "Color del Dock"), selection: $dockAuraColor) {
                             ForEach(EagleSceneAuraColorPreset.allCases) { preset in
                                 Label(preset.localizedName, systemImage: "circle.fill")
                                     .foregroundStyle(preset.color)
@@ -2424,7 +2424,7 @@ private struct EagleSceneEditorView: View {
                 } header: {
                     Text("Aura profiles")
                 } footer: {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Island and Dock keep separate modes and RGB colors. Eagle applies them one at a time and never restarts the iPhone automatically.",
                         es: "Island y Dock conservan modos y colores RGB separados. Eagle los aplica uno por uno y nunca reinicia el iPhone automáticamente."
                     ))
@@ -2437,14 +2437,14 @@ private struct EagleSceneEditorView: View {
                     cardPackID = packID
                 }
             }
-            .navigationTitle(LaraL10n.text(en: "New Scene", es: "Nueva Scene"))
+            .navigationTitle(EagleLocalization.text(en: "New Scene", es: "Nueva Scene"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(LaraL10n.text(en: "Cancel", es: "Cancelar")) { dismiss() }
+                    Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(LaraL10n.text(en: "Save", es: "Guardar")) { save() }
+                    Button(EagleLocalization.text(en: "Save", es: "Guardar")) { save() }
                         .disabled(trimmedName.isEmpty || (![wallpaper, passcode, card].contains(true) && dockCapacity == 4 && !includeCurrentIcons))
                 }
             }
@@ -2499,7 +2499,7 @@ struct EagleCapsulesView: View {
                 Button {
                     importing = true
                 } label: {
-                    Label(LaraL10n.text(en: "Import Eagle Capsule", es: "Importar Eagle Capsule"), systemImage: "square.and.arrow.down.fill")
+                    Label(EagleLocalization.text(en: "Import Eagle Capsule", es: "Importar Eagle Capsule"), systemImage: "square.and.arrow.down.fill")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
@@ -2509,9 +2509,9 @@ struct EagleCapsulesView: View {
                 .eagleProminentLabel()
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(LaraL10n.text(en: "Share a Scene", es: "Compartir una Scene"))
+                    Text(EagleLocalization.text(en: "Share a Scene", es: "Compartir una Scene"))
                         .font(.title3.bold())
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "The Capsule contains settings only. The recipient chooses when to apply them.",
                         es: "La Capsule solo contiene ajustes. La persona decide cuándo aplicarlos."
                     ))
@@ -2583,9 +2583,9 @@ struct EagleCapsulesView: View {
                 Text(".EAGLE")
                     .font(.caption.monospaced().bold())
             }
-            Text(LaraL10n.text(en: "Share the recipe, not the risk.", es: "Comparte la receta, no el riesgo."))
+            Text(EagleLocalization.text(en: "Share the recipe, not the risk.", es: "Comparte la receta, no el riesgo."))
                 .font(.title2.bold())
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "A Capsule is a tiny, versioned Scene with a SHA-256 checksum. It cannot carry executable code or system paths.",
                 es: "Una Capsule es una Scene pequeña y versionada con checksum SHA-256. No puede llevar código ejecutable ni rutas del sistema."
             ))
@@ -2601,12 +2601,12 @@ struct EagleCapsulesView: View {
 
     private var capsuleSafety: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Label(LaraL10n.text(en: "Import firewall", es: "Firewall de importación"), systemImage: "firewall.fill")
+            Label(EagleLocalization.text(en: "Import firewall", es: "Firewall de importación"), systemImage: "firewall.fill")
                 .font(.headline)
-            capsuleRule("512 KB", LaraL10n.text(en: "Hard size limit", es: "Límite rígido"))
-            capsuleRule("SHA-256", LaraL10n.text(en: "Payload must match", es: "El paquete debe coincidir"))
-            capsuleRule("v1", LaraL10n.text(en: "Known schema only", es: "Solo esquema conocido"))
-            capsuleRule("0", LaraL10n.text(en: "Executable files and paths", es: "Ejecutables y rutas"))
+            capsuleRule("512 KB", EagleLocalization.text(en: "Hard size limit", es: "Límite rígido"))
+            capsuleRule("SHA-256", EagleLocalization.text(en: "Payload must match", es: "El paquete debe coincidir"))
+            capsuleRule("v1", EagleLocalization.text(en: "Known schema only", es: "Solo esquema conocido"))
+            capsuleRule("0", EagleLocalization.text(en: "Executable files and paths", es: "Ejecutables y rutas"))
         }
         .padding(17)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -2649,7 +2649,7 @@ struct EagleCapsulesView: View {
             }
             let scene = try EagleCapsuleCodec.decode(Data(contentsOf: url, options: .mappedIfSafe))
             scenes.save(scene)
-            notice = EagleNotice(LaraL10n.text(
+            notice = EagleNotice(EagleLocalization.text(
                 en: "\(scene.localizedName) was verified and added to Your Scenes. Nothing was applied automatically.",
                 es: "\(scene.localizedName) fue verificada y añadida a Tus Scenes. Nada se aplicó automáticamente."
             ))

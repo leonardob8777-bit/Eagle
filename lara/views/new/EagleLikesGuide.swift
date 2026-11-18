@@ -23,7 +23,7 @@ struct EagleLikesGuide: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
-                    Button(LaraL10n.text(en: "Skip", es: "Saltar"), action: close)
+                    Button(EagleLocalization.text(en: "Skip", es: "Saltar"), action: close)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                         .padding(.horizontal, 14)
@@ -63,15 +63,15 @@ struct EagleLikesGuide: View {
 
             VStack(spacing: 8) {
                 Text(step == 0
-                     ? LaraL10n.text(en: "Like what you love", es: "Dale like a lo que te guste")
-                     : LaraL10n.text(en: "People on Eagle now", es: "Gente usando Eagle ahora"))
+                     ? EagleLocalization.text(en: "Like what you love", es: "Dale like a lo que te guste")
+                     : EagleLocalization.text(en: "People on Eagle now", es: "Gente usando Eagle ahora"))
                     .font(.title3.weight(.bold))
                     .multilineTextAlignment(.center)
                 Text(step == 0
-                     ? LaraL10n.text(
+                     ? EagleLocalization.text(
                         en: "Tap the heart on any wallpaper, passcode, dock or island. The most liked come first, and number one wears the HOT tag.",
                         es: "Toca el corazón en cualquier fondo, passcode, dock o isla. Los que más likes tienen salen primero, y el número uno lleva la etiqueta HOT.")
-                     : LaraL10n.text(
+                     : EagleLocalization.text(
                         en: "At the top, under Settings, you see how many people have Eagle open. Red when fewer than 5, green from 5.",
                         es: "Arriba, debajo de Ajustes, ves cuántas personas tienen Eagle abierto. En rojo si son menos de 5, en verde desde 5."))
                     .font(.subheadline)
@@ -94,8 +94,8 @@ struct EagleLikesGuide: View {
 
             Button(action: next) {
                 Text(step == lastStep
-                     ? LaraL10n.text(en: "Got it", es: "Entendido")
-                     : LaraL10n.text(en: "Next", es: "Siguiente"))
+                     ? EagleLocalization.text(en: "Got it", es: "Entendido")
+                     : EagleLocalization.text(en: "Next", es: "Siguiente"))
             }
             .buttonStyle(EagleApplyButtonStyle())
         }
@@ -148,12 +148,12 @@ struct EagleLikesGuide: View {
         HStack(spacing: 28) {
             VStack(spacing: 10) {
                 EagleOnlineBadge(sample: 3)
-                Text(LaraL10n.text(en: "Under 5", es: "Menos de 5"))
+                Text(EagleLocalization.text(en: "Under 5", es: "Menos de 5"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             VStack(spacing: 10) {
                 EagleOnlineBadge(sample: 24)
-                Text(LaraL10n.text(en: "5 or more", es: "5 o más"))
+                Text(EagleLocalization.text(en: "5 or more", es: "5 o más"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

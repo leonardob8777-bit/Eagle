@@ -10,9 +10,9 @@ enum IconThemeGalleryFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .random: return LaraL10n.text(en: "Discover", es: "Descubrir")
-        case .newest: return LaraL10n.text(en: "Newest", es: "Más recientes")
-        case .oldest: return LaraL10n.text(en: "Oldest", es: "Más antiguos")
+        case .random: return EagleLocalization.text(en: "Discover", es: "Descubrir")
+        case .newest: return EagleLocalization.text(en: "Newest", es: "Más recientes")
+        case .oldest: return EagleLocalization.text(en: "Oldest", es: "Más antiguos")
         }
     }
 }

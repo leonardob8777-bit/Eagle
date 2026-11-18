@@ -16,7 +16,7 @@ public struct AppInfoCell: View {
             VStack(alignment: .leading) {
                 Text(AppInfo.appName)
                     .font(.system(.title3, weight: .semibold))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Version \(AppInfo.appVersion) (\(AppInfo.appBuild))",
                     es: "Versión \(AppInfo.appVersion) (\(AppInfo.appBuild))"
                 ))

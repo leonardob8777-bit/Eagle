@@ -6,7 +6,7 @@ import Foundation
         let savedArguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(savedArguments, forName: UserDefaults.argumentDomain) }
         let key = EagleLanguage.storageKey
-        precondition(key == "lara.interfaceLanguage" && key == LaraLanguage.storageKey)
+        precondition(key == "lara.interfaceLanguage")
         precondition(key == PublicLanguage.storageKey)
         precondition(defaults.object(forKey: key) == nil, "Fixture requires an isolated preference domain")
         let persistentBefore = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)
@@ -19,8 +19,7 @@ import Foundation
         precondition(EagleLanguage.chinese.displayName == "简体中文" && EagleLanguage.chinese.shortName == "中文")
         for (index, language) in EagleLanguage.allCases.prefix(2).enumerated() {
             let reference = PublicLanguage.allCases[index]
-            let legacy: LaraLanguage = language
-            precondition(legacy == language && legacy.id == reference.id)
+            precondition(language.id == reference.id)
             precondition(language.locale.identifier == reference.locale.identifier)
             precondition(language.displayName == ["English", "Español"][index])
             precondition(language.displayName == reference.displayName)
@@ -75,6 +74,6 @@ import Foundation
         }
         let persistentAfter = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)
         precondition((persistentBefore as NSDictionary?) == (persistentAfter as NSDictionary?))
-        print("PASS: \(cases.count) preference/change cases, language metadata, live Gallery callback, aliases and \(hasResources ? "resource lookup" : "missing-bundle fallback")")
+        print("PASS: \(cases.count) preference/change cases, language metadata, live Gallery callback, text alias and \(hasResources ? "resource lookup" : "missing-bundle fallback")")
     }
 }

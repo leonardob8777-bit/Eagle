@@ -16,26 +16,26 @@ private enum BatteryAuraStyle: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .fill: return LaraL10n.text(en: "Fill", es: "Carga")
-        case .full: return LaraL10n.text(en: "Full", es: "Completa")
-        case .neon: return LaraL10n.text(en: "Neon", es: "Neón")
+        case .fill: return EagleLocalization.text(en: "Fill", es: "Carga")
+        case .full: return EagleLocalization.text(en: "Full", es: "Completa")
+        case .neon: return EagleLocalization.text(en: "Neon", es: "Neón")
         }
     }
 
     var summary: String {
         switch self {
         case .fill:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Colors the energy inside the battery while keeping the system outline.",
                 es: "Colorea la energía dentro de la batería y conserva el contorno del sistema."
             )
         case .full:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Colors the fill, outline, and charging bolt while keeping the percentage readable.",
                 es: "Colorea la carga, el contorno y el rayo, manteniendo legible el porcentaje."
             )
         case .neon:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Adds a focused glow around the fully colored battery glyph.",
                 es: "Añade un brillo concentrado alrededor del icono completo."
             )
@@ -140,7 +140,7 @@ struct BatteryAuraView: View {
                     Color.black.opacity(0.14).ignoresSafeArea()
                     VStack(spacing: 12) {
                         EagleRainbowSpinner(size: 28)
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "Coloring the system battery…",
                             es: "Coloreando la batería del sistema…"
                         ))
@@ -158,9 +158,9 @@ struct BatteryAuraView: View {
     private var previewCard: some View {
         VStack(spacing: 18) {
             VStack(spacing: 5) {
-                Text(LaraL10n.text(en: "Make power feel alive", es: "Haz que la energía cobre vida"))
+                Text(EagleLocalization.text(en: "Make power feel alive", es: "Haz que la energía cobre vida"))
                     .font(.title2.bold())
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "A verified color treatment for the system battery.",
                     es: "Un tratamiento de color verificado para la batería del sistema."
                 ))
@@ -201,8 +201,8 @@ struct BatteryAuraView: View {
                     .fill(activeStyleRaw == 0 ? Color.secondary.opacity(0.5) : Color.green)
                     .frame(width: 8, height: 8)
                 Text(activeStyleRaw == 0
-                     ? LaraL10n.text(en: "No verified Battery Aura", es: "Sin Battery Aura verificada")
-                     : LaraL10n.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
+                     ? EagleLocalization.text(en: "No verified Battery Aura", es: "Sin Battery Aura verificada")
+                     : EagleLocalization.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -245,16 +245,16 @@ struct BatteryAuraView: View {
         )
         .scaleEffect(1.12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LaraL10n.text(en: "Battery Aura preview", es: "Vista previa de Battery Aura"))
+        .accessibilityLabel(EagleLocalization.text(en: "Battery Aura preview", es: "Vista previa de Battery Aura"))
     }
 
     private var controlsCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(LaraL10n.text(en: "Your Battery", es: "Tu batería"))
+            Text(EagleLocalization.text(en: "Your Battery", es: "Tu batería"))
                 .font(.headline)
 
             Picker(
-                LaraL10n.text(en: "Style", es: "Estilo"),
+                EagleLocalization.text(en: "Style", es: "Estilo"),
                 selection: Binding(
                     get: { selectedStyle },
                     set: { selectedStyle = $0 }
@@ -273,7 +273,7 @@ struct BatteryAuraView: View {
             Divider()
 
             ColorPicker(
-                LaraL10n.text(en: "Battery color", es: "Color de batería"),
+                EagleLocalization.text(en: "Battery color", es: "Color de batería"),
                 selection: auraColorBinding,
                 supportsOpacity: false
             )
@@ -318,15 +318,15 @@ struct BatteryAuraView: View {
                 .font(.title3)
             VStack(alignment: .leading, spacing: 4) {
                 Text(supportedOS
-                     ? LaraL10n.text(en: "Bounded system change", es: "Cambio limitado del sistema")
-                     : LaraL10n.text(en: "Version not verified", es: "Versión no verificada"))
+                     ? EagleLocalization.text(en: "Bounded system change", es: "Cambio limitado del sistema")
+                     : EagleLocalization.text(en: "Version not verified", es: "Versión no verificada"))
                     .font(.subheadline.weight(.semibold))
                 Text(supportedOS
-                     ? LaraL10n.text(
+                     ? EagleLocalization.text(
                         en: "Eagle changes only battery views already exposed by SpringBoard on iOS 17 or 18. Some third-party apps redraw their own status bar, and a respring or recreated system view may end the effect.",
                         es: "Eagle cambia únicamente las vistas de batería que SpringBoard ya expone en iOS 17 o 18. Algunas apps redibujan su propia barra de estado, y un respring o una vista recreada puede terminar el efecto."
                      )
-                     : LaraL10n.text(
+                     : EagleLocalization.text(
                         en: "Battery Aura is currently limited to iOS 17 and 18 while its private battery surface is verified.",
                         es: "Battery Aura está limitada por ahora a iOS 17 y 18 mientras se verifica su superficie privada."
                      ))
@@ -350,7 +350,7 @@ struct BatteryAuraView: View {
             apply(style: selectedStyle.rawValue)
         } label: {
             Label(
-                LaraL10n.text(en: "Apply Battery Aura", es: "Aplicar Battery Aura"),
+                EagleLocalization.text(en: "Apply Battery Aura", es: "Aplicar Battery Aura"),
                 systemImage: "bolt.fill"
             )
             .font(.headline)
@@ -369,7 +369,7 @@ struct BatteryAuraView: View {
             apply(style: 0)
         } label: {
             Label(
-                LaraL10n.text(en: "Restore System Battery", es: "Restaurar batería del sistema"),
+                EagleLocalization.text(en: "Restore System Battery", es: "Restaurar batería del sistema"),
                 systemImage: "arrow.counterclockwise"
             )
             .font(.subheadline.weight(.semibold))
@@ -407,7 +407,7 @@ struct BatteryAuraView: View {
         guard supportedOS else {
             finish(
                 stage: "rejected.unsupported-os",
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Battery Aura is currently verified only on iOS 17 and 18.",
                     es: "Battery Aura está verificada por ahora únicamente en iOS 17 y 18."
                 )
@@ -417,7 +417,7 @@ struct BatteryAuraView: View {
         guard !isdebugged() else {
             finish(
                 stage: "rejected.debugger",
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Stop the Xcode run and open Eagle manually from the Home Screen before changing SpringBoard.",
                     es: "Detén la ejecución en Xcode y abre Eagle manualmente desde la pantalla de inicio antes de modificar SpringBoard."
                 )
@@ -427,7 +427,7 @@ struct BatteryAuraView: View {
         guard mgr.dsready else {
             finish(
                 stage: "rejected.access",
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Prepare Eagle access before changing the system battery.",
                     es: "Prepara el acceso de Eagle antes de cambiar la batería del sistema."
                 )
@@ -437,7 +437,7 @@ struct BatteryAuraView: View {
         if mgr.rcrunning, !(mgr.rcready && mgr.sbProc != nil) {
             finish(
                 stage: "rejected.session-busy",
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Eagle is already preparing a SpringBoard session. Wait for it to finish.",
                     es: "Eagle ya está preparando una sesión de SpringBoard. Espera a que termine."
                 )
@@ -448,7 +448,7 @@ struct BatteryAuraView: View {
         guard BatteryAuraApplyGate.begin() else {
             finish(
                 stage: "rejected.operation-in-flight",
-                message: LaraL10n.text(
+                message: EagleLocalization.text(
                     en: "Battery Aura is still finishing a previous system operation. Keep Eagle open and wait for its result before applying again.",
                     es: "Battery Aura todavía está terminando una operación anterior del sistema. Mantén Eagle abierto y espera el resultado antes de volver a aplicar."
                 )
@@ -461,7 +461,7 @@ struct BatteryAuraView: View {
             guard let process = self.mgr.sbProc else {
                 self.finish(
                     stage: "session.invalid",
-                    message: LaraL10n.text(
+                    message: EagleLocalization.text(
                         en: "Eagle connected to SpringBoard but did not receive a live session.",
                         es: "Eagle se conectó a SpringBoard, pero no recibió una sesión activa."
                     )
@@ -475,7 +475,7 @@ struct BatteryAuraView: View {
             guard targetPID > 0, probeResult == 0 || probeError == EPERM else {
                 self.finish(
                     stage: "session.stale",
-                    message: LaraL10n.text(
+                    message: EagleLocalization.text(
                         en: "The SpringBoard session is no longer alive. Reopen Eagle and prepare access again.",
                         es: "La sesión de SpringBoard ya no está activa. Vuelve a abrir Eagle y prepara el acceso otra vez."
                     )
@@ -510,11 +510,11 @@ struct BatteryAuraView: View {
                         self.activeStyleRaw = style
                         self.notice = BatteryAuraNotice(
                             message: style == 0
-                                ? LaraL10n.text(
+                                ? EagleLocalization.text(
                                     en: "The original system battery colors were restored.",
                                     es: "Se restauraron los colores originales de la batería del sistema."
                                 )
-                                : LaraL10n.text(
+                                : EagleLocalization.text(
                                     en: "Battery Aura was applied and verified on \(result) drawable system view\(result == 1 ? "" : "s"). Return to the Home Screen to see the SpringBoard battery.",
                                     es: "Battery Aura fue aplicada y verificada en \(result) vista\(result == 1 ? "" : "s") dibujable\(result == 1 ? "" : "s") del sistema. Vuelve a la pantalla de inicio para ver la batería de SpringBoard."
                                 )
@@ -544,7 +544,7 @@ struct BatteryAuraView: View {
                         stage: "session.init.failure",
                         message: detail?.isEmpty == false
                             ? detail!
-                            : LaraL10n.text(
+                            : EagleLocalization.text(
                                 en: "Eagle could not start the live SpringBoard session.",
                                 es: "Eagle no pudo iniciar la sesión en vivo con SpringBoard."
                             )
@@ -568,54 +568,54 @@ struct BatteryAuraView: View {
     private func message(for result: Int32) -> String {
         switch result {
         case -2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not expose a live battery view. Unlock the iPhone, visit the Home or Lock Screen once, reopen Eagle, and try again.",
                 es: "SpringBoard no mostró una vista activa de batería. Desbloquea el iPhone, visita una vez la pantalla de inicio o bloqueo, vuelve a Eagle e inténtalo otra vez."
             )
         case -3:
-            return LaraL10n.text(en: "The selected Battery Aura style is invalid.", es: "El estilo seleccionado de Battery Aura no es válido.")
+            return EagleLocalization.text(en: "The selected Battery Aura style is invalid.", es: "El estilo seleccionado de Battery Aura no es válido.")
         case -4:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The SpringBoard session did not provide an isolated call thread. Nothing was changed.",
                 es: "La sesión de SpringBoard no proporcionó un hilo aislado. No se cambió nada."
             )
         case -5:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Battery Aura is currently limited to verified iOS 17 and 18 surfaces.",
                 es: "Battery Aura está limitada actualmente a superficies verificadas de iOS 17 y 18."
             )
         case -6:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard could not create the requested battery color. Nothing was changed.",
                 es: "SpringBoard no pudo crear el color solicitado para la batería. No se cambió nada."
             )
         case -7:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Battery Aura caught an Objective-C exception and stopped. Copy the end of Documents/lara.log before trying again.",
                 es: "Battery Aura detectó una excepción de Objective-C y se detuvo. Copia el final de Documents/lara.log antes de volver a intentarlo."
             )
         case -8:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle found the status-bar battery container, but iOS did not expose its drawable battery glyph. Visit the Home Screen once, reopen Eagle, and try again.",
                 es: "Eagle encontró el contenedor de batería de la barra de estado, pero iOS no mostró su icono dibujable. Visita una vez la pantalla de inicio, vuelve a Eagle e inténtalo otra vez."
             )
         case -9:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle found the real battery glyph but could not install its reversible color route. Nothing was reported as applied.",
                 es: "Eagle encontró el icono real de batería, pero no pudo instalar su ruta reversible de color. No se marcó como aplicado."
             )
         case -10:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "UIKit repainted the battery with a different color during verification. Eagle restored the original view instead of reporting a false success.",
                 es: "UIKit volvió a dibujar la batería con otro color durante la verificación. Eagle restauró la vista original en lugar de mostrar un éxito falso."
             )
         case -11:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "This iOS battery surface exposes Fill but not the private outline and percentage routes required by Full or Neon. Select Fill and apply again.",
                 es: "La superficie de batería de esta versión de iOS permite Carga, pero no las rutas privadas de contorno y porcentaje que requieren Completa o Neón. Selecciona Carga y vuelve a aplicar."
             )
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard rejected the Battery Aura update. Nothing was changed.",
                 es: "SpringBoard rechazó la actualización de Battery Aura. No se cambió nada."
             )

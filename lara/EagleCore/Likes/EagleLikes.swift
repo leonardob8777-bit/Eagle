@@ -242,9 +242,9 @@ struct EagleLikeButton: View {
         }
         .buttonStyle(EaglePressableStyle(kind: .swatch))
         .accessibilityLabel(isLiked
-            ? LaraL10n.text(en: "Remove like", es: "Quitar me gusta")
-            : LaraL10n.text(en: "Like", es: "Me gusta"))
-        .accessibilityValue(LaraL10n.text(en: "\(count) likes", es: "\(count) me gusta"))
+            ? EagleLocalization.text(en: "Remove like", es: "Quitar me gusta")
+            : EagleLocalization.text(en: "Like", es: "Me gusta"))
+        .accessibilityValue(EagleLocalization.text(en: "\(count) likes", es: "\(count) me gusta"))
     }
 }
 
@@ -263,7 +263,7 @@ struct EagleHotBadge: View {
         .padding(.horizontal, 7)
         .frame(height: 20)
         .background(Color.white, in: Capsule())
-        .accessibilityLabel(LaraL10n.text(en: "Most liked", es: "El más gustado"))
+        .accessibilityLabel(EagleLocalization.text(en: "Most liked", es: "El más gustado"))
     }
 }
 
@@ -305,7 +305,7 @@ struct EagleOnlineBadge: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "\(online) people using Eagle now",
                 es: "\(online) personas usando Eagle ahora"
             ))

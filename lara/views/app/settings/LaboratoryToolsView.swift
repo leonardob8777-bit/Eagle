@@ -30,7 +30,7 @@ struct LaboratoryToolsView: View {
     }
 
     private var discordFooter: Text {
-        Text(LocalizedStringKey(LaraL10n.text(
+        Text(LocalizedStringKey(EagleLocalization.text(
             en: "Deleting and fetching the kernelcache again may fix some issues. Try this before asking for help on [Discord](https://discord.gg/gw8PcRF3Jr).",
             es: "Borrar y volver a obtener el kernelcache puede resolver algunos problemas. Pruébalo antes de pedir ayuda en [Discord](https://discord.gg/gw8PcRF3Jr)."
         )))
@@ -41,7 +41,7 @@ struct LaboratoryToolsView: View {
             HStack(spacing: 12) {
                 SettingsIcon(systemImage: "testtube.2", size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(LaraL10n.text(en: "System laboratory", es: "Laboratorio del sistema"))
+                    Text(EagleLocalization.text(en: "System laboratory", es: "Laboratorio del sistema"))
                         .font(.headline)
                     Text("Kernelcache · Offsets · RemoteCall")
                         .font(.caption)
@@ -49,7 +49,7 @@ struct LaboratoryToolsView: View {
                 }
             }
             HStack(spacing: 8) {
-                laboratoryStatus(LaraL10n.text(en: "Access", es: "Acceso"), ready: mgr.dsready)
+                laboratoryStatus(EagleLocalization.text(en: "Access", es: "Acceso"), ready: mgr.dsready)
                 laboratoryStatus("Offsets", ready: mgr.hasOffsets)
             }
         }
@@ -68,8 +68,8 @@ struct LaboratoryToolsView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ready ? Color.primary : Color.secondary)
             Text(ready
-                 ? LaraL10n.text(en: "Ready", es: "Listo")
-                 : LaraL10n.text(en: "Not ready", es: "Sin preparar"))
+                 ? EagleLocalization.text(en: "Ready", es: "Listo")
+                 : EagleLocalization.text(en: "Not ready", es: "Sin preparar"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -83,7 +83,7 @@ struct LaboratoryToolsView: View {
             List {
                 laboratorySections
             }
-            .eagleSettingsList(title: LaraL10n.text(en: "Laboratory Tools", es: "Herramientas de Laboratorio"), dismiss: dismiss)
+            .eagleSettingsList(title: EagleLocalization.text(en: "Laboratory Tools", es: "Herramientas de Laboratorio"), dismiss: dismiss)
             .fileImporter(isPresented: $showkcacheimport, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
@@ -138,7 +138,7 @@ struct LaboratoryToolsView: View {
         if !advancedToolsAllowed {
             Section {
                 Label(
-                    LaraL10n.text(
+                    EagleLocalization.text(
                         en: "Choose the Laboratory channel on Customize to use these tools.",
                         es: "Elige el canal Laboratorio en Personalizar para usar estas herramientas."
                     ),
@@ -149,7 +149,7 @@ struct LaboratoryToolsView: View {
         } else {
             Section {
                 Picker(
-                    LaraL10n.text(en: "Access method", es: "Método de acceso"),
+                    EagleLocalization.text(en: "Access method", es: "Método de acceso"),
                     selection: $selectedMethod
                 ) {
                     ForEach(EagleAccessMethod.allCases, id: \.self) { method in
@@ -158,16 +158,16 @@ struct LaboratoryToolsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .accessibilityLabel(LaraL10n.text(en: "Access method", es: "Método de acceso"))
+                .accessibilityLabel(EagleLocalization.text(en: "Access method", es: "Método de acceso"))
                 .onChange(of: selectedMethod) { newValue in
                     EaglePreferenceMigration.persistAccessMethod(newValue.rawValue)
                 }
 
                 NavigationLink(destination: OffsetManagementView()) {
-                    SettingsRowLabel(LaraL10n.text(en: "Modify offsets", es: "Modificar offsets"), systemImage: "list.number")
+                    SettingsRowLabel(EagleLocalization.text(en: "Modify offsets", es: "Modificar offsets"), systemImage: "list.number")
                 }
             } header: {
-                Text(LaraL10n.text(en: "Access", es: "Acceso"))
+                Text(EagleLocalization.text(en: "Access", es: "Acceso"))
             }
 
             Section {
@@ -197,8 +197,8 @@ struct LaboratoryToolsView: View {
                         HStack {
                             SettingsRowLabel(
                                 dlingkcache
-                                    ? LaraL10n.text(en: "Fetching kernelcache…", es: "Obteniendo kernelcache…")
-                                    : LaraL10n.text(en: "Fetch kernelcache", es: "Obtener kernelcache"),
+                                    ? EagleLocalization.text(en: "Fetching kernelcache…", es: "Obteniendo kernelcache…")
+                                    : EagleLocalization.text(en: "Fetch kernelcache", es: "Obtener kernelcache"),
                                 systemImage: "arrow.down.circle.fill"
                             )
                             Spacer()
@@ -214,8 +214,8 @@ struct LaboratoryToolsView: View {
                         HStack {
                             SettingsRowLabel(
                                 importingkcache
-                                    ? LaraL10n.text(en: "Importing kernelcache…", es: "Importando kernelcache…")
-                                    : LaraL10n.text(en: "Import kernelcache", es: "Importar kernelcache"),
+                                    ? EagleLocalization.text(en: "Importing kernelcache…", es: "Importando kernelcache…")
+                                    : EagleLocalization.text(en: "Import kernelcache", es: "Importar kernelcache"),
                                 systemImage: "square.and.arrow.down.fill"
                             )
                             Spacer()
@@ -227,28 +227,28 @@ struct LaboratoryToolsView: View {
                     DisclosureGroup(isExpanded: $showkcachetips) {
                         kernelcacheSteps
                     } label: {
-                        SettingsRowLabel(LaraL10n.text(en: "How to get a kernelcache", es: "Cómo obtener un kernelcache"), systemImage: "questionmark.circle.fill")
+                        SettingsRowLabel(EagleLocalization.text(en: "How to get a kernelcache", es: "Cómo obtener un kernelcache"), systemImage: "questionmark.circle.fill")
                     }
                 } else {
                     Button(role: .destructive) {
                         Alertinator.shared.alert(
-                            title: LaraL10n.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
-                            body: LaraL10n.text(
+                            title: EagleLocalization.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
+                            body: EagleLocalization.text(
                                 en: "This deletes all kernelcache data and saved offsets. You will need to fetch them again to use Eagle.",
                                 es: "Se borran todos los datos del kernelcache y los offsets guardados. Tendrás que obtenerlos de nuevo para usar Eagle."
                             ),
-                            actionLabel: LaraL10n.text(en: "Delete", es: "Borrar"),
+                            actionLabel: EagleLocalization.text(en: "Delete", es: "Borrar"),
                             action: { clearKcacheData() }
                         )
                     } label: {
-                        SettingsRowLabel(LaraL10n.text(en: "Remove kernelcache", es: "Quitar kernelcache"), systemImage: "trash.fill")
+                        SettingsRowLabel(EagleLocalization.text(en: "Remove kernelcache", es: "Quitar kernelcache"), systemImage: "trash.fill")
                     }
                 }
             } header: {
                 Text("Kernelcache")
             } footer: {
                 if !mgr.hasOffsets && (!mgr.dsready || (!mgr.vfsready && !mgr.sbxready)) {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "Prepare Eagle before fetching the kernelcache.",
                         es: "Prepara Eagle antes de obtener el kernelcache."
                     )) + Text("\n\n") + discordFooter
@@ -260,13 +260,13 @@ struct LaboratoryToolsView: View {
             #if !DISABLE_REMOTECALL
             Section {
                 Toggle(isOn: $stashKRW) {
-                    SettingsRowLabel(LaraL10n.text(en: "Stash KRW primitives", es: "Guardar primitivas KRW"), systemImage: "archivebox.fill")
+                    SettingsRowLabel(EagleLocalization.text(en: "Stash KRW primitives", es: "Guardar primitivas KRW"), systemImage: "archivebox.fill")
                 }
                 .onChange(of: stashKRW) { enabled in
                     if enabled && isIOS16() {
                         Alertinator.shared.alert(
-                            title: LaraL10n.text(en: "iOS 16 warning", es: "Aviso para iOS 16"),
-                            body: LaraL10n.text(
+                            title: EagleLocalization.text(en: "iOS 16 warning", es: "Aviso para iOS 16"),
+                            body: EagleLocalization.text(
                                 en: "Saving KRW on iOS 16 is currently unstable. If it fails, stash KRW manually a few more times.",
                                 es: "Guardar KRW en iOS 16 todavía es inestable. Si falla, guárdalo manualmente unas cuantas veces más."
                             )
@@ -276,7 +276,7 @@ struct LaboratoryToolsView: View {
 
                 if isIOS16() {
                     Toggle(isOn: $keepSpringBoardRemoteCallAliveIOS16) {
-                        SettingsRowLabel(LaraL10n.text(en: "Keep SpringBoard RemoteCall alive", es: "Mantener RemoteCall de SpringBoard"), systemImage: "antenna.radiowaves.left.and.right")
+                        SettingsRowLabel(EagleLocalization.text(en: "Keep SpringBoard RemoteCall alive", es: "Mantener RemoteCall de SpringBoard"), systemImage: "antenna.radiowaves.left.and.right")
                     }
 
                     Button {
@@ -286,19 +286,19 @@ struct LaboratoryToolsView: View {
                             stashingKRWNow = false
                             if success {
                                 Alertinator.shared.alert(
-                                    title: LaraL10n.text(en: "KRW stashed", es: "KRW guardado"),
-                                    body: LaraL10n.text(
+                                    title: EagleLocalization.text(en: "KRW stashed", es: "KRW guardado"),
+                                    body: EagleLocalization.text(
                                         en: "KRW primitives were stashed to launchd.",
                                         es: "Las primitivas KRW se guardaron en launchd."
                                     )
                                 )
                             } else {
-                                let error = mgr.rcLastError ?? LaraL10n.text(
+                                let error = mgr.rcLastError ?? EagleLocalization.text(
                                     en: "Try stashing KRW manually a few more times.",
                                     es: "Intenta guardar KRW manualmente unas cuantas veces más."
                                 )
                                 Alertinator.shared.alert(
-                                    title: LaraL10n.text(en: "Could not stash KRW", es: "No se pudo guardar KRW"),
+                                    title: EagleLocalization.text(en: "Could not stash KRW", es: "No se pudo guardar KRW"),
                                     body: error
                                 )
                             }
@@ -307,8 +307,8 @@ struct LaboratoryToolsView: View {
                         HStack {
                             SettingsRowLabel(
                                 stashingKRWNow
-                                    ? LaraL10n.text(en: "Stashing KRW to launchd…", es: "Guardando KRW en launchd…")
-                                    : LaraL10n.text(en: "Stash KRW to launchd now", es: "Guardar KRW en launchd ahora"),
+                                    ? EagleLocalization.text(en: "Stashing KRW to launchd…", es: "Guardando KRW en launchd…")
+                                    : EagleLocalization.text(en: "Stash KRW to launchd now", es: "Guardar KRW en launchd ahora"),
                                 systemImage: "tray.and.arrow.down.fill"
                             )
                             Spacer()
@@ -319,13 +319,13 @@ struct LaboratoryToolsView: View {
                 }
 
                 Toggle(isOn: $rcDockUnlimited) {
-                    SettingsRowLabel(LaraL10n.text(en: "Allow more than 10 Dock icons", es: "Permitir más de 10 iconos en el Dock"), systemImage: "dock.rectangle")
+                    SettingsRowLabel(EagleLocalization.text(en: "Allow more than 10 Dock icons", es: "Permitir más de 10 iconos en el Dock"), systemImage: "dock.rectangle")
                 }
             } header: {
                 Text("RemoteCall")
             } footer: {
                 if isIOS16() {
-                    Text(LaraL10n.text(
+                    Text(EagleLocalization.text(
                         en: "If Eagle closes while RemoteCall is active, SpringBoard may respring.",
                         es: "Si Eagle se cierra con RemoteCall activo, SpringBoard puede hacer respring."
                     ))
@@ -338,19 +338,19 @@ struct LaboratoryToolsView: View {
 
     private var kernelcacheSteps: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(LaraL10n.text(en: "On a Mac:", es: "En un Mac:"))
+            Text(EagleLocalization.text(en: "On a Mac:", es: "En un Mac:"))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
-            Text(LaraL10n.text(en: "1. Download the IPSW tool.", es: "1. Descarga la herramienta IPSW."))
+            Text(EagleLocalization.text(en: "1. Download the IPSW tool.", es: "1. Descarga la herramienta IPSW."))
             Link("github.com/blacktop/ipsw/releases",
                  destination: URL(string: "https://github.com/blacktop/ipsw/releases")!)
-            Text(LaraL10n.text(en: "2. Extract it and open Terminal in that folder.", es: "2. Descomprímela y abre Terminal en esa carpeta."))
-            Text(LaraL10n.text(en: "3. Extract the kernel:", es: "3. Extrae el kernel:"))
+            Text(EagleLocalization.text(en: "2. Extract it and open Terminal in that folder.", es: "2. Descomprímela y abre Terminal en esa carpeta."))
+            Text(EagleLocalization.text(en: "3. Extract the kernel:", es: "3. Extrae el kernel:"))
             Text("./ipsw extract --kernel [ipsw]")
                 .font(.system(.caption2, design: .monospaced))
                 .textSelection(.enabled)
                 .foregroundStyle(.primary)
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "4. Send the kernelcache file to your iPhone (for example via iCloud) and choose it with Import kernelcache.",
                 es: "4. Pasa el archivo kernelcache al iPhone (por ejemplo con iCloud) y elígelo con Importar kernelcache."
             ))

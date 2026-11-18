@@ -25,26 +25,26 @@ private enum IslandAuraMode: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .glow: return LaraL10n.text(en: "Glow", es: "Brillo")
-        case .pulse: return LaraL10n.text(en: "Pulse", es: "Pulso")
-        case .tint: return LaraL10n.text(en: "Tint", es: "Color")
+        case .glow: return EagleLocalization.text(en: "Glow", es: "Brillo")
+        case .pulse: return EagleLocalization.text(en: "Pulse", es: "Pulso")
+        case .tint: return EagleLocalization.text(en: "Tint", es: "Color")
         }
     }
 
     var summary: String {
         switch self {
         case .glow:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "A clean neon edge with a soft outer light.",
                 es: "Un borde neón limpio con una luz exterior suave."
             )
         case .pulse:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The aura breathes gently while the Island stays black.",
                 es: "El aura respira suavemente mientras la Island permanece negra."
             )
         case .tint:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Adds a dark color wash behind the neon outline.",
                 es: "Añade un tono oscuro detrás del contorno neón."
             )
@@ -121,7 +121,7 @@ struct IslandAuraView: View {
                     Color.black.opacity(0.14).ignoresSafeArea()
                     VStack(spacing: 12) {
                         EagleRainbowSpinner(size: 28)
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "Lighting the Island…",
                             es: "Iluminando la Island…"
                         ))
@@ -144,9 +144,9 @@ struct IslandAuraView: View {
     private var preview: some View {
         VStack(spacing: 18) {
             VStack(spacing: 4) {
-                Text(LaraL10n.text(en: "Give the Island an aura", es: "Dale un aura a la Island"))
+                Text(EagleLocalization.text(en: "Give the Island an aura", es: "Dale un aura a la Island"))
                     .font(.title2.bold())
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "A live SpringBoard effect, not a wallpaper trick.",
                     es: "Un efecto en vivo de SpringBoard, no un truco del fondo."
                 ))
@@ -195,8 +195,8 @@ struct IslandAuraView: View {
                     .fill(activeModeRaw == 0 ? Color.secondary.opacity(0.5) : Color.green)
                     .frame(width: 8, height: 8)
                 Text(activeModeRaw == 0
-                     ? LaraL10n.text(en: "No verified aura", es: "Sin aura verificada")
-                     : LaraL10n.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
+                     ? EagleLocalization.text(en: "No verified aura", es: "Sin aura verificada")
+                     : EagleLocalization.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -234,11 +234,11 @@ struct IslandAuraView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(LaraL10n.text(en: "Your Aura", es: "Tu Aura"))
+            Text(EagleLocalization.text(en: "Your Aura", es: "Tu Aura"))
                 .font(.headline)
 
             Picker(
-                LaraL10n.text(en: "Effect", es: "Efecto"),
+                EagleLocalization.text(en: "Effect", es: "Efecto"),
                 selection: Binding(
                     get: { selectedMode },
                     set: { selectedMode = $0 }
@@ -258,7 +258,7 @@ struct IslandAuraView: View {
             Divider()
 
             ColorPicker(
-                LaraL10n.text(en: "Neon color", es: "Color neón"),
+                EagleLocalization.text(en: "Neon color", es: "Color neón"),
                 selection: auraColorBinding,
                 supportsOpacity: false
             )
@@ -304,9 +304,9 @@ struct IslandAuraView: View {
                 .foregroundStyle(auraColor)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 4) {
-                Text(LaraL10n.text(en: "Designed around the hardware", es: "Diseñada alrededor del hardware"))
+                Text(EagleLocalization.text(en: "Designed around the hardware", es: "Diseñada alrededor del hardware"))
                     .font(.subheadline.weight(.semibold))
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "The camera and sensor cutout is physically black. On iOS 18, Eagle connects to the live System Aperture surface through a bounded main-thread path so the aura can follow music, recording and timer layouts. If that surface is unavailable, Eagle uses a verified compact halo. The effect ends after a respring or reboot.",
                     es: "La abertura de cámara y sensores es físicamente negra. En iOS 18, Eagle se conecta a la superficie activa de System Aperture mediante una ruta limitada en el hilo principal para que el aura siga la música, la grabación y el temporizador. Si esa superficie no está disponible, Eagle usa un halo compacto verificado. El efecto termina tras un respring o reinicio."
                 ))
@@ -330,7 +330,7 @@ struct IslandAuraView: View {
             apply(mode: selectedMode.rawValue)
         } label: {
             Label(
-                LaraL10n.text(en: "Light the Island", es: "Iluminar la Island"),
+                EagleLocalization.text(en: "Light the Island", es: "Iluminar la Island"),
                 systemImage: "sparkles"
             )
             .font(.headline)
@@ -349,7 +349,7 @@ struct IslandAuraView: View {
             apply(mode: 0)
         } label: {
             Label(
-                LaraL10n.text(en: "Restore Black Island", es: "Restaurar Island negra"),
+                EagleLocalization.text(en: "Restore Black Island", es: "Restaurar Island negra"),
                 systemImage: "arrow.counterclockwise"
             )
             .font(.subheadline.weight(.semibold))
@@ -388,7 +388,7 @@ struct IslandAuraView: View {
         }
         guard !isdebugged() else {
             IslandAuraDiagnostics.log("rejected", "reason=debugger-attached")
-            notice = IslandAuraNotice(message: LaraL10n.text(
+            notice = IslandAuraNotice(message: EagleLocalization.text(
                 en: "Stop the Xcode run and open Eagle manually from the Home Screen before changing SpringBoard.",
                 es: "Detén la ejecución en Xcode y abre Eagle manualmente desde la pantalla de inicio antes de modificar SpringBoard."
             ))
@@ -396,7 +396,7 @@ struct IslandAuraView: View {
         }
         guard mgr.dsready else {
             IslandAuraDiagnostics.log("rejected", "reason=darksword-not-ready")
-            notice = IslandAuraNotice(message: LaraL10n.text(
+            notice = IslandAuraNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the Dynamic Island.",
                 es: "Prepara el acceso de Eagle antes de cambiar la Dynamic Island."
             ))
@@ -406,7 +406,7 @@ struct IslandAuraView: View {
            mgr.rcrunning,
            !(mgr.rcready && mgr.sbProc != nil) {
             IslandAuraDiagnostics.log("rejected", "reason=remote-session-already-initializing ios=17")
-            notice = IslandAuraNotice(message: LaraL10n.text(
+            notice = IslandAuraNotice(message: EagleLocalization.text(
                 en: "Eagle is already preparing a SpringBoard session. Wait for it to finish before applying Island Aura.",
                 es: "Eagle ya está preparando una sesión de SpringBoard. Espera a que termine antes de aplicar Island Aura."
             ))
@@ -417,7 +417,7 @@ struct IslandAuraView: View {
         let applyWithSession = {
             guard let process = self.mgr.sbProc else {
                 IslandAuraDiagnostics.log("session.invalid", "reason=nil-process")
-                self.finish(stage: "session.invalid", message: LaraL10n.text(
+                self.finish(stage: "session.invalid", message: EagleLocalization.text(
                     en: "Eagle connected to SpringBoard but did not receive a live session.",
                     es: "Eagle se conectó a SpringBoard, pero no recibió una sesión activa."
                 ))
@@ -433,7 +433,7 @@ struct IslandAuraView: View {
                         "session.invalid",
                         "reason=stale-springboard-pid pid=\(targetPID) errno=\(probeError)"
                     )
-                    self.finish(stage: "session.invalid", message: LaraL10n.text(
+                    self.finish(stage: "session.invalid", message: EagleLocalization.text(
                         en: "The saved SpringBoard session is no longer alive. Reopen Eagle and prepare access again.",
                         es: "La sesión guardada de SpringBoard ya no está activa. Vuelve a abrir Eagle y prepara el acceso otra vez."
                     ))
@@ -497,7 +497,7 @@ struct IslandAuraView: View {
                     IslandAuraDiagnostics.log("session.init.failure", "detail=\(detail ?? "none")")
                     self.finish(stage: "session.init.failure", message: detail?.isEmpty == false
                         ? detail!
-                        : LaraL10n.text(
+                        : EagleLocalization.text(
                             en: "Eagle could not start the live SpringBoard session.",
                             es: "Eagle no pudo iniciar la sesión en vivo con SpringBoard."
                         ))
@@ -517,52 +517,52 @@ struct IslandAuraView: View {
     private func message(for result: Int32) -> String {
         switch result {
         case -2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not expose a Dynamic Island on this device. If it is enabled by a system tweak, open the Island once and try again.",
                 es: "SpringBoard no mostró una Dynamic Island en este dispositivo. Si fue activada con una modificación, abre la Island una vez e inténtalo de nuevo."
             )
         case -3:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle found the Island controller, but iOS did not expose its live background. Start a timer or play music, then try again.",
                 es: "Eagle encontró el controlador de la Island, pero iOS no mostró su fondo en vivo. Inicia un temporizador o reproduce música y vuelve a intentarlo."
             )
         case -4:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The Island appeared without an editable visual layer. Nothing was changed.",
                 es: "La Island apareció sin una capa visual editable. No se cambió nada."
             )
         case -6:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle reached the Island but could not verify either the native surface or the safe halo. Nothing was reported as applied.",
                 es: "Eagle llegó a la Island, pero no pudo verificar ni la superficie nativa ni el halo seguro. No se marcó nada como aplicado."
             )
         case -8:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "No visible SpringBoard host was available for the safe halo. Return to the Home Screen once, reopen Eagle, and try again.",
                 es: "No había un contenedor visible de SpringBoard para el halo seguro. Vuelve una vez a la pantalla de inicio, abre Eagle de nuevo e inténtalo otra vez."
             )
         case -9, -10, -11:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not create the safe aura layer. Nothing was changed; no respring is required.",
                 es: "SpringBoard no creó la capa segura del aura. No se cambió nada y no hace falta un respring."
             )
         case -12:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not attach the safe halo within one second. Nothing was reported as applied.",
                 es: "SpringBoard no conectó el halo seguro dentro de un segundo. No se marcó nada como aplicado."
             )
         case -13:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The SpringBoard session did not provide an isolated call thread. Eagle stopped before changing anything.",
                 es: "La sesión de SpringBoard no proporcionó un hilo de llamadas aislado. Eagle se detuvo antes de cambiar nada."
             )
         case -14:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Island Aura caught an Objective-C exception and stopped. Copy the end of Documents/lara.log before trying again.",
                 es: "Island Aura detectó una excepción de Objective-C y se detuvo. Copia el final de Documents/lara.log antes de volver a intentarlo."
             )
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Eagle reached the Island, but iOS did not keep the neon layer. Nothing was reported as applied.",
                 es: "Eagle llegó a la Island, pero iOS no conservó la capa neón. No se marcó como aplicada."
             )
@@ -571,7 +571,7 @@ struct IslandAuraView: View {
 
     private func successMessage(for result: Int32, mode: Int) -> String {
         if mode == 0 {
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The custom aura was removed and the Dynamic Island is black again.",
                 es: "Se eliminó el aura personalizada y la Dynamic Island volvió a ser negra."
             )
@@ -579,22 +579,22 @@ struct IslandAuraView: View {
 
         switch result {
         case 1:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Adaptive Aura is live on SpringBoard's native surface. It follows the Island as music, screen recording and timers change its size.",
                 es: "El aura adaptativa está activa en la superficie nativa de SpringBoard. Sigue a la Island cuando la música, la grabación de pantalla y los temporizadores cambian su tamaño."
             )
         case 2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Island Aura is live through the native compatibility route. Its visual layer was read back and verified.",
                 es: "Island Aura está activa mediante la ruta nativa de compatibilidad. Su capa visual fue comprobada y verificada."
             )
         case 3:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The safe compact halo is live and verified. It stays around the compact Island while Live Activities may expand independently.",
                 es: "El halo compacto seguro está activo y verificado. Permanece alrededor de la Island compacta mientras las actividades en vivo pueden expandirse por separado."
             )
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Island Aura was applied and verified.",
                 es: "Island Aura fue aplicada y verificada."
             )

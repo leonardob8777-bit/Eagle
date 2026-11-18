@@ -71,7 +71,7 @@ struct EagleAccessView: View {
         }
         .onChange(of: mgr.dsprogress) { progress in
             if mgr.dsrunning {
-                state = .preparing(LaraL10n.text(
+                state = .preparing(EagleLocalization.text(
                     en: "Preparing device",
                     es: "Preparando el dispositivo"
                 ), progress)
@@ -87,9 +87,9 @@ struct EagleAccessView: View {
             switch value {
             case .ready:
                 EagleNotifications.shared.result(true, title: "Eagle",
-                    message: LaraL10n.text(en: "Access is ready", es: "Acceso preparado"))
+                    message: EagleLocalization.text(en: "Access is ready", es: "Acceso preparado"))
             case .failed(let message):
-                EagleNotifications.shared.result(false, title: LaraL10n.text(en: "Prepare", es: "Preparar"), message: message)
+                EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Prepare", es: "Preparar"), message: message)
             default: break
             }
         }
@@ -175,9 +175,9 @@ struct EagleAccessView: View {
             EagleAccessTile(busy: false, finishing: true, burst: false, level: 1, kick: false)
                 .matchedGeometryEffect(id: "tile", in: cardSpace)
             VStack(alignment: .leading, spacing: 2) {
-                Text(LaraL10n.text(en: "Eagle is ready", es: "Eagle está lista"))
+                Text(EagleLocalization.text(en: "Eagle is ready", es: "Eagle está lista"))
                     .font(.subheadline.weight(.semibold))
-                Text(LaraL10n.text(en: "Device prepared", es: "Dispositivo preparado"))
+                Text(EagleLocalization.text(en: "Device prepared", es: "Dispositivo preparado"))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
             }
@@ -194,7 +194,7 @@ struct EagleAccessView: View {
                                 level: progress ?? 0.06, kick: kick)
                     .matchedGeometryEffect(id: "tile", in: cardSpace)
 
-                Text(finishing ? LaraL10n.text(en: "Ready", es: "Listo") : LaraL10n.text(en: "Prepare", es: "Preparar"))
+                Text(finishing ? EagleLocalization.text(en: "Ready", es: "Listo") : EagleLocalization.text(en: "Prepare", es: "Preparar"))
                     .font(.title3.weight(.semibold))
                     .contentTransition(.opacity)
 
@@ -213,7 +213,7 @@ struct EagleAccessView: View {
 
             if !collapsing {
                 if finishing {
-                    Text(LaraL10n.text(en: "Device ready", es: "Dispositivo listo"))
+                    Text(EagleLocalization.text(en: "Device ready", es: "Dispositivo listo"))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.green)
                         .transition(.opacity)
@@ -244,7 +244,7 @@ struct EagleAccessView: View {
 
                 Button(action: tapPrepare) {
                     EaglePrepareButtonLabel(
-                        title: finishing ? LaraL10n.text(en: "Ready", es: "Listo") : buttonTitle,
+                        title: finishing ? EagleLocalization.text(en: "Ready", es: "Listo") : buttonTitle,
                         progress: progress,
                         busy: isBusy && !finishing,
                         finishing: finishing,
@@ -278,21 +278,21 @@ struct EagleAccessView: View {
 #endif
 
     private var buttonTitle: String {
-        if isBusy { return LaraL10n.text(en: "Preparing…", es: "Preparando…") }
-        if isdebugged() { return LaraL10n.text(en: "Disconnect Xcode", es: "Desconecta Xcode") }
+        if isBusy { return EagleLocalization.text(en: "Preparing…", es: "Preparando…") }
+        if isdebugged() { return EagleLocalization.text(en: "Disconnect Xcode", es: "Desconecta Xcode") }
 #if EAGLE_A18_PREPARE_LAB
         if isA18KernelStageLabRuntime {
             if labAttemptLocked {
-                return LaraL10n.text(en: "Lab attempt recorded", es: "Intento de laboratorio registrado")
+                return EagleLocalization.text(en: "Lab attempt recorded", es: "Intento de laboratorio registrado")
             }
-            return LaraL10n.text(en: "Test kernel stage once", es: "Probar etapa del kernel una vez")
+            return EagleLocalization.text(en: "Test kernel stage once", es: "Probar etapa del kernel una vez")
         }
         if isKernelStageReady {
-            return LaraL10n.text(en: "Kernel stage verified", es: "Etapa del kernel verificada")
+            return EagleLocalization.text(en: "Kernel stage verified", es: "Etapa del kernel verificada")
         }
 #endif
-        if case .failed = state { return LaraL10n.text(en: "Try again", es: "Intentar otra vez") }
-        return LaraL10n.text(en: "Prepare iPhone", es: "Preparar iPhone")
+        if case .failed = state { return EagleLocalization.text(en: "Try again", es: "Intentar otra vez") }
+        return EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone")
     }
 
     private func prepare() {
@@ -310,7 +310,7 @@ struct EagleAccessView: View {
         )
         if route == .a18KernelStageLab {
             guard let systemBuild else {
-                state = .failed(LaraL10n.text(
+                state = .failed(EagleLocalization.text(
                     en: "The verified system build could not be read, so the private lab did not run.",
                     es: "No se pudo leer la compilación verificada del sistema, por lo que el laboratorio privado no se ejecutó."
                 ))
@@ -327,11 +327,11 @@ struct EagleAccessView: View {
             state = .failed(EagleSupportAssessment(
                 status: .unsupported,
                 reason: .iphone16IOS185FieldRestart
-            ).message(spanish: LaraL10n.language == .spanish))
+            ).message(spanish: EagleLocalization.language == .spanish))
             return
         }
 #endif
-        state = .preparing(LaraL10n.text(
+        state = .preparing(EagleLocalization.text(
             en: "Checking compatibility",
             es: "Comprobando compatibilidad"
         ), nil)
@@ -344,7 +344,7 @@ struct EagleAccessView: View {
 
         mgr.run { success in
             guard success else {
-                state = .failed(LaraL10n.text(
+                state = .failed(EagleLocalization.text(
                     en: "The device could not be prepared. You can try again.",
                     es: "No se pudo preparar el dispositivo. Puedes intentarlo de nuevo."
                 ))
@@ -361,14 +361,14 @@ struct EagleAccessView: View {
         systemBuild: String
     ) {
         guard !labAttemptLocked else {
-            state = .failed(LaraL10n.text(
+            state = .failed(EagleLocalization.text(
                 en: "This private lab already recorded an attempt for this iPhone and build.",
                 es: "Este laboratorio privado ya registró un intento para este iPhone y esta compilación."
             ))
             return
         }
         guard !UserDefaults.standard.bool(forKey: "stashKRW") else {
-            state = .failed(LaraL10n.text(
+            state = .failed(EagleLocalization.text(
                 en: "Turn off Stash KRW primitives in Settings and restart Eagle before this isolated test. Nothing was run.",
                 es: "Desactiva Guardar primitivas KRW en Ajustes y reinicia Eagle antes de esta prueba aislada. No se ejecutó nada."
             ))
@@ -385,20 +385,20 @@ struct EagleAccessView: View {
             attemptID = identifier
         case .alreadyRecorded:
             labAttemptLocked = true
-            state = .failed(LaraL10n.text(
+            state = .failed(EagleLocalization.text(
                 en: "This private lab already recorded an attempt for this iPhone and build.",
                 es: "Este laboratorio privado ya registró un intento para este iPhone y esta compilación."
             ))
             return
         case .unavailable:
-            state = .failed(LaraL10n.text(
+            state = .failed(EagleLocalization.text(
                 en: "Eagle could not create the durable test record, so the kernel stage was not started.",
                 es: "Eagle no pudo crear el registro duradero de la prueba, por lo que no inició la etapa del kernel."
             ))
             return
         }
         labAttemptLocked = true
-        state = .preparing(LaraL10n.text(
+        state = .preparing(EagleLocalization.text(
             en: "Testing the isolated kernel stage",
             es: "Probando la etapa aislada del kernel"
         ), nil)
@@ -412,7 +412,7 @@ struct EagleAccessView: View {
                     succeeded: false,
                     detail: "ready flag was set without complete proc/task/kernel-base references"
                 )
-                state = .failed(LaraL10n.text(
+                state = .failed(EagleLocalization.text(
                     en: "The kernel stage was incomplete. Do not retry; share a Prepare report.",
                     es: "La etapa del kernel quedó incompleta. No lo repitas; comparte un reporte de Preparar."
                 ))
@@ -426,7 +426,7 @@ struct EagleAccessView: View {
                 succeeded: true,
                 detail: "reused verified primitive; sandbox was not started"
             )
-            state = .kernelStageReady(LaraL10n.text(
+            state = .kernelStageReady(EagleLocalization.text(
                 en: "Kernel access was already ready. Sandbox was not started in this lab.",
                 es: "El acceso al kernel ya estaba listo. El laboratorio no abrió el sandbox."
             ))
@@ -446,7 +446,7 @@ struct EagleAccessView: View {
                         ? "DarkSword ready flag lacked complete proc/task/kernel-base references"
                         : "DarkSword returned without a verified primitive"
                 )
-                state = .failed(LaraL10n.text(
+                state = .failed(EagleLocalization.text(
                     en: "The isolated kernel stage failed. Do not retry; share a Prepare report.",
                     es: "Falló la etapa aislada del kernel. No lo repitas; comparte un reporte de Preparar."
                 ))
@@ -463,7 +463,7 @@ struct EagleAccessView: View {
                 succeeded: true,
                 detail: "kernel primitive verified; compatibility data and sandbox were intentionally skipped"
             )
-            state = .kernelStageReady(LaraL10n.text(
+            state = .kernelStageReady(EagleLocalization.text(
                 en: "Kernel stage verified. This lab intentionally skipped compatibility data and sandbox access.",
                 es: "Etapa del kernel verificada. Este laboratorio omitió intencionalmente los datos de compatibilidad y el acceso al sandbox."
             ))
@@ -510,7 +510,7 @@ struct EagleAccessView: View {
             return
         }
 
-        state = .preparing(LaraL10n.text(
+        state = .preparing(EagleLocalization.text(
             en: "Getting compatibility data for your iPhone",
             es: "Obteniendo compatibilidad para tu iPhone"
         ), nil)
@@ -522,7 +522,7 @@ struct EagleAccessView: View {
                 if loaded {
                     openSandbox()
                 } else {
-                    state = .failed(LaraL10n.text(
+                    state = .failed(EagleLocalization.text(
                         en: "Compatibility data could not be prepared.",
                         es: "No fue posible preparar los datos de compatibilidad."
                     ))
@@ -532,7 +532,7 @@ struct EagleAccessView: View {
     }
 
     private func openSandbox() {
-        state = .preparing(LaraL10n.text(
+        state = .preparing(EagleLocalization.text(
             en: "Opening temporary access",
             es: "Abriendo acceso temporal"
         ), nil)
@@ -541,7 +541,7 @@ struct EagleAccessView: View {
                 state = .ready
                 onReady?()
             } else {
-                state = .failed(LaraL10n.text(
+                state = .failed(EagleLocalization.text(
                     en: "Temporary access could not be started.",
                     es: "El acceso temporal no pudo iniciarse."
                 ))

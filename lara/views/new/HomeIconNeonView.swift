@@ -15,20 +15,20 @@ private enum HomeIconNeonStyle: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .glow: return LaraL10n.text(en: "Glow", es: "Sombra")
-        case .outline: return LaraL10n.text(en: "Outline", es: "Contorno")
+        case .glow: return EagleLocalization.text(en: "Glow", es: "Sombra")
+        case .outline: return EagleLocalization.text(en: "Outline", es: "Contorno")
         }
     }
 
     var detail: String {
         switch self {
         case .glow:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "A soft neon light spreads beneath each icon.",
                 es: "Una luz neón suave se difumina debajo de cada icono."
             )
         case .outline:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "A precise neon line follows the icon's real size.",
                 es: "Una línea neón precisa sigue el tamaño real del icono."
             )
@@ -49,13 +49,13 @@ private enum HomeIconNeonPalette: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .electric: return LaraL10n.text(en: "Electric blue", es: "Azul eléctrico")
-        case .signalRed: return LaraL10n.text(en: "Signal red", es: "Rojo señal")
-        case .hotPink: return LaraL10n.text(en: "Hot pink", es: "Rosa intenso")
-        case .acidGreen: return LaraL10n.text(en: "Acid green", es: "Verde ácido")
-        case .ultraviolet: return LaraL10n.text(en: "Ultraviolet", es: "Ultravioleta")
-        case .amber: return LaraL10n.text(en: "Amber", es: "Ámbar")
-        case .custom: return LaraL10n.text(en: "Custom", es: "Personalizado")
+        case .electric: return EagleLocalization.text(en: "Electric blue", es: "Azul eléctrico")
+        case .signalRed: return EagleLocalization.text(en: "Signal red", es: "Rojo señal")
+        case .hotPink: return EagleLocalization.text(en: "Hot pink", es: "Rosa intenso")
+        case .acidGreen: return EagleLocalization.text(en: "Acid green", es: "Verde ácido")
+        case .ultraviolet: return EagleLocalization.text(en: "Ultraviolet", es: "Ultravioleta")
+        case .amber: return EagleLocalization.text(en: "Amber", es: "Ámbar")
+        case .custom: return EagleLocalization.text(en: "Custom", es: "Personalizado")
         }
     }
 
@@ -81,9 +81,9 @@ private enum HomeIconNeonIntensity: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .subtle: return LaraL10n.text(en: "Subtle", es: "Suave")
-        case .vivid: return LaraL10n.text(en: "Vivid", es: "Vivo")
-        case .maximum: return LaraL10n.text(en: "Maximum", es: "Máximo")
+        case .subtle: return EagleLocalization.text(en: "Subtle", es: "Suave")
+        case .vivid: return EagleLocalization.text(en: "Vivid", es: "Vivo")
+        case .maximum: return EagleLocalization.text(en: "Maximum", es: "Máximo")
         }
     }
 
@@ -247,7 +247,7 @@ struct HomeIconNeonView: View {
                 standaloneEditor
             }
         }
-        .eagleNotice(item: $notice, title: LaraL10n.text(en: "Home Icon Neon", es: "Neón de iconos")) { $0.message }
+        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "Home Icon Neon", es: "Neón de iconos")) { $0.message }
         .overlay {
             if isApplying {
                 ZStack {
@@ -292,7 +292,7 @@ struct HomeIconNeonView: View {
             }
         }
         .eagleScreenBackdrop()
-        .navigationTitle(LaraL10n.text(en: "Home Icon Neon", es: "Neón de iconos"))
+        .navigationTitle(EagleLocalization.text(en: "Home Icon Neon", es: "Neón de iconos"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isApplying)
     }
@@ -309,7 +309,7 @@ struct HomeIconNeonView: View {
             HStack(spacing: 8) {
                 Image(systemName: "app.fill")
                     .foregroundStyle(selectedDisplayColor)
-                Text(LaraL10n.text(en: "Home Icon", es: "Icono de inicio"))
+                Text(EagleLocalization.text(en: "Home Icon", es: "Icono de inicio"))
                     .font(.headline)
                 Spacer()
                 Text(selectedStyle.title)
@@ -357,7 +357,7 @@ struct HomeIconNeonView: View {
             }
             .frame(height: 145)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "Home icon preview, \(selectedStyle.title), \(selectedPalette.title)",
                 es: "Vista previa del icono, \(selectedStyle.title), \(selectedPalette.title)"
             ))
@@ -374,7 +374,7 @@ struct HomeIconNeonView: View {
     private var compactControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker(
-                LaraL10n.text(en: "Icon neon effect", es: "Efecto neón del icono"),
+                EagleLocalization.text(en: "Icon neon effect", es: "Efecto neón del icono"),
                 selection: $selectedStyleRaw
             ) {
                 ForEach(HomeIconNeonStyle.allCases) { style in
@@ -384,7 +384,7 @@ struct HomeIconNeonView: View {
             .pickerStyle(.segmented)
 
             Picker(
-                LaraL10n.text(en: "Neon intensity", es: "Intensidad del neón"),
+                EagleLocalization.text(en: "Neon intensity", es: "Intensidad del neón"),
                 selection: $selectedIntensityRaw
             ) {
                 ForEach(HomeIconNeonIntensity.allCases) { intensity in
@@ -396,11 +396,11 @@ struct HomeIconNeonView: View {
             Divider()
 
             HStack {
-                Text(LaraL10n.text(en: "Color", es: "Color"))
+                Text(EagleLocalization.text(en: "Color", es: "Color"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 ColorPicker(
-                    LaraL10n.text(en: "Custom color", es: "Color personalizado"),
+                    EagleLocalization.text(en: "Custom color", es: "Color personalizado"),
                     selection: customColorBinding,
                     supportsOpacity: false
                 )
@@ -447,7 +447,7 @@ struct HomeIconNeonView: View {
     private var previewCard: some View {
         VStack(spacing: 14) {
             VStack(spacing: 4) {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Light up the current page",
                     es: "Ilumina la página actual"
                 ))
@@ -503,7 +503,7 @@ struct HomeIconNeonView: View {
 
             Label(
                 hasRecordedEffect
-                    ? LaraL10n.text(
+                    ? EagleLocalization.text(
                         en: cleanupRequired
                             ? "Cleanup required"
                             : "\(recordedPageCount) Home page\(recordedPageCount == 1 ? "" : "s") recorded",
@@ -511,7 +511,7 @@ struct HomeIconNeonView: View {
                             ? "Se requiere limpieza"
                             : "\(recordedPageCount) página\(recordedPageCount == 1 ? "" : "s") registrada\(recordedPageCount == 1 ? "" : "s")"
                     )
-                    : LaraL10n.text(
+                    : EagleLocalization.text(
                         en: "No icon glow recorded",
                         es: "Sin brillo de iconos registrado"
                     ),
@@ -537,10 +537,10 @@ struct HomeIconNeonView: View {
 
     private var styleCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LaraL10n.text(en: "Effect", es: "Efecto"))
+            Text(EagleLocalization.text(en: "Effect", es: "Efecto"))
                 .font(.headline)
             Picker(
-                LaraL10n.text(en: "Icon neon effect", es: "Efecto neón del icono"),
+                EagleLocalization.text(en: "Icon neon effect", es: "Efecto neón del icono"),
                 selection: $selectedStyleRaw
             ) {
                 ForEach(HomeIconNeonStyle.allCases) { style in
@@ -566,7 +566,7 @@ struct HomeIconNeonView: View {
     private var paletteCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(LaraL10n.text(en: "Neon color", es: "Color neón"))
+                Text(EagleLocalization.text(en: "Neon color", es: "Color neón"))
                     .font(.headline)
                 Spacer()
                 Text(selectedPalette.title)
@@ -610,14 +610,14 @@ struct HomeIconNeonView: View {
             Divider()
 
             ColorPicker(
-                LaraL10n.text(en: "Choose any color", es: "Elegir cualquier color"),
+                EagleLocalization.text(en: "Choose any color", es: "Elegir cualquier color"),
                 selection: customColorBinding,
                 supportsOpacity: false
             )
             .font(.subheadline.weight(.medium))
             .frame(minHeight: 44)
             .disabled(isApplying)
-            .accessibilityHint(LaraL10n.text(
+            .accessibilityHint(EagleLocalization.text(
                 en: "Selects Custom and uses this exact color for the icon glow.",
                 es: "Selecciona Personalizado y usa este color exacto para el brillo."
             ))
@@ -633,10 +633,10 @@ struct HomeIconNeonView: View {
 
     private var intensityCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LaraL10n.text(en: "Intensity", es: "Intensidad"))
+            Text(EagleLocalization.text(en: "Intensity", es: "Intensidad"))
                 .font(.headline)
             Picker(
-                LaraL10n.text(en: "Neon intensity", es: "Intensidad del neón"),
+                EagleLocalization.text(en: "Neon intensity", es: "Intensidad del neón"),
                 selection: $selectedIntensityRaw
             ) {
                 ForEach(HomeIconNeonIntensity.allCases) { intensity in
@@ -658,7 +658,7 @@ struct HomeIconNeonView: View {
     private var scopeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(
-                LaraL10n.text(
+                EagleLocalization.text(
                     en: "Current Home page only",
                     es: "Solo la página de inicio actual"
                 ),
@@ -667,21 +667,21 @@ struct HomeIconNeonView: View {
             .font(.headline)
             .foregroundStyle(.green)
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "Before Apply, visit the Home page you want, then reopen Eagle. Eagle accepts only app icons from that current root page. Dock, App Library, folders, Dynamic Island, and Prepare are outside this transaction.",
                 es: "Antes de Aplicar, visita la página de inicio deseada y vuelve a abrir Eagle. Eagle acepta únicamente iconos de apps de esa página raíz actual. Dock, Biblioteca de apps, carpetas, Dynamic Island y Preparar quedan fuera de esta transacción."
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "This is a one-time page snapshot. SpringBoard may recreate icon views after changing pages, opening folders, rotating, or respringing. Return to the same page before Remove.",
                 es: "Es una captura puntual de la página. SpringBoard puede recrear los iconos al cambiar de página, abrir carpetas, rotar o hacer respring. Vuelve a la misma página antes de Quitar."
             ))
             .font(.caption)
             .foregroundStyle(.orange)
 
-            Text(LaraL10n.text(
+            Text(EagleLocalization.text(
                 en: "You can repeat Apply page by page. Up to 24 app icons are accepted on each page; two simultaneous pages were verified in the jailbreak lab.",
                 es: "Puedes repetir Aplicar página por página. Se aceptan hasta 24 iconos de apps por página; el laboratorio jailbreak verificó dos páginas simultáneas."
             ))
@@ -702,7 +702,7 @@ struct HomeIconNeonView: View {
             run(intensity: selectedIntensity.rawValue)
         } label: {
             Label(
-                LaraL10n.text(en: "Apply to Current Page", es: "Aplicar a la página actual"),
+                EagleLocalization.text(en: "Apply to Current Page", es: "Aplicar a la página actual"),
                 systemImage: "sparkles.rectangle.stack.fill"
             )
             .font(.headline)
@@ -720,7 +720,7 @@ struct HomeIconNeonView: View {
             run(intensity: 0)
         } label: {
             Label(
-                LaraL10n.text(en: "Remove from Current Page", es: "Quitar de la página actual"),
+                EagleLocalization.text(en: "Remove from Current Page", es: "Quitar de la página actual"),
                 systemImage: "arrow.uturn.backward.circle.fill"
             )
             .font(.headline)
@@ -733,18 +733,18 @@ struct HomeIconNeonView: View {
     private var diagnosticsCard: some View {
         VStack(alignment: .leading, spacing: 9) {
             Label(
-                LaraL10n.text(en: "Field-test status", es: "Estado de prueba"),
+                EagleLocalization.text(en: "Field-test status", es: "Estado de prueba"),
                 systemImage: "stethoscope"
             )
             .font(.headline)
 
             Text(
                 supportedDevice
-                    ? LaraL10n.text(
+                    ? EagleLocalization.text(
                         en: "The access engine supports this device. This effect still needs testing on each device and iOS version.",
                         es: "El motor de acceso admite este dispositivo. Este efecto aún necesita pruebas en cada dispositivo y versión de iOS."
                     )
-                    : LaraL10n.text(
+                    : EagleLocalization.text(
                         en: "The access engine does not support this device and iOS version.",
                         es: "El motor de acceso no admite este dispositivo y esta versión de iOS."
                     )
@@ -753,7 +753,7 @@ struct HomeIconNeonView: View {
             .foregroundStyle(.secondary)
 
             if !policyAllowsApply {
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Switch the feature channel to Advanced to apply. Remove remains available for recovery.",
                     es: "Cambia el canal de funciones a Avanzado para aplicar. Quitar sigue disponible para recuperación."
                 ))
@@ -771,7 +771,7 @@ struct HomeIconNeonView: View {
                 LogsView(logger: globallogger)
             } label: {
                 Label(
-                    LaraL10n.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"),
+                    EagleLocalization.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"),
                     systemImage: "doc.text.magnifyingglass"
                 )
                 .font(.subheadline.weight(.semibold))
@@ -820,7 +820,7 @@ struct HomeIconNeonView: View {
         )
 
         guard !isApplying, HomeIconNeonApplyGate.begin() else {
-            notice = HomeIconNeonNotice(message: LaraL10n.text(
+            notice = HomeIconNeonNotice(message: EagleLocalization.text(
                 en: "Home Icon Neon is still finishing the previous operation.",
                 es: "Neón de iconos todavía está terminando la operación anterior."
             ))
@@ -834,28 +834,28 @@ struct HomeIconNeonView: View {
         }
 
         guard removing || policyAllowsApply else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Select the Advanced feature channel before applying this field test.",
                 es: "Selecciona el canal Avanzado antes de aplicar esta prueba."
             ))
             return
         }
         guard supportedDevice else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "No system call was sent. The access engine does not support this device and iOS version.",
                 es: "No se envió ninguna llamada. El motor de acceso no admite este dispositivo y esta versión de iOS."
             ))
             return
         }
         guard !isdebugged() else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Stop the Xcode run and open Eagle manually from the Home Screen before applying.",
                 es: "Detén la ejecución de Xcode y abre Eagle manualmente desde Inicio antes de aplicar."
             ))
             return
         }
         guard mgr.dsready, !mgr.rcSafetyLocked else {
-            finishBeforeCall(LaraL10n.text(
+            finishBeforeCall(EagleLocalization.text(
                 en: "Prepare Eagle access first, or fully reopen Eagle if the safety lock is active.",
                 es: "Prepara primero el acceso de Eagle o vuelve a abrir la app si el bloqueo de seguridad está activo."
             ))
@@ -863,7 +863,7 @@ struct HomeIconNeonView: View {
         }
 
         isApplying = true
-        operationStage = LaraL10n.text(
+        operationStage = EagleLocalization.text(
             en: "Preparing a fresh Home Screen session…",
             es: "Preparando una sesión nueva de Inicio…"
         )
@@ -896,7 +896,7 @@ struct HomeIconNeonView: View {
 
             let label = "Home Icon Neon \(UUID().uuidString)"
             guard mgr.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
-                finishBeforeCall(LaraL10n.text(
+                finishBeforeCall(EagleLocalization.text(
                     en: "Another protected operation is active. Wait and try again.",
                     es: "Hay otra operación protegida activa. Espera e inténtalo de nuevo."
                 ))
@@ -904,10 +904,10 @@ struct HomeIconNeonView: View {
             }
 
             operationStage = removing
-                ? LaraL10n.text(en: "Removing only tagged icon glows…", es: "Quitando solo brillos etiquetados…")
+                ? EagleLocalization.text(en: "Removing only tagged icon glows…", es: "Quitando solo brillos etiquetados…")
                 : operationStyle == .outline
-                    ? LaraL10n.text(en: "Staging and verifying icon outlines…", es: "Preparando y verificando los contornos…")
-                    : LaraL10n.text(en: "Staging and verifying icon glows…", es: "Preparando y verificando los brillos…")
+                    ? EagleLocalization.text(en: "Staging and verifying icon outlines…", es: "Preparando y verificando los contornos…")
+                    : EagleLocalization.text(en: "Staging and verifying icon glows…", es: "Preparando y verificando los brillos…")
 
             var nativeFinished = false
             var deadlineExceeded = false
@@ -917,7 +917,7 @@ struct HomeIconNeonView: View {
                 cleanupRequired = true
                 let reason = "Home Icon Neon exceeded the 60-second safety deadline"
                 mgr.quarantineRemoteCall(reason: reason)
-                operationStage = LaraL10n.text(
+                operationStage = EagleLocalization.text(
                     en: "Waiting safely · no automatic retry will start…",
                     es: "Esperando de forma segura · no habrá reintento automático…"
                 )
@@ -955,7 +955,7 @@ struct HomeIconNeonView: View {
                     )
 
                     if deadlineExceeded {
-                        notice = HomeIconNeonNotice(message: LaraL10n.text(
+                        notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "The safety deadline expired. Fully close and reopen Eagle before another test, then use Remove on the same Home page.",
                             es: "Venció el límite de seguridad. Cierra y abre Eagle antes de otra prueba y usa Quitar en la misma página."
                         ))
@@ -967,7 +967,7 @@ struct HomeIconNeonView: View {
                         cleanupRequired = true
                         let reason = "Home Icon Neon unverified transport/result \(result)"
                         mgr.quarantineRemoteCall(reason: reason)
-                        notice = HomeIconNeonNotice(message: LaraL10n.text(
+                        notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.",
                             es: "No se pudo verificar el resultado protegido. No habrá reintento. Cierra Eagle, vuelve a abrirla, regresa a la misma página y usa Quitar."
                         ))
@@ -982,13 +982,13 @@ struct HomeIconNeonView: View {
                                 activeIntensityRaw = 0
                                 activeSpringBoardPID = 0
                             }
-                            notice = HomeIconNeonNotice(message: LaraL10n.text(
+                            notice = HomeIconNeonNotice(message: EagleLocalization.text(
                                 en: "Removed \(result) tagged icon glow\(result == 1 ? "" : "s") from the current page. \(activePageCount) other page\(activePageCount == 1 ? " remains" : "s remain") recorded. Dock and Island were not changed.",
                                 es: "Se quitaron \(result) brillo\(result == 1 ? "" : "s") etiquetado\(result == 1 ? "" : "s") de la página actual. Quedan \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock e Isla no cambiaron."
                             ))
                         } else if result == 0 {
                             cleanupRequired = true
-                            notice = HomeIconNeonNotice(message: LaraL10n.text(
+                            notice = HomeIconNeonNotice(message: EagleLocalization.text(
                                 en: "No tagged glow was found on this page. Return to the exact Home page where you applied it, then try Remove again.",
                                 es: "No se encontró brillo etiquetado en esta página. Vuelve a la página exacta donde lo aplicaste e intenta Quitar otra vez."
                             ))
@@ -1000,13 +1000,13 @@ struct HomeIconNeonView: View {
 
                     if result > 0 {
                         let effectName = operationStyle == .outline
-                            ? LaraL10n.text(en: "neon outline", es: "contorno neón")
-                            : LaraL10n.text(en: "diffuse glow", es: "resplandor difuminado")
+                            ? EagleLocalization.text(en: "neon outline", es: "contorno neón")
+                            : EagleLocalization.text(en: "diffuse glow", es: "resplandor difuminado")
                         activePageCount = min(32, recordedPageCount + 1)
                         activePaletteRaw = operationPalette.rawValue
                         activeIntensityRaw = intensity
                         activeSpringBoardPID = Int(targetPID)
-                        notice = HomeIconNeonNotice(message: LaraL10n.text(
+                        notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "Applied and verified \(effectName) on \(result) app icon\(result == 1 ? "" : "s") on this Home page. \(activePageCount) page\(activePageCount == 1 ? " is" : "s are") now recorded. Dock, folders, App Library, Island, and Prepare were not changed.",
                             es: "Se aplicó y verificó \(effectName) en \(result) icono\(result == 1 ? "" : "s") de esta página. Ahora hay \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
                         ))
@@ -1022,36 +1022,36 @@ struct HomeIconNeonView: View {
     private func message(for result: Int32, removing: Bool) -> String {
         switch result {
         case -2:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "SpringBoard did not expose a current root Home page with app icons. Visit the desired Home page once, reopen Eagle, and try again.",
                 es: "SpringBoard no expuso una página raíz actual con iconos. Visita la página deseada, vuelve a abrir Eagle e inténtalo otra vez."
             )
         case -3:
-            return LaraL10n.text(en: "The selected effect, color, or intensity is invalid.", es: "El efecto, color o intensidad no son válidos.")
+            return EagleLocalization.text(en: "The selected effect, color, or intensity is invalid.", es: "El efecto, color o intensidad no son válidos.")
         case -4:
-            return LaraL10n.text(en: "The isolated protected thread was unavailable.", es: "El hilo protegido aislado no estaba disponible.")
+            return EagleLocalization.text(en: "The isolated protected thread was unavailable.", es: "El hilo protegido aislado no estaba disponible.")
         case -5:
-            return LaraL10n.text(en: "This device/build is outside the first safe allowlist.", es: "Este dispositivo o versión no está en la primera lista segura.")
+            return EagleLocalization.text(en: "This device/build is outside the first safe allowlist.", es: "Este dispositivo o versión no está en la primera lista segura.")
         case -6:
-            return LaraL10n.text(en: "SpringBoard could not create the selected system neon color.", es: "SpringBoard no pudo crear el color neón seleccionado.")
+            return EagleLocalization.text(en: "SpringBoard could not create the selected system neon color.", es: "SpringBoard no pudo crear el color neón seleccionado.")
         case -8:
-            return LaraL10n.text(en: "The current page hierarchy was larger or more ambiguous than the safe limit.", es: "La jerarquía de la página era mayor o más ambigua que el límite seguro.")
+            return EagleLocalization.text(en: "The current page hierarchy was larger or more ambiguous than the safe limit.", es: "La jerarquía de la página era mayor o más ambigua que el límite seguro.")
         case -9:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Tagged icon glow already exists on this page. Use Remove before choosing another color or intensity.",
                 es: "Ya existe brillo etiquetado en esta página. Usa Quitar antes de elegir otro color o intensidad."
             )
         case -10:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "The candidate did not verify and Eagle removed its staging views. Nothing was marked active.",
                 es: "La candidata no se verificó y Eagle quitó las vistas temporales. Nada se marcó como activo."
             )
         case -11:
-            return LaraL10n.text(en: "The existing direct-child state could not be read safely.", es: "No se pudo leer con seguridad el estado de hijos directos.")
+            return EagleLocalization.text(en: "The existing direct-child state could not be read safely.", es: "No se pudo leer con seguridad el estado de hijos directos.")
         case -13:
-            return LaraL10n.text(en: "The page exceeded the safe call budget before mutation.", es: "La página superó el presupuesto seguro antes de la mutación.")
+            return EagleLocalization.text(en: "The page exceeded the safe call budget before mutation.", es: "La página superó el presupuesto seguro antes de la mutación.")
         default:
-            return LaraL10n.text(
+            return EagleLocalization.text(
                 en: "Home Icon Neon returned result \(result). \(removing ? "No cleanup was confirmed." : "Nothing was marked active.")",
                 es: "Neón de iconos devolvió \(result). \(removing ? "No se confirmó la limpieza." : "Nada se marcó como activo.")"
             )
