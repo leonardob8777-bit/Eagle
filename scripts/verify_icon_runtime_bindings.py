@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from verify_eagle_core_module_build import declaration
+from verify_live_icon_bindings import verify_live_icon_migration
 
 
 def verify_icon_runtime_migration(root):
@@ -30,7 +31,7 @@ def verify_icon_runtime_migration(root):
     ):
         assert expected.count(old) == count, old
         expected = expected.replace(old, new)
-    current = (root / path).read_text()
+    current = verify_live_icon_migration(root)
     assert current == expected, "Icon session guards, native order, queues, diagnostics or other behavior changed"
     assert "laramgr" not in current and "self.mgr" not in current
 

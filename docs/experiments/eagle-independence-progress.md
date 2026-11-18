@@ -1,5 +1,33 @@
 # Eagle independence progress — 2026-11-09
 
+## Live-icon native operation interface — 2026-11-17
+
+`EagleLiveIconAccess<Session>` defines current SpringBoard PID lookup and
+shape/theme application independently of the concrete session type.
+`EagleDarkSwordLiveIconAccess` binds these operations to the existing native
+calls, and `EagleLiveIconServices` selects the current adapter. The provider
+is stateless and Sendable; the interface does not require or declare the
+session itself Sendable. Admission and exclusive execution remain with the
+caller and runtime manager.
+
+The feature's only changes are a provider field and six native-call
+substitutions. Shape zero still runs shape then theme; other values run theme
+then shape. Both operations run even if the first result is zero or negative.
+The subsequent health, timeout, error and PID reads retain their order, with
+no new atomicity claim. Error precedence, queues, progress and completion
+remain unchanged. Native functions and transport implementation are untouched.
+
+Simulated forwarding tests passed five PID, 60 shape and 61 theme cases,
+including signed bounds, exact session identity, Unicode mappings, another
+session type and provider execution on GCD. The complete handler matched
+`b8fff85` across 26 workflows and 676 events using controlled queues and UUIDs.
+Runtime isolation, quarantine handoff, 100 late-completion ownership
+sequences, history, backup, permission, archive and preview regressions passed.
+Project membership verified 265 sources and rejected 576 invalid cases.
+The unsigned arm64e Debug app and isolated Core/adapter iOS libraries in Debug
+and Release built. Concrete session metadata and cache invalidation still
+remain in the feature. Physical native application and recovery are pending.
+
 ## Icon runtime manager boundary — 2026-11-17
 
 `EagleIconRuntimeAccess` and `EagleIconRuntimeServices` provide dynamic

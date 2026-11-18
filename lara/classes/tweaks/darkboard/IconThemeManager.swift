@@ -401,6 +401,7 @@ final class IconThemeManager: ObservableObject {
         }
     }
     private let runtime = EagleIconRuntimeServices.live
+    private let liveIcons = EagleLiveIconServices.live
 
     private let fm = FileManager.default
     private let selectedThemesKey = "lara.iconThemes.selectedThemes"
@@ -901,7 +902,7 @@ final class IconThemeManager: ObservableObject {
 
         let applyWithSession: (RemoteCall) -> Void = { process in
             let targetPID = process.pid
-            let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+            let currentPID = self.liveIcons.currentSpringBoardPID()
             guard targetPID > 0,
                   currentPID == targetPID,
                   process.creatingExtraThread else {
@@ -944,17 +945,17 @@ final class IconThemeManager: ObservableObject {
                 let shaped: Int
                 let themed: Int
                 if shape == EagleIconShape.original.liveValue {
-                    shaped = Int(eagle_apply_live_icon_shape(process, shape))
-                    themed = Int(eagle_apply_live_icon_theme(process, iconPaths, shape))
+                    shaped = self.liveIcons.applyShape(session: process, shape: shape)
+                    themed = self.liveIcons.applyTheme(session: process, paths: iconPaths, shape: shape)
                 } else {
-                    themed = Int(eagle_apply_live_icon_theme(process, iconPaths, shape))
-                    shaped = Int(eagle_apply_live_icon_shape(process, shape))
+                    themed = self.liveIcons.applyTheme(session: process, paths: iconPaths, shape: shape)
+                    shaped = self.liveIcons.applyShape(session: process, shape: shape)
                 }
 
                 let healthy = process.isHealthy
                 let timedOut = process.lastCallTimedOut
                 let error = process.lastError
-                let pidAfter = "SpringBoard".withCString { find_process_pid($0) }
+                let pidAfter = self.liveIcons.currentSpringBoardPID()
 
                 DispatchQueue.main.async {
                     self.runtime.endExclusive(label: label)
