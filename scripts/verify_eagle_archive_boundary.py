@@ -3,13 +3,15 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_log_history import (
     HISTORY_PATH, DELIVERY_PATH, BINDING_PATH, verify_manager_sources,
 )
 
 repo = Path(__file__).resolve().parents[1]
-core = repo / "lara/EagleCore/Archives/EagleZIPArchive.swift"
-adapter = repo / "lara/classes/zipmgr.swift"
+core = repo / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
+adapter = repo / app_source_path("classes/zipmgr.swift")
 verify_manager_sources(repo)
 baseline = subprocess.check_output(
     ["git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/classes/zipmgr.swift"],

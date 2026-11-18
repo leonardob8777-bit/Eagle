@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_file_preview_loader import verify_source_migration
 from verify_file_reader import content_reader_methods
@@ -84,9 +85,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(source), str(root / "lara/EagleAdapters/Files/EagleFilePreviewResources.swift"),
-        str(root / "lara/EagleAdapters/Files/EagleFileReader.swift"),
-        str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
+        str(source), str(root / app_source_path("EagleAdapters/Files/EagleFilePreviewResources.swift")),
+        str(root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
         "-o", str(executable),
     ], check=True, timeout=55)
     subprocess.run([str(executable), str(work)], check=True, timeout=20)

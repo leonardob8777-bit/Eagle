@@ -6,9 +6,13 @@ import subprocess
 import tempfile
 import zipfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-screen_path = "lara/views/tweaks/passcode/PasscodeView.swift"
-old = subprocess.check_output(["git", "show", f"5548d0d:{screen_path}"], cwd=root, text=True)
+screen_path = app_source_path("views/tweaks/passcode/PasscodeView.swift")
+old = subprocess.check_output(
+    ["git", "show", "5548d0d:lara/views/tweaks/passcode/PasscodeView.swift"], cwd=root, text=True,
+)
 start = old.index("            let accessing = url.startAccessingSecurityScopedResource()")
 end = old.index("                DispatchQueue.main.async {\n                    for (keyId, imageData) in extractedKeys", start)
 assert "url.stopAccessingSecurityScopedResource()" in old[start:end]
@@ -71,11 +75,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-package-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleCore/Archives/EagleZIPArchive.swift"),
-        str(root / "lara/EagleCore/Archives/EagleThemeArchiveExtractor.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeImportedImages.swift"),
-        str(root / "lara/EagleServices/Passcode/EaglePasscodePackageImporter.swift"),
+        str(root / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")),
+        str(root / app_source_path("EagleCore/Archives/EagleThemeArchiveExtractor.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeDigitFilename.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeImportedImages.swift")),
+        str(root / app_source_path("EagleServices/Passcode/EaglePasscodePackageImporter.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(work)], check=True, timeout=20)

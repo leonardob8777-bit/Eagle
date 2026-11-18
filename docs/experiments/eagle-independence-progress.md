@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Current paths for local files and content fixtures
+
+Forty-six Python scripts now resolve current sources through the shared app
+path function. Historical file paths and stored backup directory names retain
+their original meaning. The local file, Wallet, icon catalog, Passcode catalog,
+font, wallpaper, media and archive fixtures passed their relevant offline
+checks. Wallpaper builder and sharing passed isolated compilation checks.
+Renamed-root checks covered six file suites, thirteen catalog/artwork suites
+and six media/content suites.
+
+The Gallery restore fixture now declares the localization stub used by the
+current screen. Its 56 response cases passed. The missing Vietnamese
+FontPicker phrase has been added. Full Vietnamese coverage passed with 1,274
+phrases and 83 templates. The unsigned arm64e Debug app compiled.
+Physical device validation remains pending.
+
 ## Source paths in gallery, Aura and preview tooling
 
 Thirty-five Dock, eight Island and forty Aura verifiers now resolve current

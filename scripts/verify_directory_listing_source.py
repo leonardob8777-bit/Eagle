@@ -4,17 +4,19 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
         "scripts/verify_directory_listing_source.swift",
-        "lara/EagleServices/Files/EagleDirectoryListingSource.swift",
-        "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
-        "lara/EagleAdapters/Files/EagleApplicationNames.swift",
-        "lara/EagleCore/Files/EagleFileItem.swift",
-        "lara/EagleCore/Files/EagleFileModels.swift",
-        "lara/EagleCore/Preferences/EaglePreferenceTypes.swift",
+        app_source_path("EagleServices/Files/EagleDirectoryListingSource.swift"),
+        app_source_path("EagleAdapters/Files/EagleSandboxDirectoryListing.swift"),
+        app_source_path("EagleAdapters/Files/EagleApplicationNames.swift"),
+        app_source_path("EagleCore/Files/EagleFileItem.swift"),
+        app_source_path("EagleCore/Files/EagleFileModels.swift"),
+        app_source_path("EagleCore/Preferences/EaglePreferenceTypes.swift"),
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-directory-source-") as temporary:
         work = Path(temporary)

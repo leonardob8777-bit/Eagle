@@ -6,6 +6,8 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import APP_SOURCE_DIRECTORY
+
 ROOT = Path(__file__).resolve().parents[1]
 LITERAL = r'"(?:\\.|[^"\\])*"'
 
@@ -14,12 +16,13 @@ def table(source):
         rf'^\s*({LITERAL}):\s*({LITERAL}),?$', source, re.M)}
 
 def main():
-    config = ROOT / 'lara/config'
+    app_sources = ROOT / APP_SOURCE_DIRECTORY
+    config = app_sources / 'config'
     source = (config / 'EagleVietnameseText.swift').read_text()
     phrases = table(source)
     chinese = table((config / 'EagleChineseText.swift').read_text())
     assert chinese.keys() <= phrases.keys(), sorted(chinese.keys() - phrases.keys())
-    for path in (ROOT / 'lara').rglob('*.swift'):
+    for path in app_sources.rglob('*.swift'):
         if '/broken/' in str(path) or path.name.endswith('Text.swift'):
             continue
         for literal in re.findall(rf'\ben:\s*({LITERAL})', path.read_text()):
@@ -63,7 +66,7 @@ def main():
                 translated = translated.replace('{' + str(i) + '}', value)
             check(english, translated, f'Eagle{language}Text')
     def strings(language, name):
-        path = ROOT / 'lara' / f'{language}.lproj' / name
+        path = app_sources / f'{language}.lproj' / name
         return json.loads(subprocess.check_output(['plutil', '-convert', 'json', '-o', '-', str(path)]))
     for name in ['Localizable.strings', 'InfoPlist.strings']:
         english, vietnamese = strings('en', name), strings('vi', name)

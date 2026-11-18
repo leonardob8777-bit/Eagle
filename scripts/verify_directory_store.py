@@ -4,18 +4,19 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 root = Path(__file__).resolve().parents[1]
-store_path = "lara/EagleServices/Files/EagleDirectoryStore.swift"
-view_path = "lara/views/fm/DirectoryView.swift"
+store_path = app_source_path("EagleServices/Files/EagleDirectoryStore.swift")
+view_path = app_source_path("views/fm/DirectoryView.swift")
 store = (root / store_path).read_text()
 view = (root / view_path).read_text()
 
 def reference(path):
     return subprocess.check_output(["git", "show", f"01d28ce:{path}"], cwd=root, text=True)
 
-original = reference(store_path)
+original = reference("lara/EagleServices/Files/EagleDirectoryStore.swift")
 expected = original.replace(
     "final class EagleDirectoryStore: ObservableObject {\n",
     "final class EagleDirectoryStore: ObservableObject {\n"
@@ -39,7 +40,7 @@ expected = original.replace(
 assert store == expected, "Directory presentation or request ownership changed"
 assert "santanderfs" not in store and "EagleFileManagerAccess" not in store
 
-expected_view = reference(view_path).replace(
+expected_view = reference("lara/views/fm/DirectoryView.swift").replace(
     "StateObject(wrappedValue: EagleDirectoryStore(item: item, readsbx: readsbx, writevfs: writevfs))",
     """StateObject(wrappedValue: EagleDirectoryStore(
             item: item, readsbx: readsbx, writevfs: writevfs,
@@ -131,11 +132,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "scripts/verify_directory_store.swift"), str(root / "lara/EagleServices/Files/EagleDirectoryStore.swift"),
-        str(root / "lara/EagleCore/Files/EagleFileCollection.swift"),
-        str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
-        str(root / "lara/EagleCore/Files/EagleFileModels.swift"),
-        str(root / "lara/EagleAdapters/Files/EagleFilePaths.swift"),
+        str(root / "scripts/verify_directory_store.swift"), str(root / store_path),
+        str(root / app_source_path("EagleCore/Files/EagleFileCollection.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileModels.swift")),
+        str(root / app_source_path("EagleAdapters/Files/EagleFilePaths.swift")),
         "-o", str(binary),
     ], check=True, timeout=55)
     subprocess.run([str(binary), temporary], check=True, timeout=20)

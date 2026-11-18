@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import uuid
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
 def run(*args):
     return subprocess.check_output(list(args), text=True, timeout=60).strip()
@@ -17,10 +19,10 @@ runtime = next(r for r in runtimes if r["isAvailable"] and r["name"].startswith(
                and platform.machine() in r["supportedArchitectures"])
 device_type = next(d["identifier"] for d in runtime["supportedDeviceTypes"] if d["productFamily"] == "iPhone")
 sources = [
-    "lara/EagleCore/Localization/EagleLocalization.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperShareService.swift",
+    app_source_path("EagleCore/Localization/EagleLocalization.swift"),
+    app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
+    app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
+    app_source_path("EagleServices/Wallpapers/EagleWallpaperShareService.swift"),
     "scripts/verify_wallpaper_sharing.swift",
 ]
 with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:

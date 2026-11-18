@@ -3,13 +3,16 @@
 
 from pathlib import Path
 import subprocess
+
+from eagle_project_paths import app_source_path
 from verify_eagle_remote_media_preview import verify_sources
 
 
 repo = Path(__file__).resolve().parents[1]
-adapter_path = "lara/EagleAdapters/EagleRemoteMediaLoader.swift"
+historic_adapter_path = "lara/EagleAdapters/EagleRemoteMediaLoader.swift"
+adapter_path = app_source_path("EagleAdapters/EagleRemoteMediaLoader.swift")
 expected_adapter = subprocess.run(
-    ["git", "show", f"f28c7a3:{adapter_path}"],
+    ["git", "show", f"f28c7a3:{historic_adapter_path}"],
     cwd=repo, check=True, capture_output=True, text=True,
 ).stdout
 adapter = (repo / adapter_path).read_text()

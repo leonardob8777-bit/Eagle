@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_file_editor import verify_editor_migration
 from verify_file_reader import verify_reader_migration
@@ -52,8 +53,9 @@ import UniformTypeIdentifiers
     expected_adapter += "\n\nnonisolated enum EagleFilePreviewLoader {\n    " + moved_load + "\n\n    "
     expected_adapter += image.replace("isimage", "isImage").replace("santanderitem", "EagleFileItem") + "\n\n    "
     expected_adapter += media.replace("ismedia", "isMedia").replace("santanderitem", "EagleFileItem") + "\n}\n"
-    adapter = (root / "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift").read_text()
-    assert verify_edit_safety(root)["lara/EagleAdapters/Files/EagleFilePreviewLoader.swift"] == expected_adapter, "Preview selection, limits or model changed during extraction"
+    adapter_path = app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")
+    adapter = (root / adapter_path).read_text()
+    assert verify_edit_safety(root)[adapter_path] == expected_adapter, "Preview selection, limits or model changed during extraction"
     assert all(symbol not in adapter for symbol in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword"))
     expected_view = view.replace(preview + "\n\n", "", 1).replace("\n" + loaded + "\n", "\n", 1)
     expected_view = expected_view.replace("santanderpreview", "EagleFilePreview").rstrip() + "\n"
@@ -81,14 +83,14 @@ def main():
     methods = "\n\n".join(declaration(helper, marker).replace("static func", "func", 1) for marker in (
         "static func loadfile(", "static func isimage(", "static func ismedia(", "static func render(",
     ))
-    adapter = (root / "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift").read_text()
+    adapter = (root / app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")).read_text()
     # The host has no UIKit. Only image decoding is substituted; branching,
     # UTType classification and content formatting are production Swift code.
     adapter = adapter.replace("import UIKit\n", "", 1)
     fixture = (root / "scripts/verify_file_preview_loader.swift").read_text()
     fixture += "\nnonisolated extension LegacyPreview {\n" + methods + "\n}\n"
     # Compile the actual integration wrapper as well, with the same read fixture.
-    current = (root / "lara/EagleAdapters/Files/EagleFileContentAccess.swift").read_text()
+    current = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()
     bound = declaration(current, "func load(")
     # Check the direct component bindings, then use scratch fixture metadata
     # so both the archived and current flows can run without device access.
@@ -109,8 +111,8 @@ def main():
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
             str(work / "Adapter.swift"), str(work / "Fixture.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileContent.swift"), "-o", str(executable),
+            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileContent.swift")), "-o", str(executable),
         ], check=True, timeout=55)
         subprocess.run([str(executable)], check=True, timeout=20)
 

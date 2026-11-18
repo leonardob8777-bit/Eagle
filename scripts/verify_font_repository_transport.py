@@ -4,15 +4,17 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from feature_safety_deltas import font_view
 
 root = Path(__file__).resolve().parents[1]
-view_path = 'lara/views/tweaks/FontPicker.swift'
+historic_view_path = 'lara/views/tweaks/FontPicker.swift'
+view_path = app_source_path('views/tweaks/FontPicker.swift')
 assert (root / view_path).read_text() == font_view(subprocess.check_output(
-    ['git', 'show', f'6ff7296:{view_path}'], cwd=root, text=True
+    ['git', 'show', f'6ff7296:{historic_view_path}'], cwd=root, text=True
 )), 'Font screen or apply flow changed'
-store = (root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift').read_text()
-transport = (root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift').read_text()
+store = (root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')).read_text()
+transport = (root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')).read_text()
 assert 'URLSession.shared' not in store
 assert transport.count('URLSession.shared.data(from: url)') == 1
 assert transport.count('URLSession.shared.download(from: url)') == 1
@@ -81,9 +83,9 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-transport-check-') as direct
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleCore/Fonts/EagleFontRepositorySettings.swift'),
-        str(root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift'),
-        str(root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift'),
+        str(root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')),
+        str(root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')),
+        str(root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')),
         str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

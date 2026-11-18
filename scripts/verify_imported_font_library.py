@@ -4,9 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-service = root / 'lara/EagleCore/Fonts/EagleImportedFontLibrary.swift'
-picker = (root / 'lara/views/tweaks/FontPicker.swift').read_text()
+service = root / app_source_path('EagleCore/Fonts/EagleImportedFontLibrary.swift')
+picker = (root / app_source_path('views/tweaks/FontPicker.swift')).read_text()
 source = service.read_text()
 assert all(item not in source for item in ('laramgr', 'DarkSword', 'SwiftUI', 'LaraL10n'))
 assert all(item not in picker for item in (

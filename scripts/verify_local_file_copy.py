@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
@@ -16,8 +18,8 @@ def main():
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
             str(root / "scripts/verify_local_file_copy.swift"),
-            str(root / "lara/EagleAdapters/Files/EagleLocalFileCopy.swift"),
-            str(root / "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift"),
+            str(root / app_source_path("EagleAdapters/Files/EagleLocalFileCopy.swift")),
+            str(root / app_source_path("EagleAdapters/Files/EagleFileStagingDirectory.swift")),
             "-o", str(binary),
         ], check=True, timeout=120)
         subprocess.run([str(binary), str(scratch)], check=True, timeout=30)

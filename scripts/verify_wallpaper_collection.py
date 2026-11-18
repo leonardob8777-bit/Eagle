@@ -3,11 +3,14 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 repo = Path(__file__).resolve().parents[1]
-view_path = "lara/views/wallpapers/WallpaperGalleryView.swift"
-previous = subprocess.check_output(["git", "show", f"8732bfe:{view_path}"], cwd=repo, text=True)
+historic_view_path = "lara/views/wallpapers/WallpaperGalleryView.swift"
+view_path = app_source_path("views/wallpapers/WallpaperGalleryView.swift")
+previous = subprocess.check_output(["git", "show", f"8732bfe:{historic_view_path}"], cwd=repo, text=True)
 body = declaration(previous, "private var displayedItems:")
 bridge = r"""private var displayedItems: [EagleWallpaper] {
         EagleWallpaperCollection.visible(
@@ -87,8 +90,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-collection-") as direct
     source.write_text(fixture)
     binary = folder / "verify"
     sources = [
-        "lara/EagleCore/Localization/EagleLocalization.swift", "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
-        "lara/EagleCore/Wallpapers/EagleWallpaperFavorites.swift", "lara/EagleCore/Wallpapers/EagleWallpaperCollection.swift",
+        app_source_path("EagleCore/Localization/EagleLocalization.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaperFavorites.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaperCollection.swift"),
     ]
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",

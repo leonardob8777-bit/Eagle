@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 
@@ -25,7 +26,7 @@ nonisolated enum EagleApplicationNames {
     expected += cache.replace("static func appnamecache()", 'static func cache(bundleDirectory: String = "/private/var/containers/Bundle/Application")', 1).replace('let bundlepath = "/private/var/containers/Bundle/Application"', 'let bundlepath = bundleDirectory', 1)
     expected += "\n\n    " + name.replace("bundleappname", "bundleName", 1)
     expected += "\n\n    " + container.replace("bundleidforcontainer", "containerIdentifier", 1) + "\n}\n"
-    source = root / "lara/EagleAdapters/Files/EagleApplicationNames.swift"
+    source = root / app_source_path("EagleAdapters/Files/EagleApplicationNames.swift")
     assert source.read_text() == expected, "Name precedence or original scan behavior changed"
     fixture = (root / "scripts/verify_application_names.swift").read_text()
     # Only the reference cache root is parameterized; all original read and

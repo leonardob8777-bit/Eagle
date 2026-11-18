@@ -29,7 +29,7 @@ START = '<!-- eagle-stats:start -->'
 END = '<!-- eagle-stats:end -->'
 
 FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif"
-# Matches EagleSpectrumStyle.colors in lara/views/new/EagleRainbowLoadingView.swift.
+# Matches EagleSpectrumStyle.colors in EagleRainbowLoadingView.swift.
 SPECTRUM = ['#22d3ee', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#22c55e', '#22d3ee']
 
 THEMES = {

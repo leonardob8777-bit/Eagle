@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_file_edit_safety import verify_edit_safety
 
@@ -51,8 +52,9 @@ def verify_editor_migration(root):
             msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
         }
     }''', 1)
-    assert verify_edit_safety(root)[path] == expected, "Viewer changed outside editor state, validation and save delegation"
-    core = (root / "lara/EagleCore/Files/EagleFileEditor.swift").read_text()
+    current_view = verify_edit_safety(root)[app_source_path("views/fm/FileView.swift")]
+    assert current_view == expected, "Viewer changed outside editor state, validation and save delegation"
+    core = (root / app_source_path("EagleCore/Files/EagleFileEditor.swift")).read_text()
     assert [line for line in core.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(symbol not in core for symbol in (
         "SwiftUI", "UIKit", "santander", "laramgr", "RemoteCall", "vfs_", "FileManager", "UserDefaults",
@@ -63,7 +65,7 @@ def verify_editor_migration(root):
 def main():
     root = Path(__file__).resolve().parents[1]
     previous = verify_editor_migration(root)
-    current = (root / "lara/views/fm/FileView.swift").read_text()
+    current = (root / app_source_path("views/fm/FileView.swift")).read_text()
     fixture = (root / "scripts/verify_file_editor.swift").read_text()
     for name, view in (("ReferenceEditor", previous), ("CurrentEditor", current)):
         # Use the exact production handlers. Only their file-access receiver is
@@ -90,9 +92,9 @@ def main():
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(source), str(root / "lara/EagleCore/Files/EagleFileEditor.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileModels.swift"), "-o", str(binary),
+            str(source), str(root / app_source_path("EagleCore/Files/EagleFileEditor.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileModels.swift")), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary)], check=True, timeout=20)
 

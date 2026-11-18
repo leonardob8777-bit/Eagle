@@ -3,6 +3,7 @@
 from pathlib import Path
 import math
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 REPO = Path(__file__).resolve().parents[1]
@@ -57,7 +58,7 @@ def main():
             else:
                 raise AssertionError("Accepted visual/behavior mutation: " + before)
 
-    welcome = read("lara/views/new/EagleBeta10WelcomeView.swift")
+    welcome = read(app_source_path("views/new/EagleBeta10WelcomeView.swift"))
     opening = declaration(welcome, "private struct EagleWelcomeOpening:")
     for exact in [
         "get { progress }", "set { progress = newValue }",
@@ -70,11 +71,11 @@ def main():
     assert "origin: CGPoint(x: geometry.size.width / 2, y: geometry.size.height - 146)" in welcome
     assert "guard scene.finished, !gathering, !exiting else { return }" in welcome
     assert "duration: 0.75), lasting: 0.75, { opening = 1 }" in welcome
-    shell = read("lara/views/new/EagleAppShellView.swift")
+    shell = read(app_source_path("views/new/EagleAppShellView.swift"))
     assert "DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { EagleArrival.shared.arrive() }" in shell
-    arrival = read("lara/views/new/EagleArrival.swift")
+    arrival = read(app_source_path("views/new/EagleArrival.swift"))
     assert "guard !arrived else { return }\n        arrived = true" in arrival
-    root = read("lara/EagleApp.swift")
+    root = read(app_source_path("EagleApp.swift"))
     assert root.index("EagleAppShellView(passcodeAccess: passcodeAccess)") < root.index("EagleBeta10WelcomeView(onContinue:")
     assert ".allowsHitTesting(!showingStableUpdate && !showingLaunchSplash)" in root
     assert ".accessibilityHidden(showingStableUpdate || showingLaunchSplash)" in root
@@ -95,10 +96,10 @@ def main():
         clear_radius = previous * max(0, 1 - 90 / max(previous, 90))
         assert all(distance <= clear_radius + 1e-9 for distance in distances)
 
-    tracker = read("lara/views/new/EagleTouchPoint.swift")
+    tracker = read(app_source_path("views/new/EagleTouchPoint.swift"))
     for exact in ["tracker.cancelsTouchesInView = false", "tracker.delaysTouchesBegan = false", "tracker.delaysTouchesEnded = false", "state = .failed"]:
         assert exact in tracker
-    style = read("lara/EagleAdapters/Appearance/EagleApplyButtonStyle.swift")
+    style = read(app_source_path("EagleAdapters/Appearance/EagleApplyButtonStyle.swift"))
     assert ".gesture(" not in style and ".simultaneousGesture(" not in style
     print(f"PASS: frozen Dock/Island/Aura behavior with exact visual projections; {rejected} rejected mutations")
     print(f"PASS: pre-mounted app, idempotent arrival, non-intercepting touch adapter; {cases} circle geometry samples")

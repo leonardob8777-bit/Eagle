@@ -4,17 +4,19 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
         "scripts/verify_local_file_attributes.swift",
-        "lara/EagleAdapters/Files/EagleLocalFileAttributes.swift",
-        "lara/EagleAdapters/Files/EagleLocalFileChanges.swift",
-        "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift",
-        "lara/EagleAdapters/Files/EagleFilePaths.swift",
-        "lara/EagleCore/Files/EagleFileItem.swift",
-        "lara/EagleCore/Files/EagleFileModels.swift",
+        app_source_path("EagleAdapters/Files/EagleLocalFileAttributes.swift"),
+        app_source_path("EagleAdapters/Files/EagleLocalFileChanges.swift"),
+        app_source_path("EagleAdapters/Files/EagleFileStagingDirectory.swift"),
+        app_source_path("EagleAdapters/Files/EagleFilePaths.swift"),
+        app_source_path("EagleCore/Files/EagleFileItem.swift"),
+        app_source_path("EagleCore/Files/EagleFileModels.swift"),
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-local-file-attributes-") as directory:
         work = Path(directory)

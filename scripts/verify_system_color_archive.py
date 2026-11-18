@@ -5,8 +5,10 @@ import struct
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-source_path = root / 'lara/EagleCore/SystemColor/EagleSystemColorArchive.swift'
+source_path = root / app_source_path('EagleCore/SystemColor/EagleSystemColorArchive.swift')
 previous = subprocess.check_output([
     'git', 'show', 'e44079b:lara/views/tweaks/SystemColor.swift'
 ], cwd=root, text=True)

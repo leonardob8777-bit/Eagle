@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 screen_path = "lara/views/tweaks/passcode/PasscodeView.swift"
 old = subprocess.check_output(["git", "show", f"f042650:{screen_path}"], cwd=root, text=True)
@@ -25,7 +27,7 @@ expected_method = old_method.replace(
     "func findAndExtractImages(from directory: URL)",
     "static func extract(from directory: URL)",
 ).replace("matchFilenameToKey(", "EaglePasscodeDigitFilename.digit(in: ")
-core = (root / "lara/EagleCore/Passcode/EaglePasscodeImportedImages.swift").read_text()
+core = (root / app_source_path("EagleCore/Passcode/EaglePasscodeImportedImages.swift")).read_text()
 assert "\n".join(line.rstrip() for line in expected_method.splitlines()).rstrip() in core
 
 runner = r'''
@@ -64,8 +66,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-import-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeImportedImages.swift"),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeDigitFilename.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeImportedImages.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(work / "theme-root")], check=True, timeout=20)

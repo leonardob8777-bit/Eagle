@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 FIXTURE = r'''
 import Foundation
@@ -69,7 +71,7 @@ import Foundation
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    source = root / "lara/EagleAdapters/IconThemes/EagleIconThemeCatalog.swift"
+    source = root / app_source_path("EagleAdapters/IconThemes/EagleIconThemeCatalog.swift")
     with tempfile.TemporaryDirectory(prefix="eagle-icon-theme-catalog-") as directory:
         work = Path(directory)
         fixture = work / "Fixture.swift"

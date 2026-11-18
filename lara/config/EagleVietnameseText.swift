@@ -1079,6 +1079,7 @@ enum EagleVietnameseText {
         "The selected color is invalid.": "Màu đã chọn không hợp lệ.",
         "The selected digit image is empty.": "Hình chữ số đã chọn bị trống.",
         "The selected effect, color, or intensity is invalid.": "Hiệu ứng, màu hoặc cường độ đã chọn không hợp lệ.",
+        "The selected file is not a readable font.": "Không thể đọc tệp đã chọn dưới dạng phông chữ.",
         "The selected parts were applied and verified successfully.": "Các phần đã chọn đã được áp dụng và xác minh thành công.",
         "The snapshot contains no logs. A diagnostic report is created only when you request it and never runs during Prepare.": "Ảnh chụp không chứa nhật ký. Báo cáo chẩn đoán chỉ được tạo khi bạn yêu cầu và không bao giờ chạy trong lúc Chuẩn bị.",
         "The stored Island setting is invalid. Nothing changed.": "Cài đặt Island đã lưu không hợp lệ. Không có gì thay đổi.",

@@ -4,15 +4,17 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-core = repo / "lara/EagleCore"
+core = repo / app_source_path("EagleCore")
 sources = [
     core / "Localization/EagleLocalization.swift",
     core / "Archives/EagleZIPArchive.swift",
     *(core / f"Wallpapers/{name}.swift" for name in (
         "EagleWallpaper", "EagleWallpaperCatalog", "EagleWallpaperError", "EagleTendiesPackage",
     )),
-    repo / "lara/EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift",
+    repo / app_source_path("EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift"),
     repo / "scripts/verify_wallpaper_gallery_transport.swift",
 ]
 with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-transport-") as directory:

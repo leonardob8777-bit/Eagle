@@ -4,9 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-view_path = "lara/views/tweaks/CardView.swift"
-before = subprocess.check_output(["git", "show", f"0e54808:{view_path}"], cwd=root, text=True)
+view_path = app_source_path("views/tweaks/CardView.swift")
+before = subprocess.check_output(
+    ["git", "show", "0e54808:lara/views/tweaks/CardView.swift"], cwd=root, text=True,
+)
 assert before.count("LaraL10n.text(") == 42
 before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 current = (root / view_path).read_text()
@@ -96,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallet-pass-document-") as direct
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete",
         "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Wallet/EagleWalletPassDocument.swift"),
+        str(root / app_source_path("EagleServices/Wallet/EagleWalletPassDocument.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

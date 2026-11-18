@@ -8,10 +8,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
 evaluators = []
 for surface in ("Island", "Dock"):
-    source = (repo / f"lara/views/new/{surface}GalleryView.swift").read_text()
+    source = (repo / app_source_path(f"views/new/{surface}GalleryView.swift")).read_text()
     flag = "1" if surface == "Island" else "1 << 5"
     assert f"private let {surface.lower()}Flag: UInt32 = {flag}\n" in source
     start = source.index("        guard response.targetPID == response.springBoardPID else {")
@@ -39,7 +41,7 @@ struct Response {
 struct Result { let succeeded: Bool; let message: String }
 typealias IslandGalleryApplyResult = Result
 typealias DockGalleryApplyResult = Result
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 @MainActor final class Manager {
     var locked = false
     func quarantineRemoteCall(reason: String) { locked = true }

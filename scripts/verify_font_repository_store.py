@@ -5,12 +5,14 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from feature_safety_deltas import font_view, font_store
 
 root = Path(__file__).resolve().parents[1]
 reference = 'e0a867d'
-path = 'lara/views/tweaks/FontPicker.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+historic_view_path = 'lara/views/tweaks/FontPicker.swift'
+path = app_source_path('views/tweaks/FontPicker.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:{historic_view_path}'], cwd=root, text=True)
 a = before.index('private let fontrepokey = "fontrepos"')
 b = before.index('struct repofontrow: View {')
 c = before.index('private func localfonturl(')
@@ -37,7 +39,7 @@ expected_view = expected_view.replace('isdefaultrepo(repo.url)',
                                       'EagleFontRepositoryStore.isDefaultRepo(repo.url)')
 expected_view = expected_view.replace('\\(defaultrepo)',
                                       '\\(EagleFontRepositoryStore.defaultRepoURL)').rstrip() + '\n'
-previous_view = subprocess.check_output(['git', 'show', f'b229eae:{path}'], cwd=root, text=True)
+previous_view = subprocess.check_output(['git', 'show', f'b229eae:{historic_view_path}'], cwd=root, text=True)
 assert expected_view == previous_view, 'Repository extraction changed the screen or apply flow'
 expected_current_view = previous_view.replace('EagleFontRepositoryStore.isDefaultRepo(repo.url)',
                                               'repostore.isDefaultRepo(repo.url)')
@@ -45,7 +47,7 @@ expected_current_view = expected_current_view.replace('EagleFontRepositoryStore.
                                                       'repostore.defaultRepoURL')
 assert font_view(expected_current_view) == (root / path).read_text(), 'Repository screen changed outside settings binding'
 
-service_path = root / 'lara/EagleServices/Fonts/EagleFontRepositoryStore.swift'
+service_path = root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')
 service = service_path.read_text()
 wrappers = '''final class EagleFontRepositoryStore: ObservableObject {
     static let defaultRepoURL = defaultrepo
@@ -64,8 +66,10 @@ expected_service = rename(before[a:b] + before[c:])
 assert expected_service.count('final class EagleFontRepositoryStore: ObservableObject {') == 1
 expected_service = expected_service.replace('final class EagleFontRepositoryStore: ObservableObject {',
                                             wrappers, 1)
-previous_service = subprocess.check_output(['git', 'show', f'b229eae:{service_path.relative_to(root)}'],
-                                           cwd=root, text=True)
+previous_service = subprocess.check_output(
+    ['git', 'show', 'b229eae:lara/EagleServices/Fonts/EagleFontRepositoryStore.swift'],
+    cwd=root, text=True,
+)
 assert previous_service == 'import Combine\nimport Foundation\n\n' + expected_service, \
     'Repository extraction changed preferences, decoding, cache or downloads'
 cache_start = 'private func localfonturl('
@@ -125,8 +129,8 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-repository-check-') as direc
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleCore/Fonts/EagleFontRepositorySettings.swift'),
-        str(root / 'lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift'),
+        str(root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')),
+        str(root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')),
         str(service_path), str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

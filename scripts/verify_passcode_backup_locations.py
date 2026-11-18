@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-view = (root / 'lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift').read_text()
+view = (root / app_source_path('EagleServices/Passcode/EaglePasscodeThemeManager.swift')).read_text()
 assert 'legacyPasscodeThemeStorageRoot' not in view
 assert 'private let passcodeBackupDir' not in view
 assert 'backupLocations.currentDirectory' in view
@@ -48,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-passcode-backup-paths-') as direc
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift'),
+        str(root / app_source_path('EagleCore/Passcode/EaglePasscodeBackupLocations.swift')),
         str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

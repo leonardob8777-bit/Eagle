@@ -5,9 +5,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
-screen = (root / "lara/views/tweaks/mobilegestalt/GestaltView.swift").read_text()
+screen = (root / app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")).read_text()
 wrapper = screen.split("func verifyPlist(", 1)[1]
 assert "EaglePropertyListService.validatedOverwriteData(plist, targetPath: targetPath)" in wrapper
 assert "catch let issue as EaglePropertyListService.WriteValidationIssue" in wrapper
@@ -111,7 +112,7 @@ print("PASS: plist preservation, binary format, force, removal, failed writes an
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleServices/Preferences/EaglePropertyListService.swift"),
+            str(root / app_source_path("EagleServices/Preferences/EaglePropertyListService.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

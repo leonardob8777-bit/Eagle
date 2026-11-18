@@ -4,14 +4,16 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "lara/views/new/IslandGalleryPresentation.swift").read_text()
+source = (repo / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text()
 assert "IslandGalleryScene" not in source
 assert "presentationPicker" not in source
 assert "collectionIntro" not in source
 assert "Small Island" not in source
 assert "A preview of the look" not in source
-filter_model = (repo / "lara/EagleCore/IslandGallery/EagleIslandGalleryFilter.swift").read_text()
+filter_model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")).read_text()
 assert 'case .still: return "Static"' in filter_model
 
 
@@ -25,11 +27,11 @@ def declaration(marker):
     return source[start:end]
 
 
-style = (repo / "lara/views/new/IslandGalleryView.swift").read_text().split("private final class IslandGalleryRemoteCallBox:")[0]
-model = (repo / "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift").read_text() + "\n" + (repo / "lara/views/new/IslandLiveMedia.swift").read_text().split("/// An isolated,")[0]
-types = (repo / "lara/EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift").read_text() + "\n" + filter_model + "\n" + source.split("struct IslandGalleryView: View")[0]
-types = (repo / "lara/EagleCore/IslandGallery/EagleIslandGallerySelection.swift").read_text() + "\n" + types
-types = "\n".join((repo / f"lara/EagleCore/IslandGallery/EagleIslandGallery{name}.swift").read_text()
+style = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text().split("private final class IslandGalleryRemoteCallBox:")[0]
+model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")).read_text() + "\n" + (repo / app_source_path("views/new/IslandLiveMedia.swift")).read_text().split("/// An isolated,")[0]
+types = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")).read_text() + "\n" + filter_model + "\n" + source.split("struct IslandGalleryView: View")[0]
+types = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGallerySelection.swift")).read_text() + "\n" + types
+types = "\n".join((repo / app_source_path(f"EagleCore/IslandGallery/EagleIslandGallery{name}.swift")).read_text()
                   for name in ("Collection", "Recovery")) + "\n" + types
 helpers = "\n".join(declaration(marker) for marker in [
     "private var artworks:", "private var favorites:", "private var visibleArtworks:",

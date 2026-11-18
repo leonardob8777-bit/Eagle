@@ -6,6 +6,8 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--baseline', type=Path)
@@ -33,17 +35,17 @@ if args.baseline:
             print('REPRODUCED before fix: ' + name)
     raise SystemExit(0)
 
-helper = (root / 'lara/classes/EagleStoredThemeValues.swift').read_text()
-for file in ['lara/views/new/IslandGalleryView.swift', 'lara/views/new/DockGalleryView.swift',
-             'lara/views/new/AuraStudioView.swift', 'lara/classes/EagleSceneAuraExecutor.swift']:
+helper = (root / app_source_path('classes/EagleStoredThemeValues.swift')).read_text()
+for file in [app_source_path('views/new/IslandGalleryView.swift'), app_source_path('views/new/DockGalleryView.swift'),
+             app_source_path('views/new/AuraStudioView.swift'), app_source_path('classes/EagleSceneAuraExecutor.swift')]:
     source = (root / file).read_text()
     assert 'UInt32(max(' not in source, file
     assert 'EagleStoredThemeValues.flags(' in source, file
-dock = (root / 'lara/views/new/DockGalleryView.swift').read_text()
+dock = (root / app_source_path('views/new/DockGalleryView.swift')).read_text()
 assert 'let appliedIntensity = EagleStoredThemeValues.intensity(intensity)' in dock
 assert 'eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))' in dock
 assert 'UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")' in dock
-preview = (root / 'lara/views/new/DockCustomizerView.swift').read_text()
+preview = (root / app_source_path('views/new/DockCustomizerView.swift')).read_text()
 assert 'let count = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)' in preview
 assert 'ForEach(0..<count' in preview
 assert 'ForEach(0..<selectedCapacity' not in preview

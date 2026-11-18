@@ -4,10 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 reference = '546c23c'
-manager_path = 'lara/classes/laramgr.swift'
-manager = subprocess.check_output(['git', 'show', f'{reference}:{manager_path}'], cwd=root, text=True)
+historic_manager_path = 'lara/classes/laramgr.swift'
+manager_path = app_source_path('classes/laramgr.swift')
+manager = subprocess.check_output(['git', 'show', f'{reference}:{historic_manager_path}'], cwd=root, text=True)
 removed = [
     '    static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"\n',
     '    static let italicfontpath = "/System/Library/Fonts/Core/SFUIItalic.ttf"\n',
@@ -17,8 +20,9 @@ for line in removed:
     assert manager.count(line) == 1
     manager = manager.replace(line, '', 1)
 assert manager == (root / manager_path).read_text(), 'Manager engine or other state changed'
-view_path = 'lara/views/tweaks/FontPicker.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{view_path}'], cwd=root, text=True)
+historic_view_path = 'lara/views/tweaks/FontPicker.swift'
+view_path = app_source_path('views/tweaks/FontPicker.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:{historic_view_path}'], cwd=root, text=True)
 changes = [
     ('laramgr.fontpath', 'EagleFontTargets.standard', 2),
     ('laramgr.monofontpath', 'EagleFontTargets.mono', 1),
@@ -29,7 +33,7 @@ changes = [
 for old, new, count in changes:
     assert before.count(old) == count, old
     before = before.replace(old, new)
-assert before == subprocess.check_output(['git', 'show', f'd281128:{view_path}'], cwd=root, text=True), \
+assert before == subprocess.check_output(['git', 'show', f'd281128:{historic_view_path}'], cwd=root, text=True), \
     'Reference cut changed font picker flow, destination selection or writes'
 current = (root / view_path).read_text()
 for target, count in [
@@ -61,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-targets-') as directory:
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleCore/Fonts/EagleFontTargets.swift'),
+        str(root / app_source_path('EagleCore/Fonts/EagleFontTargets.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

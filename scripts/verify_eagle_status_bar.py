@@ -4,6 +4,8 @@ from pathlib import Path
 import hashlib
 import subprocess
 
+from eagle_project_paths import app_source_path
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -42,7 +44,7 @@ def verify(root, backdrop, notice):
 
 
 def main():
-    paths = ['lara/EagleApp.swift', 'lara/views/new/EagleBackdrop.swift', 'lara/views/new/EagleDynamicNotification.swift']
+    paths = [app_source_path('EagleApp.swift'), app_source_path('views/new/EagleBackdrop.swift'), app_source_path('views/new/EagleDynamicNotification.swift')]
     values = [(ROOT / p).read_text() for p in paths]
     verify(*values)
     mutations = [
@@ -74,8 +76,8 @@ def main():
     # The manager has been deliberately decomposed since the original status-bar
     # change. Pin this audit's reference; its dedicated lifecycle gates validate
     # those extracted coordinators separately.
-    manager_path = 'lara/classes/laramgr.swift'
-    reference_manager = subprocess.check_output(['git', 'show', '586a55d:' + manager_path], cwd=ROOT)
+    manager_path = app_source_path('classes/laramgr.swift')
+    reference_manager = subprocess.check_output(['git', 'show', '586a55d:lara/classes/laramgr.swift'], cwd=ROOT)
     assert (ROOT / manager_path).read_bytes() == reference_manager
     assert hashlib.sha256((ROOT / 'Config/lara.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')

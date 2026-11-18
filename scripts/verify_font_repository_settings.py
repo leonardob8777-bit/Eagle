@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-source = root / 'lara/EagleCore/Fonts/EagleFontRepositorySettings.swift'
+source = root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')
 text = source.read_text()
 assert all(name not in text for name in ('laramgr', 'DarkSword', 'URLSession', 'SwiftUI'))
 

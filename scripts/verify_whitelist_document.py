@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 swift = r'''
 import Foundation
@@ -47,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-whitelist-document-') as director
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Files/EagleWhitelistDocument.swift'),
+        str(root / app_source_path('EagleServices/Files/EagleWhitelistDocument.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

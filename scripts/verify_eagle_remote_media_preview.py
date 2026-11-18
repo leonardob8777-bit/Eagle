@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 from verify_eagle_core_module_build import declaration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_VIEW_PATH = "lara/views/new/LaraRemoteMediaPreview.swift"
-GALLERY_PATH = "lara/views/new/EagleGalleryMediaPreview.swift"
-OWNED_PATH = "lara/EagleAdapters/EagleRemoteMediaPreview.swift"
+GALLERY_PATH = app_source_path("views/new/EagleGalleryMediaPreview.swift")
+OWNED_PATH = app_source_path("EagleAdapters/EagleRemoteMediaPreview.swift")
 EXPECTED_COMPOSITION = '''import SwiftUI
 
 typealias EagleGalleryMediaPreview = EagleRemoteMediaPreview<EagleRainbowSpinner, EagleGalleryPresentationMotion>
@@ -90,12 +91,12 @@ def verify_sources(repo, public=None):
     composition = (repo / GALLERY_PATH).read_text()
     assert owned == expected_preview(public), "Owned preview rendering/lifecycle differs from public projection"
     assert composition == EXPECTED_COMPOSITION, "Preview defaults or dependency binding changed"
-    shell = (repo / "lara/views/new/EagleAppShellView.swift").read_text()
+    shell = (repo / app_source_path("views/new/EagleAppShellView.swift")).read_text()
     for section in ("access", "customize"):
         assert shell.count(
             f".environment(\\.eagleMediaPreviewsEnabled, selectedSection == .{section})"
         ) == 1
-    for path in (repo / "lara").rglob("*.swift"):
+    for path in (repo / APP_SOURCE_DIRECTORY).rglob("*.swift"):
         source = path.read_text()
         assert "LaraRemoteMediaPreview" not in source and "laraMediaPreviewsEnabled" not in source, path
     assert all(name not in owned for name in (

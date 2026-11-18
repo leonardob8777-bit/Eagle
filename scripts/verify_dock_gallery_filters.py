@@ -7,21 +7,23 @@ compiled. The app view, UIKit, native applying/access engine and IPA are exclude
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_session import session_aliases
 
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "lara/views/new/DockGalleryView.swift").read_text()
+source = (repo / app_source_path("views/new/DockGalleryView.swift")).read_text()
 core_sources = [
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryFavorites.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGallerySelection.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGallerySession.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGallerySynchronization.swift",
-    repo / "lara/EagleCore/DockGallery/EagleDockGalleryInteractions.swift",
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryFavorites.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGallerySelection.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGallerySession.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGallerySynchronization.swift"),
+    repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryInteractions.swift"),
 ]
 assert all(path.is_file() for path in core_sources), "Owned theme/filter/favorites/collection/selection/visit-order/memory/session sources are required"
 theme_alias = "private typealias RemoteDockGalleryTheme = EagleDockGalleryTheme"

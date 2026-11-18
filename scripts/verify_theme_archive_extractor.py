@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 
+from eagle_project_paths import app_source_path
 from verify_file_permissions_bindings import verify_permissions_migration
 
 root = Path(__file__).resolve().parents[1]
@@ -127,8 +128,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleCore/Archives/EagleZIPArchive.swift"),
-        str(root / "lara/EagleCore/Archives/EagleThemeArchiveExtractor.swift"),
+        str(root / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")),
+        str(root / app_source_path("EagleCore/Archives/EagleThemeArchiveExtractor.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     cases = []

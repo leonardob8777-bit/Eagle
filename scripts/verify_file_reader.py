@@ -6,6 +6,7 @@ import signal
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_sandbox_directory_listing import verify_listing_migration
 
@@ -40,7 +41,7 @@ def verify_reader_migration(root):
     }''', 1)
     # Validate the subsequent listing/name extraction, then compare its reference.
     assert verify_listing_migration(root) == expected, "File helper changed outside read/copy delegation"
-    reader = (root / "lara/EagleAdapters/Files/EagleFileReader.swift").read_text()
+    reader = (root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")).read_text()
     assert [line for line in reader.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(symbol not in reader for symbol in ("laramgr", "RemoteCall", "vfs_", "DarkSword", "UIKit", "SwiftUI"))
     return previous
@@ -48,8 +49,8 @@ def verify_reader_migration(root):
 
 def content_reader_methods(root, temporary_directory):
     """Extract the current read/copy methods and the real app callback bodies."""
-    access = (root / "lara/EagleAdapters/Files/EagleFileContentAccess.swift").read_text()
-    services = (root / "lara/EagleServices/Files/EagleFileContentServices.swift").read_text()
+    access = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()
+    services = (root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")).read_text()
     methods = "\n\n".join(
         declaration(access, marker).replace("func ", "static func ", 1)
         for marker in ("func read(", "func prepareTemporary(")
@@ -92,8 +93,8 @@ def main():
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(code), str(root / "lara/EagleAdapters/Files/EagleFileReader.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileItem.swift"), "-o", str(binary),
+            str(code), str(root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=30)
         subprocess.run([str(binary), str(work), "--write-failure"], check=True, timeout=20, preexec_fn=limit_copy_output)

@@ -7,19 +7,22 @@ import subprocess
 import tempfile
 import uuid
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
-previous = subprocess.check_output(["git", "show", f"0d0aa49:{view_path}"], cwd=repo, text=True)
+historic_view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
+view_path = app_source_path("views/wallpapers/AnimatedWallpapersView.swift")
+previous = subprocess.check_output(["git", "show", f"0d0aa49:{historic_view_path}"], cwd=repo, text=True)
 marker = "nonisolated enum AnimatedWallpaperBuilder"
 start = previous.index(marker)
-builder_path = "lara/EagleServices/Wallpapers/EagleWallpaperBuilder.swift"
+builder_path = app_source_path("EagleServices/Wallpapers/EagleWallpaperBuilder.swift")
 assert (repo / builder_path).read_text() == (
     "import AVFoundation\nimport Foundation\nimport UIKit\n\n"
     + previous[start:].replace("LaraL10n", "EagleLocalization")
 )
 error_start = previous.index("enum AnimatedWallpaperError:")
 error_end = previous.index("nonisolated enum PosterBoardWriter", error_start)
-error_path = "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift"
+error_path = app_source_path("EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift")
 assert (repo / error_path).read_text() == "import Foundation\n\n" + previous[error_start:error_end].replace(
     "enum AnimatedWallpaperError:", "nonisolated enum AnimatedWallpaperError:", 1
 ).replace("LaraL10n", "EagleLocalization").rstrip() + "\n"
@@ -38,7 +41,7 @@ sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path")
 with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory:
     binary = Path(directory) / "verify"
     sources = [
-        "lara/EagleCore/Localization/EagleLocalization.swift", error_path,
+        app_source_path("EagleCore/Localization/EagleLocalization.swift"), error_path,
         builder_path, "scripts/verify_wallpaper_builder.swift",
     ]
     subprocess.run([
