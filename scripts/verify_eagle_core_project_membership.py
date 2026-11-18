@@ -16,283 +16,285 @@ import stat
 import subprocess
 import tempfile
 
+from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 
-APP_CORE_RELATIVE_PATHS = (
-    "lara/EagleCore/Wallpapers/EagleWallpaperCollection.swift",
-    "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift",
-    "lara/EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeTargets.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeTelephonyCache.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeImportedImages.swift",
-    "lara/EagleCore/Archives/EagleThemeArchiveExtractor.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
-    "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
-    "lara/EagleCore/Fonts/EagleFontTargets.swift",
-    "lara/EagleCore/Fonts/EagleImportedFontLibrary.swift",
-    "lara/EagleCore/Fonts/EagleFontRepositorySettings.swift",
-    "lara/EagleCore/SystemColor/EagleSystemColorPatch.swift",
-    "lara/EagleCore/SystemColor/EagleSystemColorArchive.swift",
-    "lara/EagleCore/Diagnostics/EagleLogSearch.swift",
-    "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",
-    "lara/EagleCore/Access/EaglePrepareEngine.swift",
-    "lara/EagleCore/Access/EaglePrepareAttemptJournal.swift",
-    "lara/EagleCore/Access/EagleVFSReadAccess.swift",
-    "lara/EagleCore/Access/EagleVFSWriteAccess.swift",
-    "lara/EagleCore/Access/EagleSandboxFileAccess.swift",
-    "lara/EagleCore/Access/EagleSandboxTokenAccess.swift",
-    "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
-    "lara/EagleCore/Access/EagleAPFSOwnershipAccess.swift",
-    "lara/EagleCore/Access/EagleFilePermissionsAccess.swift",
-    "lara/EagleCore/Access/EagleLiveIconAccess.swift",
-    "lara/EagleCore/Access/EagleIconCacheAccess.swift",
-    "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
-    "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioSessionAdmission.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift",
-    "lara/EagleCore/Gallery/EagleGalleryPosition.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioColors.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioProfileState.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioCompletion.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioPreflightFailure.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioVerifiedRollback.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioUnverifiedFailure.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsReport.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioPreview.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioCapability.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift",
-    "lara/EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryFilter.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGallerySelection.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryCollection.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryRecovery.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift",
-    "lara/EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift",
-    "lara/EagleCore/Features/EagleReleaseChannelPolicy.swift",
-    "lara/EagleCore/Home/EagleHomeToolRoute.swift",
-    "lara/EagleCore/Gallery/EagleGalleryNewsRecord.swift",
-    "lara/EagleCore/Localization/EagleLocalization.swift",
-    "lara/EagleCore/Preferences/EaglePreferenceKeys.swift",
-    "lara/EagleCore/Preferences/EaglePreferenceTypes.swift",
-    "lara/EagleCore/Files/EagleFileItem.swift",
-    "lara/EagleCore/Files/EagleFileInformation.swift",
-    "lara/EagleCore/Files/EagleFileModels.swift",
-    "lara/EagleCore/Files/EagleFileContent.swift",
-    "lara/EagleCore/Files/EagleFileEditor.swift",
-    "lara/EagleCore/Files/EagleFileCollection.swift",
-    "lara/EagleCore/Styles/EagleCompleteStyleCatalog.swift",
-    "lara/EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
-    "lara/EagleCore/Styles/EagleCompleteStyleResult.swift",
-    "lara/EagleCore/Styles/EagleComposerIntensity.swift",
-    "lara/EagleCore/Styles/EagleSavedComposition.swift",
-    "lara/EagleCore/Archives/EagleZIPArchive.swift",
-    "lara/EagleCore/Wallpapers/EagleTendiesPackage.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaperCatalog.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
-    "lara/EagleCore/Wallpapers/EagleWallpaperFavorites.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCore.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryPackageInventory.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryPackageValidation.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryFrameDimensions.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCatalog.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCatalogResponse.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCatalogLoader.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryPackageDownloader.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryPackageArchive.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCacheDirectory.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCachedFrames.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryStagingDirectory.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryFrameWriter.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCacheCommit.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryFavorites.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySelection.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySession.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySynchronization.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryInteractions.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryLifecycle.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryStoredSelection.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift",
-)
-APP_ADAPTER_RELATIVE_PATHS = (
-    "lara/EagleAdapters/Home/EagleReleaseNews.swift",
-    "lara/EagleAdapters/Files/EagleFileNavigation.swift",
-    "lara/EagleAdapters/Files/EagleFileClipboard.swift",
-    "lara/EagleAdapters/Files/EagleFileDocument.swift",
-    "lara/EagleAdapters/Files/EagleFileMetadata.swift",
-    "lara/EagleAdapters/Files/EagleFilePreviewResources.swift",
-    "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift",
-    "lara/EagleAdapters/Files/EagleFileReader.swift",
-    "lara/EagleAdapters/Files/EagleFileContentAccess.swift",
-    "lara/EagleAdapters/Files/EagleFilePaths.swift",
-    "lara/EagleAdapters/Files/EagleFileStagingDirectory.swift",
-    "lara/EagleAdapters/Files/EagleLocalFileAttributes.swift",
-    "lara/EagleAdapters/Files/EagleLocalFileChanges.swift",
-    "lara/EagleAdapters/Files/EagleLocalFileCopy.swift",
-    "lara/EagleAdapters/IconThemes/EagleIconFileAccess.swift",
-    "lara/EagleAdapters/IconThemes/EagleIconBackupFiles.swift",
-    "lara/EagleAdapters/IconThemes/EagleIconThemeCatalog.swift",
-    "lara/EagleAdapters/IconThemes/EagleIconThemePreferences.swift",
-    "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
-    "lara/EagleAdapters/Files/EagleApplicationNames.swift",
-    "lara/EagleAdapters/Preferences/EaglePreferenceMigration.swift",
-    "lara/EagleAdapters/Access/EagleSandboxFileWriter.swift",
-    "lara/EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",
-    "lara/EagleAdapters/Access/EagleRemoteApplicationEffects.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallSessionValidator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallFactory.swift",
-    "lara/EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift",
-    "lara/EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallDaemonCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallSetupCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallFreshSessionCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallExclusiveCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleRemoteBackgroundTasks.swift",
-    "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
-    "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
-    "lara/EagleAdapters/Access/EaglePrepareStartCoordinator.swift",
-    "lara/EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
-    "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
-    "lara/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift",
-    "lara/EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift",
-    "lara/EagleAdapters/Access/EagleSystemIconCacheAccess.swift",
-    "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
-    "lara/views/new/EagleTouchPoint.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift",
-    "lara/EagleAdapters/Gallery/EagleGalleryPositionStorage.swift",
-    "lara/EagleAdapters/Gallery/EagleNewItems.swift",
-    "lara/EagleAdapters/Styles/EagleActiveStyleStorage.swift",
-    "lara/EagleAdapters/Styles/EagleCompositionRenderer.swift",
-    "lara/EagleAdapters/Styles/EagleCompositionStore.swift",
-    "lara/EagleAdapters/Styles/EagleComposerAnalysis.swift",
-    "lara/EagleAdapters/Styles/EagleComposerDepthRenderer.swift",
-    "lara/EagleAdapters/Styles/EagleComposerFocusAnalyzer.swift",
-    "lara/EagleAdapters/Styles/EagleComposerMediaImport.swift",
-    "lara/EagleAdapters/Styles/EagleComposerPaletteExtractor.swift",
-    "lara/EagleAdapters/Styles/EagleComposerRenderCoordinator.swift",
-    "lara/EagleAdapters/Styles/EagleComposerVideo.swift",
-    "lara/EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
-    "lara/EagleAdapters/Appearance/EagleVisualTheme.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioAccessNote.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioSurfacePicker.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioApplyButton.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioRestoreButton.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioColorBinding.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioButtonStyles.swift",
-    "lara/EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift",
-    "lara/EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift",
-    "lara/EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift",
-    "lara/EagleAdapters/Fonts/EagleFontRepositoryTransport.swift",
-    "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift",
-    "lara/EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift",
-    "lara/EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",
-    "lara/EagleAdapters/Diagnostics/EagleLogHistory.swift",
-    "lara/EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift",
-    "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift",
-    "lara/EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift",
-    "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift",
-    "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift",
-    "lara/EagleAdapters/EagleRemoteMediaLoader.swift",
-    "lara/EagleAdapters/EagleRemoteMediaPreview.swift",
-)
-APP_SERVICE_RELATIVE_PATHS = (
-    "lara/EagleServices/Files/EagleDirectoryStore.swift",
-    "lara/EagleServices/Files/EagleDirectoryListingSource.swift",
-    "lara/EagleServices/Files/EagleFileContentServices.swift",
-    "lara/EagleServices/Files/EagleFilePermissionsServices.swift",
-    "lara/EagleServices/Files/EagleIconFileServices.swift",
-    "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift",
-    "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift",
-    "lara/EagleServices/IconThemes/EagleLiveIconServices.swift",
-    "lara/EagleServices/IconThemes/EagleIconCacheServices.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperShareService.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperMovie.swift",
-    "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperBuilder.swift",
-    "lara/EagleServices/Wallpapers/EagleAnimatedWallpaperInstaller.swift",
-    "lara/EagleServices/Wallpapers/EaglePosterBoardDiagnosticService.swift",
-    "lara/EagleServices/Wallpapers/EagleTendiesInstaller.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift",
-    "lara/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift",
-    "lara/EagleServices/System/EagleToolsAccess.swift",
-    "lara/EagleServices/Apps/EagleThreeAppAccess.swift",
-    "lara/EagleServices/Files/EagleDirtyZeroAccess.swift",
-    "lara/EagleServices/Apps/EagleAppDecryptAccess.swift",
-    "lara/EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift",
-    "lara/EagleServices/Files/EagleFileManagerAccess.swift",
-    "lara/EagleServices/Passcode/EaglePasscodeGalleryStore.swift",
-    "lara/EagleServices/Passcode/EaglePasscodePackageImporter.swift",
-    "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift",
-    "lara/EagleServices/Fonts/EagleFontAccess.swift",
-    "lara/EagleServices/Fonts/EagleFontRepositoryStore.swift",
-    "lara/EagleServices/Files/EagleWhitelistWriter.swift",
-    "lara/EagleServices/Files/EagleWhitelistDocument.swift",
-    "lara/EagleServices/Files/EagleWhitelistAccess.swift",
-    "lara/EagleServices/Files/EagleVarCleanDiscovery.swift",
-    "lara/EagleServices/Files/EagleVarCleanDeletion.swift",
-    "lara/EagleServices/Files/EagleVarCleanAccess.swift",
-    "lara/EagleServices/Files/EagleCustomOverwriteAccess.swift",
-    "lara/EagleServices/Files/EagleCustomOverwriteFiles.swift",
-    "lara/EagleServices/System/EagleSystemColorAccess.swift",
-    "lara/EagleServices/System/EagleScreenTimeSettingsAccess.swift",
-    "lara/EagleServices/System/EagleOTASettingsAccess.swift",
-    "lara/EagleServices/Preferences/EagleHiddenIconsAccess.swift",
-    "lara/EagleServices/Wallet/EagleWalletCardBackupService.swift",
-    "lara/EagleServices/Wallet/EagleWalletPassDocument.swift",
-    "lara/EagleServices/Wallet/EagleWalletCardAccess.swift",
-    "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift",
-    "lara/EagleServices/Wallet/EagleWalletCardDiscovery.swift",
-    "lara/EagleServices/Preferences/EagleLiquidGlassDocumentStore.swift",
-    "lara/EagleServices/Preferences/EagleLiquidGlassAccess.swift",
-    "lara/EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift",
-    "lara/EagleServices/Preferences/EagleMobileGestaltAccess.swift",
-    "lara/EagleServices/Preferences/EaglePropertyListService.swift",
-    "lara/EagleServices/Wallpapers/EaglePocketPosterHelper.swift",
-    "lara/config/EagleGalleryServices.swift",
-    "lara/config/EagleAppDiagnostics.swift",
-    "lara/EagleServices/Diagnostics/EagleDiagnosticLogger.swift",
-    "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift",
-    "lara/EagleServices/Passcode/EaglePasscodeScreenAccess.swift",
-)
+
+APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleCore/Wallpapers/EagleWallpaperCollection.swift",
+    "EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift",
+    "EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
+    "EagleCore/Passcode/EaglePasscodeGalleryPayload.swift",
+    "EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift",
+    "EagleCore/Passcode/EaglePasscodeGalleryModels.swift",
+    "EagleCore/Passcode/EaglePasscodeTargets.swift",
+    "EagleCore/Passcode/EaglePasscodeTelephonyCache.swift",
+    "EagleCore/Passcode/EaglePasscodeImportedImages.swift",
+    "EagleCore/Archives/EagleThemeArchiveExtractor.swift",
+    "EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
+    "EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
+    "EagleCore/Fonts/EagleFontTargets.swift",
+    "EagleCore/Fonts/EagleImportedFontLibrary.swift",
+    "EagleCore/Fonts/EagleFontRepositorySettings.swift",
+    "EagleCore/SystemColor/EagleSystemColorPatch.swift",
+    "EagleCore/SystemColor/EagleSystemColorArchive.swift",
+    "EagleCore/Diagnostics/EagleLogSearch.swift",
+    "EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift",
+    "EagleCore/Access/EaglePrepareEngine.swift",
+    "EagleCore/Access/EaglePrepareAttemptJournal.swift",
+    "EagleCore/Access/EagleVFSReadAccess.swift",
+    "EagleCore/Access/EagleVFSWriteAccess.swift",
+    "EagleCore/Access/EagleSandboxFileAccess.swift",
+    "EagleCore/Access/EagleSandboxTokenAccess.swift",
+    "EagleCore/Access/EagleKernelPrimitiveAccess.swift",
+    "EagleCore/Access/EagleAPFSOwnershipAccess.swift",
+    "EagleCore/Access/EagleFilePermissionsAccess.swift",
+    "EagleCore/Access/EagleLiveIconAccess.swift",
+    "EagleCore/Access/EagleIconCacheAccess.swift",
+    "EagleCore/Access/EagleRemoteCallAdmission.swift",
+    "EagleCore/Access/EagleRemoteCallSafetyState.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioSessionAdmission.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift",
+    "EagleCore/Gallery/EagleGalleryPosition.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioMode.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioColors.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioProfileState.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioCompletion.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioPreflightFailure.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioVerifiedRollback.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioUnverifiedFailure.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioDiagnosticsReport.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioPreview.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioCapability.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioTarget.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift",
+    "EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryFilter.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift",
+    "EagleCore/IslandGallery/EagleIslandGallerySelection.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryCollection.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryRecovery.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift",
+    "EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift",
+    "EagleCore/Features/EagleReleaseChannelPolicy.swift",
+    "EagleCore/Home/EagleHomeToolRoute.swift",
+    "EagleCore/Gallery/EagleGalleryNewsRecord.swift",
+    "EagleCore/Localization/EagleLocalization.swift",
+    "EagleCore/Preferences/EaglePreferenceKeys.swift",
+    "EagleCore/Preferences/EaglePreferenceTypes.swift",
+    "EagleCore/Files/EagleFileItem.swift",
+    "EagleCore/Files/EagleFileInformation.swift",
+    "EagleCore/Files/EagleFileModels.swift",
+    "EagleCore/Files/EagleFileContent.swift",
+    "EagleCore/Files/EagleFileEditor.swift",
+    "EagleCore/Files/EagleFileCollection.swift",
+    "EagleCore/Styles/EagleCompleteStyleCatalog.swift",
+    "EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
+    "EagleCore/Styles/EagleCompleteStyleResult.swift",
+    "EagleCore/Styles/EagleComposerIntensity.swift",
+    "EagleCore/Styles/EagleSavedComposition.swift",
+    "EagleCore/Archives/EagleZIPArchive.swift",
+    "EagleCore/Wallpapers/EagleTendiesPackage.swift",
+    "EagleCore/Wallpapers/EagleWallpaper.swift",
+    "EagleCore/Wallpapers/EagleWallpaperCatalog.swift",
+    "EagleCore/Wallpapers/EagleWallpaperError.swift",
+    "EagleCore/Wallpapers/EagleWallpaperFavorites.swift",
+    "EagleCore/DockGallery/EagleDockGalleryTheme.swift",
+    "EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCore.swift",
+    "EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift",
+    "EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift",
+    "EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift",
+    "EagleCore/DockGallery/EagleDockGalleryPackageInventory.swift",
+    "EagleCore/DockGallery/EagleDockGalleryPackageValidation.swift",
+    "EagleCore/DockGallery/EagleDockGalleryFrameDimensions.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCatalog.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCatalogResponse.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCatalogLoader.swift",
+    "EagleCore/DockGallery/EagleDockGalleryPackageDownloader.swift",
+    "EagleCore/DockGallery/EagleDockGalleryPackageArchive.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCacheDirectory.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCachedFrames.swift",
+    "EagleCore/DockGallery/EagleDockGalleryStagingDirectory.swift",
+    "EagleCore/DockGallery/EagleDockGalleryFrameWriter.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCacheCommit.swift",
+    "EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
+    "EagleCore/DockGallery/EagleDockGalleryFavorites.swift",
+    "EagleCore/DockGallery/EagleDockGalleryCollection.swift",
+    "EagleCore/DockGallery/EagleDockGallerySelection.swift",
+    "EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift",
+    "EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift",
+    "EagleCore/DockGallery/EagleDockGallerySession.swift",
+    "EagleCore/DockGallery/EagleDockGallerySynchronization.swift",
+    "EagleCore/DockGallery/EagleDockGalleryInteractions.swift",
+    "EagleCore/DockGallery/EagleDockGalleryLifecycle.swift",
+    "EagleCore/DockGallery/EagleDockGalleryStoredSelection.swift",
+    "EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift",
+)))
+APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleAdapters/Home/EagleReleaseNews.swift",
+    "EagleAdapters/Files/EagleFileNavigation.swift",
+    "EagleAdapters/Files/EagleFileClipboard.swift",
+    "EagleAdapters/Files/EagleFileDocument.swift",
+    "EagleAdapters/Files/EagleFileMetadata.swift",
+    "EagleAdapters/Files/EagleFilePreviewResources.swift",
+    "EagleAdapters/Files/EagleFilePreviewLoader.swift",
+    "EagleAdapters/Files/EagleFileReader.swift",
+    "EagleAdapters/Files/EagleFileContentAccess.swift",
+    "EagleAdapters/Files/EagleFilePaths.swift",
+    "EagleAdapters/Files/EagleFileStagingDirectory.swift",
+    "EagleAdapters/Files/EagleLocalFileAttributes.swift",
+    "EagleAdapters/Files/EagleLocalFileChanges.swift",
+    "EagleAdapters/Files/EagleLocalFileCopy.swift",
+    "EagleAdapters/IconThemes/EagleIconFileAccess.swift",
+    "EagleAdapters/IconThemes/EagleIconBackupFiles.swift",
+    "EagleAdapters/IconThemes/EagleIconThemeCatalog.swift",
+    "EagleAdapters/IconThemes/EagleIconThemePreferences.swift",
+    "EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
+    "EagleAdapters/Files/EagleApplicationNames.swift",
+    "EagleAdapters/Preferences/EaglePreferenceMigration.swift",
+    "EagleAdapters/Access/EagleSandboxFileWriter.swift",
+    "EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",
+    "EagleAdapters/Access/EagleRemoteApplicationEffects.swift",
+    "EagleAdapters/Access/EagleRemoteCallSessionValidator.swift",
+    "EagleAdapters/Access/EagleRemoteCallFactory.swift",
+    "EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift",
+    "EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift",
+    "EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
+    "EagleAdapters/Access/EagleRemoteCallDaemonCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallSetupCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallFreshSessionCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallExclusiveCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift",
+    "EagleAdapters/Access/EagleRemoteBackgroundTasks.swift",
+    "EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
+    "EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
+    "EagleAdapters/Access/EaglePrepareStartCoordinator.swift",
+    "EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
+    "EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift",
+    "EagleAdapters/Access/EagleDarkSwordFilePermissions.swift",
+    "EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift",
+    "EagleAdapters/Access/EagleSystemIconCacheAccess.swift",
+    "EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
+    "views/new/EagleTouchPoint.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift",
+    "EagleAdapters/Gallery/EagleGalleryPositionStorage.swift",
+    "EagleAdapters/Gallery/EagleNewItems.swift",
+    "EagleAdapters/Styles/EagleActiveStyleStorage.swift",
+    "EagleAdapters/Styles/EagleCompositionRenderer.swift",
+    "EagleAdapters/Styles/EagleCompositionStore.swift",
+    "EagleAdapters/Styles/EagleComposerAnalysis.swift",
+    "EagleAdapters/Styles/EagleComposerDepthRenderer.swift",
+    "EagleAdapters/Styles/EagleComposerFocusAnalyzer.swift",
+    "EagleAdapters/Styles/EagleComposerMediaImport.swift",
+    "EagleAdapters/Styles/EagleComposerPaletteExtractor.swift",
+    "EagleAdapters/Styles/EagleComposerRenderCoordinator.swift",
+    "EagleAdapters/Styles/EagleComposerVideo.swift",
+    "EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
+    "EagleAdapters/Appearance/EagleVisualTheme.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioAccessNote.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioSurfacePicker.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioApplyButton.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioRestoreButton.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioColorBinding.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioButtonStyles.swift",
+    "EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift",
+    "EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift",
+    "EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift",
+    "EagleAdapters/Fonts/EagleFontRepositoryTransport.swift",
+    "EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift",
+    "EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift",
+    "EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",
+    "EagleAdapters/Diagnostics/EagleLogHistory.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryStore.swift",
+    "EagleAdapters/EagleRemoteMediaLoader.swift",
+    "EagleAdapters/EagleRemoteMediaPreview.swift",
+)))
+APP_SERVICE_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleServices/Files/EagleDirectoryStore.swift",
+    "EagleServices/Files/EagleDirectoryListingSource.swift",
+    "EagleServices/Files/EagleFileContentServices.swift",
+    "EagleServices/Files/EagleFilePermissionsServices.swift",
+    "EagleServices/Files/EagleIconFileServices.swift",
+    "EagleServices/IconThemes/EagleIconRuntimeAccess.swift",
+    "EagleServices/IconThemes/EagleIconRuntimeServices.swift",
+    "EagleServices/IconThemes/EagleLiveIconServices.swift",
+    "EagleServices/IconThemes/EagleIconCacheServices.swift",
+    "EagleServices/Wallpapers/EagleWallpaperShareService.swift",
+    "EagleServices/Wallpapers/EagleWallpaperMovie.swift",
+    "EagleServices/Wallpapers/EaglePosterBoardWriter.swift",
+    "EagleServices/Wallpapers/EagleWallpaperBuilder.swift",
+    "EagleServices/Wallpapers/EagleAnimatedWallpaperInstaller.swift",
+    "EagleServices/Wallpapers/EaglePosterBoardDiagnosticService.swift",
+    "EagleServices/Wallpapers/EagleTendiesInstaller.swift",
+    "EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift",
+    "EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift",
+    "EagleServices/System/EagleToolsAccess.swift",
+    "EagleServices/Apps/EagleThreeAppAccess.swift",
+    "EagleServices/Files/EagleDirtyZeroAccess.swift",
+    "EagleServices/Apps/EagleAppDecryptAccess.swift",
+    "EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift",
+    "EagleServices/Files/EagleFileManagerAccess.swift",
+    "EagleServices/Passcode/EaglePasscodeGalleryStore.swift",
+    "EagleServices/Passcode/EaglePasscodePackageImporter.swift",
+    "EagleServices/Passcode/EaglePasscodeThemeManager.swift",
+    "EagleServices/Fonts/EagleFontAccess.swift",
+    "EagleServices/Fonts/EagleFontRepositoryStore.swift",
+    "EagleServices/Files/EagleWhitelistWriter.swift",
+    "EagleServices/Files/EagleWhitelistDocument.swift",
+    "EagleServices/Files/EagleWhitelistAccess.swift",
+    "EagleServices/Files/EagleVarCleanDiscovery.swift",
+    "EagleServices/Files/EagleVarCleanDeletion.swift",
+    "EagleServices/Files/EagleVarCleanAccess.swift",
+    "EagleServices/Files/EagleCustomOverwriteAccess.swift",
+    "EagleServices/Files/EagleCustomOverwriteFiles.swift",
+    "EagleServices/System/EagleSystemColorAccess.swift",
+    "EagleServices/System/EagleScreenTimeSettingsAccess.swift",
+    "EagleServices/System/EagleOTASettingsAccess.swift",
+    "EagleServices/Preferences/EagleHiddenIconsAccess.swift",
+    "EagleServices/Wallet/EagleWalletCardBackupService.swift",
+    "EagleServices/Wallet/EagleWalletPassDocument.swift",
+    "EagleServices/Wallet/EagleWalletCardAccess.swift",
+    "EagleServices/Wallet/EagleWalletCardFileAccess.swift",
+    "EagleServices/Wallet/EagleWalletCardDiscovery.swift",
+    "EagleServices/Preferences/EagleLiquidGlassDocumentStore.swift",
+    "EagleServices/Preferences/EagleLiquidGlassAccess.swift",
+    "EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift",
+    "EagleServices/Preferences/EagleMobileGestaltAccess.swift",
+    "EagleServices/Preferences/EaglePropertyListService.swift",
+    "EagleServices/Wallpapers/EaglePocketPosterHelper.swift",
+    "config/EagleGalleryServices.swift",
+    "config/EagleAppDiagnostics.swift",
+    "EagleServices/Diagnostics/EagleDiagnosticLogger.swift",
+    "EagleServices/Passcode/EaglePasscodeFileAccess.swift",
+    "EagleServices/Passcode/EaglePasscodeScreenAccess.swift",
+)))
 APP_VALIDATION_RELATIVE_PATHS = APP_CORE_RELATIVE_PATHS + APP_ADAPTER_RELATIVE_PATHS + APP_SERVICE_RELATIVE_PATHS
 
 PROJECT_RELATIVE_PATH = "Eagle.xcodeproj/project.pbxproj"
@@ -473,8 +475,8 @@ def inspect_membership(project: dict, repo: Path) -> dict:
     )
     if root_reference not in children:
         raise ValueError("Synchronized root is detached from the main group")
-    if synchronized_root.get("path") != "lara" or synchronized_root.get("sourceTree") != "<group>":
-        raise ValueError("Unsupported synchronized root path or source tree; expected lara")
+    if synchronized_root.get("path") != APP_SOURCE_DIRECTORY or synchronized_root.get("sourceTree") != "<group>":
+        raise ValueError(f"Unsupported synchronized root path or source tree; expected {APP_SOURCE_DIRECTORY}")
     supported_root_keys = {"isa", "path", "sourceTree", "exceptions", "name"}
     unexpected_root_keys = set(synchronized_root) - supported_root_keys
     if unexpected_root_keys:
@@ -500,7 +502,7 @@ def inspect_membership(project: dict, repo: Path) -> dict:
     if target.get("buildRules") != []:
         raise ValueError("Unsupported application source build rules")
 
-    relative_sources = [PurePosixPath(path).relative_to("lara") for path in APP_VALIDATION_RELATIVE_PATHS]
+    relative_sources = [PurePosixPath(path).relative_to(APP_SOURCE_DIRECTORY) for path in APP_VALIDATION_RELATIVE_PATHS]
     exceptions = _references(synchronized_root.get("exceptions", []), "membership exception", allow_empty=True)
     for reference in exceptions:
         exception = _object(
@@ -574,9 +576,9 @@ def _negative_regressions(project: dict, repo: Path) -> int:
     source_phase_reference = next(
         reference for reference in target["buildPhases"] if objects[reference]["isa"] == "PBXSourcesBuildPhase"
     )
-    cache_commit = "lara/EagleCore/DockGallery/EagleDockGalleryCacheCommit.swift"
+    cache_commit = app_source_path("EagleCore/DockGallery/EagleDockGalleryCacheCommit.swift")
     assert APP_CORE_RELATIVE_PATHS.count(cache_commit) == 1
-    source_exception = str(PurePosixPath(cache_commit).relative_to("lara"))
+    source_exception = str(PurePosixPath(cache_commit).relative_to(APP_SOURCE_DIRECTORY))
     remove = object()
 
     def expect_failure(label: str, fixture: dict, fixture_repo: Path, expected: str) -> None:
@@ -592,7 +594,7 @@ def _negative_regressions(project: dict, repo: Path) -> int:
         ("detached target root", ("objects", target_reference, "fileSystemSynchronizedGroups"), [], "Missing attached"),
         ("detached main group root", ("objects", main_group_reference, "children"),
          [reference for reference in objects[main_group_reference]["children"] if reference != root_reference], "detached"),
-        ("changed root path", ("objects", root_reference, "path"), "renamed-lara", "root path"),
+        ("changed root path", ("objects", root_reference, "path"), "unexpected-source-root", "root path"),
         ("source membership exception", ("objects", exception_reference, "membershipExceptions"), [source_exception], "source is excluded"),
         ("directory membership exception", ("objects", exception_reference, "membershipExceptions"), ["EagleCore/DockGallery"], "source is excluded"),
         ("core membership exception", ("objects", exception_reference, "membershipExceptions"), ["EagleCore"], "source is excluded"),
@@ -626,47 +628,47 @@ def _negative_regressions(project: dict, repo: Path) -> int:
         expect_failure(label, fixture, repo, expected)
     count = len(cases)
 
-    built_in_theme = "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"
-    media_filter = "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"
-    favorites = "lara/EagleCore/DockGallery/EagleDockGalleryFavorites.swift"
-    collection = "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift"
-    selection = "lara/EagleCore/DockGallery/EagleDockGallerySelection.swift"
-    visit_order = "lara/EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift"
-    selection_memory = "lara/EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift"
-    session = "lara/EagleCore/DockGallery/EagleDockGallerySession.swift"
-    apply_flow = "lara/EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift"
-    builtin_apply_flow = "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift"
-    restore_flow = "lara/EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift"
-    island_catalog = "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift"
-    island_filter = "lara/EagleCore/IslandGallery/EagleIslandGalleryFilter.swift"
-    island_favorites = "lara/EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift"
-    island_selection = "lara/EagleCore/IslandGallery/EagleIslandGallerySelection.swift"
-    island_collection = "lara/EagleCore/IslandGallery/EagleIslandGalleryCollection.swift"
-    island_recovery = "lara/EagleCore/IslandGallery/EagleIslandGalleryRecovery.swift"
-    island_load = "lara/EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift"
-    island_actions = "lara/EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift"
-    aura_mode = "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"
-    aura_policy = "lara/EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift"
-    aura_drafts = "lara/EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift"
-    aura_colors = "lara/EagleCore/AuraStudio/EagleAuraStudioColors.swift"
-    aura_profiles = "lara/EagleCore/AuraStudio/EagleAuraStudioProfileState.swift"
-    aura_status = "lara/EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift"
-    aura_reconciliation = "lara/EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift"
-    aura_entry = "lara/EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift"
-    aura_operation_ui = "lara/EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift"
-    aura_feedback = "lara/EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift"
-    aura_completion = "lara/EagleCore/AuraStudio/EagleAuraStudioCompletion.swift"
-    aura_preflight = "lara/EagleCore/AuraStudio/EagleAuraStudioPreflightFailure.swift"
-    aura_rollback = "lara/EagleCore/AuraStudio/EagleAuraStudioVerifiedRollback.swift"
-    aura_unverified = "lara/EagleCore/AuraStudio/EagleAuraStudioUnverifiedFailure.swift"
-    aura_report = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsReport.swift"
-    aura_plan = "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"
-    aura_preview = "lara/EagleCore/AuraStudio/EagleAuraStudioPreview.swift"
-    aura_capability = "lara/EagleCore/AuraStudio/EagleAuraStudioCapability.swift"
-    aura_target = "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift"
-    aura_diagnostic_text = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift"
-    aura_diagnostic_log = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift"
-    aura_color_presentation = "lara/EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift"
+    built_in_theme = app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift")
+    media_filter = app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift")
+    favorites = app_source_path("EagleCore/DockGallery/EagleDockGalleryFavorites.swift")
+    collection = app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift")
+    selection = app_source_path("EagleCore/DockGallery/EagleDockGallerySelection.swift")
+    visit_order = app_source_path("EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift")
+    selection_memory = app_source_path("EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift")
+    session = app_source_path("EagleCore/DockGallery/EagleDockGallerySession.swift")
+    apply_flow = app_source_path("EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift")
+    builtin_apply_flow = app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift")
+    restore_flow = app_source_path("EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift")
+    island_catalog = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")
+    island_filter = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")
+    island_favorites = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")
+    island_selection = app_source_path("EagleCore/IslandGallery/EagleIslandGallerySelection.swift")
+    island_collection = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCollection.swift")
+    island_recovery = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryRecovery.swift")
+    island_load = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift")
+    island_actions = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift")
+    aura_mode = app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")
+    aura_policy = app_source_path("EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift")
+    aura_drafts = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift")
+    aura_colors = app_source_path("EagleCore/AuraStudio/EagleAuraStudioColors.swift")
+    aura_profiles = app_source_path("EagleCore/AuraStudio/EagleAuraStudioProfileState.swift")
+    aura_status = app_source_path("EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift")
+    aura_reconciliation = app_source_path("EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift")
+    aura_entry = app_source_path("EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift")
+    aura_operation_ui = app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift")
+    aura_feedback = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
+    aura_completion = app_source_path("EagleCore/AuraStudio/EagleAuraStudioCompletion.swift")
+    aura_preflight = app_source_path("EagleCore/AuraStudio/EagleAuraStudioPreflightFailure.swift")
+    aura_rollback = app_source_path("EagleCore/AuraStudio/EagleAuraStudioVerifiedRollback.swift")
+    aura_unverified = app_source_path("EagleCore/AuraStudio/EagleAuraStudioUnverifiedFailure.swift")
+    aura_report = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDiagnosticsReport.swift")
+    aura_plan = app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift")
+    aura_preview = app_source_path("EagleCore/AuraStudio/EagleAuraStudioPreview.swift")
+    aura_capability = app_source_path("EagleCore/AuraStudio/EagleAuraStudioCapability.swift")
+    aura_target = app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")
+    aura_diagnostic_text = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift")
+    aura_diagnostic_log = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift")
+    aura_color_presentation = app_source_path("EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift")
     assert APP_CORE_RELATIVE_PATHS.count(built_in_theme) == 1
     assert APP_CORE_RELATIVE_PATHS.count(media_filter) == 1
     assert APP_CORE_RELATIVE_PATHS.count(favorites) == 1
@@ -709,21 +711,21 @@ def _negative_regressions(project: dict, repo: Path) -> int:
     assert APP_CORE_RELATIVE_PATHS.count(aura_diagnostic_log) == 1
     assert APP_CORE_RELATIVE_PATHS.count(aura_color_presentation) == 1
     for relative in (*APP_ADAPTER_RELATIVE_PATHS, *APP_SERVICE_RELATIVE_PATHS, built_in_theme, media_filter, favorites, collection, selection, visit_order, selection_memory, session, apply_flow, builtin_apply_flow, restore_flow, island_catalog, island_filter, island_favorites, island_selection, island_collection, island_recovery, island_load, island_actions, aura_mode, aura_policy, aura_drafts, aura_colors, aura_profiles, aura_status, aura_reconciliation, aura_entry, aura_operation_ui, aura_feedback, aura_completion, aura_preflight, aura_rollback, aura_unverified, aura_report, aura_plan, aura_preview, aura_capability, aura_target, aura_diagnostic_text, aura_diagnostic_log, aura_color_presentation,
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift",
-                     "lara/EagleCore/Gallery/EagleGalleryPosition.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioSessionAdmission.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift",
-                     "lara/EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift"):
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift"),
+                     app_source_path("EagleCore/Gallery/EagleGalleryPosition.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioSessionAdmission.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift"),
+                     app_source_path("EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift")):
         fixture = copy.deepcopy(project)
-        source_path_exception = str(PurePosixPath(relative).relative_to("lara"))
+        source_path_exception = str(PurePosixPath(relative).relative_to(APP_SOURCE_DIRECTORY))
         fixture["objects"][exception_reference]["membershipExceptions"] = [source_path_exception]
         expect_failure(f"validation source membership exception: {relative}", fixture, repo, "source is excluded")
         count += 1
@@ -807,7 +809,7 @@ def _negative_regressions(project: dict, repo: Path) -> int:
                 source.touch()
             outside = fixture_repo / "source-fixture"
             outside.mkdir()
-            (fixture_repo / "lara" / directory).symlink_to(outside, target_is_directory=True)
+            (fixture_repo / APP_SOURCE_DIRECTORY / directory).symlink_to(outside, target_is_directory=True)
             expect_failure(f"symbolic link {directory} source parent", copy.deepcopy(project), fixture_repo, "symbolic link")
             count += 1
     return count

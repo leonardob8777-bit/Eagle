@@ -4,17 +4,20 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-MANAGER_PATH = "lara/classes/laramgr.swift"
-HISTORY_PATH = "lara/EagleAdapters/Diagnostics/EagleLogHistory.swift"
-DELIVERY_PATH = "lara/EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift"
-BINDING_PATH = "lara/config/EagleAppDiagnostics.swift"
-ICON_PATH = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
-ICON_RUNTIME_PATH = "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift"
-ICON_SERVICES_PATH = "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift"
+PUBLIC_MANAGER_PATH = "lara/classes/laramgr.swift"
+MANAGER_PATH = app_source_path("classes/laramgr.swift")
+HISTORY_PATH = app_source_path("EagleAdapters/Diagnostics/EagleLogHistory.swift")
+DELIVERY_PATH = app_source_path("EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift")
+BINDING_PATH = app_source_path("config/EagleAppDiagnostics.swift")
+PUBLIC_ICON_PATH = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
+ICON_PATH = app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")
+ICON_RUNTIME_PATH = app_source_path("EagleServices/IconThemes/EagleIconRuntimeAccess.swift")
+ICON_SERVICES_PATH = app_source_path("EagleServices/IconThemes/EagleIconRuntimeServices.swift")
 HISTORY_BRIDGE = '''    private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -122,7 +125,7 @@ def replace_once(source, old, new):
 
 
 def verify_manager_sources(repo):
-    public = public_source(repo, MANAGER_PATH)
+    public = public_source(repo, PUBLIC_MANAGER_PATH)
     expected = public
     for old, new in (
         ('    @Published var log: String = ""', HISTORY_BRIDGE),
@@ -150,26 +153,26 @@ def verify_manager_sources(repo):
     assert (repo / HISTORY_PATH).read_text() == EXPECTED_HISTORY, "History state/append policy changed"
     assert (repo / DELIVERY_PATH).read_text() == EXPECTED_DELIVERY, "Delivery order, lifetime or queue changed"
     assert (repo / BINDING_PATH).read_text() == EXPECTED_BINDING, "Shared/private history or lazy logger wiring changed"
-    assert (repo / "lara/classes/zipmgr.swift").read_text() == EXPECTED_ARCHIVE_BRIDGE, "Archive defaults or diagnostic alias changed"
+    assert (repo / app_source_path("classes/zipmgr.swift")).read_text() == EXPECTED_ARCHIVE_BRIDGE, "Archive defaults or diagnostic alias changed"
     from verify_eagle_gallery_services import verify_sources as verify_gallery_services
     services = verify_gallery_services(repo)
     assert services.count("diagnostics: { EagleAppDiagnostics.log }") == 1
     assert "CurrentArchiveDiagnostics" not in services
     icons = (repo / ICON_PATH).read_text()
     archive_cut = subprocess.check_output(
-        ["git", "show", f"f042650:{ICON_PATH}"], cwd=repo, text=True
+        ["git", "show", f"f042650:{PUBLIC_ICON_PATH}"], cwd=repo, text=True
     )
     archive_method = "    func unzipFile(at source: URL, to destination: URL)"
     assert declaration(icons, archive_method) == declaration(archive_cut, archive_method), \
         "Shared archive extractor or its diagnostic forwarding changed"
-    public_icons = public_source(repo, ICON_PATH)
+    public_icons = public_source(repo, PUBLIC_ICON_PATH)
     previous_icons = verify_icon_runtime_migration(repo)
     for marker in ("    func icon_logmsg(_ message: String)", "    func unzip_logmsg(_ message: String)"):
         assert declaration(previous_icons, marker) == declaration(public_icons, marker), \
             f"Direct history writer changed before the validated runtime extraction: {marker}"
     # The old projected $log stream has no production consumers. General manager
     # objectWillChange is preserved and tested; no new public publisher is invented.
-    consumers = subprocess.run(["rg", "-n", r"\$log\b", "lara", "--glob", "*.swift"], cwd=repo, capture_output=True, text=True)
+    consumers = subprocess.run(["rg", "-n", r"\$log\b", APP_SOURCE_DIRECTORY, "--glob", "*.swift"], cwd=repo, capture_output=True, text=True)
     assert consumers.returncode == 1, "A projected log publisher consumer needs an explicit migration"
     return public, current, icons
 
@@ -250,7 +253,7 @@ def main():
             "-warnings-as-errors", "-parse-as-library", str(repo / HISTORY_PATH),
             str(repo / DELIVERY_PATH), str(repo / BINDING_PATH),
             str(repo / ICON_RUNTIME_PATH),
-            str(repo / "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift"),
+            str(repo / app_source_path("EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift")),
             str(source), str(repo / "scripts/verify_eagle_log_history.swift"), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary)], check=True, timeout=55)

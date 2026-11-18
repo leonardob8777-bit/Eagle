@@ -2,6 +2,7 @@
 """Compare the exact production Dock model to its public, UI-bound predecessor."""
 from pathlib import Path
 from dock_cache_scope_test_support import project_preparer
+from eagle_project_paths import app_source_path
 import re
 import subprocess
 import tempfile
@@ -17,10 +18,10 @@ from verify_eagle_localization import verify_sources as verify_localization_sour
 from verify_eagle_gallery_services import verify_sources as verify_gallery_services
 
 repo = Path(__file__).resolve().parents[1]
-core_dir = repo / "lara/EagleCore/DockGallery"
+core_dir = repo / app_source_path("EagleCore/DockGallery")
 model = core_dir / "EagleDockGalleryTheme.swift"
 core = core_dir / "EagleDockGalleryCore.swift"
-view = repo / "lara/views/new/DockGalleryView.swift"
+view = repo / app_source_path("views/new/DockGalleryView.swift")
 baseline = subprocess.check_output([
     "git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/views/new/DockGalleryView.swift"
 ], cwd=repo, text=True)
@@ -65,7 +66,7 @@ verify_visit_order_sources(repo)
 verify_selection_memory_sources(repo)
 verify_session_sources(repo)
 verify_localization_sources(repo)
-owned_store_source = (repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift").read_text()
+owned_store_source = (repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")).read_text()
 owned_store_code = re.sub(r"//[^\n]*", "", owned_store_source)
 owned_store = declaration(owned_store_code, "@MainActor\nfinal class EagleDockGalleryStore:")
 assert owned_store_code.replace(owned_store, "", 1).split() == [
@@ -267,7 +268,7 @@ struct EagleDockGalleryPackageCache {
 
     ''' + cache_validator + '''
 }'''
-        cache_source = (repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift").read_text()
+        cache_source = (repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift")).read_text()
         cache_code = re.sub(r"//[^\n]*", "", cache_source)
         assert cache_code.split() == expected_cache_source.split(), "Cache probe/default/validation structure differs from normalized public rules"
         prepare_method = declaration(old, "func prepare(_ theme: RemoteDockGalleryTheme)")
@@ -283,7 +284,7 @@ struct EagleDockGalleryPackageCache {
         assert package_stage.count("CurrentArchiveDiagnostics.log") == 1, "Normalized archive diagnostics changed"
         expected_stage = package_stage.replace(final_cache_check, final_cache_delegate)
         expected_stage = expected_stage.replace("CurrentArchiveDiagnostics.log", "log")
-        preparer_source = project_preparer((repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift").read_text())
+        preparer_source = project_preparer((repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift")).read_text())
         code = re.sub(r"//[^\n]*", "", preparer_source)
         preparer_enum = declaration(code, "@MainActor\nenum EagleDockGalleryPackagePreparer")
         prepare_signature = '''static func prepare(
@@ -362,7 +363,7 @@ struct EagleDockGalleryPackagePreparation {
         ''' + coordination_body + '''
     }
 }'''
-        coordination_source = (repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift").read_text()
+        coordination_source = (repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift")).read_text()
         coordination_code = re.sub(r"//[^\n]*", "", coordination_source)
         assert coordination_code.split() == expected_coordination_source.split(), "Preparation coordination/defaults/hooks differ from normalized public flow"
         old_services = package_property + "\n" + package_cache_property

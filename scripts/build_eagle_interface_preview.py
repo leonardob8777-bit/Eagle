@@ -347,6 +347,7 @@ def sources_archive(repo: Path, work: Path, hashes: list[dict], generated: str,
     destination = work / "Sources.zip"
     inputs = [item["path"] for item in hashes if item["unchanged_input"]]
     inputs += ["scripts/build_eagle_interface_preview.py", "scripts/verify_eagle_core_project_membership.py",
+               "scripts/eagle_project_paths.py",
                f"{PREVIEW_ROOT}/README.md", *LICENSE_SOURCES, *assets]
     inputs = sorted(set(inputs))
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:

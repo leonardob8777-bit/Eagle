@@ -10,19 +10,21 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_project_membership import inspect_membership, load_project
 from verify_eagle_log_history import verify_manager_sources
 
 INTEGRATION_REFERENCE = "fcdc40b"
-LOGS_VIEW = "lara/views/app/LogsView.swift"
-KEYS_PATH = "lara/EagleCore/Preferences/EaglePreferenceKeys.swift"
-MIGRATION_PATH = "lara/EagleAdapters/Preferences/EaglePreferenceMigration.swift"
+LOGS_VIEW = app_source_path("views/app/LogsView.swift")
+KEYS_PATH = app_source_path("EagleCore/Preferences/EaglePreferenceKeys.swift")
+MIGRATION_PATH = app_source_path("EagleAdapters/Preferences/EaglePreferenceMigration.swift")
 
-SEARCH_PATH = "lara/EagleCore/Diagnostics/EagleLogSearch.swift"
+SEARCH_PATH = app_source_path("EagleCore/Diagnostics/EagleLogSearch.swift")
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-LEGACY_PATH = "lara/classes/Logger.swift"
-OWNED_PATH = "lara/EagleServices/Diagnostics/EagleDiagnosticLogger.swift"
+PUBLIC_LOGGER_PATH = "lara/classes/Logger.swift"
+LOGGER_BRIDGE_PATH = app_source_path("classes/Logger.swift")
+OWNED_PATH = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
 EXPECTED_BRIDGE = '''// Compatibility names for existing log consumers; implementation is Eagle-owned.
 typealias Logger = EagleDiagnosticLogger
 
@@ -63,11 +65,11 @@ def projected_source(public, name):
 
 
 def verify_sources(repo):
-    public = public_source(repo, LEGACY_PATH)
+    public = public_source(repo, PUBLIC_LOGGER_PATH)
     owned = (repo / OWNED_PATH).read_text()
     assert owned == projected_source(public, "EagleDiagnosticLogger"), \
         "Logging, queues, filtering, capture, rotation or original attribution changed"
-    assert (repo / LEGACY_PATH).read_text() == EXPECTED_BRIDGE, \
+    assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
         "laramgr", "RemoteCall", "DarkSword", "EaglePreferenceKeys", "globallogger",
@@ -75,8 +77,8 @@ def verify_sources(repo):
     # The manager's history move is checked as a complete counted projection;
     # delivery, file consumers and lifecycle retain their existing connection.
     verify_manager_sources(repo)
-    path = "lara/classes/EaglePrepareDiagnostics.swift"
-    diagnostics = public_source(repo, path)
+    path = app_source_path("classes/EaglePrepareDiagnostics.swift")
+    diagnostics = public_source(repo, "lara/classes/EaglePrepareDiagnostics.swift")
     assert diagnostics.count("LaraL10n.text(") == 4
     diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
     assert (repo / path).read_text() == diagnostics, f"Unrelated consumer changed: {path}"
@@ -103,9 +105,9 @@ def verify_sources(repo):
     expected_view = expected_view.replace("//  lara\n", "", 1)
     assert (repo / LOGS_VIEW).read_text() == expected_view.replace("LaraL10n", "EagleLocalization")
 
-    app_path = "lara/EagleApp.swift"
+    app_path = app_source_path("EagleApp.swift")
     root = (repo / app_path).read_text()
-    reference = subprocess.check_output(["git", "show", f"{INTEGRATION_REFERENCE}:{app_path}"], cwd=repo, text=True)
+    reference = subprocess.check_output(["git", "show", f"{INTEGRATION_REFERENCE}:lara/EagleApp.swift"], cwd=repo, text=True)
     for marker in ("    init()", "    private func handleScenePhase("):
         assert declaration(root, marker) == declaration(reference, marker), "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
@@ -133,7 +135,7 @@ def main():
         executable = work / "logger-checks"
         run([
             "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / OWNED_PATH),
-            str(repo / LEGACY_PATH), str(repo / KEYS_PATH), str(repo / MIGRATION_PATH),
+            str(repo / LOGGER_BRIDGE_PATH), str(repo / KEYS_PATH), str(repo / MIGRATION_PATH),
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])

@@ -4,18 +4,20 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, PUBLIC_COMMIT
 
-VIEW = "lara/views/new/GalleryPositionControl.swift"
-CORE = "lara/EagleCore/Gallery/EagleGalleryPosition.swift"
-ADAPTER = "lara/EagleAdapters/Gallery/EagleGalleryPositionStorage.swift"
+PUBLIC_VIEW = "lara/views/new/GalleryPositionControl.swift"
+VIEW = app_source_path("views/new/GalleryPositionControl.swift")
+CORE = app_source_path("EagleCore/Gallery/EagleGalleryPosition.swift")
+ADAPTER = app_source_path("EagleAdapters/Gallery/EagleGalleryPositionStorage.swift")
 MARKER = "nonisolated struct GalleryPosition: Equatable, Sendable"
 BRIDGE = "typealias GalleryPosition = EagleGalleryPosition"
 PREFIX = "import Foundation\n\n/// Shared quarter-point position value. Persistence and controls live outside Core.\n"
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{VIEW}"],
+    return subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{PUBLIC_VIEW}"],
                                    cwd=Path(__file__).resolve().parents[1], text=True)
 
 

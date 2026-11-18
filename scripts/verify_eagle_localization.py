@@ -12,12 +12,13 @@ import subprocess
 import tempfile
 import uuid
 
+from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 from verify_eagle_core_module_build import declaration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 LEGACY_PATH = "lara/config/LaraLanguage.swift"
-OWNED_PATH = "lara/EagleCore/Localization/EagleLocalization.swift"
-BRIDGE_PATH = "lara/config/EagleLocalizationCompatibility.swift"
+OWNED_PATH = app_source_path("EagleCore/Localization/EagleLocalization.swift")
+BRIDGE_PATH = app_source_path("config/EagleLocalizationCompatibility.swift")
 EXPECTED_CALLBACK = '''catalogFailureMessage: {
             EagleLocalization.text(
                 en: "The online collection could not be loaded.",
@@ -81,11 +82,11 @@ def verify_sources(repo):
     assert not (repo / BRIDGE_PATH).exists(), "The obsolete text alias bridge returned"
     legacy_names = re.compile(r"\b(?:LaraLanguage|LaraL10n)\b")
     legacy_sources = [
-        path.relative_to(repo) for path in sorted((repo / "lara").rglob("*.swift"))
+        path.relative_to(repo) for path in sorted((repo / APP_SOURCE_DIRECTORY).rglob("*.swift"))
         if legacy_names.search(path.read_text(encoding="utf-8"))
     ]
     assert not legacy_sources, f"Legacy localization names in app sources: {legacy_sources}"
-    bootstrap = (repo / "lara/config/EagleGalleryServices.swift").read_text()
+    bootstrap = (repo / app_source_path("config/EagleGalleryServices.swift")).read_text()
     callback = declaration(bootstrap, "catalogFailureMessage:")
     assert callback == EXPECTED_CALLBACK, "Gallery stopped reading the owned language lazily"
     assert 'static let storageKey = "lara.interfaceLanguage"' in owned

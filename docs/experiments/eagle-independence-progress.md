@@ -1,5 +1,19 @@
 # Eagle independence progress — 2026-11-09
 
+## Current source paths and historical checks
+
+The Xcode membership registry and the updated gallery, localization,
+diagnostics and Aura fixtures resolve current files through
+`scripts/eagle_project_paths.py`. Paths used to read old revisions retain
+their original names. The current source directory is still `lara/`.
+
+The registry has the same 270 paths in the same order. Its membership and
+588 rejection checks passed with the actual root and with a temporary
+`EagleSources` root. Source comparisons for gallery positioning,
+localization and Aura feedback also passed with renamed fixture files and
+Git history at the original paths. The affected scripts passed their
+regular fixtures and the standalone source archive contains the path module.
+
 ## Historical artwork and app headers
 
 Both historical upstream icon variants are archived byte for byte in

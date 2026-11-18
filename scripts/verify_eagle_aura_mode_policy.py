@@ -3,16 +3,17 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift"
-MODE = "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"
-FEATURES = "lara/EagleCore/Features/EagleReleaseChannelPolicy.swift"
-SCENE_FEATURES = "lara/config/EagleFeaturePolicy.swift"
-LOCALIZATION = "lara/EagleCore/Localization/EagleLocalization.swift"
+PUBLIC_SCENE_FEATURES = "lara/config/EagleFeaturePolicy.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift")
+MODE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")
+FEATURES = app_source_path("EagleCore/Features/EagleReleaseChannelPolicy.swift")
+SCENE_FEATURES = app_source_path("config/EagleFeaturePolicy.swift")
+LOCALIZATION = app_source_path("EagleCore/Localization/EagleLocalization.swift")
 MARKERS = ["private func policyAllows(", "private func normalizedMode("]
 BRIDGES = ['''private func policyAllows(
         _ mode: AuraStudioMode,
@@ -50,7 +51,7 @@ def public_file(path):
 
 
 def originals():
-    public = public_file(VIEW)
+    public = public_file(PUBLIC_VIEW)
     return [declaration(public, marker) for marker in MARKERS]
 
 
@@ -84,8 +85,8 @@ def expected_core():
 
 def verify_texts(view, core):
     from verify_eagle_aura_mode import BRIDGE, MARKER
-    restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(VIEW), MARKER))
-    assert restored == public_file(VIEW), "Unrelated Aura change"
+    restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(PUBLIC_VIEW), MARKER))
+    assert restored == public_file(PUBLIC_VIEW), "Unrelated Aura change"
     assert compact(core) == compact(expected_core()), "Policy differs from public decisions/signatures"
 
 
@@ -94,7 +95,7 @@ def main():
     view = read_aura_view(repo)
     core = (repo / CORE).read_text()
     verify_texts(view, core)
-    previous = public_file(SCENE_FEATURES)
+    previous = public_file(PUBLIC_SCENE_FEATURES)
     scene_marker = "    /// Resolves a saved Scene Aura profile"
     assert (repo / SCENE_FEATURES).read_text() == "import Foundation\n\nextension EagleFeaturePolicy {\n" + previous[previous.index(scene_marker):]
     current = (repo / FEATURES).read_text()
@@ -131,7 +132,7 @@ def main():
                      + "\n".join(methods) + "\n}\n")
     fixture = (repo / "scripts/verify_eagle_aura_mode_policy.swift").read_text()
     # Target is the actual current public definition, not a remapping of its IDs.
-    target = declaration(public_file(VIEW), "private enum AuraStudioTarget:").replace("private enum", "enum", 1)
+    target = declaration(public_file(PUBLIC_VIEW), "private enum AuraStudioTarget:").replace("private enum", "enum", 1)
     with tempfile.TemporaryDirectory(prefix="eagle-aura-policy-") as temporary:
         source = Path(temporary) / "Fixture.swift"
         source.write_text(fixture + "\n" + target + "\n" + "\n".join(hosts))

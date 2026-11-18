@@ -3,11 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift"
+PUBLIC_VIEW = "lara/views/new/AuraStudioView.swift"
+VIEW = app_source_path("views/new/AuraStudioView.swift")
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 MARKERS = ["private func successMessage(", "private func message(for result:", "private func names(for flags:"]
 BRIDGES = ["private func successMessage(\n        appliedFlags: UInt32,\n        requestedFlags: UInt32,\n        restoring: Bool,\n        motionDegraded: Bool,\n        appliedMode: AuraStudioMode?\n    ) -> String {\n        resultFeedback.successMessage(\n            appliedFlags: appliedFlags,\n            requestedFlags: requestedFlags,\n            restoring: restoring,\n            motionDegraded: motionDegraded,\n            appliedMode: appliedMode\n        )\n    }","private func message(for result: Int32) -> String {\n        resultFeedback.message(for: result)\n    }","private func names(for flags: UInt32) -> [String] {\n        resultFeedback.names(for: flags)\n    }"]
 CONTROLLER = "private var resultFeedback: EagleAuraStudioResultFeedback {\n        EagleAuraStudioResultFeedback(\n            islandFlag: Flag.island,\n            screenFlag: Flag.screen,\n            batteryFlag: Flag.battery,\n            dockFlag: Flag.dock,\n            lockFlag: Flag.lock,\n            modeTitle: { $0.title },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        )\n    }"
@@ -22,7 +24,7 @@ def read_aura_view(repo):
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 def originals():
     return [declaration(public_file(), marker) for marker in MARKERS]
@@ -90,7 +92,7 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                             str(repo / CORE), str(source), "-o", str(binary)], check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=90)
 
