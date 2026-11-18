@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 MANAGER_PATH = "lara/classes/laramgr.swift"
@@ -12,6 +13,8 @@ HISTORY_PATH = "lara/EagleAdapters/Diagnostics/EagleLogHistory.swift"
 DELIVERY_PATH = "lara/EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift"
 BINDING_PATH = "lara/config/EagleAppDiagnostics.swift"
 ICON_PATH = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
+ICON_RUNTIME_PATH = "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift"
+ICON_SERVICES_PATH = "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift"
 HISTORY_BRIDGE = '''    private let diagnostics: EagleDiagnosticDelivery
     private var logHistory: EagleLogHistory { diagnostics.history }
     private var logHistoryObservation: AnyCancellable?
@@ -160,9 +163,10 @@ def verify_manager_sources(repo):
     assert declaration(icons, archive_method) == declaration(archive_cut, archive_method), \
         "Shared archive extractor or its diagnostic forwarding changed"
     public_icons = public_source(repo, ICON_PATH)
+    previous_icons = verify_icon_runtime_migration(repo)
     for marker in ("    func icon_logmsg(_ message: String)", "    func unzip_logmsg(_ message: String)"):
-        assert declaration(icons, marker) == declaration(public_icons, marker), \
-            f"Direct history writer changed: {marker}"
+        assert declaration(previous_icons, marker) == declaration(public_icons, marker), \
+            f"Direct history writer changed before the validated runtime extraction: {marker}"
     # The old projected $log stream has no production consumers. General manager
     # objectWillChange is preserved and tested; no new public publisher is invented.
     consumers = subprocess.run(["rg", "-n", r"\$log\b", "lara", "--glob", "*.swift"], cwd=repo, capture_output=True, text=True)
@@ -205,14 +209,32 @@ def host_source(source, name, owned):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public, current, icons = verify_manager_sources(repo)
-    print("PASS: exact history/delivery move, app/ZIP/Gallery bindings and unchanged direct icon/ZIP writers", flush=True)
+    print("PASS: exact history/delivery move, app/ZIP/Gallery bindings and validated icon/ZIP runtime extraction", flush=True)
     fixture = "import Foundation\nimport Combine\n\n"
     fixture += "typealias CurrentArchiveDiagnostics = EagleAppDiagnostics\n\n"
     fixture += host_source(public, "PublicHistoryHost", owned=False)
     fixture += host_source(current, "OwnedHistoryHost", owned=True)
-    fixture += '''@MainActor final class IconHistoryWriter<Host: HistoryHost> {
-    let mgr: Host
-    init(_ manager: Host) { mgr = manager }
+    # Exercise the current writers and the real runtime facade. Only unused
+    # session operations are stubbed. The record callback is copied verbatim
+    # from app composition, preserving its unbounded append before the logger.
+    services = (repo / ICON_SERVICES_PATH).read_text()
+    record_binding = declaration(services, "record: { message in")
+    callback = record_binding[len("record: "):]
+    fixture += '''nonisolated final class RemoteCall {}
+
+@MainActor final class IconHistoryWriter<Host: HistoryHost> {
+    let runtime: EagleIconRuntimeAccess
+    init(_ manager: Host) {
+        runtime = EagleIconRuntimeAccess(
+            prepared: { preconditionFailure("History writer queried preparation") },
+            sandboxReady: { preconditionFailure("History writer queried sandbox access") },
+            record: ''' + callback + ''',
+            quarantine: { _ in preconditionFailure("History writer quarantined a session") },
+            beginExclusive: { _, _ in preconditionFailure("History writer reserved a session") },
+            endExclusive: { _ in preconditionFailure("History writer released a session") },
+            prepareSession: { _, _, _ in preconditionFailure("History writer prepared a session") }
+        )
+    }
 '''
     for marker in ("    func icon_logmsg(_ message: String)", "    func unzip_logmsg(_ message: String)"):
         fixture += declaration(icons, marker) + "\n"
@@ -227,6 +249,7 @@ def main():
             "-default-isolation", "MainActor", "-strict-concurrency=complete",
             "-warnings-as-errors", "-parse-as-library", str(repo / HISTORY_PATH),
             str(repo / DELIVERY_PATH), str(repo / BINDING_PATH),
+            str(repo / ICON_RUNTIME_PATH),
             str(repo / "lara/EagleCore/Diagnostics/EaglePrepareDiagnosticBuffer.swift"),
             str(source), str(repo / "scripts/verify_eagle_log_history.swift"), "-o", str(binary),
         ], check=True, timeout=55)

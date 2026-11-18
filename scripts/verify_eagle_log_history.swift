@@ -165,6 +165,21 @@ let globallogger = HistoryRecordingSink()
         precondition(weakHost == nil, "Observation bridge retained its manager")
     }
 
+    static func iconWriterLifetime<Host: HistoryHost>(_ make: () -> Host) async {
+        var host: Host? = make()
+        var writer: IconHistoryWriter<Host>? = IconHistoryWriter(host!)
+        weak let weakHost = host
+        weak let weakWriter = writer
+        writer?.icon_logmsg("retained until direct icon delivery")
+        host = nil
+        writer = nil
+        precondition(weakHost != nil && weakWriter != nil,
+                     "Queued icon delivery lost its writer or history owner")
+        await drain()
+        precondition(weakHost == nil && weakWriter == nil,
+                     "Icon runtime retained its writer or manager after delivery")
+    }
+
     static func main() async {
         await ownedConnection()
         let history = EagleLogHistory()
@@ -223,6 +238,8 @@ let globallogger = HistoryRecordingSink()
         precondition(first.log.count == 128 * 1024)
         await lifetime { PublicHistoryHost() }
         await lifetime { OwnedHistoryHost() }
+        await iconWriterLifetime { PublicHistoryHost() }
+        await iconWriterLifetime { OwnedHistoryHost() }
         print("PASS: \(seeds.count) public-reference scenarios / \(eventCount) ordered events, queue timing, batch/progress and icon/ZIP writes")
         print("PASS: limits/Unicode, direct writes, published values, instance isolation and queued-delivery lifetime")
     }

@@ -1,5 +1,37 @@
 # Eagle independence progress — 2026-11-09
 
+## Icon runtime manager boundary — 2026-11-17
+
+`EagleIconRuntimeAccess` and `EagleIconRuntimeServices` provide dynamic
+readiness, diagnostics and session requests through injected operations.
+`IconThemeManager` no longer references `laramgr` directly. Session identity,
+admission, exclusive labels, timeout 20, default bypass setting, native apply
+order, result codes and completion queues are preserved. The underlying
+manager still owns session state and safety decisions.
+
+Diagnostics retain the caller's single main-queue hop, ownership until
+delivery, raw history append before the logger and the existing lack of
+trimming for direct icon/archive messages. The history fixture executes the
+current writers and facade and preserves all nine scenarios and 334 events.
+
+The facade keeps UI operations on MainActor. Quarantine accepts background
+requests, forwards inline on main, and otherwise performs one main-queue
+handoff before entering its actor-isolated callback. The manager then sees
+main and does not enqueue again. This resolved the two isolation warnings
+introduced by initially marking the whole facade MainActor without a
+background entry point. A queue-marker regression rejects double handoffs;
+both the Xcode and complete-concurrency profiles pass with warnings as errors.
+A negative compile confirms that background recording remains rejected.
+These simulated checks do not validate native execution on a device.
+
+Runtime forwarding, supplied-manager isolation, synchronous/deferred results,
+100 late-completion ownership sequences, PNG backups, permissions, archive,
+file-viewer and directory regressions passed. Project membership verified 262
+sources and rejected 570 invalid cases. The unsigned arm64e Debug app and
+isolated Core/adapter iOS libraries in Debug and Release built. `RemoteCall`
+and native live-icon application calls still remain in the feature during
+this phase. Physical application, quarantine and recovery remain pending.
+
 ## PNG icon writer and backup storage — 2026-11-16
 
 `EagleIconFileAccess` receives the icon writer's full success/message result.

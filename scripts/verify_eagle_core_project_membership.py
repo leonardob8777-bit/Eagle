@@ -234,6 +234,8 @@ APP_SERVICE_RELATIVE_PATHS = (
     "lara/EagleServices/Files/EagleFileContentServices.swift",
     "lara/EagleServices/Files/EagleFilePermissionsServices.swift",
     "lara/EagleServices/Files/EagleIconFileServices.swift",
+    "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift",
+    "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift",
     "lara/EagleServices/Wallpapers/EagleWallpaperShareService.swift",
     "lara/EagleServices/Wallpapers/EagleWallpaperMovie.swift",
     "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift",

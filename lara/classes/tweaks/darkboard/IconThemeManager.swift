@@ -400,7 +400,7 @@ final class IconThemeManager: ObservableObject {
             UserDefaults.standard.set(selectedIconShape.rawValue, forKey: EagleIconShape.storageKey)
         }
     }
-    private let mgr = laramgr.shared
+    private let runtime = EagleIconRuntimeServices.live
 
     private let fm = FileManager.default
     private let selectedThemesKey = "lara.iconThemes.selectedThemes"
@@ -447,15 +447,13 @@ final class IconThemeManager: ObservableObject {
     
     func icon_logmsg(_ message: String) {
         DispatchQueue.main.async {
-            self.mgr.log += "(icon) " + message + "\n"
-            globallogger.log("(icon) " + message)
+            self.runtime.record("(icon) " + message)
         }
     }
 
     func unzip_logmsg(_ message: String) {
         DispatchQueue.main.async {
-            self.mgr.log += "(zip) " + message + "\n"
-            globallogger.log("(zip) " + message)
+            self.runtime.record("(zip) " + message)
         }
     }
 
@@ -909,7 +907,7 @@ final class IconThemeManager: ObservableObject {
                   process.creatingExtraThread else {
                 let reason = "Live icons SpringBoard session identity failed " +
                     "(target \(targetPID), current \(currentPID), isolated \(process.creatingExtraThread))"
-                self.mgr.quarantineRemoteCall(reason: reason)
+                self.runtime.quarantine(reason: reason)
                 finish(.failure(NSError(
                     domain: "IconThemer",
                     code: 14,
@@ -921,7 +919,7 @@ final class IconThemeManager: ObservableObject {
             let iconPaths = self.preferredLiveIconPaths()
             let shape = self.selectedIconShape.liveValue
             let label = "Live Icons \(UUID().uuidString)"
-            guard self.mgr.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
+            guard self.runtime.beginExclusive(label: label, expectedSession: process) else {
                 finish(.failure(NSError(
                     domain: "IconThemer",
                     code: 15,
@@ -959,11 +957,11 @@ final class IconThemeManager: ObservableObject {
                 let pidAfter = "SpringBoard".withCString { find_process_pid($0) }
 
                 DispatchQueue.main.async {
-                    self.mgr.endExclusiveRemoteCall(label: label)
+                    self.runtime.endExclusive(label: label)
                 }
 
                 guard pidAfter == targetPID else {
-                    self.mgr.quarantineRemoteCall(
+                    self.runtime.quarantine(
                         reason: "SpringBoard restarted during live icon apply"
                     )
                     finish(.failure(NSError(
@@ -978,7 +976,7 @@ final class IconThemeManager: ObservableObject {
                 }
 
                 guard healthy, !timedOut, error?.isEmpty != false else {
-                    self.mgr.quarantineRemoteCall(
+                    self.runtime.quarantine(
                         reason: error ?? "Live icon RemoteCall transport became unhealthy"
                     )
                     finish(.failure(NSError(
@@ -1020,7 +1018,7 @@ final class IconThemeManager: ObservableObject {
             )
         }
 
-        guard mgr.dsready else {
+        guard runtime.isPrepared else {
             finish(.failure(NSError(
                 domain: "IconThemer",
                 code: 12,
@@ -1032,7 +1030,7 @@ final class IconThemeManager: ObservableObject {
             return
         }
 
-        mgr.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
+        runtime.prepareSession(process: "SpringBoard", timeout: 20) { process, error in
             if let process {
                 applyWithSession(process)
             } else {
@@ -1072,7 +1070,7 @@ final class IconThemeManager: ObservableObject {
     }
 
     func startPendingFixupIfPossible() {
-        guard hasPendingFixup, !isFixingUp, laramgr.shared.sbxready else { return }
+        guard hasPendingFixup, !isFixingUp, runtime.isSandboxReady else { return }
         showFixupSheet = true
         startPendingFixup()
     }

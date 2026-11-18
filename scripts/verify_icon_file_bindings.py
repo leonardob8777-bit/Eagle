@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from verify_eagle_core_module_build import declaration
+from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
 
 def verify_icon_file_migration(root):
@@ -37,7 +38,7 @@ def verify_icon_file_migration(root):
     writer = "laramgr.shared.lara_overwritefile(target: iconURL.path, data: data)"
     assert expected.count(writer) == 1
     expected = expected.replace(writer, "EagleIconFileServices.live.write(path: iconURL.path, data: data)", 1)
-    assert (root / path).read_text() == expected, \
+    assert verify_icon_runtime_migration(root) == expected, \
         "Icon rendering, permissions, sessions, errors or behavior outside file composition changed"
 
     backup = (root / "lara/EagleAdapters/IconThemes/EagleIconBackupFiles.swift").read_text()
