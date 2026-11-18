@@ -51,10 +51,32 @@ sustituye estos gestos, una prueba física, ni la validación de Eagle completo.
 
 ## Construcción aislada
 
-El constructor scripts/build_eagle_interface_preview.py compila exclusivamente
-la lista de componentes benignos, dos archivos nuevos de presentación y las
-notificaciones de la ventana de la app. Extrae solo los tres elementos visuales
-de arcoíris necesarios; no compila el archivo mixto ni el proyecto de Eagle.
+El constructor `scripts/build_eagle_interface_preview.py` utiliza una lista
+propia de 16 componentes Core, cinco adaptadores de datos, cuatro archivos de
+interfaz y los dos archivos de presentación de Preview. Un archivo generado
+reúne las declaraciones actuales del indicador de actividad y la barra de
+progreso. El registro de fuentes de Eagle puede crecer de forma independiente.
+
+Se puede compilar y auditar para Simulator en un directorio temporal.
+
+```sh
+python3 scripts/build_eagle_interface_preview.py --platform simulator --compile-only --output /tmp/eagle-preview-check
+```
+
+Para obtener una app de Simulator, usar un directorio de salida nuevo y
+sustituir `--compile-only` por `--no-package`. La app acepta `--qa` al
+iniciarla y escribe `Documents/PreviewQA.json`. Copiar ese archivo a
+`QA/PreviewQA.json` dentro del directorio de salida permite ejecutar la
+auditoría completa de artefactos desde el checkout de Eagle.
+
+```sh
+python3 scripts/verify_eagle_interface_preview_artifacts.py /ruta/absoluta/a/la/salida
+```
+
+La opción `--static-only` de la auditoría comprueba los artefactos de
+compilación. La auditoría predeterminada exige además el reporte de las 33
+comprobaciones de ejecución. Los manifiestos actuales usan el esquema 2 y la
+auditoría también admite los artefactos históricos del esquema 1.
 
 Las salidas incluyen una lista de entradas con sus hashes y un ZIP de las
 fuentes correspondientes. Se conservan LICENSE y el aviso MIT del componente

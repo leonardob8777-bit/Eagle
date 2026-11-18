@@ -27,24 +27,58 @@ import zipfile
 import zlib
 
 from eagle_project_paths import app_source_path
-from verify_eagle_core_project_membership import APP_CORE_RELATIVE_PATHS, APP_ADAPTER_RELATIVE_PATHS
 
 
 NAME = "EagleInterfacePreview"
 BUNDLE_ID = "com.leonardobaptiste.eagle.interfacepreview"
 PREVIEW_ROOT = "preview/EagleInterfacePreview"
 NEW_SOURCES = (f"{PREVIEW_ROOT}/PreviewModel.swift", f"{PREVIEW_ROOT}/PreviewApp.swift")
+
+PREVIEW_CORE_SOURCES = (
+    app_source_path("EagleCore/Archives/EagleZIPArchive.swift"),
+    *(app_source_path(f"EagleCore/DockGallery/{name}.swift") for name in (
+        "EagleDockGalleryTheme",
+        "EagleDockGalleryCatalog",
+        "EagleDockGalleryCatalogLoader",
+        "EagleDockGalleryCatalogResponse",
+        "EagleDockGalleryPackageDownloader",
+        "EagleDockGalleryPackageValidation",
+        "EagleDockGalleryPackageArchive",
+        "EagleDockGalleryPackageInventory",
+        "EagleDockGalleryCacheDirectory",
+        "EagleDockGalleryCachedFrames",
+        "EagleDockGalleryStagingDirectory",
+        "EagleDockGalleryFrameDimensions",
+        "EagleDockGalleryFrameWriter",
+        "EagleDockGalleryCacheCommit",
+        "EagleDockGalleryBuiltInTheme",
+    )),
+)
+PREVIEW_ADAPTER_SOURCES = tuple(
+    app_source_path(f"EagleAdapters/DockGallery/{name}.swift") for name in (
+        "EagleDockGalleryStore",
+        "EagleDockGalleryPackagePreparation",
+        "EagleDockGalleryPackagePreparer",
+        "EagleDockGalleryPackageCache",
+        "EagleDockGalleryFrameImage",
+    )
+)
 NOTIFICATION_SOURCES = (
     app_source_path("views/new/EagleDynamicNotification.swift"),
     app_source_path("views/new/EagleNotificationMorph.swift"),
 )
+VISUAL_SUPPORT_SOURCES = tuple(app_source_path(f"views/new/{name}.swift") for name in (
+    "EagleBackdrop",
+    "EagleArrival",
+))
 RAINBOW_ORIGINAL = app_source_path("views/new/EagleRainbowLoadingView.swift")
 RAINBOW_GENERATED = f"{PREVIEW_ROOT}/GeneratedRainbowComponents.swift"
+MARK_SPINNER_ORIGINAL = app_source_path("views/new/EagleMarkSpinner.swift")
 RAINBOW_MARKERS = (
     "struct EagleRainbowSpinner: View {",
     "struct EagleRainbowProgressBar: View {",
-    "private func eagleRainbowPhase(at date: Date, duration: TimeInterval) -> Double {",
 )
+GENERATED_MARKERS = (*RAINBOW_MARKERS, "struct EagleMarkSpinner: View {")
 ASSET_ROOT = app_source_path("other/media.xcassets")
 ASSET_SETS = (
     "AppIcon.appiconset", "EagleBrandMark.imageset", "DockGalleryBubblegum.imageset",
@@ -113,14 +147,19 @@ def rainbow_source(repo: Path) -> tuple[str, dict]:
         original_data = safe_file(repo, RAINBOW_ORIGINAL).read_bytes()
         text = original_data.decode()
         declarations = [extract_declaration(text, marker) for marker in RAINBOW_MARKERS]
+        spinner_data = safe_file(repo, MARK_SPINNER_ORIGINAL).read_bytes()
+        declarations.append(extract_declaration(spinner_data.decode(), GENERATED_MARKERS[-1]))
         generated = "import SwiftUI\n\n" + "\n\n".join(declarations) + "\n"
-        origin = {"path": RAINBOW_ORIGINAL, "sha256": sha(original_data), "compiled": False}
+        origin = {
+            "path": RAINBOW_ORIGINAL, "sha256": sha(original_data), "compiled": False,
+            "supporting_sources": [{"path": MARK_SPINNER_ORIGINAL, "sha256": sha(spinner_data)}],
+        }
     else:
         # The corresponding-source archive contains the extracted, safe file,
         # not the original mixed UI/access-manager source.
         generated = safe_file(repo, RAINBOW_GENERATED).read_text()
         expected = "import SwiftUI\n\n" + "\n\n".join(
-            extract_declaration(generated, marker) for marker in RAINBOW_MARKERS
+            extract_declaration(generated, marker) for marker in GENERATED_MARKERS
         ) + "\n"
         if generated != expected:
             raise ValueError("Standalone rainbow source contains extra declarations")
@@ -131,12 +170,10 @@ def rainbow_source(repo: Path) -> tuple[str, dict]:
 
 
 def validate_sources(repo: Path) -> tuple[list[Path], list[dict], str, dict]:
-    if len(APP_CORE_RELATIVE_PATHS) != 17 or len(APP_ADAPTER_RELATIVE_PATHS) != 5:
-        raise ValueError("Preview requires the reviewed 17 Core + 5 adapter registry")
-    relatives = (*APP_CORE_RELATIVE_PATHS, *APP_ADAPTER_RELATIVE_PATHS,
-                 *NOTIFICATION_SOURCES, *NEW_SOURCES)
-    if len(relatives) != len(set(relatives)) or len(relatives) != 26:
-        raise ValueError("Preview Swift allowlist changed or contains duplicates")
+    relatives = (*PREVIEW_CORE_SOURCES, *PREVIEW_ADAPTER_SOURCES,
+                 *NOTIFICATION_SOURCES, *VISUAL_SUPPORT_SOURCES, *NEW_SOURCES)
+    if len(relatives) != len(set(relatives)):
+        raise ValueError("Preview Swift allowlist contains duplicates")
     inputs, hashes = [], []
     for relative in relatives:
         path = safe_file(repo, relative)
@@ -152,7 +189,7 @@ def validate_sources(repo: Path) -> tuple[list[Path], list[dict], str, dict]:
         hashes.append({"path": relative, "sha256": sha(data), "unchanged_input": True})
     generated, origin = rainbow_source(repo)
     hashes.append({"path": RAINBOW_GENERATED, "sha256": sha(generated.encode()),
-                   "unchanged_input": False, "extracted_declarations": list(RAINBOW_MARKERS)})
+                   "unchanged_input": False, "extracted_declarations": list(GENERATED_MARKERS)})
     return inputs, hashes, generated, origin
 
 
@@ -347,7 +384,7 @@ def sources_archive(repo: Path, work: Path, hashes: list[dict], generated: str,
                     assets: list[str], app: Path) -> Path:
     destination = work / "Sources.zip"
     inputs = [item["path"] for item in hashes if item["unchanged_input"]]
-    inputs += ["scripts/build_eagle_interface_preview.py", "scripts/verify_eagle_core_project_membership.py",
+    inputs += ["scripts/build_eagle_interface_preview.py",
                "scripts/eagle_project_paths.py",
                f"{PREVIEW_ROOT}/README.md", *LICENSE_SOURCES, *assets]
     inputs = sorted(set(inputs))
@@ -423,29 +460,31 @@ def build(args: argparse.Namespace) -> None:
                    "-module-cache-path", str(work / "ModuleCache"),
                    *map(str, inputs), str(generated_path), "-o", str(app / NAME)]
         print(f"Compiling only {len(hashes)} allowlisted Swift inputs for {args.platform}; no original app target", flush=True)
-        run(command)
+        run(command, timeout=180)
         binary_audit = audit_binary(app / NAME, args.platform, architecture)
         bundle_files = audit_bundle(app, resource_paths)
         full_source_hashes = [item for item in hashes if item["unchanged_input"]]
-        verify_input_hashes(repo, [*full_source_hashes, *asset_input_hashes, origin])
+        origin_inputs = [origin, *origin.get("supporting_sources", [])]
+        verify_input_hashes(repo, [*full_source_hashes, *asset_input_hashes, *origin_inputs])
         source_zip = sources_archive(repo, work, hashes, generated, asset_inputs, app)
-        verify_input_hashes(repo, [*full_source_hashes, *asset_input_hashes, origin])
+        verify_input_hashes(repo, [*full_source_hashes, *asset_input_hashes, *origin_inputs])
         with zipfile.ZipFile(source_zip) as archive:
             for entry in [*hashes, *asset_input_hashes]:
                 if sha(archive.read(entry["path"])) != entry["sha256"]:
                     raise ValueError(f"Corresponding source does not match audited input: {entry['path']}")
         manifest = {
-            "schema_version": 1, "name": NAME, "bundle_id": BUNDLE_ID, "version": "0.1.0", "build": "1",
+            "schema_version": 2, "name": NAME, "bundle_id": BUNDLE_ID, "version": "0.1.0", "build": "1",
             "scope": "Offline interface and local theme preview only; no privileged engine or system theme applying",
             "signing": "No distribution signing, provisioning profile, entitlements or private key; external signing required",
             "platform": args.platform, "sdk_version": sdk_version, "deployment_target": "16.0",
-            "core_sources": 17, "adapter_sources": 5, "compiled_input_count": len(hashes),
+            "core_sources": len(PREVIEW_CORE_SOURCES), "adapter_sources": len(PREVIEW_ADAPTER_SOURCES),
+            "compiled_input_count": len(hashes),
             "sources": hashes, "rainbow_origin": origin, "asset_inputs": asset_inputs,
             "asset_input_hashes": asset_input_hashes,
             "resource_paths": sorted(resource_paths), "offline_packages": package_manifest,
             "binary_audit": binary_audit, "bundle_files": bundle_files,
             "corresponding_sources": {"filename": "Sources.zip", "sha256": sha(source_zip.read_bytes())},
-            "excluded": ["original lara application target", "bridging headers", "C/native engine",
+            "excluded": ["Eagle application target", "bridging headers", "C/native engine",
                          "privileged APIs", "live network requests (Preview uses injected bundle transport)",
                          "system theme applying", "distribution signing"],
         }

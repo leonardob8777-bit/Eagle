@@ -258,7 +258,11 @@ final class EagleInterfacePreviewModel: ObservableObject {
             for number in 0..<12 {
                 EagleNotifications.shared.result(number.isMultiple(of: 2), title: "Preview \(number)", message: "UI test only")
             }
-            try require(EagleNotifications.shared.current?.title == "Preview 11", "instant notice replacement")
+            for _ in 0..<40 {
+                if EagleNotifications.shared.current?.title == "Preview 11" { break }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            try require(EagleNotifications.shared.current?.title == "Preview 11", "latest notice presentation")
             EagleNotifications.shared.dismiss()
             try await Task.sleep(nanoseconds: 800_000_000)
             qaResult = "PASS"

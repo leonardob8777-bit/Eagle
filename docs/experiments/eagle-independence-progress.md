@@ -1,5 +1,28 @@
 # Eagle independence progress — 2026-11-09
 
+## Preview tooling restored
+
+Reference before this repair is `325d3bb`.
+
+The release visuals tool reads the current Eagle home and shared card
+components. It extracts the current note cards, preserves their dark
+appearance within a light window and shows the version from the Xcode
+project. The normal CLI builds, signs and installs its separate Simulator
+app. Its compile-only mode uses temporary storage.
+
+The standalone preview now has its own list of 16 Core sources, five data
+adapters, four UI files, two preview files and one generated file. The
+generated file extracts the current activity indicator and progress bar.
+Its build manifest uses schema 2. The artifact checker validates the exact
+source list and retains support for historical schema 1 archives.
+
+Device and Simulator builds, package/source audits and an independent
+rebuild from Sources.zip passed. The temporary Simulator completed all 33
+local checks, including the catalog, package/cache paths, all 17 distinct
+animated frames, language changes and latest notification presentation.
+Home and release-note captures were visually inspected. Physical device
+and gesture validation remain pending.
+
 ## Application source folder renamed to EagleSources
 
 The actual synchronized application folder is now `EagleSources/`. All
