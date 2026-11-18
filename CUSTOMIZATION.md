@@ -11,9 +11,8 @@ kept read-only so Eagle changes cannot accidentally be pushed to Lara.
 - Primary navigation: `EagleAppShellView`
 - Interface languages: English, Spanish, Simplified Chinese, Russian and Vietnamese through `EagleLocalization`
 
-Internal Lara-prefixed Swift symbols and the `lara.log` filename remain where a
-rename would add risk without changing the user experience. New user-facing
-copy should say Eagle.
+Keep existing data identifiers and filenames stable across updates.
+Use Eagle in user-facing copy.
 
 ## Public beta features
 
@@ -31,7 +30,7 @@ copy should say Eagle.
 1. Start with a repeated user need, not a private API name.
 2. Identify the minimum capability: exploit, VFS, sandbox escape or RemoteCall.
 3. Keep every mutation behind an explicit user action.
-4. Use `LaraAccessView` for prerequisites and fail before changing anything
+4. Use `EagleAccessView` for prerequisites and fail before changing anything
    when the required capability is unavailable.
 5. Verify the result before reporting success and provide a reversible restore
    path whenever the underlying operation permits it.

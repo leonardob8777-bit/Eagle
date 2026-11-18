@@ -1,6 +1,5 @@
 //
 //  SettingsView.swift
-//  lara
 //
 //  Created by ruter on 29.03.26.
 //

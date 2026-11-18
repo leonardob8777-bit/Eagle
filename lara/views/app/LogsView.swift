@@ -1,6 +1,5 @@
 //
 //  LogsView.swift
-//  lara
 //
 //  Created by lunginspector on 5/3/26.
 //

@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Historical artwork and app headers
+
+Both historical upstream icon variants are archived byte for byte in
+`docs/history/`. The bundled variant has moved out of the synchronized app
+sources. The icon catalog for Eagle remains the app icon source.
+
+Four app view headers dropped the old project label while retaining author
+credits. The README and issue template point to Compatibility and Open live
+logs for recent diagnostic entries. The log file remains available through
+the Share action.
+
+A clean unsigned arm64e Release build succeeded. The bundle inventory
+differs only by the retired PNG. The generated iPhone and iPad icons and
+bundle identity match the previous build. Project membership and logger
+checks passed. Physical device validation is pending.
+
 ## Eagle project and diagnostic wording
 
 The Xcode project, application target and generated scheme are named

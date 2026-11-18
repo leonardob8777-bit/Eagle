@@ -165,7 +165,7 @@ and include:
 - exact result message;
 - the shareable Prepare or Aura diagnostic report when Eagle offers one;
 - a full-width screenshot when the problem is visual;
-- the relevant end of `Documents/lara.log`, with personal paths removed.
+- the relevant entries from **Compatibility → Open live logs**, with personal paths removed.
 
 Do not publish tokens, certificates, provisioning profiles or unrelated personal files.
 

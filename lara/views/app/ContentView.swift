@@ -1,6 +1,5 @@
 //
 //  ContentView.swift
-//  lara
 //
 //  Created by ruter on 23.03.26.
 //

@@ -99,6 +99,8 @@ def verify_sources(repo):
         1,
     )
     expected_view = expected_view.replace("var logger: Logger", "var logger: EagleDiagnosticLogger")
+    assert expected_view.count("//  lara\n") == 1
+    expected_view = expected_view.replace("//  lara\n", "", 1)
     assert (repo / LOGS_VIEW).read_text() == expected_view.replace("LaraL10n", "EagleLocalization")
 
     app_path = "lara/EagleApp.swift"

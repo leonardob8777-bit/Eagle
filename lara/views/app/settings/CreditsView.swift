@@ -1,6 +1,5 @@
 //
 //  CreditsView.swift
-//  lara
 //
 //  Created by lunginspector on 5/9/26.
 //

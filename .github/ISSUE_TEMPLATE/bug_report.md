@@ -33,7 +33,7 @@ Describe the visible result and copy Eagle's exact alert or error message.
 
 ## Evidence
 
-Attach a screenshot for visual issues. Paste only the relevant ending of `Documents/lara.log` below and remove personal paths or identifiers.
+Attach a screenshot for visual issues. In Eagle, open **Compatibility → Open live logs** and paste only the relevant entries below. Remove personal paths or identifiers.
 
 ```text
 log here
