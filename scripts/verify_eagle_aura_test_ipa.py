@@ -205,7 +205,7 @@ def main():
                     "Resource changed beyond executable/signature: " + str(changed)
             for name in ("EagleWelcomeIntro.mp4", "EagleWelcomeIntro.m4a", "EagleWelcomeScene.html"):
                 assert archive.read("Payload/Eagle.app/" + name) == (repo / "lara/other" / name).read_bytes()
-            file_list = repo / "build/DerivedData/Build/Intermediates.noindex/lara.build/Release-iphoneos/lara.build/Objects-normal/arm64e/Eagle.SwiftFileList"
+            file_list = repo / "build/DerivedData/Build/Intermediates.noindex/Eagle.build/Release-iphoneos/Eagle.build/Objects-normal/arm64e/Eagle.SwiftFileList"
             from verify_eagle_core_project_membership import APP_VALIDATION_RELATIVE_PATHS
             compiled = {line.strip('"') for line in file_list.read_text().splitlines()}
             assert all(str(repo / source) in compiled for source in APP_VALIDATION_RELATIVE_PATHS)

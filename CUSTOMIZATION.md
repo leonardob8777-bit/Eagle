@@ -7,9 +7,9 @@ kept read-only so Eagle changes cannot accidentally be pushed to Lara.
 
 - Display name and product: `Eagle`
 - Bundle identifier: `com.leonardobaptiste.laracustom`
-- Xcode project and scheme: `lara.xcodeproj` / `lara`
-- Primary navigation: `LaraHomeView`
-- Interface languages: English and Spanish through `LaraL10n`
+- Xcode project and scheme: `Eagle.xcodeproj` / `Eagle`
+- Primary navigation: `EagleAppShellView`
+- Interface languages: English, Spanish, Simplified Chinese, Russian and Vietnamese through `EagleLocalization`
 
 Internal Lara-prefixed Swift symbols and the `lara.log` filename remain where a
 rename would add risk without changing the user experience. New user-facing

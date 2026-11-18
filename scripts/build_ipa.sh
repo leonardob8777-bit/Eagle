@@ -36,8 +36,8 @@ fi
 
 echo "Building Eagle release..."
 xcodebuild \
-  -project "$PROJECT_ROOT/lara.xcodeproj" \
-  -scheme lara \
+  -project "$PROJECT_ROOT/Eagle.xcodeproj" \
+  -scheme Eagle \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$DERIVED_DATA" \

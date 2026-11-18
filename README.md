@@ -138,8 +138,8 @@ Requirements:
 Compile without installing on a device:
 
 ```sh
-xcodebuild -project lara.xcodeproj \
-  -scheme lara \
+xcodebuild -project Eagle.xcodeproj \
+  -scheme Eagle \
   -configuration Debug \
   -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO build

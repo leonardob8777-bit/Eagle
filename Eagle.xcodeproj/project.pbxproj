@@ -90,7 +90,7 @@
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = CC1C8B382F71DF9C00206982 /* lara */;
+			target = CC1C8B382F71DF9C00206982 /* Eagle */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -257,9 +257,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		CC1C8B382F71DF9C00206982 /* lara */ = {
+		CC1C8B382F71DF9C00206982 /* Eagle */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CC1C8B442F71DF9C00206982 /* Build configuration list for PBXNativeTarget "lara" */;
+			buildConfigurationList = CC1C8B442F71DF9C00206982 /* Build configuration list for PBXNativeTarget "Eagle" */;
 			buildPhases = (
 				CC1C8B352F71DF9C00206982 /* Sources */,
 				CC1C8B362F71DF9C00206982 /* Frameworks */,
@@ -275,10 +275,10 @@
 			fileSystemSynchronizedGroups = (
 				CC1C8B3B2F71DF9C00206982 /* lara */,
 			);
-			name = lara;
+			name = Eagle;
 			packageProductDependencies = (
 			);
-			productName = lara;
+			productName = Eagle;
 			productReference = CC1C8B392F71DF9C00206982 /* Eagle.app */;
 			productType = "com.apple.product-type.application";
 		};
@@ -297,7 +297,7 @@
 					};
 				};
 			};
-			buildConfigurationList = CC1C8B342F71DF9C00206982 /* Build configuration list for PBXProject "lara" */;
+			buildConfigurationList = CC1C8B342F71DF9C00206982 /* Build configuration list for PBXProject "Eagle" */;
 			developmentRegion = es;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -317,7 +317,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				CC1C8B382F71DF9C00206982 /* lara */,
+				CC1C8B382F71DF9C00206982 /* Eagle */,
 			);
 		};
 /* End PBXProject section */
@@ -620,7 +620,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		CC1C8B342F71DF9C00206982 /* Build configuration list for PBXProject "lara" */ = {
+		CC1C8B342F71DF9C00206982 /* Build configuration list for PBXProject "Eagle" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CC1C8B422F71DF9C00206982 /* Debug */,
@@ -629,7 +629,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CC1C8B442F71DF9C00206982 /* Build configuration list for PBXNativeTarget "lara" */ = {
+		CC1C8B442F71DF9C00206982 /* Build configuration list for PBXNativeTarget "Eagle" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CC1C8B452F71DF9C00206982 /* Debug */,
