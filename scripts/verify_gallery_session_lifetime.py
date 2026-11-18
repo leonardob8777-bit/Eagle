@@ -11,7 +11,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--baseline', type=Path)
 args = parser.parse_args()
-manager_source = (root / app_source_path('classes/laramgr.swift')).read_text()
+manager_source = (root / app_source_path('classes/EagleAccessManager.swift')).read_text()
 
 def method(source, marker):
     start = source.index(marker)

@@ -1,6 +1,6 @@
 //
-//  lara-Bridging-Header.h
-//  lara
+//  Eagle-Bridging-Header.h
+//  Eagle
 //
 
 @import UIKit;

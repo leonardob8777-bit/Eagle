@@ -20,7 +20,7 @@ prefix = constants["prefix"].replace(
     "    var dsrunning = false\n"
     '    func rcdestroy(completion: (() -> Void)?) { fatalError("Unexpected teardown") }\n',
 )
-manager = (root / app_source_path("classes/laramgr.swift")).read_text()
+manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 methods = "\n".join(declaration(manager, marker) for marker in (
     "private var remoteCallAdmission:", "var sbProc: RemoteCall?",
     "private func remoteCallSessionIssue(", "func prepareFreshRemoteCall(",

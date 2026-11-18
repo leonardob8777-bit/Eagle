@@ -7,7 +7,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 dock = (root / app_source_path("views/new/DockCustomizerView.swift")).read_text()
-manager = (root / app_source_path("classes/laramgr.swift")).read_text()
+manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 
 def block(source, marker):
     start = source.index(marker)

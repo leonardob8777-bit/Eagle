@@ -85,7 +85,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		CC70C4A12F78D4C10052726B /* Exceptions for "lara" folder in "lara" target */ = {
+		CC70C4A12F78D4C10052726B /* Exceptions for "EagleSources" folder in "Eagle" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -98,7 +98,7 @@
 		CC1C8B3B2F71DF9C00206982 /* EagleSources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				CC70C4A12F78D4C10052726B /* Exceptions for "lara" folder in "lara" target */,
+				CC70C4A12F78D4C10052726B /* Exceptions for "EagleSources" folder in "Eagle" target */,
 			);
 			path = EagleSources;
 			sourceTree = "<group>";
@@ -523,7 +523,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(SRCROOT)/lara",
+					"$(SRCROOT)/EagleSources",
 					"$(SRCROOT)/EagleSources/kexploit",
 				);
 				INFOPLIST_FILE = EagleSources/Info.plist;
@@ -556,7 +556,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/lara-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/Eagle-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -577,7 +577,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(SRCROOT)/lara",
+					"$(SRCROOT)/EagleSources",
 					"$(SRCROOT)/EagleSources/kexploit",
 				);
 				INFOPLIST_FILE = EagleSources/Info.plist;
@@ -610,7 +610,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/lara-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/Eagle-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

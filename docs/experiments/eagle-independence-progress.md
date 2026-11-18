@@ -1,5 +1,24 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle configuration and manager filenames
+
+Reference before this cut is `6004034`. The packaging entitlements, retained
+source entitlement file, Swift bridging header and access manager file now
+have Eagle filenames. Both entitlement files and the manager match the prior
+bytes. The header edit changes only its filename/project banner.
+
+Two stale root header search paths now point to `EagleSources/`. The Xcode
+exception labels use the current project and source directory names. The
+packaging wrapper and verifiers follow the new entitlement filename.
+
+Unsigned arm64e Debug and Release builds passed. Their Info.plist identities
+and complete bundle inventories match the reference. The build settings
+differ only by the header/source-root paths. Twelve manager consumers,
+project membership and status-bar checks passed. A temporary copy of the
+Release app was ad-hoc signed and verified, with its effective entitlements
+equal to the original packaging plist. Temporary signing artifacts were
+removed. Physical device validation is pending.
+
 ## Preview tooling restored
 
 Reference before this repair is `325d3bb`.

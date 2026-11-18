@@ -10,7 +10,7 @@ import tempfile
 from textwrap import indent
 
 repo = Path(__file__).resolve().parents[1]
-source = (repo / app_source_path("classes/laramgr.swift")).read_text()
+source = (repo / app_source_path("classes/EagleAccessManager.swift")).read_text()
 
 def block(marker):
     start = source.index(marker)

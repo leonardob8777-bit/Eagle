@@ -76,10 +76,10 @@ def main():
     # The manager has been deliberately decomposed since the original status-bar
     # change. Pin this audit's reference; its dedicated lifecycle gates validate
     # those extracted coordinators separately.
-    manager_path = app_source_path('classes/laramgr.swift')
+    manager_path = app_source_path('classes/EagleAccessManager.swift')
     reference_manager = subprocess.check_output(['git', 'show', '586a55d:lara/classes/laramgr.swift'], cwd=ROOT)
     assert (ROOT / manager_path).read_bytes() == reference_manager
-    assert hashlib.sha256((ROOT / 'Config/lara.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
+    assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
     print('PASS: manager unchanged from audit reference 586a55d and original entitlement hash preserved; these checks do not replace rendering tests')
 

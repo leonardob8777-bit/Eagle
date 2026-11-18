@@ -9,7 +9,7 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 reference = '546c23c'
 historic_manager_path = 'lara/classes/laramgr.swift'
-manager_path = app_source_path('classes/laramgr.swift')
+manager_path = app_source_path('classes/EagleAccessManager.swift')
 manager = subprocess.check_output(['git', 'show', f'{reference}:{historic_manager_path}'], cwd=root, text=True)
 removed = [
     '    static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"\n',

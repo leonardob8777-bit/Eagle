@@ -100,7 +100,7 @@ done
 codesign \
   --force \
   --sign - \
-  --entitlements "$PROJECT_ROOT/Config/lara.entitlements" \
+  --entitlements "$PROJECT_ROOT/Config/Eagle.entitlements" \
   --generate-entitlement-der \
   --timestamp=none \
   "$PACKAGED_APP"

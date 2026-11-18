@@ -11,7 +11,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 access = root / app_source_path("EagleAdapters/Access")
-source = (root / app_source_path("classes/laramgr.swift")).read_text()
+source = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 
 
 def block(marker):

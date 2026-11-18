@@ -237,7 +237,7 @@ def main():
             signatures.append(target.name)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True, capture_output=True)
         entitlements = subprocess.check_output(["codesign", "-d", "--entitlements", ":-", str(app)], stderr=subprocess.DEVNULL)
-        assert plistlib.loads(entitlements) == plistlib.loads((repo / "Config/lara.entitlements").read_bytes())
+        assert plistlib.loads(entitlements) == plistlib.loads((repo / "Config/Eagle.entitlements").read_bytes())
         uuid = subprocess.check_output(["dwarfdump", "--uuid", str(app / "Eagle")], text=True).split()[:3]
         built = repo / "build/DerivedData/Build/Products/Release-iphoneos/Eagle.app/Eagle"
         assert uuid == subprocess.check_output(["dwarfdump", "--uuid", str(built)], text=True).split()[:3]

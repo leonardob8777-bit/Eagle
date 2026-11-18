@@ -8,7 +8,7 @@ from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 root = Path(__file__).resolve().parents[1]
-manager = (root / app_source_path("classes/laramgr.swift")).read_text()
+manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 bridge = '''@MainActor final class Logger {
     var messages: [String] = []
     func log(_ message: String) { precondition(Thread.isMainThread); messages.append(message) }

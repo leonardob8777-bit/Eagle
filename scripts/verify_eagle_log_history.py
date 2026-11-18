@@ -10,7 +10,7 @@ from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_MANAGER_PATH = "lara/classes/laramgr.swift"
-MANAGER_PATH = app_source_path("classes/laramgr.swift")
+MANAGER_PATH = app_source_path("classes/EagleAccessManager.swift")
 HISTORY_PATH = app_source_path("EagleAdapters/Diagnostics/EagleLogHistory.swift")
 DELIVERY_PATH = app_source_path("EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift")
 BINDING_PATH = app_source_path("config/EagleAppDiagnostics.swift")
