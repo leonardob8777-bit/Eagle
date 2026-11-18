@@ -520,17 +520,12 @@ final class IconThemeManager: ObservableObject {
 
     func refreshThemes() {
         createDirectoriesIfNeeded()
-        let contents = (try? fm.contentsOfDirectory(at: rawThemesDir, includingPropertiesForKeys: nil)) ?? []
-        themes = contents
-            .filter { $0.hasDirectoryPath }
-            .map { url in
-                LaraIconTheme(name: url.lastPathComponent, iconCount: ((try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension.lowercased() == "png" }.count)
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-
-        selectedThemeNames.removeAll { selected in
-            !themes.contains(where: { $0.name == selected })
+        themes = EagleIconThemeCatalog.load(in: rawThemesDir, fileManager: fm).map {
+            LaraIconTheme(name: $0.name, iconCount: $0.iconCount)
         }
+        selectedThemeNames = EagleIconThemeCatalog.retainedSelection(
+            selectedThemeNames, availableNames: themes.map(\.name)
+        )
         saveSelection()
     }
 

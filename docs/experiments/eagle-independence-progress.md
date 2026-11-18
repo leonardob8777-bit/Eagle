@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Local icon theme catalog
+
+`EagleIconThemeCatalog` reads theme folders, counts direct PNG entries and
+filters saved selections to available themes. The manager publishes the
+catalog and saves the filtered selection using the existing preference key.
+Selection retains its order and duplicate names.
+
+Temporary directory tests cover missing and empty catalogs, hidden entries,
+PNG extension matching, localized sorting and selection retention. Archive
+import and PNG backup regressions passed. The app compiled for iOS in unsigned
+arm64e Debug, and the isolated modules compiled in Debug and Release. Device
+validation is pending.
+
 ## Session metadata and cache request boundaries — 2026-11-17
 
 The live-icon interface now provides individual PID, extra-thread, health,

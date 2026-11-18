@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess
 
+from verify_eagle_core_module_build import declaration
+
 
 def verify_icon_metadata_cache_migration(root):
     paths = {
@@ -31,8 +33,19 @@ def verify_icon_metadata_cache_migration(root):
     ):
         assert expected.count(old) == count, old
         expected = expected.replace(old, new)
+    refresh_themes = declaration(expected, "    func refreshThemes(")
+    expected = expected.replace(refresh_themes, r'''    func refreshThemes() {
+        createDirectoriesIfNeeded()
+        themes = EagleIconThemeCatalog.load(in: rawThemesDir, fileManager: fm).map {
+            LaraIconTheme(name: $0.name, iconCount: $0.iconCount)
+        }
+        selectedThemeNames = EagleIconThemeCatalog.retainedSelection(
+            selectedThemeNames, availableNames: themes.map(\.name)
+        )
+        saveSelection()
+    }''', 1)
     assert (root / paths["caller"]).read_text() == expected, \
-        "Metadata read count/order, cache placement, queues, guards or other caller behavior changed"
+        "Unexpected caller change outside the verified cache, metadata and catalog changes"
 
     getters = (
         ("sessionPID", "Int32", "pid"),
