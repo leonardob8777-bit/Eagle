@@ -2,6 +2,7 @@
 """Test Eagle's RemoteCall creation, daemon wake and symbol-call adapter."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -111,14 +112,14 @@ print("PASS: RemoteCall factory, daemon wake, transfer, teardown and native call
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteCallFactory.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteCallFactory.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
 
-remote_view = (root / "lara/views/tweaks/RemoteView.swift").read_text()
+remote_view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()
 for forbidden in (
     "RemoteCall(process:",
     "proc.doStable(",

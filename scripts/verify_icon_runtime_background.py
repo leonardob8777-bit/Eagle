@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 FIXTURE = r'''
 import Foundation
@@ -122,8 +124,8 @@ nonisolated func forbiddenBackgroundRecord(_ runtime: EagleIconRuntimeAccess) {
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
-        root / "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift",
-        root / "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift",
+        root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeAccess.swift"),
+        root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeServices.swift"),
     ]
     features = [
         "DisableOutwardActorInference", "InferSendableFromCaptures",

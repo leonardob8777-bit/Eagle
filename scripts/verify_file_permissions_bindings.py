@@ -3,19 +3,21 @@
 from pathlib import Path
 import subprocess
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_icon_file_bindings import verify_icon_file_migration
 
 
 def verify_permissions_migration(root):
-    paths = {
-        "helper": "lara/views/fm/FileSystemHelpers.swift",
-        "directory": "lara/views/fm/DirectoryView.swift",
-        "icon": "lara/classes/tweaks/darkboard/IconThemeManager.swift",
+    source_paths = {
+        "helper": "views/fm/FileSystemHelpers.swift",
+        "directory": "views/fm/DirectoryView.swift",
+        "icon": "classes/tweaks/darkboard/IconThemeManager.swift",
     }
+    paths = {key: app_source_path(relative) for key, relative in source_paths.items()}
     previous = {
-        key: subprocess.check_output(["git", "show", "a9ff4d0:" + path], cwd=root, text=True)
-        for key, path in paths.items()
+        key: subprocess.check_output(["git", "show", "a9ff4d0:lara/" + relative], cwd=root, text=True)
+        for key, relative in source_paths.items()
     }
     helper = root / paths["helper"]
     assert not helper.exists() and not helper.is_symlink(), "Unused legacy helper has returned"
@@ -37,7 +39,7 @@ def verify_permissions_migration(root):
     assert verify_icon_file_migration(root) == expected_icon, \
         "Icon preparation, write, finalization, verification or other behavior changed"
 
-    service = (root / "lara/EagleServices/Files/EagleFilePermissionsServices.swift").read_text()
+    service = (root / app_source_path("EagleServices/Files/EagleFilePermissionsServices.swift")).read_text()
     assert service == '''import Foundation
 
 /// App composition for the existing APFS permission operations.
@@ -46,7 +48,7 @@ enum EagleFilePermissionsServices {
     static let live: any EagleFilePermissionsAccess = EagleDarkSwordFilePermissions()
 }
 ''', "Permission composition or isolation changed"
-    adapter = (root / "lara/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift").read_text()
+    adapter = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordFilePermissions.swift")).read_text()
     assert declaration(adapter, "func changeMode(") == '''func changeMode(path: String, mode: UInt16) -> Bool {
         path.withCString { pointer in
             apfs_mod(pointer, mode_t(mode)) == 0
@@ -56,7 +58,7 @@ enum EagleFilePermissionsServices {
         EagleDarkSwordAPFSOwnership().changeOwner(path: path, uid: uid, gid: gid)
     }''', "Ownership stopped using the existing adapter"
     assert "apfs_own" not in adapter, "Native ownership was duplicated"
-    contract = (root / "lara/EagleCore/Access/EagleFilePermissionsAccess.swift").read_text()
+    contract = (root / app_source_path("EagleCore/Access/EagleFilePermissionsAccess.swift")).read_text()
     assert contract == '''import Foundation
 
 nonisolated protocol EagleFilePermissionsAccess: Sendable {

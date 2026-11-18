@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise production gallery preflight and ownership gates with fake sessions."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import argparse
 import re
 import subprocess
@@ -10,7 +11,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--baseline', type=Path)
 args = parser.parse_args()
-manager_source = (root / 'lara/classes/laramgr.swift').read_text()
+manager_source = (root / app_source_path('classes/laramgr.swift')).read_text()
 
 def method(source, marker):
     start = source.index(marker)
@@ -128,8 +129,8 @@ tests = r'''
     }
 }
 '''
-files = ['lara/views/new/IslandGalleryView.swift', 'lara/views/new/DockGalleryView.swift',
-         'lara/classes/EagleSceneAuraExecutor.swift']
+files = [app_source_path('views/new/IslandGalleryView.swift'), app_source_path('views/new/DockGalleryView.swift'),
+         app_source_path('classes/EagleSceneAuraExecutor.swift')]
 with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
     for file in files:
         path = args.baseline / Path(file).name if args.baseline else root / file
@@ -150,10 +151,10 @@ with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
         swift = Path(temp) / 'Test.swift'
         swift.write_text(prelude + guards + tests)
         binary = Path(temp) / 'test'
-        access = root / 'lara/EagleAdapters/Access'
+        access = root / app_source_path('EagleAdapters/Access')
         compiled = subprocess.run([
             'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor', '-warnings-as-errors', '-parse-as-library',
-            str(root / 'lara/EagleCore/Access/EagleRemoteCallAdmission.swift'),
+            str(root / app_source_path('EagleCore/Access/EagleRemoteCallAdmission.swift')),
             str(access / 'EagleRemoteCallSessionStore.swift'),
             str(access / 'EagleRemoteCallSessionValidator.swift'),
             str(access / 'EagleRemoteCallExclusiveCoordinator.swift'), str(swift), '-o', str(binary),

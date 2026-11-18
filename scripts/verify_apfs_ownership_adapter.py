@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="eagle-apfs-owner-qa-") as directory:
@@ -44,8 +45,8 @@ print("PASS: APFS ownership adapter argument and failure handling")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleCore/Access/EagleAPFSOwnershipAccess.swift"),
-            str(root / "lara/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift"),
+            str(root / app_source_path("EagleCore/Access/EagleAPFSOwnershipAccess.swift")),
+            str(root / app_source_path("EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

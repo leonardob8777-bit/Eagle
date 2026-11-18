@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
-previous = subprocess.check_output(["git", "show", f"3530fcc:{view_path}"], cwd=repo, text=True)
+view_path = app_source_path("views/wallpapers/AnimatedWallpapersView.swift")
+previous = subprocess.check_output(["git", "show", "3530fcc:lara/views/wallpapers/AnimatedWallpapersView.swift"], cwd=repo, text=True)
 start = previous.index("nonisolated private final class AnimatedWallpaperCancellation:")
 end = previous.index("nonisolated enum PosterBoardWriter", start)
-installer = repo / "lara/EagleServices/Wallpapers/EagleAnimatedWallpaperInstaller.swift"
+installer = repo / app_source_path("EagleServices/Wallpapers/EagleAnimatedWallpaperInstaller.swift")
 expected = previous[start:end].replace(
     "final class AnimatedWallpaperInstaller:", "@MainActor\nfinal class EagleAnimatedWallpaperInstaller:", 1
 ).replace("LaraL10n", "EagleLocalization")
@@ -23,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-animated-installer-") as director
     subprocess.run([
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
         "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
-        str(repo / "lara/EagleCore/Localization/EagleLocalization.swift"),
+        str(repo / app_source_path("EagleCore/Localization/EagleLocalization.swift")),
         str(installer), str(repo / "scripts/verify_animated_wallpaper_installer.swift"),
         "-o", str(binary),
     ], check=True)

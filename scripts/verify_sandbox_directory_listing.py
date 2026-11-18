@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_file_edit_safety import verify_edit_safety
 
@@ -36,8 +37,8 @@ def verify_listing_migration(root):
     }
     for marker, replacement in replacements.items():
         expected = expected.replace(declaration(previous, marker), replacement, 1)
-    assert verify_edit_safety(root)[path] == expected, "File access, recursive search or mutation changed outside listing/name delegation"
-    adapter = (root / "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift").read_text()
+    assert verify_edit_safety(root)[app_source_path("views/fm/FileSystemHelpers.swift")] == expected, "File access, recursive search or mutation changed outside listing/name delegation"
+    adapter = (root / app_source_path("EagleAdapters/Files/EagleSandboxDirectoryListing.swift")).read_text()
     assert [line for line in adapter.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(name not in adapter for name in ("UserDefaults", "laramgr", "RemoteCall", "vfs_", "santander"))
     assert '"/private/var/containers/Bundle/Application"' in adapter
@@ -64,11 +65,11 @@ def main():
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(code), str(root / "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift"),
-            str(root / "lara/EagleAdapters/Files/EagleApplicationNames.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileItem.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileModels.swift"),
-            str(root / "lara/EagleCore/Preferences/EaglePreferenceTypes.swift"), "-o", str(binary),
+            str(code), str(root / app_source_path("EagleAdapters/Files/EagleSandboxDirectoryListing.swift")),
+            str(root / app_source_path("EagleAdapters/Files/EagleApplicationNames.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileModels.swift")),
+            str(root / app_source_path("EagleCore/Preferences/EaglePreferenceTypes.swift")), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=20)
 

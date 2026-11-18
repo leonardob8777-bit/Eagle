@@ -2,6 +2,7 @@
 """Verify Eagle owns RemoteCall session and serialized lifecycle state."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -79,7 +80,7 @@ print("PASS: RemoteCall session ownership, generations, exclusive calls and daem
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

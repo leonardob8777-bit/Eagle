@@ -4,12 +4,13 @@
 No device, kernel access, or SpringBoard mutations are performed.
 """
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 from textwrap import indent
 
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "lara/classes/laramgr.swift").read_text()
+source = (repo / app_source_path("classes/laramgr.swift")).read_text()
 
 def block(marker):
     start = source.index(marker)
@@ -265,7 +266,7 @@ print("PASS: safety publication, failed registration, stale/duplicate expiration
 with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
     # Compile the real UIKit wrapper against the simulated OS API. Only its
     # import changes; token creation, invalid-ID handling and end calls are real.
-    adapter = (repo / "lara/EagleAdapters/Access/EagleRemoteBackgroundTasks.swift").read_text()
+    adapter = (repo / app_source_path("EagleAdapters/Access/EagleRemoteBackgroundTasks.swift")).read_text()
     assert adapter.count("import UIKit") == 1
     ui_adapter = Path(temp) / "BackgroundTasks.swift"
     ui_adapter.write_text(adapter.replace("import UIKit", ""))
@@ -278,12 +279,12 @@ with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
     binary = Path(temp) / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor", "-warnings-as-errors",
-        str(repo / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
-        str(repo / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift"),
-        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift"),
-        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
-        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift"),
-        str(repo / "lara/EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift"),
+        str(repo / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift")),
+        str(repo / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift")),
+        str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift")),
+        str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift")),
+        str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift")),
+        str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift")),
         str(ui_adapter),
         str(swift), "-o", str(binary),
     ], check=True, timeout=55)

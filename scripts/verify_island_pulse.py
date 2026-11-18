@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run production Pulse functions on real simulator CALayers with local transport."""
 import argparse
+from eagle_project_paths import app_source_path
 from pathlib import Path
 import plistlib
 import subprocess
@@ -10,7 +11,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("simulator")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/kexploit/pe/rc.m").read_text()
+source = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 
 def block(marker):
     start = source.index(marker)

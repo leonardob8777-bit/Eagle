@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-screen = (root / "lara/views/tweaks/liquidglass/LiquidGlassView.swift").read_text()
+screen = (root / app_source_path("views/tweaks/liquidglass/LiquidGlassView.swift")).read_text()
 assert screen.count("documentStore.loadCurrentPreservingOriginal()") == 1
 assert screen.count("documentStore.restorationDraft()") == 1
 assert "let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)" in screen
@@ -83,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-liquid-glass-store-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete",
         "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Preferences/EagleLiquidGlassDocumentStore.swift"),
+        str(root / app_source_path("EagleServices/Preferences/EagleLiquidGlassDocumentStore.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

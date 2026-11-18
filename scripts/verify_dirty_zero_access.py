@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
-path = "lara/views/tweaks/dirtyZero/dirtyZeroView.swift"
+path = app_source_path("views/tweaks/dirtyZero/dirtyZeroView.swift")
 before = subprocess.check_output(
-    ["git", "show", f"baf12ed:{path}"], cwd=root, text=True
+    ["git", "show", "baf12ed:lara/views/tweaks/dirtyZero/dirtyZeroView.swift"], cwd=root, text=True
 )
 for old, new, count in [
     ("@EnvironmentObject private var mgr: laramgr", "@ObservedObject var access: EagleDirtyZeroAccess", 1),
@@ -20,9 +21,9 @@ for old, new, count in [
     assert before.count(old) == count, old
     before = before.replace(old, new)
 assert before == (root / path).read_text(), "dirtyZero selection, UI or error flow changed"
-host = "lara/views/tweaks/TweaksView.swift"
+host = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(
-    ["git", "show", f"baf12ed:{host}"], cwd=root, text=True
+    ["git", "show", "baf12ed:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True
 )
 assert before.count('NavigationLink("dirtyZero", destination: dirtyZeroView())') == 1
 assert normalize_tweaks_host(before.replace(
@@ -76,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-dirty-zero-access-") as directory
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Files/EagleDirtyZeroAccess.swift"),
+        str(root / app_source_path("EagleServices/Files/EagleDirtyZeroAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

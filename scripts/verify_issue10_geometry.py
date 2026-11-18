@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Execute the production model-scoped offset without modifying a device."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/kexploit/pe/rc.m").read_text()
+source = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 start = source.index("static CGRect eagle_issue10_aura_frame(")
 end = source.index("\n}\n", start) + 3
 function = source[start:end]

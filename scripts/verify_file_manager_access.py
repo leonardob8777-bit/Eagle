@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_file_permissions_bindings import verify_permissions_migration
 
 root = Path(__file__).resolve().parents[1]
 for path in (
-    "lara/views/fm/SantanderView.swift",
-    "lara/views/fm/DirectoryView.swift",
+    app_source_path("views/fm/SantanderView.swift"),
+    app_source_path("views/fm/DirectoryView.swift"),
 ):
     assert "laramgr" not in (root / path).read_text(), path
 assert "laramgr" not in verify_permissions_migration(root)["helper"]
@@ -73,7 +74,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-fm-access-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Files/EagleFileManagerAccess.swift"),
+        str(root / app_source_path("EagleServices/Files/EagleFileManagerAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

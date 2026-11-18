@@ -2,6 +2,7 @@
 """Test the production RemoteCall validator with controlled session states."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -58,7 +59,7 @@ print("PASS: RemoteCall session health, timeout and live PID validation")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteCallSessionValidator.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteCallSessionValidator.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the production ZIP reader against valid and truncated media packages."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import io
 import struct
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 import zipfile
 
 repo = Path(__file__).resolve().parents[1]
-core = repo / "lara/EagleCore/Archives/EagleZIPArchive.swift"
+core = repo / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
 runner = r'''
 var checked = 0
 for path in CommandLine.arguments.dropFirst() {

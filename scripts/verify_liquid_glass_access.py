@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = "4021d0b"
-view_path = "lara/views/tweaks/liquidglass/LiquidGlassView.swift"
-before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
+view_path = app_source_path("views/tweaks/liquidglass/LiquidGlassView.swift")
+before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/liquidglass/LiquidGlassView.swift"], cwd=root, text=True)
 substitutions = [
     ("    @EnvironmentObject private var mgr: laramgr", "    let access: EagleLiquidGlassAccess", 1),
     ("guard mgr.sbxready || mgr.vfsready else", "guard access.isReady else", 2),
@@ -66,8 +68,8 @@ current = mask(current, binding_start, binding_end)
 assert before == current, "Liquid Glass UI, apply or other flow changed"
 assert "mgr." not in current[:current.index("#Preview")]
 
-host_path = "lara/views/tweaks/TweaksView.swift"
-host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+host_path = app_source_path("views/tweaks/TweaksView.swift")
+host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 host = host.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 host = host.replace("CustomView(mgr: mgr)", "CustomView(access: .legacy(manager: mgr))")
@@ -133,7 +135,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-liquid-glass-access-") as directo
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Preferences/EagleLiquidGlassAccess.swift"),
+        str(root / app_source_path("EagleServices/Preferences/EagleLiquidGlassAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

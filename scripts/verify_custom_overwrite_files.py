@@ -4,9 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-path = 'lara/views/tweaks/CustomView.swift'
-before = subprocess.check_output(['git', 'show', f'56ce24b:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/CustomView.swift')
+before = subprocess.check_output(['git', 'show', '56ce24b:lara/views/tweaks/CustomView.swift'], cwd=root, text=True)
 start = before.index('        let trimmed = target.trimmingCharacters')
 end = before.index('\n    }', start)
 validation = before[start:end]
@@ -94,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-custom-overwrite-files-') as dire
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Files/EagleCustomOverwriteFiles.swift'),
+        str(root / app_source_path('EagleServices/Files/EagleCustomOverwriteFiles.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

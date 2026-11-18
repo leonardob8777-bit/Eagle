@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Exercise ordinary setup through the production facade with simulated transport."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-access = root / "lara/EagleAdapters/Access"
-source = (root / "lara/classes/laramgr.swift").read_text()
+access = root / app_source_path("EagleAdapters/Access")
+source = (root / app_source_path("classes/laramgr.swift")).read_text()
 
 
 def block(marker):

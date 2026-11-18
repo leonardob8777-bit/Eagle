@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Check SpringBoard Customizer writes and restart forwarding without device changes."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 for path in (
-    "lara/views/tweaks/sbcustomizer/SBCustomizerHandler.swift",
-    "lara/views/tweaks/sbcustomizer/SpringBoardView.swift",
+    app_source_path("views/tweaks/sbcustomizer/SBCustomizerHandler.swift"),
+    app_source_path("views/tweaks/sbcustomizer/SpringBoardView.swift"),
 ):
     assert "laramgr" not in (root / path).read_text(), path
 
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-sb-customizer-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift"),
+        str(root / app_source_path("EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

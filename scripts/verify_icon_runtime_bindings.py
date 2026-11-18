@@ -3,13 +3,14 @@
 from pathlib import Path
 import subprocess
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_live_icon_bindings import verify_live_icon_migration
 
 
 def verify_icon_runtime_migration(root):
-    path = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
-    previous = subprocess.check_output(["git", "show", "622e2d3:" + path], cwd=root, text=True)
+    path = app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")
+    previous = subprocess.check_output(["git", "show", "622e2d3:lara/classes/tweaks/darkboard/IconThemeManager.swift"], cwd=root, text=True)
     expected = previous
     for name, prefix in (("icon_logmsg", "icon"), ("unzip_logmsg", "zip")):
         method = declaration(previous, "    func " + name + "(")
@@ -35,7 +36,7 @@ def verify_icon_runtime_migration(root):
     assert current == expected, "Icon session guards, native order, queues, diagnostics or other behavior changed"
     assert "laramgr" not in current and "self.mgr" not in current
 
-    service = (root / "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift").read_text()
+    service = (root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeServices.swift")).read_text()
     assert service == '''import Foundation
 
 /// App composition for the icon feature's existing manager operations.
@@ -61,7 +62,7 @@ enum EagleIconRuntimeServices {
     }
 }
 ''', "Runtime manager capture, inline recording, lifecycle forwarding or isolation changed"
-    access = (root / "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift").read_text()
+    access = (root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeAccess.swift")).read_text()
     assert [line for line in access.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert "@MainActor\nfinal class EagleIconRuntimeAccess" in access
     quarantine = declaration(access, "nonisolated func quarantine(")

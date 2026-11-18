@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = '9aaae00'
-path = 'lara/views/tweaks/WhitelistView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/WhitelistView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/WhitelistView.swift'], cwd=root, text=True)
 current = (root / path).read_text()
 start_old = '        guard let data = try? PropertyListSerialization.data('
 start_new = '        let result = EagleWhitelistPatch.apply(targets: files)'
@@ -19,8 +21,8 @@ assert before.count(end) == 1 and current.count(end) == 1
 before = before[:before.index(start_old)] + '<patch service>\n' + before[before.index(end):]
 current = current[:current.index(start_new)] + '<patch service>\n' + current[current.index(end):]
 assert before == current, 'Whitelist readiness, actions, file order, readback or UI changed'
-path = 'lara/views/tweaks/TweaksView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/TweaksView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 assert normalize_tweaks_host(before) == (root / path).read_text()
 print('PASS: exact Whitelist screen/host parity outside access substitutions', flush=True)
 
@@ -69,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-whitelist-access-') as directory:
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Files/EagleWhitelistAccess.swift'),
+        str(root / app_source_path('EagleServices/Files/EagleWhitelistAccess.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

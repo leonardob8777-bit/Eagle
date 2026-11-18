@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 reference = '3dfbaf2'
 
@@ -13,7 +15,7 @@ def exact_changes(path, changes, expected_commit=None):
     for old, new, count in changes:
         assert before.count(old) == count, (path, old, before.count(old))
         before = before.replace(old, new)
-    current = (root / path).read_text() if expected_commit is None else subprocess.check_output(
+    current = (root / app_source_path(path.removeprefix('lara/'))).read_text() if expected_commit is None else subprocess.check_output(
         ['git', 'show', f'{expected_commit}:{path}'], cwd=root, text=True
     )
     if expected_commit is None and path.endswith('PasscodeExploreView.swift'):
@@ -35,7 +37,7 @@ exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
      'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1),
     ('PasscodeExploreView(mgr: mgr)', 'PasscodeExploreView(access: access)', 1),
 ], expected_commit='d6e0a67')
-current_passcode = (root / 'lara/views/tweaks/passcode/PasscodeView.swift').read_text()
+current_passcode = (root / app_source_path('views/tweaks/passcode/PasscodeView.swift')).read_text()
 assert '@ObservedObject var access: EaglePasscodeScreenAccess' in current_passcode
 assert 'mgr.sbxready' not in current_passcode and 'mgr.logmsg(' not in current_passcode
 exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
@@ -66,10 +68,10 @@ for path in (
     ]
     if path.endswith('EagleHomeView.swift'):
         expected = [line.replace('.legacy(manager: mgr)', 'passcodeAccess').replace('markSeen("passcode")', 'markSeen(.passcode)') for line in expected]
-    actual = [line for line in (root / path).read_text().splitlines() if 'PasscodeView(' in line]
+    actual = [line for line in (root / app_source_path(path.removeprefix('lara/'))).read_text().splitlines() if 'PasscodeView(' in line]
     assert expected and actual == expected, (path, actual, expected)
-app = (root / 'lara/EagleApp.swift').read_text()
-shell = (root / 'lara/views/new/EagleAppShellView.swift').read_text()
+app = (root / app_source_path('EagleApp.swift')).read_text()
+shell = (root / app_source_path('views/new/EagleAppShellView.swift')).read_text()
 assert 'private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)' in app
 assert 'EagleAppShellView(passcodeAccess: passcodeAccess)' in app
 assert 'EagleHomeView(passcodeAccess: passcodeAccess)' in shell
@@ -112,7 +114,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-passcode-screen-access-') as dire
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Passcode/EaglePasscodeScreenAccess.swift'),
+        str(root / app_source_path('EagleServices/Passcode/EaglePasscodeScreenAccess.swift')),
         str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

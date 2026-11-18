@@ -4,9 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-screen = (root / "lara/views/tweaks/mobilegestalt/GestaltView.swift").read_text()
-file_screen = (root / "lara/views/tweaks/mobilegestalt/GestaltFileView.swift").read_text()
+screen = (root / app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")).read_text()
+file_screen = (root / app_source_path("views/tweaks/mobilegestalt/GestaltFileView.swift")).read_text()
 assert screen.count("documentStore.loadCurrent()") == 1
 assert screen.count("documentStore.originalSnapshot()") == 1
 assert screen.count("documentStore.restorationDraft()") == 1
@@ -130,5 +132,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-gestalt-store-") as directory:
     source = folder / "Test.swift"
     source.write_text(test)
     binary = folder / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library", str(root / "lara/EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift"), str(source), "-o", str(binary)], check=True)
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library", str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift")), str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

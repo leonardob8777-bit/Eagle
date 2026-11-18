@@ -4,9 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-path = "lara/views/tweaks/ToolsView.swift"
-before = subprocess.check_output(["git", "show", f"08684ff:{path}"], cwd=root, text=True)
+path = app_source_path("views/tweaks/ToolsView.swift")
+before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/ToolsView.swift"], cwd=root, text=True)
 for old, new, count in [
     ("@ObservedObject private var mgr = laramgr.shared", "@ObservedObject var access: EagleToolsAccess", 1),
     ("mgr.dsready", "access.isEngineReady", 4),
@@ -19,8 +21,8 @@ for old, new, count in [
     assert before.count(old) == count, old
     before = before.replace(old, new)
 assert before == (root / path).read_text(), "Tools native diagnostics, UI or timing changed"
-host = "lara/views/tweaks/TweaksView.swift"
-before = subprocess.check_output(["git", "show", f"08684ff:{host}"], cwd=root, text=True)
+host = app_source_path("views/tweaks/TweaksView.swift")
+before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 before = before.replace('LaraL10n.', 'EagleLocalization.')
 assert before.count('NavigationLink("Extra Tools", destination: ToolsView())') == 1
 assert before.replace(
@@ -81,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-tools-access-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/System/EagleToolsAccess.swift"),
+        str(root / app_source_path("EagleServices/System/EagleToolsAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

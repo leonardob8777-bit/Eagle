@@ -2,14 +2,15 @@
 """Source-level contract for Island Gallery's independent shadow control."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 
 
 root = Path(__file__).resolve().parents[1]
-view = (root / "lara/views/new/IslandGalleryView.swift").read_text()
-presentation = (root / "lara/views/new/IslandGalleryPresentation.swift").read_text()
-native = (root / "lara/kexploit/pe/rc.m").read_text()
-header = (root / "lara/kexploit/pe/rc.h").read_text()
-dock = (root / "lara/views/new/DockGalleryView.swift").read_text()
+view = (root / app_source_path("views/new/IslandGalleryView.swift")).read_text()
+presentation = (root / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text()
+native = (root / app_source_path("kexploit/pe/rc.m")).read_text()
+header = (root / app_source_path("kexploit/pe/rc.h")).read_text()
+dock = (root / app_source_path("views/new/DockGalleryView.swift")).read_text()
 
 required_presentation = (
     '@AppStorage("eagle.islandGallery.shadowIntensity")',

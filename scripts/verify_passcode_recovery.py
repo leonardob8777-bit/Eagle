@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise production digit matching and backup/restore with temporary files."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/EagleCore/Passcode/EaglePasscodeDigitFilename.swift").read_text() + "\n" + (root / "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift").read_text()
+source = (root / app_source_path("EagleCore/Passcode/EaglePasscodeDigitFilename.swift")).read_text() + "\n" + (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
 
 def block(marker):
     start = source.index(marker)
@@ -121,8 +122,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeBackupLocations.swift"),
-        str(root / "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift"),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeBackupLocations.swift")),
+        str(root / app_source_path("EagleServices/Passcode/EaglePasscodeFileAccess.swift")),
         str(code), "-o", str(executable),
     ], check=True)
     subprocess.run([str(executable), str(work)], check=True)

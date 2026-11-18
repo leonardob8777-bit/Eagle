@@ -5,6 +5,7 @@ Only the process transport is replaced by local Objective-C dispatch. This is
 an iOS Simulator app; it cannot access SpringBoard or prepare kernel access.
 """
 import argparse
+from eagle_project_paths import app_source_path
 from pathlib import Path
 import plistlib
 import subprocess
@@ -15,7 +16,7 @@ parser.add_argument('simulator')
 parser.add_argument('frames', type=Path)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-source = (repo / 'lara/kexploit/pe/rc.m').read_text()
+source = (repo / app_source_path('kexploit/pe/rc.m')).read_text()
 
 
 def block(marker):

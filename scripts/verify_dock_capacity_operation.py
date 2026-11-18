@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Exercise the actual Dock action and shared gate with a suspended fake native call."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-dock = (root / "lara/views/new/DockCustomizerView.swift").read_text()
-manager = (root / "lara/classes/laramgr.swift").read_text()
+dock = (root / app_source_path("views/new/DockCustomizerView.swift")).read_text()
+manager = (root / app_source_path("classes/laramgr.swift")).read_text()
 
 def block(source, marker):
     start = source.index(marker)
@@ -126,10 +127,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-dock-operation-") as directory:
     code = directory / "main.swift"
     code.write_text(swift)
     binary = directory / "verify"
-    access = root / "lara/EagleAdapters/Access"
+    access = root / app_source_path("EagleAdapters/Access")
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor", "-warnings-as-errors",
-        str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        str(root / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift")),
         str(access / "EagleRemoteCallSessionStore.swift"),
         str(access / "EagleRemoteCallSessionValidator.swift"),
         str(access / "EagleRemoteCallExclusiveCoordinator.swift"), str(code), "-o", str(binary),

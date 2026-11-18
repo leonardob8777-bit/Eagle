@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = '3476a10'
-path = 'lara/views/tweaks/SystemColor.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/SystemColor.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/SystemColor.swift'], cwd=root, text=True)
 for old, new in [
     ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleSystemColorAccess'),
     ('mgr.sbxready || mgr.vfsready', 'access.isReady'),
@@ -34,8 +36,8 @@ for label, start in [('before', '        guard entries.count == parsedentries.co
     else:
         current = text
 assert before == current, 'Editor, access gate, native write or temporary cleanup changed'
-path = 'lara/views/tweaks/TweaksView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/TweaksView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
@@ -95,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-system-color-access-') as directo
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/System/EagleSystemColorAccess.swift'),
+        str(root / app_source_path('EagleServices/System/EagleSystemColorAccess.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

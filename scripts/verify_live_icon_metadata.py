@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 FIXTURE = r'''
 import Foundation
@@ -163,9 +165,9 @@ nonisolated func eagle_apply_live_icon_theme(
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
-        root / "lara/EagleCore/Access/EagleLiveIconAccess.swift",
-        root / "lara/EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift",
-        root / "lara/EagleServices/IconThemes/EagleLiveIconServices.swift",
+        root / app_source_path("EagleCore/Access/EagleLiveIconAccess.swift"),
+        root / app_source_path("EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift"),
+        root / app_source_path("EagleServices/IconThemes/EagleLiveIconServices.swift"),
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-live-icon-metadata-") as directory:
         work = Path(directory)

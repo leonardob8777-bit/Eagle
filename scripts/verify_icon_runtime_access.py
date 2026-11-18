@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
@@ -226,8 +228,8 @@ nonisolated enum Event: Equatable {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(root / "lara/EagleServices/IconThemes/EagleIconRuntimeAccess.swift"),
-            str(root / "lara/EagleServices/IconThemes/EagleIconRuntimeServices.swift"),
+            str(root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeAccess.swift")),
+            str(root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeServices.swift")),
             str(source), "-o", str(binary),
         ], check=True, timeout=120)
         subprocess.run([str(binary)], check=True, timeout=30)

@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 
 def verify_source_changes(repo):
-    path = "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"
-    previous = subprocess.check_output(["git", "show", f"586a55d:{path}"], cwd=repo, text=True)
+    path = app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")
+    previous = subprocess.check_output(["git", "show", "586a55d:lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"], cwd=repo, text=True)
     current = (repo / path).read_text()
     old_refresh = declaration(previous, "    private static func requestPosterBoardRefresh()")
     new_refresh = declaration(current, "    private static func requestPosterBoardRefresh()")
@@ -65,7 +66,7 @@ def verify_source_changes(repo):
 def main():
     repo = Path(__file__).resolve().parents[1]
     verify_source_changes(repo)
-    writer = (repo / "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift").read_text()
+    writer = (repo / app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")).read_text()
     fixture = (repo / "scripts/verify_posterboard_safety.swift").read_text()
     with tempfile.TemporaryDirectory(prefix="eagle-poster-safety-") as directory:
         work = Path(directory)
@@ -75,8 +76,8 @@ def main():
         subprocess.run([
             "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
             "-default-isolation", "MainActor", "-warnings-as-errors",
-            str(repo / "lara/EagleCore/Localization/EagleLocalization.swift"),
-            str(repo / "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift"),
+            str(repo / app_source_path("EagleCore/Localization/EagleLocalization.swift")),
+            str(repo / app_source_path("EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift")),
             str(code), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=20)

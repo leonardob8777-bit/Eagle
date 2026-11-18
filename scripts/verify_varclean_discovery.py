@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Check extracted VarClean discovery against disposable rule fixtures."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source_path = root / 'lara/EagleServices/Files/EagleVarCleanDiscovery.swift'
+source_path = root / app_source_path('EagleServices/Files/EagleVarCleanDiscovery.swift')
 source = source_path.read_text()
 assert 'VarCleanBridge' not in source
 assert 'NSRegularExpression(pattern: pattern)' in source

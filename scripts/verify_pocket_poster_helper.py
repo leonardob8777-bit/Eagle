@@ -2,6 +2,7 @@
 """Exercise the optional Pocket Poster hash bridge with disposable containers."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -83,7 +84,7 @@ print("PASS: Pocket Poster hashes, phone scope and write failure")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleServices/Wallpapers/EaglePocketPosterHelper.swift"),
+            str(root / app_source_path("EagleServices/Wallpapers/EaglePocketPosterHelper.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

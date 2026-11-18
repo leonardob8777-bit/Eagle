@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="eagle-sandbox-writer-qa-") as directory:
@@ -45,8 +46,8 @@ print("PASS: sandbox writer overwrite, truncate and failure readback")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleCore/Access/EagleSandboxFileAccess.swift"),
-            str(root / "lara/EagleAdapters/Access/EagleSandboxFileWriter.swift"),
+            str(root / app_source_path("EagleCore/Access/EagleSandboxFileAccess.swift")),
+            str(root / app_source_path("EagleAdapters/Access/EagleSandboxFileWriter.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

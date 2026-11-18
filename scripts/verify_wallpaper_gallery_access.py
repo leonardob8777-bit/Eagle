@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Check gallery access forwarding and picker error state with native calls stubbed."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[1]
-store = repo / "lara/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift"
+store = repo / app_source_path("EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift")
 source = store.read_text()
 for forbidden in ("laramgr", "globallogger", "launch_app", "PosterBoardWriter"):
     assert forbidden not in source, forbidden
-view = (repo / "lara/views/wallpapers/WallpaperGalleryView.swift").read_text()
+view = (repo / app_source_path("views/wallpapers/WallpaperGalleryView.swift")).read_text()
 assert "laramgr" not in view
 assert view.count("@ObservedObject private var access = EagleWallpaperGalleryAccess.live") == 2
 assert "access.canAttemptInstallation()" in view
@@ -121,10 +122,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-access-") as directory:
     swift.write_text(fixture)
     binary = folder / "verify"
     paths = [
-        "lara/EagleCore/Localization/EagleLocalization.swift",
-        "lara/EagleCore/Wallpapers/EagleWallpaper.swift",
-        "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
-        "lara/EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift",
+        app_source_path("EagleCore/Localization/EagleLocalization.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
+        app_source_path("EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift"),
     ]
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",

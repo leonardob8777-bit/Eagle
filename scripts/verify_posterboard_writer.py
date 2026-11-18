@@ -3,13 +3,15 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_posterboard_safety import verify_source_changes
 
 repo = Path(__file__).resolve().parents[1]
-view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
-previous = subprocess.check_output(["git", "show", f"e6e1442:{view_path}"], cwd=repo, text=True)
+view_path = app_source_path("views/wallpapers/AnimatedWallpapersView.swift")
+previous = subprocess.check_output(["git", "show", "e6e1442:lara/views/wallpapers/AnimatedWallpapersView.swift"], cwd=repo, text=True)
 start = previous.index("nonisolated enum PosterBoardWriter")
-writer = (repo / "lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift").read_text()
+writer = (repo / app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")).read_text()
 expected = previous[start:].replace(
     "    private static func descriptorFingerprint(at descriptor: URL) throws -> DescriptorFingerprint {",
     "    private static func descriptorFingerprint(at descriptor: URL) throws -> DescriptorFingerprint {\n"
@@ -100,8 +102,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-poster-writer-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
         "-default-isolation", "MainActor",
-        str(repo / "lara/EagleCore/Localization/EagleLocalization.swift"),
-        str(repo / "lara/EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift"),
+        str(repo / app_source_path("EagleCore/Localization/EagleLocalization.swift")),
+        str(repo / app_source_path("EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

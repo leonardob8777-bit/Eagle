@@ -5,10 +5,12 @@ import subprocess
 import tempfile
 import zipfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-installer = repo / "lara/EagleServices/Wallpapers/EagleTendiesInstaller.swift"
-view_path = "lara/views/wallpapers/WallpaperGalleryView.swift"
-previous = subprocess.check_output(["git", "show", f"d0d5107:{view_path}"], cwd=repo, text=True)
+installer = repo / app_source_path("EagleServices/Wallpapers/EagleTendiesInstaller.swift")
+view_path = app_source_path("views/wallpapers/WallpaperGalleryView.swift")
+previous = subprocess.check_output(["git", "show", "d0d5107:lara/views/wallpapers/WallpaperGalleryView.swift"], cwd=repo, text=True)
 start = previous.index("nonisolated struct TendiesInstallResult:")
 assert installer.read_text() == "import Foundation\n\n" + previous[start:].replace(
     "                log: log\n", "                log: { log($0) }\n", 1
@@ -26,11 +28,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory
             archive.writestr(root + "versions/1/payload", b"fixture")
     binary = folder / "verify"
     paths = [
-        "lara/EagleCore/Localization/EagleLocalization.swift",
-        "lara/EagleCore/Archives/EagleZIPArchive.swift",
-        "lara/EagleCore/Wallpapers/EagleTendiesPackage.swift",
-        "lara/EagleCore/Wallpapers/EagleWallpaperError.swift",
-        "lara/EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
+        app_source_path("EagleCore/Localization/EagleLocalization.swift"),
+        app_source_path("EagleCore/Archives/EagleZIPArchive.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleTendiesPackage.swift"),
+        app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
+        app_source_path("EagleCore/PosterBoard/EaglePosterBoardAccess.swift"),
         "scripts/verify_tendies_installer.swift",
     ]
     subprocess.run([

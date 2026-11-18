@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = "e55684a"
-path = "lara/views/tweaks/ScreenTimeView.swift"
-before = subprocess.check_output(["git", "show", f"{reference}:{path}"], cwd=root, text=True)
+path = app_source_path("views/tweaks/ScreenTimeView.swift")
+before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/ScreenTimeView.swift"], cwd=root, text=True)
 changes = [
     ('struct ScreenTimeView: View {', 'struct ScreenTimeView: View {\n    let access: EagleScreenTimeSettingsAccess'),
     ('    private let primaryDaemonLabels = [\n        "com.apple.ScreenTimeAgent",\n        "com.apple.UsageTrackingAgent",\n    ]\n\n', ''),
@@ -25,8 +27,8 @@ for old, new in changes:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
 assert before.replace('LaraL10n.', 'EagleLocalization.') == (root / path).read_text(), 'Screen Time UI, queue, persistence or readback changed'
-path = 'lara/views/tweaks/TweaksView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/TweaksView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
@@ -119,7 +121,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-screen-time-access-') as director
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/System/EagleScreenTimeSettingsAccess.swift'),
+        str(root / app_source_path('EagleServices/System/EagleScreenTimeSettingsAccess.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

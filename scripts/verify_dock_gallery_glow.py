@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test the production halo kernel; optionally render its UIKit image in Simulator."""
 import argparse
+from eagle_project_paths import app_source_path
 import json
 from pathlib import Path
 import subprocess
@@ -12,7 +13,7 @@ parser.add_argument('--simulator')
 parser.add_argument('--gallery', type=Path, default=ROOT.parent / 'Eagle-Gallery')
 args = parser.parse_args()
 work = Path(tempfile.mkdtemp(prefix='eagle-glow-qa-'))
-header = ROOT / 'lara/views/new/DockGalleryGlow.h'
+header = ROOT / app_source_path('views/new/DockGalleryGlow.h')
 test = r'''
 #include <assert.h>
 #include <stdio.h>
@@ -49,12 +50,12 @@ cfile.write_text(f'#include "{header}"\n' + test)
 subprocess.run(['clang', str(cfile), '-o', str(work / 'kernel')], check=True)
 subprocess.run([str(work / 'kernel')], check=True)
 
-source = (ROOT / 'lara/kexploit/pe/rc.m').read_text()
-swift = (ROOT / 'lara/views/new/DockGalleryView.swift').read_text()
+source = (ROOT / app_source_path('kexploit/pe/rc.m')).read_text()
+swift = (ROOT / app_source_path('views/new/DockGalleryView.swift')).read_text()
 assert 'eagle_dock_gallery_glow_image(' in swift
 assert 'eagle_dock_gallery_glow_image(red, green, blue, outlineWidth, outlineHeight)' in source
 assert 'glowView, "alpha", galleryShadowOpacity' in source
-flow = (ROOT / 'lara/EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift').read_text()
+flow = (ROOT / app_source_path('EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift')).read_text()
 assert 'let requestedIntensity = intensity()' in flow and 'intensity: requestedIntensity' in flow
 assert 'intensity: { glowIntensity }' in swift
 assert 'outlineY = -3.0;' in source and 'outlineHeight = 102.333333;' in source

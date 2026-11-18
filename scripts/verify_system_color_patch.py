@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 swift = r'''
 import Foundation
@@ -67,8 +69,8 @@ with tempfile.TemporaryDirectory(prefix='eagle-system-color-patch-') as director
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleCore/SystemColor/EagleSystemColorArchive.swift'),
-        str(root / 'lara/EagleCore/SystemColor/EagleSystemColorPatch.swift'),
+        str(root / app_source_path('EagleCore/SystemColor/EagleSystemColorArchive.swift')),
+        str(root / app_source_path('EagleCore/SystemColor/EagleSystemColorPatch.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

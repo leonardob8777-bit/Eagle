@@ -8,11 +8,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = "e81f1b3ea2180f572605821a09aff89c3d0bd57e"
-view_path = "lara/views/tweaks/mobilegestalt/GestaltView.swift"
+view_path = app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")
 substitutions = [
     ("    let mgr: laramgr", "    let access: EagleMobileGestaltAccess", 1),
     ("mgr.lara_overwritefile(target: mgCurrentPath, data: mgData, fallback_vfs: false)",
@@ -23,7 +25,7 @@ substitutions = [
     ("GestaltView(mgr: laramgr.shared)", "GestaltView(access: .legacy(manager: laramgr.shared))", 1),
     ("GestaltFileView()", "GestaltFileView(documentStore: documentStore)", 1),
 ]
-before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
+before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/mobilegestalt/GestaltView.swift"], cwd=root, text=True)
 for old, new, count in substitutions:
     assert before.count(old) == count, old
     before = before.replace(old, new)
@@ -62,8 +64,8 @@ current = current.split(validation_start, 1)[0] + validation_start + "<validatio
 assert current == before, "Unexpected UI, apply, preference or restore confirmation change"
 screen = current[:current.index("#Preview")]
 assert "laramgr" not in screen and "mgr." not in screen
-host_path = "lara/views/tweaks/TweaksView.swift"
-host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+host_path = app_source_path("views/tweaks/TweaksView.swift")
+host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 host = host.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 host = host.replace("CustomView(mgr: mgr)", "CustomView(access: .legacy(manager: mgr))")
@@ -154,8 +156,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-mobilegestalt-access-") as direct
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Preferences/EaglePropertyListService.swift"),
-        str(root / "lara/EagleServices/Preferences/EagleMobileGestaltAccess.swift"),
+        str(root / app_source_path("EagleServices/Preferences/EaglePropertyListService.swift")),
+        str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

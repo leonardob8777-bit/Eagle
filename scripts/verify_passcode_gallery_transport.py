@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
 path = "lara/classes/tweaks/passcode/PasscodeGalleryManager.swift"
 old = subprocess.check_output(["git", "show", f"446b9b7:{path}"], cwd=root, text=True)
@@ -15,14 +17,14 @@ expected = old.replace("    private let repoURLs = [defaultPasscodeRepoURL]", ''
     }''').replace("URLSession.shared.data(for: request)", "transport.requestData(request)").replace(
     "URLSession.shared.data(for: req)", "transport.requestData(req)"
 ).replace("URLSession.shared.data(from: fileURL)", "transport.urlData(fileURL)")
-store_path = "lara/EagleServices/Passcode/EaglePasscodeGalleryStore.swift"
+store_path = app_source_path("EagleServices/Passcode/EaglePasscodeGalleryStore.swift")
 relocated = expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
 start = relocated.index("let defaultPasscodeRepoURL")
 end = relocated.index("@MainActor\nfinal class EaglePasscodeGalleryStore")
 models = relocated[start:end].replace("LaraL10n", "EagleLocalization")
 for name in ("PasscodeGalleryTheme", "PasscodeRepoData", "PasscodeRepoState"):
     models = models.replace(f"struct {name}:", f"nonisolated struct {name}:")
-assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift").read_text() == (
+assert (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryModels.swift")).read_text() == (
     "// Passcode gallery catalog models. Original author: neonmodder123, 20/05/2026.\n"
     "import Foundation\n\n" + models.rstrip() + "\n"
 )
@@ -30,7 +32,7 @@ prior_store = relocated[:start] + relocated[end:]
 parse_start = prior_store.index("        let baseURL = url.deletingLastPathComponent()")
 parse_end = prior_store.index("    }\n}", parse_start)
 parse_body = prior_store[parse_start:parse_end].replace("        let baseURL = url.deletingLastPathComponent()\n\n", "")
-assert (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift").read_text() == (
+assert (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift")).read_text() == (
     "import Foundation\n\n"
     "/// Validates one passcode repository catalog after transport status/size checks.\n"
     "nonisolated enum EaglePasscodeGalleryCatalog {\n"
@@ -68,7 +70,7 @@ expected_store = expected_store[:package_start] + (
 ) + expected_store[package_end:]
 expected_store = expected_store.replace("import CryptoKit\n", "")
 assert expected_store == (root / store_path).read_text()
-payload = (root / "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift").read_text()
+payload = (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")).read_text()
 assert "Data(SHA256.hash(data: data))" in payload
 assert payload.count("Data(SHA256.hash(data: data))") == 2
 for screen in [
@@ -81,9 +83,9 @@ for screen in [
     changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
-    assert changed == (root / screen).read_text()
+    assert changed == (root / app_source_path(screen.removeprefix('lara/'))).read_text()
 
-home = (root / "lara/views/new/EagleHomeView.swift").read_text()
+home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()
 assert home.count("""            .task {
                 await EagleWallpaperGalleryStore.shared.load()
                 await EaglePasscodeGalleryStore.shared.loadThemes()
@@ -176,11 +178,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleCore/Localization/EagleLocalization.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryModels.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift"),
-        str(root / "lara/EagleCore/Passcode/EaglePasscodeGalleryPayload.swift"),
-        str(root / "lara/EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift"),
+        str(root / app_source_path("EagleCore/Localization/EagleLocalization.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryModels.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")),
+        str(root / app_source_path("EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift")),
         str(root / store_path), str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

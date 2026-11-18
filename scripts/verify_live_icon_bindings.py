@@ -2,12 +2,14 @@
 """Verify the live-icon native boundary and preserve the complete feature caller."""
 from pathlib import Path
 import subprocess
+
+from eagle_project_paths import app_source_path
 from verify_icon_metadata_cache_bindings import verify_icon_metadata_cache_migration
 
 
 def verify_live_icon_migration(root):
-    path = "lara/classes/tweaks/darkboard/IconThemeManager.swift"
-    previous = subprocess.check_output(["git", "show", "b8fff85:" + path], cwd=root, text=True)
+    path = app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")
+    previous = subprocess.check_output(["git", "show", "b8fff85:lara/classes/tweaks/darkboard/IconThemeManager.swift"], cwd=root, text=True)
     field = "    private let runtime = EagleIconRuntimeServices.live\n"
     assert previous.count(field) == 1
     expected = previous.replace(field, field + "    private let liveIcons = EagleLiveIconServices.live\n", 1)
@@ -56,7 +58,7 @@ nonisolated struct EagleDarkSwordLiveIconAccess: EagleLiveIconAccess {
 }
 #endif
 ''', "Native arguments, return conversion, isolation or execution changed"
-    service = (root / "lara/EagleServices/IconThemes/EagleLiveIconServices.swift").read_text()
+    service = (root / app_source_path("EagleServices/IconThemes/EagleLiveIconServices.swift")).read_text()
     assert service == '''#if !DISABLE_REMOTECALL
 /// App selection of the current live-icon adapter; constructing it runs no operation.
 nonisolated enum EagleLiveIconServices {

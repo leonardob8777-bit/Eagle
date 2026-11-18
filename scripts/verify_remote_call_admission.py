@@ -2,6 +2,7 @@
 """Verify distinct RemoteCall lifecycle gates without device execution."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -49,7 +50,7 @@ print("PASS: RemoteCall Prepare, fresh, exclusive and teardown gates")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
+            str(root / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

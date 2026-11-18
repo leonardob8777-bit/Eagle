@@ -4,9 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-view_path = "lara/views/tweaks/CardView.swift"
-before = subprocess.check_output(["git", "show", f"024d517:{view_path}"], cwd=root, text=True)
+view_path = app_source_path("views/tweaks/CardView.swift")
+before = subprocess.check_output(["git", "show", f"024d517:lara/views/tweaks/CardView.swift"], cwd=root, text=True)
 assert before.count("LaraL10n.text(") == 42
 before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 old_property = "    @ObservedObject private var mgr = laramgr.shared\n"
@@ -57,7 +59,7 @@ for start, end in [
 assert before.count("LaraAccessView(compact: true)") == 1
 before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
 assert current == before, "Wallet selection, restore, cache or alert flow changed outside documented seams"
-service = (root / "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift").read_text()
+service = (root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")).read_text()
 assert "laramgr.shared" not in service
 assert "mgr.vfsread" not in current and "mgr.vfsoverwritewithdata" not in current
 print("PASS: Wallet view parity outside access substitutions; no direct VFS calls", flush=True)
@@ -134,7 +136,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallet-file-access-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Wallet/EagleWalletCardFileAccess.swift"),
+        str(root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

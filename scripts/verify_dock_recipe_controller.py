@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Run the actual VFS controller with failed, pending and successful preparation."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/views/new/HideDockIslandView.swift").read_text()
+source = (root / app_source_path("views/new/HideDockIslandView.swift")).read_text()
 controller = source[source.index("private final class EagleDockRecipeWork"):
                     source.index("struct HideDockIslandView: View")].replace("@Published ", "")
 stub = r'''

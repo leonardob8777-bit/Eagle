@@ -2,12 +2,13 @@
 """Verify Eagle's passcode local/VFS file access boundary."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 
 root = Path(__file__).resolve().parents[1]
-manager = (root / "lara/EagleServices/Passcode/EaglePasscodeThemeManager.swift").read_text()
+manager = (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
 assert "laramgr" not in manager, "Passcode theme logic regained the inherited manager"
 assert manager.count("fileAccess.read(") == 3, "Passcode read boundary changed"
 assert manager.count("fileAccess.write(") == 3, "Passcode write/rollback boundary changed"
@@ -69,7 +70,7 @@ print("PASS: passcode local read, VFS fallback and write result boundary")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleServices/Passcode/EaglePasscodeFileAccess.swift"),
+            str(root / app_source_path("EagleServices/Passcode/EaglePasscodeFileAccess.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

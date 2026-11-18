@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = '204f084'
-path = 'lara/views/tweaks/CustomView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/CustomView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/CustomView.swift'], cwd=root, text=True)
 for old, new, count in [
     ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleCustomOverwriteAccess', 1),
     ('mgr.vfsready', 'access.isReady', 1),
@@ -20,8 +21,8 @@ for old, new, count in [
     assert before.count(old) == count, old
     before = before.replace(old, new)
 assert before == (root / path).read_text(), 'UI, import, logging, queue or write behavior changed'
-path = 'lara/views/tweaks/TweaksView.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/TweaksView.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 assert before.count('CustomView(mgr: mgr)') == 1
@@ -74,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-custom-overwrite-access-') as dir
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Files/EagleCustomOverwriteAccess.swift'),
+        str(root / app_source_path('EagleServices/Files/EagleCustomOverwriteAccess.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

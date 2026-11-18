@@ -4,20 +4,21 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
         "scripts/verify_file_content_access.swift",
-        "lara/EagleAdapters/Files/EagleFileContentAccess.swift",
-        "lara/EagleAdapters/Files/EagleFileReader.swift",
-        "lara/EagleAdapters/Files/EagleFileMetadata.swift",
-        "lara/EagleAdapters/Files/EagleLocalFileAttributes.swift",
-        "lara/EagleCore/Files/EagleFileItem.swift",
-        "lara/EagleCore/Files/EagleFileContent.swift",
-        "lara/EagleCore/Files/EagleFileInformation.swift",
+        app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift"),
+        app_source_path("EagleAdapters/Files/EagleFileReader.swift"),
+        app_source_path("EagleAdapters/Files/EagleFileMetadata.swift"),
+        app_source_path("EagleAdapters/Files/EagleLocalFileAttributes.swift"),
+        app_source_path("EagleCore/Files/EagleFileItem.swift"),
+        app_source_path("EagleCore/Files/EagleFileContent.swift"),
+        app_source_path("EagleCore/Files/EagleFileInformation.swift"),
     ]
-    loader = (root / "lara/EagleAdapters/Files/EagleFilePreviewLoader.swift").read_text()
+    loader = (root / app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")).read_text()
     assert loader.count("import UIKit\n") == 1
     # The host has no UIKit. Only image decoding is replaced; routing, byte
     # limits, content formatting, metadata and filesystem operations are real.

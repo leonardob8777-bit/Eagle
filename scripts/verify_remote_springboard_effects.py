@@ -2,6 +2,7 @@
 """Verify SpringBoard effect argument and result forwarding."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -92,14 +93,14 @@ print("PASS: SpringBoard effect arguments and native results are preserved")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
 
-remote_view = (root / "lara/views/tweaks/RemoteView.swift").read_text()
+remote_view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()
 for forbidden in (
     "status_bar_time_format(mgr.",
     "hide_icon_labels(mgr.",

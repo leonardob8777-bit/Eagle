@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Fault injection for production Collections passcode apply/restore methods."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/views/styles/CompleteStylesView.swift").read_text().split("enum CompletePasscodeStyleEngine {", 1)[1]
+source = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text().split("enum CompletePasscodeStyleEngine {", 1)[1]
 
 def block(marker):
     start = source.index(marker)

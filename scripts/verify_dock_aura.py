@@ -4,6 +4,7 @@
 Only RemoteCall transport is substituted with local Objective-C dispatch.
 No kernel or physical SpringBoard access is performed.
 """
+from eagle_project_paths import app_source_path
 import argparse
 import ast
 from pathlib import Path
@@ -15,7 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("simulator")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/kexploit/pe/rc.m").read_text()
+source = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 
 def block(marker):
     start = source.index(marker)

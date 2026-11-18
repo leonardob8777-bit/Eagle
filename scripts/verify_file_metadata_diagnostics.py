@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 
@@ -25,8 +26,8 @@ def main():
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(source), str(root / "lara/EagleAdapters/Files/EagleFileMetadata.swift"),
-            str(root / "lara/EagleCore/Files/EagleFileInformation.swift"),
+            str(source), str(root / app_source_path("EagleAdapters/Files/EagleFileMetadata.swift")),
+            str(root / app_source_path("EagleCore/Files/EagleFileInformation.swift")),
             "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), temporary], check=True, timeout=20)

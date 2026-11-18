@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Verify the app-decrypt view boundary and recording adapter without device operations."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-view = (root / "lara/views/tweaks/DecryptView.swift").read_text()
+view = (root / app_source_path("views/tweaks/DecryptView.swift")).read_text()
 assert "laramgr" not in view
 for symbol in (
     "set_log_callback", "find_process_pid", "is_encrypted(",
@@ -13,7 +14,7 @@ for symbol in (
 ):
     assert symbol not in view, symbol
 assert "DecryptView(access: .legacy(manager: mgr))" in (
-    root / "lara/views/tweaks/TweaksView.swift"
+    root / app_source_path("views/tweaks/TweaksView.swift")
 ).read_text()
 
 swift = r'''
@@ -85,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-app-decrypt-access-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Apps/EagleAppDecryptAccess.swift"),
+        str(root / app_source_path("EagleServices/Apps/EagleAppDecryptAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

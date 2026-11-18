@@ -2,12 +2,13 @@
 """Exercise the production daemon coordinator with a fake transport."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 
 root = Path(__file__).resolve().parents[1]
-access = root / "lara/EagleAdapters/Access"
+access = root / app_source_path("EagleAdapters/Access")
 with tempfile.TemporaryDirectory(prefix="eagle-remote-daemon-") as directory:
     harness = Path(directory) / "Harness.swift"
     harness.write_text(

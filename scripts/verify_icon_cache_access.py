@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 FIXTURE = r'''
 import Foundation
@@ -61,9 +63,9 @@ nonisolated func requireSendable<Value: Sendable>(_ value: Value) {}
 def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
-        root / "lara/EagleCore/Access/EagleIconCacheAccess.swift",
-        root / "lara/EagleAdapters/Access/EagleSystemIconCacheAccess.swift",
-        root / "lara/EagleServices/IconThemes/EagleIconCacheServices.swift",
+        root / app_source_path("EagleCore/Access/EagleIconCacheAccess.swift"),
+        root / app_source_path("EagleAdapters/Access/EagleSystemIconCacheAccess.swift"),
+        root / app_source_path("EagleServices/IconThemes/EagleIconCacheServices.swift"),
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-icon-cache-access-") as directory:
         work = Path(directory)

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Run the production Prepare orchestration with a suspended fake old session."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/classes/laramgr.swift").read_text()
+source = (root / app_source_path("classes/laramgr.swift")).read_text()
 
 def block(marker):
     start = source.index(marker)
@@ -203,17 +204,17 @@ final class laramgr {
 engine_sources = "\n".join(
     (root / path).read_text()
     for path in (
-        "lara/EagleCore/Access/EagleVFSReadAccess.swift",
-        "lara/EagleCore/Access/EagleVFSWriteAccess.swift",
-        "lara/EagleCore/Access/EagleKernelPrimitiveAccess.swift",
-        "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
-        "lara/EagleCore/Access/EaglePrepareEngine.swift",
-        "lara/EagleAdapters/Access/EagleRemoteCallSessionStore.swift",
-        "lara/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift",
-        "lara/EagleAdapters/Access/EaglePrepareEngineRegistry.swift",
-        "lara/EagleAdapters/Access/EaglePrepareRunCoordinator.swift",
-        "lara/EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift",
-        "lara/EagleAdapters/Access/EaglePrepareStartCoordinator.swift",
+        app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
+        app_source_path("EagleCore/Access/EagleVFSWriteAccess.swift"),
+        app_source_path("EagleCore/Access/EagleKernelPrimitiveAccess.swift"),
+        app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        app_source_path("EagleCore/Access/EaglePrepareEngine.swift"),
+        app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
+        app_source_path("EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift"),
+        app_source_path("EagleAdapters/Access/EaglePrepareEngineRegistry.swift"),
+        app_source_path("EagleAdapters/Access/EaglePrepareRunCoordinator.swift"),
+        app_source_path("EagleAdapters/Access/EaglePrepareSubsystemCoordinator.swift"),
+        app_source_path("EagleAdapters/Access/EaglePrepareStartCoordinator.swift"),
     )
 )
 swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareStartHost {")

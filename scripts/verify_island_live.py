@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate Island-only routing, media integrity and unchanged Vortex geometry."""
 import argparse
+from eagle_project_paths import app_source_path
 import hashlib
 import json
 import subprocess
@@ -14,9 +15,9 @@ parser.add_argument("assets", type=Path)
 parser.add_argument("--baseline", type=Path)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-native = (repo / "lara/kexploit/pe/rc.m").read_text()
-media = (repo / "lara/views/new/IslandLiveMedia.swift").read_text()
-catalog_model = (repo / "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift").read_text()
+native = (repo / app_source_path("kexploit/pe/rc.m")).read_text()
+media = (repo / app_source_path("views/new/IslandLiveMedia.swift")).read_text()
+catalog_model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")).read_text()
 
 
 def block(text, marker):
@@ -30,7 +31,7 @@ def block(text, marker):
 
 
 manifest = json.loads((args.assets / "island-live-v1.json").read_text())
-with Image.open(repo / "lara/other/media.xcassets/PhotoAuraVortex.imageset/PhotoAuraVortex.png") as vortex:
+with Image.open(repo / app_source_path("other/media.xcassets/PhotoAuraVortex.imageset/PhotoAuraVortex.png")) as vortex:
     alpha = vortex.getchannel("A").tobytes()
 hashes = []
 for i in range(1, 18):
@@ -69,7 +70,7 @@ if args.baseline:
     if dock_baseline.count(old_access_call) == 1:
         dock_baseline = dock_baseline.replace(old_access_call, b"EagleAccessView(compact: true)", 1)
     dock_baseline = dock_baseline.replace(b"LaraL10n.text(", b"EagleLocalization.text(")
-    assert dock_baseline == (repo / "lara/views/new/DockGalleryView.swift").read_bytes()
+    assert dock_baseline == (repo / app_source_path("views/new/DockGalleryView.swift")).read_bytes()
 
 enum_start = native.rfind("enum {", 0, native.index("EagleIslandAuraGlacier = 5"))
 enums = block(native[enum_start:], "enum {") + ";"

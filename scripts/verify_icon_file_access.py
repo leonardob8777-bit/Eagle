@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
@@ -106,8 +108,8 @@ nonisolated struct WriteCall: Equatable {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(root / "lara/EagleAdapters/IconThemes/EagleIconFileAccess.swift"),
-            str(root / "lara/EagleServices/Files/EagleIconFileServices.swift"),
+            str(root / app_source_path("EagleAdapters/IconThemes/EagleIconFileAccess.swift")),
+            str(root / app_source_path("EagleServices/Files/EagleIconFileServices.swift")),
             str(source), "-o", str(binary),
         ], check=True, timeout=120)
         subprocess.run([str(binary)], check=True, timeout=30)

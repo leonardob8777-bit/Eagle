@@ -4,18 +4,20 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_file_permissions_bindings import verify_permissions_migration
 
 
 def verify_content_migration(root):
-    paths = {
-        "helper": "lara/views/fm/FileSystemHelpers.swift",
-        "view": "lara/views/fm/FileView.swift",
+    source_paths = {
+        "helper": "views/fm/FileSystemHelpers.swift",
+        "view": "views/fm/FileView.swift",
     }
+    paths = {key: app_source_path(relative) for key, relative in source_paths.items()}
     previous = {
-        key: subprocess.check_output(["git", "show", "c337fa9:" + path], cwd=root, text=True)
-        for key, path in paths.items()
+        key: subprocess.check_output(["git", "show", "c337fa9:lara/" + relative], cwd=root, text=True)
+        for key, relative in source_paths.items()
     }
     helper = previous["helper"]
     removed = "\n\n" + declaration(helper, "enum santanderfs") + "\n"
@@ -36,7 +38,7 @@ def verify_content_migration(root):
     assert (root / paths["view"]).read_text() == expected_view, \
         "Viewer concurrency, limits, state, messages or resource ownership changed"
 
-    access = (root / "lara/EagleAdapters/Files/EagleFileContentAccess.swift").read_text()
+    access = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()
     assert [line for line in access.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(name not in access for name in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword", "@unchecked", "@Sendable"))
     for marker, changes in (
@@ -83,7 +85,7 @@ def verify_content_migration(root):
         }[marker]
         assert declaration(access, current_marker) == method, "File-content routing changed: " + marker
 
-    service = (root / "lara/EagleServices/Files/EagleFileContentServices.swift").read_text()
+    service = (root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")).read_text()
     expected_service = '''// File-content app bindings extracted from FileSystemHelpers.swift.
 // Original author: lunginspector, 22/05/2026.
 
@@ -170,7 +172,7 @@ nonisolated struct EagleFileContentAccess {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(source), str(root / "lara/EagleServices/Files/EagleFileContentServices.swift"),
+            str(source), str(root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")),
             "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary)], check=True, timeout=20)

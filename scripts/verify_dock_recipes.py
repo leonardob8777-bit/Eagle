@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Exercise production recipe transformation/backup/transaction on real temp files."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-engine = (root / "lara/views/new/EagleDockRecipes.swift").read_text()
-colors = (root / "lara/views/tweaks/sbcustomizer/SBCustomizerHandler.swift").read_text()
+engine = (root / app_source_path("views/new/EagleDockRecipes.swift")).read_text()
+colors = (root / app_source_path("views/tweaks/sbcustomizer/SBCustomizerHandler.swift")).read_text()
 colors = colors[colors.index("class ColorSwapManager {"):colors.index("// MARK: i actually like this")]
 swift = engine + '\nextension String: @retroactive Error {}\n' + colors + r'''
 let fixtures = URL(fileURLWithPath: CommandLine.arguments[1])

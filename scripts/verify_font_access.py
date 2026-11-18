@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = 'affcaf8'
-path = 'lara/views/tweaks/FontPicker.swift'
-before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
+path = app_source_path('views/tweaks/FontPicker.swift')
+before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/FontPicker.swift'], cwd=root, text=True)
 changes = [
     ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleFontAccess', 3),
     ('repofontrow(mgr: mgr,', 'repofontrow(access: access,', 1),
@@ -25,13 +27,13 @@ old = '            \t\taccess.record("emoji font must be .ttc, got .\\(localurl.
 new = '                access.record("emoji font must be .ttc, got .\\(localurl.pathExtension)")'
 assert before.count(old) == 1
 before = before.replace(old, new)
-assert before == subprocess.check_output(['git', 'show', f'e0a867d:{path}'], cwd=root, text=True), \
+assert before == subprocess.check_output(['git', 'show', f'e0a867d:lara/views/tweaks/FontPicker.swift'], cwd=root, text=True), \
     'Font access cut changed UI, file operations, notifications or messages'
 current = (root / path).read_text()
 assert current.count('@ObservedObject var access: EagleFontAccess') == 3
 assert 'mgr.' not in current and '@ObservedObject var mgr: laramgr' not in current
-host_path = 'lara/views/tweaks/TweaksView.swift'
-host = subprocess.check_output(['git', 'show', f'{reference}:{host_path}'], cwd=root, text=True)
+host_path = app_source_path('views/tweaks/TweaksView.swift')
+host = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 old = 'FontPicker(mgr: mgr)'
 assert host.count(old) == 1
 assert normalize_tweaks_host(host.replace(old, 'FontPicker(access: .legacy(manager: mgr))')) == (root / host_path).read_text()
@@ -90,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-access-') as directory:
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
-        str(root / 'lara/EagleServices/Fonts/EagleFontAccess.swift'),
+        str(root / app_source_path('EagleServices/Fonts/EagleFontAccess.swift')),
         str(source), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

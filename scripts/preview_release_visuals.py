@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 parser = argparse.ArgumentParser()
 parser.add_argument('simulator')
 args = parser.parse_args()
@@ -17,15 +19,15 @@ repo = Path(__file__).resolve().parents[1]
 work = Path(tempfile.mkdtemp(prefix='eagle-release-preview-'))
 app = work / 'EagleReleasePreview.app'
 app.mkdir()
-home = (repo / 'lara/views/new/LaraHomeView.swift').read_text()
+home = (repo / app_source_path('views/new/LaraHomeView.swift')).read_text()
 components = home[home.index('private struct AuraStudioHeroCard:'):]
 start = home.index('                        VStack(alignment: .leading, spacing: 20)')
 end = home.index('                                    NavigationLink(destination: AnimatedWallpapersView())', start)
 cards = home[start:end] + '\n}.buttonStyle(.plain).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))\n}\n}\n'
-welcome = (repo / 'lara/views/new/EagleBeta10WelcomeView.swift').read_text().split('#Preview')[0]
-language = (repo / 'lara/EagleCore/Localization/EagleLocalization.swift').read_text()
-theme = (repo / 'lara/EagleAdapters/Appearance/EagleVisualTheme.swift').read_text() + '\n' + (repo / 'lara/views/new/EagleRainbowLoadingView.swift').read_text().split('struct EagleBrandMark:')[0]
-badge = (repo / 'lara/views/new/EagleNewBadge.swift').read_text()
+welcome = (repo / app_source_path('views/new/EagleBeta10WelcomeView.swift')).read_text().split('#Preview')[0]
+language = (repo / app_source_path('EagleCore/Localization/EagleLocalization.swift')).read_text()
+theme = (repo / app_source_path('EagleAdapters/Appearance/EagleVisualTheme.swift')).read_text() + '\n' + (repo / app_source_path('views/new/EagleRainbowLoadingView.swift')).read_text().split('struct EagleBrandMark:')[0]
+badge = (repo / app_source_path('views/new/EagleNewBadge.swift')).read_text()
 stub = r'''
 enum EagleSupportStatus { case possible, testedNeedsMoreTesting, supported, unsupported }
 struct EagleSupportAssessment {
@@ -122,7 +124,7 @@ swift.write_text(language + theme + badge + components + welcome + stub)
 }))
 assets = work / 'Assets.xcassets'
 assets.mkdir()
-shutil.copytree(repo / 'lara/other/media.xcassets/EagleBrandMark.imageset', assets / 'EagleBrandMark.imageset')
+shutil.copytree(repo / app_source_path('other/media.xcassets/EagleBrandMark.imageset'), assets / 'EagleBrandMark.imageset')
 subprocess.run(['xcrun', 'actool', str(assets), '--compile', str(app), '--platform', 'iphonesimulator',
                 '--minimum-deployment-target', '16.0', '--target-device', 'iphone'], check=True)
 sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path'], text=True).strip()

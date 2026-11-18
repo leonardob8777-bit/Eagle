@@ -5,12 +5,13 @@ The two real minimum-deadline scenarios take about eight seconds. No device or
 native engine is used; semaphore checkpoints control teardown and creation.
 """
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-access = root / "lara/EagleAdapters/Access"
-source = (root / "lara/classes/laramgr.swift").read_text()
+access = root / app_source_path("EagleAdapters/Access")
+source = (root / app_source_path("classes/laramgr.swift")).read_text()
 
 
 def block(marker):
@@ -275,8 +276,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-fresh-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-warnings-as-errors",
-        str(root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift"),
-        str(root / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift"),
+        str(root / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift")),
+        str(root / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift")),
         str(access / "EagleRemoteCallSafetyCoordinator.swift"),
         str(access / "EagleRemoteCallSessionStore.swift"),
         str(access / "EagleRemoteCallSessionValidator.swift"),

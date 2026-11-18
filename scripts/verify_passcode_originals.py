@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify production Collections backup persistence using isolated plist files."""
 import argparse
+from eagle_project_paths import app_source_path
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--case", default="all")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-source = (root / "lara/views/styles/CompleteStylesView.swift").read_text()
+source = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 
 def block(text, marker):
     start = text.index(marker)

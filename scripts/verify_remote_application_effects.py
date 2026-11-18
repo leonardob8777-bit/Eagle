@@ -2,6 +2,7 @@
 """Verify application-process RemoteCall effect forwarding."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -32,14 +33,14 @@ print("PASS: application-process effect session forwarding is preserved")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteApplicationEffects.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteApplicationEffects.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
 
-remote_view = (root / "lara/views/tweaks/RemoteView.swift").read_text()
+remote_view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()
 if "youtube_tweak(mgr." in remote_view:
     raise SystemExit("RemoteView bypasses application effect adapter")
 print("PASS: RemoteView routes the YouTube operation through the adapter")

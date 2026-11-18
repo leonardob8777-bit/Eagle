@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Check the active Hide Dock route cannot create or call a SpringBoard session."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
-view = (root / "lara/views/new/HideDockIslandView.swift").read_text()
-engine = (root / "lara/views/new/EagleDockRecipes.swift").read_text()
-native = (root / "lara/kexploit/pe/rc.m").read_text()
-header = (root / "lara/kexploit/pe/rc.h").read_text()
+view = (root / app_source_path("views/new/HideDockIslandView.swift")).read_text()
+engine = (root / app_source_path("views/new/EagleDockRecipes.swift")).read_text()
+native = (root / app_source_path("kexploit/pe/rc.m")).read_text()
+header = (root / app_source_path("kexploit/pe/rc.h")).read_text()
 for forbidden in ("prepareFreshRemoteCall", "beginExclusiveRemoteCall", "RemoteCall", "find_process_pid",
                   "eagle_set_dock_background_hidden", "lara_overwritefile"):
     assert forbidden not in view, f"Unsafe/obsolete Dock route remains: {forbidden}"

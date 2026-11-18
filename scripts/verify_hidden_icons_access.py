@@ -4,12 +4,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
 reference = "441e208"
-view_path = "lara/views/tweaks/ShowHiddenIconsView.swift"
-before = subprocess.check_output(["git", "show", f"{reference}:{view_path}"], cwd=root, text=True)
+view_path = app_source_path("views/tweaks/ShowHiddenIconsView.swift")
+before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/ShowHiddenIconsView.swift"], cwd=root, text=True)
 substitutions = [
     ('    private let key = "SBIconVisibility"\n    private let path = fileloc.globalprefs.rawValue\n\n', '', 1),
     ('access.getPreference(path: path, key: key)', 'access.getVisibilityPreference()', 1),
@@ -24,8 +26,8 @@ for old, new, count in substitutions:
 current = (root / view_path).read_text()
 assert current == before, "Hidden Icons UI, confirmation or error handling changed"
 assert "laramgr" not in current[:current.index("#Preview")]
-host_path = "lara/views/tweaks/TweaksView.swift"
-host = subprocess.check_output(["git", "show", f"{reference}:{host_path}"], cwd=root, text=True)
+host_path = app_source_path("views/tweaks/TweaksView.swift")
+host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 host = host.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 host = host.replace("CustomView(mgr: mgr)", "CustomView(access: .legacy(manager: mgr))")
@@ -35,7 +37,7 @@ host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
 host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")
 assert host.count('ShowHiddenIconsView(access: .legacy(manager: mgr))') == 1
 assert normalize_tweaks_host(host) == (root / host_path).read_text(), "Hidden Icons host gate changed"
-service = (root / "lara/EagleServices/Preferences/EagleHiddenIconsAccess.swift").read_text()
+service = (root / app_source_path("EagleServices/Preferences/EagleHiddenIconsAccess.swift")).read_text()
 assert 'fileloc' not in current and 'fileloc' not in service
 assert '"/var/Managed Preferences/mobile/.GlobalPreferences.plist"' in service
 for suffix in ("", "-wal", "-shm"):
@@ -128,8 +130,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-hidden-icons-access-") as directo
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Preferences/EaglePropertyListService.swift"),
-        str(root / "lara/EagleServices/Preferences/EagleHiddenIconsAccess.swift"),
+        str(root / app_source_path("EagleServices/Preferences/EaglePropertyListService.swift")),
+        str(root / app_source_path("EagleServices/Preferences/EagleHiddenIconsAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

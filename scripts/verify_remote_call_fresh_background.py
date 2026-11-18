@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise fresh preparation and background quarantine together with a fake transport."""
 import ast
+from eagle_project_paths import app_source_path
 from pathlib import Path
 import subprocess
 import tempfile
@@ -19,7 +20,7 @@ prefix = constants["prefix"].replace(
     "    var dsrunning = false\n"
     '    func rcdestroy(completion: (() -> Void)?) { fatalError("Unexpected teardown") }\n',
 )
-manager = (root / "lara/classes/laramgr.swift").read_text()
+manager = (root / app_source_path("classes/laramgr.swift")).read_text()
 methods = "\n".join(declaration(manager, marker) for marker in (
     "private var remoteCallAdmission:", "var sbProc: RemoteCall?",
     "private func remoteCallSessionIssue(", "func prepareFreshRemoteCall(",
@@ -109,10 +110,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-fresh-background-") as directory:
     main = work / "main.swift"
     main.write_text(prefix + methods + "\n}\n" + helpers + scenarios)
     binary = work / "verify"
-    access = root / "lara/EagleAdapters/Access"
+    access = root / app_source_path("EagleAdapters/Access")
     files = [
-        root / "lara/EagleCore/Access/EagleRemoteCallAdmission.swift",
-        root / "lara/EagleCore/Access/EagleRemoteCallSafetyState.swift",
+        root / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
+        root / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift"),
         *[access / name for name in (
             "EagleRemoteCallSafetyCoordinator.swift", "EagleRemoteCallSessionStore.swift",
             "EagleRemoteCallSessionValidator.swift", "EagleRemoteCallFreshSessionCoordinator.swift",

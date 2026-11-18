@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Exercise production Home search/channel policy without native device access."""
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-home = (root / "lara/views/new/EagleHomeView.swift").read_text()
-policy = (root / "lara/EagleCore/Features/EagleReleaseChannelPolicy.swift").read_text()
-language = (root / "lara/EagleCore/Localization/EagleLocalization.swift").read_text()
+home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()
+policy = (root / app_source_path("EagleCore/Features/EagleReleaseChannelPolicy.swift")).read_text()
+language = (root / app_source_path("EagleCore/Localization/EagleLocalization.swift")).read_text()
 
 def block(source, marker):
     start = source.index(marker)
@@ -25,7 +26,7 @@ assert '.sheet(isPresented: $showingLaboratory) {\n                LaboratoryToo
 assert "if route == .advancedSettings {\n            Button { showingSettings = true }" in home
 assert "SettingsView()" in block(home, "private func toolDestination(")
 
-route = (root / "lara/EagleCore/Home/EagleHomeToolRoute.swift").read_text()
+route = (root / app_source_path("EagleCore/Home/EagleHomeToolRoute.swift")).read_text()
 assert """let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
         let results = EagleHomeToolRoute.search(
             query,

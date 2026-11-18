@@ -2,6 +2,7 @@
 """Verify Marketplace daemon effect forwarding."""
 
 from pathlib import Path
+from eagle_project_paths import app_source_path
 import subprocess
 import tempfile
 
@@ -49,14 +50,14 @@ print("PASS: Marketplace daemon sessions, results and callbacks are preserved")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift"),
+            str(root / app_source_path("EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
 
-remote_view = (root / "lara/views/tweaks/RemoteView.swift").read_text()
+remote_view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()
 for forbidden in (
     "euenabler_overwrite_eligibility(proc)",
     "euenabler_override_country_code(proc)",

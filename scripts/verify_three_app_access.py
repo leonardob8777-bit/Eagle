@@ -4,11 +4,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
-path = "lara/views/tweaks/AppsView.swift"
-before = subprocess.check_output(["git", "show", f"90cc723:{path}"], cwd=root, text=True)
+path = app_source_path("views/tweaks/AppsView.swift")
+before = subprocess.check_output(["git", "show", "90cc723:lara/views/tweaks/AppsView.swift"], cwd=root, text=True)
 assert before.count("@EnvironmentObject private var mgr: laramgr") == 1
 assert before.count("mgr.sbxready") == 2
 assert before.count("mgr.apfsown(path: bundlepath, uid: 501, gid: 501)") == 1
@@ -23,8 +24,8 @@ expected = before.replace(
 ).replace("mgr.logmsg(", "engine.record(")
 assert expected == (root / path).read_text(), "app discovery, xattr or action flow changed"
 assert expected.count("access(mp, F_OK)") == 2, "Darwin access calls changed"
-host = "lara/views/tweaks/TweaksView.swift"
-before = subprocess.check_output(["git", "show", f"90cc723:{host}"], cwd=root, text=True)
+host = app_source_path("views/tweaks/TweaksView.swift")
+before = subprocess.check_output(["git", "show", "90cc723:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 assert before.count('NavigationLink("3 App Bypass", destination: AppsView())') == 1
 assert normalize_tweaks_host(before.replace(
     'NavigationLink("3 App Bypass", destination: AppsView())',
@@ -79,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-three-app-access-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        str(root / "lara/EagleServices/Apps/EagleThreeAppAccess.swift"),
+        str(root / app_source_path("EagleServices/Apps/EagleThreeAppAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)
