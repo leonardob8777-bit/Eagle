@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="lara/other/media.xcassets/AppIcon.appiconset/Eagle-Dark.png">
-    <img src="lara/other/media.xcassets/AppIcon.appiconset/Eagle-Light.png" alt="Eagle app icon" width="152" height="152">
+    <source media="(prefers-color-scheme: dark)" srcset="EagleSources/other/media.xcassets/AppIcon.appiconset/Eagle-Dark.png">
+    <img src="EagleSources/other/media.xcassets/AppIcon.appiconset/Eagle-Light.png" alt="Eagle app icon" width="152" height="152">
   </picture>
 
   # Eagle
@@ -180,16 +180,16 @@ comply with that license.
 
 Core acknowledgements include the Lara contributors, rooootdev, opa334, ChOma,
 XPF, AlfieCG/libgrabkernel2, DarkSword contributors, AppInstaller iOS and the
-upstream projects whose notices remain in [`lara/licenses`](lara/licenses).
+upstream projects whose notices remain in [`EagleSources/licenses`](EagleSources/licenses).
 Portions of Eagle's OTA implementation are adapted from
 [Cyanide](https://github.com/0xjohnnydev/cyanide) by
 [0xjohnny](https://github.com/0xjohnnydev) (formerly zeroxjf), first published
 in May 2026 under AGPL-3.0 and inherited by Eagle through Lara. See the
-[Cyanide OTA notice](lara/licenses/NOTICE_Cyanide_OTA.md) for provenance links.
+[Cyanide OTA notice](EagleSources/licenses/NOTICE_Cyanide_OTA.md) for provenance links.
 Eagle's on-device PosterBoard descriptor import bridge is adapted from
 [Pocket Poster](https://github.com/leminlimez/Pocket-Poster) by leminlimez,
 published under GPL-3.0. See the
-[Pocket Poster notice](lara/licenses/NOTICE_Pocket_Poster.md) for the exact
+[Pocket Poster notice](EagleSources/licenses/NOTICE_Pocket_Poster.md) for the exact
 upstream files and license links.
 See Lara's [contributor history](https://github.com/rooootdev/lara/graphs/contributors)
 for the complete upstream record.
@@ -218,4 +218,4 @@ See [1.0.7 release notes](docs/releases/v1.0.7.md) for validation and the IPA.
 
 Likes use a random identifier stored on the device, sent with the selected item and like state.
 While Eagle is in the foreground, the online counter sends a presence heartbeat once per minute.
-The service endpoint is configured in `lara/EagleCore/Likes/EagleLikes.swift`.
+The service endpoint is configured in `EagleSources/EagleCore/Likes/EagleLikes.swift`.

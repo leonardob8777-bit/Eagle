@@ -2,7 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../lara/kexploit/pe/EagleGalleryPosition.h"
+#include "../EagleSources/kexploit/pe/EagleGalleryPosition.h"
 
 int main(void) {
     assert(eagle_gallery_position_component(0) == 0);

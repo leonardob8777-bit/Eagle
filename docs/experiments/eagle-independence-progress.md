@@ -1,5 +1,31 @@
 # Eagle independence progress — 2026-11-09
 
+## Application source folder renamed to EagleSources
+
+The actual synchronized application folder is now `EagleSources/`. All
+577 tracked source and resource files match their pre-move bytes. Xcode,
+current verification paths, shell/C fixture includes, README links and
+current release-note documentation use the new directory. Historical Git
+selectors retain their original paths. Installation feeds still reference
+the currently published remote assets.
+
+Full unsigned arm64e Debug and Release builds succeeded. All build settings
+match the prior settings after translating the source prefix. The bundle
+identifier, version, executable name and signing settings are preserved.
+Debug bundle identity and inventory match; 58 resource/library files match
+byte for byte, and asset rendition metadata/hashes match after excluding
+only the catalog generation timestamp.
+
+Project membership, Core module builds, localization, full Vietnamese
+coverage, Prepare matrices, C fixtures and focused post-move file, log,
+Passcode, icon, wallpaper, Dock, Island and Aura suites passed. A stale
+historical selector in the logger fixture was corrected and retested.
+
+Physical device validation is pending. The legacy release visuals preview
+still refers to the retired home screen and requires a separate update
+for its extracted components. The standalone interface preview's earlier
+registry-size limitation also remains.
+
 ## Current paths for local files and content fixtures
 
 Forty-six Python scripts now resolve current sources through the shared app

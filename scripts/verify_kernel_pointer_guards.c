@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "../lara/kexploit/kernel_pointer_validation.h"
+#include "../EagleSources/kexploit/kernel_pointer_validation.h"
 
 int main(void) {
     const uint64_t minimum = 0xFFFFFFDC00000000ULL;

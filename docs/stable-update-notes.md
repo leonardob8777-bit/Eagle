@@ -1,8 +1,8 @@
 # Eagle 1.0.6 (95) — in-app update notes
 
 Current copy context for the six short rows in
-`lara/views/new/EagleBeta10WelcomeView.swift`. Chinese translations are supplied
-by `lara/config/EagleChineseText.swift`. The shipped screen is the source of truth.
+`EagleSources/views/new/EagleBeta10WelcomeView.swift`. Chinese translations are supplied
+by `EagleSources/config/EagleChineseText.swift`. The shipped screen is the source of truth.
 
 ## Español
 

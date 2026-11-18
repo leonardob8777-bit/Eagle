@@ -91,7 +91,7 @@ def verify_sources(repo):
     ) + "\n"
     assert (repo / MIGRATION_PATH).read_text() == "import Foundation\n\n" + previous_preferences[migration_start:]
 
-    expected_view = public_source(repo, LOGS_VIEW)
+    expected_view = public_source(repo, "lara/views/app/LogsView.swift")
     old_filter = declaration(expected_view, "    private var filteredLogs:")
     expected_view = expected_view.replace(old_filter + "\n\n", "", 1)
     expected_view = expected_view.replace(

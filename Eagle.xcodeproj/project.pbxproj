@@ -25,8 +25,8 @@
 		15F024322FBB9510004BD090 /* replacement.materialrecipe in Resources */ = {isa = PBXBuildFile; fileRef = 15F024092FBB9510004BD090 /* replacement.materialrecipe */; };
 		15F024342FBB9510004BD090 /* modulesBackground.materialrecipe in Resources */ = {isa = PBXBuildFile; fileRef = 15F024002FBB9510004BD090 /* modulesBackground.materialrecipe */; };
 		15F024352FBB9510004BD090 /* podBackgroundViewDark.visualstyleset in Resources */ = {isa = PBXBuildFile; fileRef = 15F023FC2FBB9510004BD090 /* podBackgroundViewDark.visualstyleset */; };
-		9F4A1D2F3C4E567890123456 /* lara/lib/libxpf.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D2E3C4E567890123456 /* lara/lib/libxpf.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		9F4A1D423C4E567890123456 /* lara/lib/libgrabkernel2.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D413C4E567890123456 /* lara/lib/libgrabkernel2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		9F4A1D2F3C4E567890123456 /* EagleSources/lib/libxpf.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		9F4A1D423C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -36,8 +36,8 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				9F4A1D2F3C4E567890123456 /* lara/lib/libxpf.dylib in Embed Frameworks */,
-				9F4A1D423C4E567890123456 /* lara/lib/libgrabkernel2.dylib in Embed Frameworks */,
+				9F4A1D2F3C4E567890123456 /* EagleSources/lib/libxpf.dylib in Embed Frameworks */,
+				9F4A1D423C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -73,13 +73,13 @@
 		15F024052FBB9510004BD090 /* platterVibrantShadowDark.visualstyleset */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = platterVibrantShadowDark.visualstyleset; sourceTree = "<group>"; };
 		15F024062FBB9510004BD090 /* platterVibrantShadowLight.visualstyleset */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = platterVibrantShadowLight.visualstyleset; sourceTree = "<group>"; };
 		15F024092FBB9510004BD090 /* replacement.materialrecipe */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = replacement.materialrecipe; sourceTree = "<group>"; };
-		8F5C1F9B2D6A4E9D9F4B1A21 /* lara/kexploit/darksword.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = lara/kexploit/darksword.m; sourceTree = "<group>"; };
-		9F4A1D2E3C4E567890123456 /* lara/lib/libxpf.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = lara/lib/libxpf.dylib; sourceTree = "<group>"; };
-		9F4A1D413C4E567890123456 /* lara/lib/libgrabkernel2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = lara/lib/libgrabkernel2.dylib; sourceTree = "<group>"; };
-		A1B2C3D4E5F60001A1B2C3D4 /* lara/kexploit/ota.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = lara/kexploit/ota.m; sourceTree = "<group>"; };
-		A1B2C3D4E5F60002A1B2C3D4 /* lara/kexploit/ota.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = lara/kexploit/ota.h; sourceTree = "<group>"; };
-		A1B2C3D4E5F60003A1B2C3D4 /* lara/kexploit/screentime.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = lara/kexploit/screentime.m; sourceTree = "<group>"; };
-		A1B2C3D4E5F60004A1B2C3D4 /* lara/kexploit/screentime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = lara/kexploit/screentime.h; sourceTree = "<group>"; };
+		8F5C1F9B2D6A4E9D9F4B1A21 /* EagleSources/kexploit/darksword.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/darksword.m; sourceTree = "<group>"; };
+		9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = EagleSources/lib/libxpf.dylib; sourceTree = "<group>"; };
+		9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = EagleSources/lib/libgrabkernel2.dylib; sourceTree = "<group>"; };
+		A1B2C3D4E5F60001A1B2C3D4 /* EagleSources/kexploit/ota.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/ota.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F60002A1B2C3D4 /* EagleSources/kexploit/ota.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EagleSources/kexploit/ota.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F60003A1B2C3D4 /* EagleSources/kexploit/screentime.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/screentime.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F60004A1B2C3D4 /* EagleSources/kexploit/screentime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EagleSources/kexploit/screentime.h; sourceTree = "<group>"; };
 		CC1C8B392F71DF9C00206982 /* Eagle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Eagle.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC6842DF2F8311C300B08EB0 /* libSystem.B.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libSystem.B.tbd; path = usr/lib/libSystem.B.tbd; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -95,12 +95,12 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		CC1C8B3B2F71DF9C00206982 /* lara */ = {
+		CC1C8B3B2F71DF9C00206982 /* EagleSources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				CC70C4A12F78D4C10052726B /* Exceptions for "lara" folder in "lara" target */,
 			);
-			path = lara;
+			path = EagleSources;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -217,7 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				15F0240B2FBB9510004BD090 /* OverwriteFiles */,
-				CC1C8B3B2F71DF9C00206982 /* lara */,
+				CC1C8B3B2F71DF9C00206982 /* EagleSources */,
 				CC1C8B3A2F71DF9C00206982 /* Products */,
 				CC1C8B822F72C8E000206982 /* Recovered References */,
 				CC6842DE2F8311C300B08EB0 /* Frameworks */,
@@ -235,13 +235,13 @@
 		CC1C8B822F72C8E000206982 /* Recovered References */ = {
 			isa = PBXGroup;
 			children = (
-				8F5C1F9B2D6A4E9D9F4B1A21 /* lara/kexploit/darksword.m */,
-				A1B2C3D4E5F60001A1B2C3D4 /* lara/kexploit/ota.m */,
-				A1B2C3D4E5F60002A1B2C3D4 /* lara/kexploit/ota.h */,
-				A1B2C3D4E5F60003A1B2C3D4 /* lara/kexploit/screentime.m */,
-				A1B2C3D4E5F60004A1B2C3D4 /* lara/kexploit/screentime.h */,
-				9F4A1D2E3C4E567890123456 /* lara/lib/libxpf.dylib */,
-				9F4A1D413C4E567890123456 /* lara/lib/libgrabkernel2.dylib */,
+				8F5C1F9B2D6A4E9D9F4B1A21 /* EagleSources/kexploit/darksword.m */,
+				A1B2C3D4E5F60001A1B2C3D4 /* EagleSources/kexploit/ota.m */,
+				A1B2C3D4E5F60002A1B2C3D4 /* EagleSources/kexploit/ota.h */,
+				A1B2C3D4E5F60003A1B2C3D4 /* EagleSources/kexploit/screentime.m */,
+				A1B2C3D4E5F60004A1B2C3D4 /* EagleSources/kexploit/screentime.h */,
+				9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */,
+				9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -273,7 +273,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				CC1C8B3B2F71DF9C00206982 /* lara */,
+				CC1C8B3B2F71DF9C00206982 /* EagleSources */,
 			);
 			name = Eagle;
 			packageProductDependencies = (
@@ -524,9 +524,9 @@
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(SRCROOT)/lara",
-					"$(SRCROOT)/lara/kexploit",
+					"$(SRCROOT)/EagleSources/kexploit",
 				);
-				INFOPLIST_FILE = lara/Info.plist;
+				INFOPLIST_FILE = EagleSources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Eagle;
 				INFOPLIST_KEY_CFBundleName = Eagle;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -543,7 +543,7 @@
 				);
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/lara/lib",
+					"$(PROJECT_DIR)/EagleSources/lib",
 				);
 				MARKETING_VERSION = 1.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.leonardobaptiste.laracustom;
@@ -556,7 +556,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "lara/lara-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/lara-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -578,9 +578,9 @@
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(SRCROOT)/lara",
-					"$(SRCROOT)/lara/kexploit",
+					"$(SRCROOT)/EagleSources/kexploit",
 				);
-				INFOPLIST_FILE = lara/Info.plist;
+				INFOPLIST_FILE = EagleSources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Eagle;
 				INFOPLIST_KEY_CFBundleName = Eagle;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -597,7 +597,7 @@
 				);
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/lara/lib",
+					"$(PROJECT_DIR)/EagleSources/lib",
 				);
 				MARKETING_VERSION = 1.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.leonardobaptiste.laracustom;
@@ -610,7 +610,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "lara/lara-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "EagleSources/lara-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

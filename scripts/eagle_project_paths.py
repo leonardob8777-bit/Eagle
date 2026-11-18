@@ -1,6 +1,6 @@
 """Paths to the working tree's Eagle application sources."""
 
-APP_SOURCE_DIRECTORY = "lara"
+APP_SOURCE_DIRECTORY = "EagleSources"
 
 
 def app_source_path(relative: str) -> str:

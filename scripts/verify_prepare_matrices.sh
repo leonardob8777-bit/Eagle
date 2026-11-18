@@ -9,9 +9,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SUPPORT_SOURCE="$PROJECT_ROOT/lara/funcs/isunsupported.swift"
-ACCESS_ROUTE_SOURCE="$PROJECT_ROOT/lara/EagleCore/Access/EagleAccessRoute.swift"
-LEGACY_ADAPTER_SOURCE="$PROJECT_ROOT/lara/EagleAdapters/Access/EagleLegacyDarkSwordRoute.swift"
+SUPPORT_SOURCE="$PROJECT_ROOT/EagleSources/funcs/isunsupported.swift"
+ACCESS_ROUTE_SOURCE="$PROJECT_ROOT/EagleSources/EagleCore/Access/EagleAccessRoute.swift"
+LEGACY_ADAPTER_SOURCE="$PROJECT_ROOT/EagleSources/EagleAdapters/Access/EagleLegacyDarkSwordRoute.swift"
 MATRIX_SOURCE="$PROJECT_ROOT/scripts/verify_prepare_support_matrix.swift"
 
 compile_and_run() {

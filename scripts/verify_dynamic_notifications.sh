@@ -12,10 +12,10 @@ cp -X "$ROOT/scripts/NotificationPreview-Info.plist" "$APP/Info.plist"
 xcrun --sdk iphonesimulator swiftc \
   -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   -target arm64-apple-ios16.0-simulator -parse-as-library \
-  "$ROOT/lara/views/new/EagleArrival.swift" \
-  "$ROOT/lara/views/new/EagleBackdrop.swift" \
-  "$ROOT/lara/views/new/EagleDynamicNotification.swift" \
-  "$ROOT/lara/views/new/EagleNotificationMorph.swift" \
+  "$ROOT/EagleSources/views/new/EagleArrival.swift" \
+  "$ROOT/EagleSources/views/new/EagleBackdrop.swift" \
+  "$ROOT/EagleSources/views/new/EagleDynamicNotification.swift" \
+  "$ROOT/EagleSources/views/new/EagleNotificationMorph.swift" \
   "$ROOT/scripts/NotificationPreview.swift" -o "$APP/NotificationPreview"
 codesign --force --sign - "$APP"
 xcrun simctl install "$DEVICE" "$APP"
