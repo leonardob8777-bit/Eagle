@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify individual metadata reads and unchanged cache-request placement."""
+"""Verify the icon manager against the approved metadata, cache and local changes."""
 from pathlib import Path
 import subprocess
 
@@ -44,8 +44,27 @@ def verify_icon_metadata_cache_migration(root):
         )
         saveSelection()
     }''', 1)
+    for old, new in (
+        ('    static let storageKey = "eagle.iconThemes.shape"\n\n', ""),
+        ("UserDefaults.standard.set(selectedIconShape.rawValue, forKey: EagleIconShape.storageKey)",
+         "preferences.shapeRawValue = selectedIconShape.rawValue"),
+        ('''    private let selectedThemesKey = "lara.iconThemes.selectedThemes"
+    private let iconOverridesKey = "lara.iconThemes.iconOverrides"''',
+         "    private let preferences = EagleIconThemePreferences()"),
+        ("UserDefaults.standard.stringArray(forKey: selectedThemesKey) ?? []", "preferences.selectedThemeNames"),
+        ('''EagleIconShape(
+            rawValue: UserDefaults.standard.string(forKey: EagleIconShape.storageKey) ?? ""
+        ) ?? .original''', "EagleIconShape(rawValue: preferences.shapeRawValue) ?? .original"),
+        ("UserDefaults.standard.dictionary(forKey: iconOverridesKey) as? [String: String] ?? [:]",
+         "preferences.iconOverrides"),
+        ("UserDefaults.standard.set(newValue, forKey: iconOverridesKey)", "preferences.iconOverrides = newValue"),
+        ("UserDefaults.standard.set(selectedThemeNames, forKey: selectedThemesKey)",
+         "preferences.selectedThemeNames = selectedThemeNames"),
+    ):
+        assert expected.count(old) == 1, old
+        expected = expected.replace(old, new, 1)
     assert (root / paths["caller"]).read_text() == expected, \
-        "Unexpected caller change outside the verified cache, metadata and catalog changes"
+        "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 
     getters = (
         ("sessionPID", "Int32", "pid"),

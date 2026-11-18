@@ -25,8 +25,6 @@ enum EagleIconShape: String, CaseIterable, Identifiable {
     case circle
     case material
 
-    static let storageKey = "eagle.iconThemes.shape"
-
     var id: String { rawValue }
 
     var liveValue: Int32 {
@@ -396,7 +394,7 @@ final class IconThemeManager: ObservableObject {
     @Published var showFixupSheet = false
     @Published var selectedIconShape: EagleIconShape {
         didSet {
-            UserDefaults.standard.set(selectedIconShape.rawValue, forKey: EagleIconShape.storageKey)
+            preferences.shapeRawValue = selectedIconShape.rawValue
         }
     }
     private let runtime = EagleIconRuntimeServices.live
@@ -404,14 +402,11 @@ final class IconThemeManager: ObservableObject {
     private let iconCache = EagleIconCacheServices.live
 
     private let fm = FileManager.default
-    private let selectedThemesKey = "lara.iconThemes.selectedThemes"
-    private let iconOverridesKey = "lara.iconThemes.iconOverrides"
+    private let preferences = EagleIconThemePreferences()
     private let pendingFixupKey = "lara.iconThemes.pendingFixup"
     private init() {
-        self.selectedThemeNames = UserDefaults.standard.stringArray(forKey: selectedThemesKey) ?? []
-        self.selectedIconShape = EagleIconShape(
-            rawValue: UserDefaults.standard.string(forKey: EagleIconShape.storageKey) ?? ""
-        ) ?? .original
+        self.selectedThemeNames = preferences.selectedThemeNames
+        self.selectedIconShape = EagleIconShape(rawValue: preferences.shapeRawValue) ?? .original
         refreshThemes()
     }
 
@@ -420,8 +415,8 @@ final class IconThemeManager: ObservableObject {
     }
 
     var iconOverrides: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: iconOverridesKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: iconOverridesKey) }
+        get { preferences.iconOverrides }
+        set { preferences.iconOverrides = newValue }
     }
 
     var selectedThemes: [LaraIconTheme] {
@@ -463,7 +458,7 @@ final class IconThemeManager: ObservableObject {
     }
 
     func saveSelection() {
-        UserDefaults.standard.set(selectedThemeNames, forKey: selectedThemesKey)
+        preferences.selectedThemeNames = selectedThemeNames
     }
 
     func toggleThemeSelection(_ theme: LaraIconTheme) {

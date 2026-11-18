@@ -1,5 +1,18 @@
 # Eagle independence progress — 2026-11-09
 
+## Icon theme preferences
+
+`EagleIconThemePreferences` reads and writes selected themes, per-app
+overrides and the icon shape using their existing `UserDefaults` keys.
+The manager persists selection through `saveSelection()` and interprets
+the stored shape when it starts.
+
+Tests with temporary preference suites verified historical values, writes
+and reads across instances, and isolation between suites. The catalog,
+archive import and PNG/cache checks passed. The unsigned arm64e Debug app
+and the isolated Debug and Release modules compiled. Device validation is
+pending.
+
 ## Local icon theme catalog
 
 `EagleIconThemeCatalog` reads theme folders, counts direct PNG entries and

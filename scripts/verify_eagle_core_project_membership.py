@@ -166,6 +166,7 @@ APP_ADAPTER_RELATIVE_PATHS = (
     "lara/EagleAdapters/IconThemes/EagleIconFileAccess.swift",
     "lara/EagleAdapters/IconThemes/EagleIconBackupFiles.swift",
     "lara/EagleAdapters/IconThemes/EagleIconThemeCatalog.swift",
+    "lara/EagleAdapters/IconThemes/EagleIconThemePreferences.swift",
     "lara/EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
     "lara/EagleAdapters/Files/EagleApplicationNames.swift",
     "lara/EagleAdapters/Preferences/EaglePreferenceMigration.swift",
