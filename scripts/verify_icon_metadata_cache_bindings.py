@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Verify individual metadata reads and unchanged cache-request placement."""
+from pathlib import Path
+import subprocess
+
+
+def verify_icon_metadata_cache_migration(root):
+    paths = {
+        "caller": "lara/classes/tweaks/darkboard/IconThemeManager.swift",
+        "contract": "lara/EagleCore/Access/EagleLiveIconAccess.swift",
+        "adapter": "lara/EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift",
+    }
+    previous = {
+        key: subprocess.check_output(["git", "show", "1b52ae5:" + path], cwd=root, text=True)
+        for key, path in paths.items()
+    }
+    expected = previous["caller"]
+    helper = "private func clearIconCache() { LaraClearIconCache() }\n"
+    assert expected.count(helper) == 1
+    expected = expected.replace(helper, "", 1)
+    field = "    private let liveIcons = EagleLiveIconServices.live\n"
+    assert expected.count(field) == 1
+    expected = expected.replace(field, field + "    private let iconCache = EagleIconCacheServices.live\n", 1)
+    for old, new, count in (
+        ("clearIconCache()", "iconCache.requestInvalidation()", 1),
+        ("process.pid", "self.liveIcons.sessionPID(session: process)", 1),
+        ("process.creatingExtraThread", "self.liveIcons.hasExtraThread(session: process)", 2),
+        ("process.isHealthy", "self.liveIcons.isHealthy(session: process)", 1),
+        ("process.lastCallTimedOut", "self.liveIcons.didTimeOut(session: process)", 1),
+        ("process.lastError", "self.liveIcons.lastError(session: process)", 1),
+    ):
+        assert expected.count(old) == count, old
+        expected = expected.replace(old, new)
+    assert (root / paths["caller"]).read_text() == expected, \
+        "Metadata read count/order, cache placement, queues, guards or other caller behavior changed"
+
+    getters = (
+        ("sessionPID", "Int32", "pid"),
+        ("hasExtraThread", "Bool", "creatingExtraThread"),
+        ("isHealthy", "Bool", "isHealthy"),
+        ("didTimeOut", "Bool", "lastCallTimedOut"),
+        ("lastError", "String?", "lastError"),
+    )
+    contract_addition = "".join(f"    func {name}(session: Session) -> {result}\n" for name, result, _ in getters)
+    adapter_addition = "".join(
+        f"    func {name}(session: RemoteCall) -> {result} {{\n        session.{property_name}\n    }}\n\n"
+        for name, result, property_name in getters
+    )
+    marker = "    func applyShape("
+    for key, addition in (("contract", contract_addition), ("adapter", adapter_addition)):
+        assert previous[key].count(marker) == 1
+        assert (root / paths[key]).read_text() == previous[key].replace(marker, addition + marker, 1), \
+            "Session metadata gained a snapshot, cache, conversion or extra native operation: " + key
+
+    assert (root / "lara/EagleCore/Access/EagleIconCacheAccess.swift").read_text() == '''/// Requests cache invalidation without claiming that the service completed it.
+nonisolated protocol EagleIconCacheAccess: Sendable {
+    func requestInvalidation()
+}
+''', "Cache interface gained session, response or execution policy"
+    assert (root / "lara/EagleAdapters/Access/EagleSystemIconCacheAccess.swift").read_text() == '''/// Preserves the existing asynchronous IconServices request and its reply logging.
+nonisolated struct EagleSystemIconCacheAccess: EagleIconCacheAccess {
+    func requestInvalidation() {
+        LaraClearIconCache()
+    }
+}
+''', "Cache adapter changed scheduling or the native request"
+    assert (root / "lara/EagleServices/IconThemes/EagleIconCacheServices.swift").read_text() == '''/// Cache requests remain available independently of the RemoteCall build option.
+nonisolated enum EagleIconCacheServices {
+    static let live: any EagleIconCacheAccess = EagleSystemIconCacheAccess()
+}
+''', "Cache selection gained a session or build-option requirement"
+    native_path = "lara/classes/tweaks/darkboard/IconCacheClearer.m"
+    native_before = subprocess.check_output(["git", "show", "1b52ae5:" + native_path], cwd=root, text=True)
+    assert (root / native_path).read_text() == native_before, "Native XPC cache request or reply handling changed"
+    return previous
+
+
+if __name__ == "__main__":
+    verify_icon_metadata_cache_migration(Path(__file__).resolve().parents[1])
+    print("PASS: full caller preserves individual metadata reads and cache request position; native XPC body unchanged")

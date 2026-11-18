@@ -2,6 +2,7 @@
 """Verify the live-icon native boundary and preserve the complete feature caller."""
 from pathlib import Path
 import subprocess
+from verify_icon_metadata_cache_bindings import verify_icon_metadata_cache_migration
 
 
 def verify_live_icon_migration(root):
@@ -17,11 +18,12 @@ def verify_live_icon_migration(root):
     ):
         assert expected.count(old) == 2, old
         expected = expected.replace(old, new)
-    current = (root / path).read_text()
+    current_sources = verify_icon_metadata_cache_migration(root)
+    current = current_sources["caller"]
     assert current == expected, "Live-icon guards, call/read order, queues, state or other feature behavior changed"
     assert "eagle_apply_live_icon" not in current and "find_process_pid" not in current
 
-    contract = (root / "lara/EagleCore/Access/EagleLiveIconAccess.swift").read_text()
+    contract = current_sources["contract"]
     assert contract == '''import Foundation
 
 /// Callers own session verification, admission and serialized native execution.
@@ -33,7 +35,7 @@ nonisolated protocol EagleLiveIconAccess<Session>: Sendable {
     func applyTheme(session: Session, paths: [String: String], shape: Int32) -> Int
 }
 ''', "The live-icon interface gained native session or UI dependencies"
-    adapter = (root / "lara/EagleAdapters/Access/EagleDarkSwordLiveIconAccess.swift").read_text()
+    adapter = current_sources["adapter"]
     assert adapter == '''#if !DISABLE_REMOTECALL
 /// Stateless bindings for the existing live-icon operations. Admission and
 /// exclusive ownership remain with the caller and its runtime manager.

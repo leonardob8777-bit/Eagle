@@ -9,7 +9,13 @@ FIXTURE = r'''
 import Foundation
 import Synchronization
 
-nonisolated final class RemoteCall {}
+nonisolated final class RemoteCall {
+    let pid: Int32 = 42
+    let creatingExtraThread = true
+    let isHealthy = true
+    let lastCallTimedOut = false
+    let lastError: String? = nil
+}
 
 nonisolated enum Event: Equatable, Sendable {
     case pid(String)
@@ -61,6 +67,11 @@ nonisolated struct StringSessionProvider: EagleLiveIconAccess {
     typealias Session = String
 
     func currentSpringBoardPID() -> Int32 { 19 }
+    func sessionPID(session: String) -> Int32 { Int32(session.utf8.count) }
+    func hasExtraThread(session: String) -> Bool { !session.isEmpty }
+    func isHealthy(session: String) -> Bool { session.contains("session") }
+    func didTimeOut(session: String) -> Bool { false }
+    func lastError(session: String) -> String? { nil }
     func applyShape(session: String, shape: Int32) -> Int {
         session.utf8.count + Int(shape)
     }
@@ -121,6 +132,11 @@ nonisolated struct StringSessionProvider: EagleLiveIconAccess {
         requireSendable(alternate)
         let textSession = "different session 🦅"
         precondition(alternate.currentSpringBoardPID() == 19)
+        precondition(alternate.sessionPID(session: textSession) == Int32(textSession.utf8.count))
+        precondition(alternate.hasExtraThread(session: textSession))
+        precondition(alternate.isHealthy(session: textSession))
+        precondition(!alternate.didTimeOut(session: textSession))
+        precondition(alternate.lastError(session: textSession) == nil)
         precondition(alternate.applyShape(session: textSession, shape: -2) == textSession.utf8.count - 2)
         precondition(alternate.applyTheme(session: textSession, paths: paths, shape: 3)
                      == textSession.utf8.count + paths.count + 3)

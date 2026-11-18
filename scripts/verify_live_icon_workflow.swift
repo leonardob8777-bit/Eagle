@@ -9,6 +9,7 @@ nonisolated struct Scenario {
     var beforePID: Int32 = 42
     var afterPID: Int32 = 42
     var isolated = true
+    var laterIsolated: Bool?
     var admitted = true
     var shape: Int32 = 0
     var shaped: Int32 = 2
@@ -40,6 +41,7 @@ nonisolated struct RunSnapshot: Equatable {
     static var events: [String] = []
     static var phase = "caller"
     static var pidReads = 0
+    static var isolationReads = 0
     static var owner: String?
     static var session: RemoteCall!
     static let paths = ["org.eagle.Águila": "/scratch/秋 🦅.png", "org.eagle.other": "/scratch/other.png"]
@@ -70,7 +72,12 @@ nonisolated struct RunSnapshot: Equatable {
 
 @MainActor final class RemoteCall {
     var pid: Int32 { Context.note("read.pid"); return Context.scenario.targetPID }
-    var creatingExtraThread: Bool { Context.note("read.isolated"); return Context.scenario.isolated }
+    var creatingExtraThread: Bool {
+        Context.note("read.isolated")
+        defer { Context.isolationReads += 1 }
+        if Context.isolationReads > 0, let later = Context.scenario.laterIsolated { return later }
+        return Context.scenario.isolated
+    }
     var isHealthy: Bool { Context.note("read.health"); return Context.scenario.healthy }
     var lastCallTimedOut: Bool { Context.note("read.timeout"); return Context.scenario.timedOut }
     var lastError: String? { Context.note("read.error"); return Context.scenario.nativeError }
@@ -96,6 +103,21 @@ nonisolated func eagle_apply_live_icon_theme(
 
 nonisolated struct FakeLiveIconAccess: EagleLiveIconAccess {
     typealias Session = RemoteCall
+    func sessionPID(session: RemoteCall) -> Int32 {
+        MainActor.assumeIsolated { session.pid }
+    }
+    func hasExtraThread(session: RemoteCall) -> Bool {
+        MainActor.assumeIsolated { session.creatingExtraThread }
+    }
+    func isHealthy(session: RemoteCall) -> Bool {
+        MainActor.assumeIsolated { session.isHealthy }
+    }
+    func didTimeOut(session: RemoteCall) -> Bool {
+        MainActor.assumeIsolated { session.lastCallTimedOut }
+    }
+    func lastError(session: RemoteCall) -> String? {
+        MainActor.assumeIsolated { session.lastError }
+    }
     func currentSpringBoardPID() -> Int32 {
         MainActor.assumeIsolated { Context.currentPID() }
     }
@@ -213,6 +235,9 @@ nonisolated struct EagleLiveIconResult {
         add("PID-mismatch") { $0.beforePID = 43; reject(&$0, 14, quarantine: 1) }
         add("missing-PID") { $0.beforePID = -1; reject(&$0, 14, quarantine: 1) }
         add("unisolated-session") { $0.isolated = false; reject(&$0, 14, quarantine: 1) }
+        add("changing-isolation") {
+            $0.isolated = false; $0.laterIsolated = true; reject(&$0, 14, quarantine: 1)
+        }
         add("exclusive-denied") { $0.admitted = false; reject(&$0, 15) }
         add("original-order")
         add("changed-order") { $0.shape = 1 }
@@ -244,6 +269,7 @@ nonisolated struct EagleLiveIconResult {
             Context.events = []
             Context.phase = "caller"
             Context.pidReads = 0
+            Context.isolationReads = 0
             Context.owner = nil
             Context.session = RemoteCall()
             FixtureQueues.jobs = []
@@ -283,6 +309,7 @@ nonisolated struct EagleLiveIconResult {
                 precondition(domain == "IconThemer" && code == scenario.expectedCode,
                              "Incorrect error classification: " + scenario.name)
                 if scenario.name == "trimmed-prepare-error" { precondition(message == "preparation failed 秋") }
+                if scenario.name == "changing-isolation" { precondition(message.hasSuffix("isolated true)")) }
             case let .success(shaped, themed):
                 precondition(scenario.expectedCode == nil && [shaped, themed] == scenario.expectedCounts)
             }

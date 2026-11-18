@@ -19,7 +19,6 @@ private let legacyIconThemeStorageRoot = URL(
 private let rawThemesDir = iconThemeStorageRoot.appendingPathComponent("RawThemes", isDirectory: true)
 private let processedThemesDir = iconThemeStorageRoot.appendingPathComponent("ProcessedThemes", isDirectory: true)
 private let originalIconsDir = iconThemeStorageRoot.appendingPathComponent("OriginalIconsBackup", isDirectory: true)
-private func clearIconCache() { LaraClearIconCache() }
 
 enum EagleIconShape: String, CaseIterable, Identifiable {
     case original
@@ -402,6 +401,7 @@ final class IconThemeManager: ObservableObject {
     }
     private let runtime = EagleIconRuntimeServices.live
     private let liveIcons = EagleLiveIconServices.live
+    private let iconCache = EagleIconCacheServices.live
 
     private let fm = FileManager.default
     private let selectedThemesKey = "lara.iconThemes.selectedThemes"
@@ -886,7 +886,7 @@ final class IconThemeManager: ObservableObject {
                 es: "Actualizando la caché de iconos…"
             )
         }
-        clearIconCache()
+        iconCache.requestInvalidation()
 
         UserDefaults.standard.set(changedCount > 0, forKey: pendingFixupKey)
         return EagleIconApplyResult(errors: errors, fileChangeCount: changedCount)
@@ -901,13 +901,13 @@ final class IconThemeManager: ObservableObject {
         }
 
         let applyWithSession: (RemoteCall) -> Void = { process in
-            let targetPID = process.pid
+            let targetPID = self.liveIcons.sessionPID(session: process)
             let currentPID = self.liveIcons.currentSpringBoardPID()
             guard targetPID > 0,
                   currentPID == targetPID,
-                  process.creatingExtraThread else {
+                  self.liveIcons.hasExtraThread(session: process) else {
                 let reason = "Live icons SpringBoard session identity failed " +
-                    "(target \(targetPID), current \(currentPID), isolated \(process.creatingExtraThread))"
+                    "(target \(targetPID), current \(currentPID), isolated \(self.liveIcons.hasExtraThread(session: process)))"
                 self.runtime.quarantine(reason: reason)
                 finish(.failure(NSError(
                     domain: "IconThemer",
@@ -952,9 +952,9 @@ final class IconThemeManager: ObservableObject {
                     shaped = self.liveIcons.applyShape(session: process, shape: shape)
                 }
 
-                let healthy = process.isHealthy
-                let timedOut = process.lastCallTimedOut
-                let error = process.lastError
+                let healthy = self.liveIcons.isHealthy(session: process)
+                let timedOut = self.liveIcons.didTimeOut(session: process)
+                let error = self.liveIcons.lastError(session: process)
                 let pidAfter = self.liveIcons.currentSpringBoardPID()
 
                 DispatchQueue.main.async {

@@ -1,5 +1,35 @@
 # Eagle independence progress — 2026-11-09
 
+## Session metadata and cache request boundaries — 2026-11-17
+
+The live-icon interface now provides individual PID, extra-thread, health,
+timeout and error reads. The current adapter returns the same underlying
+properties, preserving their order, conditional reads and repeated reads in
+the failure description. No snapshot, atomicity, normalization or caching is
+introduced. The feature no longer reads those transport properties directly.
+
+`EagleIconCacheAccess`, `EagleSystemIconCacheAccess` and `EagleIconCacheServices`
+isolate the existing IconServices request from PNG application. The request
+remains inline on the applying queue at the same point after the loop and
+before the pending-fixup preference. It returns no result and does not wait
+for or claim a successful XPC reply. The native XPC implementation is unchanged;
+this cache boundary also compiles with `DISABLE_REMOTECALL`.
+
+Thirty-four metadata cases passed identity, raw values, optional error bytes,
+dynamic/individual/repeated reads and background use. The existing 126 native
+forwarding cases passed. Twenty-seven live workflows and 693 events matched
+the earlier handler, including a changing extra-thread value between its
+guard and error text. Twelve PNG/cache workflows and 291 events matched
+`1b52ae5`. Cache tests verified three main-thread and four same-queue background
+requests per build option, without executing XPC. Runtime, quarantine, late
+completion, history, backup, permission, archive and preview regressions passed.
+
+Project membership verified 268 sources and rejected 582 invalid cases.
+The unsigned arm64e Debug app and isolated Core/adapter iOS libraries in Debug
+and Release built. Concrete `RemoteCall` session types still connect the
+feature to its runtime during this phase. Physical application, cache reply
+and recovery validation remain pending.
+
 ## Live-icon native operation interface — 2026-11-17
 
 `EagleLiveIconAccess<Session>` defines current SpringBoard PID lookup and
