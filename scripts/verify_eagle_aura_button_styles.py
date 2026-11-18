@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioButtonStyles.swift"
+SOURCE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioButtonStyles.swift")
 NAMES = ("applyButtonForeground", "applyButtonBackground")
 BRIDGES = [f"private var {name}: Color {{\n        buttonStyles.{name}\n    }}" for name in NAMES]
 CONTROLLER = """private var buttonStyles: EagleAuraStudioButtonStyles {

@@ -9,8 +9,10 @@ import tempfile
 import warnings
 import zipfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-core = repo / "lara/EagleCore"
+core = repo / app_source_path("EagleCore")
 package = core / "DockGallery/EagleDockGalleryPackageArchive.swift"
 archive = core / "Archives/EagleZIPArchive.swift"
 inventory = core / "DockGallery/EagleDockGalleryPackageInventory.swift"

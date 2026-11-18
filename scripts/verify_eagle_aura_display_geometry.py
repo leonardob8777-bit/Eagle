@@ -4,11 +4,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift"
-ADAPTER = "lara/EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift")
+ADAPTER = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift")
 MARKER = "struct AuraStudioDisplayGeometry"
 BRIDGE = """typealias AuraStudioDisplayGeometry = EagleAuraStudioDisplayGeometry
 

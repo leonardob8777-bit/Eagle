@@ -6,13 +6,15 @@ parity-tested EagleDockGalleryTheme; the catalog declaration, default decoder,
 schema check, and support predicate come from the exact public source.
 """
 from pathlib import Path
-from dock_cache_scope_test_support import project_support
 import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
+from dock_cache_scope_test_support import project_support
+
 repo = Path(__file__).resolve().parents[1]
-core_dir = repo / "lara/EagleCore/DockGallery"
+core_dir = repo / app_source_path("EagleCore/DockGallery")
 model = core_dir / "EagleDockGalleryTheme.swift"
 catalog = core_dir / "EagleDockGalleryCatalog.swift"
 baseline = subprocess.check_output([

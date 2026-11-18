@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 root = Path(__file__).resolve().parents[1]
-core = root / "lara/EagleCore/DockGallery"
+core = root / app_source_path("EagleCore/DockGallery")
 sources = [core / name for name in (
     "EagleDockGalleryTheme.swift", "EagleDockGalleryCatalog.swift",
     "EagleDockGalleryCacheDirectory.swift", "EagleDockGalleryStagingDirectory.swift",

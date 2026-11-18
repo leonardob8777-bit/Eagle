@@ -9,9 +9,12 @@ import subprocess
 import tempfile
 import uuid
 
-SERVICES_PATH = "lara/config/EagleGalleryServices.swift"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-STORE_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift"
+from eagle_project_paths import app_source_path
+
+
+SERVICES_PATH = app_source_path("config/EagleGalleryServices.swift")
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+STORE_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")
 PREVIOUS_VIEW_SHA = "6c579d9ce207fd36e93f46c8d97ec504f472c4d51e0ff82caab5e2db4ddd4c94"
 STORE_SHA = "00c8dd2da2ec0d79d37f6e9ff515094f67ff5d104b499ac9803555736e324f13"
 VIEW_BINDING = "    @StateObject private var remoteGallery = EagleGalleryServices.dock"

@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioReconciliation.swift")
 MARKER = "private func reconcilePersistedActiveState("
 BRIDGE = "private func reconcilePersistedActiveState(currentPID providedPID: Int32? = nil) {\n        EagleAuraStudioReconciliation(\n            lookupCurrentPID: {\n                \"SpringBoard\".withCString { find_process_pid($0) }\n            },\n            decodeFlags: { EagleStoredThemeValues.flags($0) },\n            supportedFlags: Flag.supported,\n            deviceSupportedFlags: { deviceSupportedFlags },\n            islandFlag: Flag.island,\n            dockFlag: Flag.dock,\n            read: { field in\n                switch field {\n                case .flags: return activeFlagsRaw\n                case .legacyMode: return activeModeRaw\n                case .islandMode: return activeIslandModeRaw\n                case .dockMode: return activeDockModeRaw\n                case .dockGalleryStyle: return activeDockGalleryStyleRaw\n                case .springBoardPID: return activeSpringBoardPID\n                }\n            },\n            write: { field, value in\n                switch field {\n                case .flags: activeFlagsRaw = value\n                case .legacyMode: activeModeRaw = value\n                case .islandMode: activeIslandModeRaw = value\n                case .dockMode: activeDockModeRaw = value\n                case .dockGalleryStyle: activeDockGalleryStyleRaw = value\n                case .springBoardPID: activeSpringBoardPID = value\n                }\n            },\n            diagnosticsToken: { islandCompatibility.diagnosticsToken },\n            log: { AuraStudioDiagnostics.log($0, $1) }\n        ).reconcilePersistedActiveState(currentPID: providedPID)\n    }"
 PREFIX = "import Foundation\n\n/// Reconciles saved Aura metadata without owning preferences or querying the system.\n@MainActor\nstruct EagleAuraStudioReconciliation {\n    enum Field: CaseIterable {\n        case flags, legacyMode, islandMode, dockMode, dockGalleryStyle, springBoardPID\n    }\n\n    let lookupCurrentPID: () -> Int32\n    let decodeFlags: (Int) -> UInt32\n    let supportedFlags: UInt32\n    let deviceSupportedFlags: () -> UInt32\n    let islandFlag: UInt32\n    let dockFlag: UInt32\n    let read: (Field) -> Int\n    let write: (Field, Int) -> Void\n    let diagnosticsToken: () -> String\n    let log: (String, String) -> Void\n\n    "
@@ -16,7 +17,7 @@ SUBSTITUTIONS = [["private func","func",1],["\"SpringBoard\".withCString {\n    
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 
 def original():
@@ -98,7 +99,7 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode, str(repo / CORE),
-                            str(repo / "lara/classes/EagleStoredThemeValues.swift"), str(source), "-o", str(binary)],
+                            str(repo / app_source_path("classes/EagleStoredThemeValues.swift")), str(source), "-o", str(binary)],
                            check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)
 

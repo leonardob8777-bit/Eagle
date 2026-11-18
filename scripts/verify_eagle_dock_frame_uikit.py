@@ -10,6 +10,8 @@ import tempfile
 import textwrap
 import uuid
 
+from eagle_project_paths import app_source_path
+
 
 def declaration(source, marker):
     assert source.count(marker) == 1, f"Expected exactly one declaration: {marker}"
@@ -230,17 +232,17 @@ def main():
     parser.add_argument("--compile-only", action="store_true", help="Compile without creating or booting a Simulator")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    view_path = "lara/views/new/DockGalleryView.swift"
+    view_path = app_source_path("views/new/DockGalleryView.swift")
     current = (repo / view_path).read_text()
     public = subprocess.check_output([
-        "git", "show", f"823ab22c60ac6289314577034085784b8fdc24a4:{view_path}"
+        "git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/views/new/DockGalleryView.swift"
     ], cwd=repo, text=True)
-    image_path = repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift"
-    package_preparer_path = repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift"
-    package_preparation_path = repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift"
-    package_cache_path = repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift"
-    store_path = repo / "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift"
-    dimensions_path = repo / "lara/EagleCore/DockGallery/EagleDockGalleryFrameDimensions.swift"
+    image_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift")
+    package_preparer_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift")
+    package_preparation_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift")
+    package_cache_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift")
+    store_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")
+    dimensions_path = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryFrameDimensions.swift")
     parts = public_parts(public)
     verify_image_adapter(image_path.read_text(), dimensions_path.read_text(), parts)
     generated = "import Foundation\nimport UIKit\n" + public_adapter(parts)
@@ -283,10 +285,10 @@ def main():
         binary = work / "verify-dock-frame-uikit"
         subprocess.run([
             "xcrun", "--sdk", "iphonesimulator", "swiftc", *flags,
-            str(repo / "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+            str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift")),
             str(dimensions_path),
-            str(repo / "lara/EagleCore/DockGallery/EagleDockGalleryCachedFrames.swift"),
-            str(repo / "lara/EagleCore/DockGallery/EagleDockGalleryCacheDirectory.swift"),
+            str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCachedFrames.swift")),
+            str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCacheDirectory.swift")),
             str(image_path),
             str(package_cache_path),
             str(adapters), str(repo / "scripts/verify_eagle_dock_frame_uikit.swift"),

@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift"
+CORE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift")
 MARKERS = ["private func previewRingStyle(for target:","private func islandPreviewFillStyle(for mode:","private func islandRingStyle(for mode:","private func islandFillStyle(for mode:"]
 BRIDGES = ["private func previewRingStyle(for target: AuraStudioTarget) -> AnyShapeStyle {\n        previewStyles.previewRingStyle(for: target)\n    }","private func islandPreviewFillStyle(for mode: AuraStudioMode) -> AnyShapeStyle {\n        previewStyles.islandPreviewFillStyle(for: mode)\n    }","private func islandRingStyle(for mode: AuraStudioMode, angle: Double) -> AnyShapeStyle {\n        previewStyles.islandRingStyle(for: mode, angle: angle)\n    }","private func islandFillStyle(for mode: AuraStudioMode, angle: Double) -> AnyShapeStyle {\n        previewStyles.islandFillStyle(for: mode, angle: angle)\n    }"]
 CONTROLLER = "private var previewStyles: EagleAuraStudioPreviewStyles {\n        EagleAuraStudioPreviewStyles(\n            mode: { mode(for: $0) },\n            color: { color(for: $0) },\n            tintFillColor: { previewTintFillColor }\n        )\n    }"
@@ -98,7 +100,7 @@ def main():
             binary = Path(temporary) / ("debug" if optimization == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            *[str(repo / ("lara/EagleCore/AuraStudio/EagleAuraStudio" + name + ".swift"))
+                            *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
                               for name in ("Mode", "Target")], str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
 

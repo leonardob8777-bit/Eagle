@@ -5,11 +5,12 @@ import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-PROGRESS = "lara/EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift"
-FLOW = "lara/EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift"
+PROGRESS = app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift")
+FLOW = app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift")
 BEGIN = '''            guard let step = EagleAuraStudioStepFlow.begin(
                 index: index,
                 steps: steps,
@@ -257,7 +258,7 @@ def main():
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
                 *[str(repo / path) for path in (PROGRESS, FLOW, RESULT_CORE, scheduling.CORE, scheduling.ADAPTER,
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift", "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift")],
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"), app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift"))],
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

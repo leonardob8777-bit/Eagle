@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 import verify_eagle_aura_operation_ui as ui
 import verify_eagle_aura_result_feedback as feedback
 import verify_eagle_aura_completion as completion
@@ -42,7 +44,7 @@ def main():
         fixture += f'var {name}: {kind} {{ get {{ {read_event}return context.{name} }} nonmutating set {{ context.{name} = newValue; context.events.append("write.{name}:\\(String(describing: newValue))") }} }}\n'
     fixture += "}\n"
     # Native backend is not linked. PID/gate/manager/report/notice are recording fixtures.
-    cores = ["lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift", ui.CORE, feedback.CORE,
+    cores = [app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift"), ui.CORE, feedback.CORE,
              completion.CORE, *recovery.CORES, failure.CORE]
     with tempfile.TemporaryDirectory(prefix="eagle-aura-operation-integration-") as temporary:
         source = Path(temporary) / "Fixture.swift"; source.write_text(fixture)

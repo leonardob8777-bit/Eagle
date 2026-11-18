@@ -4,10 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestPreparation.swift")
 BRIDGE = """        let parameters = EagleAuraStudioRequestPreparation.prepare(
             target: operationTarget,
             isRemoving: operation.isRemoving,
@@ -140,9 +141,9 @@ def main():
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
                 str(repo / CORE),
-                *[str(repo / "lara/EagleCore/AuraStudio" / filename) for filename in (
+                *[str(repo / app_source_path("EagleCore/AuraStudio") / filename) for filename in (
                     "EagleAuraStudioMode.swift", "EagleAuraStudioTarget.swift", "EagleAuraStudioOperationPlan.swift", "EagleAuraStudioColors.swift")],
-                str(repo / "lara/EagleCore/Gallery/EagleGalleryPosition.swift"),
+                str(repo / app_source_path("EagleCore/Gallery/EagleGalleryPosition.swift")),
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

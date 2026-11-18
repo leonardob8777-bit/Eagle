@@ -12,12 +12,13 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGallerySynchronization.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGallerySynchronization.swift")
 SYNC_MARKER = "private func synchronizeRemoteSelection()"
 CORE_MARKER = "@MainActor\nenum EagleDockGallerySynchronization"
 CORE_HEADER = """static func synchronize(
@@ -63,7 +64,7 @@ SCREEN_SYNC = """private func synchronizeRemoteSelection() {
             rememberViewedTheme: { rememberViewedTheme() }
         )
     }"""
-SOURCES = tuple("lara/EagleCore/DockGallery/" + name + ".swift" for name in (
+SOURCES = tuple(app_source_path(f"EagleCore/DockGallery/{name}.swift") for name in (
     "EagleDockGalleryTheme", "EagleDockGalleryMediaFilter",
     "EagleDockGallerySelectionMemory", "EagleDockGallerySelection",
     "EagleDockGallerySession", "EagleDockGalleryVisitOrder",
@@ -132,7 +133,7 @@ def verify_public_predecessor(repo):
     from verify_eagle_dock_session import project_session_reconciliation, verify_sources as verify_session
 
     public = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_view = declaration(public, "struct DockGalleryView: View")
     previous = project_session_reconciliation(project_selection_replacement(project_view_visit_order(public_view)))

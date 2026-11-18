@@ -4,11 +4,13 @@ from pathlib import Path
 import hashlib
 import subprocess
 import tempfile
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/IslandGalleryPresentation.swift"
-CORE = "lara/EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift"
+PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
+VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
+CORE = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift")
 MARKER = "private func loadCatalog(force: Bool = false) async"
 BRIDGE = '''private func loadCatalog(force: Bool = false) async {
         await EagleIslandGalleryLoadFlow.load(
@@ -43,7 +45,7 @@ HEADER = '''static func load<Theme: Sendable>(
 
 def original():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     return declaration(public, MARKER)
 
 

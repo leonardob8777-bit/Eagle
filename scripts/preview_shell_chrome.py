@@ -6,11 +6,14 @@ import plistlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument("simulator")
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "lara/views/new/EagleAppShellView.swift").read_text()
+source = (repo / app_source_path("views/new/EagleAppShellView.swift")).read_text()
 shell = source[:source.index("struct TelegramSafariView:")]
 stub = r'''
 private struct MediaPreviewKey: EnvironmentKey {
@@ -91,8 +94,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-shell-preview-") as temporary:
     app = work / "ShellPreview.app"
     app.mkdir()
     swift = work / "ShellPreview.swift"
-    arrival = (repo / "lara/views/new/EagleArrival.swift").read_text().split("extension View {", 1)[0]
-    localization = (repo / "lara/EagleCore/Localization/EagleLocalization.swift").read_text()
+    arrival = (repo / app_source_path("views/new/EagleArrival.swift")).read_text().split("extension View {", 1)[0]
+    localization = (repo / app_source_path("EagleCore/Localization/EagleLocalization.swift")).read_text()
     swift.write_text("\n".join((shell, stub, arrival, localization)))
     (app / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleIdentifier": "local.eagle.shell-preview",

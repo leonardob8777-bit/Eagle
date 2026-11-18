@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 from verify_eagle_dock_interactions import inline_interactions
 from verify_eagle_dock_session import (
@@ -17,12 +18,12 @@ from verify_eagle_dock_session import (
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-MEMORY_PATH = "lara/EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+MEMORY_PATH = app_source_path("EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift")
 CORE_PATHS = (
-    "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySelection.swift",
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGallerySelection.swift"),
     MEMORY_PATH,
 )
 VIEW_MARKER = "struct DockGalleryView: View"
@@ -85,7 +86,7 @@ def project_view_selection_memory(source):
 def verify_sources(repo):
     repo = Path(repo)
     public = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_view = declaration(public, VIEW_MARKER)
     current = (repo / VIEW_PATH).read_text()

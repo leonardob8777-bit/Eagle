@@ -6,9 +6,11 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift")
 MARKER = "private func applyRemote(_ theme: RemoteDockGalleryTheme)"
 PREVIOUS_VIEW_SHA = "ad6c0da0b8f87017c86903b84d8b9d66e892973ecad1bf4e8f4e6cf6d762c115"
 REQUEST_CALL = '''let result = await EagleDockGalleryCore(port: CurrentDockGalleryPort())
@@ -131,7 +133,7 @@ def verify_texts(view, core):
 def verify_sources(repo):
     view, core = [(repo / path).read_text() for path in (VIEW_PATH, CORE_PATH)]
     verify_texts(view, core)
-    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo,
+    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo,
                             check=True, capture_output=True, text=True, timeout=55).stdout
     method = declaration(public, MARKER)
     assert replace_once(method, PUBLIC_REQUEST, REQUEST_CALL) == PREVIOUS_METHOD, \
@@ -193,8 +195,8 @@ def main():
     public, screen = verify_sources(repo)
     print(f"PASS: counted complete public flow/screen move and {negatives(repo)} rejected Apply regressions", flush=True)
     sources = [repo / path for path in (
-        "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-        "lara/EagleCore/DockGallery/EagleDockGalleryCore.swift", CORE_PATH,
+        app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+        app_source_path("EagleCore/DockGallery/EagleDockGalleryCore.swift"), CORE_PATH,
     )]
     fixture = "import Foundation\n" + host("PublicApplyHost", public) + host("OwnedApplyHost", screen)
     with tempfile.TemporaryDirectory(prefix="eagle-apply-flow-") as directory:

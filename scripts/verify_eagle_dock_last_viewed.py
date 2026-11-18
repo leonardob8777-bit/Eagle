@@ -10,6 +10,7 @@ import argparse
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import declaration
 from verify_eagle_dock_selection import (
     verify_sources, _verify_contract, replace_counted,
@@ -20,7 +21,7 @@ from verify_eagle_dock_session import CORE_PATHS, screen_bindings
 
 VISIBLE_MARKER = "private var visibleRemoteThemes: [RemoteDockGalleryTheme]"
 PREFERENCE_FIELDS = ("lastViewedStaticID", "lastViewedLiveID")
-SOURCES = (*CORE_PATHS, "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift")
+SOURCES = (*CORE_PATHS, app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift"))
 
 
 def preference_lines(source):

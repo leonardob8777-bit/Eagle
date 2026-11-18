@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioEntryFlow.swift")
 MARKERS = [".onAppear {", ".onChange(of: releaseChannelRaw)"]
 BRIDGES = [".onAppear {\n            entryFlow.prepareForAppearance()\n#if DEBUG\n            if !AuraStudioNativeContract.invariantsHold {\n                AuraStudioDiagnostics.log(\n                    \"contract.self-test\",\n                    \"result=failed engine=\\(auraEngineBuild)\"\n                )\n            }\n#endif\n        }",".onChange(of: releaseChannelRaw) { _ in\n            entryFlow.releaseChannelChanged()\n        }"]
 CONTROLLER = "private var entryFlow: EagleAuraStudioEntryFlow {\n        EagleAuraStudioEntryFlow(\n            readMigrated: { independentProfilesMigrated },\n            readLegacyMode: { legacySelectedModeRaw },\n            writeIslandMode: { islandModeRaw = $0 },\n            writeDockMode: { dockModeRaw = $0 },\n            markMigrated: { independentProfilesMigrated = true },\n            normalizeDraftModes: { normalizeDraftModesForPolicy() },\n            islandAvailable: { islandProfileAvailable },\n            readSelectedTarget: { selectedTargetRaw },\n            writeSelectedTarget: { selectedTargetRaw = $0 },\n            islandTargetRaw: AuraStudioTarget.island.rawValue,\n            dockTargetRaw: AuraStudioTarget.dock.rawValue,\n            reconcileActiveState: { reconcilePersistedActiveState() },\n            safetyLocked: { mgr.rcSafetyLocked },\n            markSafetyBlocked: { applySafetyBlocked = true },\n            isApplying: { isApplying }\n        )\n    }"
@@ -17,7 +18,7 @@ SUBSTITUTIONS = [["independentProfilesMigrated = true","markMigrated()",1],["!in
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 
 def originals():
@@ -97,8 +98,8 @@ def main():
             binary = Path(temporary) / ("debug" if "-D" in flags else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", *flags, str(repo / CORE),
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift")),
                             str(source), "-o", str(binary)], check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)
 

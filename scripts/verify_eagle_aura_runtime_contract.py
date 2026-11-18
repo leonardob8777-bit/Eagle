@@ -8,11 +8,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CONTRACT = "lara/EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift"
-GATE = "lara/EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift"
+CONTRACT = app_source_path("EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift")
+GATE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioApplyGate.swift")
 CONTRACT_MARKER = "private enum AuraStudioNativeContract"
 GATE_MARKER = "@MainActor\nprivate enum AuraStudioApplyGate"
 CONTRACT_BRIDGE = "private typealias AuraStudioNativeContract = EagleAuraStudioNativeContract"
@@ -85,8 +86,8 @@ def main():
             subprocess.run([
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift"),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")),
                 str(repo / CONTRACT), str(repo / GATE), str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

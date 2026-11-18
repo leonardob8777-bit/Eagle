@@ -5,9 +5,10 @@ import hashlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import PUBLIC_COMMIT, VIEW_PATH, compact, declaration, replace_once
 
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift"
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryRestoreFlow.swift")
 MARKER = "private func restore()"
 PREVIOUS_VIEW_SHA = "8983175f1a61a4bfae24038a8ae28d3c2e450e56d9953ccc8c3f6542167d8cc4"
 PUBLIC_CALL = "DockGalleryExecutor.shared.restore()"
@@ -73,7 +74,7 @@ def verify_texts(view, core):
 def verify_sources(repo):
     view, core = [(repo / path).read_text() for path in (VIEW_PATH, CORE_PATH)]
     verify_texts(view, core)
-    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo,
+    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo,
                             check=True, capture_output=True, text=True, timeout=55).stdout
     assert replace_once(declaration(public, MARKER), PUBLIC_CALL, OWNED_CALL) == PREVIOUS_METHOD, \
         "Pre-extraction Restore differs from the fixed public method beyond the existing port"
@@ -153,7 +154,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     public, screen = verify_sources(repo)
     print(f"PASS: counted complete public Restore move and screen binding; {negatives(repo)} rejected regressions", flush=True)
-    sources = [repo / "lara/EagleCore/DockGallery" / name for name in (
+    sources = [repo / app_source_path("EagleCore/DockGallery") / name for name in (
         "EagleDockGalleryTheme.swift", "EagleDockGalleryBuiltInTheme.swift",
         "EagleDockGalleryCore.swift", "EagleDockGalleryApplyFlow.swift",
         "EagleDockGalleryBuiltInApplyFlow.swift", "EagleDockGalleryRestoreFlow.swift",

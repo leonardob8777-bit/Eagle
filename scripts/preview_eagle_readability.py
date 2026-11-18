@@ -6,17 +6,20 @@ import plistlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('simulator')
     args = parser.parse_args()
-    source = (ROOT / 'lara/views/new/EagleAccessView.swift').read_text()
+    source = (ROOT / app_source_path('views/new/EagleAccessView.swift')).read_text()
     start = source.index('private struct EaglePrepareButtonLabel:')
     end = source.index('/// Touch-down reaction:', start)
     code = source[start:end]
-    for path in ['lara/EagleAdapters/Appearance/EagleVisualTheme.swift', 'lara/views/new/EaglePressableStyle.swift']:
+    for path in [app_source_path('EagleAdapters/Appearance/EagleVisualTheme.swift'), app_source_path('views/new/EaglePressableStyle.swift')]:
         code += '\n' + (ROOT / path).read_text()
     code += r'''
 @main struct ReadabilityQA: App {

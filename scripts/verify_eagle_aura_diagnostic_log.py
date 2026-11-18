@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift")
 MARKER = "private enum AuraStudioDiagnostics {"
 BRIDGE = '''private enum AuraStudioDiagnostics {
     static func log(_ stage: String, _ detail: String = "") {

@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")
 MARKER = "private enum AuraStudioMode: Int, CaseIterable, Identifiable"
 BRIDGE = '''private typealias AuraStudioMode = EagleAuraStudioMode
 
@@ -24,7 +25,7 @@ private extension EagleAuraStudioMode {
 
 
 def public_view(repo):
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
 
 
 def expected_core(public):

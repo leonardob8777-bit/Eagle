@@ -11,13 +11,15 @@ import tempfile
 import uuid
 import zipfile
 import zlib
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-MEDIA = "lara/views/new/IslandLiveMedia.swift"
-PACKAGE = "lara/EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift"
-MODEL = "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift"
-ARCHIVE = "lara/EagleCore/Archives/EagleZIPArchive.swift"
+PUBLIC_MEDIA = "lara/views/new/IslandLiveMedia.swift"
+MEDIA = app_source_path("views/new/IslandLiveMedia.swift")
+PACKAGE = app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift")
+MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")
+ARCHIVE = app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
 HEADER = '''static func prepare(
         theme: EagleIslandGalleryTheme? = nil,
         fileManager: @escaping @Sendable () -> FileManager = { .default },
@@ -44,7 +46,7 @@ BRIDGE = '''    static func prepare(theme: IslandLiveTheme? = nil) async throws 
 
 def original_block():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{MEDIA}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_MEDIA}"], cwd=repo, text=True)
     return public[public.index("    static func prepare("):public.rindex("\n}")]
 
 
@@ -75,7 +77,7 @@ def verify_sources(repo):
     media, package = [(repo / p).read_text() for p in (MEDIA, PACKAGE)]
     verify_texts(media, package)
     from verify_eagle_island_load_flow import inline_load_flow
-    screen = inline_load_flow((repo / "lara/views/new/IslandGalleryPresentation.swift").read_text())
+    screen = inline_load_flow((repo / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text())
     assert hashlib.sha256(screen.encode()).hexdigest() == "de94ea7f78da18d4de3937196592fc6ef158b6b91f45ef7e67cee6fc6d637d38"
     cases = [
         (0, "theme: theme, log:", "theme: nil, log:"),

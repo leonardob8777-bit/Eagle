@@ -11,12 +11,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 def run(command, timeout=55):
     return subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
 
 
-STORE_RELATIVE_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift"
+STORE_RELATIVE_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")
 
 
 def declaration(source, marker):
@@ -40,7 +42,7 @@ def bootstrap_unit(repo):
     """Compile real app composition plus the exact StateObject binding in a tiny View."""
     from verify_eagle_gallery_services import verify_sources, VIEW_BINDING
     services = verify_sources(repo)
-    source = (repo / "lara/views/new/DockGalleryView.swift").read_text()
+    source = (repo / app_source_path("views/new/DockGalleryView.swift")).read_text()
     store = (repo / STORE_RELATIVE_PATH).read_text()
     assert [line for line in store.splitlines() if line.startswith("import ")] == [
         "import Foundation", "import Combine",
@@ -141,7 +143,7 @@ def main():
     adapter_sources = [repo / path for path in isolated_adapter_paths]
     # SurfacePicker now uses the shared, visual-only button feedback. Compile the
     # real implementation, not a stub; keep the Core/adapter registry unchanged.
-    press_style = repo / "lara/views/new/EaglePressableStyle.swift"
+    press_style = repo / app_source_path("views/new/EaglePressableStyle.swift")
     assert [line for line in press_style.read_text().splitlines() if line.startswith("import ")] == ["import SwiftUI"]
     assert APP_ADAPTER_RELATIVE_PATHS.count(STORE_RELATIVE_PATH) == 1, \
         "Actual Gallery Store must be compiled exactly once through the source registry"

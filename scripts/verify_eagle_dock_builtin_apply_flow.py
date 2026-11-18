@@ -5,9 +5,10 @@ import hashlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import PUBLIC_COMMIT, VIEW_PATH, compact, declaration, replace_once
 
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift"
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInApplyFlow.swift")
 MARKER = "private func apply(_ style: DockGalleryStyle)"
 PREVIOUS_VIEW_SHA = "1362f72676ddf74481000edd37a31253e9bf1e25a920a9e5aee65dc201485198"
 PREVIOUS_METHOD = '''private func apply(_ style: DockGalleryStyle) {
@@ -82,7 +83,7 @@ def verify_texts(view, core):
 def verify_sources(repo):
     view, core = [(repo / path).read_text() for path in (VIEW_PATH, CORE_PATH)]
     verify_texts(view, core)
-    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo,
+    public = subprocess.run(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo,
                             check=True, capture_output=True, text=True, timeout=55).stdout
     method = declaration(public, MARKER)
     assert method == PREVIOUS_METHOD, "Built-in Apply no longer matches the fixed public baseline"
@@ -161,9 +162,9 @@ def main():
     public, screen = verify_sources(repo)
     print(f"PASS: complete counted public built-in flow/screen move; {negatives(repo)} rejected regressions", flush=True)
     sources = [repo / path for path in (
-        "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-        "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift",
-        "lara/EagleCore/DockGallery/EagleDockGalleryCore.swift", CORE_PATH,
+        app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+        app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"),
+        app_source_path("EagleCore/DockGallery/EagleDockGalleryCore.swift"), CORE_PATH,
     )]
     fixture = "import Foundation\n" + host("PublicApplyHost", public) + host("OwnedApplyHost", screen)
     with tempfile.TemporaryDirectory(prefix="eagle-builtin-apply-flow-") as directory:

@@ -3,19 +3,20 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioProfileStatus.swift")
 MARKER = "private func profileStatusText(for"
 BRIDGE = "private func profileStatusText(for target: AuraStudioTarget) -> String {\n        EagleAuraStudioProfileStatus(\n            islandTarget: AuraStudioTarget.island,\n            dockTarget: AuraStudioTarget.dock,\n            islandProfileAvailable: { islandProfileAvailable },\n            islandModelUnknown: { islandCompatibility.availability == .unknown },\n            isTargetActive: { isTargetActive($0) },\n            readDockMode: { activeDockModeRaw },\n            readIslandMode: { activeIslandModeRaw },\n            activeMode: { activeMode(for: $0) },\n            draftMatchesActive: { draftMatchesActive($0) },\n            modeTitle: { $0.title },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        ).profileStatusText(for: target)\n    }"
 PREFIX = "import Foundation\n\n/// Status decisions and messages; compatibility, state and localization stay injected.\n@MainActor\nstruct EagleAuraStudioProfileStatus<Target: Equatable> {\n    let islandTarget: Target\n    let dockTarget: Target\n    let islandProfileAvailable: () -> Bool\n    let islandModelUnknown: () -> Bool\n    let isTargetActive: (Target) -> Bool\n    let readDockMode: () -> Int\n    let readIslandMode: () -> Int\n    let activeMode: (Target) -> EagleAuraStudioMode?\n    let draftMatchesActive: (Target) -> Bool\n    let modeTitle: (EagleAuraStudioMode) -> String\n    let localizedText: (String, String) -> String\n\n    "
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 
 def original():
@@ -99,7 +100,7 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode, str(repo / CORE),
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                             str(source), "-o", str(binary)], check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)
 

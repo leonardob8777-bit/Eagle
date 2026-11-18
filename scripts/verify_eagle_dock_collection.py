@@ -10,16 +10,17 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 from verify_eagle_dock_session import add_session_sources, screen_bindings
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-MODEL_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+MODEL_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift")
 CORE_PATHS = (
-    "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"),
     MODEL_PATH,
 )
 VIEW_MARKER = "struct DockGalleryView: View"
@@ -91,7 +92,7 @@ def verify_sources(repo):
     """Import-safe exact source-only check for this and the wider model gate."""
     repo = Path(repo)
     public = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_view = declaration(public, VIEW_MARKER)
     current = (repo / VIEW_PATH).read_text()

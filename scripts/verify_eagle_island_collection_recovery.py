@@ -4,11 +4,13 @@ from pathlib import Path
 import hashlib
 import subprocess
 import tempfile
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/IslandGalleryPresentation.swift"
-ROOT = "lara/EagleCore/IslandGallery/"
+PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
+VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
+ROOT = app_source_path("EagleCore/IslandGallery/")
 COLLECTION = ROOT + "EagleIslandGalleryCollection.swift"
 RECOVERY = ROOT + "EagleIslandGalleryRecovery.swift"
 MARKERS = ["private var artworks:", "private var visibleArtworks:", "private func restoreSelection("]
@@ -51,7 +53,7 @@ BRIDGES = ['''private var artworks: [IslandGalleryArtwork] {
 
 def originals():
     repo = Path(__file__).resolve().parents[1]
-    text = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    text = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     return [declaration(text, marker) for marker in MARKERS]
 
 

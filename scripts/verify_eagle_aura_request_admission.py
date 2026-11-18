@@ -7,10 +7,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestAdmission.swift")
 BRIDGE = """        guard let operationTarget = requestAdmission.admit(
             operation: operation,
             operationID: operationID,
@@ -190,12 +191,12 @@ def main():
             subprocess.run([
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
-                str(repo / CORE), str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift"),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"),
+                str(repo / CORE), str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift")),
                 str(repo / preparation.CORE),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioColors.swift"),
-                str(repo / "lara/EagleCore/Gallery/EagleGalleryPosition.swift"),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioColors.swift")),
+                str(repo / app_source_path("EagleCore/Gallery/EagleGalleryPosition.swift")),
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

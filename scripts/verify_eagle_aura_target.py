@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")
 MARKERS = ["private enum AuraStudioTarget:", "private var selectedTarget:",
            "private var selectedFlags:", "private func flag(for target:"]
 BRIDGES = ["private typealias AuraStudioTarget = EagleAuraStudioTarget", '''private var selectedTarget: AuraStudioTarget {

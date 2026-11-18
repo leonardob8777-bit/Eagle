@@ -5,12 +5,14 @@ import hashlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/IslandGalleryPresentation.swift"
-MODEL = "lara/EagleCore/IslandGallery/EagleIslandGallerySelection.swift"
-FILTER = "lara/EagleCore/IslandGallery/EagleIslandGalleryFilter.swift"
+PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
+VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
+MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGallerySelection.swift")
+FILTER = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")
 MARKERS = ["private var selected:", "private var selectionIndex:", "private func select(",
            "private func selectFilter(", "private func synchronizeSelection(", "private func step("]
 BRIDGES = ['''private var selected: IslandGalleryArtwork? {
@@ -77,7 +79,7 @@ struct EagleIslandGallerySelection<Artwork: Identifiable> where Artwork.ID == St
 
 def originals():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     return [declaration(public, marker) for marker in MARKERS]
 
 

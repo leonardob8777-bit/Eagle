@@ -6,11 +6,12 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift")
 MARKER = "onReady: { ready in"
 SCREEN = """onReady: { ready in
                             EagleDockGalleryPreviewReadiness.update(
@@ -36,7 +37,7 @@ def replace_counted(source, old, new, count=1):
 
 
 def public_callback(repo):
-    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55)
     return declaration(public, MARKER)
 
 
@@ -70,7 +71,7 @@ def verify_sources(repo):
     current = (repo / VIEW_PATH).read_text()
     core = (repo / CORE_PATH).read_text()
     verify_contract(public, current, core)
-    media = (repo / "lara/EagleAdapters/EagleRemoteMediaPreview.swift").read_text()
+    media = (repo / app_source_path("EagleAdapters/EagleRemoteMediaPreview.swift")).read_text()
     assert media.count("var onReady: ((Bool) -> Void)? = nil") == 1, "Media callback type changed"
     return public, current, core
 

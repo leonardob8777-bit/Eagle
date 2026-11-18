@@ -18,7 +18,7 @@ from verify_eagle_dock_session import (
 
 
 def source_values(repo):
-    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"],
+    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"],
                                      cwd=repo, text=True, timeout=55)
     values = {"public_view": declaration(public, VIEW_MARKER),
               "current": (repo / VIEW_PATH).read_text(), "model": (repo / MODEL_PATH).read_text()}

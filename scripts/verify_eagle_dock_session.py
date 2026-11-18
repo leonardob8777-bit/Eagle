@@ -6,25 +6,26 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 from verify_eagle_dock_synchronization import inline_synchronization
 from verify_eagle_dock_interactions import inline_interactions
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-MODEL_PATH = "lara/EagleCore/DockGallery/EagleDockGallerySession.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+MODEL_PATH = app_source_path("EagleCore/DockGallery/EagleDockGallerySession.swift")
 SESSION_DEPENDENCIES = (
-    "lara/EagleCore/DockGallery/EagleDockGalleryFavorites.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySelection.swift",
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryFavorites.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGallerySelectionMemory.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGallerySelection.swift"),
     MODEL_PATH,
-    "lara/EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift",
-    "lara/EagleCore/DockGallery/EagleDockGallerySynchronization.swift",
-    "lara/EagleCore/DockGallery/EagleDockGalleryInteractions.swift",
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryVisitOrder.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGallerySynchronization.swift"),
+    app_source_path("EagleCore/DockGallery/EagleDockGalleryInteractions.swift"),
 )
-CORE_PATHS = ("lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift", *SESSION_DEPENDENCIES)
+CORE_PATHS = (app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift"), *SESSION_DEPENDENCIES)
 VIEW_MARKER = "struct DockGalleryView: View"
 OWNED_MARKER = "nonisolated struct EagleDockGallerySession: Sendable"
 SESSION_BINDING = "@State private var session: EagleDockGallerySession = .init()"
@@ -291,7 +292,7 @@ def verify_contract(public_view, current, model):
 
 def verify_sources(repo):
     repo = Path(repo)
-    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55)
     public_view = declaration(public, VIEW_MARKER)
     current = (repo / VIEW_PATH).read_text()
     verify_contract(public_view, current, (repo / MODEL_PATH).read_text())

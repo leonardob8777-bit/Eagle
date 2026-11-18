@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioColorBinding.swift"
+SOURCE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioColorBinding.swift")
 MARKER = "private var auraColorBinding: Binding<Color>"
 BRIDGE = """private var auraColorBinding: Binding<Color> {
         EagleAuraStudioColorBinding(
@@ -106,7 +108,7 @@ def main():
             binary = Path(temporary) / optimization
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                             str(swift), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
 

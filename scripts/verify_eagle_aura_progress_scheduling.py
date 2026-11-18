@@ -5,11 +5,12 @@ import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import replace_once
 from verify_eagle_aura_result_feedback import read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift"
-ADAPTER = "lara/EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift")
+ADAPTER = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift")
 BRIDGE = "                let progressSchedule = EagleAuraStudioProgressScheduler.start(progress: progress)"
 PREFIX = """import Foundation
 
@@ -156,9 +157,9 @@ def main():
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
                 str(repo / CORE),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift"),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"),
-                str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift")),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift")),
+                str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                 str(repo / "scripts/verify_eagle_aura_progress_scheduling.swift"),
                 "-o", str(binary),
             ], check=True, timeout=60)

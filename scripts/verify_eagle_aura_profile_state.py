@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioProfileState.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioProfileState.swift")
 MARKERS = ["private func isTargetActive(", "private func activeMode(for", "private func draftMatchesActive("]
 BRIDGES = ['''private func isTargetActive(_ target: AuraStudioTarget) -> Bool {
         profileState.isTargetActive(target)
@@ -57,7 +58,7 @@ struct EagleAuraStudioProfileState<Target> {
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 
 def originals():
@@ -156,8 +157,8 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode, str(repo / CORE),
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                            str(repo / "lara/classes/EagleStoredThemeValues.swift"), str(source), "-o", str(binary)],
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                            str(repo / app_source_path("classes/EagleStoredThemeValues.swift")), str(source), "-o", str(binary)],
                            check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)
 

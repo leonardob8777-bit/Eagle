@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-helper = repo / "lara/EagleCore/DockGallery/EagleDockGalleryFrameWriter.swift"
+helper = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryFrameWriter.swift")
 baseline = subprocess.check_output([
     "git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/views/new/DockGalleryView.swift"
 ], cwd=repo, text=True)

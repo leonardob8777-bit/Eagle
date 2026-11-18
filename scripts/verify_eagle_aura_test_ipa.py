@@ -11,6 +11,8 @@ import tempfile
 import time
 import zipfile
 
+from eagle_project_paths import app_source_path
+
 
 def digest(path):
     with path.open("rb") as stream:
@@ -204,25 +206,25 @@ def main():
                 assert set(changed) <= {"Payload/Eagle.app/Eagle", "Payload/Eagle.app/_CodeSignature/CodeResources"}, \
                     "Resource changed beyond executable/signature: " + str(changed)
             for name in ("EagleWelcomeIntro.mp4", "EagleWelcomeIntro.m4a", "EagleWelcomeScene.html"):
-                assert archive.read("Payload/Eagle.app/" + name) == (repo / "lara/other" / name).read_bytes()
+                assert archive.read("Payload/Eagle.app/" + name) == (repo / app_source_path("other") / name).read_bytes()
             file_list = repo / "build/DerivedData/Build/Intermediates.noindex/Eagle.build/Release-iphoneos/Eagle.build/Objects-normal/arm64e/Eagle.SwiftFileList"
             from verify_eagle_core_project_membership import APP_VALIDATION_RELATIVE_PATHS
             compiled = {line.strip('"') for line in file_list.read_text().splitlines()}
             assert all(str(repo / source) in compiled for source in APP_VALIDATION_RELATIVE_PATHS)
             if launch:
-                assert str(repo / "lara/views/new/EagleLaunchSplash.swift") in compiled
-                assert str(repo / "lara/views/new/EagleBackdrop.swift") in compiled
+                assert str(repo / app_source_path("views/new/EagleLaunchSplash.swift")) in compiled
+                assert str(repo / app_source_path("views/new/EagleBackdrop.swift")) in compiled
             if candidate:
-                assert str(repo / "lara/views/new/EagleScreenBackdrop.swift") in compiled
+                assert str(repo / app_source_path("views/new/EagleScreenBackdrop.swift")) in compiled
             if polished:
-                assert str(repo / "lara/config/EagleChineseText.swift") in compiled
+                assert str(repo / app_source_path("config/EagleChineseText.swift")) in compiled
                 for resource in ["Localizable.strings", "InfoPlist.strings"]:
                     assert "Payload/Eagle.app/zh-Hans.lproj/" + resource in names
             if args.package == "circle":
                 for source in ["EagleBeta10WelcomeView.swift", "EagleAppShellView.swift", "EagleArrival.swift",
                                "EagleTouchPoint.swift", "EaglePressableStyle.swift", "EagleAmbientTimeline.swift",
                                "EagleSymbolMotion.swift", "EagleScrollDepth.swift"]:
-                    assert str(repo / "lara/views/new" / source) in compiled, source
+                    assert str(repo / app_source_path("views/new") / source) in compiled, source
     # ditto preserves archive permissions for strict signature verification.
     with tempfile.TemporaryDirectory(prefix="eagle-aura-ipa-check-") as temporary:
         subprocess.run(["ditto", "-x", "-k", str(artifact), temporary], check=True)

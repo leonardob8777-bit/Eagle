@@ -5,12 +5,14 @@ import hashlib
 import json
 import subprocess
 import tempfile
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-MEDIA = "lara/views/new/IslandLiveMedia.swift"
-LOADER = "lara/EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift"
-MODEL = "lara/EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift"
+PUBLIC_MEDIA = "lara/views/new/IslandLiveMedia.swift"
+MEDIA = app_source_path("views/new/IslandLiveMedia.swift")
+LOADER = app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift")
+MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")
 MARKER = "static func loadCatalog("
 BRIDGE = '''static func loadCatalog(force: Bool = false) async throws -> [IslandLiveTheme] {
         try await EagleIslandGalleryCatalogLoader.loadCatalog(force: force)
@@ -32,7 +34,7 @@ nonisolated enum EagleIslandGalleryCatalogLoader {
 
 def original():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{MEDIA}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_MEDIA}"], cwd=repo, text=True)
     return declaration(public, MARKER)
 
 
@@ -63,7 +65,7 @@ def verify_sources(repo):
     media, loader = [(repo / p).read_text() for p in (MEDIA, LOADER)]
     verify_texts(media, loader)
     from verify_eagle_island_load_flow import inline_load_flow
-    screen = inline_load_flow((repo / "lara/views/new/IslandGalleryPresentation.swift").read_text())
+    screen = inline_load_flow((repo / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text())
     assert hashlib.sha256(screen.encode()).hexdigest() == "de94ea7f78da18d4de3937196592fc6ef158b6b91f45ef7e67cee6fc6d637d38", "Screen changed beyond verified load flow"
     cases = [
         (0, "loadCatalog(force: force)", "loadCatalog(force: false)"),

@@ -6,11 +6,12 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryLifecycle.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryLifecycle.swift")
 MARKERS = (".onAppear", ".onDisappear", ".onChange(of: scenePhase)")
 APPEAR_INLINE = "if !visitStarted { beginGalleryVisit() }"
 APPEAR_CALL = """EagleDockGalleryLifecycle.appear(
@@ -62,7 +63,7 @@ def replace_counted(source, old, new, count=1):
 
 def public_hooks(repo):
     source = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     view = declaration(source, "struct DockGalleryView: View")
     return tuple(declaration(view, marker) for marker in MARKERS)
@@ -223,8 +224,8 @@ def main():
         fixture = work / "ExactLifecycleSwiftUI.swift"
         fixture.write_text(swiftui_fixture(current))
         from verify_eagle_dock_session import CORE_PATHS
-        paths = (*CORE_PATHS, CORE_PATH, "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift",
-                 "lara/EagleCore/DockGallery/EagleDockGalleryStoredSelection.swift", "lara/classes/EagleStoredThemeValues.swift")
+        paths = (*CORE_PATHS, CORE_PATH, app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"),
+                 app_source_path("EagleCore/DockGallery/EagleDockGalleryStoredSelection.swift"), app_source_path("classes/EagleStoredThemeValues.swift"))
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True, timeout=55).strip()
         subprocess.run(["xcrun", "--sdk", "iphoneos", "swiftc", *flags, "-typecheck", "-target", "arm64-apple-ios16.0",
                         "-sdk", sdk, *(str(repo / path) for path in paths), str(fixture)], check=True, timeout=55)

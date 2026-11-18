@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Source paths in gallery, Aura and preview tooling
+
+Thirty-five Dock, eight Island and forty Aura verifiers now resolve current
+sources through the shared application path function. The shared Dock
+fixtures, Core build check, gallery composition check and seven preview
+tools use the same path. Historical Git comparisons keep the original
+repository paths and commit references.
+
+Checks with a temporary `EagleSources/` root verified the source
+comparisons for Dock, Island and Aura against the original Git history. The
+isolated Core modules compiled for iOS in Debug and Release. All 38 Dock
+verifiers passed, with two compile-only runs. All 42 offline Aura verifiers
+passed. Eight Island suites passed and the package verifier passed its
+source and mutation checks. Existing
+preview artifact checks remain tied to their original archives. The legacy
+release visuals script still references the removed `LaraHomeView.swift`.
+The actual source folder remains `lara/`.
+
 ## Current source paths and historical checks
 
 The Xcode membership registry and the updated gallery, localization,

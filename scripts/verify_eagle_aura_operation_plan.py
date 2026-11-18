@@ -3,9 +3,11 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift")
 BRIDGES = ["private typealias AuraStudioOperation = EagleAuraStudioOperation","private typealias AuraStudioOperationStep = EagleAuraStudioOperationStep\n\nprivate extension EagleAuraStudioOperationStep {\n    var localizedName: String {\n        localizedName(localizedText: { LaraL10n.text(en: $0, es: $1) })\n    }\n}","        let requestedProfileMode = operation.requestedProfileMode","        let steps = EagleAuraStudioOperation.steps(\n            for: requestedFlags,\n            islandFlag: Flag.island,\n            dockFlag: Flag.dock\n        )"]
 PREFIX = "import Foundation\n\n/// Operation values and ordered descriptors only; authorization and native execution stay in the caller.\n"
 PROPERTY = "    var requestedProfileMode: EagleAuraStudioMode {\n        switch self {\n        case .apply(let profileMode):\n            return profileMode\n        case .remove:\n            return .glow\n        }\n    }"
@@ -77,7 +79,7 @@ def main():
         for mode in ("-Onone", "-O"):
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-warnings-as-errors",
-                            "-parse-as-library", mode, str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                            "-parse-as-library", mode, str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                             str(repo / CORE), str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
 if __name__ == "__main__": main()

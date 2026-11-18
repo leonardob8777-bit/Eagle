@@ -5,12 +5,14 @@ import hashlib
 import re
 import subprocess
 import tempfile
+from eagle_project_paths import app_source_path
 from gallery_localization_test_support import project_previous_gallery_localization
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/IslandGalleryPresentation.swift"
-CORE = "lara/EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift"
+PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
+VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
+CORE = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift")
 MARKERS = ["private func apply(_ item: IslandGalleryArtwork)", "private func restore()"]
 BRIDGES = ['''private func apply(_ item: IslandGalleryArtwork) {
         EagleIslandGalleryActionFlow.apply(
@@ -57,7 +59,7 @@ CURRENT_BRIDGES = [replace_once(bridge, 'title: "Island Gallery"', f"title: {LOC
 
 def originals():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     return [declaration(public, marker) for marker in MARKERS]
 
 
@@ -111,7 +113,7 @@ def verify_sources(repo):
     view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
     verify_texts(view, core)
     from gallery_restore_test_support import normalize_restore_gate
-    executor = (repo / "lara/views/new/IslandGalleryView.swift").read_text()
+    executor = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text()
     executor = normalize_restore_gate(project_previous_gallery_localization(executor), "Island")
     assert hashlib.sha256(executor.encode()).hexdigest() == \
         "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec", "Inherited executor changed"

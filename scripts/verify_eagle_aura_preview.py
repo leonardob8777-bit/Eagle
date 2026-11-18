@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioPreview.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioPreview.swift")
 MARKERS = ["private var previewTintFillColor:", "private func previewSpectrumHue(",
            "private func auraSpectrumPhase(", "private func auraPulseLevel("]
 BRIDGES = ['''private var previewTintFillColor: Color {
@@ -110,8 +112,8 @@ def main():
             binary = Path(temporary) / ("debug" if optimization == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioColors.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioColors.swift")),
                             str(repo / CORE), str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=90)
 

@@ -6,6 +6,8 @@ Real extracted code and exact bindings; no SwiftUI, system queries or executor.
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_aura_result_feedback import read_aura_view
 from verify_eagle_dock_apply_flow import declaration
 import verify_eagle_aura_mode_policy as policy
@@ -78,8 +80,8 @@ def main():
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", *flags,
                             *[str(repo / module.CORE) for module in modules],
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                            str(repo / "lara/classes/EagleStoredThemeValues.swift"), str(source), "-o", str(binary)],
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                            str(repo / app_source_path("classes/EagleStoredThemeValues.swift")), str(source), "-o", str(binary)],
                            check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
     print("PASS: all eight owned Aura components connected through exact production bindings; public screen reverses unchanged")

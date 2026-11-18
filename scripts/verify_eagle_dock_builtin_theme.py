@@ -10,10 +10,12 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-MODEL_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+MODEL_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift")
 PUBLIC_MARKER = "private enum DockGalleryStyle: Int, CaseIterable, Identifiable"
 OWNED_MARKER = "nonisolated enum EagleDockGalleryBuiltInTheme: Int, CaseIterable, Identifiable, Sendable"
 UI_ALIAS = "private typealias DockGalleryStyle = EagleDockGalleryBuiltInTheme"
@@ -112,7 +114,7 @@ def verify_sources(repo):
     """Import-safe source-only contract used by this and the wider model gate."""
     repo = Path(repo)
     public = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_enum = declaration(public, PUBLIC_MARKER)
     current = (repo / VIEW_PATH).read_text()

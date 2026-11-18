@@ -6,10 +6,11 @@ import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import replace_once, declaration
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift")
 FIELDS = {
     "activeFlagsRaw": "flags", "activeModeRaw": "legacyMode",
     "activeIslandModeRaw": "islandMode", "activeDockModeRaw": "dockMode",
@@ -244,11 +245,11 @@ def main():
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
                 *[str(repo / path) for path in (CORE,
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift",
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift",
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift",
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift",
-                  "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift")],
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioNativeContract.swift"),
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"),
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift"),
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift"))],
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

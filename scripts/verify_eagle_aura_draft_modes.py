@@ -3,13 +3,14 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift"
-ROOT = "lara/EagleCore/AuraStudio/"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDraftModes.swift")
+ROOT = app_source_path("EagleCore/AuraStudio/")
 MARKERS = ["private func normalizeDraftModesForPolicy()", "private var selectedMode:",
            "private var availableModes:", "private func mode(for target:"]
 BRIDGES = ['''private func normalizeDraftModesForPolicy() {
@@ -52,7 +53,7 @@ struct EagleAuraStudioDraftModes<Target: Equatable> {
 
 def originals():
     repo = Path(__file__).resolve().parents[1]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     return [declaration(public, m) for m in MARKERS]
 
 
@@ -94,8 +95,8 @@ def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy, public_file
     from verify_eagle_aura_mode import BRIDGE, MARKER
     # inline_policy itself reverses this step before reverting its own bridges.
-    restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(VIEW), MARKER))
-    assert restored == public_file(VIEW), "Unrelated Aura screen change"
+    restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(PUBLIC_VIEW), MARKER))
+    assert restored == public_file(PUBLIC_VIEW), "Unrelated Aura screen change"
     assert compact(core) == compact(expected_core()), "Draft reads/writes/constraints diverge"
 
 

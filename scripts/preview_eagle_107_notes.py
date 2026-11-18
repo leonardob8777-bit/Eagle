@@ -7,10 +7,13 @@ import tempfile
 import re
 import os
 
+from eagle_project_paths import app_source_path
+
+
 SIMULATOR = os.environ["EAGLE_NOTES_SIMULATOR"]
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT/'lara/views/new/EagleBeta10WelcomeView.swift').read_text()
+source = (ROOT/app_source_path('views/new/EagleBeta10WelcomeView.swift')).read_text()
 
 def declaration(marker):
     start = source.index(marker)
@@ -61,12 +64,12 @@ struct NotesView: View {
         }
     }
 ''' + '\n'.join(parts) + '\n}\n'
-code += (ROOT/'lara/EagleAdapters/Appearance/EagleVisualTheme.swift').read_text()
+code += (ROOT/app_source_path('EagleAdapters/Appearance/EagleVisualTheme.swift')).read_text()
 for language in ['Chinese', 'Russian', 'Vietnamese']:
-    code += (ROOT/f'lara/config/Eagle{language}Text.swift').read_text()
+    code += (ROOT/app_source_path(f'config/Eagle{language}Text.swift')).read_text()
 phrases = re.findall(r'en: "([^"\n]+)"', '\n'.join(parts))
 assert len(phrases) >= 14
-table = (ROOT/'lara/config/EagleChineseText.swift').read_text()
+table = (ROOT/app_source_path('config/EagleChineseText.swift')).read_text()
 assert all('"' + phrase + '":' in table for phrase in phrases), 'Missing Chinese release-note translation'
 directory = Path(tempfile.mkdtemp(prefix='eagle-107-notes-'))
 app = directory/'EagleNotesQA.app'

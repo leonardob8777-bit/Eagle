@@ -3,9 +3,11 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift")
 MARKERS = ["private var islandHardwareUnavailableMessage:","private func rgb255String(","private var activeModuleCount:","private var verifiedSurfaceSummary:"]
 BRIDGES = ["private var islandHardwareUnavailableMessage: String {\n        diagnosticsPresentation.islandHardwareUnavailableMessage\n    }","private func rgb255String(_ red: Double, _ green: Double, _ blue: Double) -> String {\n        diagnosticsPresentation.rgb255String(red, green, blue)\n    }","private var activeModuleCount: Int {\n        diagnosticsPresentation.activeModuleCount\n    }","private var verifiedSurfaceSummary: String {\n        diagnosticsPresentation.verifiedSurfaceSummary\n    }"]
 CONTROLLER = "private var diagnosticsPresentation: EagleAuraStudioDiagnosticsPresentation<EagleDynamicIslandCompatibility.Availability> {\n        EagleAuraStudioDiagnosticsPresentation(\n            supportedAvailability: .supported,\n            unsupportedAvailability: .unsupported,\n            isSimulator: { islandCompatibility.isSimulator },\n            availability: { islandCompatibility.availability },\n            readActiveFlags: { EagleStoredThemeValues.flags(activeFlagsRaw) },\n            readSupportedFlags: { deviceSupportedFlags },\n            channel255: { channel255($0) },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        )\n    }"
@@ -79,7 +81,7 @@ def main():
             binary = Path(temporary) / ("debug" if optimization == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioColors.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioColors.swift")),
                             str(repo / CORE), str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=90)
 

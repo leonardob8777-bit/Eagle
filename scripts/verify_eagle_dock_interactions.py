@@ -6,10 +6,11 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 
-CORE_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryInteractions.swift"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
+CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryInteractions.swift")
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
 CATEGORY_MARKER = "private func selectMediaFilter(_ filter: MediaFilter)"
 STEP_MARKER = "private func stepRemote(_ step: Int)"
 FAVORITE_MARKER = "private func toggleFavorite(_ theme: RemoteDockGalleryTheme)"

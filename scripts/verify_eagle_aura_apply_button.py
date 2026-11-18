@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioApplyButton.swift"
+SOURCE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioApplyButton.swift")
 MARKER = "private var applyButton: some View"
 BRIDGE = """private var applyButton: some View {
         EagleAuraStudioApplyButton(

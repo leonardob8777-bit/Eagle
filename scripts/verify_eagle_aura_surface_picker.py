@@ -4,10 +4,12 @@ from pathlib import Path
 import hashlib
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioSurfacePicker.swift"
+SOURCE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioSurfacePicker.swift")
 MARKERS = ["private var surfaceProfilesCard: some View", "private func profileButton(for target:", "private var homeIconCompactLink: some View"]
 BRIDGE = """private var surfaceProfilesCard: some View {
         EagleAuraStudioSurfacePicker(
@@ -155,7 +157,7 @@ def main():
             binary = Path(temporary) / optimization
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioTarget.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")),
                             str(swift), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
 

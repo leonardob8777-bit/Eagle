@@ -11,6 +11,7 @@ import argparse
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import declaration
 from verify_eagle_dock_session import (
     PUBLIC_COMMIT, VIEW_PATH, VIEW_MARKER, MODEL_PATH, CORE_PATHS,
@@ -21,7 +22,7 @@ from verify_eagle_dock_session import (
 
 
 def source_values(repo):
-    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"],
+    public = subprocess.check_output(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"],
                                      cwd=repo, text=True, timeout=55)
     values = {"public_view": declaration(public, VIEW_MARKER),
               "current": (repo / VIEW_PATH).read_text(), "model": (repo / MODEL_PATH).read_text()}
@@ -111,7 +112,7 @@ def main():
     print(f"PASS: public-derived optional reconciliation and exact order/read/commit/persistence tail; {negatives} negative mutations rejected", flush=True)
     if args.source_only:
         return
-    sources = [str(repo / path) for path in (*CORE_PATHS, "lara/EagleCore/DockGallery/EagleDockGalleryCollection.swift")]
+    sources = [str(repo / path) for path in (*CORE_PATHS, app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift"))]
     flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
     with tempfile.TemporaryDirectory(prefix="eagle-dock-reconciliation-") as directory:
         work = Path(directory)

@@ -3,9 +3,11 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioCapability.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioCapability.swift")
 MARKERS = ["private var selectedCapabilityTitle:", "private var selectedCapabilityDescription:", "private var isApplyButtonDisabled:"]
 BRIDGES = ["private var selectedCapabilityTitle: String {\n        capabilityPresentation.selectedCapabilityTitle\n    }","private var selectedCapabilityDescription: String {\n        capabilityPresentation.selectedCapabilityDescription\n    }","private var isApplyButtonDisabled: Bool {\n        capabilityPresentation.isApplyButtonDisabled\n    }"]
 CONTROLLER = "private var capabilityPresentation: EagleAuraStudioCapability {\n        EagleAuraStudioCapability(\n            localSafetyBlocked: { applySafetyBlocked },\n            remoteSafetyLocked: { mgr.rcSafetyLocked },\n            accessIsReady: { mgr.dsready },\n            operationInProgress: { isApplying },\n            requestedFlags: { selectedFlags },\n            selectedTargetTitle: { selectedTarget.title },\n            selectedTargetIsIsland: { selectedTarget == .island },\n            selectedMode: { selectedMode },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        )\n    }"
@@ -78,7 +80,7 @@ def main():
             binary = Path(temporary) / ("debug" if optimization == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            str(repo / "lara/EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
+                            str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
                             str(repo / CORE), str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=90)
 

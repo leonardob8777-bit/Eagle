@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from verify_eagle_aura_result_feedback import read_aura_view
+
+from eagle_project_paths import app_source_path
+from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/AuraStudioView.swift"
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationUI.swift")
 BRIDGES = ["        operationUI.begin(\n            operationID: operationID,\n            isRemoving: operation.isRemoving,\n            stepCount: steps.count\n        )","func resetOperationUI() {\n            operationUI.reset()\n        }","private func finish(message: String) {\n        operationUI.finish(message: message)\n    }"]
 CONTROLLER = "private var operationUI: EagleAuraStudioOperationUI {\n        EagleAuraStudioOperationUI(\n            writeApplying: { isApplying = $0 },\n            writeRemoval: { operationIsRemoval = $0 },\n            writeStepIndex: { operationStepIndex = $0 },\n            writeStepCount: { operationStepCount = $0 },\n            writeOperationID: { activeOperationID = $0 },\n            writeStage: { applyStage = $0 },\n            localizedText: { LaraL10n.text(en: $0, es: $1) },\n            log: { AuraStudioDiagnostics.log($0, $1) },\n            scheduleOnMain: { DispatchQueue.main.async(execute: $0) },\n            endGate: { AuraStudioApplyGate.end() },\n            showNotice: { notice = AuraStudioNotice(message: $0) }\n        )\n    }"
 PREFIX = "import Foundation\n\n/// Presentation lifecycle only. Native execution, operation gate and scheduling remain injected.\n@MainActor\nstruct EagleAuraStudioOperationUI {\n    let writeApplying: (Bool) -> Void\n    let writeRemoval: (Bool) -> Void\n    let writeStepIndex: (Int) -> Void\n    let writeStepCount: (Int) -> Void\n    let writeOperationID: (String?) -> Void\n    let writeStage: (String) -> Void\n    let localizedText: (String, String) -> String\n    let log: (String, String) -> Void\n    let scheduleOnMain: (@escaping @MainActor @Sendable () -> Void) -> Void\n    let endGate: () -> Void\n    let showNotice: (String) -> Void\n\n"
@@ -16,7 +17,7 @@ SUBSTITUTIONS = [["self.","",7],["operation.isRemoving","isRemoving",1],["steps.
 
 
 def public_file():
-    return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
+    return subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
 
 def originals():

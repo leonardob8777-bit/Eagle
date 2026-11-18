@@ -4,10 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioRequestCapture.swift")
 BRIDGE = """        let context = EagleAuraStudioRequestCapture(
             supportedFlags: Flag.supported,
             islandFlag: Flag.island,
@@ -183,7 +184,7 @@ def main():
             subprocess.run([
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
-                *[str(repo / "lara/EagleCore/AuraStudio" / name) for name in (
+                *[str(repo / app_source_path("EagleCore/AuraStudio") / name) for name in (
                     "EagleAuraStudioRequestCapture.swift", "EagleAuraStudioNativeContract.swift",
                     "EagleAuraStudioOperationPlan.swift", "EagleAuraStudioMode.swift",
                     "EagleAuraStudioTarget.swift", "EagleAuraStudioDisplayGeometry.swift",

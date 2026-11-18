@@ -6,10 +6,12 @@ import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
+
 
 repo = Path(__file__).resolve().parents[1]
-core = repo / "lara/EagleCore/DockGallery/EagleDockGalleryCatalogResponse.swift"
-view = repo / "lara/views/new/DockGalleryView.swift"
+core = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCatalogResponse.swift")
+view = repo / app_source_path("views/new/DockGalleryView.swift")
 baseline = subprocess.check_output(
     [
         "git",
@@ -45,7 +47,7 @@ assert all(
     for name in ["laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"]
 ), "Catalog response Core gained a UI, network, filesystem, or scheduling dependency"
 
-loader = repo / "lara/EagleCore/DockGallery/EagleDockGalleryCatalogLoader.swift"
+loader = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCatalogLoader.swift")
 current_load = loader.read_text().split("    func load(force: Bool = false) async throws", 1)[1]
 receive = current_load.index("let (data, response) = try await fetch(request)")
 validate = current_load.index("try EagleDockGalleryCatalogResponse.validate(")

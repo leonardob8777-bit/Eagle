@@ -19,15 +19,17 @@ import tempfile
 import uuid
 import zipfile
 import zlib
+
+from eagle_project_paths import app_source_path
 from dock_store_test_sources import store_sources
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 STORE_MARKER = "@MainActor\nprivate final class RemoteDockGalleryStore:"
-PACKAGE_PREPARER_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift"
-PACKAGE_CACHE_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift"
-PACKAGE_PREPARATION_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift"
-OWNED_STORE_PATH = "lara/EagleAdapters/DockGallery/EagleDockGalleryStore.swift"
+PACKAGE_PREPARER_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift")
+PACKAGE_CACHE_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift")
+PACKAGE_PREPARATION_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift")
+OWNED_STORE_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")
 
 
 def declaration(source, marker):
@@ -256,8 +258,8 @@ def main():
     )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    view_path = "lara/views/new/DockGalleryView.swift"
-    public = run(["git", "show", f"{PUBLIC_COMMIT}:{view_path}"], cwd=repo).stdout
+    public = run(["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"],
+                 cwd=repo).stdout
     generated = generated_stores(public)
     runner = repo / "scripts/verify_eagle_dock_store_pipeline.swift"
     assert runner.is_file(), "The bounded Gallery store pipeline runner is required"

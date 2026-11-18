@@ -3,10 +3,12 @@
 from pathlib import Path
 import subprocess
 import tempfile
+
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift")
 MARKERS = ["private func color(for target:", "private func previewLightColor(for target:", "private func activeColor(for flag:"]
 BRIDGES = ['''private func color(for target: AuraStudioTarget) -> Color {
         colorPresentation.color(for: target)
@@ -155,7 +157,7 @@ def main():
             binary = Path(temporary) / ("debug" if optimization == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
-                            *[str(repo / ("lara/EagleCore/AuraStudio/EagleAuraStudio" + name + ".swift"))
+                            *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
                               for name in ("Mode", "Target", "Colors", "ColorPresentation")],
                             str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)

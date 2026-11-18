@@ -5,11 +5,13 @@ import hashlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW = "lara/views/new/IslandGalleryPresentation.swift"
-MODEL = "lara/EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift"
+PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
+VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
+MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")
 GETTER = '''private var favorites: Set<String> {
         guard let data = favoritesJSON.data(using: .utf8),
               let ids = try? JSONDecoder().decode([String].self, from: data) else { return [] }
@@ -77,7 +79,7 @@ def verify_texts(view, model):
 
 def verify_sources(repo):
     view, model = [(repo / path).read_text() for path in (VIEW, MODEL)]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=repo, text=True)
+    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
     assert declaration(public, "private var favorites:") == GETTER
     assert declaration(public, "private func toggleFavorite(") == TOGGLE
     verify_texts(view, model)

@@ -7,11 +7,14 @@ import plistlib
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument("simulator")
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "lara/views/new/EagleRainbowLoadingView.swift").read_text()
+source = (repo / app_source_path("views/new/EagleRainbowLoadingView.swift")).read_text()
 bar = source[source.index("struct EagleRainbowProgressBar:"):source.index("private func eagleRainbowPhase")]
 work = Path(tempfile.mkdtemp(prefix="eagle-rainbow-preview-"))
 app = work / "RainbowPreview.app"

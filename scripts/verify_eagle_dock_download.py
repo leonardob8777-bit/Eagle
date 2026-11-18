@@ -5,8 +5,10 @@ import subprocess
 import tempfile
 import textwrap
 
+from eagle_project_paths import app_source_path
+
 repo = Path(__file__).resolve().parents[1]
-validation = repo / "lara/EagleCore/DockGallery/EagleDockGalleryPackageValidation.swift"
+validation = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryPackageValidation.swift")
 baseline = subprocess.check_output([
     "git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/views/new/DockGalleryView.swift"
 ], cwd=repo, text=True)

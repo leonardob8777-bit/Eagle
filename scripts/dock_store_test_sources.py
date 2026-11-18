@@ -1,11 +1,12 @@
 """Keep isolated Store fixtures within the app's registered data-only sources."""
+from eagle_project_paths import app_source_path
 from verify_eagle_core_project_membership import APP_CORE_RELATIVE_PATHS, APP_ADAPTER_RELATIVE_PATHS
 
 
 def store_sources(repo, *, localized=False):
     core = [
-        "lara/EagleCore/Archives/EagleZIPArchive.swift",
-        *("lara/EagleCore/DockGallery/" + name + ".swift" for name in (
+        app_source_path("EagleCore/Archives/EagleZIPArchive.swift"),
+        *(app_source_path(f"EagleCore/DockGallery/{name}.swift") for name in (
             "EagleDockGalleryTheme", "EagleDockGalleryCatalog", "EagleDockGalleryCatalogLoader",
             "EagleDockGalleryCatalogResponse", "EagleDockGalleryPackageDownloader",
             "EagleDockGalleryPackageValidation", "EagleDockGalleryPackageArchive",
@@ -15,13 +16,13 @@ def store_sources(repo, *, localized=False):
         )),
     ]
     adapters = [
-        "lara/EagleAdapters/DockGallery/" + name + ".swift" for name in (
+        app_source_path(f"EagleAdapters/DockGallery/{name}.swift") for name in (
             "EagleDockGalleryStore", "EagleDockGalleryPackagePreparation", "EagleDockGalleryPackagePreparer",
             "EagleDockGalleryPackageCache", "EagleDockGalleryFrameImage",
         )
     ]
     if localized:
-        core.append("lara/EagleCore/Localization/EagleLocalization.swift")
+        core.append(app_source_path("EagleCore/Localization/EagleLocalization.swift"))
     assert all(APP_CORE_RELATIVE_PATHS.count(path) == 1 for path in core)
     assert all(APP_ADAPTER_RELATIVE_PATHS.count(path) == 1 for path in adapters)
     assert all((repo / path).is_file() for path in core + adapters)

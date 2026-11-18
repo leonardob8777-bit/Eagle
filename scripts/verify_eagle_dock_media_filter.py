@@ -11,6 +11,7 @@ import re
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
 from verify_eagle_dock_favorites import project_view_favorites
 from verify_eagle_dock_collection import project_view_collection
@@ -22,9 +23,9 @@ from verify_eagle_gallery_services import OLD_VIEW_BINDING, VIEW_BINDING
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
-VIEW_PATH = "lara/views/new/DockGalleryView.swift"
-THEME_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryTheme.swift"
-MODEL_PATH = "lara/EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift"
+VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
+THEME_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift")
+MODEL_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryMediaFilter.swift")
 VIEW_MARKER = "struct DockGalleryView: View"
 PUBLIC_MARKER = "private enum MediaFilter: String, CaseIterable"
 OWNED_MARKER = "nonisolated enum EagleDockGalleryMediaFilter: String, CaseIterable, Sendable"
@@ -104,7 +105,7 @@ def verify_sources(repo):
     """Import-safe exact source check, also used by the wider model gate."""
     repo = Path(repo)
     public = subprocess.check_output(
-        ["git", "show", f"{PUBLIC_COMMIT}:{VIEW_PATH}"], cwd=repo, text=True, timeout=55,
+        ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_view = declaration(public, VIEW_MARKER)
     public_enum = declaration(public_view, PUBLIC_MARKER)

@@ -4,10 +4,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import replace_once
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
-CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift"
+CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultAdmission.swift")
 BRIDGE = '''                        guard EagleAuraStudioResultAdmission(
                             currentPID: { "SpringBoard".withCString { find_process_pid($0) } },
                             readOperationID: { activeOperationID },

@@ -26,6 +26,7 @@ import tempfile
 import zipfile
 import zlib
 
+from eagle_project_paths import app_source_path
 from verify_eagle_core_project_membership import APP_CORE_RELATIVE_PATHS, APP_ADAPTER_RELATIVE_PATHS
 
 
@@ -34,23 +35,23 @@ BUNDLE_ID = "com.leonardobaptiste.eagle.interfacepreview"
 PREVIEW_ROOT = "preview/EagleInterfacePreview"
 NEW_SOURCES = (f"{PREVIEW_ROOT}/PreviewModel.swift", f"{PREVIEW_ROOT}/PreviewApp.swift")
 NOTIFICATION_SOURCES = (
-    "lara/views/new/EagleDynamicNotification.swift",
-    "lara/views/new/EagleNotificationMorph.swift",
+    app_source_path("views/new/EagleDynamicNotification.swift"),
+    app_source_path("views/new/EagleNotificationMorph.swift"),
 )
-RAINBOW_ORIGINAL = "lara/views/new/EagleRainbowLoadingView.swift"
+RAINBOW_ORIGINAL = app_source_path("views/new/EagleRainbowLoadingView.swift")
 RAINBOW_GENERATED = f"{PREVIEW_ROOT}/GeneratedRainbowComponents.swift"
 RAINBOW_MARKERS = (
     "struct EagleRainbowSpinner: View {",
     "struct EagleRainbowProgressBar: View {",
     "private func eagleRainbowPhase(at date: Date, duration: TimeInterval) -> Double {",
 )
-ASSET_ROOT = "lara/other/media.xcassets"
+ASSET_ROOT = app_source_path("other/media.xcassets")
 ASSET_SETS = (
     "AppIcon.appiconset", "EagleBrandMark.imageset", "DockGalleryBubblegum.imageset",
     "PhotoAuraSky.imageset", "PhotoAuraVortex.imageset", "PhotoAuraRainbow.imageset",
     "PhotoAuraTraffic.imageset",
 )
-LICENSE_SOURCES = ("LICENSE", "lara/licenses/NOTICE_Dynamic_Notifications.txt")
+LICENSE_SOURCES = ("LICENSE", app_source_path("licenses/NOTICE_Dynamic_Notifications.txt"))
 DENIED_SOURCE = re.compile(
     r"\b(?:laramgr|RemoteCall|DarkSword|darksword|grabkernel|libgrabkernel|libxpf|"
     r"sandbox_extension_consume|sandbox_extension_issue_file|task_for_pid|mach_vm_write|"
