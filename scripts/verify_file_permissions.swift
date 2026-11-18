@@ -74,7 +74,7 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
     static func text(en: String, es: String) -> String { en }
 }
 
-@MainActor struct LaraThemedApp {
+@MainActor struct EagleThemedApp {
     let bundleIdentifier: String
 }
 
@@ -114,7 +114,7 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
         let replacement = Data("replacement icon 秋 🦅".utf8)
         let neighborBytes = Data("preserve neighboring content".utf8)
         try neighborBytes.write(to: neighbor)
-        let app = LaraThemedApp(bundleIdentifier: "org.eagle.fixture")
+        let app = EagleThemedApp(bundleIdentifier: "org.eagle.fixture")
 
         func prepare() throws {
             Fixture.reset()

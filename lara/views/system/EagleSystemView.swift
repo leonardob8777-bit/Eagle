@@ -1897,7 +1897,7 @@ struct EagleScenesView: View {
                 sceneHero
 
                 if manager.hasPendingPreparation {
-                    LaraAccessView(compact: true) {
+                    EagleAccessView(compact: true) {
                         manager.resumePendingIfReady()
                     }
                 }

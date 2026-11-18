@@ -453,7 +453,7 @@ struct DockGalleryView: View {
         .sheet(isPresented: $showAccessSetup) {
             NavigationStack {
                 ScrollView {
-                    LaraAccessView(compact: true) {
+                    EagleAccessView(compact: true) {
                         showAccessSetup = false
                     }
                     .padding(20)

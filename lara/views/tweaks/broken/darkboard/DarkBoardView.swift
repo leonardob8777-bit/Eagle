@@ -16,7 +16,7 @@ private struct DarkBoardAlert: Identifiable {
 }
 
 private struct OverrideChoice: Identifiable {
-    let theme: LaraIconTheme
+    let theme: EagleIconTheme
     let image: UIImage
 
     var id: String { theme.name }
@@ -96,7 +96,7 @@ struct DarkBoardView: View {
             : [GridItem(.adaptive(minimum: 160), spacing: 12)]
     }
 
-    private var displayedThemes: [LaraIconTheme] {
+    private var displayedThemes: [EagleIconTheme] {
         let query = themeSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         var themes = manager.themes
         if !query.isEmpty {
@@ -606,7 +606,7 @@ struct DarkBoardView: View {
         !manager.selectedThemeNames.isEmpty || !manager.iconOverrides.isEmpty
     }
 
-    private func removeTheme(_ theme: LaraIconTheme) {
+    private func removeTheme(_ theme: EagleIconTheme) {
         do {
             try manager.removeTheme(theme)
         } catch {
@@ -635,7 +635,7 @@ struct DarkBoardView: View {
 }
 
 private struct ThemeCardView: View {
-    let theme: LaraIconTheme
+    let theme: EagleIconTheme
     let previews: [UIImage?]
     let shape: EagleIconShape
     let selectionIndex: Int?
@@ -763,7 +763,7 @@ struct IconOverridesView: View {
         }
     }
 
-    private var filteredApps: [LaraThemedApp] {
+    private var filteredApps: [EagleThemedApp] {
         let visibleApps = manager.installedApps.filter { !$0.hiddenFromSpringboard }
         guard !search.isEmpty else { return visibleApps }
         return visibleApps.filter {
@@ -775,7 +775,7 @@ struct IconOverridesView: View {
 private struct OverrideSelectionView: View {
     @ObservedObject private var manager = IconThemeManager.shared
 
-    let app: LaraThemedApp
+    let app: EagleThemedApp
 
     @Environment(\.dismiss) private var dismiss
 
@@ -830,8 +830,8 @@ private extension Array {
 
 private struct SingleIconAppPicker: View {
     let fileName: String
-    let apps: [LaraThemedApp]
-    let onSelect: (LaraThemedApp) -> Void
+    let apps: [EagleThemedApp]
+    let onSelect: (EagleThemedApp) -> Void
     let onCancel: () -> Void
 
     @State private var search = ""
@@ -894,7 +894,7 @@ private struct SingleIconAppPicker: View {
         }
     }
 
-    private var filteredApps: [LaraThemedApp] {
+    private var filteredApps: [EagleThemedApp] {
         guard !search.isEmpty else { return apps }
         return apps.filter {
             $0.name.localizedCaseInsensitiveContains(search) ||

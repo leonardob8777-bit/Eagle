@@ -81,7 +81,7 @@ struct IslandGalleryApplyResult { let succeeded: Bool; let message: String }
     }
     func restore() async -> IslandGalleryApplyResult { await apply(.starlight, shadowIntensity: 0.72) }
 }
-struct LaraAccessView: View {
+struct EagleAccessView: View {
     var compact: Bool
     var completion: (() -> Void)? = nil
     var body: some View { Text("Access setup placeholder — isolated preview app") }

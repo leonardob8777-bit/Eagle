@@ -205,7 +205,7 @@ struct CardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if !access.sandboxReady {
-                    LaraAccessView(compact: true)
+                    EagleAccessView(compact: true)
                 } else if working && cards.isEmpty {
                     HStack(spacing: 12) {
                         ProgressView()

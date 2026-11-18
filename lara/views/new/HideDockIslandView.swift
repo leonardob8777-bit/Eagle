@@ -197,7 +197,7 @@ struct HideDockIslandView: View {
         .navigationBarBackButtonHidden(busy)
         .sheet(isPresented: $showAccess) {
             NavigationStack {
-                ScrollView { LaraAccessView(compact: true) { showAccess = false }.padding(20) }
+                ScrollView { EagleAccessView(compact: true) { showAccess = false }.padding(20) }
                     .navigationTitle(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {

@@ -80,6 +80,7 @@ def inline_aura_animation_visuals(source):
 
 def inline_dock_apply_visuals(source):
     from gallery_restore_test_support import normalize_restore_gate
+    source = counted(source, "EagleAccessView(compact: true)", "LaraAccessView(compact: true)", 1)
     source = normalize_restore_gate(source, "Dock")
     source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
     # Eagle 1.0.7 added the shared likes presentation after this verifier's
@@ -250,6 +251,7 @@ def island_release_edits():
 
 
 def inline_island_apply_visuals(source):
+    source = counted(source, "EagleAccessView(compact: true)", "LaraAccessView(compact: true)", 1)
     source = replace_once(source, "EagleGalleryMediaPreview(", "LaraRemoteMediaPreview(")
     for current, previous in island_release_edits():
         source = replace_once(source, current, previous)

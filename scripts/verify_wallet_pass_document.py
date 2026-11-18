@@ -40,6 +40,8 @@ for start, end in [
     new_body = current.split(start, 1)[1].split(end, 1)[0]
     before = before.replace(start + old_body, start + "<backup seam>\n", 1)
     current = current.replace(start + new_body, start + "<backup seam>\n", 1)
+assert before.count("LaraAccessView(compact: true)") == 1
+before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
 assert before == current, "Wallet UI, file access, restore or cache flow changed outside documented seams"
 print("PASS: Card view parity outside pass.json seams; backup and write ordering preserved", flush=True)
 

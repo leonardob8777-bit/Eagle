@@ -32,6 +32,8 @@ for start, end in [
     new_body = current.split(start, 1)[1].split(end, 1)[0]
     before = before.replace(start + old_body, "    <backup safety seam>\n", 1)
     current = current.replace(start + new_body, "    <backup safety seam>\n", 1)
+assert before.count("LaraAccessView(compact: true)") == 1
+before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
 assert before == current, "Wallet restore, cache or UI changed outside backup safety seams"
 print("PASS: Wallet view parity outside backup safety gates; backup precedes writes", flush=True)
 

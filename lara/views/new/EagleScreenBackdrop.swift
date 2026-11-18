@@ -377,7 +377,7 @@ struct EagleApplyBar<Actions: View>: View {
                 VStack(spacing: 8) { actions() }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else {
-                LaraAccessView(compact: true, onReady: onPrepared)
+                EagleAccessView(compact: true, onReady: onPrepared)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }

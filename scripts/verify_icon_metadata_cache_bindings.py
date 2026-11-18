@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the icon manager against the approved metadata, cache and local changes."""
 from pathlib import Path
+import re
 import subprocess
 
 from verify_eagle_core_module_build import declaration
@@ -63,6 +64,11 @@ def verify_icon_metadata_cache_migration(root):
     ):
         assert expected.count(old) == 1, old
         expected = expected.replace(old, new, 1)
+    expected = re.sub(
+        r"\bLara(IconTheme|ThemedIcon|ThemedApp|AppIconChange)\b",
+        r"Eagle\1",
+        expected,
+    )
     assert (root / paths["caller"]).read_text() == expected, \
         "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 

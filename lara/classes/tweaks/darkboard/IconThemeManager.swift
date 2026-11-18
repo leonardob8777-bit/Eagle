@@ -67,7 +67,7 @@ enum EagleIconShape: String, CaseIterable, Identifiable {
     }
 }
 
-struct LaraIconTheme: Identifiable, Equatable, Hashable {
+struct EagleIconTheme: Identifiable, Equatable, Hashable {
     let name: String
     let iconCount: Int
 
@@ -76,7 +76,7 @@ struct LaraIconTheme: Identifiable, Equatable, Hashable {
     var cacheURL: URL { processedThemesDir.appendingPathComponent(name, isDirectory: true) }
 }
 
-struct LaraThemedIcon: Codable {
+struct EagleThemedIcon: Codable {
     let appID: String
     let themeName: String
 
@@ -92,7 +92,7 @@ struct LaraThemedIcon: Codable {
     }
 }
 
-struct LaraThemedApp: Identifiable, Hashable {
+struct EagleThemedApp: Identifiable, Hashable {
     let bundleIdentifier: String
     var name: String
     let version: String
@@ -149,7 +149,7 @@ struct LaraThemedApp: Identifiable, Hashable {
     }
 
     @discardableResult
-    func setPNGIcons(icon: LaraThemedIcon, shape: EagleIconShape) throws -> Int {
+    func setPNGIcons(icon: EagleThemedIcon, shape: EagleIconShape) throws -> Int {
         let fm = FileManager.default
         var changedFiles = 0
         for iconName in pngIconPaths {
@@ -364,9 +364,9 @@ struct LaraThemedApp: Identifiable, Hashable {
     }
 }
 
-struct LaraAppIconChange {
-    let app: LaraThemedApp
-    let icon: LaraThemedIcon?
+struct EagleAppIconChange {
+    let app: EagleThemedApp
+    let icon: EagleThemedIcon?
 }
 
 struct EagleIconApplyResult {
@@ -382,9 +382,9 @@ struct EagleLiveIconResult {
 final class IconThemeManager: ObservableObject {
     static let shared = IconThemeManager()
 
-    @Published var themes: [LaraIconTheme] = []
+    @Published var themes: [EagleIconTheme] = []
     @Published var selectedThemeNames: [String]
-    @Published var installedApps: [LaraThemedApp] = []
+    @Published var installedApps: [EagleThemedApp] = []
     @Published var isApplying = false
     @Published var applyProgress: Double = 0
     @Published var applyMessage = ""
@@ -419,24 +419,24 @@ final class IconThemeManager: ObservableObject {
         set { preferences.iconOverrides = newValue }
     }
 
-    var selectedThemes: [LaraIconTheme] {
+    var selectedThemes: [EagleIconTheme] {
         selectedThemeNames.compactMap { name in
             themes.first(where: { $0.name == name })
         }
     }
 
-    var preferredIcons: [String: LaraThemedIcon] {
-        var result: [String: LaraThemedIcon] = [:]
+    var preferredIcons: [String: EagleThemedIcon] {
+        var result: [String: EagleThemedIcon] = [:]
         for theme in selectedThemes {
             if let icons = try? fm.contentsOfDirectory(at: theme.url, includingPropertiesForKeys: nil) {
                 for icon in icons {
                     let appID = appIDFromIcon(url: icon)
-                    result[appID] = LaraThemedIcon(appID: appID, themeName: theme.name)
+                    result[appID] = EagleThemedIcon(appID: appID, themeName: theme.name)
                 }
             }
         }
         for (bundleID, themeName) in iconOverrides {
-            result[bundleID] = LaraThemedIcon(appID: bundleID, themeName: themeName)
+            result[bundleID] = EagleThemedIcon(appID: bundleID, themeName: themeName)
         }
         return result
     }
@@ -453,7 +453,7 @@ final class IconThemeManager: ObservableObject {
         }
     }
 
-    func theme(named name: String) -> LaraIconTheme? {
+    func theme(named name: String) -> EagleIconTheme? {
         themes.first(where: { $0.name == name })
     }
 
@@ -461,7 +461,7 @@ final class IconThemeManager: ObservableObject {
         preferences.selectedThemeNames = selectedThemeNames
     }
 
-    func toggleThemeSelection(_ theme: LaraIconTheme) {
+    func toggleThemeSelection(_ theme: EagleIconTheme) {
         if let idx = selectedThemeNames.firstIndex(of: theme.name) {
             selectedThemeNames.remove(at: idx)
         } else {
@@ -516,7 +516,7 @@ final class IconThemeManager: ObservableObject {
     func refreshThemes() {
         createDirectoriesIfNeeded()
         themes = EagleIconThemeCatalog.load(in: rawThemesDir, fileManager: fm).map {
-            LaraIconTheme(name: $0.name, iconCount: $0.iconCount)
+            EagleIconTheme(name: $0.name, iconCount: $0.iconCount)
         }
         selectedThemeNames = EagleIconThemeCatalog.retainedSelection(
             selectedThemeNames, availableNames: themes.map(\.name)
@@ -538,14 +538,14 @@ final class IconThemeManager: ObservableObject {
             }
         }
 
-        var apps: [LaraThemedApp] = []
+        var apps: [EagleThemedApp] = []
         for bundleURL in dotAppDirs {
             let infoPlistURL = bundleURL.appendingPathComponent("Info.plist")
             guard fm.fileExists(atPath: infoPlistURL.path) else { continue }
             guard let infoPlist = NSDictionary(contentsOf: infoPlistURL) as? [String: AnyObject],
                   let bundleID = infoPlist["CFBundleIdentifier"] as? String else { continue }
 
-            var app = LaraThemedApp(
+            var app = EagleThemedApp(
                 bundleIdentifier: bundleID,
                 name: (infoPlist["CFBundleDisplayName"] as? String) ?? (infoPlist["CFBundleName"] as? String) ?? bundleURL.lastPathComponent,
                 version: (infoPlist["CFBundleShortVersionString"] as? String) ?? (infoPlist["CFBundleVersion"] as? String) ?? "1",
@@ -615,11 +615,11 @@ final class IconThemeManager: ObservableObject {
         return Array(NSOrderedSet(array: resolved)) as? [String] ?? resolved
     }
 
-    func icons(forAppIDs appIDs: [String], from theme: LaraIconTheme) -> [UIImage?] {
+    func icons(forAppIDs appIDs: [String], from theme: EagleIconTheme) -> [UIImage?] {
         appIDs.map { try? icon(forAppID: $0, from: theme) }
     }
 
-    func icon(forAppID appID: String, from theme: LaraIconTheme) throws -> UIImage {
+    func icon(forAppID appID: String, from theme: EagleIconTheme) throws -> UIImage {
         let path = theme.url.appendingPathComponent(appID + ".png").path
         guard let image = UIImage(contentsOfFile: path) else {
             throw NSError(domain: "IconThemer", code: 7, userInfo: [NSLocalizedDescriptionKey: "Could not open image"])
@@ -627,7 +627,7 @@ final class IconThemeManager: ObservableObject {
         return image
     }
 
-    func availableOverrideChoices(for bundleID: String) -> [(theme: LaraIconTheme, image: UIImage)] {
+    func availableOverrideChoices(for bundleID: String) -> [(theme: EagleIconTheme, image: UIImage)] {
         themes.compactMap { theme in
             guard let image = try? icon(forAppID: bundleID, from: theme) else { return nil }
             return (theme, image)
@@ -694,7 +694,7 @@ final class IconThemeManager: ObservableObject {
     }
 
     @discardableResult
-    func importSingleIcon(data: Data, for bundleID: String) throws -> LaraIconTheme {
+    func importSingleIcon(data: Data, for bundleID: String) throws -> EagleIconTheme {
         createDirectoriesIfNeeded()
         guard !bundleID.isEmpty,
               let image = UIImage(data: data),
@@ -782,7 +782,7 @@ final class IconThemeManager: ObservableObject {
         }
     }
 
-    func removeTheme(_ theme: LaraIconTheme) throws {
+    func removeTheme(_ theme: EagleIconTheme) throws {
         try? fm.removeItem(at: theme.cacheURL)
         try fm.removeItem(at: theme.url)
         selectedThemeNames.removeAll { $0 == theme.name }
@@ -795,7 +795,7 @@ final class IconThemeManager: ObservableObject {
         refreshThemes()
     }
 
-    func neededChanges() throws -> [LaraAppIconChange] {
+    func neededChanges() throws -> [EagleAppIconChange] {
         if installedApps.isEmpty {
             try refreshApps()
         }
@@ -805,7 +805,7 @@ final class IconThemeManager: ObservableObject {
             .filter { !$0.hiddenFromSpringboard && !$0.pngIconPaths.isEmpty }
             .map { app in
                 if let themedIcon = preferredIcons[app.bundleIdentifier] {
-                    return LaraAppIconChange(app: app, icon: themedIcon)
+                    return EagleAppIconChange(app: app, icon: themedIcon)
                 }
 
                 var bundleComponents = app.bundleIdentifier.components(separatedBy: ".")
@@ -813,11 +813,11 @@ final class IconThemeManager: ObservableObject {
                     bundleComponents.removeLast()
                     let parentBundleID = bundleComponents.joined(separator: ".")
                     if let themedIcon = preferredIcons[parentBundleID] {
-                        return LaraAppIconChange(app: app, icon: themedIcon)
+                        return EagleAppIconChange(app: app, icon: themedIcon)
                     }
                 }
 
-                return LaraAppIconChange(app: app, icon: nil)
+                return EagleAppIconChange(app: app, icon: nil)
             }
     }
 

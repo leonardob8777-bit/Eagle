@@ -1,5 +1,17 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle names for icon and access types
+
+Six Swift types now use the Eagle prefix. The four icon models keep their
+stored fields and the access view keeps its presentation and behavior.
+The view file and preview references use the same name as the Swift type.
+The rename preserves the existing preference keys and bundle identifier.
+Attribution stays in the project notices.
+
+The production sources match the previous revision after 48 identifier
+substitutions. Wallet, Dock, Island and icon fixtures passed. The unsigned
+arm64e Debug app compiled. Device validation is pending.
+
 ## Icon theme preferences
 
 `EagleIconThemePreferences` reads and writes selected themes, per-app

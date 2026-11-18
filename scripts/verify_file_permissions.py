@@ -20,7 +20,7 @@ def main():
     assert method.count(readback) == 1
     method = method.replace(readback, "FixtureReadback.data(contentsOf: iconURL)", 1)
     fixture = (root / "scripts/verify_file_permissions.swift").read_text()
-    fixture += "\n@MainActor extension LaraThemedApp {\n" + method + "\n}\n"
+    fixture += "\n@MainActor extension EagleThemedApp {\n" + method + "\n}\n"
     sources = [
         "lara/EagleCore/Access/EagleFilePermissionsAccess.swift",
         "lara/EagleCore/Access/EagleAPFSOwnershipAccess.swift",

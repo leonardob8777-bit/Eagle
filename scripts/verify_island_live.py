@@ -64,7 +64,11 @@ if args.baseline:
         assert block(old, marker) == block(native, marker), marker
     geometry = "    if (eagle_island_uses_photo_texture(mode)) {\n        // The 1200x500"
     assert block(old, geometry) == block(native, geometry)
-    assert (args.baseline / "DockGalleryView.swift").read_bytes() == (repo / "lara/views/new/DockGalleryView.swift").read_bytes()
+    dock_baseline = (args.baseline / "DockGalleryView.swift").read_bytes()
+    old_access_call = b"LaraAccessView(compact: true)"
+    if dock_baseline.count(old_access_call) == 1:
+        dock_baseline = dock_baseline.replace(old_access_call, b"EagleAccessView(compact: true)", 1)
+    assert dock_baseline == (repo / "lara/views/new/DockGalleryView.swift").read_bytes()
 
 enum_start = native.rfind("enum {", 0, native.index("EagleIslandAuraGlacier = 5"))
 enums = block(native[enum_start:], "enum {") + ";"

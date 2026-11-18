@@ -105,13 +105,13 @@ private struct EagleBeta10AccessView: View {
                             .font(.headline)
                             .foregroundStyle(.primary)
 
-                            LaraAccessView(compact: true) {
+                            EagleAccessView(compact: true) {
                                 sceneManager.applyPendingShortcutIfNeeded()
                             }
                         }
                         .eagleArrival(1)
                     } else {
-                        LaraAccessView(compact: false) {
+                        EagleAccessView(compact: false) {
                             sceneManager.applyPendingShortcutIfNeeded()
                         }
                         .eagleArrival(1)

@@ -91,7 +91,7 @@ nonisolated struct FakeCacheAccess: EagleIconCacheAccess {
 nonisolated struct EagleIconShape {
     let value = "fixture-shape"
 }
-nonisolated struct LaraThemedIcon { let themeName: String }
+nonisolated struct EagleThemedIcon { let themeName: String }
 nonisolated struct EagleIconApplyResult {
     let errors: [String]
     let fileChangeCount: Int
@@ -104,7 +104,7 @@ nonisolated struct EagleIconApplyResult {
     let spec: ChangeSpec
     var name: String { spec.name }
     func backUpPNGIcons() { Context.note("backup:" + name) }
-    func setPNGIcons(icon: LaraThemedIcon, shape: EagleIconShape) throws -> Int {
+    func setPNGIcons(icon: EagleThemedIcon, shape: EagleIconShape) throws -> Int {
         precondition(shape.value == "fixture-shape" && icon.themeName == spec.theme)
         Context.note("set:\(name):\(icon.themeName)")
         if spec.setError {
@@ -119,9 +119,9 @@ nonisolated struct EagleIconApplyResult {
         }
     }
 }
-@MainActor struct LaraAppIconChange {
+@MainActor struct EagleAppIconChange {
     let app: FixtureApp
-    let icon: LaraThemedIcon?
+    let icon: EagleThemedIcon?
 }
 
 @MainActor final class FixtureFileManager {
@@ -146,13 +146,13 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
     var applyMessage = "initial" { didSet { Context.note("message:" + applyMessage) } }
     init() {}
     func createDirectoriesIfNeeded() { Context.note("roots") }
-    func neededChanges() throws -> [LaraAppIconChange] {
+    func neededChanges() throws -> [EagleAppIconChange] {
         Context.note("needed")
         if Context.scenario.neededError {
             throw NSError(domain: "FixtureNeeded", code: 10, userInfo: [NSLocalizedDescriptionKey: "needed changes failed"])
         }
         return Context.scenario.changes.map { spec in
-            LaraAppIconChange(app: FixtureApp(spec: spec), icon: spec.theme.map { LaraThemedIcon(themeName: $0) })
+            EagleAppIconChange(app: FixtureApp(spec: spec), icon: spec.theme.map { EagleThemedIcon(themeName: $0) })
         }
     }
 }

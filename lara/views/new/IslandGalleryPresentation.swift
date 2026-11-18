@@ -541,7 +541,7 @@ struct IslandGalleryView: View {
     private var accessSheet: some View {
         NavigationStack {
             ScrollView {
-                LaraAccessView(compact: true) { showAccess = false }.padding(20)
+                EagleAccessView(compact: true) { showAccess = false }.padding(20)
             }
             .navigationTitle(LaraL10n.text(en: "Prepare Eagle", es: "Preparar Eagle"))
             .navigationBarTitleDisplayMode(.inline)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum LaraAccessState: Equatable {
+enum EagleAccessState: Equatable {
     case idle
     case preparing(String, Double?)
 #if EAGLE_A18_PREPARE_LAB
@@ -10,10 +10,10 @@ enum LaraAccessState: Equatable {
     case failed(String)
 }
 
-struct LaraAccessView: View {
+struct EagleAccessView: View {
     @ObservedObject private var mgr = laramgr.shared
     @Environment(\.colorScheme) private var colorScheme
-    @State private var state: LaraAccessState = .idle
+    @State private var state: EagleAccessState = .idle
 #if EAGLE_A18_PREPARE_LAB
     @State private var labAttemptLocked = false
 #endif

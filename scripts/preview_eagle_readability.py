@@ -12,7 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('simulator')
     args = parser.parse_args()
-    source = (ROOT / 'lara/views/new/LaraAccessView.swift').read_text()
+    source = (ROOT / 'lara/views/new/EagleAccessView.swift').read_text()
     start = source.index('private struct EaglePrepareButtonLabel:')
     end = source.index('/// Touch-down reaction:', start)
     code = source[start:end]
