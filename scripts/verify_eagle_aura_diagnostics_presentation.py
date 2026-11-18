@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsPresentation.swift"
 MARKERS = ["private var islandHardwareUnavailableMessage:","private func rgb255String(","private var activeModuleCount:","private var verifiedSurfaceSummary:"]
 BRIDGES = ["private var islandHardwareUnavailableMessage: String {\n        diagnosticsPresentation.islandHardwareUnavailableMessage\n    }","private func rgb255String(_ red: Double, _ green: Double, _ blue: Double) -> String {\n        diagnosticsPresentation.rgb255String(red, green, blue)\n    }","private var activeModuleCount: Int {\n        diagnosticsPresentation.activeModuleCount\n    }","private var verifiedSurfaceSummary: String {\n        diagnosticsPresentation.verifiedSurfaceSummary\n    }"]
@@ -38,7 +38,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / path).read_text() for path in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     mutations = [
         (0, "supportedAvailability: .supported", "supportedAvailability: .unknown"),

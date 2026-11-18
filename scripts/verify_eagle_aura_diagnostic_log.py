@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift"
 MARKER = "private enum AuraStudioDiagnostics {"
@@ -67,7 +67,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / path).read_text() for path in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     mutations = [
         (0, "stage, detail,", "detail, stage,"),

@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from verify_eagle_aura_result_feedback import read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -90,7 +91,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     previous = public_file(SCENE_FEATURES)
     scene_marker = "    /// Resolves a saved Scene Aura profile"

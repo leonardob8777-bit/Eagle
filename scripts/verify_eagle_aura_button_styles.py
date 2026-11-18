@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioButtonStyles.swift"
 NAMES = ("applyButtonForeground", "applyButtonBackground")
@@ -69,7 +69,8 @@ def verify_texts(view, source):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, source = [(repo / path).read_text() for path in (VIEW, SOURCE)]
+    view = read_aura_view(repo)
+    source = (repo / SOURCE).read_text()
     verify_texts(view, source)
     mutations = [
         (0, "isDisabled: { isApplyButtonDisabled }", "isDisabled: { false }"),

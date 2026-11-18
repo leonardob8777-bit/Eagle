@@ -47,11 +47,11 @@ private typealias AuraStudioMode = EagleAuraStudioMode
 
 private extension EagleAuraStudioMode {
     var title: String {
-        title(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        title(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
 
     var summary: String {
-        summary(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        summary(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
 }
 
@@ -61,7 +61,7 @@ private typealias AuraStudioOperationStep = EagleAuraStudioOperationStep
 
 private extension EagleAuraStudioOperationStep {
     var localizedName: String {
-        localizedName(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        localizedName(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
 }
 
@@ -250,7 +250,7 @@ struct AuraStudioView: View {
             selectedTargetTitle: { selectedTarget.title },
             selectedTargetIsIsland: { selectedTarget == .island },
             selectedMode: { selectedMode },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         )
     }
 
@@ -367,13 +367,13 @@ struct AuraStudioView: View {
                 return Alert(
                     title: Text("Aura Studio"),
                     message: Text(notice.message),
-                    primaryButton: .default(Text(LaraL10n.text(
+                    primaryButton: .default(Text(EagleLocalization.text(
                         en: "Respring now",
                         es: "Respring ahora"
                     ))) {
                         mgr.respring()
                     },
-                    secondaryButton: .cancel(Text(LaraL10n.text(
+                    secondaryButton: .cancel(Text(EagleLocalization.text(
                         en: "Later",
                         es: "Después"
                     )))
@@ -392,7 +392,7 @@ struct AuraStudioView: View {
                 VStack(spacing: 12) {
                     EagleRainbowSpinner(size: 28)
                         Text(applyStage.isEmpty
-                             ? LaraL10n.text(
+                             ? EagleLocalization.text(
                                 en: "Preparing a safe system update…",
                                 es: "Preparando una actualización segura…"
                              )
@@ -400,7 +400,7 @@ struct AuraStudioView: View {
                         .font(.headline)
                         .multilineTextAlignment(.center)
                     if operationStepCount > 0 {
-                        Text(LaraL10n.text(
+                        Text(EagleLocalization.text(
                             en: "Step \(min(operationStepIndex, operationStepCount)) of \(operationStepCount)",
                             es: "Paso \(min(operationStepIndex, operationStepCount)) de \(operationStepCount)"
                         ))
@@ -605,7 +605,7 @@ struct AuraStudioView: View {
             }
             .eagleSurfaceShadow(cornerRadius: 28, radius: 12, y: 5)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(LaraL10n.text(
+            .accessibilityLabel(EagleLocalization.text(
                 en: "\(selectedTarget.title) preview, \(selectedMode.title)",
                 es: "Vista previa de \(selectedTarget.title), \(selectedMode.title)"
             ))
@@ -623,7 +623,7 @@ struct AuraStudioView: View {
         VStack(alignment: .leading, spacing: 12) {
             if availableModes.count > 1 {
                 Picker(
-                    LaraL10n.text(en: "Light Style", es: "Estilo de luz"),
+                    EagleLocalization.text(en: "Light Style", es: "Estilo de luz"),
                     selection: Binding(get: { selectedMode }, set: { selectedMode = $0 })
                 ) {
                     ForEach(availableModes) { mode in
@@ -647,11 +647,11 @@ struct AuraStudioView: View {
             Divider()
 
             HStack {
-                Text(LaraL10n.text(en: "Color", es: "Color"))
+                Text(EagleLocalization.text(en: "Color", es: "Color"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 ColorPicker(
-                    LaraL10n.text(en: "Custom color", es: "Color personalizado"),
+                    EagleLocalization.text(en: "Custom color", es: "Color personalizado"),
                     selection: auraColorBinding,
                     supportsOpacity: false
                 )
@@ -695,7 +695,7 @@ struct AuraStudioView: View {
                     .accessibilityLabel(preset.name)
                     .accessibilityValue(
                         presetIsSelected(preset) && !selectedMode.usesFixedPalette
-                            ? LaraL10n.text(en: "Selected", es: "Seleccionado")
+                            ? EagleLocalization.text(en: "Selected", es: "Seleccionado")
                             : ""
                     )
                 }
@@ -732,11 +732,11 @@ struct AuraStudioView: View {
                     }
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
                     .accessibilityLabel(
-                        LaraL10n.text(en: "Animated rainbow", es: "Arcoíris animado")
+                        EagleLocalization.text(en: "Animated rainbow", es: "Arcoíris animado")
                     )
                     .accessibilityValue(
                         selectedMode == .rainbow
-                            ? LaraL10n.text(en: "Selected", es: "Seleccionado")
+                            ? EagleLocalization.text(en: "Selected", es: "Seleccionado")
                             : ""
                     )
                 }
@@ -775,7 +775,7 @@ struct AuraStudioView: View {
             islandAvailable: { islandProfileAvailable },
             operationInProgress: { isApplying },
             modeTitle: { mode(for: $0).title },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).surfaceProfilesCard
     }
 
@@ -826,7 +826,7 @@ struct AuraStudioView: View {
             surfaceBorder: { EagleVisualTheme.surfaceBorder(for: colorScheme) },
             isDisabled: { isApplyButtonDisabled },
             targetTitle: { selectedTarget.title },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).button
     }
 
@@ -839,7 +839,7 @@ struct AuraStudioView: View {
             localSafetyBlocked: { applySafetyBlocked },
             remoteSafetyLocked: { mgr.rcSafetyLocked },
             targetTitle: { selectedTarget.title },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).button
     }
 
@@ -847,7 +847,7 @@ struct AuraStudioView: View {
         VStack(alignment: .leading, spacing: 12) {
             if applySafetyBlocked || mgr.rcSafetyLocked {
                 Label(
-                    LaraL10n.text(
+                    EagleLocalization.text(
                         en: "Safety lock active for this Eagle run",
                         es: "Bloqueo de seguridad activo durante esta ejecución de Eagle"
                     ),
@@ -856,7 +856,7 @@ struct AuraStudioView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.orange)
 
-                Text(LaraL10n.text(
+                Text(EagleLocalization.text(
                     en: "Aura Studio will not retry after an unverified call, timeout, SpringBoard restart, or main-thread error. Export the report, then fully close and reopen Eagle before another test.",
                     es: "Aura Studio no volverá a intentarlo después de una llamada no verificada, un tiempo agotado, un reinicio de SpringBoard o un error del hilo principal. Exporta el informe y luego cierra y abre Eagle completamente antes de otra prueba."
                 ))
@@ -871,7 +871,7 @@ struct AuraStudioView: View {
                     )
                 } label: {
                     Label(
-                        LaraL10n.text(en: "Build Report", es: "Crear informe"),
+                        EagleLocalization.text(en: "Build Report", es: "Crear informe"),
                         systemImage: "doc.text.magnifyingglass"
                     )
                 }
@@ -880,7 +880,7 @@ struct AuraStudioView: View {
                 if let diagnosticsURL {
                     ShareLink(item: diagnosticsURL) {
                         Label(
-                            LaraL10n.text(en: "Share", es: "Compartir"),
+                            EagleLocalization.text(en: "Share", es: "Compartir"),
                             systemImage: "square.and.arrow.up"
                         )
                     }
@@ -901,7 +901,7 @@ struct AuraStudioView: View {
     }
 
     private var presets: [(name: String, red: Double, green: Double, blue: Double)] {
-        EagleAuraStudioColors.presets(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        EagleAuraStudioColors.presets(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
 
     private func presetIsSelected(
@@ -1013,7 +1013,7 @@ struct AuraStudioView: View {
             activeMode: { activeMode(for: $0) },
             draftMatchesActive: { draftMatchesActive($0) },
             modeTitle: { $0.title },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).profileStatusText(for: target)
     }
 
@@ -1049,7 +1049,7 @@ struct AuraStudioView: View {
             readActiveFlags: { EagleStoredThemeValues.flags(activeFlagsRaw) },
             readSupportedFlags: { deviceSupportedFlags },
             channel255: { channel255($0) },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         )
     }
 
@@ -1191,7 +1191,7 @@ struct AuraStudioView: View {
                 recordDiagnostics: { diagnosticsURL = makeDiagnosticsReport(summary: $0) },
                 resetOperationUI: { resetOperationUI() },
                 endGate: { AuraStudioApplyGate.end() },
-                localizedText: { LaraL10n.text(en: $0, es: $1) },
+                localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 showNotice: { notice = AuraStudioNotice(message: $0) }
             ).failBeforeNativeCall(reason)
         }
@@ -1222,7 +1222,7 @@ struct AuraStudioView: View {
                 log: { AuraStudioDiagnostics.log($0, $1) },
                 recordDiagnostics: { diagnosticsURL = makeDiagnosticsReport(summary: $0) },
                 resetOperationUI: { resetOperationUI() },
-                localizedText: { LaraL10n.text(en: $0, es: $1) },
+                localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 showNotice: { notice = AuraStudioNotice(message: $0) }
             ).failAfterNativeCall(reason, result: result, userDetail: userDetail)
         }
@@ -1246,7 +1246,7 @@ struct AuraStudioView: View {
                 resetOperationUI: { resetOperationUI() },
                 endGate: { AuraStudioApplyGate.end() },
                 errorMessage: { message(for: $0) },
-                localizedText: { LaraL10n.text(en: $0, es: $1) },
+                localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 showNotice: { notice = AuraStudioNotice(message: $0) }
             ).finishVerifiedRollback(
                 result,
@@ -1286,7 +1286,7 @@ struct AuraStudioView: View {
                         motionDegraded: $3, appliedMode: $4
                     )
                 },
-                localizedText: { LaraL10n.text(en: $0, es: $1) },
+                localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 informationKind: EagleNoticeKind.information,
                 errorKind: EagleNoticeKind.error,
                 successKind: EagleNoticeKind.success,
@@ -1303,7 +1303,7 @@ struct AuraStudioView: View {
                 readApplying: { isApplying },
                 writeStepIndex: { operationStepIndex = $0 },
                 writeStage: { applyStage = $0 },
-                localizedText: { LaraL10n.text(en: $0, es: $1) },
+                localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 log: { AuraStudioDiagnostics.log($0, $1) },
                 complete: { completeSuccess() }
             ) else { return }
@@ -1345,7 +1345,7 @@ struct AuraStudioView: View {
                     operation: operation,
                     targetPID: targetPID,
                     writeStage: { applyStage = $0 },
-                    localizedText: { LaraL10n.text(en: $0, es: $1) },
+                    localizedText: { EagleLocalization.text(en: $0, es: $1) },
                     log: { AuraStudioDiagnostics.log($0, $1) }
                 )
                 let started = Date()
@@ -1359,7 +1359,7 @@ struct AuraStudioView: View {
                     readFinished: { nativeFinished },
                     writeStage: { applyStage = $0 },
                     writeDeadlineExceeded: { hardDeadlineExceeded = $0 },
-                    localizedText: { LaraL10n.text(en: $0, es: $1) },
+                    localizedText: { EagleLocalization.text(en: $0, es: $1) },
                     log: { AuraStudioDiagnostics.log($0, $1) },
                     quarantine: { mgr.quarantineRemoteCall(reason: $0) },
                     writeSafetyBlocked: { applySafetyBlocked = $0 },
@@ -1416,7 +1416,7 @@ struct AuraStudioView: View {
                             writeNewlyApplied: { newlyApplied = $0 },
                             readHealthy: { process.isHealthy },
                             readTimedOut: { process.lastCallTimedOut },
-                            localizedText: { LaraL10n.text(en: $0, es: $1) },
+                            localizedText: { EagleLocalization.text(en: $0, es: $1) },
                             failAfter: { failAfterNativeCall($0, result: $1, userDetail: $2) }
                         ).admit(
                             result: result,
@@ -1479,7 +1479,7 @@ struct AuraStudioView: View {
                                 }
                             },
                             log: { AuraStudioDiagnostics.log($0, $1) },
-                            localizedText: { LaraL10n.text(en: $0, es: $1) },
+                            localizedText: { EagleLocalization.text(en: $0, es: $1) },
                             errorMessage: { message(for: $0) },
                             failAfter: { failAfterNativeCall($0, result: $1, userDetail: $2) },
                             finishRollback: { finishVerifiedRollback($0, step: $1, reason: $2) }
@@ -1524,7 +1524,7 @@ struct AuraStudioView: View {
             modeTitle: { $0.title },
             channelTitle: { releaseChannel.title },
             errorMessage: { message(for: $0) },
-            localizedText: { LaraL10n.text(en: $0, es: $1) },
+            localizedText: { EagleLocalization.text(en: $0, es: $1) },
             log: { AuraStudioDiagnostics.log($0, $1) },
             showNotice: { notice = AuraStudioNotice(message: $0) },
             finish: { finish(message: $0) }
@@ -1584,7 +1584,7 @@ struct AuraStudioView: View {
             writeStepCount: { operationStepCount = $0 },
             writeOperationID: { activeOperationID = $0 },
             writeStage: { applyStage = $0 },
-            localizedText: { LaraL10n.text(en: $0, es: $1) },
+            localizedText: { EagleLocalization.text(en: $0, es: $1) },
             log: { AuraStudioDiagnostics.log($0, $1) },
             scheduleOnMain: { DispatchQueue.main.async(execute: $0) },
             endGate: { AuraStudioApplyGate.end() },
@@ -1624,7 +1624,7 @@ struct AuraStudioView: View {
             dockFlag: Flag.dock,
             lockFlag: Flag.lock,
             modeTitle: { $0.title },
-            localizedText: { LaraL10n.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         )
     }
 }

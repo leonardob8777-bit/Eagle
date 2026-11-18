@@ -6,7 +6,7 @@ import tempfile
 import textwrap
 
 from verify_eagle_dock_apply_flow import declaration, replace_once
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 PROGRESS = "lara/EagleCore/AuraStudio/EagleAuraStudioStepProgress.swift"
 FLOW = "lara/EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift"
@@ -212,7 +212,7 @@ def verify_texts(view, progress, flow, schedule=None):
 def main():
     repo = Path(__file__).resolve().parents[1]
     import verify_eagle_aura_progress_scheduling as scheduling
-    values = [(repo / path).read_text() for path in (VIEW, PROGRESS, FLOW, scheduling.CORE)]
+    values = [read_aura_view(repo)] + [(repo / path).read_text() for path in (PROGRESS, FLOW, scheduling.CORE)]
     verify_texts(*values)
     for index, before, after in [
         (3, "scheduleAfter(10, softProgressWork)", "scheduleAfter(9, softProgressWork)"),

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_dock_apply_flow import declaration, replace_once
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDisplayGeometry.swift"
 ADAPTER = "lara/EagleAdapters/AuraStudio/EagleAuraStudioDisplayMetrics.swift"
@@ -92,7 +92,7 @@ def verify_texts(view, core, adapter):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    sources = [(repo / p).read_text() for p in (VIEW, CORE, ADAPTER)]
+    sources = [read_aura_view(repo)] + [(repo / p).read_text() for p in (CORE, ADAPTER)]
     verify_texts(*sources)
     mutations = [
         (0, "compactIslandFrame(readModel: { devicemachine() })", "compactIslandFrame(readModel: { \"iPhone15,2\" })"),

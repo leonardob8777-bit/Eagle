@@ -30,7 +30,7 @@ app.mkdir()
 swift = work / "Preview.swift"
 swift.write_text("""
 import SwiftUI
-enum LaraL10n { static func text(en: String, es: String) -> String { en } }
+enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 """ + bar + """
 @main struct RainbowPreviewApp: App {
     var body: some Scene {

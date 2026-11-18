@@ -56,7 +56,7 @@ presentation = presentation.replace(".scrollIndicators(.hidden)", '''.scrollIndi
                     }
                 }
             }''', 1)
-language = (repo / "lara/EagleCore/Localization/EagleLocalization.swift").read_text() + "\n" + (repo / "lara/config/EagleLocalizationCompatibility.swift").read_text()
+language = (repo / "lara/EagleCore/Localization/EagleLocalization.swift").read_text()
 stub = r'''
 nonisolated enum IslandLiveMedia {
     static let previewURL = URL(string: "https://example.test/singularity-live.gif")!

@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"
 BRIDGES = ["private typealias AuraStudioOperation = EagleAuraStudioOperation","private typealias AuraStudioOperationStep = EagleAuraStudioOperationStep\n\nprivate extension EagleAuraStudioOperationStep {\n    var localizedName: String {\n        localizedName(localizedText: { LaraL10n.text(en: $0, es: $1) })\n    }\n}","        let requestedProfileMode = operation.requestedProfileMode","        let steps = EagleAuraStudioOperation.steps(\n            for: requestedFlags,\n            islandFlag: Flag.island,\n            dockFlag: Flag.dock\n        )"]
 PREFIX = "import Foundation\n\n/// Operation values and ordered descriptors only; authorization and native execution stay in the caller.\n"
@@ -45,7 +45,8 @@ def verify_texts(view, core):
     assert compact(core) == compact(expected_core()), "Operation values/step planning changed"
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     cases = [
         (0, "let requestedProfileMode = context.requestedProfileMode", "let requestedProfileMode = AuraStudioMode.glow"),

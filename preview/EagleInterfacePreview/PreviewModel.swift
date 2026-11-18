@@ -18,7 +18,7 @@ enum PreviewFilter: String, CaseIterable, Identifiable {
 /// Presentation-only localization shim used by the unchanged notification UI.
 /// This app has a separate bundle and preferences from the installed Eagle.
 @MainActor
-enum LaraL10n {
+enum EagleLocalization {
     static let languageKey = "eagle.interfacePreview.language"
     static func text(en: String, es: String) -> String {
         UserDefaults.standard.string(forKey: languageKey) == "en" ? en : es
@@ -57,7 +57,7 @@ private enum PreviewResourceTransport {
 @MainActor
 final class EagleInterfacePreviewModel: ObservableObject {
     @Published var language: String {
-        didSet { UserDefaults.standard.set(language, forKey: LaraL10n.languageKey) }
+        didSet { UserDefaults.standard.set(language, forKey: EagleLocalization.languageKey) }
     }
     @Published var appearance: String {
         didSet { UserDefaults.standard.set(appearance, forKey: "eagle.interfacePreview.appearance") }
@@ -81,7 +81,7 @@ final class EagleInterfacePreviewModel: ObservableObject {
     init() {
         let args = ProcessInfo.processInfo.arguments
         language = args.contains("--english") ? "en" :
-            (UserDefaults.standard.string(forKey: LaraL10n.languageKey) ?? "es")
+            (UserDefaults.standard.string(forKey: EagleLocalization.languageKey) ?? "es")
         appearance = args.contains("--light") ? "light" : (args.contains("--dark") ? "dark" :
             (UserDefaults.standard.string(forKey: "eagle.interfacePreview.appearance") ?? "system"))
         store = EagleDockGalleryStore(
@@ -90,12 +90,12 @@ final class EagleInterfacePreviewModel: ObservableObject {
                 downloader: EagleDockGalleryPackageDownloader(fetch: { try await PreviewResourceTransport.fetch($0) })
             ),
             catalogFailureMessage: {
-                LaraL10n.text(en: "The local test collection could not be loaded.",
+                EagleLocalization.text(en: "The local test collection could not be loaded.",
                               es: "No se pudo cargar la colección local de prueba.")
             },
             diagnostics: { { _ in } }
         )
-        UserDefaults.standard.set(language, forKey: LaraL10n.languageKey)
+        UserDefaults.standard.set(language, forKey: EagleLocalization.languageKey)
         // App-level forwarding only; production Core/Store is not edited.
         storeSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
@@ -248,9 +248,9 @@ final class EagleInterfacePreviewModel: ObservableObject {
             try require(positionX == 0 && positionY == 0, "position reset")
             let originalLanguage = language
             language = "en"
-            try require(LaraL10n.text(en: "English", es: "Español") == "English", "English binding")
+            try require(EagleLocalization.text(en: "English", es: "Español") == "English", "English binding")
             language = "es"
-            try require(LaraL10n.text(en: "English", es: "Español") == "Español", "Spanish binding")
+            try require(EagleLocalization.text(en: "English", es: "Español") == "Español", "Spanish binding")
             language = originalLanguage
             await runPreparationDemo()
             try require(demoState == .ready && progress == 1, "visual preparation demo")

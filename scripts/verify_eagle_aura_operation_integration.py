@@ -12,7 +12,7 @@ from verify_eagle_dock_apply_flow import declaration
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view = (repo / ui.VIEW).read_text()
+    view = feedback.read_aura_view(repo)
     for check, paths in [(ui, [ui.CORE]), (feedback, [feedback.CORE]),
                          (completion, [completion.CORE]), (recovery, recovery.CORES),
                          (failure, [failure.CORE])]:

@@ -5,7 +5,7 @@ import hashlib
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 SOURCE = "lara/EagleAdapters/AuraStudio/EagleAuraStudioSurfacePicker.swift"
 MARKERS = ["private var surfaceProfilesCard: some View", "private func profileButton(for target:", "private var homeIconCompactLink: some View"]
@@ -110,7 +110,8 @@ def verify_texts(view, source):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, source = [(repo / p).read_text() for p in (VIEW, SOURCE)]
+    view = read_aura_view(repo)
+    source = (repo / SOURCE).read_text()
     verify_texts(view, source)
     mutations = [
         (0, "readEditingIcons: { editingIcons }", "readEditingIcons: { false }"),

@@ -6,12 +6,13 @@ import tempfile
 
 import verify_eagle_aura_session_admission as session
 import verify_eagle_aura_result_admission as result
+from verify_eagle_aura_result_feedback import read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view = (repo / session.VIEW).read_text()
+    view = read_aura_view(repo)
     for check in (session, result):
         check.verify_texts(view, (repo / check.CORE).read_text())
     base = (repo / "scripts/verify_eagle_aura_session_admission.swift").read_text().split("@main struct Runner")[0]

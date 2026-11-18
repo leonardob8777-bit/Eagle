@@ -6,6 +6,7 @@ Real extracted code and exact bindings; no SwiftUI, system queries or executor.
 from pathlib import Path
 import subprocess
 import tempfile
+from verify_eagle_aura_result_feedback import read_aura_view
 from verify_eagle_dock_apply_flow import declaration
 import verify_eagle_aura_mode_policy as policy
 import verify_eagle_aura_draft_modes as drafts
@@ -18,7 +19,7 @@ import verify_eagle_aura_entry_flow as entry
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view = (repo / entry.VIEW).read_text()
+    view = read_aura_view(repo)
     modules = [policy, drafts, colors, profiles, status, reconciliation, entry]
     for module in modules:
         module.verify_texts(view, (repo / module.CORE).read_text())

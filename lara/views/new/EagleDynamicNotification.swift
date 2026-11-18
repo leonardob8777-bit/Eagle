@@ -362,7 +362,7 @@ private struct EagleNoticeCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(notice.title + ". " + notice.message)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint(LaraL10n.text(en: "Closes the notification", es: "Cierra la notificación"))
+            .accessibilityHint(EagleLocalization.text(en: "Closes the notification", es: "Cierra la notificación"))
         }
         .frame(width: l.width, height: l.canvasHeight, alignment: .topLeading)
         .onAppear { center.cardRect = l.cardRect }

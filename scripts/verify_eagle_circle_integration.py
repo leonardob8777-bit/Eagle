@@ -15,11 +15,12 @@ def read(path):
 def main():
     from verify_eagle_gallery_services import verify_texts as dock_check, VIEW_PATH, SERVICES_PATH, STORE_PATH
     from verify_eagle_island_filter import verify_texts as island_check, VIEW as ISLAND, MODEL
-    from verify_eagle_aura_mode_policy import verify_texts as aura_check, VIEW as AURA, CORE
+    from verify_eagle_aura_mode_policy import verify_texts as aura_check, CORE
+    from verify_eagle_aura_result_feedback import read_aura_view
 
     dock = read(VIEW_PATH)
     island = read(ISLAND)
-    aura = read(AURA)
+    aura = read_aura_view(REPO)
     checks = [
         (dock, lambda v: dock_check(v, read(SERVICES_PATH), read(STORE_PATH)), [
             ("id: theme.id, isLiked: favoriteIDs.contains(theme.id)", "id: theme.id, isLiked: true"),

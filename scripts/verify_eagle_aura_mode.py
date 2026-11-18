@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from verify_eagle_aura_result_feedback import read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -50,7 +51,8 @@ def verify_texts(public, view, core):
 
 def verify_sources(repo):
     public = public_view(repo)
-    view, core = [(repo / path).read_text() for path in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(public, view, core)
     mutations = [
         (1, "case rainbow = 4", "case rainbow = 5"),

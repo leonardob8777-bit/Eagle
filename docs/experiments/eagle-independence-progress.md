@@ -1,5 +1,21 @@
 # Eagle independence progress — 2026-11-09
 
+## Retirement of the legacy localization alias
+
+Aura Studio, dynamic notifications and the loading view now call
+`EagleLocalization` directly. The final 42 call-site substitutions preserve
+the existing strings and behavior. The compatibility alias is gone from
+app Swift sources. Preview callers and historical comparison fixtures
+have been updated. Eagle still reads the existing language preference key.
+
+The unsigned arm64e Debug app compiled. Localization checks passed for
+preference changes, current-language callbacks, bundle lookup and fallback.
+All 42 Aura Studio verifiers and the combined Dock, Island and Aura
+presentation fixture passed. Dynamic notification lifecycle and geometry
+checks passed on a temporary iOS simulator.
+The separate offline interface preview still stops at its pre-existing
+source registry size check. Device validation is pending.
+
 ## Direct localization in galleries and feature screens
 
 Sixteen Swift files now call `EagleLocalization` directly. The 441

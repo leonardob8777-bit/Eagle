@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 CORES = ["lara/EagleCore/AuraStudio/EagleAuraStudioPreflightFailure.swift","lara/EagleCore/AuraStudio/EagleAuraStudioVerifiedRollback.swift"]
 MARKERS = ["func failBeforeNativeCall(", "func finishVerifiedRollback("]
@@ -39,7 +39,8 @@ def verify_texts(view, preflight, rollback):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, preflight, rollback = [(repo / p).read_text() for p in (VIEW, *CORES)]
+    view = read_aura_view(repo)
+    preflight, rollback = [(repo / p).read_text() for p in CORES]
     verify_texts(view, preflight, rollback)
     cases = [
         (0, 0, "targetTitle: { operationTarget.title }", 'targetTitle: { "Dock" }'),

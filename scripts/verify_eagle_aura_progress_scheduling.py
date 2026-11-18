@@ -6,7 +6,7 @@ import tempfile
 import textwrap
 
 from verify_eagle_dock_apply_flow import replace_once
-from verify_eagle_aura_result_feedback import VIEW
+from verify_eagle_aura_result_feedback import read_aura_view
 
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioProgressSchedule.swift"
 ADAPTER = "lara/EagleAdapters/AuraStudio/EagleAuraStudioProgressScheduler.swift"
@@ -121,7 +121,7 @@ def verify_texts(view, core, adapter):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    values = [(repo / path).read_text() for path in (VIEW, CORE, ADAPTER)]
+    values = [read_aura_view(repo)] + [(repo / path).read_text() for path in (CORE, ADAPTER)]
     verify_texts(*values)
     for index, before, after in [
         (0, BRIDGE, BRIDGE.replace("progress: progress", "progress: wrongProgress")),

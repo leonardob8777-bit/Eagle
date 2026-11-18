@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-enum LaraL10n {
+enum EagleLocalization {
     static func text(en: String, es: String) -> String { es }
 }
 

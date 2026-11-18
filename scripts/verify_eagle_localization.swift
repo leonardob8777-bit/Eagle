@@ -34,7 +34,7 @@ import Foundation
         for (raw, prefix) in [("ru", "RU:"), ("vi", "VI:")] {
             defaults.setVolatileDomain([key: raw], forName: UserDefaults.argumentDomain)
             precondition(EagleLocalization.language.rawValue == raw)
-            precondition(LaraL10n.text(en: "Ready", es: "Listo") == prefix + "Ready")
+            precondition(EagleLocalization.text(en: "Ready", es: "Listo") == prefix + "Ready")
         }
         defaults.setVolatileDomain(savedArguments, forName: UserDefaults.argumentDomain)
 
@@ -51,12 +51,10 @@ import Foundation
             if let raw { arguments[key] = raw } else { arguments.removeValue(forKey: key) }
             defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
             precondition(EagleLocalization.language == expected)
-            precondition(LaraL10n.language == expected)
             precondition(EagleLocalization.language.rawValue == PublicLocalization.language.rawValue)
             for (english, spanish) in [("Ready", "Listo"), ("", ""), ("Eagle ✓", "Águila ✓")] {
                 let result = EagleLocalization.text(en: english, es: spanish)
                 precondition(result == (expected == .spanish ? spanish : english))
-                precondition(result == LaraL10n.text(en: english, es: spanish))
                 precondition(result == PublicLocalization.text(en: english, es: spanish))
             }
             let failure = expected == .spanish
@@ -68,12 +66,11 @@ import Foundation
                     ? "Translated ✓" : resourceKey
                 let result = EagleLocalization.localized(resourceKey)
                 precondition(result == translated)
-                precondition(result == LaraL10n.localized(resourceKey))
                 precondition(result == PublicLocalization.localized(resourceKey))
             }
         }
         let persistentAfter = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)
         precondition((persistentBefore as NSDictionary?) == (persistentAfter as NSDictionary?))
-        print("PASS: \(cases.count) preference/change cases, language metadata, live Gallery callback, text alias and \(hasResources ? "resource lookup" : "missing-bundle fallback")")
+        print("PASS: \(cases.count) preference/change cases, language metadata, live Gallery callback and \(hasResources ? "resource lookup" : "missing-bundle fallback")")
     }
 }

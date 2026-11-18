@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioDiagnosticsReport.swift"
 MARKER = "private func makeDiagnosticsReport("
 BRIDGE = "private func makeDiagnosticsReport(summary: String) -> URL? {\n        EagleAuraStudioDiagnosticsReport(\n            now: { Date() },\n            readLogs: { globallogger.logs },\n            makeHeader: { timestamp, summary in\n                [\n                    \"Eagle Aura Studio diagnostics\",\n                    \"timestamp=\\(timestamp)\",\n                    \"engine=\\(auraEngineBuild)\",\n                    \"operation=\\(activeOperationID ?? \"none\")\",\n                    \"operationKind=\\(operationIsRemoval ? \"remove\" : \"apply\")\",\n                    \"operationStep=\\(operationStepIndex)/\\(operationStepCount)\",\n                    \"summary=\\(summary)\",\n                    \"device=\\(devicemachine())\",\n                    \"islandHardware=\\(islandCompatibility.diagnosticsToken)\",\n                    \"ios=\\(ProcessInfo.processInfo.operatingSystemVersionString)\",\n                    \"dsready=\\(mgr.dsready)\",\n                    \"rcrunning=\\(mgr.rcrunning)\",\n                    \"rcready=\\(mgr.rcready)\",\n                    \"rcSafetyLocked=\\(mgr.rcSafetyLocked)\",\n                    \"rcError=\\(mgr.rcLastError ?? \"none\")\",\n                    \"selectedTarget=\\(selectedTarget.title)\",\n                    \"islandDraft=mode:\\(islandModeRaw) rgb:\\(rgb255String(islandRed, islandGreen, islandBlue))\",\n                    \"dockDraft=mode:\\(dockModeRaw) rgb:\\(rgb255String(dockRed, dockGreen, dockBlue))\",\n                    \"selectedFlags=0x\\(String(selectedFlags, radix: 16))\",\n                    \"activeFlags=0x\\(String(EagleStoredThemeValues.flags(activeFlagsRaw) & deviceSupportedFlags, radix: 16))\",\n                    \"activeIsland=mode:\\(activeIslandModeRaw) rgb:\\(activeIslandRed),\\(activeIslandGreen),\\(activeIslandBlue)\",\n                    \"activeDock=mode:\\(activeDockModeRaw) rgb:\\(activeDockRed),\\(activeDockGreen),\\(activeDockBlue)\",\n                    \"activeSpringBoardPID=\\(activeSpringBoardPID)\",\n                    \"currentSpringBoardPID=\\(\"SpringBoard\".withCString { find_process_pid($0) })\",\n                    \"displayZoomed=\\(displayGeometry.isDisplayZoomed)\",\n                    \"displayFactor=\\(String(format: \"%.4f,%.4f\", displayGeometry.xFactor, displayGeometry.yFactor))\",\n                    \"--- filtered log ---\",\n                ]\n            },\n            temporaryDirectory: { FileManager.default.temporaryDirectory },\n            writeReport: { try $0.write(to: $1, atomically: true, encoding: .utf8) },\n            log: { AuraStudioDiagnostics.log($0, $1) }\n        ).makeDiagnosticsReport(summary: summary)\n    }"
@@ -34,7 +34,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     cases = [
         (0, 'readLogs: { globallogger.logs }', 'readLogs: { [] }'),

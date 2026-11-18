@@ -11,9 +11,9 @@ enum EagleAppearanceMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .dark: return LaraL10n.text(en: "Dark", es: "Oscuro")
-        case .light: return LaraL10n.text(en: "Light", es: "Claro")
-        case .system: return LaraL10n.text(en: "System", es: "Sistema")
+        case .dark: return EagleLocalization.text(en: "Dark", es: "Oscuro")
+        case .light: return EagleLocalization.text(en: "Light", es: "Claro")
+        case .system: return EagleLocalization.text(en: "System", es: "Sistema")
         }
     }
 
@@ -545,7 +545,7 @@ struct EagleRainbowProgressBar: View {
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LaraL10n.text(
+        .accessibilityLabel(EagleLocalization.text(
             en: "Preparation progress",
             es: "Progreso de preparación"
         ))

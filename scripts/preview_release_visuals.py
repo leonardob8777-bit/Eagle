@@ -23,7 +23,7 @@ start = home.index('                        VStack(alignment: .leading, spacing:
 end = home.index('                                    NavigationLink(destination: AnimatedWallpapersView())', start)
 cards = home[start:end] + '\n}.buttonStyle(.plain).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))\n}\n}\n'
 welcome = (repo / 'lara/views/new/EagleBeta10WelcomeView.swift').read_text().split('#Preview')[0]
-language = (repo / 'lara/EagleCore/Localization/EagleLocalization.swift').read_text() + '\n' + (repo / 'lara/config/EagleLocalizationCompatibility.swift').read_text()
+language = (repo / 'lara/EagleCore/Localization/EagleLocalization.swift').read_text()
 theme = (repo / 'lara/EagleAdapters/Appearance/EagleVisualTheme.swift').read_text() + '\n' + (repo / 'lara/views/new/EagleRainbowLoadingView.swift').read_text().split('struct EagleBrandMark:')[0]
 badge = (repo / 'lara/views/new/EagleNewBadge.swift').read_text()
 stub = r'''
@@ -74,7 +74,7 @@ stub += cards + r'''
                 .padding(20)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(LaraL10n.text(en: "Customize", es: "Personalizar"))
+            .navigationTitle(EagleLocalization.text(en: "Customize", es: "Personalizar"))
         }
     }
 }
@@ -100,7 +100,7 @@ stub += cards + r'''
                             }.padding(20)
                         }
                         .background(Color(uiColor: .systemGroupedBackground))
-                        .navigationTitle(LaraL10n.text(en: "Updates", es: "Actualizaciones"))
+                        .navigationTitle(EagleLocalization.text(en: "Updates", es: "Actualizaciones"))
                         .navigationBarTitleDisplayMode(.inline)
                     }
                 } else { HomeCardsPreview() }

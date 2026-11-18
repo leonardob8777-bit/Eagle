@@ -14,6 +14,13 @@ CONTROLLER = "private var resultFeedback: EagleAuraStudioResultFeedback {\n     
 PREFIX = "import Foundation\n\n/// Result wording only. Native verification and result classification remain at the caller.\n@MainActor\nstruct EagleAuraStudioResultFeedback {\n    let islandFlag: UInt32\n    let screenFlag: UInt32\n    let batteryFlag: UInt32\n    let dockFlag: UInt32\n    let lockFlag: UInt32\n    let modeTitle: (EagleAuraStudioMode) -> String\n    let localizedText: (String, String) -> String\n\n    "
 SUBSTITUTIONS = [["private func","func",3],["AuraStudioMode","EagleAuraStudioMode",1],["appliedMode.title","modeTitle(appliedMode)",1],["Flag.island","islandFlag",1],["Flag.screen","screenFlag",1],["Flag.battery","batteryFlag",1],["Flag.dock","dockFlag",1],["Flag.lock","lockFlag",1],["LaraL10n.text(","localizedText(",35],["en: \"","\"",35],["es: \"","\"",35]]
 
+def read_aura_view(repo):
+    """Project current text calls onto the spelling in the historical source fixtures."""
+    source = (repo / VIEW).read_text()
+    assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    return source.replace("EagleLocalization.text(", "LaraL10n.text(")
+
+
 def public_file():
     return subprocess.check_output(["git", "show", f"{PUBLIC}:{VIEW}"], cwd=Path(__file__).resolve().parents[1], text=True)
 
@@ -43,7 +50,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     cases = [
         (0, "islandFlag: Flag.island", "islandFlag: Flag.dock"),

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Verify owned localization, the remaining text alias and late Gallery language reads.
+"""Verify owned localization, retired aliases and late Gallery language reads.
 
 Runtime checks use temporary macOS bundles and volatile defaults only. They do
 not install an app, access a device, change persisted preferences or use network.
 """
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,11 +18,6 @@ PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 LEGACY_PATH = "lara/config/LaraLanguage.swift"
 OWNED_PATH = "lara/EagleCore/Localization/EagleLocalization.swift"
 BRIDGE_PATH = "lara/config/EagleLocalizationCompatibility.swift"
-EXPECTED_BRIDGE = '''import Foundation
-
-// Keep existing call sites and stored preferences compatible during migration.
-typealias LaraL10n = EagleLocalization
-'''
 EXPECTED_CALLBACK = '''catalogFailureMessage: {
             EagleLocalization.text(
                 en: "The online collection could not be loaded.",
@@ -82,8 +78,13 @@ def verify_sources(repo):
     owned = without_chinese((repo / OWNED_PATH).read_text())
     assert owned == rename_types(public, "EagleLanguage", "EagleLocalization"), \
         "Owned language, preference, text or bundle lookup behavior differs from public Eagle"
-    bridge = (repo / BRIDGE_PATH).read_text()
-    assert bridge == EXPECTED_BRIDGE, "Legacy bridge must contain only the text alias"
+    assert not (repo / BRIDGE_PATH).exists(), "The obsolete text alias bridge returned"
+    legacy_names = re.compile(r"\b(?:LaraLanguage|LaraL10n)\b")
+    legacy_sources = [
+        path.relative_to(repo) for path in sorted((repo / "lara").rglob("*.swift"))
+        if legacy_names.search(path.read_text(encoding="utf-8"))
+    ]
+    assert not legacy_sources, f"Legacy localization names in app sources: {legacy_sources}"
     bootstrap = (repo / "lara/config/EagleGalleryServices.swift").read_text()
     callback = declaration(bootstrap, "catalogFailureMessage:")
     assert callback == EXPECTED_CALLBACK, "Gallery stopped reading the owned language lazily"
@@ -97,7 +98,7 @@ def verify_sources(repo):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public, callback = verify_sources(repo)
-    print("PASS: complete public localization parity, text alias and direct Gallery connection", flush=True)
+    print("PASS: complete public localization parity, no legacy app aliases and direct Gallery connection", flush=True)
     with tempfile.TemporaryDirectory(prefix="eagle-localization-") as directory:
         work = Path(directory)
         reference = work / "PublicLocalization.swift"
@@ -112,7 +113,7 @@ def main():
         subprocess.run([
             "xcrun", "--sdk", "macosx", "swiftc", "-parse-as-library", "-swift-version", "5",
             "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
-            str(repo / OWNED_PATH), str(repo / BRIDGE_PATH), str(reference), str(connection),
+            str(repo / OWNED_PATH), str(reference), str(connection),
             str(repo / "scripts/verify_eagle_localization.swift"), "-o", str(executable),
         ], check=True, timeout=55)
         # Separate processes avoid Bundle resource caches masking the missing-bundle branch.

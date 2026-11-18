@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
-from verify_eagle_aura_result_feedback import public_file, VIEW
+from verify_eagle_aura_result_feedback import public_file, read_aura_view
 CORE = "lara/EagleCore/AuraStudio/EagleAuraStudioUnverifiedFailure.swift"
 MARKER = "func failAfterNativeCall("
 BRIDGE = "func failAfterNativeCall(\n            _ reason: String,\n            result: Int32? = nil,\n            userDetail: String? = nil\n        ) {\n            EagleAuraStudioUnverifiedFailure(\n                operationID: operationID,\n                retainedVerified: retainedVerified,\n                newlyApplied: newlyApplied,\n                removedFlags: removedFlags,\n                islandFlag: Flag.island,\n                dockFlag: Flag.dock,\n                targetTitle: { operationTarget.title },\n                writeActiveFlags: { activeFlagsRaw = $0 },\n                readActiveFlags: { activeFlagsRaw },\n                writeActiveMode: { activeModeRaw = $0 },\n                writeIslandMode: { activeIslandModeRaw = $0 },\n                writeDockMode: { activeDockModeRaw = $0 },\n                writeSpringBoardPID: { activeSpringBoardPID = $0 },\n                currentSpringBoardPID: { \"SpringBoard\".withCString { find_process_pid($0) } },\n                quarantine: { mgr.quarantineRemoteCall(reason: $0) },\n                writeSafetyBlocked: { applySafetyBlocked = $0 },\n                lockGate: { AuraStudioApplyGate.lock() },\n                log: { AuraStudioDiagnostics.log($0, $1) },\n                recordDiagnostics: { diagnosticsURL = makeDiagnosticsReport(summary: $0) },\n                resetOperationUI: { resetOperationUI() },\n                localizedText: { LaraL10n.text(en: $0, es: $1) },\n                showNotice: { notice = AuraStudioNotice(message: $0) }\n            ).failAfterNativeCall(reason, result: result, userDetail: userDetail)\n        }"
@@ -35,7 +35,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    view, core = [(repo / p).read_text() for p in (VIEW, CORE)]
+    view = read_aura_view(repo)
+    core = (repo / CORE).read_text()
     verify_texts(view, core)
     cases = [
         (0, "readActiveFlags: { activeFlagsRaw }", "readActiveFlags: { 33 }"),
