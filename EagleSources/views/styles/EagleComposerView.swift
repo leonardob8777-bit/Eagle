@@ -101,7 +101,7 @@ private extension EagleComposerIntensity {
 
 struct EagleComposerView: View {
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @ObservedObject private var store = EagleCompositionStore.shared
     @State private var pickerItem: PhotosPickerItem?
     @State private var analysis: EagleComposerAnalysis?
@@ -847,7 +847,7 @@ struct CompleteStyleComparisonView: View {
     let proposedCardPack: CompleteStylePack
     let proposedPasscodePack: CompleteStylePack
 
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var currentCard: UIImage?
     @State private var currentDigits: [String: UIImage] = [:]

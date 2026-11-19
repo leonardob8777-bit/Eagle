@@ -9,7 +9,7 @@ import SwiftUI
 import Darwin
 
 struct RemoteView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var mgr: EagleAccessManager
     private let applicationEffects = EagleRemoteApplicationEffects()
     private let remoteFactory = EagleRemoteCallFactory()
     private let marketplaceEffects = EagleRemoteMarketplaceEffects()

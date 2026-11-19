@@ -49,7 +49,7 @@ def bootstrap_unit(repo):
     ], "Gallery Store import boundary changed"
     declaration(store, "@MainActor\nfinal class EagleDockGalleryStore:")
     assert all(name not in store for name in [
-        "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword",
+        "RemoteCall", "laramgr", "EagleAccessManager", "DockGalleryExecutor", "DarkSword",
         "LaraL10n", "CurrentArchiveDiagnostics", "static let shared", "RemoteDockGallery",
         "UIImage", "SwiftUI", "URLSession", "FileManager",
     ]), "Gallery Store regained an app, UI, transport, file or native engine dependency"
@@ -101,7 +101,7 @@ def bootstrap_unit(repo):
     assert "class RemoteDockGalleryStore" not in source and "class EagleDockGalleryStore" not in source, \
         "Gallery screen regained the Store class"
     assert all(name not in services for name in (
-        "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword",
+        "RemoteCall", "laramgr", "EagleAccessManager", "DockGalleryExecutor", "DarkSword",
     )), "Gallery composition includes a native engine dependency"
     return '''import SwiftUI
 
@@ -187,7 +187,7 @@ def main():
             assert architecture == "arm64", "Isolated library architecture changed"
             symbols = run(["xcrun", "nm", "-u", str(library)]).stdout
             forbidden_symbols = [
-                "laramgr", "RemoteCall", "DarkSword", "darksword", "grabkernel", "libxpf",
+                "laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "darksword", "grabkernel", "libxpf",
             ]
             undefined_lines = [
                 line for line in symbols.splitlines()

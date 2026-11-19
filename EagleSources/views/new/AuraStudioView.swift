@@ -87,7 +87,7 @@ struct AuraStudioView: View {
         static let supported = island | dock
     }
 
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 

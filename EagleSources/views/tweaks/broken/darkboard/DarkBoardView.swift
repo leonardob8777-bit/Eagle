@@ -67,7 +67,7 @@ private struct EagleIconShapePreviewMask: Shape {
 
 struct DarkBoardView: View {
     @ObservedObject private var manager = IconThemeManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var showImporter = false

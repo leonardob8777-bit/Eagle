@@ -31,8 +31,8 @@ let globallogger = FixtureLogger()
 @MainActor protocol SafetyHost: AnyObject {
     func deliverQuarantine(_ reason: String)
 }
-final class laramgr: ObservableObject {
-    static let shared = laramgr()
+final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     var dsready = false
     var sbxready = false
     var log = ""
@@ -63,11 +63,11 @@ final class laramgr: ObservableObject {
         preconditionFailure("Quarantine prepared a session")
     }
 }
-extension laramgr: SafetyHost {}
+extension EagleAccessManager: SafetyHost {}
 
 @main struct Checks {
     @MainActor static func main() async {
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let runtime = EagleIconRuntimeServices.legacy(manager: manager)
         precondition(events.withLock { $0.isEmpty }, "Constructing the facade delivered quarantine")
 

@@ -43,7 +43,7 @@ enum EagleDockGalleryStagingDirectory {
 assert production[production.index("@MainActor\nenum "):].strip() == expected, "Actor, default identifier, state-free API or public creation sequence changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue", "@unchecked",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue", "@unchecked",
     "FileManager.default", "removeItem", "moveItem", "write(",
 ]), "Staging creation gained app, I/O or scheduling dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

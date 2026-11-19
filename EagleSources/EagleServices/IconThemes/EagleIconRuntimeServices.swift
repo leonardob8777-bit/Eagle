@@ -3,9 +3,9 @@ import Foundation
 /// App composition for the icon feature's existing manager operations.
 @MainActor
 enum EagleIconRuntimeServices {
-    static let live = legacy(manager: laramgr.shared)
+    static let live = legacy(manager: EagleAccessManager.shared)
 
-    static func legacy(manager: laramgr) -> EagleIconRuntimeAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleIconRuntimeAccess {
         EagleIconRuntimeAccess(
             prepared: { manager.dsready },
             sandboxReady: { manager.sbxready },

@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct TweaksView: View {
-    @ObservedObject var mgr: laramgr
+    @ObservedObject var mgr: EagleAccessManager
     
     var body: some View {
         NavigationStack {

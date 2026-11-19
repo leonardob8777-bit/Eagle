@@ -139,7 +139,7 @@ struct IslandGalleryApplyResult {
 final class IslandGalleryExecutor {
     static let shared = IslandGalleryExecutor()
 
-    private let manager = laramgr.shared
+    private let manager = EagleAccessManager.shared
     private let islandFlag: UInt32 = 1
     private let supportedFlags: UInt32 = 1 | (1 << 5)
     private var operationInProgress = false

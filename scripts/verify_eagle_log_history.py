@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
+from manager_name_test_support import project_previous_manager_name
 from verify_eagle_core_module_build import declaration
 from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
@@ -138,7 +139,7 @@ def verify_manager_sources(repo):
          '    func logmsg(_ message: String) {\n        diagnostics.enqueue(message, retaining: self)\n    }'),
     ):
         expected = replace_once(expected, old, new)
-    current = (repo / MANAGER_PATH).read_text()
+    current = project_previous_manager_name((repo / MANAGER_PATH).read_text())
     # Engine lifecycle now evolves independently. Verify the exact history
     # boundaries instead of freezing unrelated manager code to the old commit.
     assert current.count(HISTORY_BRIDGE) == 1

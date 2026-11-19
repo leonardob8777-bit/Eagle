@@ -126,7 +126,7 @@ private enum HomeIconNeonApplyGate {
 struct HomeIconNeonView: View {
     var embedded = false
 
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage(EagleReleaseChannel.storageKey) private var releaseChannelRaw =

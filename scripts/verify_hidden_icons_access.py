@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
+from manager_name_test_support import require_no_manager_dependency
 
 from host_access_contract import normalize_tweaks_host
 
@@ -24,8 +26,8 @@ for old, new, count in substitutions:
     assert before.count(old) == count, old
     before = before.replace(old, new)
 current = (root / view_path).read_text()
-assert current == before, "Hidden Icons UI, confirmation or error handling changed"
-assert "laramgr" not in current[:current.index("#Preview")]
+assert project_previous_manager_name(current) == before, "Hidden Icons UI, confirmation or error handling changed"
+require_no_manager_dependency(current[:current.index("#Preview")])
 host_path = app_source_path("views/tweaks/TweaksView.swift")
 host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
@@ -36,7 +38,7 @@ host = host.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manage
 host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
 host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")
 assert host.count('ShowHiddenIconsView(access: .legacy(manager: mgr))') == 1
-assert normalize_tweaks_host(host) == (root / host_path).read_text(), "Hidden Icons host gate changed"
+assert normalize_tweaks_host(host) == project_previous_manager_name((root / host_path).read_text()), "Hidden Icons host gate changed"
 service = (root / app_source_path("EagleServices/Preferences/EagleHiddenIconsAccess.swift")).read_text()
 assert 'fileloc' not in current and 'fileloc' not in service
 assert '"/var/Managed Preferences/mobile/.GlobalPreferences.plist"' in service
@@ -47,7 +49,7 @@ print("PASS: exact Hidden Icons screen/host parity outside Eagle target substitu
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     @Published var vfsready = false
     var writes: [(String, Data, Bool)] = []
@@ -65,8 +67,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let original: [String: Any] = ["SBIconVisibility": true, "Unrelated": Data([1, 2])]
         let originalBytes = try PropertyListSerialization.data(fromPropertyList: original, format: .binary, options: 0)
         try originalBytes.write(to: plist)
-        let manager = laramgr()
-        let unrelated = laramgr()
+        let manager = EagleAccessManager()
+        let unrelated = EagleAccessManager()
         let dbPaths = ["applicationState.db", "applicationState.db-wal", "applicationState.db-shm"]
             .map { root.appendingPathComponent($0).path }
         let targets = EagleHiddenIconsTargets(

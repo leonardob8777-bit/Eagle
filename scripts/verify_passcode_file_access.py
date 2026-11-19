@@ -3,13 +3,14 @@
 
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
 
 
 root = Path(__file__).resolve().parents[1]
 manager = (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
-assert "laramgr" not in manager, "Passcode theme logic regained the inherited manager"
+require_no_manager_dependency(manager)
 assert manager.count("fileAccess.read(") == 3, "Passcode read boundary changed"
 assert manager.count("fileAccess.write(") == 3, "Passcode write/rollback boundary changed"
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-access-") as directory:
@@ -19,8 +20,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-access-") as directory:
         r'''
 import Foundation
 
-final class laramgr {
-    static let shared = laramgr()
+final class EagleAccessManager {
+    static let shared = EagleAccessManager()
     var fallback = Data("fallback".utf8)
     var readPath: String?
     var readMaximum = 0
@@ -51,16 +52,16 @@ let local = Data("local".utf8)
 try! local.write(to: URL(fileURLWithPath: localPath))
 let access = EaglePasscodeFileAccess.live
 require(access.read(localPath, 27) == local, "Readable local file did not win")
-require(laramgr.shared.readPath == nil, "VFS fallback ran for a local file")
-require(access.read(missingPath, 4096) == laramgr.shared.fallback, "VFS fallback result changed")
-require(laramgr.shared.readPath == missingPath && laramgr.shared.readMaximum == 4096,
+require(EagleAccessManager.shared.readPath == nil, "VFS fallback ran for a local file")
+require(access.read(missingPath, 4096) == EagleAccessManager.shared.fallback, "VFS fallback result changed")
+require(EagleAccessManager.shared.readPath == missingPath && EagleAccessManager.shared.readMaximum == 4096,
         "VFS fallback arguments changed")
 let payload = Data([1, 2, 3])
 require(access.write(missingPath, payload) == EaglePasscodeWriteResult(ok: true, message: "written"),
         "Successful write result changed")
-require(laramgr.shared.writePath == missingPath && laramgr.shared.writeData == payload,
+require(EagleAccessManager.shared.writePath == missingPath && EagleAccessManager.shared.writeData == payload,
         "Write arguments changed")
-laramgr.shared.writeResult = (false, "denied")
+EagleAccessManager.shared.writeResult = (false, "denied")
 require(access.write(missingPath, payload) == EaglePasscodeWriteResult(ok: false, message: "denied"),
         "Failed write result changed")
 print("PASS: passcode local read, VFS fallback and write result boundary")

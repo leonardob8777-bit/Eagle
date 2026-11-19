@@ -35,7 +35,7 @@ final class EagleToolsAccess: ObservableObject {
         issueSandboxToken(extensionClass, path)
     }
 
-    static func legacy(manager: laramgr) -> EagleToolsAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleToolsAccess {
         EagleToolsAccess(
             objectWillChange: manager.objectWillChange,
             engineReady: { manager.dsready },

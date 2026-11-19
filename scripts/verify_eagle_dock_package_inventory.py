@@ -20,7 +20,7 @@ reference = "import Foundation\nnonisolated func publicDockPackageInventory(_ en
 production = inventory.read_text()
 assert textwrap.dedent(rule).strip() == textwrap.dedent(production[production.index('        let expected'):production.index('        return files')]).strip(), "Filename rule changed during extraction"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
-assert all(name not in production for name in ["laramgr", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "URLSession"])
+assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "URLSession"])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 subprocess.run(["swiftc", *flags, "-typecheck", str(archive), str(inventory)], check=True)
 print("PASS: exact public filename rule isolated without the screen, access manager or I/O", flush=True)

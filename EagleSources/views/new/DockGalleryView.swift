@@ -68,7 +68,7 @@ private struct DockGalleryApplyResult {
 private final class DockGalleryExecutor {
     static let shared = DockGalleryExecutor()
 
-    private let manager = laramgr.shared
+    private let manager = EagleAccessManager.shared
     private let dockFlag: UInt32 = 1 << 5
     private let supportedFlags: UInt32 = 1 | (1 << 5)
 
@@ -367,7 +367,7 @@ private struct CurrentDockGalleryPort: EagleDockGalleryPort {
 struct DockGalleryView: View {
     private typealias MediaFilter = EagleDockGalleryMediaFilter
 
-    @ObservedObject private var manager = laramgr.shared
+    @ObservedObject private var manager = EagleAccessManager.shared
     @StateObject private var remoteGallery = EagleGalleryServices.dock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase

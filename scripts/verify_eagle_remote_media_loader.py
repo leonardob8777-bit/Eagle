@@ -22,7 +22,7 @@ current_view, _ = verify_sources(repo)
 assert current_view.count("@StateObject private var loader = EagleRemoteMediaLoader()") == 1
 assert current_view.count("EagleRemoteMediaLoader.clearCache()") == 1
 assert all(name not in adapter for name in (
-    "laramgr", "DarkSword", "RemoteCall", "LaraL10n", "SwiftUI", "WebKit",
+    "laramgr", "EagleAccessManager", "DarkSword", "RemoteCall", "LaraL10n", "SwiftUI", "WebKit",
 )), "Eagle-owned loader gained a screen or native engine dependency"
 print("PASS: media loader matches Eagle 1.0.7, including local previews and cache limits")
 print("PASS: owned preview and gallery composition preserve public view behavior and loader wiring")

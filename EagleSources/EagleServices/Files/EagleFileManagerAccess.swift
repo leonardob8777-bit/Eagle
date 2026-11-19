@@ -3,7 +3,7 @@ import Foundation
 
 /// File-manager access and readiness supplied by the current app engine.
 final class EagleFileManagerAccess: ObservableObject {
-    static let live = legacy(manager: laramgr.shared)
+    static let live = legacy(manager: EagleAccessManager.shared)
 
     let objectWillChange: ObservableObjectPublisher
     private let sandboxReady: () -> Bool
@@ -39,7 +39,7 @@ final class EagleFileManagerAccess: ObservableObject {
     func overwrite(at path: String, data: Data) -> Bool { writeData(path, data) }
     func overwrite(at path: String, from source: String) -> Bool { writeLocalFile(path, source) }
 
-    static func legacy(manager: laramgr) -> EagleFileManagerAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleFileManagerAccess {
         EagleFileManagerAccess(
             objectWillChange: manager.objectWillChange,
             sandboxReady: { manager.sbxready },

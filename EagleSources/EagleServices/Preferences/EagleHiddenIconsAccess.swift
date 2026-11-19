@@ -64,7 +64,7 @@ final class EagleHiddenIconsAccess: ObservableObject {
 }
 
 extension EagleHiddenIconsAccess {
-    static func legacy(manager: laramgr, targets: EagleHiddenIconsTargets = .live) -> EagleHiddenIconsAccess {
+    static func legacy(manager: EagleAccessManager, targets: EagleHiddenIconsTargets = .live) -> EagleHiddenIconsAccess {
         EagleHiddenIconsAccess(
             objectWillChange: manager.objectWillChange,
             targets: targets,

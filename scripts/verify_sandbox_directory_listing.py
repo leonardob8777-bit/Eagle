@@ -40,7 +40,7 @@ def verify_listing_migration(root):
     assert verify_edit_safety(root)[app_source_path("views/fm/FileSystemHelpers.swift")] == expected, "File access, recursive search or mutation changed outside listing/name delegation"
     adapter = (root / app_source_path("EagleAdapters/Files/EagleSandboxDirectoryListing.swift")).read_text()
     assert [line for line in adapter.splitlines() if line.startswith("import ")] == ["import Foundation"]
-    assert all(name not in adapter for name in ("UserDefaults", "laramgr", "RemoteCall", "vfs_", "santander"))
+    assert all(name not in adapter for name in ("UserDefaults", "laramgr", "EagleAccessManager", "RemoteCall", "vfs_", "santander"))
     assert '"/private/var/containers/Bundle/Application"' in adapter
     assert '"/var/containers/Bundle/Application"' in adapter
     return previous

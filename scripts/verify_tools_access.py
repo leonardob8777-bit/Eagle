@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/ToolsView.swift")
@@ -20,7 +21,7 @@ for old, new, count in [
 ]:
     assert before.count(old) == count, old
     before = before.replace(old, new)
-assert before == (root / path).read_text(), "Tools native diagnostics, UI or timing changed"
+assert before == project_previous_manager_name((root / path).read_text()), "Tools native diagnostics, UI or timing changed"
 host = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 before = before.replace('LaraL10n.', 'EagleLocalization.')
@@ -28,13 +29,13 @@ assert before.count('NavigationLink("Extra Tools", destination: ToolsView())') =
 assert before.replace(
     'NavigationLink("Extra Tools", destination: ToolsView())',
     'NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))',
-) == (root / host).read_text()
+) == project_previous_manager_name((root / host).read_text())
 
 swift = r'''
 import Combine
 import Foundation
 
-final class laramgr: ObservableObject {
+final class EagleAccessManager: ObservableObject {
     @Published var dsready = false
     @Published var sbxready = false
     var restarts = 0
@@ -51,8 +52,8 @@ final class laramgr: ObservableObject {
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleToolsAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isEngineReady && !access.isSandboxReady)

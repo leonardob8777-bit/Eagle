@@ -706,7 +706,7 @@ struct GestaltView: View {
 }
 
 #Preview {
-    GestaltView(access: .legacy(manager: laramgr.shared))
+    GestaltView(access: .legacy(manager: EagleAccessManager.shared))
 }
 
 func loadMutablePlistDictionary(from url: URL) throws -> NSMutableDictionary {

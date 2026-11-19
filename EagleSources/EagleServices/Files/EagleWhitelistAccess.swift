@@ -28,7 +28,7 @@ final class EagleWhitelistAccess: ObservableObject {
         vfsOverwrite(path, data)
     }
 
-    static func legacy(manager: laramgr) -> EagleWhitelistAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleWhitelistAccess {
         EagleWhitelistAccess(
             objectWillChange: manager.objectWillChange,
             sandboxReady: { manager.sbxready },

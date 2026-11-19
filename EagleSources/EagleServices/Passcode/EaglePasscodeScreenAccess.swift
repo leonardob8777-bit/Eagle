@@ -23,7 +23,7 @@ final class EaglePasscodeScreenAccess: ObservableObject {
         log(message)
     }
 
-    static func legacy(manager: laramgr) -> EaglePasscodeScreenAccess {
+    static func legacy(manager: EagleAccessManager) -> EaglePasscodeScreenAccess {
         EaglePasscodeScreenAccess(
             objectWillChange: manager.objectWillChange,
             sandboxReady: { manager.sbxready },

@@ -56,7 +56,7 @@ struct EagleWalletCardFileAccess {
 /// Temporary bridge for the current native VFS operations. It captures the
 /// supplied manager rather than consulting a global singleton.
 extension EagleWalletCardFileAccess {
-    static func legacy(manager: laramgr) -> Self {
+    static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             vfsReady: { manager.vfsready },
             vfsRead: { path, maximumSize in

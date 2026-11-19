@@ -5,7 +5,7 @@ struct CompleteStyleLivePreviewView: View {
     let onApply: (() -> Void)?
 
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPage = 0
 
@@ -285,7 +285,7 @@ private struct CompleteCardLivePage: View {
 
 struct CompleteStyleMixerView: View {
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @State private var wallpaperID = CompleteStylePack.all[1].id
     @State private var passcodeID = CompleteStylePack.all[3].id
     @State private var cardID = CompleteStylePack.all[0].id

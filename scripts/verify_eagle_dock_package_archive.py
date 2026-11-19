@@ -55,7 +55,7 @@ expected = '''nonisolated struct EagleDockGalleryPackageArchive {
 assert production[production.index("nonisolated struct "):].strip() == expected, "Package constructor or lazy forwarding changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "FileManager",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "FileManager",
     "URLSession", "Task", "DispatchQueue", "@unchecked", ": Sendable",
 ]), "Package boundary gained app, I/O, scheduling or Sendable dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

@@ -19,7 +19,7 @@ struct EagleLiquidGlassAccess {
 /// Temporary composition bridge. The manager remains the native writer while
 /// LiquidGlassView depends only on Eagle's access operations.
 extension EagleLiquidGlassAccess {
-    static func legacy(manager: laramgr) -> Self {
+    static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             ready: { manager.sbxready || manager.vfsready },
             overwrite: { path, data in

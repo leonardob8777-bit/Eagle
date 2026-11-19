@@ -56,7 +56,7 @@ helpers = filter_alias.replace("private ", "", 1) + "\n" + "\n".join(session_ali
     "private func rememberViewedTheme()", "private func stepRemote(_ step:",
 ])
 assert all(value not in helpers for value in (
-    "laramgr", "RemoteCall", "DockGalleryExecutor", "DarkSword", "URLSession", "FileManager",
+    "laramgr", "EagleAccessManager", "RemoteCall", "DockGalleryExecutor", "DarkSword", "URLSession", "FileManager",
 )), "Selection projection gained an out-of-scope dependency"
 harness = r'''
 import Foundation

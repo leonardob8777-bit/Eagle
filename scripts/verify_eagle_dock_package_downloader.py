@@ -48,7 +48,7 @@ try EagleDockGalleryPackageValidation.validateDownload(
 )
 return data'''
 assert actual == expected, "Package download pipeline changed beyond the public delegation"
-assert all(name not in production for name in ["laramgr", "LaraL10n", "UIKit", "SwiftUI", "FileManager", "Task", "DispatchQueue"])
+assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "FileManager", "Task", "DispatchQueue"])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 with tempfile.TemporaryDirectory(prefix="eagle-dock-package-downloader-") as directory:
     work = Path(directory)

@@ -8,7 +8,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @EnvironmentObject private var mgr: laramgr
+    @EnvironmentObject private var mgr: EagleAccessManager
     @ObservedObject private var logger = globallogger
     @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedmethod: method = .hybrid
     @AppStorage("logsdisplaymode") private var selectedlogsdisplaymode: logsdisplaymode = .toolbar
@@ -350,5 +350,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environmentObject(laramgr())
+        .environmentObject(EagleAccessManager())
 }

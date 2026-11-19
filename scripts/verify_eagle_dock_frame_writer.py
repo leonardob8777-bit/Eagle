@@ -43,7 +43,7 @@ enum EagleDockGalleryFrameWriter {
 assert production[production.index("@MainActor\nenum "):].strip() == expected, "Actor, default write, state-free API or public atomic delegation changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "FileManager", "URLSession",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "FileManager", "URLSession",
     "Task", "DispatchQueue", "@unchecked", "removeItem", "moveItem",
 ]), "Frame writing gained validation, cleanup, app or scheduling dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

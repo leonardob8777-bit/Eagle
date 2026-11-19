@@ -186,6 +186,6 @@ struct ShowHiddenIconsView: View {
 
 #Preview {
     NavigationStack {
-        ShowHiddenIconsView(access: .legacy(manager: laramgr.shared))
+        ShowHiddenIconsView(access: .legacy(manager: EagleAccessManager.shared))
     }
 }

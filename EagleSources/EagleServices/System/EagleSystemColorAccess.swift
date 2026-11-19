@@ -26,7 +26,7 @@ final class EagleSystemColorAccess: ObservableObject {
         overwrite(target, source)
     }
 
-    static func legacy(manager: laramgr) -> EagleSystemColorAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleSystemColorAccess {
         EagleSystemColorAccess(
             objectWillChange: manager.objectWillChange,
             ready: { manager.sbxready || manager.vfsready },

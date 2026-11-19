@@ -7,6 +7,7 @@ import tempfile
 from eagle_project_paths import app_source_path
 
 from host_access_contract import normalize_tweaks_host
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 reference = "e55684a"
@@ -34,7 +35,7 @@ before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manage
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
 before = before.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 assert before.count('ScreenTimeView()') == 1
-assert normalize_tweaks_host(before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')) == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')) == project_previous_manager_name((root / path).read_text())
 print('PASS: screen/host parity including readback after success or failure', flush=True)
 
 swift = r'''

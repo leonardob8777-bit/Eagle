@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build the actual Island Gallery UI in an isolated simulator preview app.
 
-Only access/apply operations and catalog transport are replaced. Images and
-SwiftUI presentation come from the real sources. Never connects to SpringBoard.
+Access/apply operations, catalog transport and public likes are replaced.
+Images and SwiftUI presentation come from the real sources. Never connects to
+SpringBoard.
 """
 from pathlib import Path
 import argparse
@@ -60,7 +61,32 @@ presentation = presentation.replace(".scrollIndicators(.hidden)", '''.scrollIndi
                 }
             }''', 1)
 language = (repo / app_source_path("EagleCore/Localization/EagleLocalization.swift")).read_text()
+visuals = "\n".join((repo / app_source_path(path)).read_text() for path in (
+    "views/new/EagleArrival.swift",
+    "views/new/EagleBackdrop.swift",
+    "views/new/EagleScreenBackdrop.swift",
+    "views/new/EaglePressableStyle.swift",
+    "views/new/EagleTouchPoint.swift",
+    "views/new/EagleSymbolMotion.swift",
+    "EagleAdapters/Appearance/EagleVisualTheme.swift",
+    "EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
+))
+likes = (repo / app_source_path("EagleCore/Likes/EagleLikes.swift")).read_text()
+likes_start = "struct EagleLikeButton: View {"
+likes_end = "struct EagleOnlineBadge: View {"
+assert likes.count(likes_start) == likes.count(likes_end) == 1
+# Keep the real heart/HOT controls; replace only their server-facing store below.
+likes_ui = likes[likes.index(likes_start):likes.index(likes_end)]
 stub = r'''
+@MainActor final class EagleLikes: ObservableObject {
+    enum Kind { case island }
+    static let shared = EagleLikes()
+    func count(_ kind: Kind, _ id: String) -> Int { 0 }
+    func sortedByLikes<T>(_ items: [T], _ kind: Kind, id: (T) -> String) -> [T] { items }
+    func hottest(_ kind: Kind, among ids: [String]) -> String? { nil }
+    func refresh(_ kind: Kind, favorites: Set<String>) async {}
+    func setLiked(_ kind: Kind, _ id: String, liked: Bool) {}
+}
 nonisolated enum IslandLiveMedia {
     static let previewURL = URL(string: "https://example.test/singularity-live.gif")!
     static let posterURL = URL(string: "https://example.test/singularity-live.png")!
@@ -69,8 +95,8 @@ nonisolated enum IslandLiveMedia {
         return try JSONDecoder().decode(IslandLiveCatalog.self, from: data).themes
     }
 }
-@MainActor final class laramgr: ObservableObject {
-    static let shared = laramgr()
+@MainActor final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var dsready = !CommandLine.arguments.contains("--needs-access")
 }
 struct IslandGalleryApplyResult { let succeeded: Bool; let message: String }
@@ -86,7 +112,7 @@ struct IslandGalleryApplyResult { let succeeded: Bool; let message: String }
 }
 struct EagleAccessView: View {
     var compact: Bool
-    var completion: (() -> Void)? = nil
+    var onReady: (() -> Void)? = nil
     var body: some View { Text("Access setup placeholder — isolated preview app") }
 }
 struct EagleRainbowSpinner: View {
@@ -109,7 +135,6 @@ extension View {
     @Published var isApplying = false
     var progress: Double = 0
 }
-enum EagleVisualTheme { static let accent = Color.purple }
 struct EagleBlockingProgress: View {
     let title: String
     let progress: Double
@@ -167,8 +192,7 @@ extension IslandGalleryView {
 }
 '''
 swift = work / "Gallery.swift"
-arrival = (repo / app_source_path("views/new/EagleArrival.swift")).read_text().split("extension View {", 1)[0]
-swift.write_text("\n".join((style, model, language, motion, position, media, presentation, shell, arrival, stub)))
+swift.write_text("\n".join((style, model, language, motion, position, media, presentation, shell, visuals, likes_ui, stub)))
 (app / "Info.plist").write_bytes(plistlib.dumps({
     "CFBundleIdentifier": "local.eagle.island-gallery-preview",
     "CFBundleExecutable": "IslandGalleryPreview", "CFBundleName": "Island Gallery Preview",

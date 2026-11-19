@@ -29,7 +29,7 @@ final class EagleThreeAppAccess: ObservableObject {
         changeOwner(path, uid, gid)
     }
 
-    static func legacy(manager: laramgr) -> EagleThreeAppAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleThreeAppAccess {
         EagleThreeAppAccess(
             objectWillChange: manager.objectWillChange,
             sandboxReady: { manager.sbxready },

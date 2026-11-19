@@ -36,13 +36,13 @@ nonisolated enum Event: Equatable {
 
 @MainActor let globallogger = FixtureLogger()
 
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     static var sharedAccesses = 0
-    private static var singleton: laramgr?
-    static var shared: laramgr {
+    private static var singleton: EagleAccessManager?
+    static var shared: EagleAccessManager {
         sharedAccesses += 1
         if let singleton { return singleton }
-        let manager = laramgr("shared")
+        let manager = EagleAccessManager("shared")
         singleton = manager
         return manager
     }
@@ -99,11 +99,11 @@ nonisolated enum Event: Equatable {
 
 @main struct Checks {
     @MainActor static func main() {
-        let first = laramgr("first")
-        let second = laramgr("second")
+        let first = EagleAccessManager("first")
+        let second = EagleAccessManager("second")
         let access = EagleIconRuntimeServices.legacy(manager: first)
         let other = EagleIconRuntimeServices.legacy(manager: second)
-        precondition(laramgr.sharedAccesses == 0)
+        precondition(EagleAccessManager.sharedAccesses == 0)
         precondition(first.preparedReads == 0 && first.sandboxReads == 0)
         precondition(second.preparedReads == 0 && second.sandboxReads == 0)
         precondition(first.preparations.isEmpty && second.preparations.isEmpty)
@@ -186,12 +186,12 @@ nonisolated enum Event: Equatable {
         precondition(first.log == "preserve prior history\n" + message + "\n\n")
         precondition(globallogger.messages == [message, ""])
         precondition(Trace.events == [.history("first"), .logger("")])
-        precondition(laramgr.sharedAccesses == 0)
+        precondition(EagleAccessManager.sharedAccesses == 0)
 
-        weak var retainedManager: laramgr?
+        weak var retainedManager: EagleAccessManager?
         var retainingAccess: EagleIconRuntimeAccess?
         do {
-            let transient = laramgr("retained")
+            let transient = EagleAccessManager("retained")
             retainedManager = transient
             retainingAccess = EagleIconRuntimeServices.legacy(manager: transient)
         }
@@ -201,10 +201,10 @@ nonisolated enum Event: Equatable {
         precondition(retainedManager == nil, "The supplied manager outlived its access object")
 
         let live = EagleIconRuntimeServices.live
-        precondition(laramgr.sharedAccesses == 1)
+        precondition(EagleAccessManager.sharedAccesses == 1)
         precondition(EagleIconRuntimeServices.live === live)
-        precondition(laramgr.sharedAccesses == 1)
-        let shared = laramgr.shared
+        precondition(EagleAccessManager.sharedAccesses == 1)
+        let shared = EagleAccessManager.shared
         precondition(shared.preparedReads == 0 && shared.sandboxReads == 0)
         precondition(shared.preparations.isEmpty && shared.begins.isEmpty && shared.log.isEmpty)
         shared.prepared = true

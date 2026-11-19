@@ -13,7 +13,7 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main
 struct EagleApp: App {
-    @StateObject private var mgr = laramgr.shared
+    @StateObject private var mgr = EagleAccessManager.shared
     private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @Environment(\.scenePhase) var scenephase
     @AppStorage("keepAlive") private var keepalive: Bool = false

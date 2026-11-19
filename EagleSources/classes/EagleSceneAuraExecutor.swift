@@ -41,7 +41,7 @@ private struct EagleSceneAuraNativeResponse: @unchecked Sendable {
 final class EagleSceneAuraExecutor {
     static let shared = EagleSceneAuraExecutor()
 
-    private let manager = laramgr.shared
+    private let manager = EagleAccessManager.shared
     private let supportedNativeFlags = EagleSceneAuraTarget.island.nativeFlag |
         EagleSceneAuraTarget.dock.nativeFlag
 

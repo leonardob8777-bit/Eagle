@@ -53,7 +53,7 @@ def replace_counted(source, old, new, count, label):
 def fixture_public_store(source):
     store = declaration(source, STORE_MARKER)
     assert all(value not in store for value in (
-        "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword",
+        "RemoteCall", "laramgr", "EagleAccessManager", "DockGalleryExecutor", "DarkSword",
     )), "Gallery store includes an out-of-scope native dependency"
     store = replace_counted(
         store, "private final class RemoteDockGalleryStore:",
@@ -78,7 +78,7 @@ def fixture_public_store(source):
 def fixture_package_preparer(source):
     assert source.count("@MainActor\nenum EagleDockGalleryPackagePreparer {") == 1
     assert all(value not in source for value in (
-        "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword", "URLSession",
+        "RemoteCall", "laramgr", "EagleAccessManager", "DockGalleryExecutor", "DarkSword", "URLSession",
     )), "Package preparer includes an out-of-scope native or networking dependency"
     prepared = replace_counted(
         source, "FileManager.default", "FixtureContext.fileManager",
@@ -269,7 +269,7 @@ def main():
     ))
     owned_store = (repo / OWNED_STORE_PATH).read_text()
     assert all(value not in owned_store for value in (
-        "RemoteCall", "laramgr", "DockGalleryExecutor", "DarkSword", "LaraL10n",
+        "RemoteCall", "laramgr", "EagleAccessManager", "DockGalleryExecutor", "DarkSword", "LaraL10n",
         "CurrentArchiveDiagnostics", "URLSession", "FileManager", "UIKit", "SwiftUI",
     )), "The exact owned Store gained a native/UI/I/O dependency"
     assert owned_store.count("@MainActor\nfinal class EagleDockGalleryStore:") == 1

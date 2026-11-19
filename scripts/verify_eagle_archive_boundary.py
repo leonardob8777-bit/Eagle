@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prove this extraction preserves the public ZIP algorithms and Lara-free Core."""
 from pathlib import Path
+from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
 
@@ -31,7 +32,7 @@ body = body.replace("compressionMethod: UInt16 = 0, log: @Sendable (String) -> V
 assert body == baseline.split(marker, 1)[1], "Archive algorithm changed beyond the logging boundary"
 imports = [line for line in core.read_text().splitlines() if line.startswith("import ")]
 assert imports == ["import Foundation", "import zlib"]
-assert "laramgr" not in core.read_text(), "Core depends on the app access manager"
+require_no_manager_dependency(core.read_text())
 print("PASS: archive algorithms match public 1.0.5 after reversing only sink injection", flush=True)
 
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

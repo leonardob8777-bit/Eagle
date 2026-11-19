@@ -43,7 +43,7 @@ enum EagleDockGalleryCacheCommit {
 assert production[production.index("@MainActor\nenum "):].strip() == expected, "Cleanup scope, synchronous nonescaping callback, actor or original replacement order changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue",
     "@unchecked", "@escaping", "@Sendable", "async", "FileManager.default", "replaceItem", "createDirectory",
 ]), "Cache commit gained scheduling, preparation, rollback or app dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

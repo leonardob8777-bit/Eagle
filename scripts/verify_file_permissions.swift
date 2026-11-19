@@ -45,8 +45,8 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
     }
 }
 
-@MainActor final class laramgr {
-    static let shared = laramgr()
+@MainActor final class EagleAccessManager {
+    static let shared = EagleAccessManager()
 
     func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
         precondition(target == Fixture.selectedPath, "A test write escaped the selected scratch file")

@@ -6,7 +6,7 @@ private struct EagleDockAlert: Identifiable {
 }
 
 struct DockCustomizerView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @AppStorage("eagle.dock.capacity") private var selectedCapacity = 5
     @AppStorage("eagle.dock.backgroundRecipeHidden") private var hideDockBackground = false
 

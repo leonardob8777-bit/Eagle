@@ -18,13 +18,13 @@ nonisolated struct WriteCall: Equatable {
     let fallback: Bool
 }
 
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     static var sharedAccesses = 0
-    static var singleton: laramgr?
-    static var shared: laramgr {
+    static var singleton: EagleAccessManager?
+    static var shared: EagleAccessManager {
         sharedAccesses += 1
         if let singleton { return singleton }
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         singleton = manager
         return manager
     }
@@ -42,11 +42,11 @@ nonisolated struct WriteCall: Equatable {
 
 @main struct Checks {
     @MainActor static func main() {
-        let first = laramgr()
-        let second = laramgr()
+        let first = EagleAccessManager()
+        let second = EagleAccessManager()
         let firstAccess = EagleIconFileServices.legacy(manager: first)
         let secondAccess = EagleIconFileServices.legacy(manager: second)
-        precondition(laramgr.sharedAccesses == 0 && laramgr.singleton == nil,
+        precondition(EagleAccessManager.sharedAccesses == 0 && EagleAccessManager.singleton == nil,
                      "Constructing an injected writer consulted the singleton")
         precondition(first.calls.isEmpty && second.calls.isEmpty,
                      "Constructing a writer performed a write")
@@ -65,7 +65,7 @@ nonisolated struct WriteCall: Equatable {
                          "The manager's write result changed")
             precondition(first.calls.last == WriteCall(path: path, data: data, fallback: true),
                          "Target, bytes or default VFS fallback changed")
-            precondition(second.calls.isEmpty && laramgr.sharedAccesses == 0,
+            precondition(second.calls.isEmpty && EagleAccessManager.sharedAccesses == 0,
                          "A supplied manager was replaced or another manager was used")
         }
         precondition(first.calls.count == samples.count)
@@ -75,15 +75,15 @@ nonisolated struct WriteCall: Equatable {
         let secondResult = secondAccess.write(path: "/simulated/second.png", data: secondData)
         precondition(!secondResult.ok && secondResult.message == "second manager only")
         precondition(second.calls == [WriteCall(path: "/simulated/second.png", data: secondData, fallback: true)])
-        precondition(first.calls.count == samples.count && laramgr.sharedAccesses == 0,
+        precondition(first.calls.count == samples.count && EagleAccessManager.sharedAccesses == 0,
                      "Independent access instances shared their managers")
 
         let live = EagleIconFileServices.live
-        precondition(laramgr.sharedAccesses == 1)
-        guard let shared = laramgr.singleton else { preconditionFailure("Missing live manager") }
+        precondition(EagleAccessManager.sharedAccesses == 1)
+        guard let shared = EagleAccessManager.singleton else { preconditionFailure("Missing live manager") }
         precondition(shared.calls.isEmpty, "The live composition wrote before invocation")
         _ = EagleIconFileServices.live
-        precondition(laramgr.sharedAccesses == 1, "The live composition recreated its manager")
+        precondition(EagleAccessManager.sharedAccesses == 1, "The live composition recreated its manager")
         shared.result = (true, "live exact response")
         let liveData = Data("live fixture".utf8)
         let liveResult = live.write(path: "/simulated/live.png", data: liveData)
@@ -94,7 +94,7 @@ nonisolated struct WriteCall: Equatable {
         let rejected = live.write(path: "/simulated/live.png", data: Data())
         precondition(!rejected.ok && rejected.message == "live retry rejected")
         precondition(shared.calls.last == WriteCall(path: "/simulated/live.png", data: Data(), fallback: true))
-        precondition(shared.calls.count == 2 && laramgr.sharedAccesses == 1)
+        precondition(shared.calls.count == 2 && EagleAccessManager.sharedAccesses == 1)
 
         print("PASS: isolated icon writers, exact paths/bytes/results, default VFS fallback and lazy singleton composition; native writes simulated")
     }

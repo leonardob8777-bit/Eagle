@@ -40,7 +40,7 @@ def verify_content_migration(root):
 
     access = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()
     assert [line for line in access.splitlines() if line.startswith("import ")] == ["import Foundation"]
-    assert all(name not in access for name in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword", "@unchecked", "@Sendable"))
+    assert all(name not in access for name in ("santander", "laramgr", "EagleAccessManager", "vfs_", "RemoteCall", "DarkSword", "@unchecked", "@Sendable"))
     for marker, changes in (
         ("static func loadfile(", (
             ("static func loadfile(item: santanderitem, readsbx: Bool)", "func load(item: EagleFileItem, readsSandbox: Bool)"),

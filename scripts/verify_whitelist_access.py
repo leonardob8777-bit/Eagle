@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 from host_access_contract import normalize_tweaks_host
 
@@ -23,13 +24,13 @@ current = current[:current.index(start_new)] + '<patch service>\n' + current[cur
 assert before == current, 'Whitelist readiness, actions, file order, readback or UI changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
-assert normalize_tweaks_host(before) == (root / path).read_text()
+assert normalize_tweaks_host(before) == project_previous_manager_name((root / path).read_text())
 print('PASS: exact Whitelist screen/host parity outside access substitutions', flush=True)
 
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     @Published var vfsready = false
     var writes: [(String, Data)] = []
@@ -41,8 +42,8 @@ import Foundation
 }
 @main struct Tests {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleWhitelistAccess.legacy(manager: manager)
         precondition(!access.isSandboxReady && !access.isVFSReady && manager.writes.isEmpty)
         precondition(access.objectWillChange === manager.objectWillChange)

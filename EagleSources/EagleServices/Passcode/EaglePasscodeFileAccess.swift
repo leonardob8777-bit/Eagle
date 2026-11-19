@@ -17,10 +17,10 @@ struct EaglePasscodeFileAccess {
             (try? Data(
                 contentsOf: URL(fileURLWithPath: path),
                 options: .mappedIfSafe
-            )) ?? laramgr.shared.vfsread(path: path, maxSize: maximumSize)
+            )) ?? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
         },
         write: { path, data in
-            let result = laramgr.shared.lara_overwritefile(
+            let result = EagleAccessManager.shared.lara_overwritefile(
                 target: path,
                 data: data
             )

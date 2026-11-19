@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
@@ -22,7 +23,7 @@ expected = before.replace(
     "mgr.apfsown(path: bundlepath, uid: 501, gid: 501)",
     "engine.setOwner(path: bundlepath, uid: 501, gid: 501)"
 ).replace("mgr.logmsg(", "engine.record(")
-assert expected == (root / path).read_text(), "app discovery, xattr or action flow changed"
+assert expected == project_previous_manager_name((root / path).read_text()), "app discovery, xattr or action flow changed"
 assert expected.count("access(mp, F_OK)") == 2, "Darwin access calls changed"
 host = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(["git", "show", "90cc723:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
@@ -30,13 +31,13 @@ assert before.count('NavigationLink("3 App Bypass", destination: AppsView())') =
 assert normalize_tweaks_host(before.replace(
     'NavigationLink("3 App Bypass", destination: AppsView())',
     'NavigationLink("3 App Bypass", destination: AppsView(engine: .legacy(manager: mgr)))',
-)) == (root / host).read_text()
+)) == project_previous_manager_name((root / host).read_text())
 
 swift = r'''
 import Combine
 import Foundation
 
-final class laramgr: ObservableObject {
+final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     var messages: [String] = []
     var ownerCalls: [(String, UInt32, UInt32)] = []
@@ -50,8 +51,8 @@ final class laramgr: ObservableObject {
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let engine = EagleThreeAppAccess.legacy(manager: manager)
         precondition(engine.objectWillChange === manager.objectWillChange)
         precondition(!engine.isSandboxReady)

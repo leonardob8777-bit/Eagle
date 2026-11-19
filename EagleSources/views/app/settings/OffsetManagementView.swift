@@ -10,7 +10,7 @@
 import SwiftUI
 
 struct OffsetManagementView: View {
-    @EnvironmentObject var mgr: laramgr
+    @EnvironmentObject var mgr: EagleAccessManager
     @State private var editable: [String: String] = [:]
     @State private var loaded = false
     @State private var lastfocused: String?

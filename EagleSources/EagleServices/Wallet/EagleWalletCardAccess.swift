@@ -31,9 +31,9 @@ final class EagleWalletCardAccess: ObservableObject {
 }
 
 extension EagleWalletCardAccess {
-    static let live = legacy(manager: laramgr.shared)
+    static let live = legacy(manager: EagleAccessManager.shared)
 
-    static func legacy(manager: laramgr) -> EagleWalletCardAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleWalletCardAccess {
         EagleWalletCardAccess(
             objectWillChange: manager.objectWillChange,
             files: .legacy(manager: manager),

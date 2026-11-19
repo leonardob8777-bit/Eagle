@@ -70,7 +70,7 @@ private struct HomeLabelColorPressStyle: ButtonStyle {
 }
 
 struct HomeLabelColorView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

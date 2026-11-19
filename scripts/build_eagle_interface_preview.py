@@ -87,12 +87,12 @@ ASSET_SETS = (
 )
 LICENSE_SOURCES = ("LICENSE", app_source_path("licenses/NOTICE_Dynamic_Notifications.txt"))
 DENIED_SOURCE = re.compile(
-    r"\b(?:laramgr|RemoteCall|DarkSword|darksword|grabkernel|libgrabkernel|libxpf|"
+    r"\b(?:laramgr|EagleAccessManager|RemoteCall|DarkSword|darksword|grabkernel|libgrabkernel|libxpf|"
     r"sandbox_extension_consume|sandbox_extension_issue_file|task_for_pid|mach_vm_write|"
     r"mach_vm_read|kernel_base|kernel_slide|dlsym|dlopen|SpringBoard)\b", re.IGNORECASE
 )
 DENIED_SYMBOL = re.compile(
-    r"laramgr|RemoteCall|DarkSword|darksword|grabkernel|libxpf|sandbox_extension_|"
+    r"laramgr|EagleAccessManager|RemoteCall|DarkSword|darksword|grabkernel|libxpf|sandbox_extension_|"
     r"task_for_pid|mach_vm_(?:write|read)|kernel_base|kernel_slide", re.IGNORECASE
 )
 WIDTH, HEIGHT = 1146, 318

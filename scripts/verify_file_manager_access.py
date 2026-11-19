@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import require_no_manager_dependency
 from verify_file_permissions_bindings import verify_permissions_migration
 
 root = Path(__file__).resolve().parents[1]
@@ -12,15 +13,15 @@ for path in (
     app_source_path("views/fm/SantanderView.swift"),
     app_source_path("views/fm/DirectoryView.swift"),
 ):
-    assert "laramgr" not in (root / path).read_text(), path
-assert "laramgr" not in verify_permissions_migration(root)["helper"]
+    require_no_manager_dependency((root / path).read_text())
+require_no_manager_dependency(verify_permissions_migration(root)["helper"])
 
 swift = r'''
 import Combine
 import Foundation
 
-final class laramgr: ObservableObject {
-    static let shared = laramgr()
+final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var sbxready = false
     @Published var vfsready = false
     var calls: [String] = []
@@ -44,7 +45,7 @@ final class laramgr: ObservableObject {
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let access = EagleFileManagerAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isSandboxReady && !access.isVFSReady)
@@ -61,7 +62,7 @@ final class laramgr: ObservableObject {
         ])
         manager.vfsready = false
         precondition(!access.isVFSReady)
-        precondition(laramgr.shared.calls.isEmpty)
+        precondition(EagleAccessManager.shared.calls.isEmpty)
         print("PASS: live readiness, observation and four exact VFS operations")
     }
 }

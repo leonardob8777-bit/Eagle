@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 
 from gallery_localization_test_support import project_previous_gallery_localization
+from manager_name_test_support import project_previous_manager_name
 from verify_eagle_dock_apply_flow import replace_once
 
 
@@ -22,6 +23,7 @@ def counted(source, before, after, count):
 
 
 def inline_aura_animation_visuals(source):
+    source = project_previous_manager_name(source)
     # Polish pass (16 Oct): preview ring at 60 fps, shape-cast card shadow, contrasting Share label.
     source = replace_once(source, """                // 60 fps while the preview animates: the turning ring stepped visibly at 30.
                 TimelineView(.animation(

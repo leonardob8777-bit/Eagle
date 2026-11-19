@@ -48,7 +48,7 @@ reference = (
 loader = core / "EagleDockGalleryCatalogLoader.swift"
 production = loader.read_text()
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
-assert all(name not in production for name in ["laramgr", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "DispatchQueue"])
+assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "DispatchQueue"])
 assert url_line in production, "Catalog endpoint changed"
 method = declaration(production, "func load(force: Bool = false)")
 body = textwrap.dedent(method[method.index("{") + 1:-1]).strip()

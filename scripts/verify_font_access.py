@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
+from manager_name_test_support import require_no_manager_dependency
 
 from host_access_contract import normalize_tweaks_host
 
@@ -31,19 +33,20 @@ assert before == subprocess.check_output(['git', 'show', f'e0a867d:lara/views/tw
     'Font access cut changed UI, file operations, notifications or messages'
 current = (root / path).read_text()
 assert current.count('@ObservedObject var access: EagleFontAccess') == 3
-assert 'mgr.' not in current and '@ObservedObject var mgr: laramgr' not in current
+require_no_manager_dependency(current)
+assert 'mgr.' not in current
 host_path = app_source_path('views/tweaks/TweaksView.swift')
 host = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 old = 'FontPicker(mgr: mgr)'
 assert host.count(old) == 1
-assert normalize_tweaks_host(host.replace(old, 'FontPicker(access: .legacy(manager: mgr))')) == (root / host_path).read_text()
+assert normalize_tweaks_host(host.replace(old, 'FontPicker(access: .legacy(manager: mgr))')) == project_previous_manager_name((root / host_path).read_text())
 print('PASS: Font Picker and host parity outside access substitutions', flush=True)
 
 swift = r'''
 import Combine
 import Foundation
 
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var vfsready = false
     var writes: [(String, String)] = []
     var messages: [String] = []
@@ -60,8 +63,8 @@ import Foundation
 
 @main struct Checks {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleFontAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isReady && manager.writes.isEmpty && manager.messages.isEmpty)

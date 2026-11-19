@@ -422,7 +422,7 @@ assert "associatedtype Theme" not in core.read_text()
 assert "EagleDockGalleryApplyRequest<" not in core.read_text() + current
 for source in [model.read_text(), core.read_text()]:
     assert [line for line in source.splitlines() if line.startswith("import ")] == ["import Foundation"]
-    assert all(name not in source for name in ["LaraL10n", "laramgr", "SwiftUI", "UIKit", "RemoteDockGalleryTheme"])
+    assert all(name not in source for name in ["LaraL10n", "laramgr", "EagleAccessManager", "SwiftUI", "UIKit", "RemoteDockGalleryTheme"])
 
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 subprocess.run(["swiftc", *flags, "-typecheck", str(model), str(core)], check=True)

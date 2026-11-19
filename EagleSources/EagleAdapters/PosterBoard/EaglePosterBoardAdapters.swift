@@ -20,7 +20,7 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
     let maximumDescriptorsPerInstall = 64
 
     @MainActor var canAttemptAccess: Bool {
-        EaglePosterBoardUUID.allowsInstallWithoutPreparing || laramgr.shared.sbxready
+        EaglePosterBoardUUID.allowsInstallWithoutPreparing || EagleAccessManager.shared.sbxready
     }
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {

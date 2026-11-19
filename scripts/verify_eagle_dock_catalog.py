@@ -69,7 +69,7 @@ actual_support = project_support(declaration(model.read_text(), "var isSupported
 assert textwrap.dedent(actual_support[actual_support.index("{") + 1:-1]).strip() == textwrap.dedent(support_body).strip()
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "SwiftUI", "UIKit", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"
+    "laramgr", "EagleAccessManager", "LaraL10n", "SwiftUI", "UIKit", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"
 ])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 print("PASS: exact public catalog fields, decode/schema/filter order and support rule; Foundation-only Core", flush=True)

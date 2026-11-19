@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
+from manager_name_test_support import require_no_manager_dependency
 
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
@@ -46,15 +48,16 @@ for start, end in [
     current = current.replace(start + new_body, start + "<backup seam>\n", 1)
 assert before.count("LaraAccessView(compact: true)") == 1
 before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == current, "Wallet UI, restore or respring confirmation changed outside documented seams"
-assert "laramgr" not in current and "mgr." not in current
+assert before == project_previous_manager_name(current), "Wallet UI, restore or respring confirmation changed outside documented seams"
+require_no_manager_dependency(current)
+assert "mgr." not in current
 print("PASS: Card view parity outside observable access substitutions", flush=True)
 
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
-    static let shared = laramgr()
+@MainActor final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var sbxready = false
     var vfsready = false
     var restarts = 0
@@ -74,8 +77,8 @@ import Foundation
 func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
 @main struct Tests {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleWalletCardAccess.legacy(manager: manager)
         require(!access.sandboxReady && manager.restarts == 0 && manager.reads == 0 && manager.writes == 0,
                 "Construction has no native operation")

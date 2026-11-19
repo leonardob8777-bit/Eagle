@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
@@ -38,12 +39,12 @@ for start, end in [
     current = current.replace(start + new_body, "    <backup safety seam>\n", 1)
 assert before.count("LaraAccessView(compact: true)") == 1
 before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == current, "Wallet restore, cache or UI changed outside backup safety seams"
+assert before == project_previous_manager_name(current), "Wallet restore, cache or UI changed outside backup safety seams"
 print("PASS: Wallet view parity outside backup safety gates; backup precedes writes", flush=True)
 
 swift = r'''
 import Foundation
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     var vfsready = false
     var reads: [(String, Int)] = []
     var writes: [(String, Data)] = []
@@ -65,7 +66,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
         let source = root.appendingPathComponent("card.png")
         let backup = root.appendingPathComponent("card.png.backup")
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let files = EagleWalletCardFileAccess.legacy(manager: manager)
         let domain = "wallet-backup-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!

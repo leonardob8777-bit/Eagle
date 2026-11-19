@@ -28,8 +28,8 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
-final class laramgr {
-    static let shared = laramgr()
+final class EagleAccessManager {
+    static let shared = EagleAccessManager()
     var faults: [String] = []
     var writes = 0
     func vfsread(path: String, maxSize: Int) -> Data? { try? Data(contentsOf: URL(fileURLWithPath: path)) }
@@ -62,7 +62,7 @@ func mustThrow(_ action: () throws -> Void) {
 }
 let chosen = CommandLine.arguments[2]
 let manager = EaglePasscodeThemeManager.shared
-let native = laramgr.shared
+let native = EagleAccessManager.shared
 let fm = FileManager.default
 for scenario in ["success", "empty", "drop", "partial", "rollback-failure"] where chosen == "all" || chosen == scenario {
     let target = rootURL.appendingPathComponent("other-2-5--dark-\(scenario).png")

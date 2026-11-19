@@ -14,7 +14,7 @@ final class EagleVarCleanAccess: ObservableObject {
         self.ready = ready
     }
 
-    static func legacy(manager: laramgr) -> EagleVarCleanAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleVarCleanAccess {
         EagleVarCleanAccess(
             objectWillChange: manager.objectWillChange,
             ready: { manager.sbxready }

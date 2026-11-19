@@ -30,7 +30,7 @@ final class EagleDirtyZeroAccess: ObservableObject {
         respring()
     }
 
-    static func legacy(manager: laramgr) -> EagleDirtyZeroAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleDirtyZeroAccess {
         EagleDirtyZeroAccess(
             objectWillChange: manager.objectWillChange,
             vfsReady: { manager.vfsready },

@@ -45,8 +45,8 @@ struct EagleDockRecipes {
         Self.diskState = hidden ? .hidden : .original
     }
 }
-final class laramgr: @unchecked Sendable {
-    static let shared = laramgr()
+final class EagleAccessManager: @unchecked Sendable {
+    static let shared = EagleAccessManager()
     var dsready = true, hasOffsets = true, vfsready = true
     var fileopinprogress = false, dsrunning = false, rcrunning = false, vfsrunning = false, sbxrunning = false
     var initSucceeds = true, writeSucceeds = true
@@ -63,7 +63,7 @@ final class laramgr: @unchecked Sendable {
 tests = r'''
 @main struct Check {
     @MainActor static func main() async {
-        let mgr = laramgr.shared, app = UIApplication.shared
+        let mgr = EagleAccessManager.shared, app = UIApplication.shared
         let controller = EagleDockBackgroundController.shared
         let scenario = CommandLine.arguments[1]
         switch scenario {

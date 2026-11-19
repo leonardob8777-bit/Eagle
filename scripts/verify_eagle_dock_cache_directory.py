@@ -42,7 +42,7 @@ assert production[production.index("@MainActor\nstruct "):].strip() == expected,
 assert body.count("fileManager()") == 2, "Public per-operation manager lookup changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue", "@unchecked",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "Task", "DispatchQueue", "@unchecked",
 ]), "Cache-location boundary gained app, network or scheduling dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",
          "-strict-concurrency=complete", "-warnings-as-errors"]

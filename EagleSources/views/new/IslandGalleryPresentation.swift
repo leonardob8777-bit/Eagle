@@ -39,7 +39,7 @@ extension EagleIslandGalleryFilter {
 }
 
 struct IslandGalleryView: View {
-    @ObservedObject private var manager = laramgr.shared
+    @ObservedObject private var manager = EagleAccessManager.shared
     @AppStorage("eagle.islandGallery.selectedStyle") private var selectedRaw = IslandGalleryStyle.starlight.rawValue
     @AppStorage("eagle.islandGallery.selectedArtworkID") private var selectedID = ""
     @AppStorage("eagle.islandGallery.favoriteIDs") private var favoritesJSON = "[]"

@@ -27,8 +27,8 @@ enum CompleteStyleEngineError: Error {
     case passcodeWriteFailed(String), passcodeOriginalBackupFailed
 }
 struct CompleteStyleFileSnapshot { let path: String; let data: Data }
-final class laramgr {
-    static let shared = laramgr()
+final class EagleAccessManager {
+    static let shared = EagleAccessManager()
     var files: [String: Data] = [:]
     var failOnce: String?
     var dropWrites = false
@@ -52,7 +52,7 @@ enum Engine {
     static func hasAllDigits(_ targets: [String: [String]]) -> Bool {
         (0...9).allSatisfy { !(targets[String($0)] ?? []).isEmpty }
     }
-    static func read(_ path: String, maximumSize: Int) -> Data? { laramgr.shared.files[path] }
+    static func read(_ path: String, maximumSize: Int) -> Data? { EagleAccessManager.shared.files[path] }
 '''
 swift += "\n".join(block(marker) for marker in [
     "static func restoreSnapshot(", "static func apply(", "private static func rollback(",
@@ -61,7 +61,7 @@ swift += r'''
 func mustThrow(_ action: () throws -> Void) {
     do { try action(); fatalError("Expected failure") } catch {}
 }
-let native = laramgr.shared
+let native = EagleAccessManager.shared
 var original: [String: Data] = [:]
 var images: [String: Data] = [:]
 for digit in 0...9 {

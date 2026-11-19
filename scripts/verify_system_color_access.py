@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 from host_access_contract import normalize_tweaks_host
 
@@ -35,20 +36,20 @@ for label, start in [('before', '        guard entries.count == parsedentries.co
         before = text
     else:
         current = text
-assert before == current, 'Editor, access gate, native write or temporary cleanup changed'
+assert before == project_previous_manager_name(current), 'Editor, access gate, native write or temporary cleanup changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')
 assert before.count('SystemColor(mgr: mgr)') == 1
-assert normalize_tweaks_host(before.replace('SystemColor(mgr: mgr)', 'SystemColor(access: .legacy(manager: mgr))')) == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('SystemColor(mgr: mgr)', 'SystemColor(access: .legacy(manager: mgr))')) == project_previous_manager_name((root / path).read_text())
 print('PASS: editor, parser, validation, cleanup and host gates unchanged', flush=True)
 
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     @Published var vfsready = false
     var writes: [(String, String, Bool)] = []
@@ -65,8 +66,8 @@ import Foundation
         let target = folder.appendingPathComponent("target.car")
         let bytes = Data([0, 17, 31, 255])
         try bytes.write(to: source)
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleSystemColorAccess.legacy(manager: manager)
         precondition(manager.writes.isEmpty && !access.isReady)
         precondition(access.objectWillChange === manager.objectWillChange)

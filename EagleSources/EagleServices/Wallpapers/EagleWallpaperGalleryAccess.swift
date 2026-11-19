@@ -11,7 +11,7 @@ final class EagleWallpaperGalleryAccess: ObservableObject {
     let openPicker: () -> Bool
     let record: (String) -> Void
 
-    static let live = legacy(manager: laramgr.shared)
+    static let live = legacy(manager: EagleAccessManager.shared)
 
     init(
         objectWillChange: ObservableObjectPublisher,
@@ -29,7 +29,7 @@ final class EagleWallpaperGalleryAccess: ObservableObject {
         self.record = record
     }
 
-    static func legacy(manager: laramgr) -> EagleWallpaperGalleryAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleWallpaperGalleryAccess {
         EagleWallpaperGalleryAccess(
             objectWillChange: manager.objectWillChange,
             isPrepared: { manager.sbxready },

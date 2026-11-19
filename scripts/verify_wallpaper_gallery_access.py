@@ -2,16 +2,18 @@
 """Check gallery access forwarding and picker error state with native calls stubbed."""
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[1]
 store = repo / app_source_path("EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift")
 source = store.read_text()
-for forbidden in ("laramgr", "globallogger", "launch_app", "PosterBoardWriter"):
+require_no_manager_dependency(source)
+for forbidden in ("globallogger", "launch_app", "PosterBoardWriter"):
     assert forbidden not in source, forbidden
 view = (repo / app_source_path("views/wallpapers/WallpaperGalleryView.swift")).read_text()
-assert "laramgr" not in view
+require_no_manager_dependency(view)
 assert view.count("@ObservedObject private var access = EagleWallpaperGalleryAccess.live") == 2
 assert "access.canAttemptInstallation()" in view
 
@@ -19,8 +21,8 @@ fixture = r"""
 import Combine
 import Foundation
 
-@MainActor final class laramgr: ObservableObject {
-    static let shared = laramgr()
+@MainActor final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var sbxready = false
 }
 @MainActor final class RecordingLog {
@@ -77,7 +79,7 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
 
 @main struct Checks {
     @MainActor static func main() {
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let access = EagleWallpaperGalleryAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         var observations = 0
@@ -110,7 +112,7 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
             "(wallpaper) PosterBoard launch success=false",
             "(wallpaper) PosterBoard launch success=true",
         ])
-        precondition(!laramgr.shared.sbxready)
+        precondition(!EagleAccessManager.shared.sbxready)
         print("PASS: live readiness, refresh results, exact picker launch, diagnostics and store failure/clear state")
     }
 }

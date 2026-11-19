@@ -1,5 +1,41 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle access manager type — 2026-11-18
+
+Reference before this cut is `e60e651`. The application now uses the Swift
+type `EagleAccessManager` throughout its composition, views and access
+services. The kernel-cache path helper is named `eagleKernelCachePath`.
+All 53 changed production files match the reference after exactly 96 manager
+identifier substitutions and two cache-helper substitutions. The cache
+filename, method bodies, persisted keys and application identity are preserved.
+An independent source review found no runtime class-name or serialized-name
+dependencies on the retired manager type.
+
+Compiled access fixtures use the current manager name. Frozen source
+comparisons project that name back only at their comparison boundary.
+The historical PNG backup reference retains its historical fixture spelling,
+so its original methods compile unchanged. Component and binary boundary
+checks reject both manager names. The isolated Island Gallery preview now
+includes the current visual components and actual heart/HOT controls, with
+an offline public-likes store. Its Simulator compilation passed without
+installation or native operations.
+
+All 123 selected existing verifier scripts passed, covering the changed
+fixtures and indirect consumers. Dock UIKit and store pipeline checks used
+compile-only mode. Gallery services and Island package checks used their
+source checks, without claiming Simulator runtime coverage. Prepare matrices
+passed all 50 cases and the C pointer guard passed. Unsigned arm64e Debug
+and Release builds passed from fresh build directories. Bundle identity and
+complete file inventories match the source-root reference. Generated Shortcut
+YAML content also matches after normalizing locale order. Both binaries
+contain the new manager symbol and omit the retired symbol. Physical device
+validation is pending.
+
+The legacy writer API `lara_overwritefile`, stored compatibility names,
+external repository URLs and required provenance remain to be assessed
+separately. This naming cut does not establish complete architectural
+independence or new engine compatibility.
+
 ## Eagle configuration and manager filenames
 
 Reference before this cut is `6004034`. The packaging entitlements, retained

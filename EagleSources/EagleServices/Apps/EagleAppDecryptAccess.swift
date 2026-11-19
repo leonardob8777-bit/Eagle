@@ -53,7 +53,7 @@ final class EagleAppDecryptAccess: ObservableObject {
         decryptBinary(binaryPath, pid, outputPath)
     }
 
-    static func legacy(manager: laramgr) -> EagleAppDecryptAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleAppDecryptAccess {
         EagleAppDecryptAccess(
             objectWillChange: manager.objectWillChange,
             sandboxReady: { manager.sbxready },
@@ -64,7 +64,7 @@ final class EagleAppDecryptAccess: ObservableObject {
                     guard let message else { return }
                     let text = String(cString: message)
                     DispatchQueue.main.async {
-                        laramgr.shared.logmsg("(decrypt) \(text)")
+                        EagleAccessManager.shared.logmsg("(decrypt) \(text)")
                     }
                 }
             },

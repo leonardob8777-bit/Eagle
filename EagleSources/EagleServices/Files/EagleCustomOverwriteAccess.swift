@@ -29,7 +29,7 @@ final class EagleCustomOverwriteAccess: ObservableObject {
         overwrite(target, source)
     }
 
-    static func legacy(manager: laramgr) -> EagleCustomOverwriteAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleCustomOverwriteAccess {
         EagleCustomOverwriteAccess(
             objectWillChange: manager.objectWillChange,
             ready: { manager.vfsready },

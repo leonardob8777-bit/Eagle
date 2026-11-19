@@ -20,7 +20,7 @@ reference = "nonisolated func publicDockFrameDimensions(width: Int?, height: @au
 production = dimensions.read_text()
 assert production.split("-> Bool {", 1)[1].split("\n    }", 1)[0].strip() == expression
 assert not any(line.startswith("import ") for line in production.splitlines())
-assert all(name not in production for name in ["laramgr", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "URLSession", "FileManager"])
+assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "URLSession", "FileManager"])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 subprocess.run(["swiftc", *flags, "-typecheck", str(dimensions)], check=True)
 print("PASS: exact public dimension rule compiles with Swift alone, without the image decoder or app", flush=True)

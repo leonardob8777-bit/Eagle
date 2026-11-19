@@ -43,7 +43,7 @@ def verify_reader_migration(root):
     assert verify_listing_migration(root) == expected, "File helper changed outside read/copy delegation"
     reader = (root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")).read_text()
     assert [line for line in reader.splitlines() if line.startswith("import ")] == ["import Foundation"]
-    assert all(symbol not in reader for symbol in ("laramgr", "RemoteCall", "vfs_", "DarkSword", "UIKit", "SwiftUI"))
+    assert all(symbol not in reader for symbol in ("laramgr", "EagleAccessManager", "RemoteCall", "vfs_", "DarkSword", "UIKit", "SwiftUI"))
     return previous
 
 

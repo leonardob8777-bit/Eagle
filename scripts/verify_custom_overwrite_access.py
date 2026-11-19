@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
@@ -20,19 +21,19 @@ for old, new, count in [
 ]:
     assert before.count(old) == count, old
     before = before.replace(old, new)
-assert before == (root / path).read_text(), 'UI, import, logging, queue or write behavior changed'
+assert before == project_previous_manager_name((root / path).read_text()), 'UI, import, logging, queue or write behavior changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
 assert before.count('CustomView(mgr: mgr)') == 1
-assert normalize_tweaks_host(before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')) == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(manager: mgr))')) == project_previous_manager_name((root / path).read_text())
 print('PASS: Custom Overwrite screen and host parity outside access substitutions', flush=True)
 
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var vfsready = false
     var messages: [String] = []
     var writes: [(String, String)] = []
@@ -45,8 +46,8 @@ import Foundation
 }
 @main struct Tests {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleCustomOverwriteAccess.legacy(manager: manager)
         precondition(!access.isReady && manager.messages.isEmpty && manager.writes.isEmpty)
         precondition(access.objectWillChange === manager.objectWillChange)

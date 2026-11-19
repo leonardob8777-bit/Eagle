@@ -160,12 +160,12 @@ final class RemoteCall {
 struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
 }
-final class laramgr {
+final class EagleAccessManager {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     let remoteSessions = EagleRemoteCallSessionStore()
     let remoteFactory = EagleRemoteCallFactory()
     var fileopinprogress = false
-    static let shared = laramgr()
+    static let shared = EagleAccessManager()
     var dsrunning = false, rcrunning = false, rcSafetyLocked = false
     var remoteCallAdmission: EagleRemoteCallAdmission {
         EagleRemoteCallAdmission(
@@ -217,7 +217,7 @@ engine_sources = "\n".join(
         app_source_path("EagleAdapters/Access/EaglePrepareStartCoordinator.swift"),
     )
 )
-swift = swift.replace("final class laramgr {", engine_sources + "\n@MainActor\nfinal class laramgr: EaglePrepareStartHost {")
+swift = swift.replace("final class EagleAccessManager {", engine_sources + "\n@MainActor\nfinal class EagleAccessManager: EaglePrepareStartHost {")
 swift += block("func installPrepareEngine(") + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
 swift += block("func run(completion:") + "\n"
@@ -248,7 +248,7 @@ if scenario == "journal-unavailable" { journalAvailable = false }
 if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
 if scenario == "build-empty" { systemBuildInput = " \n " }
 if scenario == "build-nil" { systemBuildInput = nil }
-let manager = laramgr.shared
+let manager = EagleAccessManager.shared
 func rejectUnpreparedStages() {
     let eventCount = Events.shared.all.count
     var vfs: Bool?, sandbox: Bool?

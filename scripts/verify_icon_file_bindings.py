@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 from verify_eagle_core_module_build import declaration
 from verify_icon_runtime_bindings import verify_icon_runtime_migration
 
@@ -45,7 +46,7 @@ def verify_icon_file_migration(root):
     backup = (root / app_source_path("EagleAdapters/IconThemes/EagleIconBackupFiles.swift")).read_text()
     assert [line for line in backup.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(name not in backup for name in (
-        "laramgr", "LaraL10n", "UIKit", "RemoteCall", "vfs_", "apfs_", "UserDefaults", "changeOwner",
+        "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "RemoteCall", "vfs_", "apfs_", "UserDefaults", "changeOwner",
     )), "Backup storage gained an engine or presentation dependency"
     for old_marker, new_marker, changes in (
         ("    func backupIconURL(", "    func backupURL(", (
@@ -81,7 +82,7 @@ def verify_icon_file_migration(root):
         assert declaration(backup, new_marker) == method, "Backup or restore behavior changed: " + old_marker
 
     service = (root / app_source_path("EagleServices/Files/EagleIconFileServices.swift")).read_text()
-    assert service == '''import Foundation
+    assert project_previous_manager_name(service) == '''import Foundation
 
 /// Keeps the current SBX writer and VFS fallback behind the icon file boundary.
 @MainActor

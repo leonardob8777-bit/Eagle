@@ -2,12 +2,13 @@
 """Verify the app-decrypt view boundary and recording adapter without device operations."""
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/tweaks/DecryptView.swift")).read_text()
-assert "laramgr" not in view
+require_no_manager_dependency(view)
 for symbol in (
     "set_log_callback", "find_process_pid", "is_encrypted(",
     "is_encrypted_path", "launch_app(", "decrypt_binary_pid",
@@ -21,8 +22,8 @@ swift = r'''
 import Combine
 import Foundation
 
-final class laramgr: ObservableObject {
-    static let shared = laramgr()
+final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var sbxready = false
     @Published var dsready = false
     var messages: [String] = []
@@ -38,7 +39,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         var calls: [String] = []
         let access = EagleAppDecryptAccess(
             objectWillChange: manager.objectWillChange,

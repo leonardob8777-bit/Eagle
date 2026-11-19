@@ -2,6 +2,7 @@
 """Check SpringBoard Customizer writes and restart forwarding without device changes."""
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
 
@@ -10,13 +11,13 @@ for path in (
     app_source_path("views/tweaks/sbcustomizer/SBCustomizerHandler.swift"),
     app_source_path("views/tweaks/sbcustomizer/SpringBoardView.swift"),
 ):
-    assert "laramgr" not in (root / path).read_text(), path
+    require_no_manager_dependency((root / path).read_text())
 
 swift = r'''
 import Foundation
 
-final class laramgr {
-    static let shared = laramgr()
+final class EagleAccessManager {
+    static let shared = EagleAccessManager()
     var calls: [String] = []
     func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
         calls.append("write:\(target):\(data.count)")
@@ -27,7 +28,7 @@ final class laramgr {
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let access = EagleSpringBoardCustomizerAccess.legacy(manager: manager)
         let target = "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockDark.materialrecipe"
         let accepted = access.write(Data("valid".utf8), to: target)
@@ -36,7 +37,7 @@ final class laramgr {
         precondition(!rejected.ok && rejected.message == "recorded")
         access.requestRespring()
         precondition(manager.calls == ["write:\(target):5", "write:\(target):3", "respring"])
-        precondition(laramgr.shared.calls.isEmpty)
+        precondition(EagleAccessManager.shared.calls.isEmpty)
         print("PASS: same target/data, result propagation and user-requested respring")
     }
 }

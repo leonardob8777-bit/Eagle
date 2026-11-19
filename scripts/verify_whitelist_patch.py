@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     @Published var vfsready = false
     func vfsoverwritewithdata(target: String, data: Data) -> Bool { false }

@@ -11,7 +11,7 @@ enum EagleAccessState: Equatable {
 }
 
 struct EagleAccessView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var state: EagleAccessState = .idle
 #if EAGLE_A18_PREPARE_LAB

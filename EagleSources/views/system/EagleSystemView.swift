@@ -778,7 +778,7 @@ final class EagleLiveConfigurationController {
         guard shouldApplyDock || shouldApplyIcons else {
             return results
         }
-        guard laramgr.shared.dsready else {
+        guard EagleAccessManager.shared.dsready else {
             if shouldApplyDock {
                 results.append(.init(
                     component: .dockLayout,
@@ -795,7 +795,7 @@ final class EagleLiveConfigurationController {
             }
             return results
         }
-        guard await prepareSpringBoardSession(), let process = laramgr.shared.sbProc else {
+        guard await prepareSpringBoardSession(), let process = EagleAccessManager.shared.sbProc else {
             let detail = EagleLocalization.text(
                 en: "SpringBoard was unavailable; no live value was reported as applied.",
                 es: "SpringBoard no estuvo disponible; ningún valor en vivo se marcó como aplicado."
@@ -890,7 +890,7 @@ final class EagleLiveConfigurationController {
     }
 
     private func prepareSpringBoardSession() async -> Bool {
-        let mgr = laramgr.shared
+        let mgr = EagleAccessManager.shared
         if mgr.rcready, mgr.sbProc != nil { return true }
         return await withCheckedContinuation { continuation in
             mgr.rcinit(process: "SpringBoard") { success in
@@ -1190,11 +1190,11 @@ final class EagleSceneManager: ObservableObject {
     }
 
     private func hasRequiredAccess(for scene: EagleScene) -> Bool {
-        if scene.selectedPartCount > 0, !laramgr.shared.sbxready { return false }
+        if scene.selectedPartCount > 0, !EagleAccessManager.shared.sbxready { return false }
         let needsProtectedLiveAccess = scene.dockCapacity != nil ||
             !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil ||
             scene.islandAura != nil || scene.dockAura != nil
-        if needsProtectedLiveAccess, !laramgr.shared.dsready { return false }
+        if needsProtectedLiveAccess, !EagleAccessManager.shared.dsready { return false }
         return true
     }
 

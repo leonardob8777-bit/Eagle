@@ -53,7 +53,7 @@ private enum IslandAuraMode: Int, CaseIterable, Identifiable {
 }
 
 struct IslandAuraView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @AppStorage("eagle.islandAura.red") private var red = 0.10
     @AppStorage("eagle.islandAura.green") private var green = 0.78
     @AppStorage("eagle.islandAura.blue") private var blue = 1.0

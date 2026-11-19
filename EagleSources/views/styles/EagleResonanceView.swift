@@ -643,7 +643,7 @@ enum EagleResonanceRenderer {
 struct EagleResonanceView: View {
     @StateObject private var resonance = EagleResonanceManager()
     @ObservedObject private var styleManager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @State private var mode = EagleResonanceMode.voice
     @State private var includeWallpaper = true
     @State private var includePasscode = true

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 struct LaboratoryToolsView: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var mgr: laramgr
+    @EnvironmentObject var mgr: EagleAccessManager
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedMethod: EagleAccessMethod = .hybrid

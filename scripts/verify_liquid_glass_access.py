@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 from host_access_contract import normalize_tweaks_host
 
@@ -65,7 +66,7 @@ assert "_ = dumbassToggleThatMakesTheViewUpdate" in new_binding
 assert "documentStore.isEnabled(" in new_binding and "documentStore.setEnabled(" in new_binding
 before = mask(before, binding_start, binding_end)
 current = mask(current, binding_start, binding_end)
-assert before == current, "Liquid Glass UI, apply or other flow changed"
+assert before == project_previous_manager_name(current), "Liquid Glass UI, apply or other flow changed"
 assert "mgr." not in current[:current.index("#Preview")]
 
 host_path = app_source_path("views/tweaks/TweaksView.swift")
@@ -84,12 +85,12 @@ host = host.replace(old, new)
 old_hidden = 'ShowHiddenIconsView(mgr: mgr)'
 new_hidden = 'ShowHiddenIconsView(access: .legacy(manager: mgr))'
 assert host.count(old_hidden) == 1
-assert normalize_tweaks_host(host.replace(old_hidden, new_hidden)) == (root / host_path).read_text(), "Host gate or navigation changed"
+assert normalize_tweaks_host(host.replace(old_hidden, new_hidden)) == project_previous_manager_name((root / host_path).read_text()), "Host gate or navigation changed"
 print("PASS: Liquid Glass screen/host parity outside access and document seams", flush=True)
 
 swift = r'''
 import Foundation
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     var sbxready = false
     var vfsready = false
     var writes: [(String, Data, Bool)] = []
@@ -102,8 +103,8 @@ import Foundation
 func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
 @main struct Tests {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleLiquidGlassAccess.legacy(manager: manager)
         require(!access.isReady && manager.writes.isEmpty, "Construction must not write or claim readiness")
         manager.sbxready = true

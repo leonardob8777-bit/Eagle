@@ -1,5 +1,5 @@
 //
-//  laramgr.swift
+//  EagleAccessManager.swift
 //  lara
 //
 //  Created by ruter on 23.03.26.
@@ -13,7 +13,7 @@ import UIKit
 import WebKit
 
 
-final class laramgr: ObservableObject {
+final class EagleAccessManager: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
@@ -168,7 +168,7 @@ final class laramgr: ObservableObject {
     lazy var ytProc = remoteFactory.make(process: "youtube", migbypass: false)
     private var prepareAttemptID: String?
     
-    static let shared = laramgr(diagnostics: EagleAppDiagnostics.shared)
+    static let shared = EagleAccessManager(diagnostics: EagleAppDiagnostics.shared)
     init(diagnostics: EagleDiagnosticDelivery? = nil) {
         self.diagnostics = diagnostics ?? EagleAppDiagnostics.makeDelivery()
         logHistoryObservation = logHistory.objectWillChange.sink { [weak self] _ in
@@ -640,7 +640,7 @@ final class laramgr: ObservableObject {
 }
 
 #if !DISABLE_REMOTECALL
-extension laramgr: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
+extension EagleAccessManager: EagleRemoteCallDaemonHost, EagleRemoteCallTeardownHost, EagleRemoteCallSetupHost, EagleRemoteCallFreshSessionHost, EagleRemoteCallExclusiveHost, EagleRemoteCallSafetyHost, EagleRemoteCallBackgroundHost {}
 #endif
 
-extension laramgr: EaglePrepareStartHost {}
+extension EagleAccessManager: EaglePrepareStartHost {}

@@ -57,7 +57,7 @@ def verify_editor_migration(root):
     core = (root / app_source_path("EagleCore/Files/EagleFileEditor.swift")).read_text()
     assert [line for line in core.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert all(symbol not in core for symbol in (
-        "SwiftUI", "UIKit", "santander", "laramgr", "RemoteCall", "vfs_", "FileManager", "UserDefaults",
+        "SwiftUI", "UIKit", "santander", "laramgr", "EagleAccessManager", "RemoteCall", "vfs_", "FileManager", "UserDefaults",
     )), "Editor gained a UI, storage or native engine dependency"
     return previous
 

@@ -68,7 +68,7 @@ private enum BatteryAuraApplyGate {
 }
 
 struct BatteryAuraView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @AppStorage("eagle.batteryAura.red") private var red = 0.22
     @AppStorage("eagle.batteryAura.green") private var green = 0.92
     @AppStorage("eagle.batteryAura.blue") private var blue = 0.48

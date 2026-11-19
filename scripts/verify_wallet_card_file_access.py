@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
@@ -58,15 +59,15 @@ for start, end in [
     current = current.replace(start + new_body, start + "<backup seam>\n", 1)
 assert before.count("LaraAccessView(compact: true)") == 1
 before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert current == before, "Wallet selection, restore, cache or alert flow changed outside documented seams"
+assert project_previous_manager_name(current) == before, "Wallet selection, restore, cache or alert flow changed outside documented seams"
 service = (root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")).read_text()
-assert "laramgr.shared" not in service
+assert all(name + ".shared" not in service for name in ("laramgr", "EagleAccessManager"))
 assert "mgr.vfsread" not in current and "mgr.vfsoverwritewithdata" not in current
 print("PASS: Wallet view parity outside access substitutions; no direct VFS calls", flush=True)
 
 swift = r'''
 import Foundation
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     var vfsready = false
     var reads: [(String, Int)] = []
     var writes: [(String, Data)] = []
@@ -89,8 +90,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let local = root.appendingPathComponent("card.png")
         let missing = root.appendingPathComponent("missing.png")
         let denied = root.appendingPathComponent("absent-parent/card.png")
-        let manager = laramgr()
-        let unrelated = laramgr()
+        let manager = EagleAccessManager()
+        let unrelated = EagleAccessManager()
         let access = EagleWalletCardFileAccess.legacy(manager: manager)
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Construction must not access files")
         require(access.readVFS(path: missing.path, maximumSize: 10) == nil && manager.reads.isEmpty,

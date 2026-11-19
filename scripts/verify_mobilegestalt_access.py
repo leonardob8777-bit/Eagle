@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
+from manager_name_test_support import require_no_manager_dependency
 
 from host_access_contract import normalize_tweaks_host
 
@@ -61,9 +63,10 @@ validation_start = "func verifyPlist("
 assert before.count(validation_start) == current.count(validation_start) == 1
 before = before.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
 current = current.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
-assert current == before, "Unexpected UI, apply, preference or restore confirmation change"
+assert project_previous_manager_name(current) == before, "Unexpected UI, apply, preference or restore confirmation change"
 screen = current[:current.index("#Preview")]
-assert "laramgr" not in screen and "mgr." not in screen
+require_no_manager_dependency(screen)
+assert "mgr." not in screen
 host_path = app_source_path("views/tweaks/TweaksView.swift")
 host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
@@ -79,12 +82,12 @@ assert host.count('ShowHiddenIconsView(mgr: mgr)') == 1
 host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
 host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
 host = host.replace('ShowHiddenIconsView(mgr: mgr)', 'ShowHiddenIconsView(access: .legacy(manager: mgr))')
-assert normalize_tweaks_host(host) == (root / host_path).read_text()
+assert normalize_tweaks_host(host) == project_previous_manager_name((root / host_path).read_text())
 print("PASS: screen/host parity outside access, document and validation seams; write and confirmation unchanged", flush=True)
 
 swift = r'''
 import Foundation
-@MainActor final class laramgr {
+@MainActor final class EagleAccessManager {
     var writes: [(String, Data, Bool)] = []
     var restarts = 0
     var result = (ok: true, message: "recorded")
@@ -105,8 +108,8 @@ func require(_ condition: Bool, _ message: String) {
         let original: [String: Any] = ["keep": Data([1, 2]), "enabled": true, "nested": ["integer": 7]]
         let originalBytes = try PropertyListSerialization.data(fromPropertyList: original, format: .binary, options: 0)
         try originalBytes.write(to: local)
-        let manager = laramgr()
-        let unrelated = laramgr()
+        let manager = EagleAccessManager()
+        let unrelated = EagleAccessManager()
         let access = EagleMobileGestaltAccess.legacy(manager: manager)
         require(manager.writes.isEmpty && manager.restarts == 0, "Composition must have no side effects")
         let read = access.getPreference(path: local.path, key: "enabled")

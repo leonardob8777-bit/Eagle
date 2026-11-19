@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     @Published var vfsready = false
     var writes: [(String, Data)] = []
@@ -23,7 +23,7 @@ import Foundation
 @main struct Tests {
     @MainActor static func main() throws {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1])
-        let manager = laramgr()
+        let manager = EagleAccessManager()
         let access = EagleWhitelistAccess.legacy(manager: manager)
         let path = folder.appendingPathComponent("target.plist")
         let original = Data([7, 8, 9, 10])

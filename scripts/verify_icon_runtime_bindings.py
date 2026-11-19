@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name, require_no_manager_dependency
 from verify_eagle_core_module_build import declaration
 from verify_live_icon_bindings import verify_live_icon_migration
 
@@ -34,10 +35,11 @@ def verify_icon_runtime_migration(root):
         expected = expected.replace(old, new)
     current = verify_live_icon_migration(root)
     assert current == expected, "Icon session guards, native order, queues, diagnostics or other behavior changed"
-    assert "laramgr" not in current and "self.mgr" not in current
+    require_no_manager_dependency(current)
+    assert "self.mgr" not in current
 
     service = (root / app_source_path("EagleServices/IconThemes/EagleIconRuntimeServices.swift")).read_text()
-    assert service == '''import Foundation
+    assert project_previous_manager_name(service) == '''import Foundation
 
 /// App composition for the icon feature's existing manager operations.
 @MainActor
@@ -79,7 +81,7 @@ enum EagleIconRuntimeServices {
     }''', "Quarantine must remain inline on main with one background handoff"
     other_operations = access.replace(quarantine, "", 1)
     assert all(name not in access for name in (
-        "laramgr", "Task", "@Sendable", "@unchecked", "eagle_apply_live", "find_process_pid",
+        "laramgr", "EagleAccessManager", "Task", "@Sendable", "@unchecked", "eagle_apply_live", "find_process_pid",
     )), "Runtime facade gained native execution or concurrency exceptions"
     assert "DispatchQueue" not in other_operations and "nonisolated func" not in other_operations, \
         "An operation other than quarantine changed scheduling or isolation"

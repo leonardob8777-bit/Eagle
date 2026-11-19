@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 reference = '546c23c'
@@ -19,7 +20,7 @@ removed = [
 for line in removed:
     assert manager.count(line) == 1
     manager = manager.replace(line, '', 1)
-assert manager == (root / manager_path).read_text(), 'Manager engine or other state changed'
+assert manager == project_previous_manager_name((root / manager_path).read_text()), 'Manager engine or other state changed'
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
 view_path = app_source_path('views/tweaks/FontPicker.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:{historic_view_path}'], cwd=root, text=True)
@@ -43,7 +44,8 @@ for target, count in [
     ('EagleFontTargets.emoji', 1),
 ]:
     assert current.count(target) == count, target
-assert all(old not in current for old in ('laramgr.fontpath', 'laramgr.monofontpath', 'laramgr.italicfontpath'))
+assert all(old not in current for old in ('laramgr.fontpath', 'laramgr.monofontpath', 'laramgr.italicfontpath',
+                                                   'EagleAccessManager.fontpath', 'EagleAccessManager.monofontpath', 'EagleAccessManager.italicfontpath'))
 print('PASS: manager parity and unchanged font destinations after library extraction', flush=True)
 
 swift = r'''

@@ -7,6 +7,7 @@ import tempfile
 from eagle_project_paths import app_source_path
 
 from host_access_contract import normalize_tweaks_host
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 reference = "e5aa4ac"
@@ -32,7 +33,7 @@ before = before.replace('CustomView(mgr: mgr)', 'CustomView(access: .legacy(mana
 before = before.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
 assert before.count('OTAView()') == 1
 before = before.replace('ScreenTimeView()', 'ScreenTimeView(access: .live)')
-assert normalize_tweaks_host(before.replace('OTAView()', 'OTAView(access: .live)')) == (root / path).read_text()
+assert normalize_tweaks_host(before.replace('OTAView()', 'OTAView(access: .live)')) == project_previous_manager_name((root / path).read_text())
 print("PASS: OTA screen and host parity outside access substitutions", flush=True)
 
 swift = r'''

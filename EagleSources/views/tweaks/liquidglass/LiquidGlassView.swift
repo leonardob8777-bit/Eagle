@@ -125,5 +125,5 @@ struct LiquidGlassView: View {
 }
 
 #Preview {
-    LiquidGlassView(access: .legacy(manager: laramgr.shared))
+    LiquidGlassView(access: .legacy(manager: EagleAccessManager.shared))
 }

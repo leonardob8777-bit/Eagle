@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
@@ -15,23 +16,23 @@ before = before[:before.index('nonisolated private struct varcleanmatch:')] + be
 before = before[:before.index('nonisolated private func loadvarcleangroups()')].rstrip() + '\n'
 before = before.replace('loadvarcleangroups()', 'EagleVarCleanDiscovery.loadGroups()')
 before = before.replace('varcleangroup', 'EagleVarCleanGroup')
-assert before == (root / path).read_text(), 'VarClean scan, selection, confirmation or status changed'
+assert before == project_previous_manager_name((root / path).read_text()), 'VarClean scan, selection, confirmation or status changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
-assert normalize_tweaks_host(before) == (root / path).read_text()
+assert normalize_tweaks_host(before) == project_previous_manager_name((root / path).read_text())
 print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
 
 swift = r'''
 import Combine
 import Foundation
-@MainActor final class laramgr: ObservableObject {
+@MainActor final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
 }
 @main struct Tests {
     @MainActor static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EagleVarCleanAccess.legacy(manager: manager)
         precondition(!access.canDelete)
         precondition(access.objectWillChange === manager.objectWillChange)

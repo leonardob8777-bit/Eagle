@@ -222,7 +222,7 @@ def verify_image_adapter(image_source, dimensions_source, parts):
     assert image_source.count("UIImage(") == 2, "Use the default UIImage(data:) initialization only"
     assert not any(token in code for token in (
         "async", "await", "Task", "nonisolated", "FileManager", "URLSession", "Data(contentsOf:",
-        "laramgr", "DockGalleryExecutor", "LaraL10n", "SwiftUI"
+        "laramgr", "EagleAccessManager", "DockGalleryExecutor", "LaraL10n", "SwiftUI"
     )), "Image validation must remain synchronous on MainActor without I/O or the app manager"
 
 

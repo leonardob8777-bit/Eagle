@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -20,7 +21,7 @@ def read_aura_view(repo):
     """Project current text calls onto the spelling in the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
-    return source.replace("EagleLocalization.text(", "LaraL10n.text(")
+    return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")
 
 
 def public_file():

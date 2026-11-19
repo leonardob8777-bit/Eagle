@@ -15,9 +15,9 @@ struct EagleSpringBoardCustomizerAccess {
         respring()
     }
 
-    static let live = legacy(manager: laramgr.shared)
+    static let live = legacy(manager: EagleAccessManager.shared)
 
-    static func legacy(manager: laramgr) -> Self {
+    static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             overwrite: { manager.lara_overwritefile(target: $0, data: $1) },
             respring: { manager.respring() }

@@ -55,7 +55,7 @@ enum EagleDockGalleryCachedFrames {
 assert production[production.index("@MainActor\nenum "):].strip() == expected, "Actor, injected callbacks/default read or public traversal changed"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in [
-    "laramgr", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "URLSession",
+    "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "URLSession",
     "FileManager", "Task", "DispatchQueue", "@unchecked",
 ]), "Traversal gained UI, app, scheduling or unrelated I/O dependencies"
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",

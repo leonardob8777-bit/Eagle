@@ -44,7 +44,7 @@ assert actual_rule == projected_rule, "Catalog response guard changed beyond the
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(
     name not in production
-    for name in ["laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"]
+    for name in ["laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"]
 ), "Catalog response Core gained a UI, network, filesystem, or scheduling dependency"
 
 loader = repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCatalogLoader.swift")

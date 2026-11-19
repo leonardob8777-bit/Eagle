@@ -244,7 +244,7 @@ final class CompleteStyleUndoStore {
         do {
             try EagleGuardianStore.shared.archive(snapshot)
         } catch {
-            laramgr.shared.logmsg("(guardian) checkpoint archive failed: \(error.localizedDescription)")
+            EagleAccessManager.shared.logmsg("(guardian) checkpoint archive failed: \(error.localizedDescription)")
         }
     }
 
@@ -380,7 +380,7 @@ final class CompleteStyleManager: ObservableObject {
     var hasActiveStyle: Bool { activeStyleName != nil }
 
     func refreshCompatibility() {
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             passcodeAvailable = false
             cardAvailable = false
             return
@@ -405,7 +405,7 @@ final class CompleteStyleManager: ObservableObject {
 
     func apply(selection: CompleteStyleSelection) {
         guard !isWorking else { return }
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(en: "Tap Continue under Prepare Access before applying a style.", es: "Pulsa Continuar en Preparar acceso antes de aplicar un estilo."),
@@ -648,7 +648,7 @@ final class CompleteStyleManager: ObservableObject {
 
     func apply(custom selection: CompleteCustomStyleSelection) {
         guard !isWorking else { return }
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(
@@ -903,7 +903,7 @@ final class CompleteStyleManager: ObservableObject {
 
     func undoLastStyle() {
         guard !isWorking else { return }
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(en: "Prepare access before undoing the latest style.", es: "Prepara el acceso antes de deshacer el último estilo."),
@@ -1037,7 +1037,7 @@ final class CompleteStyleManager: ObservableObject {
 
     func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint) {
         guard !isWorking else { return }
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(
@@ -1257,7 +1257,7 @@ final class CompleteStyleManager: ObservableObject {
 
     func restoreOriginals() {
         guard !isWorking else { return }
-        guard laramgr.shared.sbxready else {
+        guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(en: "Prepare access before restoring.", es: "Prepara el acceso antes de restaurar."),
@@ -1485,7 +1485,7 @@ enum CompletePasscodeStyleEngine {
         }
         var restored = 0
         for file in files {
-            let result = laramgr.shared.lara_overwritefile(target: file.path, data: file.data)
+            let result = EagleAccessManager.shared.lara_overwritefile(target: file.path, data: file.data)
             guard result.ok else {
                 throw CompleteStyleEngineError.undoWriteFailed(result.message)
             }
@@ -1535,7 +1535,7 @@ enum CompletePasscodeStyleEngine {
                         throw CompleteStyleEngineError.passcodeOriginalBackupFailed
                     }
                     writtenPaths.append(path)
-                    let result = laramgr.shared.lara_overwritefile(target: path, data: image)
+                    let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: image)
                     guard result.ok else {
                         throw CompleteStyleEngineError.passcodeWriteFailed(result.message)
                     }
@@ -1599,7 +1599,7 @@ enum CompletePasscodeStyleEngine {
     }
 
     private static func vfsFiles(in root: String) -> [String] {
-        let mgr = laramgr.shared
+        let mgr = EagleAccessManager.shared
         guard mgr.vfsready else { return [] }
 
         var pending: [(path: String, depth: Int)] = [(root, 0)]
@@ -1626,9 +1626,9 @@ enum CompletePasscodeStyleEngine {
     private static func rollback(_ paths: [String], using originals: [String: Data]) {
         for path in paths.reversed() {
             guard let original = originals[path] else { continue }
-            let result = laramgr.shared.lara_overwritefile(target: path, data: original)
+            let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: original)
             if !result.ok {
-                laramgr.shared.logmsg("(styles) passcode rollback failed: \(path) · \(result.message)")
+                EagleAccessManager.shared.logmsg("(styles) passcode rollback failed: \(path) · \(result.message)")
             }
         }
     }
@@ -1637,8 +1637,8 @@ enum CompletePasscodeStyleEngine {
         if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
             return data.count <= maximumSize ? data : nil
         }
-        return laramgr.shared.vfsready
-            ? laramgr.shared.vfsread(path: path, maxSize: maximumSize)
+        return EagleAccessManager.shared.vfsready
+            ? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
             : nil
     }
 
@@ -1673,7 +1673,7 @@ enum CompleteCardStyleEngine {
     }
 
     static func restoreSnapshot(_ file: CompleteStyleFileSnapshot) throws {
-        let result = laramgr.shared.lara_overwritefile(target: file.path, data: file.data)
+        let result = EagleAccessManager.shared.lara_overwritefile(target: file.path, data: file.data)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: CardTarget(
             imagePath: file.path,
@@ -1716,7 +1716,7 @@ enum CompleteCardStyleEngine {
             }
         }
 
-        let result = laramgr.shared.lara_overwritefile(target: card.imagePath, data: imageData)
+        let result = EagleAccessManager.shared.lara_overwritefile(target: card.imagePath, data: imageData)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: card)
     }
@@ -1725,7 +1725,7 @@ enum CompleteCardStyleEngine {
         guard let card = firstCard() else { return false }
         let backup = card.imagePath + ".backup"
         guard let data = read(backup, maximumSize: 20 * 1024 * 1024) else { return false }
-        let result = laramgr.shared.lara_overwritefile(target: card.imagePath, data: data)
+        let result = EagleAccessManager.shared.lara_overwritefile(target: card.imagePath, data: data)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: card)
         return true
@@ -1893,8 +1893,8 @@ enum CompleteCardStyleEngine {
         if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
             return data.count <= maximumSize ? data : nil
         }
-        return laramgr.shared.vfsready
-            ? laramgr.shared.vfsread(path: path, maxSize: maximumSize)
+        return EagleAccessManager.shared.vfsready
+            ? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
             : nil
     }
 
@@ -1906,7 +1906,7 @@ enum CompleteCardStyleEngine {
             // Files outside the app container need Lara's privileged writer.
         }
 
-        let result = laramgr.shared.lara_overwritefile(target: path, data: data)
+        let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: data)
         return result.ok
     }
 
@@ -2007,7 +2007,7 @@ enum CompleteWallpaperStyleEngine {
                 try FileManager.default.removeItem(at: url)
                 removed += 1
             } catch {
-                laramgr.shared.logmsg("(styles) could not remove wallpaper descriptor: \(error.localizedDescription)")
+                EagleAccessManager.shared.logmsg("(styles) could not remove wallpaper descriptor: \(error.localizedDescription)")
             }
         }
         return removed
@@ -2026,7 +2026,7 @@ enum CompleteWallpaperStyleEngine {
 
 struct CompleteStylesView: View {
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @State private var confirmRestore = false
     @State private var notificationDetails: CompleteStyleRunResult?
 
@@ -2267,7 +2267,7 @@ private struct CompleteStyleCard: View {
 private struct CompleteStyleDetailView: View {
     let pack: CompleteStylePack
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @State private var includeWallpaper = true
     @State private var includePasscode = true
     @State private var includeCard = true
@@ -2609,7 +2609,7 @@ private struct CompleteStylePreview: View {
 private struct CompleteStyleResultView: View {
     let result: CompleteStyleRunResult
     @ObservedObject private var manager = CompleteStyleManager.shared
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

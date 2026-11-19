@@ -56,7 +56,7 @@ import UniformTypeIdentifiers
     adapter_path = app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")
     adapter = (root / adapter_path).read_text()
     assert verify_edit_safety(root)[adapter_path] == expected_adapter, "Preview selection, limits or model changed during extraction"
-    assert all(symbol not in adapter for symbol in ("santander", "laramgr", "vfs_", "RemoteCall", "DarkSword"))
+    assert all(symbol not in adapter for symbol in ("santander", "laramgr", "EagleAccessManager", "vfs_", "RemoteCall", "DarkSword"))
     expected_view = view.replace(preview + "\n\n", "", 1).replace("\n" + loaded + "\n", "\n", 1)
     expected_view = expected_view.replace("santanderpreview", "EagleFilePreview").rstrip() + "\n"
     # Validate the editor extraction, then compare its reference with this migration.

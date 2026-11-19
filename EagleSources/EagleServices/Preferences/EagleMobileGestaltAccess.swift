@@ -33,7 +33,7 @@ struct EagleMobileGestaltAccess {
 /// Temporary composition bridge: the view receives only Eagle operations.
 /// Replacing this bridge does not require changing its document/UI logic.
 extension EagleMobileGestaltAccess {
-    static func legacy(manager: laramgr) -> Self {
+    static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             overwrite: { path, data, fallback in
                 manager.lara_overwritefile(target: path, data: data, fallback_vfs: fallback)

@@ -38,7 +38,7 @@ final class EagleFontAccess: ObservableObject {
         respring()
     }
 
-    static func legacy(manager: laramgr) -> EagleFontAccess {
+    static func legacy(manager: EagleAccessManager) -> EagleFontAccess {
         EagleFontAccess(
             objectWillChange: manager.objectWillChange,
             ready: { manager.vfsready },

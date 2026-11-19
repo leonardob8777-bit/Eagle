@@ -87,7 +87,7 @@ expected_downloads = expected_downloads.replace(
 )
 assert font_store(expected_downloads) == service[service.index(download_start):], \
     'Repository download and decoding behavior changed'
-assert all(name not in service for name in ('laramgr', 'DarkSword', 'RemoteCall', 'SwiftUI'))
+assert all(name not in service for name in ('laramgr', 'EagleAccessManager', 'DarkSword', 'RemoteCall', 'SwiftUI'))
 print('PASS: repository screen and service match the reference outside relocation and naming', flush=True)
 
 swift = r'''

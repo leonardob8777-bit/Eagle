@@ -72,7 +72,7 @@ def verify_sources(repo):
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
-        "laramgr", "RemoteCall", "DarkSword", "EaglePreferenceKeys", "globallogger",
+        "laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "EaglePreferenceKeys", "globallogger",
     )), "Owned logger depends on app or native-access implementations"
     # The manager's history move is checked as a complete counted projection;
     # delivery, file consumers and lifecycle retain their existing connection.
@@ -156,7 +156,7 @@ def main():
                 str(repo / OWNED_PATH), "-o", str(output),
             ])
             symbols = run(["xcrun", "nm", "-u", str(output)], capture_output=True, text=True).stdout
-            assert all(name not in symbols for name in ("laramgr", "RemoteCall", "DarkSword", "EaglePreferenceKeys"))
+            assert all(name not in symbols for name in ("laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "EaglePreferenceKeys"))
             print(f"PASS: isolated {name} iOS diagnostic service, original Swift 5 concurrency mode", flush=True)
     print("PASS: temporary logs/fixtures removed; no device, IPA or app-global logger initialization", flush=True)
 

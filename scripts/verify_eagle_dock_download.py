@@ -23,7 +23,7 @@ body = body.replace("guard let httpStatusCode,", "guard let http = response as? 
 body = body.replace("contains(httpStatusCode)", "contains(http.statusCode)")
 assert textwrap.dedent(body).strip() == textwrap.dedent(rule).strip(), "Public download rule changed beyond the scalar status projection"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation", "import CryptoKit"]
-assert all(name not in production for name in ["laramgr", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"])
+assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "URLSession", "URLResponse", "FileManager", "Task", "DispatchQueue"])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 subprocess.run(["swiftc", *flags, "-typecheck", str(validation)], check=True)
 print("PASS: exact public download rule compiles without UI/Lara/network/filesystem or scheduling changes", flush=True)

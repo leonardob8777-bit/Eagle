@@ -24,7 +24,7 @@ private struct EagleDockBackgroundResult {
 @MainActor
 private final class EagleDockBackgroundController: ObservableObject {
     static let shared = EagleDockBackgroundController()
-    private let manager = laramgr.shared
+    private let manager = EagleAccessManager.shared
     @Published private(set) var hidden = false
     @Published private(set) var needsRecovery = false
     private var operationInProgress = false
@@ -140,7 +140,7 @@ private final class EagleDockBackgroundController: ObservableObject {
 }
 
 struct HideDockIslandView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @ObservedObject private var mgr = EagleAccessManager.shared
     @StateObject private var dockBackgroundController = EagleDockBackgroundController.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var notice: HideSurfacesNotice?

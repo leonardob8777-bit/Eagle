@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 reference = '3dfbaf2'
@@ -23,7 +24,7 @@ def exact_changes(path, changes, expected_commit=None):
     if expected_commit is None:
         before = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
         before = before.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
-    assert before == current, path
+    assert before == project_previous_manager_name(current), path
 
 
 exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
@@ -81,7 +82,7 @@ swift = r'''
 import Combine
 import Foundation
 
-final class laramgr: ObservableObject {
+final class EagleAccessManager: ObservableObject {
     @Published var sbxready = false
     var messages: [String] = []
     func logmsg(_ value: String) { messages.append(value) }
@@ -89,8 +90,8 @@ final class laramgr: ObservableObject {
 
 @main struct Checks {
     static func main() {
-        let manager = laramgr()
-        let other = laramgr()
+        let manager = EagleAccessManager()
+        let other = EagleAccessManager()
         let access = EaglePasscodeScreenAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isReady && manager.messages.isEmpty)

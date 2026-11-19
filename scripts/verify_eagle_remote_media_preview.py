@@ -100,7 +100,7 @@ def verify_sources(repo, public=None):
         source = path.read_text()
         assert "LaraRemoteMediaPreview" not in source and "laraMediaPreviewsEnabled" not in source, path
     assert all(name not in owned for name in (
-        "Lara", "lara", "laramgr", "RemoteCall", "DarkSword", "AnyView",
+        "Lara", "lara", "laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "AnyView",
         "EagleRainbowSpinner", "EagleGalleryPresentationMotion",
     )), "Owned view depends on app-specific presentation or native services"
     return owned, composition
