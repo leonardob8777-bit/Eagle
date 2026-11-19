@@ -29,6 +29,10 @@ import Foundation
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 struct CompleteStyleFileSnapshot: Codable, Equatable { let path: String; let data: Data }
 enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+enum CompleteStyleRecoveryReads {
+    static func validateUndo() throws -> Bool? { nil }
+    static func validate() throws -> Bool? { nil }
+}
 '''
 swift += store
 swift += r'''
@@ -54,10 +58,11 @@ for scenario in ["success", "added-target", "invalid-update", "corrupt-existing"
         require(try! Data(contentsOf: file) == saved, "Same targets preserve existing originals")
     } else if scenario == "added-target" {
         try store.saveIfNeeded(themed + [extra])
-        let loaded = store.load() ?? []
+        let loaded = try store.load() ?? []
         require(originals.allSatisfy { loaded.contains($0) } && loaded.contains(extra), "Adding a cache variant must not replace original digits with themed bytes")
         try store.saveIfNeeded(themed)
-        require(store.load()?.contains(extra) == true, "Temporarily absent cache variants keep their original backup")
+        let reloaded = try store.load()
+        require(reloaded?.contains(extra) == true, "Temporarily absent cache variants keep their original backup")
     } else if scenario == "invalid-update" {
         mustThrow { try store.saveIfNeeded([]) }
         require(try! Data(contentsOf: file) == saved, "Invalid candidate must not delete the existing backup")
@@ -83,5 +88,6 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-originals-qa-") as direc
     code = work / "main.swift"
     code.write_text(swift)
     binary = work / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
+    reader = root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift")
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(reader), str(code), "-o", str(binary)], check=True)
     subprocess.run([str(binary), str(work), args.case], check=True)

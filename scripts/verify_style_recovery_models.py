@@ -7,6 +7,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
+from verify_style_recovery_reads import verify_source_changes
 
 
 def main():
@@ -19,7 +20,9 @@ def main():
     for block in blocks:
         assert expected_view.count(block + "\n\n") == 1
         expected_view = expected_view.replace(block + "\n\n", "", 1)
-    assert (root / view).read_text() == expected_view, "Recovery stores or execution changed outside model extraction"
+    extraction_reference = subprocess.check_output(["git", "show", f"4b4b810:{view}"], cwd=root, text=True)
+    assert extraction_reference == expected_view, "Frozen extraction changed beyond the two model declarations"
+    assert verify_source_changes(root) == extraction_reference, "Current recovery error boundaries differ from the checked extraction reference"
     model = root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")
     expected = "import Foundation\n\n" + "\n\n".join("nonisolated " + block for block in blocks) + "\n"
     assert model.read_text() == expected, "Recovery model fields or declaration metadata changed"

@@ -164,13 +164,19 @@ final class EagleGuardianStore: ObservableObject {
         refresh()
     }
 
-    var pendingCheckpoint: EagleGuardianCheckpoint? {
-        guard let snapshot = CompleteStyleUndoStore.shared.loadPending() else { return nil }
-        return try? makeCheckpoint(from: snapshot, allowEmptyComponents: true)
+    var pendingRecovery: (checkpoint: EagleGuardianCheckpoint?, errorMessage: String?) {
+        do {
+            guard let snapshot = try CompleteStyleUndoStore.shared.loadPending() else {
+                return (nil, nil)
+            }
+            return (try makeCheckpoint(from: snapshot, allowEmptyComponents: true), nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
     }
 
-    var statusTitle: String {
-        if invalidCheckpointCount > 0 {
+    func statusTitle(hasPendingIssue: Bool) -> String {
+        if invalidCheckpointCount > 0 || hasPendingIssue {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
         return EagleLocalization.text(en: "Protection verified", es: "Protección verificada")
@@ -1521,7 +1527,8 @@ struct EagleSystemView: View {
     }
 
     private var systemHero: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let needsAttention = guardian.invalidCheckpointCount > 0 || guardian.pendingRecovery.errorMessage != nil
+        return VStack(alignment: .leading, spacing: 18) {
             HStack {
                 ZStack {
                     Circle().fill(.white.opacity(0.18))
@@ -1532,10 +1539,10 @@ struct EagleSystemView: View {
                 .frame(width: 52, height: 52)
                 Spacer()
                 Label(
-                    guardian.invalidCheckpointCount == 0
+                    !needsAttention
                         ? EagleLocalization.text(en: "Verified", es: "Verificado")
                         : EagleLocalization.text(en: "Review", es: "Revisar"),
-                    systemImage: guardian.invalidCheckpointCount == 0 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
+                    systemImage: !needsAttention ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
@@ -1622,12 +1629,24 @@ struct EagleGuardianView: View {
     @State private var deleteCandidate: EagleGuardianCheckpoint?
 
     var body: some View {
+        let pending = guardian.pendingRecovery
         ScrollView {
             VStack(spacing: 18) {
-                guardianHero
+                guardianHero(pendingIssue: pending.errorMessage)
 
-                if let pending = guardian.pendingCheckpoint {
-                    pendingCard(pending)
+                if let issue = pending.errorMessage {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(EagleLocalization.text(en: "Action needed", es: "Requiere atención"),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                } else if let checkpoint = pending.checkpoint {
+                    pendingCard(checkpoint)
                 }
 
                 if guardian.checkpoints.isEmpty {
@@ -1703,16 +1722,17 @@ struct EagleGuardianView: View {
         }
     }
 
-    private var guardianHero: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private func guardianHero(pendingIssue: String?) -> some View {
+        let needsAttention = guardian.invalidCheckpointCount > 0 || pendingIssue != nil
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
-                Image(systemName: guardian.invalidCheckpointCount == 0
+                Image(systemName: !needsAttention
                       ? "checkmark.shield.fill"
                       : "exclamationmark.shield.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(guardian.invalidCheckpointCount == 0 ? .green : .orange)
+                    .foregroundStyle(!needsAttention ? .green : .orange)
                 Spacer()
-                Text(guardian.invalidCheckpointCount == 0 ? "SHA-256" : "BLOCKED")
+                Text(!needsAttention ? "SHA-256" : "BLOCKED")
                     .font(.caption2.monospaced().bold())
                     .padding(.horizontal, 9)
                     .frame(height: 27)
@@ -1720,8 +1740,8 @@ struct EagleGuardianView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(guardian.statusTitle).font(.title2.bold())
-                Text(guardian.invalidCheckpointCount == 0
+                Text(guardian.statusTitle(hasPendingIssue: pendingIssue != nil)).font(.title2.bold())
+                Text(pendingIssue ?? (!needsAttention
                      ? EagleLocalization.text(
                         en: "Every visible recovery point passed payload and per-file verification.",
                         es: "Cada punto visible pasó la verificación del paquete y de cada archivo."
@@ -1729,7 +1749,7 @@ struct EagleGuardianView: View {
                      : EagleLocalization.text(
                         en: "\(guardian.invalidCheckpointCount) damaged point(s) are hidden and can never be restored.",
                         es: "\(guardian.invalidCheckpointCount) punto(s) dañados están ocultos y nunca se podrán restaurar."
-                     ))
+                     )))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

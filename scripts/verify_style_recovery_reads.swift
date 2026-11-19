@@ -1,0 +1,227 @@
+import Foundation
+
+@MainActor enum Fixture {
+    static let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+    static var cases = 0
+    static var baseCalls = 0
+    static var primaryRestores = 0
+    static var fallbackChecks = 0
+    static var fallbackRestores = 0
+    static var archived = 0
+    static var names: [String] { ["LastChange.plist", "PendingChange.plist", "OriginalPasscode.plist"] }
+    static func file(_ name: String) -> URL { root.appendingPathComponent(name) }
+    static let originals = [CompleteStyleFileSnapshot(path: "/cache/東京/0.png", data: Data([0, 1, 255]))]
+    static var snapshot: CompleteStyleUndoSnapshot {
+        CompleteStyleUndoSnapshot(createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            previousActiveName: "Old", previousActivePackID: "neon", previousVisualPackID: "neon",
+            passcodeFiles: originals, cardFile: nil, installedWallpaperPaths: ["/poster/A"], changedComponents: ["passcode"])
+    }
+    static func require(_ value: @autoclosure () throws -> Bool, _ message: String) {
+        do { let result = try value(); precondition(result, "FAIL: " + message) }
+        catch { preconditionFailure("FAIL: \(message): \(error)") }
+    }
+    static func taggedError(_ action: () throws -> Void) {
+        do { try action(); preconditionFailure("FAIL: expected tagged read error") }
+        catch is EagleStyleRecoveryReadError {}
+        catch { preconditionFailure("FAIL: untagged error \(error)") }
+    }
+    static func encode<T: Encodable>(_ value: T, format: PropertyListSerialization.PropertyListFormat = .binary) throws -> Data {
+        let encoder = PropertyListEncoder(); encoder.outputFormat = format
+        return try encoder.encode(value)
+    }
+    static func reset() throws {
+        for item in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: item)
+        }
+        baseCalls = 0; primaryRestores = 0; fallbackChecks = 0; fallbackRestores = 0; archived = 0
+    }
+    static func run(_ action: () throws -> Void) throws { try reset(); try action(); cases += 1 }
+    static func seedStores() throws {
+        try encode(snapshot).write(to: file(names[0]))
+        try encode(snapshot).write(to: file(names[1]))
+        try encode(originals).write(to: file(names[2]))
+    }
+    static func bytes() throws -> [String: Data] {
+        try Dictionary(uniqueKeysWithValues: names.map { ($0, try Data(contentsOf: file($0))) })
+    }
+    static func readerCases() throws {
+        try run {
+            let missing = file("missing.plist")
+            require(try !EagleStyleRecoveryFileReader.hasEntry(at: missing), "metadata presence invented a missing file")
+            require(try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: missing) == nil,
+                    "genuine missing file did not return nil")
+            require(try EagleStyleRecoveryFileReader.readDataIfPresent(at: file("missing/child.plist")) == nil,
+                    "genuine missing directory did not return nil")
+            let guardian = GuardianReadHarness()
+            require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage == nil,
+                    "absent pending recovery became a Guardian error")
+            require(guardian.statusTitle(hasPendingIssue: false) == "Protection verified", "clean Guardian status changed")
+            require(guardian.statusTitle(hasPendingIssue: true) == "Action needed", "Guardian hid pending error status")
+            guardian.invalidCheckpointCount = 1
+            require(guardian.statusTitle(hasPendingIssue: false) == "Action needed", "Guardian hid invalid checkpoint status")
+        }
+        for format in [PropertyListSerialization.PropertyListFormat.binary, .xml] {
+            try run {
+                let target = file("value.plist")
+                let data = try encode(snapshot, format: format); try data.write(to: target)
+                require(try EagleStyleRecoveryFileReader.hasEntry(at: target), "metadata presence lost a valid file")
+                let loaded = try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: target)
+                require(loaded?.passcodeFiles.first?.data == originals[0].data && loaded?.installedWallpaperPaths == ["/poster/A"], "valid snapshot changed")
+                require(try Data(contentsOf: target) == data, "read rewrote the snapshot")
+            }
+        }
+        for mode in ["corrupt", "empty", "directory", "symlink", "dangling", "permission"] {
+            try run {
+                let target = file("value.plist")
+                switch mode {
+                case "corrupt": try Data("broken".utf8).write(to: target)
+                case "empty": try Data().write(to: target)
+                case "directory": try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+                case "symlink", "dangling":
+                    let backing = file("backing.plist")
+                    if mode == "symlink" { try encode(snapshot).write(to: backing) }
+                    try FileManager.default.createSymbolicLink(at: target, withDestinationURL: backing)
+                default:
+                    try encode(snapshot).write(to: target)
+                    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: target.path)
+                }
+                defer { if mode == "permission" { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path) } }
+                require(try EagleStyleRecoveryFileReader.hasEntry(at: target), "metadata presence attempted decoding or rejected an existing entry: " + mode)
+                taggedError { _ = try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: target) }
+            }
+        }
+        try run {
+            let parent = file("linked-directory")
+            try FileManager.default.createSymbolicLink(at: parent, withDestinationURL: file("absent-directory"))
+            taggedError { _ = try EagleStyleRecoveryFileReader.readDataIfPresent(at: parent.appendingPathComponent("value.plist")) }
+        }
+        try run {
+            let target = file("race.plist"); try encode(snapshot).write(to: target)
+            let manager = DisappearingFileManager(); manager.target = target.path
+            taggedError { _ = try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: target, fileManager: manager) }
+            require(manager.didRemove, "race fixture did not remove the observed file")
+        }
+        try run {
+            let manager = DeniedFileManager(); manager.target = file("missing.plist").path
+            taggedError { _ = try EagleStyleRecoveryFileReader.readDataIfPresent(at: file("missing.plist"), fileManager: manager) }
+            do {
+                _ = try EagleStyleRecoveryFileReader.hasEntry(at: file("missing.plist"), fileManager: manager)
+                preconditionFailure("FAIL: metadata denial became genuine absence")
+            } catch let error as CocoaError {
+                require(error.code == .fileReadNoPermission, "metadata denial changed its error")
+            }
+        }
+    }
+    static func storeCases() throws {
+        for corruptName in names {
+            try run {
+                try seedStores(); try Data("preserve-corrupt-evidence".utf8).write(to: file(corruptName))
+                let before = try bytes()
+                taggedError { _ = try CompleteStyleRecoveryReads.validate() }
+                if corruptName == "PendingChange.plist" {
+                    let pending = GuardianReadHarness().pendingRecovery
+                    require(pending.checkpoint == nil && pending.errorMessage?.isEmpty == false,
+                            "Guardian hid a corrupt pending recovery as absence")
+                }
+                require(CompleteStyleUndoStore.shared.hasSnapshot, "existing final snapshot disappeared from Undo availability")
+                taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
+                taggedError { try CompleteStyleUndoStore.shared.commit(snapshot) }
+                taggedError { try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals) }
+                CompleteStyleUndoStore.shared.clear(); CompleteStyleUndoStore.shared.discardPending()
+                CompletePasscodeOriginalStore.shared.clear()
+                require(try bytes() == before && archived == 0, "failed read permitted a write, cleanup or archive")
+            }
+        }
+        try run {
+            var emptyComponents = snapshot; emptyComponents.changedComponents = []
+            try encode(emptyComponents).write(to: file("PendingChange.plist"))
+            require(try CompleteStyleRecoveryReads.validate() == nil, "pending-only state pretended to be LastChange")
+            require(try CompleteStyleUndoStore.shared.loadPending()?.previousActiveName == "Old", "pending-only record became unavailable")
+            let guardian = GuardianReadHarness()
+            let pending = guardian.pendingRecovery
+            require(pending.checkpoint?.previousName == "Old" && pending.errorMessage == nil,
+                    "valid empty-component pending checkpoint became a Guardian error")
+            guardian.checkpointFailure = true
+            require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage?.isEmpty == false,
+                    "Guardian hid checkpoint validation failure as absence")
+            CompleteStyleUndoStore.shared.discardPending()
+            require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "valid pending-only discard was blocked by nil LastChange")
+        }
+        try run {
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+            try CompleteStyleUndoStore.shared.begin(snapshot)
+            require(try CompleteStyleUndoStore.shared.loadPending()?.installedWallpaperPaths == ["/poster/A"], "begin did not preserve pending fields")
+            try CompleteStyleUndoStore.shared.commit(snapshot)
+            require(archived == 1 && !FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "commit sequence changed")
+            require(try CompleteStyleUndoStore.shared.load()?.previousActivePackID == "neon", "commit did not preserve final snapshot")
+            CompleteStyleUndoStore.shared.clear()
+            require(!FileManager.default.fileExists(atPath: file("LastChange.plist").path), "valid clear failed")
+            require(FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "Undo clear removed originals")
+            CompletePasscodeOriginalStore.shared.clear()
+            require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "valid original clear failed")
+        }
+    }
+    static func fallbackCases() throws {
+        try run {
+            try Data("broken".utf8).write(to: file("OriginalPasscode.plist"))
+            taggedError { _ = try RecoveryEngine.restoreOriginals() }
+            require(baseCalls == 0 && primaryRestores == 0 && fallbackChecks == 0 && fallbackRestores == 0,
+                    "a read error selected an alternate backup or began native restoration")
+        }
+        for empty in [false, true] {
+            try run {
+                if empty { try encode([CompleteStyleFileSnapshot]()).write(to: file("OriginalPasscode.plist")) }
+                require(try RecoveryEngine.restoreOriginals(), "genuine absence/empty changed the prior fallback behavior")
+                require(primaryRestores == 0 && fallbackRestores == 1 && fallbackChecks == 1, "valid fallback behavior changed")
+            }
+        }
+        try run {
+            try encode(originals).write(to: file("OriginalPasscode.plist"))
+            require(try RecoveryEngine.restoreOriginals(), "valid primary restoration failed")
+            require(primaryRestores == 1 && fallbackRestores == 0 && baseCalls == 0, "valid primary consulted alternate backup")
+            require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "successful primary recovery did not clear its valid snapshot")
+        }
+    }
+}
+
+nonisolated final class DisappearingFileManager: FileManager, @unchecked Sendable {
+    var target = ""
+    var didRemove = false
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        let attributes = try super.attributesOfItem(atPath: path)
+        if path == target { try super.removeItem(atPath: path); didRemove = true }
+        return attributes
+    }
+}
+nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
+    var target = ""
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        if path == target { throw CocoaError(.fileReadNoPermission) }
+        return try super.attributesOfItem(atPath: path)
+    }
+}
+@MainActor enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+@MainActor struct EagleGuardianCheckpoint { let previousName: String? }
+@MainActor enum EagleLocalization {
+    static func text(en: String, es: String) -> String { en }
+}
+@MainActor final class EagleGuardianStore {
+    static let shared = EagleGuardianStore()
+    func archive(_ snapshot: CompleteStyleUndoSnapshot) throws { Fixture.archived += 1 }
+}
+@MainActor final class EagleAccessManager {
+    static let shared = EagleAccessManager()
+    func logmsg(_ message: String) {}
+}
+@MainActor final class EaglePasscodeThemeManager {
+    static let shared = EaglePasscodeThemeManager()
+    func hasBackup(targetPath: String) -> Bool { Fixture.fallbackChecks += 1; return true }
+    func restoreAll(basePath: String) throws { Fixture.fallbackRestores += 1 }
+}
+
+@main enum RecoveryReadMain {
+    @MainActor static func main() throws {
+        try Fixture.readerCases(); try Fixture.storeCases(); try Fixture.fallbackCases()
+        print("PASS: \(Fixture.cases) recovery read/store/fallback cases; genuine absence, tagged errors, preservation, pending-only state and no alternate restore on failure")
+    }
+}

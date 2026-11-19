@@ -161,17 +161,20 @@ final class CompleteStyleUndoStore {
     }
 
     var hasSnapshot: Bool {
-        fm.fileExists(atPath: finalURL.path)
+        do {
+            return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)
+        } catch {
+            // Keep Undo available so its action can explain the read failure.
+            return true
+        }
     }
 
-    func load() -> CompleteStyleUndoSnapshot? {
-        guard let data = try? Data(contentsOf: finalURL) else { return nil }
-        return try? PropertyListDecoder().decode(CompleteStyleUndoSnapshot.self, from: data)
+    func load() throws -> CompleteStyleUndoSnapshot? {
+        try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: finalURL)
     }
 
-    func loadPending() -> CompleteStyleUndoSnapshot? {
-        guard let data = try? Data(contentsOf: pendingURL) else { return nil }
-        return try? PropertyListDecoder().decode(CompleteStyleUndoSnapshot.self, from: data)
+    func loadPending() throws -> CompleteStyleUndoSnapshot? {
+        try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: pendingURL)
     }
 
     func begin(_ snapshot: CompleteStyleUndoSnapshot) throws {
@@ -189,15 +192,26 @@ final class CompleteStyleUndoStore {
     }
 
     func discardPending() {
+        do {
+            _ = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            return
+        }
         try? fm.removeItem(at: pendingURL)
     }
 
     func clear() {
+        do {
+            _ = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            return
+        }
         try? fm.removeItem(at: finalURL)
         try? fm.removeItem(at: pendingURL)
     }
 
     private func write(_ snapshot: CompleteStyleUndoSnapshot, to url: URL) throws {
+        _ = try CompleteStyleRecoveryReads.validate()
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         try encoder.encode(snapshot).write(to: url, options: .atomic)
@@ -220,13 +234,11 @@ private final class CompletePasscodeOriginalStore {
 
     func saveIfNeeded(_ files: [CompleteStyleFileSnapshot]) throws {
         let incoming = try validatedOriginals(files)
+        _ = try CompleteStyleRecoveryReads.validateUndo()
         let previousData: Data?
         var originals: [String: Data] = [:]
-        if fm.fileExists(atPath: fileURL.path) {
-            guard let data = try? Data(contentsOf: fileURL),
-                  let existing = try? PropertyListDecoder().decode([CompleteStyleFileSnapshot].self, from: data) else {
-                throw CompleteStyleEngineError.passcodeOriginalBackupFailed
-            }
+        if let data = try EagleStyleRecoveryFileReader.readDataIfPresent(at: fileURL) {
+            let existing = try EagleStyleRecoveryFileReader.decode([CompleteStyleFileSnapshot].self, from: data)
             previousData = data
             originals = try validatedOriginals(existing)
         } else {
@@ -272,13 +284,33 @@ private final class CompletePasscodeOriginalStore {
         return originals
     }
 
-    func load() -> [CompleteStyleFileSnapshot]? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? PropertyListDecoder().decode([CompleteStyleFileSnapshot].self, from: data)
+    func load() throws -> [CompleteStyleFileSnapshot]? {
+        try EagleStyleRecoveryFileReader.read([CompleteStyleFileSnapshot].self, at: fileURL)
     }
 
     func clear() {
+        do {
+            _ = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            return
+        }
         try? fm.removeItem(at: fileURL)
+    }
+}
+
+@MainActor
+private enum CompleteStyleRecoveryReads {
+    @discardableResult
+    static func validate() throws -> CompleteStyleUndoSnapshot? {
+        let snapshot = try validateUndo()
+        _ = try CompletePasscodeOriginalStore.shared.load()
+        return snapshot
+    }
+
+    static func validateUndo() throws -> CompleteStyleUndoSnapshot? {
+        let snapshot = try CompleteStyleUndoStore.shared.load()
+        _ = try CompleteStyleUndoStore.shared.loadPending()
+        return snapshot
     }
 }
 
@@ -851,7 +883,18 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let snapshot = CompleteStyleUndoStore.shared.load() else {
+        let loadedSnapshot: CompleteStyleUndoSnapshot?
+        do {
+            loadedSnapshot = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Undo incomplete", es: "Deshacer incompleto"),
+                message: error.localizedDescription,
+                components: []
+            )
+            return
+        }
+        guard let snapshot = loadedSnapshot else {
             canUndo = false
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Nothing to undo", es: "Nada que deshacer"),
@@ -1206,6 +1249,17 @@ final class CompleteStyleManager: ObservableObject {
             return
         }
 
+        do {
+            try CompleteStyleRecoveryReads.validate()
+        } catch {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
+                message: error.localizedDescription,
+                components: []
+            )
+            return
+        }
+
         isWorking = true
         progress = 0
         stage = EagleLocalization.text(en: "Restoring originals", es: "Restaurando originales")
@@ -1222,6 +1276,14 @@ final class CompleteStyleManager: ObservableObject {
                         ? EagleLocalization.text(en: "Original digits restored", es: "Números originales restaurados")
                         : EagleLocalization.text(en: "No passcode backup was available", es: "No había respaldo del código")
                 ))
+            } catch let error as EagleStyleRecoveryReadError {
+                lastResult = CompleteStyleRunResult(
+                    title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
+                    message: error.localizedDescription,
+                    components: []
+                )
+                isWorking = false
+                return
             } catch {
                 results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))
             }
@@ -1490,7 +1552,7 @@ enum CompletePasscodeStyleEngine {
     }
 
     static func restoreOriginals() throws -> Bool {
-        if let originals = CompletePasscodeOriginalStore.shared.load(), !originals.isEmpty {
+        if let originals = try CompletePasscodeOriginalStore.shared.load(), !originals.isEmpty {
             _ = try restoreSnapshot(originals)
             CompletePasscodeOriginalStore.shared.clear()
             return true

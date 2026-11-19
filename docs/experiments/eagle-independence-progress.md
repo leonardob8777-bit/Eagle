@@ -1,5 +1,62 @@
 # Eagle independence progress — 2026-11-09
 
+## Recovery read errors distinguished from absence — 2026-11-19
+
+Reference before this cut is `4b4b810`. The Foundation-only
+`EagleStyleRecoveryFileReader` returns no record only for a genuinely absent
+file. Existing malformed plists, empty files, directories, symbolic links,
+unreadable entries and files removed after their metadata was observed produce
+an explicit `EagleStyleRecoveryReadError`. Parent directory checks also reject
+blocked or dangling directory entries. `hasSnapshot` uses metadata only,
+keeping Undo available for an existing or unreadable entry without decoding
+large snapshots during ordinary availability checks.
+
+Undo and original-passcode loads now throw on read/decode failure. Readiness
+checks run before overwriting recovery records or removing them; clear and
+discard preserve all files if those checks fail. Original-passcode saving
+reads the previous bytes once for decoding and rollback. Its original
+first-original retention, variant merging and atomic-write behavior remain.
+
+Undo catches read errors before any effects and reports them instead of
+claiming there is nothing to undo. Restore Originals checks the recovery set
+before starting its task. A tagged read failure inside the task stops before
+Wallet, wallpaper removal and state cleanup. The passcode engine propagates
+primary-backup read errors before consulting the alternate backup path; real
+absence and the previously supported empty-list fallback remain unchanged.
+
+Guardian returns a pending checkpoint or an error without changing published
+state from a getter. Its view captures this result once per render and shows
+the read error. Hero labels, badges and colors consistently request attention
+when the pending state is unavailable or invalid. Existing translations are
+reused. Physical rendering remains unverified.
+
+No backup directories, names, encoded fields or native operations were moved
+or replaced in this cut. Full validation does add reads during recovery/write
+operations; no claim is made about physical performance. This establishes
+explicit error behavior before a later directory migration.
+
+Validation: `verify_style_recovery_reads.py` passed 21 grouped cases using
+temporary files and the actual reader/store methods, including metadata-only
+availability, malformed/empty/symlink/directory/permission cases, a file
+disappearing after metadata, preservation of all three records, pending-only
+state, valid cleanup and the alternate-backup boundary. Guardian's actual
+pending-result and status-title methods were exercised for absent, invalid,
+valid and checkpoint-construction-error states; source checks cover the error
+card and badges. The existing original-passcode fixture passed six cases and
+the recovery-model fixture passed 40 binary/XML compatibility cases. Seven
+other existing integration verifiers passed; their results are recorded in
+`build/style-recovery-read-verification/consumers/results.json`.
+The strict independent module was recompiled in Debug and Release with 130 Core
+sources and 62 benign adapters, including the reader, without native engines.
+
+Final unsigned arm64e Debug and Release clean app builds passed. Both products
+retain the reference Info.plist, complete file inventory and generated Shortcut
+content (after normalizing locale order), including the existing bundle
+identifier, version and signing configuration. Details and logs are under
+`build/style-recovery-read-verification/`. An independent read-only diff review
+found no concrete regressions. No device was installed, launched or modified;
+physical recovery behavior and the new error presentation remain pending.
+
 ## Recovery snapshot models in Core — 2026-11-18
 
 Reference before this cut is `72efd79`. `CompleteStyleFileSnapshot` and

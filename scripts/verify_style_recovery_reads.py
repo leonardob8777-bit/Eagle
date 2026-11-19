@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Verify explicit recovery read errors with scratch files and simulated effects."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration
+
+REFERENCE = "4b4b810"
+VIEW = app_source_path("views/styles/CompleteStylesView.swift")
+GUARDIAN = app_source_path("views/system/EagleSystemView.swift")
+
+PENDING_RECOVERY = '''    var pendingRecovery: (checkpoint: EagleGuardianCheckpoint?, errorMessage: String?) {
+        do {
+            guard let snapshot = try CompleteStyleUndoStore.shared.loadPending() else {
+                return (nil, nil)
+            }
+            return (try makeCheckpoint(from: snapshot, allowEmptyComponents: true), nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }'''
+STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
+        if invalidCheckpointCount > 0 || hasPendingIssue {
+            return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
+        }
+        return EagleLocalization.text(en: "Protection verified", es: "Protección verificada")
+    }'''
+
+
+def verify_guardian_source(root):
+    source = (root / GUARDIAN).read_text()
+    assert declaration(source, "    var pendingRecovery:") == PENDING_RECOVERY
+    assert declaration(source, "    func statusTitle(") == STATUS_TITLE
+    assert "pendingCheckpoint" not in source, "Guardian regained silent pending recovery errors"
+    hero = declaration(source, "    private var systemHero:")
+    assert hero.count("let needsAttention = guardian.invalidCheckpointCount > 0 || guardian.pendingRecovery.errorMessage != nil") == 1
+    assert '!needsAttention\n                        ? EagleLocalization.text(en: "Verified", es: "Verificado")' in hero
+    guardian_hero = declaration(source, "    private func guardianHero(")
+    for snippet in (
+        "let needsAttention = guardian.invalidCheckpointCount > 0 || pendingIssue != nil",
+        'Text(!needsAttention ? "SHA-256" : "BLOCKED")',
+        "guardian.statusTitle(hasPendingIssue: pendingIssue != nil)",
+        "Text(pendingIssue ?? (!needsAttention",
+    ):
+        assert snippet in guardian_hero, "Guardian badge no longer exposes pending read errors: " + snippet
+    visible_error = '''                guardianHero(pendingIssue: pending.errorMessage)
+
+                if let issue = pending.errorMessage {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(EagleLocalization.text(en: "Action needed", es: "Requiere atención"),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                } else if let checkpoint = pending.checkpoint {
+                    pendingCard(checkpoint)
+                }'''
+    assert source.count("let pending = guardian.pendingRecovery") == 1
+    assert source.count(visible_error) == 1, "Guardian no longer renders the pending read error"
+    return source
+
+
+def once(source, old, new):
+    assert source.count(old) == 1, "Recovery comparison boundary changed: " + old[:90]
+    return source.replace(old, new, 1)
+
+
+def verify_source_changes(root):
+    verify_guardian_source(root)
+    previous = subprocess.check_output(["git", "show", f"{REFERENCE}:{VIEW}"], cwd=root, text=True)
+    current = (root / VIEW).read_text()
+    projected = current
+    for marker, operations in (
+        ("final class CompleteStyleUndoStore {", (
+            ("    var hasSnapshot:", lambda old: '''    var hasSnapshot: Bool {
+        do {
+            return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)
+        } catch {
+            // Keep Undo available so its action can explain the read failure.
+            return true
+        }
+    }'''),
+            ("    func load()", lambda old: '''    func load() throws -> CompleteStyleUndoSnapshot? {
+        try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: finalURL)
+    }'''),
+            ("    func loadPending()", lambda old: '''    func loadPending() throws -> CompleteStyleUndoSnapshot? {
+        try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: pendingURL)
+    }'''),
+            ("    func discardPending()", lambda old: once(old, "{\n", "{\n" + VALIDATE_GUARD)),
+            ("    func clear()", lambda old: once(old, "{\n", "{\n" + VALIDATE_GUARD)),
+            ("    private func write(", lambda old: once(old, "        let encoder =", "        _ = try CompleteStyleRecoveryReads.validate()\n        let encoder =")),
+        )),
+        ("private final class CompletePasscodeOriginalStore {", (
+            ("    func saveIfNeeded(", project_original_save),
+            ("    func load()", lambda old: '''    func load() throws -> [CompleteStyleFileSnapshot]? {
+        try EagleStyleRecoveryFileReader.read([CompleteStyleFileSnapshot].self, at: fileURL)
+    }'''),
+            ("    func clear()", lambda old: once(old, "{\n", "{\n" + VALIDATE_GUARD)),
+        )),
+    ):
+        old_class = declaration(previous, marker)
+        expected = old_class
+        for method_marker, transform in operations:
+            old_method = declaration(old_class, method_marker)
+            expected = once(expected, old_method, transform(old_method))
+        actual = declaration(current, marker)
+        assert actual == expected, "Recovery store changed outside explicit read/error guards: " + marker
+        projected = once(projected, actual, old_class)
+    helper = '''@MainActor
+private enum CompleteStyleRecoveryReads {
+    @discardableResult
+    static func validate() throws -> CompleteStyleUndoSnapshot? {
+        let snapshot = try validateUndo()
+        _ = try CompletePasscodeOriginalStore.shared.load()
+        return snapshot
+    }
+
+    static func validateUndo() throws -> CompleteStyleUndoSnapshot? {
+        let snapshot = try CompleteStyleUndoStore.shared.load()
+        _ = try CompleteStyleUndoStore.shared.loadPending()
+        return snapshot
+    }
+}
+
+'''
+    projected = once(projected, helper, "")
+    old_undo = declaration(previous, "    func undoLastStyle()")
+    expected_undo = once(old_undo,
+        "        guard let snapshot = CompleteStyleUndoStore.shared.load() else {",
+        '''        let loadedSnapshot: CompleteStyleUndoSnapshot?
+        do {
+            loadedSnapshot = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Undo incomplete", es: "Deshacer incompleto"),
+                message: error.localizedDescription,
+                components: []
+            )
+            return
+        }
+        guard let snapshot = loadedSnapshot else {''')
+    actual_undo = declaration(current, "    func undoLastStyle()")
+    assert actual_undo == expected_undo, "Undo execution changed outside preflight error reporting"
+    projected = once(projected, actual_undo, old_undo)
+    old_restore = declaration(previous, "    func restoreOriginals()")
+    preflight = '''        do {
+            try CompleteStyleRecoveryReads.validate()
+        } catch {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
+                message: error.localizedDescription,
+                components: []
+            )
+            return
+        }
+
+'''
+    expected_restore = once(old_restore, "        isWorking = true\n", preflight + "        isWorking = true\n")
+    tagged_catch = '''            } catch let error as EagleStyleRecoveryReadError {
+                lastResult = CompleteStyleRunResult(
+                    title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
+                    message: error.localizedDescription,
+                    components: []
+                )
+                isWorking = false
+                return
+'''
+    first_catch = expected_restore.index("            } catch {", expected_restore.index("CompletePasscodeStyleEngine.restoreOriginals()"))
+    expected_restore = expected_restore[:first_catch] + tagged_catch + expected_restore[first_catch:]
+    actual_restore = declaration(current, "    func restoreOriginals()")
+    assert actual_restore == expected_restore, "Full restore changed outside preflight/tagged read error handling"
+    projected = once(projected, actual_restore, old_restore)
+    old_engine = declaration(previous, "    static func restoreOriginals() throws -> Bool")
+    new_engine = once(old_engine, "if let originals = CompletePasscodeOriginalStore.shared.load()", "if let originals = try CompletePasscodeOriginalStore.shared.load()")
+    actual_engine = declaration(current, "    static func restoreOriginals() throws -> Bool")
+    assert actual_engine == new_engine
+    projected = once(projected, actual_engine, old_engine)
+    assert projected == previous, "Styles changed outside the explicitly checked recovery error boundaries"
+    assert actual_restore.index("try CompleteStyleRecoveryReads.validate()") < actual_restore.index("        Task {")
+    assert actual_restore.index("catch let error as EagleStyleRecoveryReadError") < actual_restore.index("CompleteCardStyleEngine.restoreOriginal()")
+    return previous
+
+
+VALIDATE_GUARD = '''        do {
+            _ = try CompleteStyleRecoveryReads.validate()
+        } catch {
+            return
+        }
+'''
+
+
+def project_original_save(old):
+    expected = once(old, "        let incoming = try validatedOriginals(files)\n", "        let incoming = try validatedOriginals(files)\n        _ = try CompleteStyleRecoveryReads.validateUndo()\n")
+    old_read = '''        if fm.fileExists(atPath: fileURL.path) {
+            guard let data = try? Data(contentsOf: fileURL),
+                  let existing = try? PropertyListDecoder().decode([CompleteStyleFileSnapshot].self, from: data) else {
+                throw CompleteStyleEngineError.passcodeOriginalBackupFailed
+            }'''
+    return once(expected, old_read, '''        if let data = try EagleStyleRecoveryFileReader.readDataIfPresent(at: fileURL) {
+            let existing = try EagleStyleRecoveryFileReader.decode([CompleteStyleFileSnapshot].self, from: data)''')
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    verify_source_changes(root)
+    view = (root / VIEW).read_text()
+    extracted = "import Foundation\n\n"
+    for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
+        block = declaration(view, marker).replace("private final class", "final class", 1)
+        init = declaration(block, "    private init()")
+        if "UndoStore" in marker:
+            replacement = '''    private init() {
+        finalURL = Fixture.root.appendingPathComponent("LastChange.plist")
+        pendingURL = Fixture.root.appendingPathComponent("PendingChange.plist")
+    }'''
+        else:
+            replacement = '''    private init() {
+        fileURL = Fixture.root.appendingPathComponent("OriginalPasscode.plist")
+    }'''
+        extracted += "@MainActor\n" + once(block, init, replacement) + "\n\n"
+    helper = declaration(view, "private enum CompleteStyleRecoveryReads {")
+    extracted += "@MainActor\n" + once(helper, "private enum", "enum") + "\n\n"
+    guardian = verify_guardian_source(root)
+    extracted += "@MainActor final class GuardianReadHarness {\n    var invalidCheckpointCount = 0\n    var checkpointFailure = false\n"
+    extracted += declaration(guardian, "    var pendingRecovery:") + "\n"
+    extracted += declaration(guardian, "    func statusTitle(") + '''
+    func makeCheckpoint(from snapshot: CompleteStyleUndoSnapshot, allowEmptyComponents: Bool) throws -> EagleGuardianCheckpoint {
+        Fixture.require(allowEmptyComponents, "pending checkpoint rejects an empty component list")
+        if checkpointFailure { throw CocoaError(.fileReadCorruptFile) }
+        return EagleGuardianCheckpoint(previousName: snapshot.previousActiveName)
+    }
+}
+'''
+    extracted += "@MainActor enum RecoveryEngine {\n" + declaration(view, "    static func restoreOriginals() throws -> Bool") + '''
+    static func basePath() -> String? { Fixture.baseCalls += 1; return "/scratch-cache" }
+    static func targetPaths(in path: String) -> [String: [String]] { ["0": ["/scratch-cache/0.png"]] }
+    static func restoreSnapshot(_ files: [CompleteStyleFileSnapshot]) throws -> Int {
+        Fixture.primaryRestores += 1; return files.count
+    }
+}
+'''
+    with tempfile.TemporaryDirectory(prefix="eagle-recovery-read-fixture-") as directory:
+        work = Path(directory)
+        generated = work / "Stores.swift"; generated.write_text(extracted)
+        binary = work / "verify"
+        subprocess.run([
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+            str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
+            str(root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift")),
+            str(generated), str(root / "scripts/verify_style_recovery_reads.swift"), "-o", str(binary),
+        ], check=True, timeout=120)
+        scratch = work / "files"; scratch.mkdir()
+        subprocess.run([str(binary), str(scratch)], check=True, timeout=60)
+    print("PASS: exact recovery source boundaries; scratch stores/readers and simulated fallback only")
+
+
+if __name__ == "__main__":
+    main()
