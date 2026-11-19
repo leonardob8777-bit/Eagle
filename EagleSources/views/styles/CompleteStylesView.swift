@@ -149,20 +149,21 @@ final class CompleteStyleUndoStore {
     static let shared = CompleteStyleUndoStore()
 
     private let fm = FileManager.default
-    private let finalURL: URL
-    private let pendingURL: URL
+    private let storage = EagleStyleRecoveryStorage.shared
 
-    private init() {
-        let directory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LaraCompleteStyles", isDirectory: true)
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        finalURL = directory.appendingPathComponent("LastChange.plist")
-        pendingURL = directory.appendingPathComponent("PendingChange.plist")
+    private var finalURL: URL {
+        get throws { try storage.url(for: .lastChange) }
     }
+
+    private var pendingURL: URL {
+        get throws { try storage.url(for: .pendingChange) }
+    }
+
+    private init() {}
 
     var hasSnapshot: Bool {
         do {
-            return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)
+            return try storage.hasLastChange()
         } catch {
             // Keep Undo available so its action can explain the read failure.
             return true
@@ -223,14 +224,13 @@ private final class CompletePasscodeOriginalStore {
     static let shared = CompletePasscodeOriginalStore()
 
     private let fm = FileManager.default
-    private let fileURL: URL
+    private let storage = EagleStyleRecoveryStorage.shared
 
-    private init() {
-        let directory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LaraCompleteStyles", isDirectory: true)
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("OriginalPasscode.plist")
+    private var fileURL: URL {
+        get throws { try storage.url(for: .originalPasscode) }
     }
+
+    private init() {}
 
     func saveIfNeeded(_ files: [CompleteStyleFileSnapshot]) throws {
         let incoming = try validatedOriginals(files)

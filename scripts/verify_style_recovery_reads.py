@@ -8,6 +8,7 @@ from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 REFERENCE = "4b4b810"
+STORAGE_REFERENCE = "397c8c9"
 VIEW = app_source_path("views/styles/CompleteStylesView.swift")
 GUARDIAN = app_source_path("views/system/EagleSystemView.swift")
 
@@ -71,10 +72,39 @@ def once(source, old, new):
     return source.replace(old, new, 1)
 
 
+def verify_storage_source_changes(root):
+    """Freeze the migration wiring separately from the earlier read guards."""
+    previous = subprocess.check_output(["git", "show", f"{STORAGE_REFERENCE}:{VIEW}"], cwd=root, text=True)
+    current = (root / VIEW).read_text()
+    expected = previous
+    for marker, fields in (
+        ("final class CompleteStyleUndoStore {", (("finalURL", "lastChange"), ("pendingURL", "pendingChange"))),
+        ("private final class CompletePasscodeOriginalStore {", (("fileURL", "originalPasscode"),)),
+    ):
+        old_class = declaration(previous, marker)
+        old_fields = "\n".join("    private let " + name + ": URL" for name, _ in fields)
+        old_init = declaration(old_class, "    private init()")
+        replacement = "    private let storage = EagleStyleRecoveryStorage.shared\n\n"
+        replacement += "\n\n".join(
+            "    private var " + name + ": URL {\n"
+            "        get throws { try storage.url(for: ." + record + ") }\n"
+            "    }" for name, record in fields
+        )
+        replacement += "\n\n    private init() {}"
+        new_class = once(old_class, old_fields + "\n\n" + old_init, replacement)
+        if "UndoStore" in marker:
+            new_class = once(new_class,
+                "return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)",
+                "return try storage.hasLastChange()")
+        expected = once(expected, old_class, new_class)
+    assert current == expected, "Styles changed outside the frozen recovery-storage wiring"
+    return previous
+
+
 def verify_source_changes(root):
     verify_guardian_source(root)
     previous = subprocess.check_output(["git", "show", f"{REFERENCE}:{VIEW}"], cwd=root, text=True)
-    current = (root / VIEW).read_text()
+    current = verify_storage_source_changes(root)
     projected = current
     for marker, operations in (
         ("final class CompleteStyleUndoStore {", (
@@ -213,6 +243,12 @@ def main():
     extracted = "import Foundation\n\n"
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
         block = declaration(view, marker).replace("private final class", "final class", 1)
+        block = once(block, "    private let storage = EagleStyleRecoveryStorage.shared\n", "")
+        fields = ("finalURL", "pendingURL") if "UndoStore" in marker else ("fileURL",)
+        for name in fields:
+            block = once(block, declaration(block, "    private var " + name + ":"), "    private let " + name + ": URL")
+        if "UndoStore" in marker:
+            block = once(block, "return try storage.hasLastChange()", "return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)")
         init = declaration(block, "    private init()")
         if "UndoStore" in marker:
             replacement = '''    private init() {
@@ -223,7 +259,9 @@ def main():
             replacement = '''    private init() {
         fileURL = Fixture.root.appendingPathComponent("OriginalPasscode.plist")
     }'''
-        extracted += "@MainActor\n" + once(block, init, replacement) + "\n\n"
+        block = once(block, init, replacement)
+        assert "EagleStyleRecoveryStorage" not in block and "storage." not in block, "Fixture retained production storage"
+        extracted += "@MainActor\n" + block + "\n\n"
     helper = declaration(view, "private enum CompleteStyleRecoveryReads {")
     extracted += "@MainActor\n" + once(helper, "private enum", "enum") + "\n\n"
     guardian = verify_guardian_source(root)

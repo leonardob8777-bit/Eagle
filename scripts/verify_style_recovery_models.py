@@ -22,7 +22,8 @@ def main():
         expected_view = expected_view.replace(block + "\n\n", "", 1)
     extraction_reference = subprocess.check_output(["git", "show", f"4b4b810:{view}"], cwd=root, text=True)
     assert extraction_reference == expected_view, "Frozen extraction changed beyond the two model declarations"
-    assert verify_source_changes(root) == extraction_reference, "Current recovery error boundaries differ from the checked extraction reference"
+    # This helper also checks the separate 397c8c9-to-current storage wiring.
+    assert verify_source_changes(root) == extraction_reference, "Current recovery read/storage boundaries differ from the checked extraction references"
     model = root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")
     expected = "import Foundation\n\n" + "\n\n".join("nonisolated " + block for block in blocks) + "\n"
     assert model.read_text() == expected, "Recovery model fields or declaration metadata changed"

@@ -21,9 +21,16 @@ def block(text, marker):
         end += 1
     return text[start:end]
 
+def once(source, old, new):
+    assert source.count(old) == 1, "Original-passcode fixture extraction changed: " + old[:80]
+    return source.replace(old, new, 1)
+
 store = block(source, "private final class CompletePasscodeOriginalStore")
 store = store.replace("private final class", "final class", 1)
-store = store.replace(block(store, "private init()"), r'''init() { fileURL = rootURL.appendingPathComponent("originals.plist") }''')
+store = once(store, "    private let storage = EagleStyleRecoveryStorage.shared\n", "")
+store = once(store, block(store, "    private var fileURL:"), "    private let fileURL: URL")
+store = once(store, block(store, "private init()"), r'''init() { fileURL = rootURL.appendingPathComponent("originals.plist") }''')
+assert "EagleStyleRecoveryStorage" not in store and "storage." not in store, "Fixture retained production storage"
 swift = r'''
 import Foundation
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])

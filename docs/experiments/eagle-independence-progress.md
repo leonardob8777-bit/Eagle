@@ -1,5 +1,68 @@
 # Eagle independence progress — 2026-11-09
 
+## Styles recovery directory owned by Eagle — 2026-11-19
+
+Reference before this cut is `397c8c9`. `EagleStyleRecoveryStorage` now resolves
+the Undo, Pending and original-passcode files for both stores. Initializers no
+longer create the legacy directory. The adapter prepares
+`Application Support/EagleCompleteStyles` lazily, separately from the resource
+cache with the same folder name under Caches.
+
+Before publication it reads and decodes the three known legacy records, keeps
+their exact bytes, writes them with a version marker in a private UUID staging
+directory, verifies the staged bytes, and rereads the legacy set to reject a
+changed source. XML/binary plists, optional and unknown fields, absent records
+and the existing empty original-passcode-list behavior remain supported. It
+imports no other files. The legacy directory and its neighbors remain intact.
+
+Darwin `renamex_np` with `RENAME_EXCL` publishes the entire directory together
+and cannot replace a competing destination. Prepublication failure removes
+only the staging directory created by that attempt. Staging left by an
+interrupted process is ignored. Once published, the adapter never removes the
+current directory as rollback.
+
+An existing Eagle directory always takes precedence. A missing, malformed or
+nonregular version marker blocks access rather than consulting legacy data.
+The marker remains after normal clear/discard operations, so cleared records
+cannot be reimported on restart. Existing corrupt current records propagate
+the reader's errors. All resolution/publication errors are tagged as
+`EagleStyleRecoveryReadError`, preserving Restore's stop-before-effects path.
+
+Availability checks use file metadata and the bounded, small version marker;
+they neither decode recovery payloads nor trigger migration. The first actual
+load, including Guardian's pending-state read, can copy and decode the full
+set. This one-time cost has not been measured on a physical device. This
+directory publication is not a claim about power-loss durability or external
+writers changing files after the source recheck.
+
+Outside URL resolution and availability, the two stores, their serialization,
+recovery guards, native operations and Guardian UI are unchanged from the
+reference. DarkSword, bundle identity and signing configuration are unchanged.
+
+`python3 scripts/verify_style_recovery_storage.py` passed 48 adapter cases, two
+flows through the actual stores with only their shared adapter redirected to
+scratch storage, and three fresh-process phases for import/clear/reopen. It
+checks exact XML/binary import, independent partial records, malformed files,
+permissions, symbolic links, bounded marker validation, current authority,
+failed staging/readback/publication, source changes during staging, exclusive
+destination conflicts (including an empty directory), interrupted staging,
+postpublication failure, first-original retention and cleanup without legacy
+resurrection. No app storage or native engine was invoked by these fixtures.
+
+Ten existing verifiers passed, including the 21 recovery-read cases, six
+original-passcode cases and 40 model compatibility cases. Their frozen-source
+checks admit only the storage wiring changes in this cut and retain the
+previous read/error boundaries. The isolated module compiled Debug and Release
+with 130 Core sources and 63 benign adapters, excluding native engines.
+
+Final unsigned arm64e Debug and Release clean app builds passed. Both retain
+the reference Info.plist, file inventory and generated Shortcut content after
+locale-order normalization. All final results and logs are recorded under
+`build/style-recovery-storage-verification/`. An independent read-only review
+found no concrete blocking issues. Installation, first upgrade with existing
+device backups, visible Guardian state and physical Undo/Restore remain
+unverified; the working iPhone installation has not been changed.
+
 ## Recovery read errors distinguished from absence — 2026-11-19
 
 Reference before this cut is `4b4b810`. The Foundation-only
