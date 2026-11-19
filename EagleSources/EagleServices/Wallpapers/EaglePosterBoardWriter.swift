@@ -24,7 +24,7 @@ nonisolated enum PosterBoardWriter {
         }
         let canReadContainer = liveContainerID != nil
         log(canReadContainer
-            ? "(wallpaper) Lara resolved the PosterBoard container on-device"
+            ? "(wallpaper) Eagle resolved the PosterBoard container on-device"
             : "(wallpaper) using the saved PosterBoard UUID (write-only route)")
 
         let sourceFingerprint = try descriptorFingerprint(at: descriptor)
@@ -45,7 +45,7 @@ nonisolated enum PosterBoardWriter {
 
         guard canReadContainer else {
             // Saved-UUID route: nothing in PosterBoard's container can be checked beforehand.
-            try importThroughLaraBridge(
+            try importThroughEagleBridge(
                 descriptor: descriptor,
                 destination: destination,
                 targetDirectory: target,
@@ -71,7 +71,7 @@ nonisolated enum PosterBoardWriter {
             // filesystem move it uses to discover a new descriptor.
             try fm.removeItem(at: destination)
             do {
-                try importThroughLaraBridge(
+                try importThroughEagleBridge(
                     descriptor: descriptor,
                     destination: destination,
                     targetDirectory: target,
@@ -84,7 +84,7 @@ nonisolated enum PosterBoardWriter {
             }
         }
 
-        try importThroughLaraBridge(
+        try importThroughEagleBridge(
             descriptor: descriptor,
             destination: destination,
             targetDirectory: target,
@@ -236,9 +236,9 @@ nonisolated enum PosterBoardWriter {
     /// implementation: https://github.com/leminlimez/Pocket-Poster
     /// Pocket Poster imports descriptors by moving them through a `.Trash`
     /// symlink aimed at PosterBoard's descriptor store. Eagle can resolve that
-    /// store on-device after Lara opens temporary access, so the same proven
+    /// store on-device after Eagle opens temporary access, so the same proven
     /// import path can run without a PC or a separately supplied app hash.
-    private static func importThroughLaraBridge(
+    private static func importThroughEagleBridge(
         descriptor: URL,
         destination: URL,
         targetDirectory: URL,
@@ -318,7 +318,7 @@ nonisolated enum PosterBoardWriter {
 
             importCompleted = true
             log(
-                "(wallpaper) Lara bridge imported and verified \(destination.lastPathComponent)"
+                "(wallpaper) Eagle bridge imported and verified \(destination.lastPathComponent)"
             )
         }
     }

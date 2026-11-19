@@ -1,5 +1,36 @@
 # Eagle independence progress — 2026-11-09
 
+## Icon cache and wallpaper bridge names — 2026-11-18
+
+Reference before this cut is `79c92f6`. The internal C entry point is now
+`EagleClearIconCache`, with matching Swift and bridging-header references.
+The private PosterBoard import method is `importThroughEagleBridge`; its
+two diagnostic messages and one project-name comment also use Eagle.
+All four production files match the reference after exactly three C symbol
+substitutions, four private method substitutions and those three text edits.
+
+The XPC implementation, request selectors, synchronization and reply logging
+are unchanged. PosterBoard paths, saved-UUID handling, `.Trash`, descriptor
+staging, fingerprint verification and recovery are unchanged. Pocket Poster
+attribution is preserved. Historical verification sources retain their old
+names, with narrowly counted projections for current code comparisons.
+Compiled fixtures use current, unprojected production sources. An independent
+review found no additional changes.
+
+All 16 selected existing verifier scripts passed. The UIKit wallpaper builder
+and image-sharing checks ran in temporary Simulators. Their initial parallel
+60-second cold-boot waits timed out before running the checks. Sequential
+retries passed with only the boot wait increased to 180 seconds; the original
+assertions were unchanged. Both initial and retry Simulators were removed.
+The icon-cache fixture simulates C/XPC and verifies request forwarding, not a
+real IconServices reply.
+
+Unsigned arm64e Debug and Release builds passed from fresh directories. Bundle
+identity, complete file inventories and generated Shortcut content match the
+reference after locale-order normalization. Both compiled C objects contain
+the new entry point; Debug also exposes it in the linked binary. Retired names
+are absent from both binaries. Physical device validation is pending.
+
 ## File writer API name — 2026-11-18
 
 Reference before this cut is `a5802bf`. Both manager writer overloads now

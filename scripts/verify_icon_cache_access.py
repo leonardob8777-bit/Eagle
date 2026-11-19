@@ -18,7 +18,7 @@ nonisolated struct State: Sendable {
 nonisolated let state = Mutex(State())
 
 // The real XPC implementation is never compiled or called by this fixture.
-nonisolated func LaraClearIconCache() {
+nonisolated func EagleClearIconCache() {
     if let queue = state.withLock({ $0.expectedQueue }) {
         dispatchPrecondition(condition: .onQueue(queue))
     }

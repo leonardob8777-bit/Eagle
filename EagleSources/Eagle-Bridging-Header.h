@@ -25,7 +25,7 @@
 #import <zlib.h>
 
 long findcachedataoff(const char * _Nonnull mgkey);
-void LaraClearIconCache(void);
+void EagleClearIconCache(void);
 
 @interface UIDevice(Private)
 + (BOOL)_hasHomeButton;

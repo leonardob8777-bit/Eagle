@@ -105,7 +105,7 @@ nonisolated protocol EagleIconCacheAccess: Sendable {
     assert (root / app_source_path("EagleAdapters/Access/EagleSystemIconCacheAccess.swift")).read_text() == '''/// Preserves the existing asynchronous IconServices request and its reply logging.
 nonisolated struct EagleSystemIconCacheAccess: EagleIconCacheAccess {
     func requestInvalidation() {
-        LaraClearIconCache()
+        EagleClearIconCache()
     }
 }
 ''', "Cache adapter changed scheduling or the native request"
@@ -116,7 +116,11 @@ nonisolated enum EagleIconCacheServices {
 ''', "Cache selection gained a session or build-option requirement"
     native_path = app_source_path("classes/tweaks/darkboard/IconCacheClearer.m")
     native_before = subprocess.check_output(["git", "show", "1b52ae5:lara/classes/tweaks/darkboard/IconCacheClearer.m"], cwd=root, text=True)
-    assert (root / native_path).read_text() == native_before, "Native XPC cache request or reply handling changed"
+    old_declaration = "void LaraClearIconCache(void) {"
+    new_declaration = "void EagleClearIconCache(void) {"
+    assert native_before.count(old_declaration) == 1
+    assert (root / native_path).read_text() == native_before.replace(old_declaration, new_declaration, 1), \
+        "Native XPC cache request or reply handling changed outside the entry-point rename"
     return previous
 
 

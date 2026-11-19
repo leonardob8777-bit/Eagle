@@ -12,6 +12,19 @@ def verify_source_changes(repo):
     path = app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")
     previous = subprocess.check_output(["git", "show", "586a55d:lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"], cwd=repo, text=True)
     current = (repo / path).read_text()
+    # Project only current names for the frozen comparison. main() compiles the
+    # real, unprojected writer, including its current private bridge method.
+    for old, new, count in (
+        ("importThroughLaraBridge", "importThroughEagleBridge", 4),
+        ("(wallpaper) Lara resolved the PosterBoard container on-device",
+         "(wallpaper) Eagle resolved the PosterBoard container on-device", 1),
+        ("store on-device after Lara opens temporary access",
+         "store on-device after Eagle opens temporary access", 1),
+        ("(wallpaper) Lara bridge imported and verified",
+         "(wallpaper) Eagle bridge imported and verified", 1),
+    ):
+        assert old not in current and current.count(new) == count, "PosterBoard naming boundary changed"
+        current = current.replace(new, old)
     old_refresh = declaration(previous, "    private static func requestPosterBoardRefresh()")
     new_refresh = declaration(current, "    private static func requestPosterBoardRefresh()")
     before = old_refresh.index("            var values:")
