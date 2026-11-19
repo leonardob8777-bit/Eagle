@@ -358,7 +358,7 @@ final class CompleteStyleManager: ObservableObject {
     @Published private(set) var canUndo = false
 
     private let activeStyleStorage = EagleActiveStyleStorage(defaults: .standard)
-    private let wallpaperPathsKey = "lara.completeStyles.wallpaperPaths"
+    private let wallpaperPathStorage = EagleStyleWallpaperPathStorage(defaults: .standard)
 
     private init() {
         let selection = activeStyleStorage.load()
@@ -1302,7 +1302,7 @@ final class CompleteStyleManager: ObservableObject {
             progress = 0.67
 
             let removed = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
-                paths: UserDefaults.standard.stringArray(forKey: wallpaperPathsKey) ?? []
+                paths: wallpaperPathStorage.load()
             )
             results.append(.init(
                 component: .wallpaper,
@@ -1311,7 +1311,7 @@ final class CompleteStyleManager: ObservableObject {
                     ? EagleLocalization.text(en: "Removed \(removed) wallpapers added by Styles", es: "Se retiraron \(removed) fondos agregados por Estilos")
                     : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados")
             ))
-            UserDefaults.standard.removeObject(forKey: wallpaperPathsKey)
+            wallpaperPathStorage.clear()
             setActiveStyle(name: nil, packID: nil, visualPackID: nil)
             CompleteStyleUndoStore.shared.clear()
             canUndo = false
@@ -1394,19 +1394,11 @@ final class CompleteStyleManager: ObservableObject {
     }
 
     private func rememberWallpaperPaths(_ paths: [String]) {
-        guard !paths.isEmpty else { return }
-        var stored = UserDefaults.standard.stringArray(forKey: wallpaperPathsKey) ?? []
-        for path in paths where !stored.contains(path) {
-            stored.append(path)
-        }
-        UserDefaults.standard.set(stored, forKey: wallpaperPathsKey)
+        wallpaperPathStorage.remember(paths)
     }
 
     private func forgetWallpaperPaths(_ paths: [String]) {
-        guard !paths.isEmpty else { return }
-        var stored = UserDefaults.standard.stringArray(forKey: wallpaperPathsKey) ?? []
-        stored.removeAll { paths.contains($0) }
-        UserDefaults.standard.set(stored, forKey: wallpaperPathsKey)
+        wallpaperPathStorage.forget(paths)
     }
 }
 

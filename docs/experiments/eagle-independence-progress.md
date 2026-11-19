@@ -1,5 +1,57 @@
 # Eagle independence progress — 2026-11-09
 
+## Styles wallpaper path storage — 2026-11-18
+
+Reference before this cut is `37e9bb7`. `EagleStyleWallpaperPathStorage` now
+owns the saved list of wallpaper additions at
+`eagle.completeStyles.wallpaperPaths`. Loading imports the legacy array only
+when the Eagle value is absent. The old preference remains untouched. An
+existing Eagle value, including an empty or malformed value, is authoritative.
+Remember/forget updates copy and change the selected array in one write;
+empty arguments remain complete no-ops. Initialization does not read or write
+preferences.
+
+The adapter preserves path spelling, order and existing duplicates.
+`remember` adds only previously absent values, and `forget` removes all
+matching values, exactly like the frozen helpers. `clear` stores an explicit
+empty Eagle array instead of deleting a key, preventing old paths from being
+imported again after restoration or restart. Older builds still see the
+retained legacy snapshot rather than later changes.
+
+`CompleteStyleManager` delegates its four remember calls, two forget calls and
+Restore Originals list/clear operations through this adapter. The full view
+matches the reference after five counted storage/composition substitutions.
+Native descriptor removal, its safe-root guard, sessions and restore order
+are unchanged. Existing behavior still forgets/clears records even if an
+individual removal fails; changing that recovery behavior is outside this cut.
+An independent review confirmed the exact diff.
+
+`python3 scripts/verify_style_wallpaper_paths.py` passed 147 isolated preference
+suites and four process phases: import, remember/forget, clear and empty
+reload. The fixture compiles the real adapter and parameterized frozen helpers
+from Git, without native operations or app preferences. It verifies migration,
+raw path/order parity, one-write updates, no-op arguments, current priority,
+retry, isolation and preservation of legacy and neighboring keys.
+
+Seven existing integration verifiers passed. The adapter is explicitly
+registered in project membership; the strict isolated module now compiles
+129 Core sources and 60 benign adapters in both configurations, retaining
+its native-dependency exclusions. Unsigned arm64e Debug and Release app builds
+passed from fresh directories. Bundle identity, complete file inventories
+and generated Shortcut content match the reference after locale-order
+normalization. Physical validation remains pending.
+
+For a later in-place tester build, compare the existing Styles state before
+and after updating without deleting app data. Native install/removal remains
+a separate physical check requiring the normal access flow. After a successful
+Styles restoration, fully quit and reopen Eagle and verify old additions are
+not recorded again. No physical validation was performed in this cut.
+
+Remaining log filenames require a coordinated migration across Swift readers,
+rotation and the two cached native file descriptors. The two Application
+Support recovery stores and the Caches store named `LaraCompleteStyles` must
+also be handled separately; their contents have different recovery lifetimes.
+
 ## Interface language preference migration — 2026-11-18
 
 Reference before this cut is `6ccbc96`. The interface language now uses

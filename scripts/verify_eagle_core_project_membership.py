@@ -202,6 +202,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/Gallery/EagleGalleryPositionStorage.swift",
     "EagleAdapters/Gallery/EagleNewItems.swift",
     "EagleAdapters/Styles/EagleActiveStyleStorage.swift",
+    "EagleAdapters/Styles/EagleStyleWallpaperPathStorage.swift",
     "EagleAdapters/Styles/EagleCompositionRenderer.swift",
     "EagleAdapters/Styles/EagleCompositionStore.swift",
     "EagleAdapters/Styles/EagleComposerAnalysis.swift",
