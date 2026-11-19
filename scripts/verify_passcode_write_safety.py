@@ -33,7 +33,7 @@ final class EagleAccessManager {
     var faults: [String] = []
     var writes = 0
     func vfsread(path: String, maxSize: Int) -> Data? { try? Data(contentsOf: URL(fileURLWithPath: path)) }
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writes += 1
         let fault = faults.isEmpty ? "" : faults.removeFirst()
         if fault == "drop" { return (true, "silent no-op") }

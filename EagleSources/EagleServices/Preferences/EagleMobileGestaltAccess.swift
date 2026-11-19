@@ -36,7 +36,7 @@ extension EagleMobileGestaltAccess {
     static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             overwrite: { path, data, fallback in
-                manager.lara_overwritefile(target: path, data: data, fallback_vfs: fallback)
+                manager.overwriteFile(target: path, data: data, fallback_vfs: fallback)
             },
             respring: { manager.respring() }
         )

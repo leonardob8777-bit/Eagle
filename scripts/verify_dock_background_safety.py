@@ -8,7 +8,7 @@ engine = (root / app_source_path("views/new/EagleDockRecipes.swift")).read_text(
 native = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 header = (root / app_source_path("kexploit/pe/rc.h")).read_text()
 for forbidden in ("prepareFreshRemoteCall", "beginExclusiveRemoteCall", "RemoteCall", "find_process_pid",
-                  "eagle_set_dock_background_hidden", "lara_overwritefile"):
+                  "eagle_set_dock_background_hidden", "lara_overwritefile", "overwriteFile"):
     assert forbidden not in view, f"Unsafe/obsolete Dock route remains: {forbidden}"
 assert "eagle_set_dock_background_hidden" not in native + header
 assert "manager.vfsinit" in view and "vfsManager.vfsoverwritewithdata" in view

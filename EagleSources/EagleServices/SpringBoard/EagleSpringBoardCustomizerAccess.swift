@@ -19,7 +19,7 @@ struct EagleSpringBoardCustomizerAccess {
 
     static func legacy(manager: EagleAccessManager) -> Self {
         Self(
-            overwrite: { manager.lara_overwritefile(target: $0, data: $1) },
+            overwrite: { manager.overwriteFile(target: $0, data: $1) },
             respring: { manager.respring() }
         )
     }

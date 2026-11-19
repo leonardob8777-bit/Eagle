@@ -30,7 +30,7 @@ final class EagleAccessManager {
     var dropPath: String?
     var writes = 0
     func vfsread(path: String, maxSize: Int) -> Data? { nil }
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writes += 1
         if target == failPath { return (false, "injected write failure") }
         if target == dropPath { return (true, "silent no-op") }

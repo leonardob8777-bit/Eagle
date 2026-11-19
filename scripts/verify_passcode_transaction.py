@@ -34,7 +34,7 @@ final class EagleAccessManager {
     var dropWrites = false
     var writes = 0
     func logmsg(_ message: String) {}
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writes += 1
         if failOnce == target {
             failOnce = nil

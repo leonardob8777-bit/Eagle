@@ -349,7 +349,7 @@ final class EagleAccessManager: ObservableObject {
     }
     
     @discardableResult
-    func lara_overwritefile(target: String, source: String, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, source: String, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
         guard FileManager.default.fileExists(atPath: source) else {
             return (false, "source file not found: \(source)")
         }
@@ -383,7 +383,7 @@ final class EagleAccessManager: ObservableObject {
     }
     
     @discardableResult
-    func lara_overwritefile(target: String, data: Data, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
         let result = sbxready ? sandboxFileAccess.overwrite(path: target, data: data) : (false, "sbx not ready")
         if result.0 {
             return result
@@ -461,7 +461,7 @@ final class EagleAccessManager: ObservableObject {
     
     func setplistvalue(path: String, key: (key: String, value: Any?), force: Bool = false) -> (ok: Bool, message: String) {
         EaglePropertyListService.set(path: path, key: key, force: force) { target, data in
-            self.lara_overwritefile(target: target, data: data)
+            self.overwriteFile(target: target, data: data)
         }
     }
 

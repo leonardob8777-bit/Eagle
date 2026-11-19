@@ -35,7 +35,7 @@ final class EagleAccessManager {
         return fallback
     }
 
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writePath = target
         writeData = data
         return writeResult

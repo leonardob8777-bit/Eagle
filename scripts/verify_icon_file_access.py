@@ -32,7 +32,7 @@ nonisolated struct WriteCall: Equatable {
     var calls: [WriteCall] = []
     var result = (ok: true, message: "simulated write")
 
-    func lara_overwritefile(
+    func overwriteFile(
         target: String, data: Data, fallback_vfs: Bool = true
     ) -> (ok: Bool, message: String) {
         calls.append(WriteCall(path: target, data: data, fallback: fallback_vfs))

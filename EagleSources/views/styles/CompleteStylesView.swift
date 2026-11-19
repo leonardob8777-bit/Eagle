@@ -1485,7 +1485,7 @@ enum CompletePasscodeStyleEngine {
         }
         var restored = 0
         for file in files {
-            let result = EagleAccessManager.shared.lara_overwritefile(target: file.path, data: file.data)
+            let result = EagleAccessManager.shared.overwriteFile(target: file.path, data: file.data)
             guard result.ok else {
                 throw CompleteStyleEngineError.undoWriteFailed(result.message)
             }
@@ -1535,7 +1535,7 @@ enum CompletePasscodeStyleEngine {
                         throw CompleteStyleEngineError.passcodeOriginalBackupFailed
                     }
                     writtenPaths.append(path)
-                    let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: image)
+                    let result = EagleAccessManager.shared.overwriteFile(target: path, data: image)
                     guard result.ok else {
                         throw CompleteStyleEngineError.passcodeWriteFailed(result.message)
                     }
@@ -1626,7 +1626,7 @@ enum CompletePasscodeStyleEngine {
     private static func rollback(_ paths: [String], using originals: [String: Data]) {
         for path in paths.reversed() {
             guard let original = originals[path] else { continue }
-            let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: original)
+            let result = EagleAccessManager.shared.overwriteFile(target: path, data: original)
             if !result.ok {
                 EagleAccessManager.shared.logmsg("(styles) passcode rollback failed: \(path) · \(result.message)")
             }
@@ -1673,7 +1673,7 @@ enum CompleteCardStyleEngine {
     }
 
     static func restoreSnapshot(_ file: CompleteStyleFileSnapshot) throws {
-        let result = EagleAccessManager.shared.lara_overwritefile(target: file.path, data: file.data)
+        let result = EagleAccessManager.shared.overwriteFile(target: file.path, data: file.data)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: CardTarget(
             imagePath: file.path,
@@ -1716,7 +1716,7 @@ enum CompleteCardStyleEngine {
             }
         }
 
-        let result = EagleAccessManager.shared.lara_overwritefile(target: card.imagePath, data: imageData)
+        let result = EagleAccessManager.shared.overwriteFile(target: card.imagePath, data: imageData)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: card)
     }
@@ -1725,7 +1725,7 @@ enum CompleteCardStyleEngine {
         guard let card = firstCard() else { return false }
         let backup = card.imagePath + ".backup"
         guard let data = read(backup, maximumSize: 20 * 1024 * 1024) else { return false }
-        let result = EagleAccessManager.shared.lara_overwritefile(target: card.imagePath, data: data)
+        let result = EagleAccessManager.shared.overwriteFile(target: card.imagePath, data: data)
         guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
         clearCache(for: card)
         return true
@@ -1906,7 +1906,7 @@ enum CompleteCardStyleEngine {
             // Files outside the app container need Lara's privileged writer.
         }
 
-        let result = EagleAccessManager.shared.lara_overwritefile(target: path, data: data)
+        let result = EagleAccessManager.shared.overwriteFile(target: path, data: data)
         return result.ok
     }
 

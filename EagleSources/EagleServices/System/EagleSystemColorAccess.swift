@@ -31,7 +31,7 @@ final class EagleSystemColorAccess: ObservableObject {
             objectWillChange: manager.objectWillChange,
             ready: { manager.sbxready || manager.vfsready },
             overwrite: { target, source in
-                manager.lara_overwritefile(target: target, source: source)
+                manager.overwriteFile(target: target, source: source)
             }
         )
     }

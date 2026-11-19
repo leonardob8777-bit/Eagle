@@ -54,7 +54,7 @@ import Foundation
     @Published var vfsready = false
     var writes: [(String, String, Bool)] = []
     var result = (ok: false, message: "denied")
-    func lara_overwritefile(target: String, source: String, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, source: String, fallback_vfs: Bool = true) -> (ok: Bool, message: String) {
         writes.append((target, source, fallback_vfs))
         return result
     }

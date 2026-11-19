@@ -6,6 +6,6 @@ enum EagleIconFileServices {
     static let live = legacy(manager: EagleAccessManager.shared)
 
     static func legacy(manager: EagleAccessManager) -> EagleIconFileAccess {
-        EagleIconFileAccess(overwrite: { manager.lara_overwritefile(target: $0, data: $1) })
+        EagleIconFileAccess(overwrite: { manager.overwriteFile(target: $0, data: $1) })
     }
 }

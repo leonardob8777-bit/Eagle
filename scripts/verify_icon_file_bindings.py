@@ -90,7 +90,7 @@ enum EagleIconFileServices {
     static let live = legacy(manager: laramgr.shared)
 
     static func legacy(manager: laramgr) -> EagleIconFileAccess {
-        EagleIconFileAccess(overwrite: { manager.lara_overwritefile(target: $0, data: $1) })
+        EagleIconFileAccess(overwrite: { manager.overwriteFile(target: $0, data: $1) })
     }
 }
 ''', "Icon writer route, default fallback, manager capture or isolation changed"

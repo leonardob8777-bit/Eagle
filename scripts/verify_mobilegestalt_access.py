@@ -91,7 +91,7 @@ import Foundation
     var writes: [(String, Data, Bool)] = []
     var restarts = 0
     var result = (ok: true, message: "recorded")
-    func lara_overwritefile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
         writes.append((target, data, fallback_vfs))
         return result
     }

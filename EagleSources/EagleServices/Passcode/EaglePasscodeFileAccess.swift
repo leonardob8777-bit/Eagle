@@ -20,7 +20,7 @@ struct EaglePasscodeFileAccess {
             )) ?? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
         },
         write: { path, data in
-            let result = EagleAccessManager.shared.lara_overwritefile(
+            let result = EagleAccessManager.shared.overwriteFile(
                 target: path,
                 data: data
             )

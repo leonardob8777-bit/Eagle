@@ -48,7 +48,7 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
 
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         precondition(target == Fixture.selectedPath, "A test write escaped the selected scratch file")
         Fixture.operations.append(.write(target, data))
         guard Fixture.writeResult else { return (false, "Simulated overwrite failure") }

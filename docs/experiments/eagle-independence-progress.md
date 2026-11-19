@@ -1,5 +1,33 @@
 # Eagle independence progress — 2026-11-09
 
+## File writer API name — 2026-11-18
+
+Reference before this cut is `a5802bf`. Both manager writer overloads now
+use `overwriteFile`. Their 15 production uses follow the new name. All nine
+production files match the reference after exactly 17 identifier substitutions.
+The sandbox-first selection, VFS fallback defaults, messages, write order and
+stored paths are unchanged. The separate engine protocol's existing
+`prepareEngine.overwriteFile` call is preserved.
+
+Compiled fixtures use the new writer name. Historical source matching and the
+PNG backup reference retain the old spelling. Whole-manager snapshot checks
+project only the two renamed declarations and their self-call, without
+rewriting the engine protocol. The Dock safety check rejects both writer names.
+An independent review found no runtime selector or serialized-name dependency.
+
+All 30 selected existing verifiers passed, as did the 50 Prepare matrix cases
+and C pointer guards. Unsigned arm64e Debug and Release builds passed from
+fresh directories. Both retain the previous bundle identity, complete file
+inventory and generated Shortcut content after locale-order normalization.
+The retired writer symbol is absent from both binaries. Physical device
+validation is pending.
+
+Remaining internal naming candidates include the icon-cache C entry point and
+the private PosterBoard import bridge. Persisted names and external content
+feeds require separate handling; licenses and attribution remain preserved.
+Complete Styles still performs seven writes through the access manager, so
+this API rename does not remove that architectural dependency.
+
 ## Eagle access manager type — 2026-11-18
 
 Reference before this cut is `e60e651`. The application now uses the Swift

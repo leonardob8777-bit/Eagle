@@ -19,7 +19,7 @@ import Foundation
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var calls: [String] = []
-    func lara_overwritefile(target: String, data: Data) -> (ok: Bool, message: String) {
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         calls.append("write:\(target):\(data.count)")
         return (data == Data("valid".utf8), "recorded")
     }

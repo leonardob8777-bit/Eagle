@@ -23,7 +23,7 @@ extension EagleLiquidGlassAccess {
         Self(
             ready: { manager.sbxready || manager.vfsready },
             overwrite: { path, data in
-                manager.lara_overwritefile(target: path, data: data, fallback_vfs: true)
+                manager.overwriteFile(target: path, data: data, fallback_vfs: true)
             }
         )
     }
