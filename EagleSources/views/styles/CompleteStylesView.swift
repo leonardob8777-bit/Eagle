@@ -107,25 +107,18 @@ private enum CompleteStyleEngineError: LocalizedError {
 private final class CompleteStyleResourceCache {
     static let shared = CompleteStyleResourceCache()
 
-    private let fm = FileManager.default
-    private let directory: URL
-
-    private init() {
-        directory = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LaraCompleteStyles", isDirectory: true)
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-    }
+    private let disk = EagleStyleResourceCache(
+        cachesDirectory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0],
+        defaults: .standard
+    )
 
     func resource(
         at url: URL,
         maximumSize: Int,
         forceRefresh: Bool = false
     ) async throws -> CompleteStyleCachedResource {
-        let paths = cachePaths(for: url)
         if !forceRefresh,
-           let cached = verifiedCachedData(dataURL: paths.data, digestURL: paths.digest),
-           !cached.isEmpty,
-           cached.count <= maximumSize {
+           let cached = disk.verifiedData(for: url, maximumSize: maximumSize) {
             return CompleteStyleCachedResource(data: cached, cameFromCache: true)
         }
 
@@ -145,7 +138,7 @@ private final class CompleteStyleResourceCache {
                     throw CompleteStyleEngineError.badDownload
                 }
 
-                try store(data, dataURL: paths.data, digestURL: paths.digest)
+                try store(data, for: url)
                 return CompleteStyleCachedResource(data: data, cameFromCache: false)
             } catch {
                 lastError = error
@@ -159,48 +152,19 @@ private final class CompleteStyleResourceCache {
     }
 
     func remove(_ url: URL) {
-        let paths = cachePaths(for: url)
-        try? fm.removeItem(at: paths.data)
-        try? fm.removeItem(at: paths.digest)
+        disk.remove(url)
     }
 
     func clear() {
-        try? fm.removeItem(at: directory)
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        disk.clear()
     }
 
-    private func cachePaths(for url: URL) -> (data: URL, digest: URL) {
-        let key = SHA256.hash(data: Data(url.absoluteString.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
-        return (
-            directory.appendingPathComponent("\(key).resource"),
-            directory.appendingPathComponent("\(key).sha256")
-        )
-    }
-
-    private func verifiedCachedData(dataURL: URL, digestURL: URL) -> Data? {
-        guard let data = try? Data(contentsOf: dataURL, options: .mappedIfSafe),
-              let expected = try? String(contentsOf: digestURL, encoding: .utf8),
-              digest(for: data) == expected else {
-            return nil
-        }
-        return data
-    }
-
-    private func store(_ data: Data, dataURL: URL, digestURL: URL) throws {
+    private func store(_ data: Data, for url: URL) throws {
         do {
-            try data.write(to: dataURL, options: .atomic)
-            try digest(for: data).write(to: digestURL, atomically: true, encoding: .utf8)
+            try disk.store(data, for: url)
         } catch {
-            try? fm.removeItem(at: dataURL)
-            try? fm.removeItem(at: digestURL)
             throw CompleteStyleEngineError.cacheWriteFailed
         }
-    }
-
-    private func digest(for data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 

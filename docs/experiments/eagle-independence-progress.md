@@ -1,5 +1,58 @@
 # Eagle independence progress — 2026-11-09
 
+## Styles disk cache separation and migration — 2026-11-18
+
+Reference before this cut is `c13546b`. `EagleStyleResourceCache` owns the disk
+cache at `Caches/EagleCompleteStyles`. The private Styles downloader delegates
+disk reads, writes, removal and clearing to this adapter. The full screen is
+unchanged outside that cache class. The downloader retains HTTP 200 checks,
+two attempts, its 120-second timeout, 350 ms retry delay, size limits, error
+messages and cache-hit result semantics. No requests were made during testing.
+
+Migration is lazy per URL, avoiding a scan of all downloads during Apply. A
+legacy `Caches/LaraCompleteStyles` resource is eligible only before that URL
+has been handled or the cache cleared. Valid regular files must have a matching
+64-byte SHA256 sidecar, nonempty data and fit the caller's size limit. Verified
+bytes are staged in a private UUID directory, checked and published using
+exclusive links without replacing a competing destination. Only a verified
+final pair counts as a cache hit. Failed or partial imports produce a miss
+and leave the legacy pair unchanged.
+
+Any existing current entry takes priority; corrupt, incomplete, unreadable or
+nonregular entries never fall back to an older copy. Per-URL preference markers
+and the clear marker are set before side effects. An in-memory record also
+prevents reimport within the same instance if a preference write is discarded.
+Persisted markers prevent import after normal restart or cache eviction.
+UserDefaults cannot guarantee durability if storage discards the marker or
+preferences are externally reset; the tests do not claim otherwise.
+
+`remove` retires only its own URL. `clear` retires all legacy imports and clears
+only the Eagle cache. Later downloads can still be stored normally. The old
+cache remains a compatibility snapshot. Application Support's Undo, Pending
+and OriginalPasscode stores remain byte for byte unchanged and are never used
+as cache paths. Native operations and recovery flows are unchanged. An
+independent source review confirmed these boundaries.
+
+`python3 scripts/verify_style_resource_cache.py` passed 20 scratch-file cases
+and three separate-process phases. Checks cover frozen cache helper parity,
+exact import bytes, SHA/size validation, current authority, malformed markers,
+regular-file checks, per-URL retirement, clear/eviction, conflicts, partial
+publication, permission errors, discarded preference writes within an instance,
+preservation of neighbors/recovery files and staging cleanup.
+
+Eight existing integration verifiers passed. Project membership explicitly
+includes the adapter; the isolated module passed Debug and Release with 129
+Core sources and 61 benign adapters, retaining native-dependency exclusions.
+Unsigned arm64e Debug and Release app builds passed from fresh directories.
+Bundle identity, complete file inventories and generated Shortcut content
+match the reference after locale-order normalization.
+
+For a later tester build, retain a previously downloaded Style, update in
+place and check its first use, then its cached reuse. After clearing downloaded
+Styles, verify that the next use downloads again. Keep native apply/restore
+validation separate from cache reuse. Physical behavior and performance remain
+pending; this cut does not claim faster application or new engine support.
+
 ## Styles wallpaper path storage — 2026-11-18
 
 Reference before this cut is `37e9bb7`. `EagleStyleWallpaperPathStorage` now
