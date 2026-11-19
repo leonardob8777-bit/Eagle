@@ -71,14 +71,44 @@ def rename_types(source, language, localization):
     return source.replace("LaraLanguage", language).replace("LaraL10n", localization)
 
 
+def project_previous_storage(source, previous):
+    """Allow only the counted preference migration in the frozen comparison.
+
+    The runtime checks below compile the current, unprojected source. The
+    isolated migration verifier exercises the added resolver and bootstrap.
+    """
+    current_storage = '''    static let storageKey = "eagle.interfaceLanguage"
+    private static let legacyStorageKey = "lara.interfaceLanguage"
+
+    static func resolve(defaults: UserDefaults) -> Self {
+        let key = defaults.object(forKey: storageKey) == nil ? legacyStorageKey : storageKey
+        return defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .english
+    }
+
+    static func migratePreference(defaults: UserDefaults) {
+        guard defaults.object(forKey: storageKey) == nil else { return }
+        let rawValue = defaults.string(forKey: legacyStorageKey) ?? Self.english.rawValue
+        defaults.set(rawValue, forKey: storageKey)
+    }'''
+    assert source.count(current_storage) == 1, "Language migration boundary changed"
+    source = source.replace(current_storage, '    static let storageKey = "lara.interfaceLanguage"', 1)
+    current_language = '''    static var language: EagleLanguage {
+        EagleLanguage.resolve(defaults: .standard)
+    }'''
+    assert source.count(current_language) == 1, "Localization stopped using the preference resolver"
+    return source.replace(current_language, declaration(previous, "    static var language:"), 1)
+
+
 def verify_sources(repo):
     public = subprocess.run(
         ["git", "show", f"{PUBLIC_COMMIT}:{LEGACY_PATH}"],
         cwd=repo, check=True, capture_output=True, text=True, timeout=55,
     ).stdout
-    owned = without_chinese((repo / OWNED_PATH).read_text())
-    assert owned == rename_types(public, "EagleLanguage", "EagleLocalization"), \
-        "Owned language, preference, text or bundle lookup behavior differs from public Eagle"
+    actual = (repo / OWNED_PATH).read_text()
+    previous = rename_types(public, "EagleLanguage", "EagleLocalization")
+    owned = project_previous_storage(without_chinese(actual), previous)
+    assert owned == previous, \
+        "Language metadata, text or bundle lookup differs outside the preference migration"
     assert not (repo / BRIDGE_PATH).exists(), "The obsolete text alias bridge returned"
     legacy_names = re.compile(r"\b(?:LaraLanguage|LaraL10n)\b")
     legacy_sources = [
@@ -89,7 +119,8 @@ def verify_sources(repo):
     bootstrap = (repo / app_source_path("config/EagleGalleryServices.swift")).read_text()
     callback = declaration(bootstrap, "catalogFailureMessage:")
     assert callback == EXPECTED_CALLBACK, "Gallery stopped reading the owned language lazily"
-    assert 'static let storageKey = "lara.interfaceLanguage"' in owned
+    assert actual.count('static let storageKey = "eagle.interfaceLanguage"') == 1
+    assert actual.count('private static let legacyStorageKey = "lara.interfaceLanguage"') == 1
     assert [line for line in owned.splitlines() if line.startswith("import ")] == ["import Foundation"]
     assert "Lara" not in owned and owned.count("lara") == 1, \
         "Owned localization regained a legacy dependency (only the persisted key is retained)"
@@ -99,7 +130,7 @@ def verify_sources(repo):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public, callback = verify_sources(repo)
-    print("PASS: complete public localization parity, no legacy app aliases and direct Gallery connection", flush=True)
+    print("PASS: public localization parity outside the counted preference migration, no legacy app aliases and direct Gallery connection", flush=True)
     with tempfile.TemporaryDirectory(prefix="eagle-localization-") as directory:
         work = Path(directory)
         reference = work / "PublicLocalization.swift"

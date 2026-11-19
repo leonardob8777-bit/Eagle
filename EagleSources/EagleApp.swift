@@ -17,7 +17,7 @@ struct EagleApp: App {
     private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @Environment(\.scenePhase) var scenephase
     @AppStorage("keepAlive") private var keepalive: Bool = false
-    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
+    @AppStorage private var language: EagleLanguage
     @AppStorage(EagleAppearanceMode.storageKey)
     private var appearanceModeRaw = EagleAppearanceMode.dark.rawValue
     // The welcome is shown once per installation of Eagle, including an IPA installed over an existing copy.
@@ -33,6 +33,10 @@ struct EagleApp: App {
     }
     
     init() {
+        EagleLanguage.migratePreference(defaults: .standard)
+        _language = AppStorage(
+            wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
+        )
         EaglePreferenceMigration.runIfNeeded()
         // Simplified Chinese interface text (the table lives outside the core module).
         EagleLocalization.chineseText = EagleChineseText.translate

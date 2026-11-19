@@ -173,7 +173,7 @@ extension IslandGalleryView {
 }
 @main struct IslandGalleryPreviewApp: App {
     init() {
-        UserDefaults.standard.set(argument("--language", default: "es"), forKey: "lara.interfaceLanguage")
+        UserDefaults.standard.set(argument("--language", default: "es"), forKey: EagleLanguage.storageKey)
         UserDefaults.standard.set(argument("--theme", default: "island-9"), forKey: "eagle.islandGallery.selectedArtworkID")
         UserDefaults.standard.set("[]", forKey: "eagle.islandGallery.favoriteIDs")
         UserDefaults.standard.set(CommandLine.arguments.contains("--active") ? 1 : 0,

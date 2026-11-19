@@ -6,9 +6,11 @@ import Foundation
         let savedArguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(savedArguments, forName: UserDefaults.argumentDomain) }
         let key = EagleLanguage.storageKey
-        precondition(key == "lara.interfaceLanguage")
-        precondition(key == PublicLanguage.storageKey)
+        let referenceKey = PublicLanguage.storageKey
+        precondition(key == "eagle.interfaceLanguage")
+        precondition(referenceKey == "lara.interfaceLanguage" && referenceKey != key)
         precondition(defaults.object(forKey: key) == nil, "Fixture requires an isolated preference domain")
+        precondition(defaults.object(forKey: referenceKey) == nil, "Fixture requires an isolated legacy preference domain")
         let persistentBefore = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)
         let hasResources = CommandLine.arguments[1] == "resources"
         precondition((Bundle.main.path(forResource: "en", ofType: "lproj") != nil) == hasResources)
@@ -48,7 +50,13 @@ import Foundation
         ]
         for (raw, expected) in cases {
             var arguments = savedArguments
-            if let raw { arguments[key] = raw } else { arguments.removeValue(forKey: key) }
+            if let raw {
+                arguments[key] = raw
+                arguments[referenceKey] = raw
+            } else {
+                arguments.removeValue(forKey: key)
+                arguments.removeValue(forKey: referenceKey)
+            }
             defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
             precondition(EagleLocalization.language == expected)
             precondition(EagleLocalization.language.rawValue == PublicLocalization.language.rawValue)

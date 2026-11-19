@@ -7,7 +7,19 @@ nonisolated enum EagleLanguage: String, CaseIterable, Identifiable {
     case russian = "ru"
     case vietnamese = "vi"
 
-    static let storageKey = "lara.interfaceLanguage"
+    static let storageKey = "eagle.interfaceLanguage"
+    private static let legacyStorageKey = "lara.interfaceLanguage"
+
+    static func resolve(defaults: UserDefaults) -> Self {
+        let key = defaults.object(forKey: storageKey) == nil ? legacyStorageKey : storageKey
+        return defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .english
+    }
+
+    static func migratePreference(defaults: UserDefaults) {
+        guard defaults.object(forKey: storageKey) == nil else { return }
+        let rawValue = defaults.string(forKey: legacyStorageKey) ?? Self.english.rawValue
+        defaults.set(rawValue, forKey: storageKey)
+    }
 
     var id: String { rawValue }
 
@@ -38,13 +50,7 @@ nonisolated enum EagleLanguage: String, CaseIterable, Identifiable {
 
 nonisolated enum EagleLocalization {
     static var language: EagleLanguage {
-        guard
-            let rawValue = UserDefaults.standard.string(forKey: EagleLanguage.storageKey),
-            let language = EagleLanguage(rawValue: rawValue)
-        else {
-            return .english
-        }
-        return language
+        EagleLanguage.resolve(defaults: .standard)
     }
 
     /// Chinese text for an English string, installed by the app at launch (the table lives outside

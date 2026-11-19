@@ -61,9 +61,7 @@ enum EagleSupportSnapshot {
         let island = EagleDynamicIslandCompatibility.current
         let support = eagleSupportAssessment()
         let channel = EagleFeaturePolicy.persistedChannel(defaults: defaults)
-        let language = EagleLanguage(
-            rawValue: defaults.string(forKey: EagleLanguage.storageKey) ?? ""
-        ) ?? .english
+        let language = EagleLanguage.resolve(defaults: defaults)
         let prepareSupport = island.isSimulator
             ? "unavailable [simulator]"
             : "\(support.status.rawValue) [\(support.reason.rawValue)]"

@@ -109,7 +109,16 @@ def verify_sources(repo):
     root = (repo / app_path).read_text()
     reference = subprocess.check_output(["git", "show", f"{INTEGRATION_REFERENCE}:lara/EagleApp.swift"], cwd=repo, text=True)
     for marker in ("    init()", "    private func handleScenePhase("):
-        assert declaration(root, marker) == declaration(reference, marker), "Logger lifecycle changed"
+        current_lifecycle = declaration(root, marker)
+        if marker == "    init()":
+            language_bootstrap = '''        EagleLanguage.migratePreference(defaults: .standard)
+        _language = AppStorage(
+            wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
+        )
+'''
+            assert current_lifecycle.count(language_bootstrap) == 1, "Language startup boundary changed"
+            current_lifecycle = current_lifecycle.replace(language_bootstrap, "", 1)
+        assert current_lifecycle == declaration(reference, marker), "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
     assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH))

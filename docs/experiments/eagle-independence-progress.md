@@ -1,5 +1,54 @@
 # Eagle independence progress — 2026-11-09
 
+## Interface language preference migration — 2026-11-18
+
+Reference before this cut is `6ccbc96`. The interface language now uses
+`eagle.interfaceLanguage`. An explicit bootstrap imports the old string only
+when the Eagle value is absent and preserves `lara.interfaceLanguage`.
+Existing Eagle values, including invalid ones, remain authoritative and keep
+the existing English fallback. Later language changes use only the Eagle key;
+older builds continue to see their retained legacy preference.
+
+The storage key itself remains a pure constant. A nonmutating resolver reads
+the legacy preference before bootstrap, covering early manager initialization.
+`EagleApp.init` migrates first, then constructs its own `AppStorage` with the
+resolved language before the existing global preference migration. The other
+five language-observing views are constructed afterward. The support snapshot
+uses the same resolver with its injected defaults. The global access/log
+preference migration is unchanged.
+
+The five languages, metadata, translation callbacks, resource lookup and
+Gallery's late language reads are preserved. The isolated Island preview
+writes through `EagleLanguage.storageKey`. Frozen-source checks permit only
+the counted storage/bootstrap changes while compiling real current sources.
+
+`python3 scripts/verify_language_preference_migration.py` passed 28 isolated
+preference suites and three process phases covering import, later selection
+and persisted readback. The harness extracts the actual app bootstrap and
+uses real SwiftUI `AppStorage`, with only defaults injection and an explicit
+suite store added for isolation. It verifies first reads for all five
+languages, invalid/missing values, current priority, idempotence, retry after
+a discarded write, live changes and suite independence. Fixture domains are
+removed afterward and app preferences are not modified.
+
+Eight existing verifiers passed, including localization, full Vietnamese
+coverage, diagnostic lifecycle, project membership, passcode navigation,
+status bar, source-only Gallery services and isolated Core module builds.
+The localization fixture retains its 26 resource/fallback cases. Unsigned
+arm64e Debug and Release app builds passed from fresh directories. Bundle
+identity, file inventories and generated Shortcut content match the reference
+after locale-order normalization. First-frame rendering on a physical iPhone
+remains pending; the host AppStorage checks are not visual device evidence.
+
+For the next in-place tester build:
+
+1. Record the current language and install over the same app without deleting
+   its data. Check the opening/welcome, main tabs and Settings immediately.
+2. Change the language through Settings and verify the tabs, update text,
+   galleries and support snapshot agree.
+3. Fully quit and reopen Eagle and verify that the new selection remains.
+   Prepare is not required for these language checks.
+
 ## Saved composition directory migration — 2026-11-18
 
 Reference before this cut is `bc9c754`. `EagleCompositionStore` now stores
