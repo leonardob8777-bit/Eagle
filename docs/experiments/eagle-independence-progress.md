@@ -1,5 +1,49 @@
 # Eagle independence progress — 2026-11-09
 
+## Recovery snapshot models in Core — 2026-11-18
+
+Reference before this cut is `72efd79`. `CompleteStyleFileSnapshot` and
+`CompleteStyleUndoSnapshot` now live in
+`EagleCore/Styles/EagleStyleRecoverySnapshot.swift`, importing only Foundation.
+Their fields, declaration order, optional defaults, Codable and Sendable
+conformances are preserved. The structs explicitly use `nonisolated`, making
+their Codable conformances usable outside MainActor for a future independent
+storage adapter; this is an intentional isolation change, not just a filename
+change.
+
+`python3 scripts/verify_style_recovery_models.py` passed 40 binary/XML
+compatibility cases against the frozen definitions. It checks optional fields,
+empty values, UUID/Date/Data, Unicode, list order, unknown-key behavior and
+required-field errors. A nonisolated helper constructs, encodes and decodes
+the current models and verifies Sendable under strict concurrency checking.
+No recovery store is initialized by this fixture.
+
+The view matches the reference after removing only the two model declarations
+and their separating blank lines. Undo/Pending stores, OriginalPasscode
+storage, Guardian calls, native restoration, formats, keys and paths are
+unchanged. An independent review confirmed this boundary. Existing backup
+files have not been moved.
+
+Seven existing integration verifiers passed. The strict independent module
+compiled Debug and Release with 130 Core sources and 61 benign adapters.
+Unsigned arm64e Debug and Release app builds passed from fresh directories.
+Bundle identity, file inventories and generated Shortcut content match the
+reference after locale-order normalization. Physical validation is pending.
+
+The recovery migration needs a separate error-handling step before changing
+directories. Current optional loads conflate missing and unreadable records:
+OriginalPasscode restoration can fall back to another backup source, Undo
+can report no snapshot and Guardian can hide a pending transaction. Migration
+failures must not enter those absence paths. Clear/discard methods used in
+error handlers must also preserve evidence when preparation fails.
+
+The intended later migration publishes all three validated files together
+from private staging to `Application Support/EagleCompleteStyles` without
+replacing an existing directory. Directory existence must remain authoritative
+after individual clears/discards, so legacy transactions cannot return.
+The original directory is retained. This cut prepares those validations;
+it does not implement or claim that directory migration.
+
 ## Styles disk cache separation and migration — 2026-11-18
 
 Reference before this cut is `c13546b`. `EagleStyleResourceCache` owns the disk

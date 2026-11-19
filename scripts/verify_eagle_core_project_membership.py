@@ -110,6 +110,7 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/Styles/EagleCompleteStyleCatalog.swift",
     "EagleCore/Styles/EagleCompleteStylePreviewStatus.swift",
     "EagleCore/Styles/EagleCompleteStyleResult.swift",
+    "EagleCore/Styles/EagleStyleRecoverySnapshot.swift",
     "EagleCore/Styles/EagleComposerIntensity.swift",
     "EagleCore/Styles/EagleSavedComposition.swift",
     "EagleCore/Archives/EagleZIPArchive.swift",
