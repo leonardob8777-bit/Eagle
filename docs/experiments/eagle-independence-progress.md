@@ -1,5 +1,63 @@
 # Eagle independence progress — 2026-11-09
 
+## Saved composition directory migration — 2026-11-18
+
+Reference before this cut is `bc9c754`. `EagleCompositionStore` now stores
+saved records at `Application Support/EagleMatches/Matches.plist`. The old
+`LaraMatches/Matches.plist` is an import source and remains untouched. When
+the Eagle file exists, its contents take precedence, including an empty
+list; a corrupt or unreadable file blocks writes rather than reviving legacy
+records or replacing evidence.
+
+When the Eagle file is genuinely absent, valid legacy data is decoded and
+copied byte for byte into a private UUID staging directory on the same volume.
+The copy is verified, then published with an exclusive hard link to the staged
+copy, never to the legacy original. This makes the complete file visible
+without overwriting a concurrent destination. Published bytes are read back.
+Only the owned staging directory is cleaned up. Original plist format and
+unknown fields are preserved during import.
+
+A competing Eagle file is loaded on publication conflict. If migration fails
+without an Eagle destination, decoded legacy records remain available in
+memory while save/delete throw the stored error. A successful publication with
+failed readback also blocks writes. Recreating the store after fully quitting
+and reopening the app retries once the underlying problem is resolved. The
+existing screen already presents thrown save/delete errors.
+
+Only the storage adapter changed in production. The record model, screen,
+newest-first saves, limit of eight on save, UUID deletion, binary encoding and
+atomic normal persistence are preserved. The store publishes changed records
+only after a successful write. Normal writes retain their previous concurrency
+behavior; the exclusive publication applies specifically to migration.
+
+`python3 scripts/verify_composition_store.py` passed 19 scratch-file scenarios
+and four separate-process phases: migration, later save, deletion and reload
+of the empty list. Cases cover binary/XML import with unknown fields and exact
+bytes, comparison against the frozen store, valid/empty/corrupt destinations,
+zero-byte files, directories, dangling links, concurrent publication winners,
+failed migration and retry, failed readback, permissions and failed atomic
+normal writes. Original and neighboring files and failed-write memory state
+were verified; temporary staging and fixture roots were cleaned up.
+Four existing integration verifiers, including both preference migrations,
+also passed.
+
+Unsigned arm64e Debug and Release builds passed from fresh directories.
+Bundle identity, complete file inventories and generated Shortcut content
+match the reference after locale-order normalization. Physical validation
+remains pending.
+
+For the next in-place tester build:
+
+1. Record the names, thumbnails and order under My Compositions.
+2. Install over the same app without deleting its data. Open My Compositions
+   and verify the same records; Prepare is not required.
+3. Fully quit and reopen Eagle, then verify the records again.
+4. Save a disposable composition, reopen and verify it remains. Delete that
+   record and reopen again to verify it does not return.
+
+The original file remains a compatibility snapshot for older builds; later
+Eagle saves and deletions are not mirrored back to the legacy directory.
+
 ## Icon preference migration — 2026-11-18
 
 Reference before this cut is `66758c4`. Selected theme names and per-app icon
