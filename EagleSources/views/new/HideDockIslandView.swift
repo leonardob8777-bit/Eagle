@@ -371,7 +371,7 @@ struct HideDockIslandView: View {
             systemIslandSuppressed = false
             return
         }
-        // Lara treats an absent SpringBoard preferences domain as the
+        // Eagle treats an absent SpringBoard preferences domain as the
         // setting's normal default (`false`). Some devices have never created
         // this plist, so opening this screen must not show an error alert.
         guard FileManager.default.fileExists(

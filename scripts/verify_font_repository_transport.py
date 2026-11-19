@@ -5,12 +5,13 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 from feature_safety_deltas import font_view
 
 root = Path(__file__).resolve().parents[1]
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
 view_path = app_source_path('views/tweaks/FontPicker.swift')
-assert (root / view_path).read_text() == font_view(subprocess.check_output(
+assert project_previous_project_banner((root / view_path).read_text()) == font_view(subprocess.check_output(
     ['git', 'show', f'6ff7296:{historic_view_path}'], cwd=root, text=True
 )), 'Font screen or apply flow changed'
 store = (root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')).read_text()

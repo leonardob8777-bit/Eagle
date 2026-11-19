@@ -1,6 +1,6 @@
 //
 //  EditorView.swift
-//  lara
+//  Eagle
 //
 //  Created by ruter on 27.03.26.
 //

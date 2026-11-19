@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
@@ -48,7 +49,7 @@ for start, end in [
     current = current.replace(start + new_body, start + "<backup seam>\n", 1)
 assert before.count("LaraAccessView(compact: true)") == 1
 before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == current, "Wallet UI, file access, restore or cache flow changed outside documented seams"
+assert before == project_previous_project_banner(current), "Wallet UI, file access, restore or cache flow changed outside documented seams"
 print("PASS: Card view parity outside pass.json seams; backup and write ordering preserved", flush=True)
 
 swift = r'''

@@ -1,6 +1,6 @@
 //
 //  OffsetManagementView.swift
-//  lara
+//  Eagle
 //
 //  Created by lunginspector on 5/9/26.
 //  yo this shit is BROKEN (roooot, 09.05.2026)

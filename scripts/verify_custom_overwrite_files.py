@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path('views/tweaks/CustomView.swift')
@@ -23,7 +24,7 @@ before = before[:start] + '''        do {
 ''' + before[end:]
 for old, new in [('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleCustomOverwriteAccess'), ('mgr.vfsready', 'access.isReady'), ('mgr.logmsg(', 'access.record('), ('mgr.vfsoverwritefromlocalpath(target: targetPath, source: srcpath)', 'access.write(target: targetPath, source: srcpath)')]:
     before = before.replace(old, new)
-assert before == (root / path).read_text(), 'UI, logging, readiness, target gate or native write call shape changed'
+assert before == project_previous_project_banner((root / path).read_text()), 'UI, logging, readiness, target gate or native write call shape changed'
 print('PASS: screen parity outside local file preparation', flush=True)
 
 swift = r'''

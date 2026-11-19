@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 from verify_eagle_core_module_build import declaration
 from verify_file_permissions_bindings import verify_permissions_migration
 
@@ -35,7 +36,7 @@ def verify_content_migration(root):
     ):
         assert expected_view.count(old) == count
         expected_view = expected_view.replace(old, new)
-    assert (root / paths["view"]).read_text() == expected_view, \
+    assert project_previous_project_banner((root / paths["view"]).read_text()) == expected_view, \
         "Viewer concurrency, limits, state, messages or resource ownership changed"
 
     access = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()

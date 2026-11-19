@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 from verify_eagle_core_module_build import declaration
 
 root = Path(__file__).resolve().parents[1]
@@ -123,7 +124,7 @@ for old, new in (
 ):
     assert expected_view.count(old) == 1
     expected_view = expected_view.replace(old, new, 1)
-assert view == expected_view, "Directory controls changed outside verified read and local operation composition"
+assert project_previous_project_banner(view) == expected_view, "Directory controls changed outside verified read and local operation composition"
 assert "santanderfs" not in view, "Directory screen regained a dependency on the inherited helper"
 
 with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:

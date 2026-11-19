@@ -1,6 +1,6 @@
 //
 //  ShowHiddenIconsView.swift
-//  lara
+//  Eagle
 //
 
 import SwiftUI

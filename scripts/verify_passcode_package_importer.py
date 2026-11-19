@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
 screen_path = app_source_path("views/tweaks/passcode/PasscodeView.swift")
@@ -22,7 +23,7 @@ expected = old[:start] + '''            do {
                 let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)
 
 ''' + old[end:]
-assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == (root / screen_path).read_text()
+assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == project_previous_project_banner((root / screen_path).read_text())
 
 runner = r'''
 import Foundation

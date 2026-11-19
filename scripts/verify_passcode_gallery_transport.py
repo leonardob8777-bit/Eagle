@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
 path = "lara/classes/tweaks/passcode/PasscodeGalleryManager.swift"
@@ -69,7 +70,7 @@ expected_store = expected_store[:package_start] + (
     "        )\n"
 ) + expected_store[package_end:]
 expected_store = expected_store.replace("import CryptoKit\n", "")
-assert expected_store == (root / store_path).read_text()
+assert expected_store == project_previous_project_banner((root / store_path).read_text())
 payload = (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")).read_text()
 assert "Data(SHA256.hash(data: data))" in payload
 assert payload.count("Data(SHA256.hash(data: data))") == 2
@@ -83,7 +84,7 @@ for screen in [
     changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
-    assert changed == (root / app_source_path(screen.removeprefix('lara/'))).read_text()
+    assert changed == project_previous_project_banner((root / app_source_path(screen.removeprefix('lara/'))).read_text())
 
 home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()
 assert home.count("""            .task {

@@ -1,6 +1,6 @@
 //
 //  EagleAccessManager.swift
-//  lara
+//  Eagle
 //
 //  Created by ruter on 23.03.26.
 //

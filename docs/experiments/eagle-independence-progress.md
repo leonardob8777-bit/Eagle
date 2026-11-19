@@ -1,5 +1,37 @@
 # Eagle independence progress — 2026-11-09
 
+## Source project labels and runtime declaration — 2026-11-18
+
+Reference before this cut is `d267376`. Seventy leading project labels now
+say `Eagle`: 38 Swift files, 17 headers and 15 Objective-C files. The 56 headers
+with author, copyright or date metadata preserve that metadata byte for byte.
+Two current descriptive comments also use Eagle. The declaration-only
+`NSUserDefaults` category is now `EagleLiveContainerRuntime`; the real
+`isLiveProcess` and `lcGuestAppId` selectors are unchanged.
+
+All 72 production files match the reference byte for byte after only those
+label/category/comment substitutions. An independent review confirmed that
+execution bodies, stored paths, keys, licenses and legal notices are unchanged.
+
+The verification helper projects only the leading project label for frozen
+source comparisons. It preserves the three files that already had Eagle
+labels, author metadata and later comments or strings. Compiled fixtures
+continue to use the real current sources. Eleven verifier scripts changed
+only their comparison boundaries; historical Git sources and hashes remain
+unchanged.
+
+All 68 selected host, source and isolated compilation verifiers passed.
+Gallery services used source-only mode. Six Simulator, asset and IPA checks
+were outside this comment/declaration cut. Prepare
+matrices passed all 50 cases and C pointer guards passed. Unsigned arm64e
+Debug and Release builds passed from fresh directories. Bundle identity,
+complete file inventories and generated Shortcut content match the reference
+after locale-order normalization. Physical device validation is pending.
+
+Remaining Lara references include persisted compatibility names, external
+content sources and provenance. Removing project labels does not replace
+those contracts or the inherited native implementations.
+
 ## Icon cache and wallpaper bridge names — 2026-11-18
 
 Reference before this cut is `79c92f6`. The internal C entry point is now

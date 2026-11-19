@@ -1,6 +1,6 @@
 //
 //  FileInfoSheet.swift
-//  lara
+//  Eagle
 //
 //  Created by lunginspector on 5/22/26.
 //

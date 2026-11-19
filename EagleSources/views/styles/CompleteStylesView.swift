@@ -1903,7 +1903,7 @@ enum CompleteCardStyleEngine {
             try data.write(to: URL(fileURLWithPath: path), options: .atomic)
             return true
         } catch {
-            // Files outside the app container need Lara's privileged writer.
+            // Files outside the app container need Eagle's privileged writer.
         }
 
         let result = EagleAccessManager.shared.overwriteFile(target: path, data: data)

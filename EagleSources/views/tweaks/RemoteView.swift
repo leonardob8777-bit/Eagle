@@ -1,6 +1,6 @@
 //
 //  RemoteView.swift
-//  lara
+//  Eagle
 //
 //  Created by ruter on 17.04.26.
 //

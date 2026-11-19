@@ -1,6 +1,6 @@
 //
 //  LGView.swift
-//  lara
+//  Eagle
 //
 //  Created by jurre111 on 24.04.26.
 //

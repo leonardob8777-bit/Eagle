@@ -1,6 +1,6 @@
 //
 //  getbmhash.swift
-//  lara
+//  Eagle
 //
 //  Created by ruter on 12.05.26.
 //

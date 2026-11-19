@@ -1,6 +1,6 @@
 //
 //  VarCleanView.swift
-//  lara
+//  Eagle
 //
 //  credits to: m1337v
 //

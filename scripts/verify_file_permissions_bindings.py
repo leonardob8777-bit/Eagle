@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from eagle_project_paths import app_source_path
+from project_banner_test_support import project_previous_project_banner
 from verify_eagle_core_module_build import declaration
 from verify_icon_file_bindings import verify_icon_file_migration
 
@@ -30,7 +31,7 @@ def verify_permissions_migration(root):
     ):
         assert expected_directory.count(old) == 1
         expected_directory = expected_directory.replace(old, new, 1)
-    assert (root / paths["directory"]).read_text() == expected_directory, \
+    assert project_previous_project_banner((root / paths["directory"]).read_text()) == expected_directory, \
         "Directory restrictions, attribute preparation, controls or messages changed"
     expected_icon = previous["icon"]
     old_owner = "SantanderChown.chown("

@@ -2,9 +2,12 @@
 
 import re
 
+from project_banner_test_support import project_previous_project_banner
+
 
 def project_previous_manager_name(source):
-    """Restore the type spelling used by the frozen source comparisons."""
+    """Restore the type/project labels used by frozen source comparisons."""
+    source = project_previous_project_banner(source)
     return re.sub(r"\bEagleAccessManager\b", "laramgr", source)
 
 

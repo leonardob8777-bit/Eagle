@@ -6,6 +6,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from manager_name_test_support import project_previous_manager_name
+from project_banner_test_support import project_previous_project_banner
 
 from host_access_contract import normalize_tweaks_host
 
@@ -21,7 +22,7 @@ assert before.count(start_old) == 1 and current.count(start_new) == 1
 assert before.count(end) == 1 and current.count(end) == 1
 before = before[:before.index(start_old)] + '<patch service>\n' + before[before.index(end):]
 current = current[:current.index(start_new)] + '<patch service>\n' + current[current.index(end):]
-assert before == current, 'Whitelist readiness, actions, file order, readback or UI changed'
+assert before == project_previous_project_banner(current), 'Whitelist readiness, actions, file order, readback or UI changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 assert normalize_tweaks_host(before) == project_previous_manager_name((root / path).read_text())
