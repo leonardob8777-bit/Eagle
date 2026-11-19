@@ -8,19 +8,30 @@ struct EagleActiveStyleStorage {
         let visualPackID: String?
     }
 
+    private enum Key {
+        static let selection = "eagle.completeStyles.selection"
+        static let legacyPack = "lara.completeStyles.activePack"
+        static let legacyName = "lara.completeStyles.activeName"
+        static let legacyVisualPack = "lara.completeStyles.activeVisualPack"
+    }
+
+    private enum Field {
+        static let name = "name"
+        static let packID = "packID"
+        static let visualPackID = "visualPackID"
+    }
+
     private let defaults: UserDefaults
-    private let packKey = "lara.completeStyles.activePack"
-    private let nameKey = "lara.completeStyles.activeName"
-    private let visualPackKey = "lara.completeStyles.activeVisualPack"
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
     func load() -> Selection {
-        let packID = defaults.string(forKey: packKey)
-        let name = defaults.string(forKey: nameKey)
-        let visualPackID = defaults.string(forKey: visualPackKey)
+        let values = storedValues()
+        let packID = values[Field.packID]
+        let name = values[Field.name]
+        let visualPackID = values[Field.visualPackID]
 
         if name == nil,
            let packID,
@@ -35,16 +46,37 @@ struct EagleActiveStyleStorage {
     }
 
     func save(name: String?, packID: String?, visualPackID: String?) {
-        set(name, forKey: nameKey)
-        set(packID, forKey: packKey)
-        set(visualPackID, forKey: visualPackKey)
+        // An empty dictionary records an explicit clear and prevents legacy
+        // selections from returning when this storage is created again.
+        defaults.set(
+            Self.values(name: name, packID: packID, visualPackID: visualPackID),
+            forKey: Key.selection
+        )
     }
 
-    private func set(_ value: String?, forKey key: String) {
-        if let value {
-            defaults.set(value, forKey: key)
-        } else {
-            defaults.removeObject(forKey: key)
+    private func storedValues() -> [String: String] {
+        if defaults.object(forKey: Key.selection) != nil {
+            // A current value is authoritative, including an empty or malformed
+            // one. Reading it must not overwrite it or revive an old selection.
+            return (defaults.dictionary(forKey: Key.selection) ?? [:])
+                .compactMapValues { $0 as? String }
         }
+
+        // Import raw fields before deriving a localized display name, so later
+        // language changes still resolve inferred names in the current language.
+        let values = Self.values(
+            name: defaults.string(forKey: Key.legacyName),
+            packID: defaults.string(forKey: Key.legacyPack),
+            visualPackID: defaults.string(forKey: Key.legacyVisualPack)
+        )
+        defaults.set(values, forKey: Key.selection)
+        return values
+    }
+
+    private static func values(
+        name: String?, packID: String?, visualPackID: String?
+    ) -> [String: String] {
+        [Field.name: name, Field.packID: packID, Field.visualPackID: visualPackID]
+            .compactMapValues { $0 }
     }
 }

@@ -1,5 +1,51 @@
 # Eagle independence progress — 2026-11-09
 
+## Active style selection migration — 2026-11-18
+
+Reference before this cut is `82c4040`. `EagleActiveStyleStorage` now stores
+the active selection as one dictionary at `eagle.completeStyles.selection`,
+with optional `name`, `packID` and `visualPackID` string fields. When that
+preference is absent, the first load imports the three legacy values using
+their original getters. The legacy preferences are preserved. New saves
+write only the Eagle selection. Older builds see the retained legacy snapshot;
+later Eagle selection changes are not mirrored back to that old format.
+
+An existing Eagle value takes precedence, including an empty or malformed
+value. Clearing stores an empty dictionary, so later launches cannot revive
+an old selection. Migration copies raw fields before deriving display names,
+preserving language changes, known-pack inference, custom IDs and empty
+strings. Initialization does not write preferences. A discarded migration
+write still returns the legacy selection and permits another load to retry.
+
+Only the storage adapter changed in production. All five apply/undo/recovery
+call paths still use the existing `setActiveStyle` method. The global access
+preference migration, native engines, recovery files and signing settings are
+unchanged. An independent review found no competing legacy-key consumers.
+
+The new reproducible host check is `python3 scripts/verify_active_style_storage.py`.
+It passed 99 isolated preference cases, including 81 differential combinations
+against the frozen reference and the real six-pack catalog. Three additional
+process phases verified migration, persisted readback and clearing without
+legacy resurrection. Suites use unique fixture domains and are cleaned up;
+localization is injected in memory, without modifying app preferences.
+Five existing integration verifiers also passed.
+
+Unsigned arm64e Debug and Release builds passed from fresh directories.
+Bundle identity, complete file inventories and generated Shortcut content
+match the reference after locale-order normalization. Physical validation
+remains pending. For the next in-place tester build:
+
+1. Record the active style name and selection, or that no style is active.
+2. Install over the same app without removing its data; open Eagle and verify
+   that the selection is unchanged. This check requires no Prepare operation.
+3. Close and reopen Eagle twice and verify the selection again.
+4. After a successful removal through the existing style flow, reopen Eagle
+   and verify that no previous selection returns. Native apply/restore success
+   is a separate physical check.
+
+The three Lara key literals now serve only as import compatibility aliases.
+Other legacy preferences and recovery paths require their own migrations.
+
 ## Source project labels and runtime declaration — 2026-11-18
 
 Reference before this cut is `d267376`. Seventy leading project labels now
