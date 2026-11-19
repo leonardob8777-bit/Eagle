@@ -1,5 +1,50 @@
 # Eagle independence progress — 2026-11-09
 
+## Icon preference migration — 2026-11-18
+
+Reference before this cut is `66758c4`. Selected theme names and per-app icon
+overrides now use `eagle.iconThemes.selectedThemes` and
+`eagle.iconThemes.iconOverrides`. Each getter imports its own legacy value
+only while the corresponding Eagle preference is absent. Legacy preferences
+remain intact, and subsequent saves write only the Eagle keys. Older builds
+see the retained legacy snapshot rather than later selections.
+
+Each new value is authoritative, including an empty or malformed value.
+Clearing stores an empty array or dictionary, so old choices cannot return
+on another launch. Migration retains the original array order and duplicates
+and the original strict dictionary conversion. A failed migration write still
+returns the inherited value and allows a later retry. Initialization has no
+side effects and reading or setting one property does not migrate the other.
+
+The existing shape preference, recovery marker `lara.iconThemes.pendingFixup`,
+manager/reset flow, native operations and restore paths are unchanged. An
+independent review found no competing consumers of the two legacy keys.
+
+`python3 scripts/verify_icon_theme_preferences.py` passed 198 isolated
+preference suites, including 72 legacy differential combinations against the
+frozen reference and 56 canonical/reference pairs. Checks cover independent
+migration, strict malformed-value handling, live current-key reads, empty
+values, retry after a discarded write, shape behavior, recovery-marker
+preservation and suite isolation. Three additional process phases verified
+migration, persisted readback and clearing without reviving old selections.
+Fixture domains are removed afterward. Six existing integration verifiers,
+including the preceding active-style migration, also passed.
+
+Unsigned arm64e Debug and Release builds passed from fresh directories.
+Bundle identity, complete file inventories and generated Shortcut content
+match the reference after locale-order normalization. Physical validation
+remains pending.
+
+For the next in-place tester build:
+
+1. Record the selected theme order, per-app overrides and icon shape.
+2. Install over the same app without deleting its data, then verify those
+   selections. Preparing or applying icons is not required for this check.
+3. Close and reopen Eagle twice and verify the selections again.
+4. Clear a selection through the existing UI, reopen Eagle and verify that
+   the old selection does not return. Native apply/restore remains a separate
+   physical check.
+
 ## Active style selection migration — 2026-11-18
 
 Reference before this cut is `82c4040`. `EagleActiveStyleStorage` now stores
