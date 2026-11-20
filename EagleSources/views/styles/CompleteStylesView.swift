@@ -2606,6 +2606,7 @@ private struct CompleteStyleResultView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasRequestedRestart = false
 
     var body: some View {
         NavigationStack {
@@ -2676,6 +2677,8 @@ private struct CompleteStyleResultView: View {
 
                         if result.changedSystemArtwork {
                             Button {
+                                guard !hasRequestedRestart else { return }
+                                hasRequestedRestart = true
                                 mgr.respring()
                             } label: {
                                 Label(
@@ -2688,6 +2691,7 @@ private struct CompleteStyleResultView: View {
                             // The contrasting colour on the black/white fill, grey while disabled.
                             .eagleProminentLabel()
                             .controlSize(.large)
+                            .disabled(hasRequestedRestart)
                         }
 
                         if result.installedWallpaper {

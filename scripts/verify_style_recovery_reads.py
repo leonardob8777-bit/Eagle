@@ -76,6 +76,20 @@ def verify_storage_source_changes(root):
     """Freeze the migration wiring separately from the earlier read guards."""
     previous = subprocess.check_output(["git", "show", f"{STORAGE_REFERENCE}:{VIEW}"], cwd=root, text=True)
     current = (root / VIEW).read_text()
+    # The result sheet has its own one-shot restart guard, independent of recovery storage.
+    result_view = declaration(current, "private struct CompleteStyleResultView: View {")
+    restart_button = declaration(result_view, "                        if result.changedSystemArtwork {")
+    projected_button = once(restart_button, """                                guard !hasRequestedRestart else { return }
+                                hasRequestedRestart = true
+                                mgr.respring()""", "                                mgr.respring()")
+    projected_button = once(projected_button,
+        "                            .controlSize(.large)\n                            .disabled(hasRequestedRestart)",
+        "                            .controlSize(.large)")
+    projected_view = once(result_view, restart_button, projected_button)
+    projected_view = once(projected_view,
+        "    @State private var hasRequestedRestart = false\n\n    var body: some View {",
+        "\n    var body: some View {")
+    current = once(current, result_view, projected_view)
     expected = previous
     for marker, fields in (
         ("final class CompleteStyleUndoStore {", (("finalURL", "lastChange"), ("pendingURL", "pendingChange"))),

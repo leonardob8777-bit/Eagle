@@ -28,8 +28,9 @@ Describe the visible result and copy Eagle's exact alert or error message.
 
 - Feature (Styles, Wallpapers, Cards, Passcode, Icons, Dock, Island Aura, Eagle System):
 - Selected theme/mode/package:
-- Did SpringBoard respring or did the whole device reboot?
-- Can it be reproduced once after reopening Eagle?
+- Approximate time of the incident and time zone:
+- What appeared on the screen, such as a spinner followed by the Lock Screen or the Apple logo?
+- Has this happened more than once?
 
 ## Evidence
 

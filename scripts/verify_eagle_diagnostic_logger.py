@@ -139,6 +139,75 @@ def project_diagnostic_paths(previous):
             ?? "<not available>"''')
 
 
+def project_prepare_report_refresh(previous):
+    expected = once(previous, r'''        let filename = "Eagle-Prepare-Diagnostic-\(filenameTimestamp()).txt"
+        let destination = destinationFolder.appendingPathComponent(filename)''', r'''        let filenameStem = "Eagle-Prepare-Diagnostic-\(filenameTimestamp())"
+        var destination = destinationFolder.appendingPathComponent("\(filenameStem).txt")
+        var sequence = 2
+        while manager.fileExists(atPath: destination.path) {
+            destination = destinationFolder.appendingPathComponent("\(filenameStem)-\(sequence).txt")
+            sequence += 1
+        }''')
+
+    expected = once(expected, '''                .tint(.orange)
+            } else {
+                Button {
+                    diagnostics.createReport()
+                } label: {
+                    HStack {
+                        if diagnostics.isCreatingReport {
+                            EagleRainbowSpinner(size: 18)
+                        }
+                        Text(EagleLocalization.text(en: "Create Prepare Report", es: "Crear reporte de preparación"))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(.orange)
+                .disabled(diagnostics.isCreatingReport)
+            }''', '''                .tint(.orange)
+                .disabled(diagnostics.isCreatingReport)
+
+                createReportButton(EagleLocalization.text(
+                    en: "Create New Prepare Report",
+                    es: "Crear nuevo reporte de preparación"
+                ))
+                .buttonStyle(.bordered)
+            } else {
+                createReportButton(EagleLocalization.text(
+                    en: "Create Prepare Report",
+                    es: "Crear reporte de preparación"
+                ))
+                .buttonStyle(.borderedProminent)
+            }''')
+
+    card_tail = '''                .strokeBorder(Color.orange.opacity(0.22), lineWidth: 1)
+        }
+    }
+}
+'''
+    return once(expected, card_tail, card_tail[:-2] + '''
+    private func createReportButton(_ title: String) -> some View {
+        Button {
+            diagnostics.createReport()
+        } label: {
+            HStack {
+                if diagnostics.isCreatingReport {
+                    EagleRainbowSpinner(size: 18)
+                }
+                Text(title)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .controlSize(.large)
+        .tint(.orange)
+        .disabled(diagnostics.isCreatingReport)
+    }
+}
+''')
+
+
 def verify_sources(repo):
     public = public_source(repo, PUBLIC_LOGGER_PATH)
     owned = (repo / OWNED_PATH).read_text()
@@ -160,7 +229,8 @@ def verify_sources(repo):
     assert diagnostics.count("LaraL10n.text(") == 4
     diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
     assert previous_source(repo, path) == diagnostics, "Frozen diagnostics reference changed"
-    assert (repo / path).read_text() == project_diagnostic_paths(diagnostics), f"Unrelated consumer changed: {path}"
+    expected_diagnostics = project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
+    assert (repo / path).read_text() == expected_diagnostics, f"Unrelated consumer changed: {path}"
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")
     migration_start = previous_preferences.index("enum EaglePreferenceMigration")

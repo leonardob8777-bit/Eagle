@@ -400,6 +400,7 @@ enum EagleRussianText {
         "Could not verify the plist. No verified configuration is available yet.": "Не удалось проверить plist. Проверенной конфигурации пока нет.",
         "Cowabunga community": "Сообщество Cowabunga",
         "Create": "Создать",
+        "Create New Prepare Report": "Создать новый отчёт о подготовке",
         "Create Prepare Report": "Создать отчёт о подготовке",
         "Create Voiceprint": "Создать Voiceprint",
         "Create your first Scene": "Создайте свою первую сцену",

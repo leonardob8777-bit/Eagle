@@ -135,6 +135,8 @@ def report_unit(report):
         )'''
             block = once(block, original,
                          '        let documents = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)')
+        if "filenameTimestamp" in marker:
+            block = once(block, "Date()", "Date(timeIntervalSince1970: 0)")
         extracted += block.replace("nonisolated private static func", "nonisolated static func", 1) + "\n\n"
     extracted += "}\n"
     assert ".documentDirectory" not in extracted and "metadata()" not in extracted

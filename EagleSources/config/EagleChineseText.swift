@@ -420,6 +420,7 @@ enum EagleChineseText {
         "Could not verify the plist. No verified configuration is available yet.": "无法验证 plist，暂无已验证的配置。",
         "Cowabunga community": "Cowabunga 社区",
         "Create": "创建",
+        "Create New Prepare Report": "生成新的准备报告",
         "Create Prepare Report": "生成准备报告",
         "Create Voiceprint": "创建声纹",
         "Create your first Scene": "创建你的第一个场景",

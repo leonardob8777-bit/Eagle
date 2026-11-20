@@ -98,8 +98,13 @@ final class EaglePrepareDiagnostics: ObservableObject {
         \(redact(logText))
         """
 
-        let filename = "Eagle-Prepare-Diagnostic-\(filenameTimestamp()).txt"
-        let destination = destinationFolder.appendingPathComponent(filename)
+        let filenameStem = "Eagle-Prepare-Diagnostic-\(filenameTimestamp())"
+        var destination = destinationFolder.appendingPathComponent("\(filenameStem).txt")
+        var sequence = 2
+        while manager.fileExists(atPath: destination.path) {
+            destination = destinationFolder.appendingPathComponent("\(filenameStem)-\(sequence).txt")
+            sequence += 1
+        }
         let reportData = Data(report.utf8)
         guard !reportData.isEmpty, reportData.count <= 1024 * 1024 else {
             throw CocoaError(.fileWriteOutOfSpace)
@@ -299,22 +304,19 @@ struct EaglePrepareCrashReportCard: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .tint(.orange)
-            } else {
-                Button {
-                    diagnostics.createReport()
-                } label: {
-                    HStack {
-                        if diagnostics.isCreatingReport {
-                            EagleRainbowSpinner(size: 18)
-                        }
-                        Text(EagleLocalization.text(en: "Create Prepare Report", es: "Crear reporte de preparación"))
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(.orange)
                 .disabled(diagnostics.isCreatingReport)
+
+                createReportButton(EagleLocalization.text(
+                    en: "Create New Prepare Report",
+                    es: "Crear nuevo reporte de preparación"
+                ))
+                .buttonStyle(.bordered)
+            } else {
+                createReportButton(EagleLocalization.text(
+                    en: "Create Prepare Report",
+                    es: "Crear reporte de preparación"
+                ))
+                .buttonStyle(.borderedProminent)
             }
 
             if let error = diagnostics.reportError {
@@ -329,5 +331,22 @@ struct EaglePrepareCrashReportCard: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.orange.opacity(0.22), lineWidth: 1)
         }
+    }
+
+    private func createReportButton(_ title: String) -> some View {
+        Button {
+            diagnostics.createReport()
+        } label: {
+            HStack {
+                if diagnostics.isCreatingReport {
+                    EagleRainbowSpinner(size: 18)
+                }
+                Text(title)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .controlSize(.large)
+        .tint(.orange)
+        .disabled(diagnostics.isCreatingReport)
     }
 }

@@ -403,6 +403,7 @@ enum EagleVietnameseText {
         "Could not verify the plist. No verified configuration is available yet.": "Không thể xác minh plist. Chưa có cấu hình nào được xác minh.",
         "Cowabunga community": "Cộng đồng Cowabunga",
         "Create": "Tạo",
+        "Create New Prepare Report": "Tạo báo cáo Chuẩn bị mới",
         "Create Prepare Report": "Tạo báo cáo Chuẩn bị",
         "Create Voiceprint": "Tạo Voiceprint",
         "Create your first Scene": "Tạo Cảnh đầu tiên của bạn",

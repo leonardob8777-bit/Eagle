@@ -232,9 +232,14 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         let originals = try ["lara.log", "lara.previous.log", "lara.previous.2.log"].map {
             try Data(contentsOf: root.appendingPathComponent($0))
         }
+        var reportURLs: [URL] = []
         func report() throws -> String {
             let url = try FixturePrepareReport.writeReport(metadata: "fixture metadata", attemptCheckpoint: "fixture checkpoint")
             require(url.deletingLastPathComponent().lastPathComponent == "EaglePrepareReports", "report escaped scratch report folder")
+            let suffix = reportURLs.isEmpty ? "" : "-\(reportURLs.count + 1)"
+            require(url.lastPathComponent == "Eagle-Prepare-Diagnostic-19700101-000000\(suffix).txt",
+                    "report did not preserve the original name or resolve a same-second collision")
+            reportURLs.append(url)
             let result = try text(url)
             require(!result.contains("0x12345678") && !result.contains("12345678-1234-5678-ABCD-123456789012"), "report leaked unredacted fixture identifiers")
             require(result.contains("EAGLE-CURRENT <address>"), "report current path does not use Eagle")
@@ -247,6 +252,7 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         let second = try report()
         require(section(second, "Previous app session").contains("EAGLE-PREVIOUS"), "second report selected stale previous")
         require(section(second, "Older app session").contains("LEGACY-CURRENT <uuid>"), "second report lost latest legacy older history")
+        require(try text(reportURLs[0]) == first, "refresh overwrote the previous report")
         try put(root, "eagle.previous.2.log", "EAGLE-OLDER\n")
         let third = try report()
         require(section(third, "Previous app session").contains("EAGLE-PREVIOUS"), "third report lost previous Eagle session")
@@ -261,7 +267,7 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         for (index, name) in ["lara.log", "lara.previous.log", "lara.previous.2.log"].enumerated() {
             require(try Data(contentsOf: root.appendingPathComponent(name)) == originals[index], "report mutated legacy evidence")
         }
-        print("PASS: actual report writer selects first/second/later Eagle history, redacts identifiers and exposes selected read errors")
+        print("PASS: actual report writer refreshes logs without replacing previous reports, redacts identifiers and exposes selected read errors")
     }
 
     static func main() async throws {
