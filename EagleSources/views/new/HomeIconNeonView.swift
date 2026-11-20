@@ -127,6 +127,7 @@ struct HomeIconNeonView: View {
     var embedded = false
 
     @ObservedObject private var mgr = EagleAccessManager.shared
+    private var access: EagleHomeAppearanceAccess { EagleHomeAppearanceAccess(manager: mgr) }
     @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage(EagleReleaseChannel.storageKey) private var releaseChannelRaw =
@@ -792,7 +793,7 @@ struct HomeIconNeonView: View {
         if activePageCount == 0, activePaletteRaw != 0 {
             activePageCount = 1
         }
-        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
         guard currentPID > 0 else {
             cleanupRequired = true
             return
@@ -868,34 +869,34 @@ struct HomeIconNeonView: View {
             es: "Preparando una sesión nueva de Inicio…"
         )
 
-        mgr.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
-            guard let process else {
+        access.prepareFreshSession { session, error in
+            guard let session else {
                 let reason = error ?? "Fresh SpringBoard session unavailable"
                 let preflight =
                     reason.localizedCaseInsensitiveContains("access is not ready") ||
                     reason.localizedCaseInsensitiveContains("still running") ||
                     reason.localizedCaseInsensitiveContains("safety locked")
                 if !preflight {
-                    mgr.quarantineRemoteCall(reason: "Home Icon Neon session failed: \(reason)")
+                    access.quarantine(reason: "Home Icon Neon session failed: \(reason)")
                 }
                 finishBeforeCall(reason)
                 return
             }
 
-            let targetPID = process.pid
-            let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+            let targetPID = session.pid
+            let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
             guard targetPID > 0,
                   currentPID == targetPID,
-                  process.creatingExtraThread else {
+                  session.creatingExtraThread else {
                 let reason = "Home Icon Neon fresh-session identity check failed " +
-                    "(target \(targetPID), current \(currentPID), isolated \(process.creatingExtraThread))"
-                mgr.quarantineRemoteCall(reason: reason)
+                    "(target \(targetPID), current \(currentPID), isolated \(session.creatingExtraThread))"
+                access.quarantine(reason: reason)
                 finishBeforeCall(reason)
                 return
             }
 
             let label = "Home Icon Neon \(UUID().uuidString)"
-            guard mgr.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
+            guard access.beginExclusive(label: label, session: session) else {
                 finishBeforeCall(EagleLocalization.text(
                     en: "Another protected operation is active. Wait and try again.",
                     es: "Hay otra operación protegida activa. Espera e inténtalo de nuevo."
@@ -916,7 +917,7 @@ struct HomeIconNeonView: View {
                 deadlineExceeded = true
                 cleanupRequired = true
                 let reason = "Home Icon Neon exceeded the 60-second safety deadline"
-                mgr.quarantineRemoteCall(reason: reason)
+                access.quarantine(reason: reason)
                 operationStage = EagleLocalization.text(
                     en: "Waiting safely · no automatic retry will start…",
                     es: "Esperando de forma segura · no habrá reintento automático…"
@@ -925,25 +926,22 @@ struct HomeIconNeonView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: deadlineWork)
 
             DispatchQueue.global(qos: .userInitiated).async {
-                let result = autoreleasepool {
-                    eagle_set_home_icon_neon(
-                        process,
-                        Int32(operationStyle.rawValue),
-                        Int32(removing ? 0 : operationPalette.rawValue),
-                        Int32(intensity),
-                        operationRGB.red,
-                        operationRGB.green,
-                        operationRGB.blue
-                    )
-                }
-                let healthy = process.isHealthy
-                let timedOut = process.lastCallTimedOut
-                let processError = process.lastError
-                let pidAfter = "SpringBoard".withCString { find_process_pid($0) }
+                let result = session.applyIconNeon(
+                    style: Int32(operationStyle.rawValue),
+                    palette: Int32(removing ? 0 : operationPalette.rawValue),
+                    intensity: Int32(intensity),
+                    red: operationRGB.red,
+                    green: operationRGB.green,
+                    blue: operationRGB.blue
+                )
+                let healthy = session.isHealthy
+                let timedOut = session.lastCallTimedOut
+                let processError = session.lastError
+                let pidAfter = EagleHomeAppearanceAccess.currentSpringBoardPID()
                 DispatchQueue.main.async {
                     nativeFinished = true
                     deadlineWork.cancel()
-                    mgr.endExclusiveRemoteCall(label: label)
+                    access.endExclusive(label: label)
                     HomeIconNeonApplyGate.end()
                     isApplying = false
                     lastResult = result
@@ -966,7 +964,7 @@ struct HomeIconNeonView: View {
                     if !transportVerified || result == -7 || result == -12 {
                         cleanupRequired = true
                         let reason = "Home Icon Neon unverified transport/result \(result)"
-                        mgr.quarantineRemoteCall(reason: reason)
+                        access.quarantine(reason: reason)
                         notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.",
                             es: "No se pudo verificar el resultado protegido. No habrá reintento. Cierra Eagle, vuelve a abrirla, regresa a la misma página y usa Quitar."

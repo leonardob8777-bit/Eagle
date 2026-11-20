@@ -250,7 +250,10 @@ struct DockCustomizerView: View {
                 return
             }
             DispatchQueue.global(qos: .userInitiated).async {
-                let capacityResult = set_dock_icon_count(process, Int32(capacity))
+                let capacityResult = EagleRemoteSpringBoardEffects().setDockIconCount(
+                    session: process,
+                    count: Int32(capacity)
+                )
                 let healthy = process.isHealthy && !process.lastCallTimedOut
                 DispatchQueue.main.async {
                     if !healthy {

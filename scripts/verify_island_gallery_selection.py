@@ -27,7 +27,7 @@ def declaration(marker):
     return source[start:end]
 
 
-style = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text().split("private final class IslandGalleryRemoteCallBox:")[0]
+style = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text()
 model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")).read_text() + "\n" + (repo / app_source_path("views/new/IslandLiveMedia.swift")).read_text().split("/// An isolated,")[0]
 types = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")).read_text() + "\n" + filter_model + "\n" + source.split("struct IslandGalleryView: View")[0]
 types = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGallerySelection.swift")).read_text() + "\n" + types

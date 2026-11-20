@@ -2,6 +2,8 @@
 """Exercise production gallery preflight and ownership gates with fake sessions."""
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from dock_gallery_boundary_test_support import DOCK_EXECUTOR
+from island_gallery_boundary_test_support import ISLAND_EXECUTOR
 import argparse
 import re
 import subprocess
@@ -64,6 +66,16 @@ final class Manager: EagleRemoteCallExclusiveHost {
 '''
 common += method(manager_source, 'private var remoteCallAdmission:') + '\n'
 common += method(manager_source, 'func beginExclusiveRemoteCall(') + '\n'
+if args.baseline:
+    # The historical executors predate the explicit session argument. Adapt
+    # their call signature in the harness so they can still exercise the
+    # original session read that runs before admission.
+    common += r'''
+    func beginExclusiveRemoteCall(label: String) -> Bool {
+        guard let session = storedSBProc else { return false }
+        return beginExclusiveRemoteCall(label: label, expectedSession: session)
+    }
+'''
 common += method(manager_source, 'func endExclusiveRemoteCall(') + '\n}\n'
 common += r'''
 struct Target { var displayName = "Island" }
@@ -129,11 +141,20 @@ tests = r'''
     }
 }
 '''
-files = [app_source_path('views/new/IslandGalleryView.swift'), app_source_path('views/new/DockGalleryView.swift'),
-         app_source_path('classes/EagleSceneAuraExecutor.swift')]
+files = [
+    ('IslandGalleryView.swift', ISLAND_EXECUTOR),
+    ('DockGalleryView.swift', DOCK_EXECUTOR),
+    ('EagleSceneAuraExecutor.swift', app_source_path('classes/EagleSceneAuraExecutor.swift')),
+]
+if not args.baseline:
+    for screen in ('IslandGalleryView.swift', 'IslandGalleryPresentation.swift', 'DockGalleryView.swift'):
+        source = (root / app_source_path('views/new/' + screen)).read_text()
+        assert not any(marker in source for marker in (
+            'RemoteCall', 'find_process_pid(', 'eagle_set_aura_studio(',
+        )), f'{screen} must leave native session admission and effect execution to its adapter'
 with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
-    for file in files:
-        path = args.baseline / Path(file).name if args.baseline else root / file
+    for baseline_name, file in files:
+        path = args.baseline / baseline_name if args.baseline else root / file
         source = path.read_text()
         start = source.index('        guard let process = preparation.0 else {')
         end = source.index('        let processBox =', start)
@@ -163,7 +184,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
         result = subprocess.run([str(binary)], capture_output=True, text=True)
         if args.baseline:
             assert result.returncode != 0 and 'Read destroyed session before ownership' in result.stderr
-            print(f'REPRODUCED before fix: {Path(file).name} reads the destroyed session')
+            print(f'REPRODUCED before fix: {baseline_name} reads the destroyed session')
         else:
             assert result.returncode == 0, result.stderr
             print(Path(file).name + ': ' + result.stdout.strip())

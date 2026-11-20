@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Exercise the real Island executor entry guards while fake work is suspended."""
 from pathlib import Path
-from eagle_project_paths import app_source_path
+from island_gallery_boundary_test_support import ISLAND_EXECUTOR
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / app_source_path("views/new/IslandGalleryView.swift")).read_text()
+source = (root / ISLAND_EXECUTOR).read_text()
 start = source.index("    private func run(")
 start = source.index(") async -> IslandGalleryApplyResult {", start)
 start = source.index("{", start) + 1

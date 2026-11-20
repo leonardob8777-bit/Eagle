@@ -7,7 +7,9 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 dock = (root / app_source_path("views/new/DockCustomizerView.swift")).read_text()
+system = (root / app_source_path("views/system/EagleSystemView.swift")).read_text()
 manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
+effects = (root / app_source_path("EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift")).read_text()
 
 def block(source, marker):
     start = source.index(marker)
@@ -17,6 +19,11 @@ def block(source, marker):
         depth += (source[end] == "{") - (source[end] == "}")
         end += 1
     return source[start:end]
+
+for source, method in ((dock, "private func applySelectedCapacity()"), (system, "func applyForScene(")):
+    operation = block(source, method)
+    assert "set_dock_icon_count(" not in operation
+    assert operation.count("EagleRemoteSpringBoardEffects().setDockIconCount(") == 1
 
 swift = r'''
 import Foundation
@@ -37,13 +44,18 @@ nonisolated final class RemoteCall: @unchecked Sendable {
     var result: Int32 = 0
     var requested = 0
 }
-nonisolated func set_dock_icon_count(_ process: RemoteCall, _ count: Int32) -> Int32 {
+nonisolated func set_dock_icon_count(_ process: RemoteCall?, _ count: Int32) -> Int32 {
+    guard let process else { preconditionFailure("Expected the admitted Dock session") }
     process.requested = Int(count)
     process.started.signal()
     precondition(process.proceed.wait(timeout: .now() + 5) == .success)
     return process.result
 }
 nonisolated func find_process_pid(_ process: UnsafePointer<CChar>) -> Int32 { 42 }
+'''
+swift += "nonisolated struct EagleRemoteSpringBoardEffects {\n"
+swift += block(effects, "func setDockIconCount(") + "\n}\n"
+swift += r'''
 final class Manager: EagleRemoteCallExclusiveHost {
     var fileopinprogress = false
     var dsrunning = false
@@ -89,6 +101,7 @@ for unhealthy in [false, true] {
     let process = mgr.sbProc!
     view.applySelectedCapacity()
     precondition(process.started.wait(timeout: .now() + 3) == .success)
+    precondition(process.requested == view.selectedCapacity)
     precondition(mgr.rcNativeCallInFlight && mgr.rcrunning)
     let second = Dock(mgr)
     second.applySelectedCapacity()

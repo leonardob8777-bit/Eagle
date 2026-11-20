@@ -5,6 +5,7 @@ import hashlib
 import subprocess
 import tempfile
 
+from dock_gallery_boundary_test_support import DOCK_EXECUTOR, inline_dock_executor
 from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import PUBLIC_COMMIT, VIEW_PATH, compact, declaration, replace_once
 
@@ -45,7 +46,7 @@ HEADER = '''static func start(
 
 def inline_restore_flow(source):
     from verify_eagle_visual_base import inline_dock_apply_visuals
-    source = inline_dock_apply_visuals(source)
+    source = inline_dock_apply_visuals(inline_dock_executor(source))
     actual = declaration(source, MARKER)
     assert compact(actual) == compact(SCREEN_METHOD), "Restore screen callbacks changed"
     return replace_once(source, actual, PREVIOUS_METHOD)
@@ -160,7 +161,7 @@ def main():
         "EagleDockGalleryBuiltInApplyFlow.swift", "EagleDockGalleryRestoreFlow.swift",
     )]
     # Compile the actual existing adapter against a recording executor; do not copy its logic.
-    port = "@MainActor\n" + declaration(screen, "private struct CurrentDockGalleryPort:")
+    port = declaration((repo / DOCK_EXECUTOR).read_text(), "@MainActor\nstruct CurrentDockGalleryPort:")
     fixture = "import Foundation\n" + port + "\n" + host("PublicFlowHost", public) + host("OwnedFlowHost", screen)
     with tempfile.TemporaryDirectory(prefix="eagle-restore-flow-") as directory:
         work = Path(directory)

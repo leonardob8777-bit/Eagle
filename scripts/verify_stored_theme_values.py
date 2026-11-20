@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from dock_gallery_boundary_test_support import DOCK_EXECUTOR
+from island_gallery_boundary_test_support import ISLAND_EXECUTOR
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
@@ -36,15 +38,18 @@ if args.baseline:
     raise SystemExit(0)
 
 helper = (root / app_source_path('classes/EagleStoredThemeValues.swift')).read_text()
-for file in [app_source_path('views/new/IslandGalleryView.swift'), app_source_path('views/new/DockGalleryView.swift'),
-             app_source_path('views/new/AuraStudioView.swift'), app_source_path('classes/EagleSceneAuraExecutor.swift')]:
+for file in [ISLAND_EXECUTOR, DOCK_EXECUTOR, app_source_path('views/new/AuraStudioView.swift'),
+             app_source_path('classes/EagleSceneAuraExecutor.swift')]:
     source = (root / file).read_text()
     assert 'UInt32(max(' not in source, file
     assert 'EagleStoredThemeValues.flags(' in source, file
-dock = (root / app_source_path('views/new/DockGalleryView.swift')).read_text()
+dock = (root / DOCK_EXECUTOR).read_text()
 assert 'let appliedIntensity = EagleStoredThemeValues.intensity(intensity)' in dock
 assert 'eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))' in dock
 assert 'UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")' in dock
+for name in ('IslandGalleryView.swift', 'IslandGalleryPresentation.swift', 'DockGalleryView.swift'):
+    view = (root / app_source_path('views/new/' + name)).read_text()
+    assert 'UInt32(max(' not in view and 'eagle_set_dock_gallery_intensity(' not in view, name
 preview = (root / app_source_path('views/new/DockCustomizerView.swift')).read_text()
 assert 'let count = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)' in preview
 assert 'ForEach(0..<count' in preview

@@ -819,7 +819,10 @@ final class EagleLiveConfigurationController {
             let processBox = EagleRemoteCallBox(process)
             let result: Int32 = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: set_dock_icon_count(processBox.value, Int32(validDockCapacity)))
+                    continuation.resume(returning: EagleRemoteSpringBoardEffects().setDockIconCount(
+                        session: processBox.value,
+                        count: Int32(validDockCapacity)
+                    ))
                 }
             }
             results.append(.init(

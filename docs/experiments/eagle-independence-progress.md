@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Active customization screen boundaries — 2026-11-20
+
+Dock Gallery and Island Gallery now keep their existing effect executors in
+`EagleAdapters/Access`. Aura Studio, Battery Aura, Home Icon Neon and Home
+Label Color use feature adapters that keep the native session object out of
+their views. The Dock capacity actions in Customize and Scenes forward through
+the existing SpringBoard effects adapter. Their session ownership and result
+handling remain with the existing callers.
+
+The reference for this cut is `755cd93`. Source comparisons preserve the
+existing effect arguments and order, session checks, messages and restore
+paths. The native implementation, app identity and signing settings match that
+reference. The JIT view remains in the legacy Tweaks menu outside the current
+app shell.
+
+The focused Gallery, Aura, Dock capacity, session lifetime and stored-value
+checks passed. The project membership check covers 283 sources. Clean unsigned
+arm64e Debug and Release builds passed with matching bundle file lists,
+Info.plist, resource hashes and App Shortcut contents. The incremental build
+omitted the generated Shortcut YAML, so the bundle comparison uses clean
+builds. Results are in `build/eagle-screen-access-verification/`.
+
 ## Final four-block validation — 2026-11-19
 
 The four targeted active namespaces/defaults have been replaced: engine
@@ -3647,16 +3669,14 @@ second test iPhone is currently available, and this branch was not installed.
 
 ## Remaining independence work
 
-1. Replace direct inherited manager and native calls in Dock, Island, Aura,
-   passcode, Wallet, file manager and legacy tools one feature at a time.
-2. Move remaining legacy tool and product state out of the manager. Preserve
-   preferences, attempt guards and restoration.
-3. Migrate the remaining target and scheme names with explicit storage and
-   signing compatibility. Keep the installed bundle identifier and preference
-   keys until migration and data readback are tested.
-4. Validate signed installation, launch, exact effects, readback and selective
-   restore on a physical device. Kamui and worse_query remain wallpaper-only
-   experiments without a public compatibility claim.
+1. Verify installation, launch, effects, readback and selective restore on a
+   physical device. The reported Dock Live crash still needs a separate
+   reproduction and diagnosis.
+2. Prepare, Scenes and legacy tools retain some native session coordination.
+   The current Apple bundle identifier and legacy storage aliases retain
+   upgrade and saved-data compatibility. The target and scheme use Eagle.
+3. Kamui and worse_query remain separate wallpaper experiments pending
+   physical validation.
 
 Eagle remains a derivative of Lara in source provenance. Preserve AGPL,
 contributor history and third-party notices throughout this work.

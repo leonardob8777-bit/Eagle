@@ -10,6 +10,8 @@ import zipfile
 from pathlib import Path
 from PIL import Image
 
+from dock_gallery_boundary_test_support import inline_dock_executor
+
 parser = argparse.ArgumentParser()
 parser.add_argument("assets", type=Path)
 parser.add_argument("--baseline", type=Path)
@@ -70,7 +72,8 @@ if args.baseline:
     if dock_baseline.count(old_access_call) == 1:
         dock_baseline = dock_baseline.replace(old_access_call, b"EagleAccessView(compact: true)", 1)
     dock_baseline = dock_baseline.replace(b"LaraL10n.text(", b"EagleLocalization.text(")
-    assert dock_baseline == (repo / app_source_path("views/new/DockGalleryView.swift")).read_bytes()
+    dock_view = (repo / app_source_path("views/new/DockGalleryView.swift")).read_text()
+    assert dock_baseline == inline_dock_executor(dock_view, repo).encode("utf-8")
 
 enum_start = native.rfind("enum {", 0, native.index("EagleIslandAuraGlacier = 5"))
 enums = block(native[enum_start:], "enum {") + ";"

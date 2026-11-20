@@ -71,6 +71,7 @@ private struct HomeLabelColorPressStyle: ButtonStyle {
 
 struct HomeLabelColorView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
+    private var access: EagleHomeAppearanceAccess { EagleHomeAppearanceAccess(manager: mgr) }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -436,7 +437,7 @@ struct HomeLabelColorView: View {
 
     private func reconcileState() {
         guard hasRecordedEffect else { return }
-        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
         guard currentPID > 0 else {
             cleanupRequired = true
             return
@@ -506,34 +507,34 @@ struct HomeLabelColorView: View {
             es: "Preparando la página actual…"
         )
 
-        mgr.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
-            guard let process else {
+        access.prepareFreshSession { session, error in
+            guard let session else {
                 let reason = error ?? "Fresh SpringBoard session unavailable"
                 let preflight =
                     reason.localizedCaseInsensitiveContains("access is not ready") ||
                     reason.localizedCaseInsensitiveContains("still running") ||
                     reason.localizedCaseInsensitiveContains("safety locked")
                 if !preflight {
-                    mgr.quarantineRemoteCall(reason: "Home label color session failed: \(reason)")
+                    access.quarantine(reason: "Home label color session failed: \(reason)")
                 }
                 finishBeforeCall(reason)
                 return
             }
 
-            let targetPID = process.pid
-            let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+            let targetPID = session.pid
+            let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
             guard targetPID > 0,
                   currentPID == targetPID,
-                  process.creatingExtraThread else {
+                  session.creatingExtraThread else {
                 let reason = "Home label color session identity failed " +
-                    "(target \(targetPID), current \(currentPID), isolated \(process.creatingExtraThread))"
-                mgr.quarantineRemoteCall(reason: reason)
+                    "(target \(targetPID), current \(currentPID), isolated \(session.creatingExtraThread))"
+                access.quarantine(reason: reason)
                 finishBeforeCall(reason)
                 return
             }
 
             let label = "Home Label Color \(UUID().uuidString)"
-            guard mgr.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
+            guard access.beginExclusive(label: label, session: session) else {
                 finishBeforeCall(EagleLocalization.text(
                     en: "Another protected operation is active. Wait and try again.",
                     es: "Hay otra operación protegida activa. Espera e inténtalo de nuevo."
@@ -551,7 +552,7 @@ struct HomeLabelColorView: View {
                 guard !nativeFinished else { return }
                 deadlineExceeded = true
                 cleanupRequired = true
-                mgr.quarantineRemoteCall(
+                access.quarantine(
                     reason: "Home label color exceeded the 60-second safety deadline"
                 )
                 operationStage = EagleLocalization.text(
@@ -562,24 +563,21 @@ struct HomeLabelColorView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: deadlineWork)
 
             DispatchQueue.global(qos: .userInitiated).async {
-                let result = autoreleasepool {
-                    eagle_set_home_label_color(
-                        process,
-                        operationRGB.red,
-                        operationRGB.green,
-                        operationRGB.blue,
-                        enabled ? 1 : 0
-                    )
-                }
-                let healthy = process.isHealthy
-                let timedOut = process.lastCallTimedOut
-                let processError = process.lastError
-                let pidAfter = "SpringBoard".withCString { find_process_pid($0) }
+                let result = session.applyLabelColor(
+                    red: operationRGB.red,
+                    green: operationRGB.green,
+                    blue: operationRGB.blue,
+                    enabled: enabled
+                )
+                let healthy = session.isHealthy
+                let timedOut = session.lastCallTimedOut
+                let processError = session.lastError
+                let pidAfter = EagleHomeAppearanceAccess.currentSpringBoardPID()
 
                 DispatchQueue.main.async {
                     nativeFinished = true
                     deadlineWork.cancel()
-                    mgr.endExclusiveRemoteCall(label: label)
+                    access.endExclusive(label: label)
                     HomeLabelColorApplyGate.end()
                     isApplying = false
                     lastResult = result
@@ -601,7 +599,7 @@ struct HomeLabelColorView: View {
                     let transportVerified = healthy && !timedOut && pidAfter == targetPID
                     if !transportVerified || result == -7 || result == -12 {
                         cleanupRequired = true
-                        mgr.quarantineRemoteCall(
+                        access.quarantine(
                             reason: "Home label color unverified transport/result \(result)"
                         )
                         notice = HomeLabelColorNotice(message: EagleLocalization.text(

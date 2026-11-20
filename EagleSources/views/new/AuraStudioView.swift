@@ -88,6 +88,7 @@ struct AuraStudioView: View {
     }
 
     @ObservedObject private var mgr = EagleAccessManager.shared
+    private var access: EagleAuraStudioAccess { EagleAuraStudioAccess(manager: mgr) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -1056,7 +1057,7 @@ struct AuraStudioView: View {
     private func reconcilePersistedActiveState(currentPID providedPID: Int32? = nil) {
         EagleAuraStudioReconciliation(
             lookupCurrentPID: {
-                "SpringBoard".withCString { find_process_pid($0) }
+                EagleAuraStudioAccess.currentSpringBoardPID()
             },
             decodeFlags: { EagleStoredThemeValues.flags($0) },
             supportedFlags: Flag.supported,
@@ -1100,7 +1101,7 @@ struct AuraStudioView: View {
             supportedFlags: Flag.supported,
             islandFlag: Flag.island,
             dockFlag: Flag.dock,
-            currentPID: { "SpringBoard".withCString { find_process_pid($0) } },
+            currentPID: { EagleAuraStudioAccess.currentSpringBoardPID() },
             reconcile: { reconcilePersistedActiveState(currentPID: $0) },
             readVersion: { ProcessInfo.processInfo.operatingSystemVersion },
             makeUUID: { UUID() },
@@ -1215,8 +1216,8 @@ struct AuraStudioView: View {
                 writeIslandMode: { activeIslandModeRaw = $0 },
                 writeDockMode: { activeDockModeRaw = $0 },
                 writeSpringBoardPID: { activeSpringBoardPID = $0 },
-                currentSpringBoardPID: { "SpringBoard".withCString { find_process_pid($0) } },
-                quarantine: { mgr.quarantineRemoteCall(reason: $0) },
+                currentSpringBoardPID: { EagleAuraStudioAccess.currentSpringBoardPID() },
+                quarantine: { access.quarantine(reason: $0) },
                 writeSafetyBlocked: { applySafetyBlocked = $0 },
                 lockGate: { AuraStudioApplyGate.lock() },
                 log: { AuraStudioDiagnostics.log($0, $1) },
@@ -1307,17 +1308,14 @@ struct AuraStudioView: View {
                 log: { AuraStudioDiagnostics.log($0, $1) },
                 complete: { completeSuccess() }
             ) else { return }
-            mgr.prepareFreshRemoteCall(
-                process: "SpringBoard",
-                timeout: 20
-            ) { process, sessionError in
+            access.prepareFreshSession { process, sessionError in
                 guard let admitted = EagleAuraStudioSessionAdmission(
                     readOperationID: { activeOperationID },
                     readApplying: { isApplying },
                     readPID: { $0.pid },
                     readIsolated: { $0.creatingExtraThread },
-                    currentPID: { "SpringBoard".withCString { find_process_pid($0) } },
-                    beginExclusive: { mgr.beginExclusiveRemoteCall(label: $0, expectedSession: $1) },
+                    currentPID: { EagleAuraStudioAccess.currentSpringBoardPID() },
+                    beginExclusive: { access.beginExclusive(label: $0, session: $1) },
                     readRetained: { retainedVerified },
                     writeRetained: { retainedVerified = $0 },
                     writeNewlyApplied: { newlyApplied = $0 },
@@ -1361,34 +1359,25 @@ struct AuraStudioView: View {
                     writeDeadlineExceeded: { hardDeadlineExceeded = $0 },
                     localizedText: { EagleLocalization.text(en: $0, es: $1) },
                     log: { AuraStudioDiagnostics.log($0, $1) },
-                    quarantine: { mgr.quarantineRemoteCall(reason: $0) },
+                    quarantine: { access.quarantine(reason: $0) },
                     writeSafetyBlocked: { applySafetyBlocked = $0 },
                     lockGate: { AuraStudioApplyGate.lock() }
                 )
                 let progressSchedule = EagleAuraStudioProgressScheduler.start(progress: progress)
 
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let result = autoreleasepool {
-                        eagle_configure_gallery_position(
-                            positionSurface,
-                            requestedPosition.x,
-                            requestedPosition.y
-                        )
-                        defer { eagle_configure_gallery_position(positionSurface, 0, 0) }
-                        return eagle_set_aura_studio(
-                            process,
-                            redValue,
-                            greenValue,
-                            blueValue,
-                            Int32(operation.nativeMode),
-                            step.flag
-                        )
-                    }
+                    let result = process.apply(
+                        operation: operation,
+                        step: step,
+                        position: requestedPosition,
+                        positionSurface: positionSurface,
+                        red: redValue,
+                        green: greenValue,
+                        blue: blueValue
+                    )
                     let elapsed = Date().timeIntervalSince(started)
                     let processError = process.lastError
-                    let springBoardPID = "SpringBoard".withCString {
-                        find_process_pid($0)
-                    }
+                    let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
                     AuraStudioDiagnostics.log(
                         "step.native.end",
                         "op=\(operationID) module=\(step.englishName) result=\(result) " +
@@ -1397,14 +1386,14 @@ struct AuraStudioView: View {
                     )
                     DispatchQueue.main.async {
                         guard EagleAuraStudioResultAdmission(
-                            currentPID: { "SpringBoard".withCString { find_process_pid($0) } },
+                            currentPID: { EagleAuraStudioAccess.currentSpringBoardPID() },
                             readOperationID: { activeOperationID },
                             readApplying: { isApplying },
                             readFinished: { nativeFinished },
                             writeFinished: { nativeFinished = $0 },
                             cancelSoftProgress: { progressSchedule.cancelSoftProgress() },
                             cancelHardDeadline: { progressSchedule.cancelHardDeadline() },
-                            endExclusive: { mgr.endExclusiveRemoteCall(label: $0) },
+                            endExclusive: { access.endExclusive(label: $0) },
                             log: { AuraStudioDiagnostics.log($0, $1) },
                             writeActiveFlags: { activeFlagsRaw = $0 },
                             writeActiveMode: { activeModeRaw = $0 },
@@ -1560,7 +1549,7 @@ struct AuraStudioView: View {
                     "activeIsland=mode:\(activeIslandModeRaw) rgb:\(activeIslandRed),\(activeIslandGreen),\(activeIslandBlue)",
                     "activeDock=mode:\(activeDockModeRaw) rgb:\(activeDockRed),\(activeDockGreen),\(activeDockBlue)",
                     "activeSpringBoardPID=\(activeSpringBoardPID)",
-                    "currentSpringBoardPID=\("SpringBoard".withCString { find_process_pid($0) })",
+                    "currentSpringBoardPID=\(EagleAuraStudioAccess.currentSpringBoardPID())",
                     "displayZoomed=\(displayGeometry.isDisplayZoomed)",
                     "displayFactor=\(String(format: "%.4f,%.4f", displayGeometry.xFactor, displayGeometry.yFactor))",
                     "--- filtered log ---",

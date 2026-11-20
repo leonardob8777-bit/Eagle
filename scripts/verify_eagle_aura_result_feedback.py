@@ -10,6 +10,8 @@ from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_VIEW = "lara/views/new/AuraStudioView.swift"
 VIEW = app_source_path("views/new/AuraStudioView.swift")
+ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
+ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 MARKERS = ["private func successMessage(", "private func message(for result:", "private func names(for flags:"]
 BRIDGES = ["private func successMessage(\n        appliedFlags: UInt32,\n        requestedFlags: UInt32,\n        restoring: Bool,\n        motionDegraded: Bool,\n        appliedMode: AuraStudioMode?\n    ) -> String {\n        resultFeedback.successMessage(\n            appliedFlags: appliedFlags,\n            requestedFlags: requestedFlags,\n            restoring: restoring,\n            motionDegraded: motionDegraded,\n            appliedMode: appliedMode\n        )\n    }","private func message(for result: Int32) -> String {\n        resultFeedback.message(for: result)\n    }","private func names(for flags: UInt32) -> [String] {\n        resultFeedback.names(for: flags)\n    }"]
@@ -17,10 +19,96 @@ CONTROLLER = "private var resultFeedback: EagleAuraStudioResultFeedback {\n     
 PREFIX = "import Foundation\n\n/// Result wording only. Native verification and result classification remain at the caller.\n@MainActor\nstruct EagleAuraStudioResultFeedback {\n    let islandFlag: UInt32\n    let screenFlag: UInt32\n    let batteryFlag: UInt32\n    let dockFlag: UInt32\n    let lockFlag: UInt32\n    let modeTitle: (EagleAuraStudioMode) -> String\n    let localizedText: (String, String) -> String\n\n    "
 SUBSTITUTIONS = [["private func","func",3],["AuraStudioMode","EagleAuraStudioMode",1],["appliedMode.title","modeTitle(appliedMode)",1],["Flag.island","islandFlag",1],["Flag.screen","screenFlag",1],["Flag.battery","batteryFlag",1],["Flag.dock","dockFlag",1],["Flag.lock","lockFlag",1],["LaraL10n.text(","localizedText(",35],["en: \"","\"",35],["es: \"","\"",35]]
 
+def restore_access_boundary(view, adapter, baseline):
+    """Check the moved implementation before reconstructing the old view fixture."""
+    native = declaration(baseline, "autoreleasepool {")
+    native_with_session_args = native.replace("requestedPosition.", "position.")
+    for value in ("red", "green", "blue"):
+        native_with_session_args = replace_once(native_with_session_args, value + "Value,", value + ",")
+    lookup = declaration(baseline, '                    let springBoardPID = "SpringBoard".withCString {')
+    lookup_expression = lookup.split(" = ", 1)[1]
+    prepare = declaration(baseline, "            mgr.prepareFreshRemoteCall(")
+    prepare_call = prepare.split(" {", 1)[0].strip().replace("mgr.", "manager.")
+    expected_adapter = """
+    import Foundation
+    @MainActor struct EagleAuraStudioAccess {
+        nonisolated struct Session: @unchecked Sendable {
+            fileprivate let process: RemoteCall
+            var pid: Int32 { process.pid }
+            var creatingExtraThread: Bool { process.creatingExtraThread }
+            var lastError: String? { process.lastError }
+            var isHealthy: Bool { process.isHealthy }
+            var lastCallTimedOut: Bool { process.lastCallTimedOut }
+            func apply(
+                operation: EagleAuraStudioOperation,
+                step: EagleAuraStudioOperationStep,
+                position: EagleGalleryPosition,
+                positionSurface: Int32,
+                red: Int32,
+                green: Int32,
+                blue: Int32
+            ) -> Int32 { NATIVE_BODY }
+        }
+        let manager: EagleAccessManager
+        nonisolated static func currentSpringBoardPID() -> Int32 { LOOKUP }
+        func prepareFreshSession(completion: @escaping (Session?, String?) -> Void) {
+            PREPARE { process, error in
+                completion(process.map { Session(process: $0) }, error)
+            }
+        }
+        func beginExclusive(label: String, session: Session) -> Bool {
+            manager.beginExclusiveRemoteCall(label: label, expectedSession: session.process)
+        }
+        func endExclusive(label: String) {
+            manager.endExclusiveRemoteCall(label: label)
+        }
+        func quarantine(reason: String) {
+            manager.quarantineRemoteCall(reason: reason)
+        }
+    }
+    """
+    for marker, expected in (("NATIVE_BODY", native_with_session_args), ("LOOKUP", lookup_expression),
+                             ("PREPARE", prepare_call)):
+        expected_adapter = replace_once(expected_adapter, marker, expected)
+    assert compact(adapter) == compact(expected_adapter) and adapter.count('"SpringBoard"') == 2, (
+        "Aura Studio access forwarding changed"
+    )
+
+    worker = """                    let result = process.apply(
+                        operation: operation,
+                        step: step,
+                        position: requestedPosition,
+                        positionSurface: positionSurface,
+                        red: redValue,
+                        green: greenValue,
+                        blue: blueValue
+                    )"""
+    pid_call = "EagleAuraStudioAccess.currentSpringBoardPID()"
+    view = replace_once(view, f"                    let springBoardPID = {pid_call}", lookup)
+    view = replace_once(view, worker, "                    let result = " + native)
+    prepare_header = prepare.split(" in\n", 1)[0] + " in"
+    view = replace_once(view, "            access.prepareFreshSession { process, sessionError in", prepare_header)
+    inline_lookup = '"SpringBoard".withCString { find_process_pid($0) }'
+    seams = (
+        ("    private var access: EagleAuraStudioAccess { EagleAuraStudioAccess(manager: mgr) }\n", "", 1),
+        (pid_call, inline_lookup, baseline.count(inline_lookup)),
+        ("access.quarantine(reason: $0)", "mgr.quarantineRemoteCall(reason: $0)", 2),
+        ("access.beginExclusive(label: $0, session: $1)", "mgr.beginExclusiveRemoteCall(label: $0, expectedSession: $1)", 1),
+        ("access.endExclusive(label: $0)", "mgr.endExclusiveRemoteCall(label: $0)", 1),
+    )
+    for before, after, count in seams:
+        assert view.count(before) == count, f"Aura Studio access call changed: {before}"
+        view = view.replace(before, after)
+    assert view == baseline, "Aura Studio view changed outside access forwarding"
+    return view
+
+
 def read_aura_view(repo):
-    """Project current text calls onto the spelling in the historical source fixtures."""
+    """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    baseline = subprocess.check_output(["git", "show", f"{ACCESS_BASELINE}:{VIEW}"], cwd=repo, text=True)
+    source = restore_access_boundary(source, (repo / ACCESS).read_text(), baseline)
     return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")
 
 

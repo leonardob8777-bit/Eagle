@@ -1,0 +1,335 @@
+import Foundation
+
+extension EagleDockGalleryBuiltInTheme {
+    var title: String {
+        let text = titleText
+        if self == .springfield { return text.en }
+        return EagleLocalization.text(en: text.en, es: text.es)
+    }
+}
+
+extension EagleDockGalleryTheme {
+    var localizedTitle: String { EagleLocalization.text(en: title, es: titleES) }
+}
+
+private final class DockGalleryRemoteCallBox: @unchecked Sendable {
+    let value: RemoteCall
+
+    init(_ value: RemoteCall) {
+        self.value = value
+    }
+}
+
+private struct DockGalleryNativeResponse: @unchecked Sendable {
+    let result: Int32
+    let targetPID: Int32
+    let springBoardPID: Int32
+    let healthy: Bool
+    let timedOut: Bool
+    let error: String?
+}
+
+struct DockGalleryApplyResult {
+    let succeeded: Bool
+    let message: String
+}
+
+@MainActor
+final class DockGalleryExecutor {
+    static let shared = DockGalleryExecutor()
+
+    private let manager = EagleAccessManager.shared
+    private let dockFlag: UInt32 = 1 << 5
+    private let supportedFlags: UInt32 = 1 | (1 << 5)
+
+    private init() {}
+
+    func apply(_ style: EagleDockGalleryBuiltInTheme, intensity: Double) async -> DockGalleryApplyResult {
+        await run(style: style, remote: nil, directory: nil, intensity: intensity, restoring: false)
+    }
+
+    fileprivate func applyRemote(
+        _ theme: EagleDockGalleryTheme,
+        directory: URL,
+        intensity: Double
+    ) async -> DockGalleryApplyResult {
+        await run(style: nil, remote: theme, directory: directory, intensity: intensity, restoring: false)
+    }
+
+    fileprivate func restore() async -> DockGalleryApplyResult {
+        await run(style: nil, remote: nil, directory: nil, restoring: true)
+    }
+
+    private func run(
+        style: EagleDockGalleryBuiltInTheme?,
+        remote: EagleDockGalleryTheme?,
+        directory: URL?,
+        intensity: Double = 0.72,
+        restoring: Bool
+    ) async -> DockGalleryApplyResult {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let position = restoring
+            ? EagleGalleryPosition(x: 0, y: 0)
+            : EagleGalleryPosition.saved("dock")
+        guard manager.dsready else {
+            return failure(
+                en: "Prepare Eagle access before changing the Dock.",
+                es: "Prepara el acceso de Eagle antes de cambiar el Dock."
+            )
+        }
+        guard !manager.rcSafetyLocked else {
+            return failure(
+                en: "Fully close and reopen Eagle before retrying the protected Dock call.",
+                es: "Cierra Eagle completamente y vuelve a abrirlo antes de reintentar la llamada protegida del Dock."
+            )
+        }
+        guard !isdebugged() else {
+            return failure(
+                en: "Open Eagle manually from the Home Screen before applying a Dock theme.",
+                es: "Abre Eagle manualmente desde Inicio antes de aplicar un tema del Dock."
+            )
+        }
+        guard version.majorVersion == 17 || version.majorVersion == 18 else {
+            return failure(
+                en: "Dock Gallery is available only on iOS 17 and iOS 18.",
+                es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
+            )
+        }
+        let preparation: (RemoteCall?, String?) = await withCheckedContinuation { continuation in
+            manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
+                continuation.resume(returning: (process, error))
+            }
+        }
+        guard let process = preparation.0 else {
+            return failure(
+                en: "A fresh SpringBoard session could not be prepared. Nothing changed. \(preparation.1 ?? "")",
+                es: "No se pudo preparar una sesión nueva de SpringBoard. Nada cambió. \(preparation.1 ?? "")"
+            )
+        }
+        let operationID = String(UUID().uuidString.prefix(8))
+        let label = "Dock Gallery \(operationID)"
+        guard !Task.isCancelled,
+              manager.beginExclusiveRemoteCall(label: label, expectedSession: process) else {
+            return failure(
+                en: "Another protected SpringBoard operation is still active.",
+                es: "Otra operación protegida de SpringBoard sigue activa."
+            )
+        }
+        defer { manager.endExclusiveRemoteCall(label: label) }
+
+        let targetPID = process.pid
+        let currentPID = Self.readSpringBoardPID()
+        guard targetPID > 0,
+              targetPID == currentPID,
+              process.creatingExtraThread else {
+            return failure(
+                en: "The SpringBoard identity changed before Apply. Nothing was sent.",
+                es: "La identidad de SpringBoard cambió antes de Aplicar. No se envió nada."
+            )
+        }
+
+        let processBox = DockGalleryRemoteCallBox(process)
+        let rgb = style?.rgb ?? remote?.rgb ?? (0, 0, 0)
+        let mode = Int32(remote == nil ? (style?.rawValue ?? 0) : 35)
+        let remoteDirectory = directory?.path
+        let remoteDuration = remote?.duration ?? 0
+        let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
+        let response: DockGalleryNativeResponse = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = autoreleasepool {
+                    eagle_configure_gallery_position(
+                        0,
+                        position.x,
+                        position.y
+                    )
+                    defer { eagle_configure_gallery_position(0, 0, 0) }
+                    eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))
+                    if let remoteDirectory {
+                        return remoteDirectory.withCString { path in
+                            eagle_configure_remote_dock_gallery(path, Int32(remote?.frameCount ?? 0), remoteDuration)
+                            defer { eagle_configure_remote_dock_gallery(nil, 0, 0) }
+                            return eagle_set_aura_studio(
+                                processBox.value, rgb.0, rgb.1, rgb.2,
+                                mode, self.dockFlag
+                            )
+                        }
+                    }
+                    eagle_configure_remote_dock_gallery(nil, 0, 0)
+                    return eagle_set_aura_studio(
+                        processBox.value, rgb.0, rgb.1, rgb.2,
+                        mode, self.dockFlag
+                    )
+                }
+                continuation.resume(returning: DockGalleryNativeResponse(
+                    result: result,
+                    targetPID: targetPID,
+                    springBoardPID: Self.readSpringBoardPID(),
+                    healthy: processBox.value.isHealthy,
+                    timedOut: processBox.value.lastCallTimedOut,
+                    error: processBox.value.lastError
+                ))
+            }
+        }
+
+        guard response.targetPID == response.springBoardPID else {
+            clearVerifiedDock()
+            manager.quarantineRemoteCall(
+                reason: "SpringBoard restarted during Dock Gallery verification"
+            )
+            return failure(
+                en: "SpringBoard restarted during verification. The theme was not marked as applied.",
+                es: "SpringBoard se reinició durante la verificación. El tema no se marcó como aplicado."
+            )
+        }
+        guard response.healthy,
+              !response.timedOut,
+              response.error?.isEmpty != false else {
+            clearVerifiedDock()
+            manager.quarantineRemoteCall(
+                reason: response.error ?? "Dock Gallery transport became unhealthy"
+            )
+            return failure(
+                en: "The protected Dock call became unhealthy. Fully close and reopen Eagle.",
+                es: "La llamada protegida del Dock dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo."
+            )
+        }
+        guard response.result >= 0 else {
+            return failure(
+                en: "The Dock theme returned result \(response.result) and was not applied.",
+                es: "El tema del Dock devolvió el resultado \(response.result) y no se aplicó."
+            )
+        }
+        let flags = UInt32(bitPattern: response.result)
+        // The native restore contract returns zero rather than Apply's flags.
+        let verifiedResult = restoring ? response.result == 0 : flags & dockFlag == dockFlag
+        guard verifiedResult else {
+            clearVerifiedDock()
+            return failure(
+                en: "SpringBoard returned without verifying the Dock surface.",
+                es: "SpringBoard terminó sin verificar la superficie del Dock."
+            )
+        }
+
+        if restoring {
+            clearVerifiedDock(springBoardPID: response.springBoardPID)
+            return DockGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(
+                    en: "The Dock artwork was removed.",
+                    es: "Se quitó el arte del Dock."
+                )
+            )
+        }
+        guard style != nil || remote != nil else {
+            return failure(en: "No theme was selected.", es: "No se seleccionó ningún tema.")
+        }
+        if let style {
+            persistVerified(style, springBoardPID: response.springBoardPID)
+        } else if let remote {
+            persistVerified(remote, springBoardPID: response.springBoardPID)
+        }
+        UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
+        let title = style?.title ?? remote?.localizedTitle ?? ""
+        return DockGalleryApplyResult(
+            succeeded: true,
+            message: EagleLocalization.text(
+                en: "\(title) was applied behind the Dock apps.",
+                es: "\(title) se aplicó detrás de las apps del Dock."
+            )
+        )
+    }
+
+    private func persistVerified(
+        _ style: EagleDockGalleryBuiltInTheme,
+        springBoardPID: Int32
+    ) {
+        let defaults = UserDefaults.standard
+        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        var flags = savedPID == Int(springBoardPID)
+            ? EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags")) & supportedFlags
+            : 0
+        flags |= dockFlag
+        defaults.set(Int(flags), forKey: "eagle.auraStudio.activeFlags")
+        defaults.set(Int(springBoardPID), forKey: "eagle.auraStudio.activeSpringBoardPID")
+        defaults.set(style.rawValue, forKey: "eagle.auraStudio.activeDockMode")
+        defaults.set(style.rawValue, forKey: "eagle.dockGallery.activeStyle")
+        defaults.set(style.rawValue, forKey: "eagle.dockGallery.selectedStyle")
+        defaults.set(Int(style.rgb.0), forKey: "eagle.auraStudio.activeDockRed")
+        defaults.set(Int(style.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
+        defaults.set(Int(style.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
+        defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
+    }
+
+    private func persistVerified(
+        _ theme: EagleDockGalleryTheme,
+        springBoardPID: Int32
+    ) {
+        let defaults = UserDefaults.standard
+        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        var flags = savedPID == Int(springBoardPID)
+            ? EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags")) & supportedFlags
+            : 0
+        flags |= dockFlag
+        defaults.set(Int(flags), forKey: "eagle.auraStudio.activeFlags")
+        defaults.set(Int(springBoardPID), forKey: "eagle.auraStudio.activeSpringBoardPID")
+        defaults.set(35, forKey: "eagle.auraStudio.activeDockMode")
+        defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
+        defaults.set(theme.id, forKey: "eagle.dockGallery.activeRemoteID")
+        defaults.set(Int(theme.rgb.0), forKey: "eagle.auraStudio.activeDockRed")
+        defaults.set(Int(theme.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
+        defaults.set(Int(theme.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
+    }
+
+    private func clearVerifiedDock(springBoardPID: Int32? = nil) {
+        let defaults = UserDefaults.standard
+        var flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags")) & supportedFlags
+        flags &= ~dockFlag
+        defaults.set(Int(flags), forKey: "eagle.auraStudio.activeFlags")
+        defaults.set(0, forKey: "eagle.auraStudio.activeDockMode")
+        defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
+        defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
+        if flags == 0 {
+            defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
+        } else if let springBoardPID {
+            defaults.set(Int(springBoardPID), forKey: "eagle.auraStudio.activeSpringBoardPID")
+        }
+    }
+
+    private func failure(en: String, es: String) -> DockGalleryApplyResult {
+        DockGalleryApplyResult(
+            succeeded: false,
+            message: EagleLocalization.text(en: en, es: es)
+        )
+    }
+
+    nonisolated private static func readSpringBoardPID() -> Int32 {
+        "SpringBoard".withCString { find_process_pid($0) }
+    }
+}
+
+/// Transitional adapter: Eagle owns the call boundary while the existing
+/// protected executor continues to perform the operation without changes.
+@MainActor
+struct CurrentDockGalleryPort: EagleDockGalleryPort {
+    func applyRemote(
+        _ request: EagleDockGalleryApplyRequest
+    ) async -> EagleDockGalleryOutcome {
+        let result = await DockGalleryExecutor.shared.applyRemote(
+            request.theme,
+            directory: request.directory,
+            intensity: request.intensity
+        )
+        return EagleDockGalleryOutcome(
+            succeeded: result.succeeded,
+            message: result.message
+        )
+    }
+
+    func restore() async -> EagleDockGalleryOutcome {
+        let result = await DockGalleryExecutor.shared.restore()
+        return EagleDockGalleryOutcome(
+            succeeded: result.succeeded,
+            message: result.message
+        )
+    }
+}

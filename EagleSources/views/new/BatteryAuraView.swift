@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Darwin
 
 private struct BatteryAuraNotice: Identifiable {
     let id = UUID()
@@ -69,6 +68,7 @@ private enum BatteryAuraApplyGate {
 
 struct BatteryAuraView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
+    private var access: EagleBatteryAuraAccess { EagleBatteryAuraAccess(manager: mgr) }
     @AppStorage("eagle.batteryAura.red") private var red = 0.22
     @AppStorage("eagle.batteryAura.green") private var green = 0.92
     @AppStorage("eagle.batteryAura.blue") private var blue = 0.48
@@ -397,7 +397,7 @@ struct BatteryAuraView: View {
         BatteryAuraDiagnostics.log(
             "request",
             "style=\(style) device=\(devicemachine()) ios=\(versionString) " +
-            "dsready=\(mgr.dsready) rcrunning=\(mgr.rcrunning) rcready=\(mgr.rcready) session=\(mgr.sbProc != nil)"
+            "dsready=\(mgr.dsready) rcrunning=\(mgr.rcrunning) rcready=\(mgr.rcready) session=\(access.hasSession)"
         )
 
         guard !isApplying else {
@@ -434,7 +434,7 @@ struct BatteryAuraView: View {
             )
             return
         }
-        if mgr.rcrunning, !(mgr.rcready && mgr.sbProc != nil) {
+        if mgr.rcrunning, !(mgr.rcready && access.hasSession) {
             finish(
                 stage: "rejected.session-busy",
                 message: EagleLocalization.text(
@@ -458,7 +458,7 @@ struct BatteryAuraView: View {
 
         isApplying = true
         let applyWithSession = {
-            guard let process = self.mgr.sbProc else {
+            guard let session = self.access.currentSession() else {
                 self.finish(
                     stage: "session.invalid",
                     message: EagleLocalization.text(
@@ -469,10 +469,8 @@ struct BatteryAuraView: View {
                 return
             }
 
-            let targetPID = process.pid
-            let probeResult = targetPID > 0 ? Darwin.kill(targetPID, 0) : -1
-            let probeError = errno
-            guard targetPID > 0, probeResult == 0 || probeError == EPERM else {
+            let targetPID = session.pid
+            guard session.isAlive(targetPID: targetPID) else {
                 self.finish(
                     stage: "session.stale",
                     message: EagleLocalization.text(
@@ -488,20 +486,14 @@ struct BatteryAuraView: View {
             let blueValue = Int32(max(0, min(255, Int((self.blue * 255).rounded()))))
             BatteryAuraDiagnostics.log(
                 "session.ready",
-                "pid=\(targetPID) isolatedThread=\(process.creatingExtraThread) style=\(style) rgb=\(redValue),\(greenValue),\(blueValue)"
+                "pid=\(targetPID) isolatedThread=\(session.creatingExtraThread) style=\(style) rgb=\(redValue),\(greenValue),\(blueValue)"
             )
 
             DispatchQueue.global(qos: .userInitiated).async {
                 BatteryAuraDiagnostics.log("native-call.begin", "style=\(style)")
-                let result = autoreleasepool {
-                    eagle_set_battery_aura(
-                        process,
-                        redValue,
-                        greenValue,
-                        blueValue,
-                        Int32(style)
-                    )
-                }
+                let result = session.apply(
+                    red: redValue, green: greenValue, blue: blueValue, style: Int32(style)
+                )
                 BatteryAuraDiagnostics.log("native-call.end", "result=\(result)")
                 DispatchQueue.main.async {
                     BatteryAuraApplyGate.end()
@@ -526,17 +518,17 @@ struct BatteryAuraView: View {
             }
         }
 
-        if mgr.rcready, mgr.sbProc != nil {
+        if mgr.rcready, access.hasSession {
             BatteryAuraDiagnostics.log("session.reuse")
             applyWithSession()
         } else {
             BatteryAuraDiagnostics.log("session.init.begin", "process=SpringBoard")
-            mgr.rcinit(process: "SpringBoard") { success in
+            access.prepareSession { success in
                 BatteryAuraDiagnostics.log(
                     "session.init.end",
-                    "success=\(success) rcready=\(self.mgr.rcready) session=\(self.mgr.sbProc != nil)"
+                    "success=\(success) rcready=\(self.mgr.rcready) session=\(self.access.hasSession)"
                 )
-                if success || (self.mgr.rcready && self.mgr.sbProc != nil) {
+                if success || (self.mgr.rcready && self.access.hasSession) {
                     applyWithSession()
                 } else {
                     let detail = self.mgr.rcLastError?.trimmingCharacters(in: .whitespacesAndNewlines)

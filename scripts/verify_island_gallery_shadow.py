@@ -3,10 +3,11 @@
 
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from island_gallery_boundary_test_support import ISLAND_EXECUTOR
 
 
 root = Path(__file__).resolve().parents[1]
-view = (root / app_source_path("views/new/IslandGalleryView.swift")).read_text()
+executor = (root / ISLAND_EXECUTOR).read_text()
 presentation = (root / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text()
 native = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 header = (root / app_source_path("kexploit/pe/rc.h")).read_text()
@@ -31,7 +32,7 @@ required_executor = (
     'defaults.set(shadowIntensity, forKey: "eagle.islandGallery.appliedShadowIntensity")',
 )
 for snippet in required_executor:
-    assert snippet in view, f"missing Island apply contract: {snippet}"
+    assert snippet in executor, f"missing Island apply contract: {snippet}"
 
 assert "void eagle_set_island_gallery_shadow_intensity(int intensity);" in header
 for snippet in (

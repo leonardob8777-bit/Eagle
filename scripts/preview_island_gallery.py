@@ -24,7 +24,7 @@ work = Path(tempfile.mkdtemp(prefix="eagle-island-gallery-preview-"))
 app = work / "IslandGalleryPreview.app"
 app.mkdir()
 
-style = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text().split("private final class IslandGalleryRemoteCallBox:")[0]
+style = (repo / app_source_path("views/new/IslandGalleryView.swift")).read_text()
 model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")).read_text() + "\n" + (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")).read_text() + "\n" + (repo / app_source_path("views/new/IslandLiveMedia.swift")).read_text().split("/// An isolated,")[0]
 loader = (repo / app_source_path("EagleAdapters/EagleRemoteMediaLoader.swift")).read_text()
 model += "\n" + (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")).read_text()

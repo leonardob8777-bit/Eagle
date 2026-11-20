@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from island_gallery_boundary_test_support import ISLAND_STYLE, inline_island_executor
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -48,13 +49,13 @@ def verify_sources(repo):
     from verify_eagle_island_filter import inline_filter
     for path, sha in (
         (app_source_path("views/new/IslandGalleryPresentation.swift"), "7f4a22f14536451cecd56327bb204a1334279facac49cdce87154883b4c27225"),
-        (app_source_path("views/new/IslandGalleryView.swift"), "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec"),
+        (ISLAND_STYLE, "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec"),
     ):
         data = (repo / path).read_bytes()
         if path.endswith("IslandGalleryPresentation.swift"):
             data = inline_filter(data.decode()).encode()
         else:
-            data = normalize_restore_gate(project_previous_gallery_localization(data.decode()), "Island").encode()
+            data = normalize_restore_gate(project_previous_gallery_localization(inline_island_executor(repo)), "Island").encode()
         assert hashlib.sha256(data).hexdigest() == sha, "Island screen or executor changed beyond counted filter move"
     cases = (
         ("model", "frameCount == 17", "frameCount > 1"),

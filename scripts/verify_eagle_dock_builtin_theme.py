@@ -117,7 +117,8 @@ def verify_sources(repo):
         ["git", "show", f"{PUBLIC_COMMIT}:lara/views/new/DockGalleryView.swift"], cwd=repo, text=True, timeout=55,
     )
     public_enum = declaration(public, PUBLIC_MARKER)
-    current = (repo / VIEW_PATH).read_text()
+    from dock_gallery_boundary_test_support import inline_dock_executor
+    current = inline_dock_executor((repo / VIEW_PATH).read_text(), repo)
     model = (repo / MODEL_PATH).read_text()
     ui = _verify_contract(public_enum, current, model)
     return {"public_enum": public_enum, "current": current, "model": model, "ui": ui}

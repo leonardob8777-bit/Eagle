@@ -2,6 +2,7 @@
 """Compare the exact production Dock model to its public, UI-bound predecessor."""
 from pathlib import Path
 from dock_cache_scope_test_support import project_preparer
+from dock_gallery_boundary_test_support import inline_dock_executor
 from eagle_project_paths import app_source_path
 import re
 import subprocess
@@ -54,7 +55,7 @@ original = original[:-1] + "    var isSupportedPackage: Bool {" + support_body +
 # reference. The executor is unchanged and is only inspected, never compiled.
 from gallery_localization_test_support import project_previous_gallery_localization
 from gallery_restore_test_support import normalize_restore_gate
-current = normalize_restore_gate(project_previous_gallery_localization(view.read_text()), "Dock")
+current = normalize_restore_gate(project_previous_gallery_localization(inline_dock_executor(view.read_text(), repo)), "Dock")
 # Built-in value metadata is a separate, normalized public boundary. Inspect it
 # without compiling any UI or native executor as part of this contract gate.
 verify_sources(repo)
