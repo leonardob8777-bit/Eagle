@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Exercise shared log paths and file-only native writers in temporary storage.
+
+The native fixture extracts only the three append helpers. It never compiles
+or executes an access engine, and redirects directory discovery to scratch.
+"""
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration
+
+REFERENCE = "a76dde3"
+PATHS = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
+LOGGER = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
+HEADER = app_source_path("EagleServices/Diagnostics/EagleNativeLogNames.h")
+
+
+def once(source, old, new):
+    assert source.count(old) == 1, "Log fixture source boundary changed: " + old[:100]
+    return source.replace(old, new, 1)
+
+
+def verify_sources(root):
+    header = (root / HEADER).read_text()
+    paths = (root / PATHS).read_text()
+    native_name = re.search(r'^#define EAGLE_CURRENT_LOG_FILENAME @"([^"]+)"$', header, re.M)
+    swift_name = re.search(r'    static let currentFilename = "([^"]+)"', paths)
+    assert native_name and swift_name and native_name[1] == swift_name[1] == "eagle.log"
+    sources = {}
+    include = '#import "../EagleServices/Diagnostics/EagleNativeLogNames.h"\n'
+    for filename, first_include in (("utils.m", '#import "utils.h"\n'),
+                                    ("darksword.m", '#include "darksword.h"\n')):
+        path = app_source_path("kexploit/" + filename)
+        previous = subprocess.check_output(["git", "show", f"{REFERENCE}:{path}"], cwd=root, text=True)
+        expected = once(previous, first_include, first_include + include)
+        expected = once(expected, 'stringByAppendingPathComponent:@"lara.log"',
+                        'stringByAppendingPathComponent:EAGLE_CURRENT_LOG_FILENAME')
+        current = (root / path).read_text()
+        assert current == expected, "Native source changed beyond its diagnostic pathname: " + filename
+        sources[filename] = current
+    view = (root / app_source_path("views/app/LogsView.swift")).read_text()
+    assert "return EagleLogFiles(directory: docs).current" in view
+    assert "ShareLink(item: logsURL)" in view and "lara.log" not in view
+    report = (root / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
+    writer = declaration(report, "    nonisolated private static func writeReport(")
+    for snippet in (
+        "let files = EagleLogFiles(directory: documents)", "let source = files.current",
+        "let previousSessions = files.previousSessions()",
+        "previousSessions.first.map { readTail($0, maximumBytes: 256 * 1024) }",
+        "previousSessions.dropFirst().first.map { readTail($0, maximumBytes: 256 * 1024) }",
+    ):
+        assert snippet in writer, "Prepare report no longer uses shared log selection: " + snippet
+    assert "lara.log" not in writer
+    return sources, report
+
+
+def native_unit(root, sources):
+    prelude = r'''#import <Foundation/Foundation.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+'''
+    prelude += '#import "' + str(root / HEADER) + '"\n'
+    prelude += r'''
+static NSString *fixture_directory;
+static int fixture_fds[2] = {-1, -1};
+static int fixture_count;
+static NSArray<NSString *> *fixture_paths(NSSearchPathDirectory directory, NSSearchPathDomainMask domains, BOOL expand) {
+    (void)directory; (void)domains; (void)expand;
+    return fixture_directory ? @[fixture_directory] : @[];
+}
+static int fixture_open(const char *path, int flags, ...) {
+    va_list arguments;
+    va_start(arguments, flags);
+    mode_t mode = (mode_t)va_arg(arguments, int);
+    va_end(arguments);
+    int fd = open(path, flags, mode);
+    if (fixture_count < 2) fixture_fds[fixture_count++] = fd;
+    return fd;
+}
+#define NSSearchPathForDirectoriesInDomains fixture_paths
+#define open fixture_open
+'''
+    helpers = "\n\n".join((
+        declaration(sources["utils.m"], "static void utils_log_file(const char *fmt, ...) {"),
+        declaration(sources["darksword.m"], "static int pe_log_file_fd(void) {"),
+        declaration(sources["darksword.m"], "static void pe_log_file_write(const char *message) {"),
+    ))
+    assert all(name not in helpers for name in ("ds_run", "ds_kread", "ds_kwrite", "RemoteCall", "utils_init"))
+    wrappers = r'''
+#undef open
+#undef NSSearchPathForDirectoriesInDomains
+void fixture_native_configure(const char *path) { fixture_directory = [NSString stringWithUTF8String:path]; }
+void fixture_native_utils(const char *message) { utils_log_file("%s", message); }
+void fixture_native_ds(const char *message) { pe_log_file_write(message); }
+int fixture_native_fd_count(void) { return fixture_count; }
+uint64_t fixture_native_inode(int index) {
+    struct stat info;
+    return index >= 0 && index < fixture_count && fstat(fixture_fds[index], &info) == 0 ? (uint64_t)info.st_ino : 0;
+}
+int fixture_native_flags(int index) { return index >= 0 && index < fixture_count ? fcntl(fixture_fds[index], F_GETFL) : -1; }
+'''
+    return prelude + helpers + wrappers
+
+
+def report_unit(report):
+    extracted = "import Foundation\n\nnonisolated enum FixturePrepareReport {\n"
+    for marker in (
+        "    nonisolated private static func writeReport(",
+        "    nonisolated private static func readTail(",
+        "    nonisolated private static func pruneReports(",
+        "    nonisolated private static func redact(",
+        "    nonisolated private static func filenameTimestamp(",
+    ):
+        block = declaration(report, marker)
+        if "writeReport" in marker:
+            original = '''        let documents = try manager.url(
+            for: .documentDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )'''
+            block = once(block, original,
+                         '        let documents = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)')
+        extracted += block.replace("nonisolated private static func", "nonisolated static func", 1) + "\n\n"
+    extracted += "}\n"
+    assert ".documentDirectory" not in extracted and "metadata()" not in extracted
+    return extracted
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    sources, report = verify_sources(root)
+    with tempfile.TemporaryDirectory(prefix="eagle-log-files-") as directory:
+        work = Path(directory)
+        native = work / "NativeLogHelpers.m"; native.write_text(native_unit(root, sources))
+        native_object = work / "NativeLogHelpers.o"
+        subprocess.run(["xcrun", "clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+                        "-c", str(native), "-o", str(native_object)], check=True, timeout=60)
+        report_source = work / "PrepareReport.swift"; report_source.write_text(report_unit(report))
+        subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+                        "-strict-concurrency=complete", "-warnings-as-errors", "-typecheck", str(root / PATHS)],
+                       check=True, timeout=60)
+        binary = work / "verify"
+        subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+                        "-parse-as-library", str(root / PATHS), str(root / LOGGER), str(report_source),
+                        str(root / "scripts/verify_eagle_log_files.swift"), str(native_object),
+                        "-framework", "Foundation", "-o", str(binary)], check=True, timeout=120)
+        for mode in ("paths", "shared-writers", "reports", "invalid-current-directory", "invalid-current-permission"):
+            scratch = work / mode; scratch.mkdir()
+            subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
+    print("PASS: exact native pathname-only boundary, shared file helpers and reports in scratch; no engine or app-global logger")
+
+
+if __name__ == "__main__":
+    main()

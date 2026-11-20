@@ -35,12 +35,12 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         return result
     }
 
-    static func text(_ root: URL, _ name: String = "lara.log") throws -> String {
+    static func text(_ root: URL, _ name: String = "eagle.log") throws -> String {
         try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
     }
 
     static func normalize(_ value: String) -> String {
-        value.replacingOccurrences(of: "lara started: [^\\n]+", with: "lara started: <date>", options: .regularExpression)
+        value.replacingOccurrences(of: "(?:lara|Eagle) started: [^\\n]+", with: "started: <date>", options: .regularExpression)
     }
 
     static func setDividersDisabled(_ disabled: Bool) {
@@ -90,10 +90,10 @@ extension PublicDiagnosticLogger: LoggerProbe {}
             for action in actions {
                 for logger in pair { action(logger) }
                 await drain()
-                precondition(owned.logs == reference.logs, "Visible log parity")
+                precondition(owned.logs.map(normalize) == reference.logs.map(normalize), "Visible log parity")
                 precondition(ownEvents == publicEvents, "Published event parity")
                 let current = try text(ownedDirectory)
-                let publicText = try text(publicDirectory)
+                let publicText = try text(publicDirectory, "lara.log")
                 precondition(current == publicText, "File-log parity")
             }
             precondition(owned.logs == ["repeat after clear (2x)"])
@@ -128,9 +128,10 @@ extension PublicDiagnosticLogger: LoggerProbe {}
     static func rotation(_ root: URL) throws {
         for mode in ["missing", "empty", "populated", "no-previous", "preservation-failure"] {
             let fixture = try directory(root, mode)
-            let previous = fixture.appendingPathComponent("lara.previous.log")
-            let current = fixture.appendingPathComponent("lara.log")
-            let older = fixture.appendingPathComponent("lara.previous.2.log")
+            let files = EagleLogFiles(directory: fixture)
+            let previous = files.previous
+            let current = files.current
+            let older = files.older
             let currentData = Data(repeating: 65, count: 600 * 1024)
             let previousData = Data(repeating: 66, count: 600 * 1024)
             if mode != "missing" { try (mode == "empty" ? Data() : currentData).write(to: current) }
@@ -139,7 +140,7 @@ extension PublicDiagnosticLogger: LoggerProbe {}
             } else if mode == "populated" { try previousData.write(to: previous) }
             let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: fixture)
             logger.flushToDisk()
-            precondition(logger.logs.count == 1 && logger.logs[0].hasPrefix("lara started: "))
+            precondition(logger.logs.count == 1 && logger.logs[0].hasPrefix("Eagle started: "))
             let newCurrent = try Data(contentsOf: current)
             let separator = Data((logger.logs[0] + "\n").utf8)
             if mode == "preservation-failure" {
@@ -190,18 +191,19 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         logger.flushToDisk()
         logger.stopcapture()
         precondition(logger.logs == ["captured stdout", "partial finish", "captured stderr"])
-        let first = try text(root)
+        let fileName = publicReference ? "lara.log" : EagleLogFiles.currentFilename
+        let first = try text(root, fileName)
         precondition(first == "captured stdout\npartial finish\ncaptured stderr\n")
         logger.log("while stopped")
         await drain()
-        let stopped = try text(root)
+        let stopped = try text(root, fileName)
         precondition(stopped == first)
         logger.capture() // Reopen the same file, without rotation or resetting logs.
         writePipe("after reopen\n", descriptor: STDOUT_FILENO)
         try await waitFor("after reopen", logger: logger)
         logger.stopcapture()
         logger.stopcapture()
-        let reopened = try text(root)
+        let reopened = try text(root, fileName)
         precondition(reopened == first + "after reopen\n")
         precondition(fcntl(STDOUT_FILENO, F_GETFD) != -1 && fcntl(STDERR_FILENO, F_GETFD) != -1)
         print("PASS: \(publicReference ? "public" : "owned") fixture-only stdout/stderr, partial lines, filtering, stop/reopen and descriptor restoration")

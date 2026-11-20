@@ -1,5 +1,60 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle log files and shared append descriptors — 2026-11-19
+
+Reference before this cut is `a76dde3`. `EagleLogFiles` owns the active
+`Documents/eagle.log`, `eagle.previous.log` and `eagle.previous.2.log` paths.
+The Swift logger, ShareLink and Prepare report use this adapter. Both native
+file writers use the same current filename through `EagleNativeLogNames.h`;
+their only source changes are that header include and filename substitution.
+DarkSword primitives, offsets, execution, callbacks, write sizes and fsync
+behavior are unchanged. The startup separator now says `Eagle started:`.
+
+The old log files remain untouched as read-only history. There is no copy,
+rename, migration or legacy fallback for any active writer. A requested
+Prepare report selects the newest two existing archive candidates: Eagle's
+previous/older sessions first, then the legacy current/previous/older sessions.
+This retains access to recent evidence on first upgrade while newer Eagle
+sessions gradually take priority. A selected entry with a metadata/read error
+is not silently replaced with an older session. The report still contains
+three bounded 256 KiB tails, redacts addresses/UUIDs and retains its 1 MiB cap.
+
+The logger now opens its Swift descriptor with `O_APPEND`, matching the native
+writers. This prevents a stale Swift offset from overwriting an intervening
+native append. Clear truncates the existing file instead of atomically
+replacing its pathname; startup rotation likewise truncates only after
+preserving the previous tail. Native descriptors opened earlier remain
+attached to the visible file. Capture, filtering, UI grouping, delivery queues,
+background synchronization, reopen behavior and the single global logger are
+otherwise unchanged. Initialization still happens before normal Prepare use;
+startup rotation does not add synchronization with arbitrary external writers.
+
+`python3 scripts/verify_eagle_log_files.py` passed eight path/history cases,
+the real file-only C helpers with both descriptors opened before Swift, an
+interleaved three-writer test, clear/capture/stop/reopen checks, and two fresh
+processes with an invalid current directory or unwritable current file.
+The visible inode remains shared and no writer falls back to the legacy file.
+The actual report writer, with only its documents directory redirected and
+metadata supplied, passed legacy/one-Eagle/two-Eagle history transitions,
+redaction and selected-read-error checks. Whole native source files match the
+reference after only the counted include and filename changes. Only the log
+helpers were compiled/executed in these fixtures, never an access engine.
+
+Seven existing verifiers passed: diagnostic logger parity, memory history,
+Prepare batching, recovery storage, project membership, the isolated module
+and Vietnamese coverage. The logger fixture retains public-source comparison
+boundaries for presentation, filtering, grouping, queues and lifecycle while
+allowing only the declared file-I/O changes. It also compiled the isolated
+service in iOS Debug and Release. The strict independent module passed with
+130 Core sources and 64 benign adapters, excluding native engines.
+
+Unsigned arm64e Debug and Release clean app builds passed. Info.plist,
+complete bundle inventories and generated Shortcut content match the reference
+after locale-order normalization. Logs and result manifests are under
+`build/eagle-log-files-verification/`. An independent read-only review found
+no concrete blocking issues. Device logging, the share sheet and Prepare on
+the physical iPhone remain unverified; no installation was changed.
+
 ## Styles recovery directory owned by Eagle — 2026-11-19
 
 Reference before this cut is `397c8c9`. `EagleStyleRecoveryStorage` now resolves

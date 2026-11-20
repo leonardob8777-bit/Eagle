@@ -16,7 +16,7 @@ struct LogsView: View {
     
     let logsURL: URL = {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return docs.appendingPathComponent("lara.log")
+        return EagleLogFiles(directory: docs).current
     }()
 
     var body: some View {

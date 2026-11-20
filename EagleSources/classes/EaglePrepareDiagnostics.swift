@@ -56,9 +56,9 @@ final class EaglePrepareDiagnostics: ObservableObject {
             appropriateFor: nil,
             create: true
         )
-        let source = documents.appendingPathComponent("lara.log")
-        let previousSource = documents.appendingPathComponent("lara.previous.log")
-        let olderSource = documents.appendingPathComponent("lara.previous.2.log")
+        let files = EagleLogFiles(directory: documents)
+        let source = files.current
+        let previousSessions = files.previousSessions()
         let destinationFolder = documents.appendingPathComponent(
             "EaglePrepareReports",
             isDirectory: true
@@ -71,8 +71,10 @@ final class EaglePrepareDiagnostics: ObservableObject {
         )
 
         let logText = readTail(source, maximumBytes: 256 * 1024)
-        let previousLogText = readTail(previousSource, maximumBytes: 256 * 1024)
-        let olderLogText = readTail(olderSource, maximumBytes: 256 * 1024)
+        let previousLogText = previousSessions.first.map { readTail($0, maximumBytes: 256 * 1024) }
+            ?? "<not available>"
+        let olderLogText = previousSessions.dropFirst().first.map { readTail($0, maximumBytes: 256 * 1024) }
+            ?? "<not available>"
         let report = """
         Eagle Prepare Diagnostic
         Generated only after the user requested this report.

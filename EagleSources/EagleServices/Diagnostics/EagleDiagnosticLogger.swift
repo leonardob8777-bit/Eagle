@@ -203,11 +203,11 @@ class EagleDiagnosticLogger: ObservableObject {
         }
         fileLock.lock()
         defer { fileLock.unlock() }
-        if let url = logfileurl {
-            try? logfilehandle?.close()
-            try? "".write(to: url, atomically: true, encoding: .utf8)
-            logfilehandle = try? FileHandle(forWritingTo: url)
-        }
+        reopenlogfileondemand()
+        // Native writers keep append descriptors open for this session.
+        // Truncate the shared inode instead of replacing its pathname.
+        try? logfilehandle?.truncate(atOffset: 0)
+        _ = try? logfilehandle?.seekToEnd()
     }
 
     func capture() {
@@ -317,9 +317,10 @@ class EagleDiagnosticLogger: ObservableObject {
 
     private func setuplogfile() {
         let docs = logDirectory ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let url = docs.appendingPathComponent("lara.log")
-        let previousURL = docs.appendingPathComponent("lara.previous.log")
-        let olderURL = docs.appendingPathComponent("lara.previous.2.log")
+        let files = EagleLogFiles(directory: docs)
+        let url = files.current
+        let previousURL = files.previous
+        let olderURL = files.older
         logfileurl = url
 
         // Preserve the end of the previous session before opening a new log.
@@ -332,22 +333,19 @@ class EagleDiagnosticLogger: ObservableObject {
             olderURL: olderURL,
             maximumBytes: 512 * 1024
         )
-        if rotated, FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.removeItem(at: url)
-        }
-
         if !FileManager.default.fileExists(atPath: url.path) {
             FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [
                 FileAttributeKey.protectionKey: FileProtectionType.none
             ])
         }
         
-        logfilehandle = try? FileHandle(forWritingTo: url)
+        logfilehandle = openLogForAppending(url)
+        if rotated { try? logfilehandle?.truncate(atOffset: 0) }
         _ = try? logfilehandle?.seekToEnd()
         
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let separator = "lara started: \(formatter.string(from: Date()))"
+        let separator = "Eagle started: \(formatter.string(from: Date()))"
         self.logs = [separator]
         self.lastwasdivider = true
         
@@ -411,6 +409,12 @@ class EagleDiagnosticLogger: ObservableObject {
         return try handle.readToEnd() ?? Data()
     }
 
+    private func openLogForAppending(_ url: URL) -> FileHandle? {
+        let descriptor = url.path.withCString { Darwin.open($0, O_WRONLY | O_APPEND) }
+        guard descriptor >= 0 else { return nil }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
     private func reopenlogfileondemand() {
         fileLock.lock()
         defer { fileLock.unlock() }
@@ -421,7 +425,7 @@ class EagleDiagnosticLogger: ObservableObject {
                 FileAttributeKey.protectionKey: FileProtectionType.none
             ])
         }
-        logfilehandle = try? FileHandle(forWritingTo: url)
+        logfilehandle = openLogForAppending(url)
         _ = try? logfilehandle?.seekToEnd()
     }
 

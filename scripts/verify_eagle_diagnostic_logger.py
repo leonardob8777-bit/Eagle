@@ -11,10 +11,13 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration
 from verify_eagle_core_project_membership import inspect_membership, load_project
 from verify_eagle_log_history import verify_manager_sources
 
 INTEGRATION_REFERENCE = "fcdc40b"
+LOG_FILES_REFERENCE = "a76dde3"
+LOG_FILES_PATH = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
 LOGS_VIEW = app_source_path("views/app/LogsView.swift")
 KEYS_PATH = app_source_path("EagleCore/Preferences/EaglePreferenceKeys.swift")
 MIGRATION_PATH = app_source_path("EagleAdapters/Preferences/EaglePreferenceMigration.swift")
@@ -64,11 +67,86 @@ def projected_source(public, name):
     return public
 
 
+def once(source, old, new):
+    assert source.count(old) == 1, "File-log projection boundary changed: " + old[:90]
+    return source.replace(old, new, 1)
+
+
+def previous_source(repo, path):
+    return subprocess.check_output(
+        ["git", "show", f"{LOG_FILES_REFERENCE}:{path}"], cwd=repo, text=True
+    )
+
+
+def project_file_logging(previous):
+    """Allow only Eagle paths and shared-inode append/truncate operations."""
+    expected = previous
+    old_clear = declaration(previous, "    func clear()")
+    new_clear = once(old_clear, '''        if let url = logfileurl {
+            try? logfilehandle?.close()
+            try? "".write(to: url, atomically: true, encoding: .utf8)
+            logfilehandle = try? FileHandle(forWritingTo: url)
+        }''', '''        reopenlogfileondemand()
+        // Native writers keep append descriptors open for this session.
+        // Truncate the shared inode instead of replacing its pathname.
+        try? logfilehandle?.truncate(atOffset: 0)
+        _ = try? logfilehandle?.seekToEnd()''')
+    expected = once(expected, old_clear, new_clear)
+
+    old_setup = declaration(previous, "    private func setuplogfile()")
+    new_setup = once(old_setup, '''        let url = docs.appendingPathComponent("lara.log")
+        let previousURL = docs.appendingPathComponent("lara.previous.log")
+        let olderURL = docs.appendingPathComponent("lara.previous.2.log")''', '''        let files = EagleLogFiles(directory: docs)
+        let url = files.current
+        let previousURL = files.previous
+        let olderURL = files.older''')
+    new_setup = once(new_setup, '''        if rotated, FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
+
+''', "")
+    new_setup = once(new_setup,
+        "        logfilehandle = try? FileHandle(forWritingTo: url)",
+        "        logfilehandle = openLogForAppending(url)\n"
+        "        if rotated { try? logfilehandle?.truncate(atOffset: 0) }")
+    new_setup = once(new_setup, 'let separator = "lara started:', 'let separator = "Eagle started:')
+    expected = once(expected, old_setup, new_setup)
+
+    old_reopen = declaration(previous, "    private func reopenlogfileondemand()")
+    new_reopen = once(old_reopen,
+        "        logfilehandle = try? FileHandle(forWritingTo: url)",
+        "        logfilehandle = openLogForAppending(url)")
+    helper = '''    private func openLogForAppending(_ url: URL) -> FileHandle? {
+        let descriptor = url.path.withCString { Darwin.open($0, O_WRONLY | O_APPEND) }
+        guard descriptor >= 0 else { return nil }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
+'''
+    return once(expected, old_reopen, helper + new_reopen)
+
+
+def project_diagnostic_paths(previous):
+    expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
+        let previousSource = documents.appendingPathComponent("lara.previous.log")
+        let olderSource = documents.appendingPathComponent("lara.previous.2.log")''', '''        let files = EagleLogFiles(directory: documents)
+        let source = files.current
+        let previousSessions = files.previousSessions()''')
+    return once(expected, '''        let previousLogText = readTail(previousSource, maximumBytes: 256 * 1024)
+        let olderLogText = readTail(olderSource, maximumBytes: 256 * 1024)''', '''        let previousLogText = previousSessions.first.map { readTail($0, maximumBytes: 256 * 1024) }
+            ?? "<not available>"
+        let olderLogText = previousSessions.dropFirst().first.map { readTail($0, maximumBytes: 256 * 1024) }
+            ?? "<not available>"''')
+
+
 def verify_sources(repo):
     public = public_source(repo, PUBLIC_LOGGER_PATH)
     owned = (repo / OWNED_PATH).read_text()
-    assert owned == projected_source(public, "EagleDiagnosticLogger"), \
-        "Logging, queues, filtering, capture, rotation or original attribution changed"
+    previous = previous_source(repo, OWNED_PATH)
+    assert previous == projected_source(public, "EagleDiagnosticLogger"), \
+        "Frozen logger reference changed beyond the original ownership projection"
+    assert owned == project_file_logging(previous), \
+        "Logging changed outside the counted path, append and shared-inode operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
@@ -81,8 +159,8 @@ def verify_sources(repo):
     diagnostics = public_source(repo, "lara/classes/EaglePrepareDiagnostics.swift")
     assert diagnostics.count("LaraL10n.text(") == 4
     diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
-    assert (repo / path).read_text() == diagnostics, f"Unrelated consumer changed: {path}"
-    from verify_eagle_core_module_build import declaration
+    assert previous_source(repo, path) == diagnostics, "Frozen diagnostics reference changed"
+    assert (repo / path).read_text() == project_diagnostic_paths(diagnostics), f"Unrelated consumer changed: {path}"
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")
     migration_start = previous_preferences.index("enum EaglePreferenceMigration")
@@ -103,7 +181,11 @@ def verify_sources(repo):
     expected_view = expected_view.replace("var logger: Logger", "var logger: EagleDiagnosticLogger")
     assert expected_view.count("//  lara\n") == 1
     expected_view = expected_view.replace("//  lara\n", "", 1)
-    assert (repo / LOGS_VIEW).read_text() == expected_view.replace("LaraL10n", "EagleLocalization")
+    expected_view = expected_view.replace("LaraL10n", "EagleLocalization")
+    assert previous_source(repo, LOGS_VIEW) == expected_view, "Frozen log-view reference changed"
+    expected_view = once(expected_view, 'return docs.appendingPathComponent("lara.log")',
+        "return EagleLogFiles(directory: docs).current")
+    assert (repo / LOGS_VIEW).read_text() == expected_view
 
     app_path = app_source_path("EagleApp.swift")
     root = (repo / app_path).read_text()
@@ -121,7 +203,7 @@ def verify_sources(repo):
         assert current_lifecycle == declaration(reference, marker), "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
-    assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH))
+    assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH, LOG_FILES_PATH))
     return public
 
 
@@ -132,7 +214,7 @@ def run(command, **kwargs):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public = verify_sources(repo)
-    print("PASS: whole public logger parity, exact app bridge, logger lifecycle and log-view bindings", flush=True)
+    print("PASS: frozen public logger projection with bounded file-I/O changes, exact app bridge, logger lifecycle and log-view bindings", flush=True)
     with tempfile.TemporaryDirectory(prefix="eagle-diagnostic-logger-") as directory:
         work = Path(directory)
         reference = work / "PublicDiagnosticLogger.swift"
@@ -143,7 +225,7 @@ def main():
         flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-parse-as-library"]
         executable = work / "logger-checks"
         run([
-            "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / OWNED_PATH),
+            "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / LOG_FILES_PATH), str(repo / OWNED_PATH),
             str(repo / LOGGER_BRIDGE_PATH), str(repo / KEYS_PATH), str(repo / MIGRATION_PATH),
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
@@ -162,7 +244,7 @@ def main():
                 "-target", "arm64-apple-ios16.0", "-sdk", sdk, "-emit-module",
                 "-emit-library", "-static", "-module-name", module,
                 "-emit-module-path", str(work / (module + ".swiftmodule")),
-                str(repo / OWNED_PATH), "-o", str(output),
+                str(repo / LOG_FILES_PATH), str(repo / OWNED_PATH), "-o", str(output),
             ])
             symbols = run(["xcrun", "nm", "-u", str(output)], capture_output=True, text=True).stdout
             assert all(name not in symbols for name in ("laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "EaglePreferenceKeys"))
