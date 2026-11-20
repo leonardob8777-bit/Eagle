@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Distribution, support and attribution — 2026-11-20
+
+The stable and nightly catalogs now refer to a shared copy of the Eagle app
+icon under `design-assets/branding/`. The catalog verifier checks the artwork
+and all six references. Both catalogs retain their bundle identifier, versions
+and download links from `45a7b07`. The revised catalogs and artwork are ready
+to be published together.
+
+Laboratory help uses Eagle's shared Telegram link, and Credits identifies
+roooot's role on Lara. Both strings are available in all five interface
+languages. The earlier handoffs now point here for the current status, and
+local links to the Kamui and worse_query notices resolve in the current tree.
+
+The catalog, Laboratory navigation and localization checks passed. Clean
+unsigned arm64e Debug and Release builds preserve the reference bundle
+identity, resource inventory and App Shortcuts. Build logs are under
+`build/eagle-independence-polish/`. Signed device validation is pending.
+
 ## Active customization screen boundaries — 2026-11-20
 
 Dock Gallery and Island Gallery now keep their existing effect executors in

@@ -171,8 +171,9 @@ Do not publish tokens, certificates, provisioning profiles or unrelated personal
 
 ## Project lineage, license and acknowledgements
 
-Eagle is a modified version of [Lara](https://github.com/rooootdev/lara). The
-Eagle interface and feature set began diverging from Lara in August 2026.
+Eagle is maintained in this repository. It originated as a modification of
+Lara and has developed its own interface and feature set since August 2026.
+[Lara upstream repository](https://github.com/rooootdev/lara).
 
 Eagle is licensed as a whole under [GNU AGPL-3.0](LICENSE), preserving Lara's
 license and notices. Source distributions and modified builds must continue to

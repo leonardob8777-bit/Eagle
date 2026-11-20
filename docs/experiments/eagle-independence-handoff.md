@@ -1,5 +1,9 @@
 # Eagle independence handoff — 2026-11-08
 
+This historical handoff records the original worktree assignment and baseline.
+See [Eagle independence progress](eagle-independence-progress.md) for the
+current integration status.
+
 ## Starting point and meaning of independence
 
 Use commit `f7b5ef5` as the shared code baseline. The earlier

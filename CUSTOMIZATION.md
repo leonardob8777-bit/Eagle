@@ -14,6 +14,10 @@ kept read-only so Eagle changes cannot accidentally be pushed to Lara.
 Keep existing data identifiers and filenames stable across updates.
 Use Eagle in user-facing copy.
 
+The stable and nightly installation sources share
+`design-assets/branding/Eagle-Light.png`. Ship the artwork and both source files
+together when updating the public catalogs.
+
 ## Public beta features
 
 - Complete Styles and Eagle Match

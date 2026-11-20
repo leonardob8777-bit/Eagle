@@ -29,11 +29,12 @@ struct LaboratoryToolsView: View {
         EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
     }
 
-    private var discordFooter: Text {
-        Text(LocalizedStringKey(EagleLocalization.text(
-            en: "Deleting and fetching the kernelcache again may fix some issues. Try this before asking for help on [Discord](https://discord.gg/gw8PcRF3Jr).",
-            es: "Borrar y volver a obtener el kernelcache puede resolver algunos problemas. Pruébalo antes de pedir ayuda en [Discord](https://discord.gg/gw8PcRF3Jr)."
-        )))
+    private var laboratoryHelpFooter: Text {
+        let format = EagleLocalization.text(
+            en: "Deleting and fetching the kernelcache again may fix some issues. Follow [Eagle on Telegram](%@) for updates.",
+            es: "Borrar y volver a obtener el kernelcache puede resolver algunos problemas. Sigue a [Eagle en Telegram](%@) para recibir novedades."
+        )
+        return Text(LocalizedStringKey(String(format: format, EagleLinks.telegram.absoluteString)))
     }
 
     private var laboratoryIntro: some View {
@@ -251,9 +252,9 @@ struct LaboratoryToolsView: View {
                     Text(EagleLocalization.text(
                         en: "Prepare Eagle before fetching the kernelcache.",
                         es: "Prepara Eagle antes de obtener el kernelcache."
-                    )) + Text("\n\n") + discordFooter
+                    )) + Text("\n\n") + laboratoryHelpFooter
                 } else {
-                    discordFooter
+                    laboratoryHelpFooter
                 }
             }
 

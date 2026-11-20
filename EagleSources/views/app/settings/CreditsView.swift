@@ -12,7 +12,14 @@ struct CreditsView: View {
                 LinkCreditCell(name: "rit3zh", description: "Dynamic notification interaction · native Eagle adaptation", url: "https://github.com/rit3zh/expo-dynamic-notifications") {
                     Image(systemName: "bell.badge.fill")
                 }
-                LinkCreditCell(name: "roooot", description: "Main Developer", url: "https://github.com/rooootdev") {
+                LinkCreditCell(
+                    name: "roooot",
+                    description: EagleLocalization.text(
+                        en: "Lead developer of Lara",
+                        es: "Desarrollador principal de Lara"
+                    ),
+                    url: "https://github.com/rooootdev"
+                ) {
                     LinkCreditIcon(url: "https://github.com/rooootdev.png")
                 }
                 LinkCreditCell(name: "wh1te4ever", description: "Made darksword-kexploit-fun", url: "https://github.com/wh1te4ever") {

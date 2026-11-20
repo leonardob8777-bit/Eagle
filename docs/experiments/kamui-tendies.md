@@ -15,7 +15,8 @@ The current access comparison and tester procedure are in
   experimental Kamui route records its own exact destination path for restore.
 - Kamui Escape's MIT source supplies the class-7 App Group part-directory
   symlink query, sandbox-extension token handling, and `fsgetpath` container
-  discovery. The adapted source is attributed in `lara/licenses/NOTICE_Kamui.md`.
+  discovery. The adapted source is attributed in the
+  [Kamui notice](../../EagleSources/licenses/NOTICE_Kamui.md).
 
 ## Limits observed in Kamui's source
 

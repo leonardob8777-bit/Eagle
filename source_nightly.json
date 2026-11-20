@@ -2,8 +2,8 @@
   "name": "Eagle Nightly",
   "subtitle": "Automatic, unsigned development builds.",
   "description": "Nightly builds may be less stable than the public beta and are intended for testing recent changes.",
-  "iconURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/lara/other/media.xcassets/AppIcon.appiconset/Eagle-Light.png",
-  "headerURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/lara/other/media.xcassets/AppIcon.appiconset/Eagle-Light.png",
+  "iconURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/design-assets/branding/Eagle-Light.png",
+  "headerURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/design-assets/branding/Eagle-Light.png",
   "website": "https://github.com/leonardob8777-bit/Eagle",
   "tintColor": "#20BDE9",
   "featuredApps": [
@@ -16,7 +16,7 @@
       "developerName": "Leonardo Baptiste and Eagle contributors",
       "subtitle": "The newest automated Eagle test build.",
       "localizedDescription": "This channel follows the main branch and can contain unfinished changes. Use the regular Eagle Beta source unless you specifically want to test the newest code.",
-      "iconURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/lara/other/media.xcassets/AppIcon.appiconset/Eagle-Light.png",
+      "iconURL": "https://raw.githubusercontent.com/leonardob8777-bit/Eagle/main/design-assets/branding/Eagle-Light.png",
       "tintColor": "#20BDE9",
       "versions": [
         {

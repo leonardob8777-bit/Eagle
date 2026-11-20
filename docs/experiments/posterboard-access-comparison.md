@@ -10,7 +10,7 @@ matrix or publish iOS 27 support.
 | Item | Integrated Kamui route | Optional worse_query flag variant |
 | --- | --- | --- |
 | Reviewed source | [Kamui `4023876`](https://github.com/murk-sus/kamui-escape/commit/4023876e9578e9241363782c30ec665c1839f01d), KAMUI 2.3.1 | [worse_query `d1540e2`](https://github.com/forcequitOS/worse_query/commit/d1540e20cd82b974d891e0551ced6d6aeb570ac2) |
-| License | MIT; notice and full license are in `lara/licenses/` | Source header says GPL-3.0-or-later; repository `LICENSE` contains GPLv3. Eagle is AGPL-3.0; the licenses can be combined under their section-13 terms. Eagle's variant retains attribution and full license in `lara/licenses/`. |
+| License | MIT; see the [Kamui notice](../../EagleSources/licenses/NOTICE_Kamui.md) and [license](../../EagleSources/licenses/LICENSE_Kamui.txt). | Source header says GPL-3.0-or-later; repository `LICENSE` contains GPLv3. Eagle is AGPL-3.0; the licenses can be combined under their section-13 terms. Eagle's variant retains its [notice](../../EagleSources/licenses/NOTICE_worse_query.md) and [license](../../EagleSources/licenses/LICENSE_worse_query_GPL3.txt). |
 | Declared OS | iOS 27.0.1 through 27.2; published example is 27.2 build `24B115` | iOS 26.0 through 26.7.2 and 27.2; repository does not provide a PosterBoard-specific device result |
 | Entry | Class-7 query through a signed App Group; the Eagle adapter uses only this route | Class-7 query through an App Group; its demo hardcodes `group.cc.forcequit.worse-query`, though the native function takes a group parameter |
 | Reach | One MCM container at a time, subject to ordinary file permissions; no kernel or root access | Lists several MCM container families; no kernel or root access |
@@ -28,7 +28,9 @@ HEAD is newer than the integrated source commit; this experiment does not
 silently replace the pinned implementation.
 
 The GPL/AGPL compatibility statement follows [GNU's license FAQ](https://www.gnu.org/licenses/gpl-faq.en.html#v3Notwithstanding).
-The variant's attribution and GPL text are included in `lara/licenses/`.
+The variant's [attribution](../../EagleSources/licenses/NOTICE_worse_query.md)
+and [GPL text](../../EagleSources/licenses/LICENSE_worse_query_GPL3.txt)
+are included with Eagle.
 
 **Decision:** allow the worse_query flag variant as a manual iOS 27.2
 comparison. It is never an automatic fallback. Kamui remains the default;

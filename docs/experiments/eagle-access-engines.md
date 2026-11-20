@@ -1,4 +1,8 @@
-# Eagle-owned access routing groundwork
+# Eagle-owned access routing groundwork — 2026-11-08
+
+This historical note records the initial selector and migration plan. See
+[Eagle independence progress](eagle-independence-progress.md) for the current
+source layout and integration status.
 
 The shared selector lives in `lara/EagleCore/Access/EagleAccessRoute.swift`. It takes
 an explicit iOS version, device machine and system build, then asks registered
