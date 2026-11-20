@@ -403,8 +403,9 @@ final class IconThemeManager: ObservableObject {
 
     private let fm = FileManager.default
     private let preferences = EagleIconThemePreferences()
-    private let pendingFixupKey = "lara.iconThemes.pendingFixup"
+    private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey
     private init() {
+        EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)
         self.selectedThemeNames = preferences.selectedThemeNames
         self.selectedIconShape = EagleIconShape(rawValue: preferences.shapeRawValue) ?? .original
         refreshThemes()

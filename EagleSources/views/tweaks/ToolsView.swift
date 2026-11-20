@@ -17,13 +17,23 @@ struct ToolsView: View {
     @ObservedObject var access: EagleToolsAccess
     @State private var isaslr: Bool = aslrstate
     @State var showtoken: Bool = false
-    @AppStorage("lara.sbx.issuedToken") private var token: String = ""
+    @AppStorage private var token: String
     @State private var issueclass: tokenclass = .rw
     @State private var issuepath: String = "/"
     @State private var uid: uid_t = getuid()
     @State private var pid: pid_t = getpid()
     @State private var status: String?
     @State private var crashname: String = "SpringBoard"
+
+    init(access: EagleToolsAccess, defaults: UserDefaults = .standard) {
+        self.access = access
+        EagleUtilityPreferences.migrateIssuedToken(defaults: defaults)
+        _token = AppStorage(
+            wrappedValue: EagleUtilityPreferences.issuedToken(defaults: defaults),
+            EagleUtilityPreferences.issuedTokenKey,
+            store: defaults
+        )
+    }
     
     private enum tokenclass: String, CaseIterable, Identifiable {
         case read = "com.apple.app-sandbox.read"

@@ -1,5 +1,22 @@
 # Eagle independence progress — 2026-11-09
 
+## Utility preferences in Eagle storage — 2026-11-19
+
+Reference for the remaining four-block cleanup is `8c5b54a`.
+`EagleUtilityPreferences` migrates the Tools token and pending icon repair flag
+to Eagle keys without granting access or changing native behavior. Tools
+constructs its AppStorage only after migration. The icon manager imports the
+flag before its usual initialization. Existing Eagle values, including invalid,
+empty and false values, remain authoritative. The old keys remain unchanged;
+explicit empty/false current values prevent resurrection after clearing.
+
+The new fixture passed 35 cases and three fresh-process phases, including the
+actual AppStorage initializer. Tools access, icon metadata bindings, icon-cache
+workflow (12 scenarios/291 events) and icon preferences (198 cases plus restart
+phases) passed. The new Foundation adapter also passed strict module checks.
+Full app validation for the combined cleanup is recorded in a later entry;
+physical migration validation remains pending.
+
 ## Eagle log files and shared append descriptors — 2026-11-19
 
 Reference before this cut is `a76dde3`. `EagleLogFiles` owns the active

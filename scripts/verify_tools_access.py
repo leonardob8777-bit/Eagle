@@ -21,6 +21,23 @@ for old, new, count in [
 ]:
     assert before.count(old) == count, old
     before = before.replace(old, new)
+old_token = '    @AppStorage("lara.sbx.issuedToken") private var token: String = ""'
+assert before.count(old_token) == 1
+before = before.replace(old_token, "    @AppStorage private var token: String", 1)
+token_init = '''
+    init(access: EagleToolsAccess, defaults: UserDefaults = .standard) {
+        self.access = access
+        EagleUtilityPreferences.migrateIssuedToken(defaults: defaults)
+        _token = AppStorage(
+            wrappedValue: EagleUtilityPreferences.issuedToken(defaults: defaults),
+            EagleUtilityPreferences.issuedTokenKey,
+            store: defaults
+        )
+    }
+'''
+marker = '    @State private var crashname: String = "SpringBoard"\n'
+assert before.count(marker) == 1
+before = before.replace(marker, marker + token_init, 1)
 assert before == project_previous_manager_name((root / path).read_text()), "Tools native diagnostics, UI or timing changed"
 host = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)

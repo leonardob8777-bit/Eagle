@@ -76,6 +76,13 @@ def verify_icon_metadata_cache_migration(root):
         expected,
     )
     expected = re.sub(r"\bLaraL10n\b", "EagleLocalization", expected)
+    for old, new in (
+        ('    private let pendingFixupKey = "lara.iconThemes.pendingFixup"',
+         "    private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey"),
+        ("    private init() {\n", "    private init() {\n        EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)\n"),
+    ):
+        assert expected.count(old) == 1, old
+        expected = expected.replace(old, new, 1)
     assert (root / paths["caller"]).read_text() == expected, \
         "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 
