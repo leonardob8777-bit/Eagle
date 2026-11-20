@@ -1,5 +1,28 @@
 # Eagle independence progress — 2026-11-09
 
+## Feature availability in the Compatibility Center — 2026-11-20
+
+The Compatibility Center lists wallpaper preview and sharing, and photo and
+video import in Eagle Composer, as activities available before Prepare. Its
+system action rows display the existing prerequisites for wallpapers, Dock,
+Island, Aura, Passcode and Wallet. The model's statuses describe prerequisites.
+Each feature retains its existing apply and restore checks.
+
+Kamui and worse_query are listed as wallpaper experiments awaiting physical
+testing in Eagle. The gallery and the Compatibility Center share the existing
+presentation rule for experimental wallpaper installation. The center displays
+its pending test status before consulting any wallpaper admission state.
+
+The 10 model cases, 50 Prepare matrix cases, gallery access, channel policy,
+localization and isolated Core builds passed. The current iOS admission policy
+and native access implementation match `8fa7d8e`.
+
+Clean unsigned arm64e Debug and Release builds preserve the reference bundle
+identity, file inventory and App Shortcuts. The production SwiftUI view was
+reviewed in a separate Simulator fixture with mocked Spanish statuses and
+large accessibility text. Logs and captures are in
+`build/eagle-compatibility-center/`. Physical feature verification is pending.
+
 ## Distribution, support and attribution — 2026-11-20
 
 The stable and nightly catalogs now refer to a shared copy of the Eagle app

@@ -13,6 +13,11 @@ final class EagleWallpaperGalleryAccess: ObservableObject {
 
     static let live = legacy(manager: EagleAccessManager.shared)
 
+    /// Shared presentation rule for the gallery and Compatibility Center.
+    static var showsExperimentalInstallation: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
+    }
+
     init(
         objectWillChange: ObservableObjectPublisher,
         isPrepared: @escaping () -> Bool,

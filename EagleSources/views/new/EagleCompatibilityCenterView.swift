@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct EagleCompatibilityCenterView: View {
+    @ObservedObject private var accessManager = EagleAccessManager.shared
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
+    @ScaledMetric(relativeTo: .subheadline) private var statusIconSize: CGFloat = 28
     @State private var showingLogs = false
 
     private var channel: EagleReleaseChannel {
@@ -17,7 +19,21 @@ struct EagleCompatibilityCenterView: View {
         .current
     }
 
+    private var featureAvailability: EagleCompatibilityFeatures {
+        let experimentalWallpapers = EagleWallpaperGalleryAccess.showsExperimentalInstallation
+        return EagleCompatibilityFeatures(
+            prepareAllowed: support.allowsPrepare,
+            effectsReady: accessManager.dsready,
+            sandboxReady: accessManager.sbxready,
+            canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
+            experimentalWallpapers: experimentalWallpapers,
+            canAttemptWallpaperInstallation: !experimentalWallpapers &&
+                EagleWallpaperGalleryAccess.live.canAttemptInstallation()
+        )
+    }
+
     var body: some View {
+        let features = featureAvailability
         List {
             Section {
                 statusRow(
@@ -45,16 +61,70 @@ struct EagleCompatibilityCenterView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                // The first header sits on the light top of the backdrop: on a small opaque pill, like
-                // Eagle's other labels, so it reads there too.
-                Text(EagleLocalization.text(en: "This iPhone", es: "Este iPhone"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-                    .padding(.leading, -6)
+                contrastHeader(EagleLocalization.text(en: "This device", es: "Este dispositivo"))
+            }
+
+            Section {
+                statusRow(
+                    title: EagleProductFeature.wallpapers.title,
+                    value: EagleLocalization.text(en: "Preview and share", es: "Previsualiza y comparte"),
+                    systemImage: "photo.on.rectangle",
+                    color: .blue
+                )
+                statusRow(
+                    title: EagleLocalization.text(en: "Eagle Composer", es: "Eagle Composer"),
+                    value: EagleLocalization.text(en: "Import photos and videos", es: "Importa fotos y videos"),
+                    systemImage: "photo.on.rectangle.angled",
+                    color: .blue
+                )
+            } header: {
+                contrastHeader(EagleLocalization.text(en: "Use without Prepare", es: "Usa sin Preparar"))
+            }
+
+            Section {
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Install wallpapers", es: "Instalar fondos"),
+                    systemImage: "photo",
+                    status: features.wallpaperInstallation
+                )
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Apply Dock themes", es: "Aplicar temas del Dock"),
+                    systemImage: "dock.rectangle",
+                    status: features.effects
+                )
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Apply Island themes", es: "Aplicar temas de Isla"),
+                    systemImage: "capsule",
+                    status: features.islandEffects
+                )
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Aura Studio", es: "Aura Studio"),
+                    systemImage: "sparkles",
+                    status: features.effects
+                )
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Apply passcode themes", es: "Aplicar temas del código"),
+                    systemImage: "lock",
+                    status: features.passcodeAndWallet
+                )
+                systemFeatureRow(
+                    EagleLocalization.text(en: "Apply Wallet artwork", es: "Aplicar diseños de Wallet"),
+                    systemImage: "creditcard",
+                    status: features.passcodeAndWallet
+                )
+            } header: {
+                contrastHeader(EagleLocalization.text(en: "Apply on this device", es: "Aplicar en este dispositivo"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(EagleLocalization.text(
+                        en: "Each feature checks its own requirements. Applying and restoring need separate device tests.",
+                        es: "Cada función comprueba sus requisitos. La aplicación y la restauración se prueban por separado en el dispositivo."
+                    ))
+                    Text(EagleLocalization.text(
+                        en: "Kamui and worse_query are wallpaper experiments with device testing pending.",
+                        es: "Kamui y worse_query son experimentos de fondos pendientes de prueba en dispositivo."
+                    ))
+                }
             }
 
             Section {
@@ -76,11 +146,13 @@ struct EagleCompatibilityCenterView: View {
                 .accessibilityLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"))
                 .accessibilityValue(channel.title)
                 .accessibilityHint(EagleLocalization.text(
-                    en: "Stable keeps only verified features. Advanced adds Scenes. Laboratory unlocks advanced system tools.",
-                    es: "Estable mantiene solo funciones verificadas. Avanzado añade Escenas. Laboratorio desbloquea herramientas avanzadas del sistema."
+                    en: "Choose the feature channel. Each feature still has its own requirements.",
+                    es: "Elige el canal de funciones. Cada función sigue teniendo sus propios requisitos."
                 ))
 
-                Text(channel.explanation)
+                Text(channel == .stable
+                    ? EagleLocalization.text(en: "Shows the standard Eagle features.", es: "Muestra las funciones habituales de Eagle.")
+                    : channel.explanation)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -108,7 +180,7 @@ struct EagleCompatibilityCenterView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(feature.title)
                     .accessibilityValue(enabled
-                        ? EagleLocalization.text(en: "Available", es: "Disponible")
+                        ? EagleLocalization.text(en: "Enabled", es: "Habilitada")
                         : EagleLocalization.text(
                             en: "Requires \(feature.minimumChannel.title)",
                             es: "Requiere \(feature.minimumChannel.title)"
@@ -157,6 +229,46 @@ struct EagleCompatibilityCenterView: View {
         }
     }
 
+    private func contrastHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: .capsule)
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+            .padding(.leading, -6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func systemFeatureRow(
+        _ title: String,
+        systemImage: String,
+        status: EagleCompatibilityFeatures.Status
+    ) -> some View {
+        statusRow(
+            title: title,
+            value: featureStatusTitle(status),
+            systemImage: systemImage,
+            color: status == .checksRequired ? .blue : .secondary
+        )
+    }
+
+    private func featureStatusTitle(_ status: EagleCompatibilityFeatures.Status) -> String {
+        switch status {
+        case .requiresPrepare:
+            return EagleLocalization.text(en: "Requires Prepare", es: "Requiere Preparar")
+        case .prepareUnavailable:
+            return EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
+        case .checksRequired:
+            return EagleLocalization.text(en: "Checked when applying", es: "Se comprueba al aplicar")
+        case .islandUnavailable:
+            return EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
+        case .experimental:
+            return EagleLocalization.text(en: "Device testing pending", es: "Prueba en dispositivo pendiente")
+        }
+    }
+
     @ViewBuilder
     private func statusRow(
         title: String,
@@ -181,7 +293,7 @@ struct EagleCompatibilityCenterView: View {
                 }
                 Text(value)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 40)
+                    .padding(.leading, statusIconSize + 12)
             }
         }
         .padding(.vertical, 2)
@@ -195,7 +307,7 @@ struct EagleCompatibilityCenterView: View {
         Image(systemName: systemImage)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
-            .frame(width: 28, height: 28)
+            .frame(width: statusIconSize, height: statusIconSize)
             .background(
                 color.opacity(0.14),
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)

@@ -104,7 +104,7 @@ struct WallpaperGalleryView: View {
                     ? EagleLocalization.text(en: "Favorites only", es: "Solo favoritos")
                     : EagleLocalization.text(en: "All wallpapers", es: "Todos los fondos"))
             }
-            if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+            if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         choosingKamuiInstallMethod = true
@@ -130,7 +130,7 @@ struct WallpaperGalleryView: View {
                     .disabled(kamuiInstallMethod == "unknown" || gallery.installingID != nil)
                 }
             }
-            if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
+            if EagleWallpaperGalleryAccess.showsExperimentalInstallation,
                EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -468,7 +468,7 @@ private struct EagleWallpaperDetail: View {
         access.canAttemptInstallation()
     }
     private var isPosterBoardExperiment: Bool {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
+        EagleWallpaperGalleryAccess.showsExperimentalInstallation
     }
     @State private var shareImage: EagleWallpaperShareImage?
 
