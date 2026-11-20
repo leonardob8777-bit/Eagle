@@ -1,5 +1,23 @@
 # Eagle independence progress — 2026-11-09
 
+## Native probe names owned by Eagle — 2026-11-19
+
+Sandbox's private seed directory, temporary access-test filename and marker
+now use Eagle names. RemoteCall's synthetic iOS 16 bootstrap probe and one
+diagnostic label also use Eagle names. No partner service is registered under
+the old probe name in this codebase. The historical provenance comment stays.
+Only six counted string replacements are admitted across the two complete
+native files; primitives, flow, target/round checks and port cleanup are
+unchanged.
+
+`verify_eagle_native_names.py` passed using only extracted file helpers and
+the routing helper with simulated bootstrap IPC. Checks cover the seed path
+and home fallback, create/write/0600/unlink behavior, failures of directory
+access, open, short write and unlink, preserved legacy evidence, target
+routing and port cleanup. No token, sandbox escape, real bootstrap IPC,
+RemoteCall engine or physical device was exercised. Full builds are recorded
+with the combined cleanup; physical probe behavior remains pending.
+
 ## Eagle engine preference namespace — 2026-11-19
 
 `EagleEnginePreferences` now owns the persisted offset and kernelcache family
