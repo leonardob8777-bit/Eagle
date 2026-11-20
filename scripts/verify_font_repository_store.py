@@ -100,8 +100,7 @@ import Foundation
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         let store = EagleFontRepositoryStore(defaults: defaults)
-        precondition(store.defaultRepoURL ==
-            "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json")
+        precondition(store.defaultRepoURL == EagleFontRepositorySettings.bundledURL)
         precondition(store.isDefaultRepo(store.defaultRepoURL))
         precondition(!store.isDefaultRepo("https://example.com/fonts.json"))
 
@@ -132,6 +131,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-repository-check-') as direc
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
         str(root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')),
         str(root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')),
+        str(root / app_source_path('EagleAdapters/Fonts/EagleBundledFontCatalog.swift')),
         str(service_path), str(test), '-o', str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

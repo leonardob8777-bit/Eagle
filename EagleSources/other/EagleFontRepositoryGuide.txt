@@ -1,0 +1,50 @@
+Eagle font repository guide
+
+Create your own repository
+1. Create a repository or website that can serve public HTTPS files.
+2. Upload font files you are permitted to distribute, keeping their required license notices.
+3. Create a UTF-8 JSON catalog using the example below. Replace every example URL, name and author with your own values.
+4. Open Eagle > Fonts > Font Repos > + and add the direct HTTPS URL of the JSON file. Use the raw file URL, not a web page that displays the file.
+5. Refresh the repository. Eagle reports download/validation errors in its repository row.
+
+Complete catalog example
+{
+  "repo_name": "My Eagle Fonts",
+  "repo_author": "Your name",
+  "repo_icon": "https://example.com/fonts/icon.png",
+  "fonts": [
+    {
+      "name": "My Compatible UI Font",
+      "url": "https://example.com/fonts/MyCompatibleUI.ttf",
+      "format": "truetype"
+    }
+  ],
+  "emojis": [
+    {
+      "name": "My Compatible Emoji Collection",
+      "url": "https://example.com/fonts/MyCompatibleEmoji.ttc",
+      "format": "truetypecollection"
+    }
+  ]
+}
+
+Schema
+- repo_name and repo_author are required strings.
+- repo_icon is an optional image URL. Omit this field if you do not have an icon.
+- fonts and emojis are arrays. An unused array may be empty or omitted.
+- Each asset needs name and url strings. format is optional descriptive metadata; it does not convert or patch a font.
+- All asset URLs should return the font file itself with a successful HTTP status, not an HTML download page or a login form.
+
+Font compatibility
+A decodable font is not automatically a compatible replacement for an iOS system font. The repository must supply files already prepared and validated for their intended iOS target. This guide is a catalog template, not a font converter or a claim of device compatibility.
+
+Catalog font rows currently apply to Eagle's Standard font target. The imported-font library has separate Standard, Mono and Italic target selection. Emoji rows require a valid font collection with a .ttc filename; renaming a .ttf file does not convert it into a collection. Keep font and emoji entries in their corresponding arrays.
+
+Publishing a repository does not grant permission to redistribute proprietary system fonts or third-party artwork. Keep each font's original licensing and attribution with the repository. Do not assume the catalog's license covers every linked binary.
+
+Downloads and existing files
+Refreshing a repository can download all entries in its fonts array. Emoji downloads are requested separately. Eagle validates downloaded files with CoreText; that validation alone does not prove physical replacement behavior.
+
+Eagle keeps downloaded files separately for each repository. Keep repo_name stable and use a unique filename for each asset in a repository so existing downloads remain available. Removing a repository from the list does not remove fonts already applied to the system.
+
+The example.com URLs above are placeholders. They are not an Eagle-hosted font repository and must be replaced before this catalog is used.

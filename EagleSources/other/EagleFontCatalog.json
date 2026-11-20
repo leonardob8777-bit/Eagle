@@ -1,0 +1,37 @@
+{
+  "repo_name": "Eagle Fonts",
+  "repo_author": "Eagle · Mozilla / Bigelow & Holmes",
+  "fonts": [
+    {
+      "name": "Fira Sans Regular",
+      "url": "https://raw.githubusercontent.com/mozilla/Fira/fd8c8c0a3d353cd99e8ca1662942d165e6961407/ttf/FiraSans-Regular.ttf",
+      "format": "truetype",
+      "requires_ios_preparation": true,
+      "sha256": "a389cef71891df1232370fcebd7cfde5f74e741967070399adc91fd069b2094b",
+      "source_revision": "fd8c8c0a3d353cd99e8ca1662942d165e6961407",
+      "license": "SIL Open Font License 1.1",
+      "license_url": "https://github.com/mozilla/Fira/blob/fd8c8c0a3d353cd99e8ca1662942d165e6961407/LICENSE"
+    },
+    {
+      "name": "Go Regular",
+      "url": "https://raw.githubusercontent.com/golang/image/884d13f747188b6b8581f58ddb403e7a98874f3c/font/gofont/ttfs/Go-Regular.ttf",
+      "format": "truetype",
+      "requires_ios_preparation": true,
+      "sha256": "197d9f3703b4c00af609178876a8d73e396f64fe438b2c871778566632374be3",
+      "source_revision": "884d13f747188b6b8581f58ddb403e7a98874f3c",
+      "license": "Bigelow & Holmes BSD-style font license",
+      "license_url": "https://github.com/golang/image/blob/884d13f747188b6b8581f58ddb403e7a98874f3c/font/gofont/ttfs/README"
+    },
+    {
+      "name": "Go Mono",
+      "url": "https://raw.githubusercontent.com/golang/image/884d13f747188b6b8581f58ddb403e7a98874f3c/font/gofont/ttfs/Go-Mono.ttf",
+      "format": "truetype",
+      "requires_ios_preparation": true,
+      "sha256": "8bc66a0154bbf69cd24e5bde41a12ec9495c8a242c5def2255e4a164900f1ed7",
+      "source_revision": "884d13f747188b6b8581f58ddb403e7a98874f3c",
+      "license": "Bigelow & Holmes BSD-style font license",
+      "license_url": "https://github.com/golang/image/blob/884d13f747188b6b8581f58ddb403e7a98874f3c/font/gofont/ttfs/README"
+    }
+  ],
+  "emojis": []
+}

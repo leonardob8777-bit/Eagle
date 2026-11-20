@@ -1,5 +1,100 @@
 # Eagle independence progress — 2026-11-09
 
+## Final four-block validation — 2026-11-19
+
+The four targeted active namespaces/defaults have been replaced: engine
+preferences, utility preferences, resource defaults and native probe names.
+Saved custom repository choices, legacy import/read paths, the installed
+bundle ID and required attribution are intentionally retained. This is a
+specific dependency/naming milestone, not a statement that every inherited
+algorithm was rewritten or that the source has ceased to be derivative.
+
+Twenty-three focused verifiers passed. `verification-results.json` under
+`build/eagle-four-blocks-verification/` records their logs and SHA256 values.
+Coverage includes engine migration/concurrency/restart, identity and T1 scalar
+helpers, the two UI preference migrations, icon workflows, logger file
+writers, native-name parity, bundled overlay ownership, the authorized font
+catalog/cache/preparation guards, compatibility matrices, recovery, batching,
+localization and project membership. The strict independent module compiled
+Debug and Release with 130 Core sources and 66 benign adapters. Access engines
+were not executed by those isolated fixtures.
+
+The three pinned official font downloads were fetched for review into the
+ignored build folder and matched all manifest digests. Bundled Fira/Go license
+texts match their pinned source revisions after newline/blank-line formatting
+normalization. `official-fonts/` records that review; no downloaded font binary
+was added to the app or Git.
+
+Final unsigned arm64e Debug and Release clean app builds passed after the last
+policy fix. Both retain the complete reference Info.plist and Shortcut content
+(normalizing locale order), with no removed bundle files. Exactly four files
+were added: the catalog, guide and two licenses; their bytes match the source.
+`bundle-results.json` records these comparisons against `8c5b54a`'s products.
+An independent source review identified policy/cache edge cases, which were
+fixed and covered by the final tests, including structurally incomplete JSON.
+
+No iPhone installation, Prepare, visible effect or physical recovery was
+performed. The new official fonts still require iOS preparation before system
+application; existing custom/cached selections retain their previous behavior.
+The reproducible physical procedure is
+`docs/experiments/eagle-final-four-blocks-test.md`. No main merge or public
+release was made.
+
+## Eagle-owned resource defaults and bundled overlay — 2026-11-19
+
+The user chose an authorized Eagle font catalog while retaining saved
+repositories. The implicit default is now the local `eagle-fonts://bundled`
+catalog, not the Lara endpoint. Existing `fontrepos` selections, order and
+custom repositories remain unchanged, including any old endpoint the user
+explicitly saved. Removing all repositories selects the Eagle default.
+
+The manifest provides Fira Sans Regular (SIL OFL 1.1), Go Regular and Go Mono
+(Bigelow & Holmes font license), with official URLs pinned to source revisions
+and SHA256 digests. License texts and a complete local repository guide ship
+with the app. No font binary was copied from Lara or redistributed in this
+cut. The previous patching script starts from an SFUI template, so the
+license of an upstream family does not establish rights to all existing
+patched binaries. The new files are upstream candidates: download/preview is
+available, while applying them as system replacements is blocked pending
+iOS preparation and physical validation. This cut does not claim equivalent
+system-font coverage or supply a font converter.
+
+The guard applies in both font/emoji repository actions and to known official
+URLs even if a custom catalog omits or clears the preparation flag. An invalid
+or missing bundled policy fails closed. Custom assets without that flag keep
+their earlier behavior. The separate manually imported-font library is not
+reclassified as compatible; its existing file validation remains unchanged.
+CoreText decoding alone never proves system-font compatibility.
+
+Existing downloaded fonts/emoji in the legacy repository cache remain local
+compatibility entries, without automatically contacting the old repository.
+Their private `eagle-font-cache` identifiers resolve only to regular files in
+the checked cache roots and produce temporary copies. Original files remain
+untouched. Saved entries use distinct cache filenames, preventing an official
+candidate with the same basename from being applied as an old prepared copy.
+HTTP download and cache reuse both validate official digests; the store and
+row actions use the transport's same validation policy.
+
+The dormant overlay now reads the existing EagleBrandMark bundle asset and
+uses the unchanged image-transfer helper. The previously commented UI stays
+commented; this neither enables a new effect nor changes its geometry, tag,
+animation/removal or engine capabilities. Retained image ownership is balanced
+on allocation failure and after UIImageView initialization. The earlier
+inventory overstated its active UI use: the backend URL was compiled, but the
+button was already disabled in source.
+
+`verify_eagle_font_catalog.py` passed ten groups with the actual transport,
+store and both extracted button actions. Only cache directories and defaults
+are redirected to scratch, and access writes are recorded by a stub. It covers
+local catalog fetch, pinned/licensed metadata, exact saved-copy bytes, invalid
+URIs/symlinks, filename coexistence, official SHA validation on reuse, invalid
+policy, preparation guards and saved repository preservation. The guide's JSON
+example decodes through the actual model. Existing font settings, store,
+transport and feature-safety verifiers also passed their frozen boundaries.
+`verify_eagle_bundled_overlay.py` passed ten simulated acquisition/ownership
+cases and decoded both existing PNG variants; no remote process or engine was
+executed. Combined build results and device-test limits are recorded below.
+
 ## Native probe names owned by Eagle — 2026-11-19
 
 Sandbox's private seed directory, temporary access-test filename and marker

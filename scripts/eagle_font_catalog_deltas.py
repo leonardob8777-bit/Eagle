@@ -1,0 +1,76 @@
+"""Counted source boundaries for the authorized, bundled font catalog."""
+
+
+def once(source, old, new):
+    assert source.count(old) == 1, "Font catalog boundary changed: " + old[:100]
+    return source.replace(old, new, 1)
+
+
+PREPARATION_MESSAGE = 'EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.", es: "Esta fuente original necesita preparación para iOS antes de reemplazar una fuente del sistema. Se conservó tu fuente actual."))'
+
+
+def project_catalog_view(source):
+    old = '                    Text("Make a repo by forking the [template repo](https://github.com/rooootdev/larafonts/) on GitHub and adding your custom fonts there.")'
+    source = once(source, old, '''                    if let guideURL = Bundle.main.url(forResource: "EagleFontRepositoryGuide", withExtension: "txt") {
+                        ShareLink(item: guideURL) {
+                            Text(EagleLocalization.text(en: "Font repository guide", es: "Guía de repositorios de fuentes"))
+                        }
+                    }''')
+    for condition, asset in (("iddownloaded", "font"), ("isdownloaded", "emoji")):
+        action = '            if ' + condition + ', let localurl {\n'
+        guard = ('                guard !repostore.requiresIOSPreparation(' + asset + ') else {\n'
+                 '                    ' + PREPARATION_MESSAGE + '\n'
+                 '                    return\n                }\n')
+        source = once(source, action, action + guard)
+        old_validation = ('                guard EagleFontRepositoryTransport.isFont(at: localurl) else {\n'
+                          '                    Task { await repostore.dl' + asset + '(' + asset + ', repo: repo) }')
+        new_validation = ('                guard repostore.isValidFont(at: localurl, for: ' + asset + ') else {\n'
+                          '                    Task { await repostore.dl' + asset + '(' + asset + ', repo: repo) }')
+        source = once(source, old_validation, new_validation)
+    preview = '''                Text(font.name)
+                    .font(iddownloaded && localurl != nil
+                        ? viewfontfile(path: localurl!.path, size: 17)
+                        : .system(size: 17))'''
+    return once(source, preview, preview + '''
+                if repostore.requiresIOSPreparation(font) {
+                    Text(EagleLocalization.text(en: "Requires iOS preparation", es: "Requiere preparación para iOS"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }''')
+
+
+def project_catalog_downloads(source):
+    source = once(source, '''            if FileManager.default.fileExists(atPath: localurl.path) {
+                continue
+            }''', '            if isValidFont(at: localurl, for: font) { continue }')
+    cached = '        if EagleFontRepositoryTransport.isFont(at: localurl) { return }'
+    assert source.count(cached) == 2
+    for asset in ("font", "emoji"):
+        source = source.replace(cached, '        if isValidFont(at: localurl, for: ' + asset + ') { return }', 1)
+    old = '            try EagleFontRepositoryTransport.validateFont(at: tempurl)'
+    assert source.count(old) == 2
+    return source.replace(old, '            try transport.validateFile(tempurl, remoteurl)')
+
+
+def project_catalog_store(source):
+    source = once(source, '    let format: String?\n}', '''    let format: String?
+    let requiresIOSPreparation: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case name, url, format
+        case requiresIOSPreparation = "requires_ios_preparation"
+    }
+}''')
+    anchor = '    func isDefaultRepo(_ url: String) -> Bool { settings.isDefault(url) }\n'
+    source = once(source, anchor, anchor + '''
+    func requiresIOSPreparation(_ asset: EagleFontRepoAsset) -> Bool {
+        guard let source = URL(string: asset.url) else { return true }
+        return asset.requiresIOSPreparation == true || transport.requiresIOSPreparation(source)
+    }
+
+    func isValidFont(at file: URL, for asset: EagleFontRepoAsset) -> Bool {
+        guard let source = URL(string: asset.url) else { return false }
+        return (try? transport.validateFile(file, source)) != nil
+    }
+''')
+    return project_catalog_downloads(source)

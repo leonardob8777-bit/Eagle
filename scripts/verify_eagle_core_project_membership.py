@@ -231,6 +231,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift",
     "EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift",
     "EagleAdapters/Fonts/EagleFontRepositoryTransport.swift",
+    "EagleAdapters/Fonts/EagleBundledFontCatalog.swift",
     "EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift",
     "EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift",
     "EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",

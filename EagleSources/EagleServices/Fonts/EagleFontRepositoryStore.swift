@@ -51,6 +51,12 @@ struct EagleFontRepoAsset: Decodable, Identifiable {
     let name: String
     let url: String
     let format: String?
+    let requiresIOSPreparation: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case name, url, format
+        case requiresIOSPreparation = "requires_ios_preparation"
+    }
 }
 
 private func localfonturl(repo: EagleFontRepoData, font: EagleFontRepoAsset) -> URL? {
@@ -98,6 +104,16 @@ final class EagleFontRepositoryStore: ObservableObject {
     var defaultRepoURL: String { settings.defaultURL }
 
     func isDefaultRepo(_ url: String) -> Bool { settings.isDefault(url) }
+
+    func requiresIOSPreparation(_ asset: EagleFontRepoAsset) -> Bool {
+        guard let source = URL(string: asset.url) else { return true }
+        return asset.requiresIOSPreparation == true || transport.requiresIOSPreparation(source)
+    }
+
+    func isValidFont(at file: URL, for asset: EagleFontRepoAsset) -> Bool {
+        guard let source = URL(string: asset.url) else { return false }
+        return (try? transport.validateFile(file, source)) != nil
+    }
 
     init(
         settings: EagleFontRepositorySettings = .current,
@@ -182,9 +198,7 @@ final class EagleFontRepositoryStore: ObservableObject {
     func ensurerepofontsdownloaded(_ repo: EagleFontRepoData) async {
         for font in repo.fonts {
             guard let localurl = localfonturl(repo: repo, font: font) else { continue }
-            if FileManager.default.fileExists(atPath: localurl.path) {
-                continue
-            }
+            if isValidFont(at: localurl, for: font) { continue }
             await dlfont(font, repo: repo)
         }
     }
@@ -195,12 +209,12 @@ final class EagleFontRepositoryStore: ObservableObject {
 
         guard let remoteurl = URL(string: font.url) else { return }
         guard let localurl = localfonturl(repo: repo, font: font) else { return }
-        if EagleFontRepositoryTransport.isFont(at: localurl) { return }
+        if isValidFont(at: localurl, for: font) { return }
 
         do {
             let tempurl = try await transport.download(remoteurl)
             defer { try? FileManager.default.removeItem(at: tempurl) }
-            try EagleFontRepositoryTransport.validateFont(at: tempurl)
+            try transport.validateFile(tempurl, remoteurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {
@@ -222,12 +236,12 @@ final class EagleFontRepositoryStore: ObservableObject {
 
         guard let remoteurl = URL(string: emoji.url) else { return }
         guard let localurl = localemojiurl(repo: repo, emoji: emoji) else { return }
-        if EagleFontRepositoryTransport.isFont(at: localurl) { return }
+        if isValidFont(at: localurl, for: emoji) { return }
 
         do {
             let tempurl = try await transport.download(remoteurl)
             defer { try? FileManager.default.removeItem(at: tempurl) }
-            try EagleFontRepositoryTransport.validateFont(at: tempurl)
+            try transport.validateFile(tempurl, remoteurl)
             let fm = FileManager.default
             try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: localurl.path) {

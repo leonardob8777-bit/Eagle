@@ -21,10 +21,11 @@ import Foundation
         defer { defaults.removePersistentDomain(forName: domain) }
         let settings = EagleFontRepositorySettings.current
         let legacyURL = "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json"
+        let defaultURL = "eagle-fonts://bundled"
         precondition(settings.preferencesKey == "fontrepos")
-        precondition(settings.defaultURL == legacyURL)
-        precondition(settings.load(from: defaults) == [legacyURL])
-        precondition(settings.isDefault(legacyURL))
+        precondition(settings.defaultURL == defaultURL)
+        precondition(settings.load(from: defaults) == [defaultURL])
+        precondition(settings.isDefault(defaultURL) && !settings.isDefault(legacyURL))
         precondition(!settings.isDefault("https://example.com/fonts.json"))
 
         let urls = ["https://example.com/one.json", legacyURL]
@@ -35,9 +36,9 @@ import Foundation
         precondition(decoded == urls)
 
         defaults.set(Data("[]".utf8), forKey: "fontrepos")
-        precondition(settings.load(from: defaults) == [legacyURL])
+        precondition(settings.load(from: defaults) == [defaultURL])
         defaults.set(Data("not json".utf8), forKey: "fontrepos")
-        precondition(settings.load(from: defaults) == [legacyURL])
+        precondition(settings.load(from: defaults) == [defaultURL])
 
         let alternate = EagleFontRepositorySettings(
             preferencesKey: "eagle.test.catalogs",
@@ -46,8 +47,8 @@ import Foundation
         precondition(alternate.load(from: defaults) == [alternate.defaultURL])
         alternate.save(["https://example.com/other.json"], to: defaults)
         precondition(alternate.load(from: defaults) == ["https://example.com/other.json"])
-        precondition(settings.load(from: defaults) == [legacyURL])
-        print("PASS: legacy key/default, ordered JSON, invalid/empty fallback and injected catalog settings")
+        precondition(settings.load(from: defaults) == [defaultURL])
+        print("PASS: Eagle default, legacy key/saved repositories, ordered JSON, invalid/empty fallback and injected catalog settings")
     }
 }
 '''

@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-feature-safety-') as directory:
                     '-strict-concurrency=complete','-warnings-as-errors','-parse-as-library',
                     str(root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')),
                     str(root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')),
+                    str(root / app_source_path('EagleAdapters/Fonts/EagleBundledFontCatalog.swift')),
                     str(root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')),
                     str(source),'-o',str(binary)],check=True,timeout=90)
     subprocess.run([str(binary),str(work)],check=True,timeout=30)

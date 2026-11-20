@@ -121,6 +121,9 @@ enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Font repository guide": "Hướng dẫn kho phông chữ",
+        "Requires iOS preparation": "Cần chuẩn bị cho iOS",
+        "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.": "Phông chữ gốc này cần được chuẩn bị cho iOS trước khi có thể thay thế phông chữ hệ thống. Phông chữ hiện tại của bạn được giữ nguyên.",
         "The original card design could not be backed up. No changes were made.": "Không thể sao lưu thiết kế gốc của thẻ. Không có thay đổi nào được thực hiện.",
         "The original card information could not be backed up. No changes were made.": "Không thể sao lưu thông tin gốc của thẻ. Không có thay đổi nào được thực hiện.",
         "Loading the wallpaper collection…": "Đang tải bộ sưu tập hình nền…",

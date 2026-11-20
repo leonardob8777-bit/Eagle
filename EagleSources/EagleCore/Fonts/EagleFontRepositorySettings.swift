@@ -1,9 +1,11 @@
 import Foundation
 
 struct EagleFontRepositorySettings {
+    nonisolated static let bundledURL = "eagle-fonts://bundled"
+
     static let current = EagleFontRepositorySettings(
         preferencesKey: "fontrepos",
-        defaultURL: "https://raw.githubusercontent.com/rooootdev/larafonts/main/fonts.json"
+        defaultURL: bundledURL
     )
 
     let preferencesKey: String

@@ -361,7 +361,11 @@ struct repofontrow: View {
 
         Button {
             if iddownloaded, let localurl {
-                guard EagleFontRepositoryTransport.isFont(at: localurl) else {
+                guard !repostore.requiresIOSPreparation(font) else {
+                    EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.", es: "Esta fuente original necesita preparación para iOS antes de reemplazar una fuente del sistema. Se conservó tu fuente actual."))
+                    return
+                }
+                guard repostore.isValidFont(at: localurl, for: font) else {
                     Task { await repostore.dlfont(font, repo: repo) }
                     return
                 }
@@ -384,6 +388,11 @@ struct repofontrow: View {
                     .font(iddownloaded && localurl != nil
                         ? viewfontfile(path: localurl!.path, size: 17)
                         : .system(size: 17))
+                if repostore.requiresIOSPreparation(font) {
+                    Text(EagleLocalization.text(en: "Requires iOS preparation", es: "Requiere preparación para iOS"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 if repostore.downloading.contains(font.url) {
                     ProgressView()
@@ -406,11 +415,15 @@ private struct repoemojirow: View {
 
         Button {
             if isdownloaded, let localurl {
+                guard !repostore.requiresIOSPreparation(emoji) else {
+                    EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.", es: "Esta fuente original necesita preparación para iOS antes de reemplazar una fuente del sistema. Se conservó tu fuente actual."))
+                    return
+                }
 				guard localurl.pathExtension.lowercased() == "ttc" else {
                 access.record("emoji font must be .ttc, got .\(localurl.pathExtension)")
             		return
         		}
-                guard EagleFontRepositoryTransport.isFont(at: localurl) else {
+                guard repostore.isValidFont(at: localurl, for: emoji) else {
                     Task { await repostore.dlemoji(emoji, repo: repo) }
                     return
                 }
@@ -506,7 +519,11 @@ struct FontRepoView: View {
                 } header: {
                     Text("Repos")
                 } footer: {
-                    Text("Make a repo by forking the [template repo](https://github.com/rooootdev/larafonts/) on GitHub and adding your custom fonts there.")
+                    if let guideURL = Bundle.main.url(forResource: "EagleFontRepositoryGuide", withExtension: "txt") {
+                        ShareLink(item: guideURL) {
+                            Text(EagleLocalization.text(en: "Font repository guide", es: "Guía de repositorios de fuentes"))
+                        }
+                    }
                 }
             }
             .navigationTitle("Font Repos")
