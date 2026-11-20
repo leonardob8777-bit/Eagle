@@ -32,3 +32,5 @@ void EagleClearIconCache(void);
 @end
 
 void test(NSString * _Nonnull path);
+
+#import "EagleAdapters/Preferences/EagleEnginePreferences.h"

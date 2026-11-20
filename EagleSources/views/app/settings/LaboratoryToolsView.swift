@@ -363,8 +363,8 @@ struct LaboratoryToolsView: View {
     private func clearKcacheData() {
         let fm = FileManager.default
 
-        UserDefaults.standard.removeObject(forKey: "lara.kernelcache_path")
-        UserDefaults.standard.removeObject(forKey: "lara.kernelcache_size")
+        EagleRemoveEnginePreference(.standard, "kernelcache_path")
+        EagleRemoveEnginePreference(.standard, "kernelcache_size")
 
         let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let kernelcacheDocPath = docsPath.appendingPathComponent("kernelcache")

@@ -38,6 +38,7 @@ struct EagleApp: App {
             wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
         )
         EaglePreferenceMigration.runIfNeeded()
+        EagleMigrateEnginePreferences(.standard)
         // Simplified Chinese interface text (the table lives outside the core module).
         EagleLocalization.chineseText = EagleChineseText.translate
         EagleLocalization.russianText = EagleRussianText.translate

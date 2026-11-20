@@ -1,5 +1,33 @@
 # Eagle independence progress — 2026-11-09
 
+## Eagle engine preference namespace — 2026-11-19
+
+`EagleEnginePreferences` now owns the persisted offset and kernelcache family
+inside the single `eagle.engine.preferences.v1` dictionary. Bootstrap runs in
+App initialization before normal Prepare. Legacy fixed keys and dynamic
+offset keys are captured from one `dictionaryRepresentation` snapshot and
+published together. All active readers/writers in offsets, utils and the two
+Laboratory cleanup fields use this interface. Native values, numeric
+conversions, runtime device/build identity checks, T1 alias precedence, reset
+ordering and access primitives are preserved by whole-source projections.
+
+An existing dictionary, including empty, or malformed namespace is
+authoritative. Writes/removals retain the namespace and leave all legacy keys
+unchanged. Clear keeps the original caller's set of removals: unknown offsets
+and kernelcache_size are not silently added to that caller's deletion set.
+A private process-wide recursive lock protects dictionary read/modify/write
+even across two UserDefaults instances of the same suite. It is not a lock
+shared with other processes or a power-loss durability guarantee.
+
+The Foundation-only fixture passed single-snapshot/publication checks, plist
+types and UInt64 persistence, invalid/empty authority, identity and T1 scalar
+helpers, eight concurrent producers, two same-suite instances and separate
+processes for seed/write/clear/reopen. No kernel, patchfinder, kernelcache
+deletion or application-global defaults were executed. Existing logging and
+strict module checks passed with the updated source boundaries. Combined app
+builds and device limits are recorded separately; physical Prepare/cache
+migration validation remains pending.
+
 ## Utility preferences in Eagle storage — 2026-11-19
 
 Reference for the remaining four-block cleanup is `8c5b54a`.

@@ -11,6 +11,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
+from verify_eagle_engine_preferences import project_engine_preferences
 
 REFERENCE = "a76dde3"
 PATHS = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
@@ -38,8 +39,14 @@ def verify_sources(root):
         expected = once(previous, first_include, first_include + include)
         expected = once(expected, 'stringByAppendingPathComponent:@"lara.log"',
                         'stringByAppendingPathComponent:EAGLE_CURRENT_LOG_FILENAME')
+        frozen_log_cut = subprocess.check_output(
+            ["git", "show", f"8c5b54a:{path}"], cwd=root, text=True
+        )
+        assert frozen_log_cut == expected, "Frozen native log-path cut changed: " + filename
+        if filename == "utils.m":
+            expected = project_engine_preferences(frozen_log_cut, filename)
         current = (root / path).read_text()
-        assert current == expected, "Native source changed beyond its diagnostic pathname: " + filename
+        assert current == expected, "Native source changed beyond its log path and checked preference wiring: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
     assert "return EagleLogFiles(directory: docs).current" in view
