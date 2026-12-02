@@ -20,6 +20,7 @@ struct CardView: View {
     @ObservedObject private var access = EagleWalletCardAccess.live
     private var fileAccess: EagleWalletCardFileAccess { access.files }
     private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }
+    private var themeSelection: EagleWalletThemeSelection { .init() }
     @State private var cards: [carditem] = []
     @State private var status: String?
     @State private var working = false
@@ -32,6 +33,7 @@ struct CardView: View {
     @State private var currentcardnum = ""
     @State private var pendingnumcard: carditem?
     @State private var pendingrestorecard: carditem?
+    @State private var galleryCard: carditem?
     @State private var promptforrespring = false
 
     private typealias carditem = EagleWalletCard
@@ -42,6 +44,7 @@ struct CardView: View {
         let onreplace: (carditem, replaceoption) -> Void
         let onrestore: (carditem) -> Void
         let oneditnum: (carditem) -> Void
+        let ongallery: (carditem) -> Void
         let previewimg: (carditem) -> UIImage?
 
         var body: some View {
@@ -84,6 +87,17 @@ struct CardView: View {
                     .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
                 }
                 .padding(.horizontal, 4)
+
+                Button {
+                    ongallery(card)
+                } label: {
+                    Label(EagleLocalization.text(en: "Explore card themes", es: "Explorar temas de tarjeta"),
+                          systemImage: "square.grid.2x2")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                }
+                .buttonStyle(CardSecondaryButtonStyle())
 
                 Menu {
                     Button {
@@ -261,6 +275,9 @@ struct CardView: View {
                                 cardnuminput = currentcardnum
                                 shownumbereditor = true
                             },
+                            ongallery: { card in
+                                galleryCard = card
+                            },
                             previewimg: previewimg
                         )
                     }
@@ -346,6 +363,39 @@ struct CardView: View {
         .sheet(isPresented: $showdocpicker) {
             CardImageDocumentPicker(imgdata: $pickedimgdata)
         }
+        .sheet(item: $galleryCard) { card in
+            CardThemeGalleryView(
+                currentImage: previewimg(for: card),
+                activeThemeID: themeSelection.activeThemeID(
+                    for: card,
+                    currentArtwork: fileAccess.readCompletePreferLocal(
+                        path: card.imgpath,
+                        maximumSize: 16 * 1024 * 1024
+                    )
+                ),
+                hasOriginalBackup: FileManager.default.fileExists(atPath: card.imgpath + ".backup"),
+                onApply: { theme in
+                    guard access.sandboxReady, cards.contains(where: { $0.id == card.id }) else {
+                        status = EagleLocalization.text(
+                            en: "Card access changed. Search for cards again before applying.",
+                            es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+                        )
+                        return
+                    }
+                    guard let data = EagleWalletThemeArtwork.applicationData(for: theme) else {
+                        status = EagleLocalization.text(
+                            en: "The design could not be prepared.",
+                            es: "No se pudo preparar el diseño."
+                        )
+                        return
+                    }
+                    applyreplace(card: card, imgdata: data, themeID: theme.id)
+                },
+                onRestoreOriginal: {
+                    restoreimg(card: card)
+                }
+            )
+        }
         .onChange(of: pickedimgdata) { _ in
             guard let card = pendingcard, let data = pickedimgdata else { return }
             pendingcard = nil
@@ -400,7 +450,7 @@ struct CardView: View {
         return nil
     }
 
-    private func applyreplace(card: carditem, imgdata: Data) {
+    private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
         guard let image = UIImage(data: imgdata) else {
             status = EagleLocalization.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
             return
@@ -425,6 +475,15 @@ struct CardView: View {
             return
         }
 
+        guard let previous = fileAccess.readCompletePreferLocal(
+            path: card.imgpath, maximumSize: 16 * 1024 * 1024
+        ) else {
+            status = EagleLocalization.text(
+                en: "The current card design could not be read. No changes were made.",
+                es: "No se pudo leer el diseño actual de la tarjeta. No se realizó ningún cambio."
+            )
+            return
+        }
         guard backupifneeded(card: card) else {
             promptforrespring = false
             status = EagleLocalization.text(
@@ -433,12 +492,48 @@ struct CardView: View {
             )
             return
         }
-        if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
+        let writeAccepted = fileAccess.writePreferLocal(path: card.imgpath, data: data)
+        let observed = fileAccess.readCompletePreferLocal(
+            path: card.imgpath, maximumSize: 16 * 1024 * 1024
+        )
+        if writeAccepted && observed == data {
+            if let themeID { themeSelection.markApplied(themeID, to: card, artwork: data) }
+            else { themeSelection.clearActive(for: card) }
             clearcache(for: card)
             promptforrespring = true
             status = EagleLocalization.text(en: "The card was updated. Restart the interface now?", es: "La tarjeta se actualizó. ¿Quieres reiniciar la interfaz ahora?")
+        } else if observed != previous {
+            // Restore this card's immediately previous artwork, which may be a
+            // user's custom design rather than the first-copy original backup.
+            let rollbackAccepted = fileAccess.writePreferLocal(path: card.imgpath, data: previous)
+            let restored = fileAccess.readCompletePreferLocal(
+                path: card.imgpath, maximumSize: 16 * 1024 * 1024
+            ) == previous
+            promptforrespring = false
+            if rollbackAccepted && restored {
+                clearcache(for: card)
+                status = EagleLocalization.text(
+                    en: "The new design could not be verified. Your previous design was restored.",
+                    es: "No se pudo verificar el nuevo diseño. Se restauró tu diseño anterior."
+                )
+            } else {
+                status = EagleLocalization.text(
+                    en: "The card may have changed, but recovery could not be verified. The original backup is kept.",
+                    es: "La tarjeta pudo cambiar, pero no se pudo verificar la recuperación. Se conserva la copia original."
+                )
+            }
+        } else if observed == previous {
+            promptforrespring = false
+            status = EagleLocalization.text(
+                en: "The new design was not applied. Your previous design is intact.",
+                es: "No se aplicó el nuevo diseño. Tu diseño anterior sigue intacto."
+            )
         } else {
-            status = EagleLocalization.text(en: "The card could not be updated.", es: "No se pudo actualizar la tarjeta.")
+            promptforrespring = false
+            status = EagleLocalization.text(
+                en: "The card write could not be verified. The original backup is kept.",
+                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia original."
+            )
         }
     }
 
@@ -460,12 +555,46 @@ struct CardView: View {
             status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
-        if fileAccess.writePreferLocal(path: card.imgpath, data: data) {
+        guard let previous = fileAccess.readCompletePreferLocal(
+            path: card.imgpath, maximumSize: 16 * 1024 * 1024
+        ) else {
+            status = EagleLocalization.text(
+                en: "The current card design could not be read. No changes were made.",
+                es: "No se pudo leer el diseño actual de la tarjeta. No se realizó ningún cambio."
+            )
+            return
+        }
+        let writeAccepted = fileAccess.writePreferLocal(path: card.imgpath, data: data)
+        let observed = fileAccess.readCompletePreferLocal(
+            path: card.imgpath, maximumSize: 16 * 1024 * 1024
+        )
+        if writeAccepted && observed == data {
+            themeSelection.clearActive(for: card)
             clearcache(for: card)
             promptforrespring = true
             status = EagleLocalization.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")
+        } else if observed != previous {
+            let rollbackAccepted = fileAccess.writePreferLocal(path: card.imgpath, data: previous)
+            let restored = fileAccess.readCompletePreferLocal(
+                path: card.imgpath, maximumSize: 16 * 1024 * 1024
+            ) == previous
+            promptforrespring = false
+            clearcache(for: card)
+            status = rollbackAccepted && restored
+                ? EagleLocalization.text(
+                    en: "The original design could not be verified. Your previous design was restored.",
+                    es: "No se pudo verificar el diseño original. Se restauró tu diseño anterior."
+                )
+                : EagleLocalization.text(
+                    en: "The original design could not be verified, and recovery is uncertain. The backup is kept.",
+                    es: "No se pudo verificar el diseño original y la recuperación es incierta. Se conserva la copia."
+                )
         } else {
-            status = EagleLocalization.text(en: "The original design could not be restored.", es: "No se pudo restaurar el diseño original.")
+            promptforrespring = false
+            status = EagleLocalization.text(
+                en: "The original design could not be verified after writing. The backup is kept.",
+                es: "No se pudo verificar el diseño original después de escribirlo. Se conserva la copia."
+            )
         }
     }
 

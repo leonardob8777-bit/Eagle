@@ -20,6 +20,8 @@ from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 
 
 APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleCore/Media/EagleCustomMediaModels.swift",
+    "EagleCore/Media/EagleCustomMediaDiskStore.swift",
     "EagleCore/Wallpapers/EagleWallpaperCollection.swift",
     "EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift",
     "EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
@@ -153,6 +155,8 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/DockGallery/EagleDockGalleryPreviewReadiness.swift",
 )))
 APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleAdapters/Media/EagleCustomMediaImport.swift",
+    "EagleAdapters/Media/EagleCustomMediaLibrary.swift",
     "EagleAdapters/Preferences/EagleUtilityPreferences.swift",
     "EagleAdapters/Diagnostics/EagleLogFiles.swift",
     "EagleAdapters/Home/EagleReleaseNews.swift",
@@ -251,6 +255,8 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/EagleRemoteMediaPreview.swift",
 )))
 APP_SERVICE_RELATIVE_PATHS = tuple(map(app_source_path, (
+    "EagleServices/Wallet/EagleWalletThemeCatalog.swift",
+    "EagleServices/Wallet/EagleWalletThemeSelection.swift",
     "EagleServices/Files/EagleDirectoryStore.swift",
     "EagleServices/Files/EagleDirectoryListingSource.swift",
     "EagleServices/Files/EagleFileContentServices.swift",

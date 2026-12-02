@@ -59,6 +59,7 @@ struct DockGalleryView: View {
     @State private var session: EagleDockGallerySession = .init()
     @State private var needsNewVisitOnResume = false
     @State private var showAccessSetup = false
+    @State private var showCustomMedia = false
 
     private var selectedRemoteID: String {
         get { session.selectedRemoteID }
@@ -113,6 +114,13 @@ struct DockGalleryView: View {
         // Refresh in the navigation bar, as in Island Gallery.
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
+                Button { showCustomMedia = true } label: {
+                    Image(systemName: "photo.on.rectangle.angled")
+                }
+                .accessibilityLabel(EagleLocalization.text(en: "Your Dock media", es: "Tus archivos del Dock"))
+                .accessibilityIdentifier("eagle-dock-custom-media")
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button { Task { await remoteGallery.load(force: true) } } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -121,6 +129,9 @@ struct DockGalleryView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCustomMedia) {
+            NavigationStack { EagleCustomMediaView(surface: .dock) }
+        }
         .sheet(isPresented: $showAccessSetup) {
             NavigationStack {
                 ScrollView {

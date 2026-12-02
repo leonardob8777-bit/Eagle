@@ -60,6 +60,7 @@ struct IslandGalleryView: View {
     @State private var motionPaused = false
     @State private var applying = false
     @State private var showAccess = false
+    @State private var showCustomMedia = false
     @State private var rememberedSelections: [IslandGalleryFilter: String] = [:]
 
     private var artworks: [IslandGalleryArtwork] {
@@ -163,6 +164,13 @@ struct IslandGalleryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showCustomMedia = true } label: {
+                        Image(systemName: "photo.on.rectangle.angled")
+                    }
+                    .accessibilityLabel(EagleLocalization.text(en: "Your Island media", es: "Tus archivos de Island"))
+                    .accessibilityIdentifier("eagle-island-custom-media")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { Task { await loadCatalog(force: true) } } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -171,6 +179,9 @@ struct IslandGalleryView: View {
                 }
             }
             .sheet(isPresented: $showAccess) { accessSheet }
+            .sheet(isPresented: $showCustomMedia) {
+                NavigationStack { EagleCustomMediaView(surface: .island) }
+            }
             .task { await loadCatalog() }
             .task { await EagleLikes.shared.refresh(.island, favorites: favorites) }
             .onAppear { restoreSelection() }

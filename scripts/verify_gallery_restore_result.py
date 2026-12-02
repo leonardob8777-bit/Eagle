@@ -13,7 +13,7 @@ from eagle_project_paths import app_source_path
 repo = Path(__file__).resolve().parents[1]
 evaluators = []
 for surface in ("Island", "Dock"):
-    source = (repo / app_source_path(f"views/new/{surface}GalleryView.swift")).read_text()
+    source = (repo / app_source_path(f"EagleAdapters/Access/Eagle{surface}GalleryExecutor.swift")).read_text()
     flag = "1" if surface == "Island" else "1 << 5"
     assert f"private let {surface.lower()}Flag: UInt32 = {flag}\n" in source
     start = source.index("        guard response.targetPID == response.springBoardPID else {")

@@ -1,0 +1,267 @@
+import AVFoundation
+import CoreTransferable
+import Foundation
+import ImageIO
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Only validated, bounded media reaches the private library. Import never
+/// calls a system-effect executor or retains a Photos-provided path.
+nonisolated struct EagleCustomMediaPrepared: Sendable {
+    let format: EagleCustomMediaFormat
+    let pixelWidth: Int
+    let pixelHeight: Int
+    let duration: Double?
+    let thumbnail: Data
+    let data: Data?
+    let temporaryFile: EagleCustomMediaTemporaryFile?
+}
+
+nonisolated final class EagleCustomMediaTemporaryFile: @unchecked Sendable {
+    let url: URL
+    init(_ url: URL) { self.url = url }
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
+private nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
+    let prepared: EagleCustomMediaPrepared
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            try await Self.decode(received.file)
+        }
+    }
+
+    @concurrent
+    private static func decode(_ url: URL) async throws -> Self {
+        try Task.checkCancellation()
+        let size = try EagleCustomMediaDecoder.regularFileSize(url)
+        guard size <= EagleCustomMediaPolicy.maxPhotoInputBytes else {
+            throw EagleCustomMediaError.fileTooLarge
+        }
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
+              let type = CGImageSourceGetType(source),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        guard EagleCustomMediaPolicy.validDimensions(width: width, height: height, source: true) else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+
+        if type as String == UTType.gif.identifier {
+            guard size <= EagleCustomMediaPolicy.maxGIFInputBytes else {
+                throw EagleCustomMediaError.fileTooLarge
+            }
+            let count = CGImageSourceGetCount(source)
+            guard count > 1, count <= EagleCustomMediaPolicy.maxGIFFrames else {
+                throw EagleCustomMediaError.invalidImage
+            }
+            var duration = 0.0
+            for index in 0..<count {
+                try Task.checkCancellation()
+                guard let frame = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+                      let frameWidth = frame[kCGImagePropertyPixelWidth] as? Int,
+                      let frameHeight = frame[kCGImagePropertyPixelHeight] as? Int,
+                      EagleCustomMediaPolicy.validDimensions(width: frameWidth, height: frameHeight, source: false) else {
+                    throw EagleCustomMediaError.invalidDimensions
+                }
+                let gif = frame[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+                let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
+                    ?? (gif?[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue ?? 0.1
+                guard delay.isFinite, delay >= 0.02 else { throw EagleCustomMediaError.invalidImage }
+                duration += delay
+                guard duration <= EagleCustomMediaPolicy.maxDuration else {
+                    throw EagleCustomMediaError.durationExceeded
+                }
+            }
+            guard let image = EagleCustomMediaDecoder.thumbnail(source, maxPixelSize: EagleCustomMediaPolicy.thumbnailDimension),
+                  let thumbnail = EagleCustomMediaDecoder.jpeg(image, quality: 0.78),
+                  thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes else {
+                throw EagleCustomMediaError.invalidImage
+            }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard data.count == size else { throw EagleCustomMediaError.invalidImage }
+            return Self(prepared: .init(format: .gif, pixelWidth: width, pixelHeight: height,
+                                        duration: duration, thumbnail: thumbnail, data: data,
+                                        temporaryFile: nil))
+        }
+
+        guard type as String == UTType.png.identifier || type as String == UTType.jpeg.identifier ||
+                type as String == UTType.heic.identifier || type as String == UTType.heif.identifier else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        guard let image = EagleCustomMediaDecoder.thumbnail(
+            source, maxPixelSize: EagleCustomMediaPolicy.photoDecodeDimension
+        ) else { throw EagleCustomMediaError.invalidImage }
+        try Task.checkCancellation()
+        let hasAlpha = EagleCustomMediaDecoder.hasAlpha(image)
+        let format: EagleCustomMediaFormat = hasAlpha ? .png : .jpeg
+        guard let normalized = EagleCustomMediaDecoder.encode(image, format: format),
+              normalized.count <= EagleCustomMediaPolicy.maxPhotoInputBytes,
+              let preview = EagleCustomMediaDecoder.thumbnail(source, maxPixelSize: EagleCustomMediaPolicy.thumbnailDimension),
+              let thumbnail = EagleCustomMediaDecoder.jpeg(preview, quality: 0.78),
+              thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        return Self(prepared: .init(format: format, pixelWidth: image.width, pixelHeight: image.height,
+                                    duration: nil, thumbnail: thumbnail, data: normalized,
+                                    temporaryFile: nil))
+    }
+}
+
+private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @unchecked Sendable {
+    let file: EagleCustomMediaTemporaryFile
+    let format: EagleCustomMediaFormat
+
+    private init(url: URL, format: EagleCustomMediaFormat) {
+        self.file = EagleCustomMediaTemporaryFile(url)
+        self.format = format
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            try await Self.copy(received.file)
+        }
+    }
+
+    @concurrent
+    private static func copy(_ source: URL) async throws -> Self {
+        try Task.checkCancellation()
+        let size = try EagleCustomMediaDecoder.regularFileSize(source)
+        guard size <= EagleCustomMediaPolicy.maxVideoInputBytes else {
+            throw EagleCustomMediaError.fileTooLarge
+        }
+        let format: EagleCustomMediaFormat
+        switch source.pathExtension.lowercased() {
+        case "mp4": format = .mp4
+        case "m4v": format = .m4v
+        default: format = .mov
+        }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EagleMedia-\(UUID().uuidString)")
+            .appendingPathExtension(format.fileExtension)
+        do {
+            try FileManager.default.copyItem(at: source, to: destination)
+            try Task.checkCancellation()
+            guard try EagleCustomMediaDecoder.regularFileSize(destination) == size else {
+                throw EagleCustomMediaError.invalidVideo
+            }
+            return Self(url: destination, format: format)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+}
+
+nonisolated enum EagleCustomMediaDecoder {
+    static func regularFileSize(_ url: URL) throws -> Int {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true,
+              let size = values.fileSize, size > 0 else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        return size
+    }
+
+    static func thumbnail(_ source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+
+    static func hasAlpha(_ image: CGImage) -> Bool {
+        switch image.alphaInfo {
+        case .first, .last, .premultipliedFirst, .premultipliedLast: true
+        default: false
+        }
+    }
+
+    static func jpeg(_ image: CGImage, quality: Double) -> Data? {
+        encode(image, format: .jpeg, quality: quality)
+    }
+
+    static func encode(_ image: CGImage, format: EagleCustomMediaFormat, quality: Double = 0.86) -> Data? {
+        let data = NSMutableData()
+        let type = format == .png ? UTType.png.identifier : UTType.jpeg.identifier
+        guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+}
+
+@MainActor
+enum EagleCustomMediaImport {
+    static func load(_ item: PhotosPickerItem) async throws -> EagleCustomMediaPrepared {
+        try Task.checkCancellation()
+        if item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }) {
+            guard let photo = try await item.loadTransferable(type: EagleCustomMediaPhotoTransfer.self) else {
+                throw EagleCustomMediaError.invalidImage
+            }
+            try Task.checkCancellation()
+            return photo.prepared
+        }
+        guard item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
+              let movie = try await item.loadTransferable(type: EagleCustomMediaMovieTransfer.self) else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        let file = movie.file
+        let format = movie.format
+        let worker = Task.detached(priority: .userInitiated) {
+            try await video(file: file, format: format)
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: { worker.cancel() }
+    }
+
+    nonisolated private static func video(file: EagleCustomMediaTemporaryFile, format: EagleCustomMediaFormat) async throws -> EagleCustomMediaPrepared {
+        try Task.checkCancellation()
+        let url = file.url
+        let size = try EagleCustomMediaDecoder.regularFileSize(url)
+        guard size <= EagleCustomMediaPolicy.maxVideoInputBytes else { throw EagleCustomMediaError.fileTooLarge }
+        let asset = AVURLAsset(url: url)
+        let (playable, duration) = try await asset.load(.isPlayable, .duration)
+        guard playable, duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0 else {
+            throw EagleCustomMediaError.invalidVideo
+        }
+        guard duration.seconds <= EagleCustomMediaPolicy.maxDuration else {
+            throw EagleCustomMediaError.durationExceeded
+        }
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw EagleCustomMediaError.invalidVideo
+        }
+        let (sizeValue, transform) = try await track.load(.naturalSize, .preferredTransform)
+        let bounds = CGRect(origin: .zero, size: sizeValue).applying(transform).standardized
+        let width = Int(bounds.width.rounded())
+        let height = Int(bounds.height.rounded())
+        guard EagleCustomMediaPolicy.validDimensions(width: width, height: height, source: false) else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+        try Task.checkCancellation()
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: EagleCustomMediaPolicy.thumbnailDimension,
+                                       height: EagleCustomMediaPolicy.thumbnailDimension)
+        let frame = try generator.copyCGImage(at: .zero, actualTime: nil)
+        guard let thumbnail = EagleCustomMediaDecoder.jpeg(frame, quality: 0.78),
+              thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes else {
+            throw EagleCustomMediaError.invalidVideo
+        }
+        try Task.checkCancellation()
+        return .init(format: format, pixelWidth: width, pixelHeight: height,
+                     duration: duration.seconds, thumbnail: thumbnail, data: nil,
+                     temporaryFile: file)
+    }
+}

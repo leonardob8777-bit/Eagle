@@ -1,0 +1,223 @@
+import Foundation
+
+/// App-container persistence for imported media. The index is published only
+/// after the media and thumbnail are complete. A failed import leaves the
+/// previous index and every previous asset intact.
+nonisolated struct EagleCustomMediaDiskStore: Sendable {
+    let root: URL
+
+    init(root: URL = EagleCustomMediaPolicy.defaultRoot) {
+        self.root = root
+    }
+
+    private var assetsDirectory: URL { root.appendingPathComponent("Assets", isDirectory: true) }
+    private var thumbnailsDirectory: URL { root.appendingPathComponent("Thumbnails", isDirectory: true) }
+    private var indexURL: URL { root.appendingPathComponent("Library.json") }
+
+    private struct Index: Codable {
+        let version: Int
+        let assets: [EagleCustomMediaAsset]
+    }
+
+    func mediaURL(for asset: EagleCustomMediaAsset) -> URL {
+        assetsDirectory.appendingPathComponent(asset.id.uuidString)
+            .appendingPathExtension(asset.format.fileExtension)
+    }
+
+    func thumbnailURL(for asset: EagleCustomMediaAsset) -> URL {
+        thumbnailsDirectory.appendingPathComponent(asset.id.uuidString)
+            .appendingPathExtension("jpg")
+    }
+
+    func verifiedMediaURL(for asset: EagleCustomMediaAsset) throws -> URL {
+        guard let stored = try load().first(where: { $0.id == asset.id }),
+              stored == asset else {
+            throw EagleCustomMediaError.assetMissing
+        }
+        return mediaURL(for: stored)
+    }
+
+    func load() throws -> [EagleCustomMediaAsset] {
+        let fm = FileManager.default
+        try ensureDirectories(fm)
+        guard let size = try regularFileSizeIfPresent(indexURL) else { return [] }
+        guard size <= 256 * 1024 else { throw EagleCustomMediaError.libraryUnavailable }
+        let data = try Data(contentsOf: indexURL)
+        guard data.count == size,
+              let index = try? JSONDecoder().decode(Index.self, from: data),
+              index.version == 1,
+              index.assets.count <= EagleCustomMediaPolicy.maxAssetsPerSurface * EagleCustomMediaSurface.allCases.count else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        var ids = Set<UUID>()
+        for asset in index.assets {
+            guard ids.insert(asset.id).inserted,
+                  valid(asset),
+                  try regularFileSizeIfPresent(mediaURL(for: asset)) == asset.byteCount,
+                  let thumbnailSize = try regularFileSizeIfPresent(thumbnailURL(for: asset)),
+                  thumbnailSize <= EagleCustomMediaPolicy.maxThumbnailBytes else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+        }
+        for surface in EagleCustomMediaSurface.allCases {
+            let subset = index.assets.filter { $0.surface == surface }
+            guard subset.count <= EagleCustomMediaPolicy.maxAssetsPerSurface,
+                  subset.reduce(Int64(0), { $0 + $1.byteCount }) <= EagleCustomMediaPolicy.maxBytesPerSurface else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+        }
+        return index.assets
+    }
+
+    func save(
+        data: Data?, temporaryFile: URL?, thumbnail: Data,
+        format: EagleCustomMediaFormat, pixelWidth: Int, pixelHeight: Int,
+        duration: Double?, for surface: EagleCustomMediaSurface
+    ) throws -> EagleCustomMediaAsset {
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        try ensureDirectories(fm)
+        let old = try load()
+        let byteCount: Int64
+        if let data, temporaryFile == nil {
+            byteCount = Int64(data.count)
+        } else if let temporaryFile, data == nil {
+            byteCount = try regularFileSize(temporaryFile)
+        } else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        guard byteCount > 0, byteCount <= maxBytes(for: format),
+              thumbnail.count > 3, thumbnail.starts(with: [0xFF, 0xD8]),
+              thumbnail.suffix(2).elementsEqual([0xFF, 0xD9]),
+              thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes,
+              EagleCustomMediaPolicy.validDimensions(
+                width: pixelWidth, height: pixelHeight, source: false
+              ), validDuration(duration, format: format) else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        let existing = old.filter { $0.surface == surface }
+        guard existing.count < EagleCustomMediaPolicy.maxAssetsPerSurface,
+              existing.reduce(Int64(0), { $0 + $1.byteCount }) <=
+                EagleCustomMediaPolicy.maxBytesPerSurface - byteCount else {
+            throw EagleCustomMediaError.libraryFull
+        }
+
+        let asset = EagleCustomMediaAsset(
+            id: UUID(), surface: surface, format: format,
+            pixelWidth: pixelWidth, pixelHeight: pixelHeight,
+            byteCount: byteCount, duration: duration,
+            createdAt: Date(), edit: .init()
+        )
+        let destination = mediaURL(for: asset)
+        let thumbnailDestination = thumbnailURL(for: asset)
+        let staging = assetsDirectory.appendingPathComponent(".import-\(asset.id.uuidString)")
+        defer { try? fm.removeItem(at: staging) }
+        do {
+            if let data {
+                try data.write(to: staging, options: .withoutOverwriting)
+            } else if let temporaryFile {
+                try fm.copyItem(at: temporaryFile, to: staging)
+            }
+            guard try regularFileSize(staging) == byteCount else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+            try Task.checkCancellation()
+            try fm.moveItem(at: staging, to: destination)
+            try thumbnail.write(to: thumbnailDestination, options: .withoutOverwriting)
+            guard try regularFileSize(thumbnailDestination) == Int64(thumbnail.count) else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+            try Task.checkCancellation()
+            try persist([asset] + old)
+            return asset
+        } catch {
+            try? fm.removeItem(at: destination)
+            try? fm.removeItem(at: thumbnailDestination)
+            throw error
+        }
+    }
+
+    func updateEdit(id: UUID, edit: EagleCustomMediaEdit) throws -> [EagleCustomMediaAsset] {
+        guard edit.isValid else { throw EagleCustomMediaError.invalidEdit }
+        var assets = try load()
+        guard let index = assets.firstIndex(where: { $0.id == id }) else {
+            throw EagleCustomMediaError.assetMissing
+        }
+        assets[index].edit = edit
+        try persist(assets)
+        return assets
+    }
+
+    func delete(id: UUID) throws -> [EagleCustomMediaAsset] {
+        let assets = try load()
+        guard let asset = assets.first(where: { $0.id == id }) else {
+            throw EagleCustomMediaError.assetMissing
+        }
+        let remaining = assets.filter { $0.id != id }
+        // Commit removal before unlinking bytes. A crash may leave an orphan,
+        // but never an index entry pointing to a file removed by this action.
+        try persist(remaining)
+        try? FileManager.default.removeItem(at: mediaURL(for: asset))
+        try? FileManager.default.removeItem(at: thumbnailURL(for: asset))
+        return remaining
+    }
+
+    private func persist(_ assets: [EagleCustomMediaAsset]) throws {
+        let data = try JSONEncoder().encode(Index(version: 1, assets: assets))
+        guard data.count <= 256 * 1024 else { throw EagleCustomMediaError.libraryFull }
+        try data.write(to: indexURL, options: .atomic)
+    }
+
+    private func valid(_ asset: EagleCustomMediaAsset) -> Bool {
+        let duration = validDuration(asset.duration, format: asset.format)
+        return asset.byteCount > 0 && asset.byteCount <= maxBytes(for: asset.format) &&
+            EagleCustomMediaPolicy.validDimensions(width: asset.pixelWidth, height: asset.pixelHeight, source: false) &&
+            duration && asset.edit.isValid
+    }
+
+    private func validDuration(_ value: Double?, format: EagleCustomMediaFormat) -> Bool {
+        if format.kind == .photo { return value == nil }
+        guard let value else { return false }
+        return value.isFinite && value > 0 && value <= EagleCustomMediaPolicy.maxDuration
+    }
+
+    private func maxBytes(for format: EagleCustomMediaFormat) -> Int64 {
+        switch format.kind {
+        case .photo: EagleCustomMediaPolicy.maxPhotoInputBytes
+        case .gif: EagleCustomMediaPolicy.maxGIFInputBytes
+        case .video: EagleCustomMediaPolicy.maxVideoInputBytes
+        }
+    }
+
+    private func ensureDirectories(_ fm: FileManager) throws {
+        for directory in [root, assetsDirectory, thumbnailsDirectory] {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+            let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink != true else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+        }
+    }
+
+    private func regularFileSize(_ url: URL) throws -> Int64 {
+        guard let size = try regularFileSizeIfPresent(url) else {
+            throw EagleCustomMediaError.assetMissing
+        }
+        return size
+    }
+
+    private func regularFileSizeIfPresent(_ url: URL) throws -> Int64? {
+        let fm = FileManager.default
+        if (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true,
+              let size = values.fileSize, size > 0 else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        return Int64(size)
+    }
+}

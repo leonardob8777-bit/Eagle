@@ -1,0 +1,51 @@
+# Eagle: Custom Media y Card Theme Gallery
+
+Fecha: 2 de diciembre de 2026. Especificación funcional proporcionada por el desarrollador para la rama `feature/eagle-custom-media-gallery`.
+
+## Base y límites comprobados antes de implementar
+
+- Base estable de comparación: `origin/main` (`318b9c9`). Base de trabajo: `independence/integration` (`1b84650`), conservada intacta junto con la estable.
+- La integración conserva los identificadores de instalación y preferencias existentes, separa más lógica de app y acceso en componentes Eagle y conserva el backend nativo heredado. Eagle sigue siendo derivado de Lara bajo AGPL-3.0.
+- Ambas bases admiten Prepare en iOS 26.0 y 26.0.1 para hardware permitido. Island Gallery, Dock Gallery y Aura bloquean sus efectos en iOS 26; Prepare no demuestra que estas funciones sean compatibles allí.
+- Los ejecutores de Island y Dock reciben paquetes de fotogramas con dimensiones y formatos concretos. Ninguno acepta directamente una foto o un video de Photos. La conversión a un paquete nativo y su aplicación requieren validación de la ruta completa, lectura del resultado en el dispositivo y restauración selectiva.
+
+## Dynamic Island — Custom Media
+
+Conservar todos los estilos existentes. Permitir importar fotografías y videos desde la galería del dispositivo, ajustar recorte, posición y escala, previsualizar antes de aplicar, reproducir videos en bucle cuando sea viable, guardar y reutilizar personalizaciones, eliminar recursos importados y restaurar la apariencia original.
+
+La primera entrega de esta fase separa claramente biblioteca y vista previa local de la aplicación en SpringBoard. Una vista previa correcta no acredita un efecto aplicado. La acción nativa solo se habilitará después de comprobar el formato, el dispositivo, la versión, el resultado en destino y la recuperación.
+
+## Dock — Custom Media
+
+Compartir la infraestructura de importación, validación y biblioteca con Island. Permitir fotografías y videos propios, vista previa con proporciones del Dock, recorte, escala, posición y transparencia, y bucle de animación cuando sea viable. Guardar y reutilizar recursos, conservar las funciones actuales de ocultar o modificar el Dock y proporcionar restauración completa del estado original.
+
+Evaluar consumo de memoria, almacenamiento y batería. Las restricciones de formato del ejecutor nativo y los límites por versión/dispositivo se comunican en la interfaz antes de cualquier intento de aplicación.
+
+## Card — Theme Gallery
+
+Ampliar la sección Card actual sin crear otro tipo de tarjeta ni sustituir su implementación. Incorporar temas prediseñados con miniaturas y vista previa individual, categorías, favoritos, identificación del tema activo y restauración del original. El catálogo debe permitir añadir temas en versiones futuras. Los recursos visuales deben ser originales o contar con permiso adecuado.
+
+La aplicación utiliza la ruta existente de Card, incluidos sus respaldos y comprobaciones. La vista previa y la selección no se presentan como cambios aplicados al sistema.
+
+## Arquitectura y puertas de validación
+
+1. Una biblioteca Eagle compartida valida tamaño, formato, dimensiones y duración antes de guardar medios, limita el trabajo en memoria y almacena metadatos y miniaturas con nombres seguros. Los ajustes de encuadre son datos persistidos por recurso y superficie.
+2. Island y Dock consumen esa biblioteca en vistas independientes. La importación, edición y eliminación no requieren Prepare ni modifican el sistema. Las opciones de aplicación y restauración existentes permanecen separadas.
+3. Card reutiliza descubrimiento de tarjetas, escritura, respaldo y restauración actuales. Los temas prediseñados solo aportan arte y metadatos.
+4. Verificar compilación, importación de archivos válidos e inválidos, persistencia, eliminación, recorte y vista previa, accesibilidad y regresiones de funciones existentes. Medir rendimiento y batería en dispositivo para contenido animado.
+5. Registrar para cada efecto nativo: modelo, chip, iOS/build, commit de Eagle, operación, resultado, lectura en destino, restauración y anomalías. Sin esas pruebas, el efecto permanece **pendiente de validación física**.
+
+No se amplían los gates nativos de iOS ni se cambian las protecciones de seguridad para implementar estas vistas.
+
+## Estado de implementación de esta rama
+
+- La biblioteca compartida importa fotos, videos y GIF compatibles desde Photos, guarda copias privadas, miniaturas y ajustes por recurso. Sus límites actuales son 24 MiB por foto, 12 MiB por GIF, 120 MiB por video, 30 segundos y 40 recursos/512 MiB por superficie. Las imágenes fijas se normalizan antes de guardarse; los videos se conservan como archivo validado. Se rechazan rutas simbólicas y un índice o archivo ausente.
+- Island y Dock ya abren la biblioteca local desde sus galerías, muestran previsualización con recorte, escala y posición, y Dock incluye transparencia. La reproducción de video se pausa al salir, pasar a segundo plano o activar Reducir movimiento. El GIF conserva su primer fotograma en esta vista; su animación de vista previa requiere trabajo adicional.
+- La conversión de recursos propios a los paquetes nativos de 17 fotogramas de Island o 1/17 fotogramas de Dock **no está implementada**. Estas vistas no ofrecen Aplicar al sistema ni declaran un recurso propio como activo. Las funciones de Apply y Restore de los estilos existentes siguen en las galerías principales.
+- Card Theme Gallery incorpora diez diseños abstractos generados localmente, con categorías, miniaturas, favoritos y vista previa. Aplica mediante el flujo Card existente, comprueba bytes después de escribir y conserva la copia original. La insignia de activo depende de la lectura actual de la tarjeta. Su efecto visible y restauración aún requieren prueba física.
+
+Validación local del 2 de diciembre de 2026: build iOS arm64e Debug sin firma correcto; verificador del almacén (persistencia, ajustes, autorización obsoleta, symlink y borrado selectivo), galería Card (tipos y selección), respaldo Card, resultado Restore de Island/Dock, cobertura vietnamita y pertenencia de 290 fuentes al proyecto pasaron. Se generó un IPA local de Release con firma ad hoc; no es una instalación verificada en un dispositivo ni una publicación. La conexión de dispositivos del Mac no estuvo disponible para ejecutar pruebas físicas. No se publicó compatibilidad nueva.
+
+Artefacto local: `build/Eagle.ipa` (13 588 802 bytes; SHA-256 `e9bff86b172bf28d77ce1405a6e13cce10f9da5e5c933c64511e2287466df7b8`). El ZIP pasó verificación de integridad y contiene `com.leonardobaptiste.laracustom`, versión 1.0.7 (102). Se genera con `./scripts/build_ipa.sh` y debe firmarse para el dispositivo de prueba antes de intentar una instalación.
+
+Los ejecutores nativos actuales de Island y Dock aceptan las versiones iOS 17/18 que ya soportaban; iOS 26 está cerrado para esos efectos, aunque Prepare pueda admitir 26.0/26.0.1 en hardware elegible. La biblioteca y sus vistas previas son funciones locales de la app y no demuestran un cambio en SpringBoard. El formato nativo requiere 17 fotogramas PNG de 1200×500 para Island, y 1 o 17 fotogramas de 1146×318 para Dock; falta convertir con seguridad fotos y videos propios a esos paquetes y medir el efecto en un dispositivo. Card requiere prueba física de escritura, lectura, aspecto visible y restauración en una tarjeta compatible.

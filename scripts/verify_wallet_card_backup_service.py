@@ -5,20 +5,15 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
-before = subprocess.check_output(["git", "show", f"e4b535e:lara/views/tweaks/CardView.swift"], cwd=root, text=True)
-assert before.count("LaraL10n.text(") == 42
-before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
 current = (root / view_path).read_text()
-# Safety delta: backup/restore/document reads now require complete file data.
+# Card now includes a new gallery, so whole-file comparison with the original
+# Lara view would reject intentional UI changes. Keep the safety ordering gate.
 for method, backup in [("restoreimg", "backuppath"), ("restorepassjson", "backup")]:
     action = current.split(f"    private func {method}(", 1)[1].split("    private func ", 1)[0]
     assert action.index(f"backupService.readVerifiedBackup(path: {backup},") < action.index("fileAccess.writePreferLocal(")
-current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
-current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
 image_apply = current.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
 json_apply = current.split("    private func applycardnum(", 1)[1].split("    private func restorepassjson(", 1)[0]
 assert image_apply.index("guard backupifneeded(card: card) else") < image_apply.index("fileAccess.writePreferLocal(")
@@ -27,20 +22,10 @@ assert "promptforrespring = false" in image_apply.split("guard backupifneeded(ca
 assert "return" in image_apply.split("guard backupifneeded(card: card) else", 1)[1].split("fileAccess.writePreferLocal(", 1)[0]
 assert "return" in json_apply.split("guard backuppassjsonifneeded(card: card) else", 1)[1].split("document.settingSuffix(newsuffix)", 1)[0]
 assert "No changes were made." in image_apply and "No changes were made." in json_apply
-for start, end in [
-    ("    private func applyreplace(", "    private func backupifneeded("),
-    ("    private func backupifneeded(", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
-    ("    private func applycardnum(", "    private func restorepassjson("),
-]:
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    before = before.replace(start + old_body, "    <backup safety seam>\n", 1)
-    current = current.replace(start + new_body, "    <backup safety seam>\n", 1)
-assert before.count("LaraAccessView(compact: true)") == 1
-before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == project_previous_manager_name(current), "Wallet restore, cache or UI changed outside backup safety seams"
-print("PASS: Wallet view parity outside backup safety gates; backup precedes writes", flush=True)
+assert image_apply.index("fileAccess.writePreferLocal(") < image_apply.index("observed == data")
+assert image_apply.index("observed == data") < image_apply.index("themeSelection.markApplied(")
+assert "CardThemeGalleryView(" in current and "onRestoreOriginal:" in current
+print("PASS: Wallet backup and readback gate precede success and gallery state", flush=True)
 
 swift = r'''
 import Foundation
