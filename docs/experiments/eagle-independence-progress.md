@@ -1,5 +1,33 @@
 # Eagle independence progress — 2026-11-09
 
+## Real app boundary and Styles cache refresh — 2026-12-01
+
+The active `Eagle` scheme is the production app and its wallpaper gallery calls
+the production installer. `preview/EagleInterfacePreview` is a separate visual
+fixture. The uncommitted Dock/Island local media preview was saved as a
+reversible Git stash named `WIP SurfacePreview visual-only 2026-12-01` and is
+absent from the active source tree. It never installed a system effect.
+
+Styles downloads now keep the prior verified cache entry until a replacement
+has been written. New entries store payload and SHA-256 together in one atomic
+file, preventing a failed second write from deleting or mismatching the
+previous entry. Existing Eagle and Lara cache pairs remain readable through
+the established one-time migration rules. An invalid new entry does not fall
+back to older bytes, and explicit removal clears both formats. The focused
+cache fixture passed 23 scratch cases plus cross-process migration and removal.
+After removing the local preview from the active tree, clean unsigned iOS
+arm64e app builds passed in Debug and Release. Both have the same file inventory,
+`Info.plist` and directly bundled localization files as the `c5f1d1d` build
+products. Generated `Assets.car` and App Intents NLU bytes differ across builds;
+this comparison does not claim byte-identical bundles.
+
+This change does not expand iOS admission or validate Kamui or worse_query on
+a device. Installation, visible effects and selective restoration remain
+separate physical tests. A read-only device inventory found one available
+physical iPhone 16 Pro on iOS 18.6.2 (22G100), and no available iOS 27 device.
+No app installation was attempted. The current build logs are under
+`build/eagle-real-app-20261201/`.
+
 ## Feature availability in the Compatibility Center — 2026-11-20
 
 The Compatibility Center lists wallpaper preview and sharing, and photo and

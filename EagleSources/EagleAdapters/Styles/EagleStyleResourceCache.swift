@@ -9,6 +9,7 @@ final class EagleStyleResourceCache {
     private let fm: FileManager
     private let clearedKey = "eagle.completeStyles.cacheMigration.cleared"
     private let handledPrefix = "eagle.completeStyles.cacheMigration.handled."
+    private let recordPrefix = Data("EagleStyleCacheV2\n".utf8)
     private var handledKeys = Set<String>()
     private var legacyCleared = false
 
@@ -23,6 +24,11 @@ final class EagleStyleResourceCache {
     func verifiedData(for url: URL, maximumSize: Int) -> Data? {
         let key = resourceKey(url)
         let current = paths(in: directory, key: key)
+        let record = recordPath(in: directory, key: key)
+        if entryExists(record) {
+            markHandled(key)
+            return verifiedData(at: record, maximumSize: maximumSize)
+        }
         if entryExists(current.data) || entryExists(current.digest) {
             markHandled(key)
             return verifiedData(at: current, maximumSize: maximumSize)
@@ -45,20 +51,20 @@ final class EagleStyleResourceCache {
         markHandled(key)
         guard isDirectory(directory) else { throw CocoaError(.fileWriteUnknown) }
         let current = paths(in: directory, key: key)
-        for entry in [current.data, current.digest] where entryExists(entry) {
+        let record = recordPath(in: directory, key: key)
+        for entry in [current.data, current.digest, record] where entryExists(entry) {
             let attributes = try fm.attributesOfItem(atPath: entry.path)
             guard attributes[.type] as? FileAttributeType == .typeRegular else {
                 throw CocoaError(.fileWriteUnknown)
             }
         }
-        do {
-            try data.write(to: current.data, options: .atomic)
-            try digest(data).write(to: current.digest, atomically: true, encoding: .utf8)
-        } catch {
-            try? fm.removeItem(at: current.data)
-            try? fm.removeItem(at: current.digest)
-            throw error
-        }
+        // One atomic file keeps the payload and its digest in the same
+        // generation. A failed refresh leaves the previous verified entry.
+        var encoded = recordPrefix
+        encoded.append(contentsOf: digest(data).utf8)
+        encoded.append(0x0A)
+        encoded.append(data)
+        try encoded.write(to: record, options: .atomic)
     }
 
     func remove(_ url: URL) {
@@ -66,6 +72,7 @@ final class EagleStyleResourceCache {
         markHandled(key)
         guard isDirectory(directory) else { return }
         let current = paths(in: directory, key: key)
+        try? fm.removeItem(at: recordPath(in: directory, key: key))
         try? fm.removeItem(at: current.data)
         try? fm.removeItem(at: current.digest)
     }
@@ -90,6 +97,10 @@ final class EagleStyleResourceCache {
 
     private func paths(in folder: URL, key: String) -> (data: URL, digest: URL) {
         (folder.appendingPathComponent(key + ".resource"), folder.appendingPathComponent(key + ".sha256"))
+    }
+
+    private func recordPath(in folder: URL, key: String) -> URL {
+        folder.appendingPathComponent(key + ".entry")
     }
 
     private func entryExists(_ url: URL) -> Bool {
@@ -122,6 +133,24 @@ final class EagleStyleResourceCache {
               let expected = try? String(contentsOf: pair.digest, encoding: .utf8),
               digest(data) == expected else { return nil }
         return data
+    }
+
+    private func verifiedData(at record: URL, maximumSize: Int) -> Data? {
+        let headerSize = recordPrefix.count + 65
+        guard maximumSize > 0, maximumSize <= Int.max - headerSize,
+              isDirectory(record.deletingLastPathComponent()),
+              let attributes = try? fm.attributesOfItem(atPath: record.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber,
+              size.int64Value > Int64(headerSize),
+              size.int64Value <= Int64(maximumSize + headerSize),
+              let bytes = try? Data(contentsOf: record, options: .mappedIfSafe),
+              bytes.count > headerSize, bytes.count <= maximumSize + headerSize,
+              bytes.starts(with: recordPrefix),
+              bytes[recordPrefix.count + 64] == 0x0A else { return nil }
+        let data = bytes.subdata(in: headerSize..<bytes.count)
+        let expected = bytes.subdata(in: recordPrefix.count..<(recordPrefix.count + 64))
+        return Data(digest(data).utf8) == expected ? data : nil
     }
 
     private func importLegacy(_ data: Data, to pair: (data: URL, digest: URL)) throws {

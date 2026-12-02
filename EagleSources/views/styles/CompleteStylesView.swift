@@ -98,7 +98,6 @@ private final class CompleteStyleResourceCache {
             return CompleteStyleCachedResource(data: cached, cameFromCache: true)
         }
 
-        remove(url)
         var lastError: Error = CompleteStyleEngineError.badDownload
 
         for attempt in 0..<2 {

@@ -43,6 +43,10 @@ enum CompleteStyleEngineError: Error { case cacheWriteFailed }
     reference += "}\n"
     adapter = root / app_source_path("EagleAdapters/Styles/EagleStyleResourceCache.swift")
     assert "URLSession" not in adapter.read_text(), "Disk cache acquired live transport"
+    downloader = declaration((root / app_source_path("views/styles/CompleteStylesView.swift")).read_text(),
+                             "private final class CompleteStyleResourceCache")
+    resource = declaration(downloader, "    func resource(")
+    assert "remove(url)" not in resource, "Refresh discards a verified cache entry before download succeeds"
     with tempfile.TemporaryDirectory(prefix="eagle-style-cache-fixture-") as directory:
         work = Path(directory)
         frozen = work / "Reference.swift"

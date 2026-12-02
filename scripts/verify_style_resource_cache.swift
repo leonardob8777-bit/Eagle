@@ -48,6 +48,9 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
         let folder = root.appendingPathComponent(legacy ? "LaraCompleteStyles" : "EagleCompleteStyles")
         return (folder.appendingPathComponent(key(url) + ".resource"), folder.appendingPathComponent(key(url) + ".sha256"))
     }
+    static func record(_ root: URL, url: URL = url) -> URL {
+        root.appendingPathComponent("EagleCompleteStyles/").appendingPathComponent(key(url) + ".entry")
+    }
     static func require(_ value: @autoclosure () throws -> Bool, _ message: String) {
         do { let result = try value(); precondition(result, "FAIL: " + message) }
         catch { preconditionFailure("FAIL: \(message): \(error)") }
@@ -181,6 +184,39 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                 try preserved(root)
                 try? fm.removeItem(at: root.appendingPathComponent("EagleCompleteStyles"))
                 require(EagleStyleResourceCache(cachesDirectory: root, defaults: defaults).verifiedData(for: url, maximumSize: 100) == nil, "failed/competing import remained eligible later")
+            }
+        }
+        try scratch(base) { root, defaults in
+            try pair(root, legacy: false)
+            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let replacement = Data([9, 8, 7])
+            try cache.store(replacement, for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == replacement, "replacement record did not become authoritative")
+            require(try Data(contentsOf: paths(root, legacy: false).data) == payload, "replacement changed the previous pair")
+            let reloaded = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            require(reloaded.verifiedData(for: url, maximumSize: 100) == replacement, "new record did not survive reinitialization")
+            let second = Data([6, 5, 4, 3])
+            try cache.store(second, for: url)
+            require(reloaded.verifiedData(for: url, maximumSize: 100) == second, "existing record was not replaced")
+            var damaged = try Data(contentsOf: record(root))
+            damaged[damaged.count - 1] ^= 1
+            try damaged.write(to: record(root), options: .atomic)
+            require(reloaded.verifiedData(for: url, maximumSize: 100) == nil, "corrupt record revived older pair")
+            cache.remove(url)
+            require(!fm.fileExists(atPath: record(root).path), "remove left the record behind")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove revived older bytes")
+        }
+        for existingRecord in [false, true] {
+            try scratch(base) { root, defaults in
+                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+                if existingRecord { try cache.store(payload, for: url) }
+                else { try pair(root, legacy: false) }
+                let folder = root.appendingPathComponent("EagleCompleteStyles")
+                try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+                defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+                do { try cache.store(Data([9, 8, 7]), for: url); preconditionFailure("FAIL: replacement unexpectedly succeeded") } catch {}
+                require(cache.verifiedData(for: url, maximumSize: 100) == payload, "failed replacement lost the previous verified entry")
+                require(fm.fileExists(atPath: record(root).path) == existingRecord, "failed replacement published a new record")
             }
         }
         try scratch(base) { root, defaults in
