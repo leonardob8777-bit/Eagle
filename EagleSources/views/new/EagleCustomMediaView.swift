@@ -73,6 +73,8 @@ struct EagleCustomMediaView: View {
                     .frame(height: 50)
                     .foregroundStyle(Color.white)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(importing || applying)
@@ -191,6 +193,8 @@ struct EagleCustomMediaView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(selectedAsset == nil || applying || importing)
