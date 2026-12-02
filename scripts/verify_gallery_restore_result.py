@@ -17,7 +17,7 @@ for surface in ("Island", "Dock"):
     flag = "1" if surface == "Island" else "1 << 5"
     assert f"private let {surface.lower()}Flag: UInt32 = {flag}\n" in source
     start = source.index("        guard response.targetPID == response.springBoardPID else {")
-    end_marker = "        guard let style else {" if surface == "Island" else "        guard style != nil || remote != nil else {"
+    end_marker = "        guard let style else {" if surface == "Island" else "        guard style != nil || remote != nil || customID != nil else {"
     end = source.index(end_marker, start)
     body = source[start:end]
     assert body.count(f"clearVerified{surface}(springBoardPID: response.springBoardPID)") == 1

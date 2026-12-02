@@ -48,6 +48,24 @@ final class DockGalleryExecutor {
         await run(style: style, remote: nil, directory: nil, intensity: intensity, restoring: false)
     }
 
+    func applyCustom(_ asset: EagleCustomMediaAsset) async -> DockGalleryApplyResult {
+        guard asset.surface == .dock else {
+            return failure(en: "Choose a Dock photo or video.", es: "Elige una foto o un video para el Dock.")
+        }
+        do {
+            let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
+            let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
+            return await run(style: nil, remote: nil, directory: nil,
+                             custom: package, customID: asset.id,
+                             intensity: 0.72, restoring: false)
+        } catch {
+            return failure(
+                en: "The custom Dock media could not be prepared. Your Dock was not changed.",
+                es: "No se pudo preparar el archivo del Dock. El Dock no se cambió."
+            )
+        }
+    }
+
     fileprivate func applyRemote(
         _ theme: EagleDockGalleryTheme,
         directory: URL,
@@ -56,7 +74,7 @@ final class DockGalleryExecutor {
         await run(style: nil, remote: theme, directory: directory, intensity: intensity, restoring: false)
     }
 
-    fileprivate func restore() async -> DockGalleryApplyResult {
+    func restore() async -> DockGalleryApplyResult {
         await run(style: nil, remote: nil, directory: nil, restoring: true)
     }
 
@@ -64,6 +82,8 @@ final class DockGalleryExecutor {
         style: EagleDockGalleryBuiltInTheme?,
         remote: EagleDockGalleryTheme?,
         directory: URL?,
+        custom: EagleCustomMediaFramePackage? = nil,
+        customID: UUID? = nil,
         intensity: Double = 0.72,
         restoring: Bool
     ) async -> DockGalleryApplyResult {
@@ -130,9 +150,10 @@ final class DockGalleryExecutor {
 
         let processBox = DockGalleryRemoteCallBox(process)
         let rgb = style?.rgb ?? remote?.rgb ?? (0, 0, 0)
-        let mode = Int32(remote == nil ? (style?.rawValue ?? 0) : 35)
-        let remoteDirectory = directory?.path
-        let remoteDuration = remote?.duration ?? 0
+        let mode = Int32(remote == nil && custom == nil ? (style?.rawValue ?? 0) : 35)
+        let remoteDirectory = custom?.directory.path ?? directory?.path
+        let remoteFrameCount = custom?.frameCount ?? remote?.frameCount ?? 0
+        let remoteDuration = custom?.duration ?? remote?.duration ?? 0
         let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
         let response: DockGalleryNativeResponse = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -146,7 +167,7 @@ final class DockGalleryExecutor {
                     eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))
                     if let remoteDirectory {
                         return remoteDirectory.withCString { path in
-                            eagle_configure_remote_dock_gallery(path, Int32(remote?.frameCount ?? 0), remoteDuration)
+                            eagle_configure_remote_dock_gallery(path, Int32(remoteFrameCount), remoteDuration)
                             defer { eagle_configure_remote_dock_gallery(nil, 0, 0) }
                             return eagle_set_aura_studio(
                                 processBox.value, rgb.0, rgb.1, rgb.2,
@@ -220,16 +241,18 @@ final class DockGalleryExecutor {
                 )
             )
         }
-        guard style != nil || remote != nil else {
+        guard style != nil || remote != nil || customID != nil else {
             return failure(en: "No theme was selected.", es: "No se seleccionó ningún tema.")
         }
         if let style {
             persistVerified(style, springBoardPID: response.springBoardPID)
         } else if let remote {
             persistVerified(remote, springBoardPID: response.springBoardPID)
+        } else if let customID {
+            persistVerified(customID: customID, springBoardPID: response.springBoardPID)
         }
         UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
-        let title = style?.title ?? remote?.localizedTitle ?? ""
+        let title = style?.title ?? remote?.localizedTitle ?? EagleLocalization.text(en: "Custom media", es: "Archivo propio")
         return DockGalleryApplyResult(
             succeeded: true,
             message: EagleLocalization.text(
@@ -258,6 +281,7 @@ final class DockGalleryExecutor {
         defaults.set(Int(style.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
         defaults.set(Int(style.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
         defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
+        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
     }
 
     private func persistVerified(
@@ -275,9 +299,28 @@ final class DockGalleryExecutor {
         defaults.set(35, forKey: "eagle.auraStudio.activeDockMode")
         defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
         defaults.set(theme.id, forKey: "eagle.dockGallery.activeRemoteID")
+        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
         defaults.set(Int(theme.rgb.0), forKey: "eagle.auraStudio.activeDockRed")
         defaults.set(Int(theme.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
         defaults.set(Int(theme.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
+    }
+
+    private func persistVerified(customID: UUID, springBoardPID: Int32) {
+        let defaults = UserDefaults.standard
+        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        var flags = savedPID == Int(springBoardPID)
+            ? EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags")) & supportedFlags
+            : 0
+        flags |= dockFlag
+        defaults.set(Int(flags), forKey: "eagle.auraStudio.activeFlags")
+        defaults.set(Int(springBoardPID), forKey: "eagle.auraStudio.activeSpringBoardPID")
+        defaults.set(35, forKey: "eagle.auraStudio.activeDockMode")
+        defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
+        defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
+        defaults.set(customID.uuidString, forKey: "eagle.customMedia.activeDockID")
+        defaults.set(0, forKey: "eagle.auraStudio.activeDockRed")
+        defaults.set(0, forKey: "eagle.auraStudio.activeDockGreen")
+        defaults.set(0, forKey: "eagle.auraStudio.activeDockBlue")
     }
 
     private func clearVerifiedDock(springBoardPID: Int32? = nil) {
@@ -288,6 +331,7 @@ final class DockGalleryExecutor {
         defaults.set(0, forKey: "eagle.auraStudio.activeDockMode")
         defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
         defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
+        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
         if flags == 0 {
             defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
         } else if let springBoardPID {

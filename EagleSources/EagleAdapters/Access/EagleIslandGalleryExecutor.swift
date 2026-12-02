@@ -50,6 +50,23 @@ final class IslandGalleryExecutor {
         )
     }
 
+    func applyCustom(_ asset: EagleCustomMediaAsset) async -> IslandGalleryApplyResult {
+        guard asset.surface == .island else {
+            return failure(en: "Choose an Island photo or video.", es: "Elige una foto o un video para Island.")
+        }
+        do {
+            let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
+            let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
+            return await run(style: .singularityLive, restoring: false,
+                             custom: package, customID: asset.id)
+        } catch {
+            return failure(
+                en: "The custom Island media could not be prepared. Your Island was not changed.",
+                es: "No se pudo preparar el archivo de Island. Island no se cambió."
+            )
+        }
+    }
+
     func restore() async -> IslandGalleryApplyResult {
         await run(style: nil, restoring: true)
     }
@@ -58,6 +75,8 @@ final class IslandGalleryExecutor {
         style: IslandGalleryStyle?,
         restoring: Bool,
         liveTheme: IslandLiveTheme? = nil,
+        custom: EagleCustomMediaFramePackage? = nil,
+        customID: UUID? = nil,
         shadowIntensity: Double = 0.72
     ) async -> IslandGalleryApplyResult {
         // Views can disappear and be reopened while a package is downloading.
@@ -119,7 +138,9 @@ final class IslandGalleryExecutor {
         }
 
         let liveDirectory: URL?
-        if style == .singularityLive && !restoring {
+        if let custom, !restoring {
+            liveDirectory = custom.directory
+        } else if style == .singularityLive && !restoring {
             do {
                 liveDirectory = try await IslandLiveMedia.prepare(theme: liveTheme)
             } catch {
@@ -142,7 +163,7 @@ final class IslandGalleryExecutor {
         log(
             "begin",
             "op=\(operationID) action=\(restoring ? "restore" : "apply") " +
-                "mode=\(style?.rawValue ?? 0) liveID=\(liveTheme?.id ?? "singularity-live") device=\(compatibility.modelIdentifier) " +
+                "mode=\(style?.rawValue ?? 0) liveID=\(customID?.uuidString ?? liveTheme?.id ?? "singularity-live") device=\(compatibility.modelIdentifier) " +
                 "display=\(AuraStudioDisplayGeometry.current.isDisplayZoomed ? "zoomed" : "standard")"
         )
 
@@ -302,9 +323,12 @@ final class IslandGalleryExecutor {
             style: style,
             springBoardPID: response.springBoardPID,
             liveTheme: liveTheme,
+            customID: customID,
             shadowIntensity: Double(requestedShadowIntensity) / 100.0
         )
-        let title = liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title
+        let title = customID == nil
+            ? (liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title)
+            : EagleLocalization.text(en: "Custom media", es: "Archivo propio")
         if style == .singularityLive && UIAccessibility.isReduceMotionEnabled {
             return IslandGalleryApplyResult(
                 succeeded: true,
@@ -333,6 +357,7 @@ final class IslandGalleryExecutor {
         style: IslandGalleryStyle,
         springBoardPID: Int32,
         liveTheme: IslandLiveTheme? = nil,
+        customID: UUID? = nil,
         shadowIntensity: Double
     ) {
         let defaults = UserDefaults.standard
@@ -353,9 +378,15 @@ final class IslandGalleryExecutor {
         defaults.set(Int(rgb.green), forKey: "eagle.auraStudio.activeIslandGreen")
         defaults.set(Int(rgb.blue), forKey: "eagle.auraStudio.activeIslandBlue")
         if style == .singularityLive {
-            defaults.set(liveTheme?.id ?? "singularity-live", forKey: "eagle.islandGallery.activeLiveID")
+            defaults.set(customID.map { "custom-\($0.uuidString)" } ?? liveTheme?.id ?? "singularity-live",
+                         forKey: "eagle.islandGallery.activeLiveID")
         } else {
             defaults.removeObject(forKey: "eagle.islandGallery.activeLiveID")
+        }
+        if let customID {
+            defaults.set(customID.uuidString, forKey: "eagle.customMedia.activeIslandID")
+        } else {
+            defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
         }
     }
 
@@ -367,6 +398,7 @@ final class IslandGalleryExecutor {
         defaults.set(0, forKey: "eagle.auraStudio.activeIslandMode")
         defaults.set(0, forKey: "eagle.auraStudio.activeMode")
         defaults.removeObject(forKey: "eagle.islandGallery.activeLiveID")
+        defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
         if flags == 0 {
             defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
         } else if let springBoardPID {

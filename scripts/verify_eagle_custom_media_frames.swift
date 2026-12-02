@@ -1,0 +1,134 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+@main
+enum CustomFrameChecks {
+    static func main() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "eagle-custom-frame-check-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let source = temp.appendingPathComponent("source.png")
+        try makeSource().write(to: source)
+
+        let dock = EagleCustomMediaAsset(
+            id: UUID(), surface: .dock, format: .png,
+            pixelWidth: 200, pixelHeight: 100, byteCount: Int64(try Data(contentsOf: source).count),
+            duration: nil, createdAt: Date(),
+            edit: .init(opacity: 0.4)
+        )
+        let dockPackage = try await EagleCustomMediaFrameRenderer.prepare(
+            asset: dock, source: source, maskImage: nil
+        )
+        precondition(dockPackage.frameCount == 1)
+        let dockFrame = try decode(dockPackage.directory.appendingPathComponent("frame01.png"))
+        precondition(dockFrame.width == 1146 && dockFrame.height == 318)
+        precondition(alpha(dockFrame, x: 0, y: 0) == 0)
+        let centerAlpha = alpha(dockFrame, x: 573, y: 159)
+        precondition((90...115).contains(centerAlpha), "Dock opacity was not carried into PNG")
+
+        let island = EagleCustomMediaAsset(
+            id: UUID(), surface: .island, format: .png,
+            pixelWidth: 200, pixelHeight: 100, byteCount: dock.byteCount,
+            duration: nil, createdAt: Date(), edit: .init()
+        )
+        let islandPackage = try await EagleCustomMediaFrameRenderer.prepare(
+            asset: island, source: source, maskImage: makeMask()
+        )
+        precondition(islandPackage.frameCount == 17)
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: islandPackage.directory, includingPropertiesForKeys: nil
+        )
+        precondition(entries.count == 17)
+        let first = islandPackage.directory.appendingPathComponent("frame01.png")
+        let last = islandPackage.directory.appendingPathComponent("frame17.png")
+        let firstBytes = try Data(contentsOf: first)
+        let lastBytes = try Data(contentsOf: last)
+        precondition(firstBytes == lastBytes)
+        let islandFrame = try decode(first)
+        precondition(islandFrame.width == 1200 && islandFrame.height == 500)
+        precondition(alpha(islandFrame, x: 0, y: 0) == 0)
+        precondition(alpha(islandFrame, x: 600, y: 250) == 255)
+        let bundledMask = try decode(URL(fileURLWithPath:
+            "EagleSources/other/media.xcassets/PhotoAuraVortex.imageset/PhotoAuraVortex.png"))
+        let bundledPackage = try await EagleCustomMediaFrameRenderer.prepare(
+            asset: island, source: source, maskImage: bundledMask
+        )
+        let bundledFrame = try decode(bundledPackage.directory.appendingPathComponent("frame01.png"))
+        precondition(alpha(bundledFrame, x: 0, y: 0) == 0)
+        precondition(alpha(bundledFrame, x: 600, y: 250) > 0)
+        if CommandLine.arguments.count > 1 {
+            let movie = URL(fileURLWithPath: CommandLine.arguments[1])
+            let video = EagleCustomMediaAsset(
+                id: UUID(), surface: .dock, format: .mp4,
+                pixelWidth: 320, pixelHeight: 180,
+                byteCount: Int64(try Data(contentsOf: movie).count),
+                duration: 1, createdAt: Date(), edit: .init()
+            )
+            let moviePackage = try await EagleCustomMediaFrameRenderer.prepare(
+                asset: video, source: movie, maskImage: nil
+            )
+            precondition(moviePackage.frameCount == 17)
+            let firstMovieFrame = try Data(contentsOf: moviePackage.directory.appendingPathComponent("frame01.png"))
+            let fourthMovieFrame = try Data(contentsOf: moviePackage.directory.appendingPathComponent("frame04.png"))
+            precondition(firstMovieFrame != fourthMovieFrame, "Video frames should differ")
+        }
+        print("PASS: Dock capsule opacity and Island alpha mask, dimensions, 1/17 frames")
+    }
+
+    static func makeSource() -> Data {
+        let context = bitmap(width: 200, height: 100)
+        context.setFillColor(CGColor(red: 0.1, green: 0.4, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        return png(context.makeImage()!)
+    }
+
+    static func makeMask() -> CGImage {
+        let context = bitmap(width: 1200, height: 500)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 100, y: 70, width: 1000, height: 360))
+        return context.makeImage()!
+    }
+
+    static func bitmap(width: Int, height: Int) -> CGContext {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    }
+
+    static func png(_ image: CGImage) -> Data {
+        let output = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(
+            output, UTType.png.identifier as CFString, 1, nil
+        )!
+        CGImageDestinationAddImage(destination, image, nil)
+        precondition(CGImageDestinationFinalize(destination))
+        return output as Data
+    }
+
+    static func decode(_ url: URL) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        return image
+    }
+
+    static func alpha(_ image: CGImage, x: Int, y: Int) -> UInt8 {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        bytes.withUnsafeMutableBytes { raw in
+            let context = CGContext(
+                data: raw.baseAddress, width: image.width, height: image.height,
+                bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                    CGBitmapInfo.byteOrder32Big.rawValue
+            )!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes[(y * image.width + x) * 4 + 3]
+    }
+}

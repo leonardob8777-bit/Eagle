@@ -19,8 +19,11 @@ struct EagleCustomMediaView: View {
     @State private var selectedID: UUID?
     @State private var draftEdit = EagleCustomMediaEdit()
     @State private var importing = false
+    @State private var applying = false
+    @State private var activeID: String?
     @State private var showDeleteConfirmation = false
     @State private var status: String?
+    @State private var statusSucceeded: Bool?
 
     private var savedAssets: [EagleCustomMediaAsset] {
         library.items.filter { $0.surface == surface }
@@ -51,7 +54,11 @@ struct EagleCustomMediaView: View {
                     es: "Vista previa en Eagle. La apariencia del sistema no ha cambiado."
                 ))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 12))
 
                 PhotosPicker(
                     selection: $pickerSelection,
@@ -63,9 +70,12 @@ struct EagleCustomMediaView: View {
                         systemImage: "photo.badge.plus"
                     )
                     .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .foregroundStyle(Color.white)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(importing)
+                .buttonStyle(.plain)
+                .disabled(importing || applying)
                 .accessibilityIdentifier("eagle-custom-media-import")
 
                 if importing {
@@ -75,7 +85,11 @@ struct EagleCustomMediaView: View {
                 if let status {
                     Text(status)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(statusSucceeded == false ? Color.red : Color.primary)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityIdentifier("eagle-custom-media-status")
                 }
 
@@ -101,6 +115,7 @@ struct EagleCustomMediaView: View {
                 Button(EagleLocalization.text(en: "Done", es: "Listo")) { dismiss() }
             }
         }
+        .safeAreaInset(edge: .bottom) { applyBar }
         .confirmationDialog(
             EagleLocalization.text(en: "Delete this imported media?", es: "¿Eliminar este archivo importado?"),
             isPresented: $showDeleteConfirmation
@@ -118,7 +133,10 @@ struct EagleCustomMediaView: View {
             guard let pickerSelection else { return }
             await importSelection(pickerSelection)
         }
-        .onAppear { synchronizeSelection() }
+        .onAppear {
+            activeID = UserDefaults.standard.string(forKey: activeKey)
+            synchronizeSelection()
+        }
         .onChange(of: savedAssets.map(\.id)) { _ in synchronizeSelection() }
         .onChange(of: selectedID) { _ in synchronizeSelection() }
         .onChange(of: scenePhase) { _ in updatePlayback() }
@@ -131,15 +149,130 @@ struct EagleCustomMediaView: View {
             Text(EagleLocalization.text(en: "System effect", es: "Efecto del sistema"))
                 .font(.headline)
             Text(EagleLocalization.text(
-                en: "Your photo or video is saved in Eagle. Applying custom media to the system still needs native verification. Existing Gallery styles and Restore remain on the previous screen.",
-                es: "Tu foto o video está guardado en Eagle. Aplicar medios propios al sistema todavía requiere verificación nativa. Los estilos y Restaurar siguen en la pantalla anterior."
+                en: "Apply sends verified PNG frames through the existing Gallery engine on supported iOS 17/18 devices. A preview alone does not change the system. GIF uses its first frame.",
+                es: "Aplicar envía fotogramas PNG verificados mediante el motor Gallery existente en dispositivos iOS 17/18 compatibles. La vista previa no cambia el sistema. GIF usa su primer fotograma."
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)
+            if selectedAsset?.kind == .video {
+                Text(EagleLocalization.text(
+                    en: "Up to the first 2.83 seconds of the video loop after Apply.",
+                    es: "Se repiten hasta los primeros 2,83 segundos del video tras Aplicar."
+                ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var activeKey: String {
+        surface == .island ? "eagle.customMedia.activeIslandID" : "eagle.customMedia.activeDockID"
+    }
+
+    private var applyBar: some View {
+        VStack(spacing: 8) {
+            if let asset = selectedAsset, isVerifiedActive(asset) {
+                Label(EagleLocalization.text(en: "Applied on this SpringBoard session", es: "Aplicado en esta sesión de SpringBoard"),
+                      systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
+            }
+            HStack(spacing: 10) {
+                Button { applySelected() } label: {
+                    Group {
+                        if applying { ProgressView().tint(.white) }
+                        else { Text(EagleLocalization.text(en: "Apply", es: "Aplicar")) }
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedAsset == nil || applying || importing)
+                .accessibilityIdentifier("eagle-custom-media-apply")
+
+                Button { restoreOriginal() } label: {
+                    Text(EagleLocalization.text(en: "Restore original", es: "Restaurar original"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                        .frame(height: 50)
+                        .padding(.horizontal, 12)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(applying || importing)
+                .accessibilityIdentifier("eagle-custom-media-restore")
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(.regularMaterial)
+    }
+
+    private func isVerifiedActive(_ asset: EagleCustomMediaAsset) -> Bool {
+        let defaults = UserDefaults.standard
+        let expectedFlag: UInt32 = surface == .island ? 1 : (1 << 5)
+        let flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags"))
+        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        return activeID == asset.id.uuidString && flags & expectedFlag == expectedFlag &&
+            savedPID > 0 && savedPID == Int(currentPID)
+    }
+
+    private func applySelected() {
+        guard let asset = selectedAsset, !applying else { return }
+        do {
+            try library.updateEdit(id: asset.id, edit: draftEdit)
+        } catch {
+            status = EagleLocalization.text(en: "Adjustments could not be saved.", es: "No se pudieron guardar los ajustes.")
+            statusSucceeded = false
+            return
+        }
+        guard let saved = library.items.first(where: { $0.id == asset.id }) else { return }
+        applying = true
+        status = EagleLocalization.text(en: "Preparing media…", es: "Preparando el archivo…")
+        statusSucceeded = nil
+        Task { @MainActor in
+            let result: (Bool, String)
+            if surface == .island {
+                let applied = await IslandGalleryExecutor.shared.applyCustom(saved)
+                result = (applied.succeeded, applied.message)
+            } else {
+                let applied = await DockGalleryExecutor.shared.applyCustom(saved)
+                result = (applied.succeeded, applied.message)
+            }
+            status = result.1
+            statusSucceeded = result.0
+            activeID = UserDefaults.standard.string(forKey: activeKey)
+            applying = false
+        }
+    }
+
+    private func restoreOriginal() {
+        guard !applying else { return }
+        applying = true
+        status = nil
+        statusSucceeded = nil
+        Task { @MainActor in
+            let result: (Bool, String)
+            if surface == .island {
+                let restored = await IslandGalleryExecutor.shared.restore()
+                result = (restored.succeeded, restored.message)
+            } else {
+                let restored = await DockGalleryExecutor.shared.restore()
+                result = (restored.succeeded, restored.message)
+            }
+            status = result.1
+            statusSucceeded = result.0
+            activeID = UserDefaults.standard.string(forKey: activeKey)
+            applying = false
+        }
     }
 
     private var librarySection: some View {
@@ -235,7 +368,7 @@ struct EagleCustomMediaView: View {
         }
         .padding(16)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .disabled(importing)
+        .disabled(importing || applying)
     }
 
     private func editorSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, id: UUID) -> some View {
@@ -349,6 +482,15 @@ private struct EagleCustomMediaStage: View {
                     .scaleEffect(edit.scale)
                     .offset(x: edit.offsetX * width * 0.5, y: edit.offsetY * height * 0.5)
                     .opacity(surface == .dock ? edit.opacity : 1)
+                    .mask {
+                        if surface == .island {
+                            Image("PhotoAuraVortex")
+                                .resizable()
+                                .frame(width: width, height: height)
+                        } else {
+                            Rectangle().fill(.white)
+                        }
+                    }
                 } else {
                     Label(EagleLocalization.text(en: "Choose your media", es: "Elige un archivo"), systemImage: "photo")
                         .font(.subheadline)
@@ -371,9 +513,9 @@ private struct EagleCustomMediaStage: View {
             }
         }
         .aspectRatio(surface == .island ? 2.4 : 3.6, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: surface == .island ? 48 : 28))
+        .clipShape(RoundedRectangle(cornerRadius: surface == .island ? 48 : 999))
         .overlay {
-            RoundedRectangle(cornerRadius: surface == .island ? 48 : 28)
+            RoundedRectangle(cornerRadius: surface == .island ? 48 : 999)
                 .strokeBorder(.white.opacity(0.16), lineWidth: 1)
         }
         .frame(maxWidth: .infinity)

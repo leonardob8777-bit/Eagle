@@ -1,0 +1,216 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// A short-lived, validated frame directory for the existing Island/Dock
+/// native renderers. SpringBoard receives PNG pixels, never a user video URL.
+nonisolated final class EagleCustomMediaFramePackage: @unchecked Sendable {
+    let directory: URL
+    let frameCount: Int
+    let duration: Double
+
+    init(directory: URL, frameCount: Int, duration: Double) {
+        self.directory = directory
+        self.frameCount = frameCount
+        self.duration = duration
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
+}
+
+private nonisolated final class EagleCustomMediaMask: @unchecked Sendable {
+    let image: CGImage
+    init(_ image: CGImage) { self.image = image }
+}
+
+nonisolated enum EagleCustomMediaFrameRenderer {
+    private static let fps = 6.0
+    private static let animatedFrameCount = 17
+    private static let maxFrameBytes = 2 * 1_048_576
+    private static let maxPackageBytes = 30 * 1_048_576
+
+    @MainActor
+    static func prepare(
+        asset: EagleCustomMediaAsset,
+        source: URL
+    ) async throws -> EagleCustomMediaFramePackage {
+        guard asset.surface == .island || asset.surface == .dock,
+              asset.edit.isValid, source.isFileURL else {
+            throw EagleCustomMediaError.unsupportedFormat
+        }
+        let maskImage: CGImage?
+        if asset.surface == .island {
+            #if canImport(UIKit)
+            guard let image = UIImage(named: "PhotoAuraVortex")?.cgImage,
+                  image.width == 1200, image.height == 500 else {
+                throw EagleCustomMediaError.invalidImage
+            }
+            maskImage = image
+            #else
+            throw EagleCustomMediaError.invalidImage
+            #endif
+        } else {
+            maskImage = nil
+        }
+        return try await prepare(asset: asset, source: source, maskImage: maskImage)
+    }
+
+    @MainActor
+    static func prepare(
+        asset: EagleCustomMediaAsset,
+        source: URL,
+        maskImage: CGImage?
+    ) async throws -> EagleCustomMediaFramePackage {
+        guard asset.edit.isValid, source.isFileURL,
+              asset.surface == .dock || maskImage != nil else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        let mask = maskImage.map(EagleCustomMediaMask.init)
+        let worker = Task.detached(priority: .userInitiated) {
+            try render(asset: asset, source: source, mask: mask)
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: { worker.cancel() }
+    }
+
+    private static func render(
+        asset: EagleCustomMediaAsset,
+        source: URL,
+        mask: EagleCustomMediaMask?
+    ) throws -> EagleCustomMediaFramePackage {
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(
+            "EagleCustomFrames-\(UUID().uuidString)", isDirectory: true
+        )
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        do {
+            let animated = asset.kind == .video
+            let frameCount = asset.surface == .island || animated ? animatedFrameCount : 1
+            let duration = animated ? Double(animatedFrameCount) / fps : 1
+            let imageSource: CGImageSource?
+            let generator: AVAssetImageGenerator?
+            if animated {
+                let movie = AVURLAsset(url: source)
+                let video = AVAssetImageGenerator(asset: movie)
+                video.appliesPreferredTrackTransform = true
+                video.maximumSize = CGSize(width: 1600, height: 1600)
+                video.requestedTimeToleranceBefore = .zero
+                video.requestedTimeToleranceAfter = .zero
+                generator = video
+                imageSource = nil
+            } else {
+                guard let image = CGImageSourceCreateWithURL(
+                    source as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary
+                ) else { throw EagleCustomMediaError.invalidImage }
+                imageSource = image
+                generator = nil
+            }
+            var total = 0
+            var stillBytes: Data?
+            for index in 0..<frameCount {
+                try Task.checkCancellation()
+                let bytes: Data
+                if let stillBytes {
+                    bytes = stillBytes
+                } else {
+                    bytes = try autoreleasepool {
+                        let frame: CGImage
+                        if let generator {
+                            guard let clipDuration = asset.duration, clipDuration > 0 else {
+                                throw EagleCustomMediaError.invalidVideo
+                            }
+                            let seconds = min((Double(index) / fps).truncatingRemainder(
+                                dividingBy: clipDuration
+                            ), max(0, clipDuration - 0.001))
+                            frame = try generator.copyCGImage(
+                                at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil
+                            )
+                        } else if let imageSource,
+                                  let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
+                            frame = image
+                        } else {
+                            throw EagleCustomMediaError.invalidImage
+                        }
+                        return try encode(frame: frame, asset: asset, mask: mask?.image)
+                    }
+                    if !animated { stillBytes = bytes }
+                }
+                guard bytes.count > 0, bytes.count <= maxFrameBytes,
+                      total <= maxPackageBytes - bytes.count else {
+                    throw EagleCustomMediaError.fileTooLarge
+                }
+                total += bytes.count
+                try bytes.write(
+                    to: directory.appendingPathComponent(String(format: "frame%02d.png", index + 1)),
+                    options: .withoutOverwriting
+                )
+            }
+            return EagleCustomMediaFramePackage(
+                directory: directory, frameCount: frameCount, duration: duration
+            )
+        } catch {
+            try? fm.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    private static func encode(
+        frame: CGImage,
+        asset: EagleCustomMediaAsset,
+        mask: CGImage?
+    ) throws -> Data {
+        let width = asset.surface == .island ? 1200 : 1146
+        let height = asset.surface == .island ? 500 : 318
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw EagleCustomMediaError.invalidImage }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        context.clear(bounds)
+        if asset.surface == .dock {
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: CGFloat(height) / 2,
+                                   cornerHeight: CGFloat(height) / 2, transform: nil))
+            context.clip()
+            context.setAlpha(asset.edit.opacity)
+        } else if mask == nil {
+            throw EagleCustomMediaError.invalidImage
+        }
+        context.interpolationQuality = .high
+        let sourceWidth = CGFloat(frame.width)
+        let sourceHeight = CGFloat(frame.height)
+        let base = asset.edit.cropMode == .fill
+            ? max(CGFloat(width) / sourceWidth, CGFloat(height) / sourceHeight)
+            : min(CGFloat(width) / sourceWidth, CGFloat(height) / sourceHeight)
+        let scale = base * asset.edit.scale
+        let drawnWidth = sourceWidth * scale
+        let drawnHeight = sourceHeight * scale
+        let x = (CGFloat(width) - drawnWidth) / 2 + asset.edit.offsetX * CGFloat(width) / 2
+        let y = (CGFloat(height) - drawnHeight) / 2 - asset.edit.offsetY * CGFloat(height) / 2
+        context.draw(frame, in: CGRect(x: x, y: y, width: drawnWidth, height: drawnHeight))
+        if let mask {
+            context.setBlendMode(.destinationIn)
+            context.setAlpha(1)
+            context.draw(mask, in: bounds)
+        }
+        guard let output = context.makeImage() else { throw EagleCustomMediaError.invalidImage }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data, UTType.png.identifier as CFString, 1, nil
+        ) else { throw EagleCustomMediaError.invalidImage }
+        CGImageDestinationAddImage(destination, output, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        return data as Data
+    }
+}
