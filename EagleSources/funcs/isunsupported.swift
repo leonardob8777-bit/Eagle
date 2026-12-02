@@ -80,8 +80,8 @@ struct EagleSupportAssessment: Equatable {
                 : "This release is inside the supported iOS 17.0 through iOS 18.7.1 range."
         case .ios260Through2601:
             return spanish
-                ? "Esta versión está dentro del rango compatible de iOS 26.0 a iOS 26.0.1."
-                : "This release is inside the supported iOS 26.0 through iOS 26.0.1 range."
+                ? "Preparar acceso está admitido en iOS 26.0 y 26.0.1 para hardware compatible. Los efectos Island, Dock y Aura siguen bloqueados hasta validación física."
+                : "Prepare access is admitted on iOS 26.0 and 26.0.1 for eligible hardware. Island, Dock and Aura effects remain blocked until physical validation."
         case .belowIOS16:
             return spanish
                 ? "Las versiones anteriores a iOS 16 no son compatibles."

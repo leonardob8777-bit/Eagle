@@ -1386,6 +1386,8 @@ enum EagleChineseText {
         "Apply on this device": "在此设备上应用",
         "Install wallpapers": "安装壁纸",
         "Apply Dock themes": "应用程序坞主题",
+        "Dynamic Island hardware": "灵动岛硬件",
+        "Requires iOS 17 or 18": "需要 iOS 17 或 18",
         "Apply Island themes": "应用灵动岛主题",
         "Aura Studio": "光环工作室",
         "Apply passcode themes": "应用密码主题",

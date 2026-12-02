@@ -52,6 +52,13 @@ final class DockGalleryExecutor {
         guard asset.surface == .dock else {
             return failure(en: "Choose a Dock photo or video.", es: "Elige una foto o un video para el Dock.")
         }
+        let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        guard majorVersion == 17 || majorVersion == 18 else {
+            return failure(
+                en: "Dock Gallery is available only on iOS 17 and iOS 18.",
+                es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
+            )
+        }
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)

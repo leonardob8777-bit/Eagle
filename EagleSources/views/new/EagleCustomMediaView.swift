@@ -396,7 +396,7 @@ struct EagleCustomMediaView: View {
             draftEdit = asset.edit
         }
         if asset.kind == .video {
-            playback.configure(url: asset.mediaURL)
+            playback.configure(url: asset.mediaURL, duration: asset.duration)
         } else {
             playback.stop()
         }
@@ -555,12 +555,19 @@ private final class EagleCustomMediaPlayback: ObservableObject {
     private var looper: AVPlayerLooper?
     private var currentURL: URL?
 
-    func configure(url: URL) {
+    func configure(url: URL, duration: Double?) {
         guard currentURL != url else { return }
         stop()
         currentURL = url
         player.isMuted = true
-        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        let item = AVPlayerItem(url: url)
+        if let duration, duration.isFinite, duration > 0 {
+            let segment = CMTime(seconds: min(duration, 17.0 / 6.0), preferredTimescale: 600)
+            looper = AVPlayerLooper(
+                player: player, templateItem: item,
+                timeRange: CMTimeRange(start: .zero, duration: segment)
+            )
+        }
     }
 
     func setPlaying(_ playing: Bool) {

@@ -1364,6 +1364,8 @@ enum EagleRussianText {
         "Apply on this device": "Применение на этом устройстве",
         "Install wallpapers": "Установить обои",
         "Apply Dock themes": "Применить темы Dock",
+        "Dynamic Island hardware": "Оборудование Dynamic Island",
+        "Requires iOS 17 or 18": "Требуется iOS 17 или 18",
         "Apply Island themes": "Применить темы Dynamic Island",
         "Aura Studio": "Aura Studio",
         "Apply passcode themes": "Применить темы код-пароля",

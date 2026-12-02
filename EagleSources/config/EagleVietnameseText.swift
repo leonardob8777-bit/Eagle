@@ -1433,6 +1433,8 @@ enum EagleVietnameseText {
         "Apply on this device": "Áp dụng trên thiết bị này",
         "Install wallpapers": "Cài đặt hình nền",
         "Apply Dock themes": "Áp dụng chủ đề Dock",
+        "Dynamic Island hardware": "Phần cứng Dynamic Island",
+        "Requires iOS 17 or 18": "Cần iOS 17 hoặc 18",
         "Apply Island themes": "Áp dụng chủ đề Dynamic Island",
         "Aura Studio": "Aura Studio",
         "Apply passcode themes": "Áp dụng chủ đề mật mã",

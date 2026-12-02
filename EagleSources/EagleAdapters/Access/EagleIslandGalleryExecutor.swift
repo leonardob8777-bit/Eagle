@@ -54,6 +54,13 @@ final class IslandGalleryExecutor {
         guard asset.surface == .island else {
             return failure(en: "Choose an Island photo or video.", es: "Elige una foto o un video para Island.")
         }
+        let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        guard majorVersion == 17 || majorVersion == 18 else {
+            return failure(
+                en: "Island Gallery is verified only on iOS 17 and iOS 18.",
+                es: "Galería Island está verificada solo en iOS 17 y iOS 18."
+            )
+        }
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)

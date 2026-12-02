@@ -24,6 +24,7 @@ struct EagleCompatibilityCenterView: View {
         return EagleCompatibilityFeatures(
             prepareAllowed: support.allowsPrepare,
             effectsReady: accessManager.dsready,
+            effectsSupportedOS: [17, 18].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
             sandboxReady: accessManager.sbxready,
             canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
             experimentalWallpapers: experimentalWallpapers,
@@ -44,7 +45,7 @@ struct EagleCompatibilityCenterView: View {
                 )
 
                 statusRow(
-                    title: EagleLocalization.text(en: "Dynamic Island", es: "Isla Dinámica"),
+                    title: EagleLocalization.text(en: "Dynamic Island hardware", es: "Hardware de Isla Dinámica"),
                     value: islandTitle,
                     systemImage: islandIcon,
                     color: islandColor
@@ -262,6 +263,8 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
         case .checksRequired:
             return EagleLocalization.text(en: "Checked when applying", es: "Se comprueba al aplicar")
+        case .unsupportedOS:
+            return EagleLocalization.text(en: "Requires iOS 17 or 18", es: "Requiere iOS 17 o 18")
         case .islandUnavailable:
             return EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
         case .experimental:

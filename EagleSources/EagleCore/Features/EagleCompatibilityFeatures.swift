@@ -4,12 +4,14 @@ nonisolated struct EagleCompatibilityFeatures {
         case requiresPrepare
         case prepareUnavailable
         case checksRequired
+        case unsupportedOS
         case islandUnavailable
         case experimental
     }
 
     let prepareAllowed: Bool
     let effectsReady: Bool
+    let effectsSupportedOS: Bool
     let sandboxReady: Bool
     let canApplyIslandOnDevice: Bool
     let experimentalWallpapers: Bool
@@ -23,7 +25,8 @@ nonisolated struct EagleCompatibilityFeatures {
     }
 
     var effects: Status {
-        prepareStatus(ready: effectsReady)
+        guard effectsSupportedOS else { return .unsupportedOS }
+        return prepareStatus(ready: effectsReady)
     }
 
     var islandEffects: Status {

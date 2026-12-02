@@ -14,6 +14,7 @@ func check(
     _ scenario: String,
     prepareAllowed: Bool = true,
     effectsReady: Bool = false,
+    effectsSupportedOS: Bool = true,
     sandboxReady: Bool = false,
     canApplyIslandOnDevice: Bool = true,
     experimentalWallpapers: Bool = false,
@@ -26,6 +27,7 @@ func check(
     let features = EagleCompatibilityFeatures(
         prepareAllowed: prepareAllowed,
         effectsReady: effectsReady,
+        effectsSupportedOS: effectsSupportedOS,
         sandboxReady: sandboxReady,
         canApplyIslandOnDevice: canApplyIslandOnDevice,
         experimentalWallpapers: experimentalWallpapers,
@@ -72,7 +74,14 @@ check("current readiness is separate from Prepare admission", prepareAllowed: fa
       effectsReady: true, sandboxReady: true,
       wallpaper: .prepareUnavailable, effects: .checksRequired,
       island: .checksRequired, passcodeAndWallet: .checksRequired)
-print("PASS: 10 read-only scenarios, including independent prerequisites and unverified experiments")
+check("iOS 26 before Prepare", effectsSupportedOS: false,
+      wallpaper: .requiresPrepare, effects: .unsupportedOS,
+      island: .unsupportedOS, passcodeAndWallet: .requiresPrepare)
+check("iOS 26 after Prepare", effectsReady: true, effectsSupportedOS: false,
+      sandboxReady: true, canAttemptWallpaperInstallation: true,
+      wallpaper: .checksRequired, effects: .unsupportedOS,
+      island: .unsupportedOS, passcodeAndWallet: .checksRequired)
+print("PASS: 12 read-only scenarios, including iOS 26 Prepare versus SpringBoard effects")
 """
 
 
