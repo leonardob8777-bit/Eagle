@@ -12,6 +12,13 @@ for path in (
     app_source_path("views/tweaks/sbcustomizer/SpringBoardView.swift"),
 ):
     require_no_manager_dependency((root / path).read_text())
+handler = (root / app_source_path("views/tweaks/sbcustomizer/SBCustomizerHandler.swift")).read_text()
+view = (root / app_source_path("views/tweaks/sbcustomizer/SpringBoardView.swift")).read_text()
+assert handler.count("try applyVerified(changes)") == 2
+assert "EagleSpringBoardFileBatch.run(" in handler
+assert 'option.key != "HomeBar"' in view and 'Data("###".utf8)' not in view
+switcher = view.split('if option.sbType! == .switcher {', 1)[1].split('} else {', 2)[1]
+assert "failed = true" in switcher
 
 swift = r'''
 import Foundation
@@ -19,6 +26,10 @@ import Foundation
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var calls: [String] = []
+    var data = Data("valid".utf8)
+    var reportedSize: Int64?
+    func vfssize(path: String) -> Int64 { reportedSize ?? Int64(data.count) }
+    func vfsread(path: String, maxSize: Int) -> Data? { data }
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         calls.append("write:\(target):\(data.count)")
         return (data == Data("valid".utf8), "recorded")
@@ -35,6 +46,11 @@ final class EagleAccessManager {
         let rejected = access.write(Data("bad".utf8), to: target)
         precondition(accepted.ok && accepted.message == "recorded")
         precondition(!rejected.ok && rejected.message == "recorded")
+        precondition(access.readComplete(target, maximumSize: 16) == manager.data)
+        precondition(access.readComplete(target, maximumSize: 2) == nil)
+        manager.reportedSize = Int64(manager.data.count + 1)
+        precondition(access.readComplete(target, maximumSize: 16) == nil)
+        manager.reportedSize = nil
         access.requestRespring()
         precondition(manager.calls == ["write:\(target):5", "write:\(target):3", "respring"])
         precondition(EagleAccessManager.shared.calls.isEmpty)

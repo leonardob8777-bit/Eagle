@@ -55,6 +55,17 @@ class SpringboardColorManager {
         .module: ".materialrecipe",
         .moduleBG: ".materialrecipe"
     ]
+
+    private static func readRecipe(_ url: URL) throws -> Data {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let size = (attributes[.size] as? NSNumber)?.int64Value,
+              size > 0, size <= 16 * 1024 * 1024 else {
+            throw "SpringBoard recipe is empty or too large"
+        }
+        let data = try Data(contentsOf: url)
+        guard data.count == Int(size) else { throw "SpringBoard recipe read was incomplete" }
+        return data
+    }
     
     static func getDictValue(_ dict: [String: Any], _ key: String) -> Any? {
         for (k, v) in dict {
@@ -77,8 +88,10 @@ class SpringboardColorManager {
             return Color.gray
         }
         do {
-            let newData = try Data(contentsOf: bgDir!.appendingPathComponent("\(finalFiles[forType]![0])\(fileExt[forType]!)"))
-            let plist = try PropertyListSerialization.propertyList(from: newData, options: [], format: nil) as! [String: Any]
+            let newData = try readRecipe(bgDir!.appendingPathComponent("\(finalFiles[forType]![0])\(fileExt[forType]!)"))
+            guard let plist = try PropertyListSerialization.propertyList(from: newData, options: [], format: nil) as? [String: Any] else {
+                return Color.gray
+            }
             // get the colors
             let r = getDictValue(plist, "red") as? Double ?? CIColor.gray.red
             let g = getDictValue(plist, "green") as? Double ?? CIColor.gray.green
@@ -99,8 +112,10 @@ class SpringboardColorManager {
             return 30
         }
         do {
-            let newData = try Data(contentsOf: bgDir!.appendingPathComponent("\(finalFiles[forType]![0])\(fileExt[forType]!)"))
-            let plist = try PropertyListSerialization.propertyList(from: newData, options: [], format: nil) as! [String: Any]
+            let newData = try readRecipe(bgDir!.appendingPathComponent("\(finalFiles[forType]![0])\(fileExt[forType]!)"))
+            guard let plist = try PropertyListSerialization.propertyList(from: newData, options: [], format: nil) as? [String: Any] else {
+                return 30
+            }
             // get the blur
             return getDictValue(plist, "blurRadius") as? Double ?? 30
         } catch {
@@ -116,21 +131,15 @@ class SpringboardColorManager {
             throw "File type doesn't exist in table???"
         }
 
+        var changes: [EagleSpringBoardFileBatch.Change] = []
         for file in files {
             guard let url = Bundle.main.url(forResource: file, withExtension: ext) else {
                 throw "No file resource was found!"
             }
-            let replacementFile = try Data(contentsOf: url)
-
-            let result = EagleSpringBoardCustomizerAccess.live.write(
-                replacementFile,
-                to: "\(folder)\(file)\(ext)"
-            )
-
-            if !result.ok {
-                throw "failed to overwrite with replacement file: \(result.message)"
-            }
+            let replacementFile = try readRecipe(url)
+            changes.append(.init(path: "\(folder)\(file)\(ext)", desired: replacementFile))
         }
+        try applyVerified(changes)
     }
     
 //    static func changeColor(plist: [String: Any], color: CIColor, blur: Int) throws {
@@ -158,8 +167,10 @@ class SpringboardColorManager {
             // set the colors
             if url != nil {
                 do {
-                    let plistData = try Data(contentsOf: url!)
-                    var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as! [String: Any]
+                    let plistData = try readRecipe(url!)
+                    guard var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any] else {
+                        throw "Invalid SpringBoard recipe"
+                    }
                     
                     if var firstLevel = plist["baseMaterial"] as? [String : Any], var secondLevel = firstLevel["tinting"] as? [String: Any], var thirdLevel = secondLevel["tintColor"] as? [String: Any] {
                         // set the colors
@@ -194,7 +205,7 @@ class SpringboardColorManager {
                         let path: String = "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)"
                         let newUrl = URL(fileURLWithPath: path)
                         do {
-                            let originalFileSize = try Data(contentsOf: newUrl).count
+                            let originalFileSize = try readRecipe(newUrl).count
                             let newData = try addEmptyData(matchingSize: originalFileSize, to: plist)
                             // save file to background directory
                             if newData.count == originalFileSize {
@@ -231,8 +242,10 @@ class SpringboardColorManager {
             if forType == .switcher {
                 for file in finalFiles[forType]! {
                     let path: String = "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)"
-                    let plistData = try Data(contentsOf: URL(fileURLWithPath: path))
-                    var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as! [String: Any]
+                    let plistData = try readRecipe(URL(fileURLWithPath: path))
+                    guard var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any] else {
+                        throw "Invalid SpringBoard recipe"
+                    }
                     
                     if var firstLevel = plist["baseMaterial"] as? [String : Any], var secondLevel = firstLevel["materialFiltering"] as? [String: Any] {
                         secondLevel["blurRadius"] = blur
@@ -243,7 +256,7 @@ class SpringboardColorManager {
                     
                     let newUrl = URL(fileURLWithPath: path)
                     do {
-                        let originalFileSize = try Data(contentsOf: newUrl).count
+                        let originalFileSize = try readRecipe(newUrl).count
                         let newData = try addEmptyData(matchingSize: originalFileSize, to: plist)
                         // save file to background directory
                         if newData.count == originalFileSize {
@@ -323,20 +336,37 @@ class SpringboardColorManager {
             throw "Could not find the background files directory!"
         }
 
+        var changes: [EagleSpringBoardFileBatch.Change] = []
         for file in files {
             let sourceURL = asTemp
                 ? FileManager.default.temporaryDirectory.appendingPathComponent(file + ext)
                 : bgDir.appendingPathComponent(file + ext)
-            let newData = try Data(contentsOf: sourceURL)
+            let newData = try readRecipe(sourceURL)
 
-            let result = EagleSpringBoardCustomizerAccess.live.write(
-                newData,
-                to: "\(folder)\(file)\(ext)"
-            )
+            changes.append(.init(path: "\(folder)\(file)\(ext)", desired: newData))
+        }
+        try applyVerified(changes)
+    }
 
-            if !result.ok {
-                throw "failed to overwrite with replacement file: \(result.message)"
-            }
+    static func applyVerified(
+        _ changes: [EagleSpringBoardFileBatch.Change],
+        access: EagleSpringBoardCustomizerAccess = .live
+    ) throws {
+        let outcome = EagleSpringBoardFileBatch.run(
+            changes: changes,
+            maximumSize: 16 * 1024 * 1024,
+            read: { access.readComplete($0, maximumSize: $1) },
+            write: { access.write($1, to: $0).ok }
+        )
+        switch outcome {
+        case .applied, .alreadyDesired:
+            return
+        case .rejected(let path):
+            throw "SpringBoard recipe was rejected before writing: \(path)"
+        case .recovered(let path):
+            throw "SpringBoard write was not verified; previous files were restored: \(path)"
+        case .recoveryUnverified(let path):
+            throw "SpringBoard write and recovery could not be verified: \(path)"
         }
     }
     

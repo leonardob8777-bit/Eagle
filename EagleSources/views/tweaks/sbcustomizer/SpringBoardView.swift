@@ -51,12 +51,12 @@ struct SpringBoardView: View {
     // list of options
     @State var tweakOptions: [GeneralOption] = [
         .init(value: getDefaultStr(forKey: "Dock"), key: "Dock", sbType: .dock, title: NSLocalizedString("Dock", comment: "Springboard tool"), imageName: "dock.rectangle", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
-        .init(value: getDefaultStr(forKey: "HomeBar"), key: "HomeBar", title: NSLocalizedString("Home Bar", comment: "Springboard tool"), imageName: "iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Disabled"], maxVers: 26.0),
+        .init(value: getDefaultStr(forKey: "HomeBar"), key: "HomeBar", title: NSLocalizedString("Home Bar", comment: "Springboard tool"), imageName: "iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Disabled"]),
         .init(value: getDefaultStr(forKey: "FolderBG"), key: "FolderBG", sbType: .folder, title: NSLocalizedString("Folder Background", comment: "Springboard tool"), imageName: "folder", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "FolderBlur"), key: "FolderBlur", sbType: .folderBG, title: NSLocalizedString("Folder Blur", comment: "Springboard tool"), imageName: "folder.circle", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "CCModuleBG"), key: "CCModuleBG", sbType: .module, title: NSLocalizedString("CC Module Background", comment: "Springboard tool"), shortTitle: "CC Module BG", imageName: "switch.2", fileType: OverwritingFileTypes.cc, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "CCBG"), key: "CCBG", sbType: .moduleBG, title: NSLocalizedString("CC Background Blur", comment: "Springboard tool"), imageName: "switch.2", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
-        .init(value: getDefaultStr(forKey: "Switcher"), key: "Switcher", sbType: .switcher, title: NSLocalizedString("App Switcher Blur", comment: "Springboard tool"), imageName: "apps.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Blur", "Disabled"], maxVers: 26.0),
+        .init(value: getDefaultStr(forKey: "Switcher"), key: "Switcher", sbType: .switcher, title: NSLocalizedString("App Switcher Blur", comment: "Springboard tool"), imageName: "apps.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Blur", "Disabled"]),
         .init(value: getDefaultStr(forKey: "PodBG"), key: "PodBG", sbType: .libraryFolder, title: NSLocalizedString("Library Pod Background", comment: "Springboard tool"), shortTitle: "Library Pod BG", imageName: "square.stack", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "NotifBG"), key: "NotifBG", sbType: .notif, title: NSLocalizedString("Notification Banner Background", comment: "Springboard tool"), shortTitle: "Notification BG", imageName: "platter.filled.top.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "NotifShadow"), key: "NotifShadow", sbType: .notifShadow, title: NSLocalizedString("Notification Banner Shadow", comment: "Springboard tool"), shortTitle: "Notification Shadow", imageName: "platter.filled.top.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
@@ -82,17 +82,33 @@ struct SpringBoardView: View {
                     Button("Apply") {
                         applyTweaks()
                     }
+                    .disabled(isunsupported() || supportedOptions.isEmpty)
                     Button("Reset all") {
-                        for ind in tweakOptions.indices {
+                        for ind in tweakOptions.indices where isSupported(tweakOptions[ind]) {
                             tweakOptions[ind].value = "Visible"
                             tweakOptions[ind].selectedOption = "Visible"
                             UserDefaults.standard.set("Visible", forKey: tweakOptions[ind].key)
                         }
                         applyTweaks()
                     }
+                    .disabled(isunsupported() || supportedOptions.isEmpty)
                 }
+                if supportedOptions.isEmpty {
+                    Text(EagleLocalization.text(
+                        en: "These classic SpringBoard recipes need files and a restore path verified for this iOS build. No system change is available here yet.",
+                        es: "Estas recetas clásicas de SpringBoard necesitan archivos y una restauración verificados para esta build de iOS. Aquí todavía no hay cambios del sistema disponibles."
+                    ))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                Text(EagleLocalization.text(
+                    en: "Home Bar is unavailable until its system file and restore path can be verified for this iOS build.",
+                    es: "La barra de inicio no está disponible hasta verificar su archivo y restauración para esta versión de iOS."
+                ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 ForEach($tweakOptions) { $option in
-                    if doubleSystemVersion() <= option.maxVers {
+                    if isSupported(option) {
                         Section(header: HeaderLabel(text: option.title, icon: option.imageName)) {
                             Picker("Option", selection: $option.selectedOption) {
                                 ForEach(option.options.indices, id: \.self) { ind in
@@ -165,6 +181,14 @@ struct SpringBoardView: View {
             }
         }
     }
+
+    private func isSupported(_ option: GeneralOption) -> Bool {
+        option.key != "HomeBar" && doubleSystemVersion() <= option.maxVers
+    }
+
+    private var supportedOptions: [GeneralOption] {
+        tweakOptions.filter(isSupported)
+    }
     
     func apply(_ sbType: SpringboardColorManager.SpringboardType, _ color: Color, _ blur: Int, save: Bool = true) -> Bool {
         do {
@@ -182,8 +206,9 @@ struct SpringBoardView: View {
     }
 
     func applyTweaks() {
+        guard !isunsupported(), !supportedOptions.isEmpty else { return }
         var failed: Bool = false
-        for option in tweakOptions {
+        for option in supportedOptions {
             //  apply tweak
             if option.value == "Disabled" {
                 print("Applying tweak \"" + option.title + "\"")
@@ -209,6 +234,7 @@ struct SpringBoardView: View {
                             print("Successfully applied tweak \"" + option.title + "\"")
                         } else {
                             print("Failed to apply tweak \"" + option.title + "\"!!!")
+                            failed = true
                         }
                     } else {
                         do {
@@ -247,7 +273,13 @@ struct SpringBoardView: View {
             }
         }
         if failed {
-            Alertinator.shared.alert(title: "useless ass alert", body: "something failed while applying tweaks")
+            Alertinator.shared.alert(
+                title: EagleLocalization.text(en: "SpringBoard update failed", es: "Falló la actualización de SpringBoard"),
+                body: EagleLocalization.text(
+                    en: "At least one file could not be changed. Review the log before trying again; Eagle did not request a respring.",
+                    es: "No se pudo cambiar al menos un archivo. Revisa el log antes de repetirlo; Eagle no solicitó un respring."
+                )
+            )
         } else {
             Alertinator.shared.alert(title: "Success!", body: "Respring to see changes.", actionLabel: "Respring", action: { access.requestRespring() })
         }
@@ -255,45 +287,10 @@ struct SpringBoardView: View {
     
     // MARK: sigh     //UIApplication.shared.alert(title: NSLocalizedString("Successfully applied tweaks", comment: "Successfully applied tweaks"), body: NSLocalizedString("Respring to see changes", comment: "Respring to see changes"))
     func overwriteFile<Value>(typeOfFile: OverwritingFileTypes, fileIdentifier: String, _ value: Value) -> Bool {
-        // find the path and replace the file
-        // springboard option
-        if typeOfFile == OverwritingFileTypes.springboard {
-            // springboard tweak being applied
-            if replacementPaths[fileIdentifier] != nil {
-                var succeeded = true
-                for path in replacementPaths[fileIdentifier]! {
-                    if fileIdentifier == "HomeBar" && value as? Bool == false {
-                        if let url: URL = Bundle.main.url(forResource: "HomeBarAssets", withExtension: "car") {
-                            do {
-                                _ = try Data(contentsOf: url)
-                                //try MDC.overwriteFile(at: "/System/Library/PrivateFrameworks/" + path, with: replacementCar)
-                            } catch {
-                                print(error.localizedDescription)
-                                succeeded = false
-                            }
-                        } else {
-                            print("Home bar file not found!")
-                            return false
-                        }
-                    } else {
-                        let randomGarbage = Data("###".utf8)
-                        
-                        let result = access.write(randomGarbage, to: "/System/Library/PrivateFrameworks/" + path)
-                        
-                        if result.ok {
-                            print("i hope it worked")
-                        } else {
-                            print("it didn't")
-                        }
-                        
-                        return true
-                    }
-                }
-                return succeeded
-            }
-        }
-        
-        return true
+        // These legacy placeholder writes have no build-matched bytes or
+        // verified restoration path. Keep the call boundary fail-closed.
+        print("No verified reversible SpringBoard writer for \(fileIdentifier)")
+        return false
     }
 }
 
