@@ -1,89 +1,24 @@
 #!/usr/bin/env python3
-"""Check the MobileGestalt access boundary on temporary files and fake writes.
-
-The exact pre-cut screens are retained except for counted access substitutions.
-No device, system cache, native engine or respring is executed.
-"""
+"""Verify MobileGestalt's full read, verified cache write and reset order."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
 from manager_name_test_support import require_no_manager_dependency
 
-from host_access_contract import normalize_tweaks_host
-
 root = Path(__file__).resolve().parents[1]
-reference = "e81f1b3ea2180f572605821a09aff89c3d0bd57e"
-view_path = app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")
-substitutions = [
-    ("    let mgr: laramgr", "    let access: EagleMobileGestaltAccess", 1),
-    ("mgr.lara_overwritefile(target: mgCurrentPath, data: mgData, fallback_vfs: false)",
-     "access.writeCache(path: mgCurrentPath, data: mgData)", 1),
-    ("mgr.respring()", "access.respring()", 1),
-    ("mgr.getplistvalue(path: path, key: key)", "access.getPreference(path: path, key: key)", 1),
-    ("mgr.setplistvalue(", "access.setPreference(", 2),
-    ("GestaltView(mgr: laramgr.shared)", "GestaltView(access: .legacy(manager: laramgr.shared))", 1),
-    ("GestaltFileView()", "GestaltFileView(documentStore: documentStore)", 1),
-]
-before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/mobilegestalt/GestaltView.swift"], cwd=root, text=True)
-for old, new, count in substitutions:
-    assert before.count(old) == count, old
-    before = before.replace(old, new)
-current = (root / view_path).read_text()
-assert "    let access: EagleMobileGestaltAccess\n" in current
-assert "    let access: EagleMobileGestaltAccess\n" in before
-current = current.replace(
-    "    let access: EagleMobileGestaltAccess\n" + current.split("    let access: EagleMobileGestaltAccess\n", 1)[1].split("    @State private var mgCurrentDict", 1)[0],
-    "    let access: EagleMobileGestaltAccess\n", 1,
-)
-seams = [
-    ("    private func loadCurrentGestalt()", "    private func prepareGestaltData()"),
-    ("    private func prepareGestaltData()", "    <document apply seam>"),
-    ("    private func restoreGestalt()", "    func isDeviceNotBroke()"),
-    ("func loadMutablePlistDictionary(", "func verifyPlist("),
-]
-apply_start = "    private func vaildateCacheExtra("
-apply_end = "    private func restoreGestalt()"
-old_apply = before.split(apply_start, 1)[1].split(apply_end, 1)[0]
-new_apply_start = "    private func applyGestalt()"
-new_apply = current.split(new_apply_start, 1)[1].split(apply_end, 1)[0]
-assert old_apply[old_apply.index("            // bro please dont bootloop"): ] == new_apply[new_apply.index("            // bro please dont bootloop"): ], "Write, alert or error behavior changed"
-before = before.replace(apply_start + old_apply, "    <document apply seam>\n", 1)
-current = current.replace(new_apply_start + new_apply, "    <document apply seam>\n", 1)
-for start, end in seams:
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    if start == "    private func prepareGestaltData()":
-        assert old_body[old_body.index("            let cacheExtra ="): ] == new_body[new_body.index("            let cacheExtra ="): ], "Presentation defaults changed"
-    before = before.replace(start + old_body, start + "<document store seam>\n", 1)
-    current = current.replace(start + new_body, start + "<document store seam>\n", 1)
-validation_start = "func verifyPlist("
-assert before.count(validation_start) == current.count(validation_start) == 1
-before = before.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
-current = current.split(validation_start, 1)[0] + validation_start + "<validation seam>\n"
-assert project_previous_manager_name(current) == before, "Unexpected UI, apply, preference or restore confirmation change"
-screen = current[:current.index("#Preview")]
-require_no_manager_dependency(screen)
-assert "mgr." not in screen
-host_path = app_source_path("views/tweaks/TweaksView.swift")
-host = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
-host = host.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')
-host = host.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
-host = host.replace("CustomView(mgr: mgr)", "CustomView(access: .legacy(manager: mgr))")
-host = host.replace("SystemColor(mgr: mgr)", "SystemColor(access: .legacy(manager: mgr))")
-# Account for the independently verified OTA and Screen Time constructor cuts.
-host = host.replace("OTAView(mgr: mgr)", "OTAView(access: .live)")
-host = host.replace("ScreenTimeView(mgr: mgr)", "ScreenTimeView(access: .live)")
-assert host.count("GestaltView(mgr: mgr)") == 1
-assert host.count('LiquidGlassView()') == 1
-assert host.count('ShowHiddenIconsView(mgr: mgr)') == 1
-host = host.replace("GestaltView(mgr: mgr)", "GestaltView(access: .legacy(manager: mgr))")
-host = host.replace('LiquidGlassView()', 'LiquidGlassView(access: .legacy(manager: mgr))')
-host = host.replace('ShowHiddenIconsView(mgr: mgr)', 'ShowHiddenIconsView(access: .legacy(manager: mgr))')
-assert normalize_tweaks_host(host) == project_previous_manager_name((root / host_path).read_text())
-print("PASS: screen/host parity outside access, document and validation seams; write and confirmation unchanged", flush=True)
+view = (root / app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")).read_text()
+access = (root / app_source_path("EagleServices/Preferences/EagleMobileGestaltAccess.swift")).read_text()
+host = (root / app_source_path("views/tweaks/TweaksView.swift")).read_text()
+assert view.count("access.writeVerifiedCache(") == 2
+assert view.count("access.readCompleteCache(") == 2
+assert "if restoreGestalt() { resetnugget() }" in view
+assert "access.writeCache(path: mgCurrentPath" not in view
+assert "EagleVerifiedFileTransaction.run(" in access
+assert 'GestaltView(access: .legacy(manager: mgr))' in host
+require_no_manager_dependency(view[:view.index("#Preview")])
+print("PASS: MobileGestalt cache verification and reset order", flush=True)
 
 swift = r'''
 import Foundation
@@ -91,8 +26,15 @@ import Foundation
     var writes: [(String, Data, Bool)] = []
     var restarts = 0
     var result = (ok: true, message: "recorded")
+    var writeToDisk = false
+    var partialNext = false
     func overwriteFile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
         writes.append((target, data, fallback_vfs))
+        if writeToDisk && result.ok {
+            let bytes = partialNext ? Data("part".utf8) : data
+            partialNext = false
+            try? bytes.write(to: URL(fileURLWithPath: target))
+        }
         return result
     }
     func respring() { restarts += 1 }
@@ -145,6 +87,26 @@ func require(_ condition: Bool, _ message: String) {
         require(manager.restarts == 0, "No automatic respring after success or failure")
         access.respring()
         require(manager.restarts == 1 && unrelated.restarts == 0 && unrelated.writes.isEmpty, "Explicit respring uses supplied manager only")
+        manager.result = (true, "recorded")
+        manager.writeToDisk = true
+        manager.partialNext = true
+        let partial = access.writeVerifiedCache(
+            path: local.path, previous: originalBytes,
+            desired: Data("next".utf8), maximumSize: 16 * 1024 * 1024
+        )
+        require(partial == .recovered && (try! Data(contentsOf: local)) == originalBytes,
+                "Partial MobileGestalt write must recover previous bytes")
+        let verified = access.writeVerifiedCache(
+            path: local.path, previous: originalBytes,
+            desired: Data("next".utf8), maximumSize: 16 * 1024 * 1024
+        )
+        require(verified == .applied && (try! Data(contentsOf: local)) == Data("next".utf8),
+                "MobileGestalt readback confirms written bytes")
+        let restored = access.writeVerifiedCache(
+            path: local.path, previous: Data("next".utf8),
+            desired: originalBytes, maximumSize: 16 * 1024 * 1024
+        )
+        require(restored == .applied, "Verified cache restoration")
         require(try Data(contentsOf: local) == originalBytes, "Fake writes must not modify fixture")
         require(!FileManager.default.fileExists(atPath: missing.path), "No real system writes")
         print("PASS: injected manager, cache/fallback separation, preference preservation/removal/force, failure forwarding and explicit-only respring")
@@ -159,6 +121,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-mobilegestalt-access-") as direct
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleServices/Files/EagleVerifiedFileTransaction.swift")),
         str(root / app_source_path("EagleServices/Preferences/EaglePropertyListService.swift")),
         str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltAccess.swift")),
         str(source), "-o", str(binary),

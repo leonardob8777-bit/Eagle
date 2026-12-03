@@ -29,6 +29,7 @@ enum fileloc: String, CaseIterable {
 let mgCurrentPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
 
 struct GestaltView: View {
+    private let maximumCacheSize = 16 * 1024 * 1024
     @AppStorage("gestaltwarn") private var gestaltwarn: Bool = true
     @AppStorage("mgDeviceName") private var mgDeviceName: String = ""
     
@@ -64,8 +65,7 @@ struct GestaltView: View {
                     }
                     
                     Button {
-                        resetnugget()
-                        restoreGestalt()
+                        if restoreGestalt() { resetnugget() }
                     } label: {
                         Text("Reset Tweaks")
                     }
@@ -412,6 +412,10 @@ struct GestaltView: View {
     
     private func applyGestalt() {
         do {
+            _ = try documentStore.originalSnapshot()
+            guard let previous = access.readCompleteCache(
+                path: mgCurrentPath, maximumSize: maximumCacheSize
+            ) else { throw "The current MobileGestalt cache could not be read completely." }
             try documentStore.prepareApply(
                 mgCurrentDict,
                 productType: mgProductType,
@@ -422,25 +426,54 @@ struct GestaltView: View {
             
             // bro please dont bootloop
             let mgData = try verifyPlist(mgCurrentDict, targetPath: mgCurrentPath)
-            let result = access.writeCache(path: mgCurrentPath, data: mgData)
-            
-            if result.ok {
+            guard mgData.count <= maximumCacheSize else { throw "MobileGestalt cache exceeds 16 MB." }
+            let outcome = access.writeVerifiedCache(
+                path: mgCurrentPath, previous: previous,
+                desired: mgData, maximumSize: maximumCacheSize
+            )
+            switch outcome {
+            case .applied, .alreadyDesired:
                 Alertinator.shared.alert(title: "Successfully applied MobileGestalt!", body: "Respring to see any changes", actionLabel: "Respring", action: { access.respring() })
-            } else {
-                throw "Overwrite failed: \(result.message)"
+            case .unchanged:
+                throw "MobileGestalt cache was not changed."
+            case .recovered:
+                throw "MobileGestalt write was not verified. The previous cache was restored."
+            case .recoveryUnverified:
+                throw "MobileGestalt write and recovery could not be verified. The original backup was kept."
             }
         } catch {
             Alertinator.shared.notice(title: "Failed to overwrite MobileGestalt!", body: "\(error)", succeeded: false)
         }
     }
     
-    private func restoreGestalt() {
+    @discardableResult
+    private func restoreGestalt() -> Bool {
         do {
             let restored = try documentStore.restorationDraft()
-            _ = try verifyPlist(restored, targetPath: mgCurrentPath)
-            mgCurrentDict = restored
+            guard let previous = access.readCompleteCache(
+                path: mgCurrentPath, maximumSize: maximumCacheSize
+            ) else { throw "The current MobileGestalt cache could not be read completely." }
+            let desired = try verifyPlist(restored, targetPath: mgCurrentPath)
+            guard desired.count <= maximumCacheSize else { throw "MobileGestalt cache exceeds 16 MB." }
+            let outcome = access.writeVerifiedCache(
+                path: mgCurrentPath, previous: previous,
+                desired: desired, maximumSize: maximumCacheSize
+            )
+            switch outcome {
+            case .applied, .alreadyDesired:
+                mgCurrentDict = restored
+                Alertinator.shared.notice(title: "MobileGestalt cache restored", body: "Reboot to see any changes.", succeeded: true)
+                return true
+            case .unchanged:
+                throw "The original MobileGestalt cache was not restored."
+            case .recovered:
+                throw "Restore was not verified. The previous cache was recovered."
+            case .recoveryUnverified:
+                throw "Restore and recovery could not be verified. The original backup was kept."
+            }
         } catch {
             Alertinator.shared.notice(title: "Failed to restore MobileGestalt!", body: "\(error)", succeeded: false)
+            return false
         }
     }
     

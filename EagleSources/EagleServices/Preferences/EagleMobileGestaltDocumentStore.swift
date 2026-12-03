@@ -14,6 +14,7 @@ struct EagleMobileGestaltDocumentStore {
     func originalSnapshot() throws -> NSMutableDictionary {
         // Never replace a snapshot that may be the user's only original copy.
         if !fileManager.fileExists(atPath: savedURL.path) {
+            _ = try Self.loadMutableDictionary(from: currentURL)
             try fileManager.copyItem(at: currentURL, to: savedURL)
         }
         return try Self.loadMutableDictionary(from: savedURL)
@@ -77,7 +78,13 @@ struct EagleMobileGestaltDocumentStore {
     }
 
     static func loadMutableDictionary(from url: URL) throws -> NSMutableDictionary {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let size = (attributes[.size] as? NSNumber)?.int64Value,
+              size > 0, size <= 16 * 1024 * 1024 else {
+            throw "MobileGestalt file is empty or exceeds 16 MB."
+        }
         let data = try Data(contentsOf: url)
+        guard data.count == Int(size) else { throw "MobileGestalt file read was incomplete." }
         var format = PropertyListSerialization.PropertyListFormat.binary
         let plist = try PropertyListSerialization.propertyList(
             from: data,

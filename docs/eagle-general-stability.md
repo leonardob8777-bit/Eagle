@@ -22,6 +22,11 @@ requiere su propia comprobación física.
 - Liquid Glass exige copia válida, lectura completa del archivo actual y
   verificación de Apply/Restore. Recupera los bytes anteriores si una
   escritura queda parcial y limita a 16 MB las preferencias y la copia.
+- MobileGestalt guarda y valida la copia original antes de Apply, comprueba
+  los bytes escritos y recupera los anteriores ante un fallo. Reset ahora
+  escribe y verifica el caché original antes de empezar a quitar otras
+  preferencias; antes solo cargaba un borrador en el editor. Limita los
+  plists de este flujo a 16 MB.
 - SpringBoard Customizer valida todas las recetas de color/desenfoque y lee
   todos los destinos antes de escribir. Exige tamaño idéntico, verifica cada
   lectura posterior y recupera el lote si falla una parte. Una recuperación
@@ -42,7 +47,8 @@ requiere su propia comprobación física.
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
   respuestas falsas de éxito, límites de tamaño, readback, rollback y
-  recuperación incierta en Wallet, Passcode, Liquid Glass y SpringBoard.
+  recuperación incierta en Wallet, Passcode, Liquid Glass, MobileGestalt y
+  SpringBoard.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos

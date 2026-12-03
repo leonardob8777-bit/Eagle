@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 screen = (root / app_source_path("views/tweaks/mobilegestalt/GestaltView.swift")).read_text()
 file_screen = (root / app_source_path("views/tweaks/mobilegestalt/GestaltFileView.swift")).read_text()
 assert screen.count("documentStore.loadCurrent()") == 1
-assert screen.count("documentStore.originalSnapshot()") == 1
+assert screen.count("documentStore.originalSnapshot()") == 2
 assert screen.count("documentStore.restorationDraft()") == 1
 assert "try verifyPlist(restored, targetPath: mgCurrentPath)" in screen
 assert "mgCurrentDict = restored" in screen
@@ -71,6 +71,10 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         do { _ = try store.originalSnapshot(); fatalError("Corrupt existing backup accepted") }
         catch { }
         require(try Data(contentsOf: saved) == brokenBackup, "Corrupt backup must not be replaced")
+        let oversized = root.appendingPathComponent("oversized.plist")
+        try Data(repeating: 1, count: 16 * 1024 * 1024 + 1).write(to: oversized)
+        do { _ = try EagleMobileGestaltDocumentStore.loadMutableDictionary(from: oversized); fatalError("Oversized plist accepted") }
+        catch { }
         let artworkFixture: [String: Any] = [
             "CacheExtra": [
                 "oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": 10, "ArtworkDeviceProductDescription": "Original", "OtherArtwork": "keep"],
