@@ -86,9 +86,7 @@ struct EagleRemoteCallFreshSessionCoordinator {
             precondition(Thread.isMainThread)
             guard !preparation.completed else {
                 if let session {
-                    DispatchQueue.global(qos: .utility).async {
-                        _ = factory.destroy(session)
-                    }
+                    discard(session, store: store, host: host)
                 }
                 return
             }
@@ -143,15 +141,22 @@ struct EagleRemoteCallFreshSessionCoordinator {
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
             let cleanupResult = factory.destroy(previousSession)
             DispatchQueue.main.async {
+                if cleanupResult != 0 {
+                    if let previousSession {
+                        // A timeout or generation change can finish the app
+                        // callback while native teardown is still running.
+                        // Keep a failed object without publishing it for calls.
+                        store.retainQuarantinedSession(previousSession)
+                    }
+                    if let host, !host.rcSafetyLocked {
+                        host.quarantineRemoteCall(reason: "Previous remote session cleanup failed")
+                    }
+                }
                 guard let host,
                       store.isCurrent(generation: generation),
                       !preparation.completed else { return }
                 guard cleanupResult == 0 else {
                     let reason = "Previous remote session cleanup failed"
-                    store.replaceSession(previousSession)
-                    // Failure callbacks may synchronously request another session.
-                    // Publish the lock before returning control to their caller.
-                    host.quarantineRemoteCall(reason: reason)
                     complete(nil, reason)
                     return
                 }
@@ -162,9 +167,7 @@ struct EagleRemoteCallFreshSessionCoordinator {
                               store.isCurrent(generation: generation),
                               !preparation.completed else {
                             if let candidate {
-                                DispatchQueue.global(qos: .utility).async {
-                                    _ = factory.destroy(candidate)
-                                }
+                                discard(candidate, store: store, host: host)
                             }
                             return
                         }
@@ -175,9 +178,7 @@ struct EagleRemoteCallFreshSessionCoordinator {
                         ) {
                             host.logmsg("fresh remote call verification failed on \(process): \(issue)")
                             host.quarantineRemoteCall(reason: issue)
-                            DispatchQueue.global(qos: .utility).async {
-                                _ = factory.destroy(candidate)
-                            }
+                            discard(candidate, store: store, host: host)
                             complete(nil, issue)
                         } else if let candidate {
                             host.logmsg("fresh remote call initialized on \(process)")
@@ -194,6 +195,24 @@ struct EagleRemoteCallFreshSessionCoordinator {
                             complete(nil, error)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private func discard(
+        _ session: RemoteCall,
+        store: EagleRemoteCallSessionStore,
+        host: (any EagleRemoteCallFreshSessionHost)?
+    ) {
+        let factory = self.factory
+        DispatchQueue.global(qos: .utility).async { [weak host] in
+            let result = factory.destroy(session)
+            guard result != 0 else { return }
+            DispatchQueue.main.async {
+                store.retainQuarantinedSession(session)
+                if let host, !host.rcSafetyLocked {
+                    host.quarantineRemoteCall(reason: "Discarded remote session cleanup failed")
                 }
             }
         }

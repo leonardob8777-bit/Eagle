@@ -17,6 +17,9 @@ assert "if restoreGestalt() {" in view
 assert "let failures = resetnugget()" in view
 assert "Reset incomplete" in view
 assert "if !result.ok { failures.append(" in view
+binding = view[view.index("private func nuggetbinding(") : view.index("private func resetnugget()")]
+assert "force: enabled" in binding
+assert binding.index("let result = access.setPreference(") < binding.index("if result.ok {") < binding.index("nuggetValues[key] = enabled")
 reset = view[view.index("private func resetnugget()") :]
 assert "force: false" in reset and "force: true" not in reset
 assert "access.writeCache(path: mgCurrentPath" not in view

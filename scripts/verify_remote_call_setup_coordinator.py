@@ -161,7 +161,8 @@ func runScenarios() {
                 precondition(results == [true] && h.remoteSessions.session === candidate && h.rcready && !h.rcrunning)
                 precondition(plan.snapshot() == ["\(process):true"])
             } else {
-                precondition(results == [false] && h.rcSafetyLocked && h.remoteSessions.session === stale)
+                precondition(results == [false] && h.rcSafetyLocked && h.remoteSessions.session == nil)
+                precondition(h.sbProc == nil && h.remoteSessions.quarantinedSessions.contains(where: { $0 === stale }))
                 h.rcinit(process: "SpringBoard") { results.append($0) }
                 precondition(results == [false, false] && plan.snapshot().isEmpty)
             }
@@ -179,7 +180,8 @@ func runScenarios() {
         precondition(results == [false] && plan.snapshot().isEmpty && !h.rcrunning)
         UIApplication.shared.applicationState = .active
     }
-    // A late cleanup cannot clear running state or overwrite a newer session.
+    // A late failed cleanup cannot overwrite a newer session, but must lock
+    // native calls and retain the failed transport separately.
     do {
         let h = Host(); let stale = RemoteCall(result: -1); let replacement = RemoteCall()
         plan.configure(nil); h.sbProc = stale
@@ -188,13 +190,15 @@ func runScenarios() {
         entered(stale.entered)
         h.remoteSessions.advanceGeneration(); h.sbProc = replacement; h.rcready = true
         stale.proceed.signal(); until { !results.isEmpty }
-        precondition(results == [false] && h.rcrunning && h.rcready && !h.rcSafetyLocked)
-        precondition(h.sbProc === replacement && plan.snapshot().isEmpty)
+        precondition(results == [false] && !h.rcrunning && !h.rcready && h.rcSafetyLocked)
+        precondition(h.sbProc === replacement && h.remoteSessions.session === replacement)
+        precondition(h.remoteSessions.quarantinedSessions.contains(where: { $0 === stale }))
+        precondition(plan.snapshot().isEmpty)
     }
     // Failed, invalid, late and ownerless initialization all complete once.
     for mode in 0..<4 {
         var h: Host? = Host(); let store = h!.remoteSessions
-        let candidate: RemoteCall? = mode == 0 ? nil : RemoteCall(healthy: mode != 1)
+        let candidate: RemoteCall? = mode == 0 ? nil : RemoteCall(healthy: mode != 1, result: -1)
         plan.configure(candidate)
         var results: [Bool] = []
         h!.rcinit(process: "SpringBoard") {
@@ -211,6 +215,13 @@ func runScenarios() {
         if mode == 2 { precondition(h!.rcrunning && h!.rcready && store.session === replacement) }
         if let candidate {
             entered(candidate.entered); candidate.proceed.signal(); entered(candidate.finished)
+            until { store.quarantinedSessions.contains(where: { $0 === candidate }) }
+            if mode == 1 {
+                precondition(store.session == nil && h!.sbProc == nil && h!.rcSafetyLocked)
+            }
+            if mode == 2 {
+                precondition(h!.rcSafetyLocked && !h!.rcready && store.session === replacement)
+            }
         }
     }
     print("PASS: setup admission, reuse, serialized repair, quarantine, rechecks and stale/ownerless completions")

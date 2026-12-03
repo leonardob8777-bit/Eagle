@@ -47,6 +47,14 @@ struct EagleRemoteCallTeardownCoordinator {
 
             DispatchQueue.main.async { [weak host] in
                 defer { completion?() }
+                if result != 0 {
+                    if let session {
+                        store.retainQuarantinedSession(session)
+                    }
+                    host?.quarantineRemoteCall(reason: "Remote session teardown did not finish safely")
+                    host?.logmsg("remote call cleanup failed; further changes are locked")
+                    return
+                }
                 guard let host else { return }
                 guard store.isCurrent(generation: generation) else {
                     host.logmsg("ignored stale remote call teardown result")
@@ -54,13 +62,7 @@ struct EagleRemoteCallTeardownCoordinator {
                 }
 
                 host.rcrunning = false
-                if result != 0 {
-                    store.replaceSession(session)
-                    host.quarantineRemoteCall(reason: "Remote session teardown did not finish safely")
-                }
-                host.logmsg(result == 0
-                    ? "remote call session destroyed"
-                    : "remote call cleanup failed; further changes are locked")
+                host.logmsg("remote call session destroyed")
             }
         }
     }

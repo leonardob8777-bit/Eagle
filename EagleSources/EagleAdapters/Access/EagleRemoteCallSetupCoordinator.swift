@@ -64,6 +64,14 @@ struct EagleRemoteCallSetupCoordinator {
                 DispatchQueue.global(qos: .utility).async { [weak host] in
                     let cleanupResult = factory.destroy(staleSession)
                     DispatchQueue.main.async {
+                        if cleanupResult != 0 {
+                            if let staleSession {
+                                store.retainQuarantinedSession(staleSession)
+                            }
+                            host?.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
+                            completion?(false)
+                            return
+                        }
                         guard let host else {
                             completion?(false)
                             return
@@ -73,12 +81,6 @@ struct EagleRemoteCallSetupCoordinator {
                             return
                         }
                         host.rcrunning = false
-                        guard cleanupResult == 0 else {
-                            store.replaceSession(staleSession)
-                            host.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
-                            completion?(false)
-                            return
-                        }
                         coordinator.start(
                             process: process,
                             migbypass: migbypass,
@@ -107,6 +109,12 @@ struct EagleRemoteCallSetupCoordinator {
             DispatchQueue.global(qos: .userInitiated).async { [weak host] in
                 let cleanupResult = factory.destroy(staleSession)
                 DispatchQueue.main.async {
+                    if cleanupResult != 0 {
+                        store.retainQuarantinedSession(staleSession)
+                        host?.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
+                        completion?(false)
+                        return
+                    }
                     guard let host else {
                         completion?(false)
                         return
@@ -116,12 +124,6 @@ struct EagleRemoteCallSetupCoordinator {
                         return
                     }
                     host.rcrunning = false
-                    guard cleanupResult == 0 else {
-                        store.replaceSession(staleSession)
-                        host.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
-                        completion?(false)
-                        return
-                    }
                     coordinator.start(
                         process: process,
                         migbypass: migbypass,
@@ -145,18 +147,14 @@ struct EagleRemoteCallSetupCoordinator {
             DispatchQueue.main.async {
                 guard let host else {
                     if let candidate {
-                        DispatchQueue.global(qos: .utility).async {
-                            _ = factory.destroy(candidate)
-                        }
+                        coordinator.discard(candidate, store: store, host: nil)
                     }
                     completion?(false)
                     return
                 }
                 guard store.isCurrent(generation: generation) else {
                     if let candidate {
-                        DispatchQueue.global(qos: .utility).async {
-                            _ = factory.destroy(candidate)
-                        }
+                        coordinator.discard(candidate, store: store, host: host)
                     }
                     completion?(false)
                     return
@@ -170,9 +168,7 @@ struct EagleRemoteCallSetupCoordinator {
                     host.logmsg("remote call verification failed on \(process): \(issue)")
                     host.rcrunning = false
                     host.quarantineRemoteCall(reason: issue)
-                    DispatchQueue.global(qos: .utility).async {
-                        _ = factory.destroy(candidate)
-                    }
+                    coordinator.discard(candidate, store: store, host: host)
                     completion?(false)
                     return
                 }
@@ -195,6 +191,24 @@ struct EagleRemoteCallSetupCoordinator {
                     host.rcrunning = false
                 }
                 completion?(success)
+            }
+        }
+    }
+
+    private func discard(
+        _ session: RemoteCall,
+        store: EagleRemoteCallSessionStore,
+        host: (any EagleRemoteCallSetupHost)?
+    ) {
+        let factory = self.factory
+        DispatchQueue.global(qos: .utility).async { [weak host] in
+            let result = factory.destroy(session)
+            guard result != 0 else { return }
+            DispatchQueue.main.async {
+                store.retainQuarantinedSession(session)
+                if let host, !host.rcSafetyLocked {
+                    host.quarantineRemoteCall(reason: "Discarded remote session cleanup failed")
+                }
             }
         }
     }

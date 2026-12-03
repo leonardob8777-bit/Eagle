@@ -51,7 +51,7 @@ struct EaglePrepareRunCoordinator {
                         guard let host else { return }
                         host.dsrunning = false
                         host.dsfailed = true
-                        store.replaceSession(previousSession)
+                        store.retainQuarantinedSession(previousSession)
                         host.quarantineRemoteCall(reason: "Previous remote session could not be cleaned up before Prepare")
                         completion?(false)
                     }

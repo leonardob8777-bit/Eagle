@@ -691,15 +691,15 @@ struct GestaltView: View {
                 nuggetValues[key] ?? false
             },
             set: { enabled in
-                nuggetValues[key] = enabled
-
                 let result = access.setPreference(
                     path: path,
                     key: (key, enabled ? true : nil),
-                    force: true
+                    force: enabled
                 )
 
-                if !result.ok {
+                if result.ok {
+                    nuggetValues[key] = enabled
+                } else {
                     Alertinator.shared.alert(
                         title: "Failed to Apply Tweak",
                         body: result.message

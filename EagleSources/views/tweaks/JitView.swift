@@ -20,6 +20,7 @@ struct JitView: View {
     @State private var query = ""
     @State private var allprocs: [proc] = []
     @State private var enablingbid: String? = nil
+    @State private var processLoadGeneration = 0
 
     private var filteredprocs: [proc] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -94,7 +95,10 @@ struct JitView: View {
                                         Text("Enable")
                                     }
                                 }
-                                .disabled(enablingbid != nil || !mgr.dsready)
+                                .disabled(
+                                    enablingbid != nil || !mgr.sbxready || !mgr.dsready ||
+                                    mgr.rcrunning || mgr.rcSafetyLocked
+                                )
                             }
                         }
                     }
@@ -108,6 +112,7 @@ struct JitView: View {
             if mgr.sbxready {
                 loadprocs()
             } else {
+                processLoadGeneration += 1
                 allprocs.removeAll()
             }
         }
@@ -115,16 +120,17 @@ struct JitView: View {
             if ready {
                 loadprocs()
             } else {
+                processLoadGeneration += 1
                 allprocs.removeAll()
             }
         }
     }
 
     func loadprocs() {
+        processLoadGeneration += 1
+        let generation = processLoadGeneration
         guard mgr.sbxready else {
-            DispatchQueue.main.async {
-                allprocs.removeAll()
-            }
+            allprocs.removeAll()
             return
         }
 
@@ -160,6 +166,7 @@ struct JitView: View {
             apps.sort { $0.name.lowercased() < $1.name.lowercased() }
 
             DispatchQueue.main.async {
+                guard mgr.sbxready, processLoadGeneration == generation else { return }
                 allprocs = apps
             }
         }
@@ -167,48 +174,49 @@ struct JitView: View {
 
     private func enablejit(bundleID: String) {
         guard enablingbid == nil else { return }
-        guard mgr.dsready else {
-	            globallogger.log("kernel r/w not ready")
-	            return
-	        }
+        guard mgr.sbxready, mgr.dsready, !mgr.rcrunning, !mgr.rcSafetyLocked else {
+            globallogger.log("(jit) preparation incomplete or remote session busy")
+            return
+        }
 
-	        enablingbid = bundleID
-	        globallogger.log("(jit) enabling for \(bundleID)...")
+        enablingbid = bundleID
+        globallogger.log("(jit) enabling for \(bundleID)...")
 
-	        let runenable: () -> Void = {
-				guard let sbProc = mgr.sbProc else {
-					globallogger.log("(jit) error: sbProc is nil")
-					DispatchQueue.main.async { enablingbid = nil }
-					return
-				}
+        // The ordinary setup path validates a reused session and serializes
+        // repair. A running setup is never permission to use its native object.
+        mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
+            guard success, self.mgr.rcready, !self.mgr.rcSafetyLocked,
+                  let sbProc = self.mgr.sbProc else {
+                globallogger.log("(jit) remote session unavailable: \(self.mgr.rcLastError ?? "unknown error")")
+                self.enablingbid = nil
+                return
+            }
 
-				DispatchQueue.global(qos: .userInitiated).async {
-					let err: Int32 = bundleID.withCString { (cStr: UnsafePointer<Int8>) -> Int32 in
-						return enable_jit(sbProc, cStr)
-					}
+            let operationLabel = "jit:\(UUID().uuidString)"
+            guard self.mgr.beginExclusiveRemoteCall(
+                label: operationLabel, expectedSession: sbProc
+            ) else {
+                globallogger.log("(jit) remote session busy or invalid")
+                self.enablingbid = nil
+                return
+            }
 
-					DispatchQueue.main.async {
-						if err == 0 {
-							globallogger.log("(jit) enabled for \(bundleID)")
-						} else {
-							globallogger.log("(jit) error enabling for \(bundleID)!")
-						}
-						enablingbid = nil
-					}
-				}
-			}
-
-	        if mgr.rcrunning {
-	            runenable()
-	        } else {
-	            mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
-	                if success {
-	                    runenable()
-	                } else {
-	                    globallogger.log("(jit) rcinit failed")
-	                    enablingbid = nil
-	                }
-	            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let err: Int32 = bundleID.withCString { enable_jit(sbProc, $0) }
+                let healthy = sbProc.isHealthy && !sbProc.lastCallTimedOut
+                DispatchQueue.main.async {
+                    if !healthy {
+                        self.mgr.quarantineRemoteCall(reason: "JIT RemoteCall session failed verification")
+                    }
+                    self.mgr.endExclusiveRemoteCall(label: operationLabel)
+                    if err == 0 && healthy {
+                        globallogger.log("(jit) attach/detach completed for \(bundleID); verify JIT in the target app")
+                    } else {
+                        globallogger.log("(jit) error enabling for \(bundleID): \(err)")
+                    }
+                    self.enablingbid = nil
+                }
+            }
         }
     }
         

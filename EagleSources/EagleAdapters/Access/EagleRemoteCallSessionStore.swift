@@ -20,6 +20,9 @@ enum EagleRemoteCallExclusiveEnd: Equatable {
 /// native transport.
 final class EagleRemoteCallSessionStore {
     private(set) var session: RemoteCall?
+    // Failed native teardown may leave exception ports attached. Retain such
+    // objects until process exit without exposing them as callable sessions.
+    private(set) var quarantinedSessions: [RemoteCall] = []
     private(set) var generation: UInt64 = 0
     private(set) var freshSessionInFlight = false
     private(set) var nativeCallInFlight = false
@@ -40,6 +43,12 @@ final class EagleRemoteCallSessionStore {
 
     func replaceSession(_ replacement: RemoteCall?) {
         session = replacement
+    }
+
+    func retainQuarantinedSession(_ failed: RemoteCall) {
+        if !quarantinedSessions.contains(where: { $0 === failed }) {
+            quarantinedSessions.append(failed)
+        }
     }
 
     @discardableResult

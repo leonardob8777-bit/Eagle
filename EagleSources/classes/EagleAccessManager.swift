@@ -162,10 +162,6 @@ final class EagleAccessManager: ObservableObject {
     private func finishRemoteWorkIfIdle() {
         remoteBackground.finishIfIdle(store: remoteSessions, host: self)
     }
-    // YouTube is optional. Constructing this at manager startup used to probe
-    // for a process that often is not installed (and before Prepare was ready),
-    // producing a misleading RemoteCall failure in every diagnostic report.
-    lazy var ytProc = remoteFactory.make(process: "youtube", migbypass: false)
     private var prepareAttemptID: String?
     
     static let shared = EagleAccessManager(diagnostics: EagleAppDiagnostics.shared)
@@ -538,6 +534,16 @@ final class EagleAccessManager: ObservableObject {
         EagleRemoteCallSafetyCoordinator().quarantine(reason: reason, store: remoteSessions, host: self)
     }
 
+    @MainActor
+    func retainFailedDetachedRemoteCall(_ session: RemoteCall, reason: String) {
+        precondition(Thread.isMainThread)
+        if remoteSessions.session === session {
+            _ = remoteSessions.detachSession()
+        }
+        remoteSessions.retainQuarantinedSession(session)
+        quarantineRemoteCall(reason: reason)
+    }
+
     func publishRemoteCallSafetyLock(reason: String) {
         remoteSafety.lock(reason: reason)
     }
@@ -624,6 +630,11 @@ final class EagleAccessManager: ObservableObject {
               remoteCallSessionIssue(session, process: "SpringBoard") == nil else {
             return 0
         }
+        let label = "rccall \(UUID().uuidString)"
+        guard beginExclusiveRemoteCall(label: label, expectedSession: session) else {
+            return 0
+        }
+        defer { endExclusiveRemoteCall(label: label) }
         guard let result = remoteFactory.call(
             session: session,
             name: name,
@@ -633,6 +644,12 @@ final class EagleAccessManager: ObservableObject {
             rcLastError = "RemoteCall symbol not found: \(name)"
             logmsg("(rc) symbol not found: \(name)")
             return 0
+        }
+        if !session.isHealthy || session.lastCallTimedOut {
+            let detail = session.lastError?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reason = detail.flatMap { $0.isEmpty ? nil : $0 } ??
+                "RemoteCall session became unhealthy after \(name)"
+            quarantineRemoteCall(reason: reason)
         }
         return result
     }

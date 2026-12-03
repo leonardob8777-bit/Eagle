@@ -43,4 +43,9 @@ print("PASS: application-process effect session forwarding is preserved")
 remote_view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()
 if "youtube_tweak(mgr." in remote_view:
     raise SystemExit("RemoteView bypasses application effect adapter")
+native = (root / app_source_path("kexploit/pe/rc.m")).read_text()
+header = (root / app_source_path("kexploit/pe/rc.h")).read_text()
+entry = native[native.index("void youtube_tweak(RemoteCall *proc) {") :]
+assert "if (!proc)" in entry[:entry.index('remote_getClass(proc, "NSObject")')]
+assert "void youtube_tweak(RemoteCall * _Nullable proc);" in header
 print("PASS: RemoteView routes the YouTube operation through the adapter")

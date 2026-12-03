@@ -359,7 +359,8 @@ if scenario == "journal-ownership" { manager.prepareAttemptID = "attempt" }
 if blockedRoute {
     require(completion == false && !events.contains("ds_run") && !events.contains("armed"), "Unregistered or limited route entered Prepare")
 } else if scenario == "cleanup-failure" {
-    require(completion == false && manager.rcSafetyLocked && manager.sbProc === remote, "Failed cleanup remains quarantined")
+    require(completion == false && manager.rcSafetyLocked && manager.sbProc == nil, "Failed cleanup remains hidden")
+    require(manager.remoteSessions.quarantinedSessions.contains(where: { $0 === remote }), "Failed cleanup remains retained")
     require(!events.contains("ds_run"), "Failed cleanup never enters DarkSword")
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
 } else {

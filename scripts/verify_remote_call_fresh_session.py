@@ -181,12 +181,14 @@ func runScenarios() {
             rejectRetry(h); callbacks += 1
         }
         entered(previous.entered); previous.proceed.signal(); until { callbacks == 1 }
-        precondition(h.remoteSessions.session === previous && plan.snapshot().isEmpty)
+        precondition(h.remoteSessions.session == nil && h.sbProc == nil)
+        precondition(h.remoteSessions.quarantinedSessions.contains(where: { $0 === previous }))
+        precondition(plan.snapshot().isEmpty)
         precondition(h.rcfailed && !h.rcrunning && !h.remoteSessions.freshSessionInFlight)
     }
     // A bad candidate is never installed; its teardown is separate from failure reporting.
     do {
-        let h = Host(); let candidate = RemoteCall(healthy: false); plan.configure(candidate)
+        let h = Host(); let candidate = RemoteCall(healthy: false, result: -1); plan.configure(candidate)
         var callbacks = 0
         h.prepareFreshRemoteCall(process: "SpringBoard", timeout: 0) { session, error in
             precondition(session == nil && error == "SpringBoard RemoteCall is unhealthy")
@@ -196,6 +198,8 @@ func runScenarios() {
         until { callbacks == 1 }; entered(candidate.entered)
         precondition(h.remoteSessions.session == nil && h.rcfailed)
         candidate.proceed.signal(); entered(candidate.finished)
+        until { h.remoteSessions.quarantinedSessions.contains(where: { $0 === candidate }) }
+        precondition(h.remoteSessions.session == nil && h.sbProc == nil)
     }
     // Native failure keeps its diagnostic, with the existing fallback for nil/empty errors.
     for detail: String? in [nil, "", "simulated failure"] {
@@ -228,6 +232,45 @@ func runScenarios() {
         precondition(callbacks == 0 && h.rcrunning && h.rcready && h.remoteSessions.session === replacement)
         if duringCleanup { precondition(plan.snapshot().isEmpty) }
     }
+    // Generation invalidation cannot discard a failed native teardown.
+    do {
+        let h = Host(); let previous = RemoteCall(result: -1)
+        let replacement = RemoteCall(); plan.configure(RemoteCall())
+        h.sbProc = previous
+        var callbacks = 0
+        h.prepareFreshRemoteCall(process: "SpringBoard", timeout: 0) { session, error in
+            precondition(session == nil && error == "Previous remote session cleanup failed")
+            callbacks += 1
+        }
+        entered(previous.entered)
+        h.remoteSessions.advanceGeneration(); h.sbProc = replacement; h.rcready = true
+        previous.proceed.signal(); entered(previous.finished)
+        until { callbacks == 1 }
+        precondition(h.rcSafetyLocked && !h.rcready && !h.rcrunning)
+        precondition(h.remoteSessions.session === replacement)
+        precondition(h.remoteSessions.quarantinedSessions.contains(where: { $0 === previous }))
+        precondition(plan.snapshot().isEmpty)
+    }
+    // A candidate discarded after generation invalidation may also fail
+    // teardown; it must never become a published SpringBoard session.
+    do {
+        let h = Host(); let candidate = RemoteCall(result: -1)
+        let replacement = RemoteCall(); plan.configure(candidate)
+        var callbacks = 0
+        h.prepareFreshRemoteCall(process: "SpringBoard", timeout: 0) { session, error in
+            precondition(session == nil && error == "Discarded remote session cleanup failed")
+            callbacks += 1
+        }
+        until { !plan.snapshot().isEmpty }; entered(plan.entered)
+        h.remoteSessions.advanceGeneration(); h.sbProc = replacement; h.rcready = true
+        plan.proceed.signal()
+        until { candidate.entered.wait(timeout: .now()) == .success }
+        candidate.proceed.signal(); entered(candidate.finished)
+        until { callbacks == 1 }
+        precondition(h.rcSafetyLocked && !h.rcready)
+        precondition(h.remoteSessions.session === replacement)
+        precondition(h.remoteSessions.quarantinedSessions.contains(where: { $0 === candidate }))
+    }
     // The real four-second minimum applies during both cleanup and creation.
     // Timeout callbacks cannot retry; late work cannot complete twice or start more work.
     for duringCleanup in [true, false] {
@@ -254,6 +297,26 @@ func runScenarios() {
             precondition(plan.snapshot() == ["SpringBoard:false"])
         }
         precondition(callbacks == 1 && h.remoteSessions.session == nil && h.rcSafetyLocked)
+    }
+    // A native teardown failure arriving after the deadline must remain
+    // retained under quarantine. Dropping the final reference would run the
+    // Objective-C deallocator, which attempts teardown again.
+    do {
+        let h = Host(); let previous = RemoteCall(result: -1)
+        h.sbProc = previous; plan.configure(RemoteCall())
+        var callbacks = 0
+        h.prepareFreshRemoteCall(process: "SpringBoard", timeout: 0) { session, error in
+            precondition(session == nil && error == "Fresh SpringBoard session timed out after 4 seconds")
+            rejectRetry(h); callbacks += 1
+        }
+        entered(previous.entered)
+        until({ callbacks == 1 }, timeout: 6)
+        precondition(h.remoteSessions.session == nil && h.rcSafetyLocked)
+        previous.proceed.signal(); entered(previous.finished)
+        until { h.remoteSessions.quarantinedSessions.contains(where: { $0 === previous }) }
+        precondition(h.remoteSessions.session == nil && h.sbProc == nil)
+        precondition(callbacks == 1 && plan.snapshot().isEmpty)
+        precondition(!h.rcready && !h.rcrunning && h.rcSafetyLocked)
     }
     for (h, callbackCount) in successes {
         precondition(callbackCount() == 1 && h.rcready && !h.rcSafetyLocked,

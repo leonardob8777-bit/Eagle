@@ -40,10 +40,11 @@ struct RemoteView: View {
                     .textInputAutocapitalization(.never)
 
                 Button {
-                    run("Status Bar Time Format") {
+                    let format = statusBarTimeFormat
+                    run("Status Bar Time Format") { process in
                         springBoardEffects.setStatusBarTimeFormat(
-                            session: mgr.sbProc,
-                            format: statusBarTimeFormat
+                            session: process,
+                            format: format
                         )
                         return "status_bar_time_format() done"
                     }
@@ -58,8 +59,8 @@ struct RemoteView: View {
 
             Section {
                 Button {
-                    run("Hide Icon Labels") {
-                        let hidden = springBoardEffects.hideIconLabels(session: mgr.sbProc)
+                    run("Hide Icon Labels") { process in
+                        let hidden = springBoardEffects.hideIconLabels(session: process)
                         return "hide_icon_labels() -> \(hidden)"
                     }
                 } label: {
@@ -91,14 +92,16 @@ struct RemoteView: View {
                 }
 
                 Button {
-                    run("Patch Home Screen Grid \(hsColumns)x\(hsRows)") {
+                    let columns = hsColumns
+                    let rows = hsRows
+                    run("Patch Home Screen Grid \(columns)x\(rows)") { process in
                         return springBoardEffects.patchHomeScreenGrid(
-                            session: mgr.sbProc,
-                            columns: Int32(hsColumns),
-                            rows: Int32(hsRows)
+                            session: process,
+                            columns: Int32(columns),
+                            rows: Int32(rows)
                         )
-                            ? "patch_homescreen_grid(\(hsColumns), \(hsRows)) -> ok"
-                            : "patch_homescreen_grid(\(hsColumns), \(hsRows)) -> failed"
+                            ? "patch_homescreen_grid(\(columns), \(rows)) -> ok"
+                            : "patch_homescreen_grid(\(columns), \(rows)) -> failed"
                     }
                 } label: {
                     Text("Apply Home Screen Grid")
@@ -122,14 +125,15 @@ struct RemoteView: View {
                 }
 
                 Button {
-                    run("Apply Dock Columns=\(columns)") {
+                    let selectedColumns = columns
+                    run("Apply Dock Columns=\(selectedColumns)") { process in
                         let result = springBoardEffects.setDockIconCount(
-                            session: mgr.sbProc,
-                            count: Int32(columns)
+                            session: process,
+                            count: Int32(selectedColumns)
                         )
                         return result == 0
-                            ? "set_dock_icon_count(\(columns)) -> ok"
-                            : "set_dock_icon_count(\(columns)) -> failed (\(result))"
+                            ? "set_dock_icon_count(\(selectedColumns)) -> ok"
+                            : "set_dock_icon_count(\(selectedColumns)) -> failed (\(result))"
                     }
                 } label: {
                     Text("Apply Dock Columns")
@@ -138,8 +142,8 @@ struct RemoteView: View {
 
             Section {
                 Button {
-                    run("Enable Upside Down") {
-                        let result = springBoardEffects.enableUpsideDown(session: mgr.sbProc)
+                    run("Enable Upside Down") { process in
+                        let result = springBoardEffects.enableUpsideDown(session: process)
                         return result == 0
                             ? "enable_upside_down() -> ok"
                             : "enable_upside_down() -> failed (\(result))"
@@ -151,8 +155,8 @@ struct RemoteView: View {
 
             Section {
                 Button {
-                    run("Enable Floating Dock") {
-                        let result = springBoardEffects.enableFloatingDock(session: mgr.sbProc)
+                    run("Enable Floating Dock") { process in
+                        let result = springBoardEffects.enableFloatingDock(session: process)
                         return result == 0
                             ? "enable_floating_dock() -> ok"
                             : "enable_floating_dock() -> failed (\(result))"
@@ -162,8 +166,8 @@ struct RemoteView: View {
                 }
                 
                 Button {
-                    run("Enable Grid App Switcher") {
-                        let result = springBoardEffects.enableGridAppSwitcher(session: mgr.sbProc)
+                    run("Enable Grid App Switcher") { process in
+                        let result = springBoardEffects.enableGridAppSwitcher(session: process)
                         return result == 0
                             ? "enable_grid_app_switcher() -> ok"
                             : "enable_grid_app_switcher() -> failed (\(result))"
@@ -173,8 +177,8 @@ struct RemoteView: View {
                 }
                 
                 Button {
-                    run("Enable UIKit Debug Overlay") {
-                        let result = springBoardEffects.enableDebugOverlay(session: mgr.sbProc)
+                    run("Enable UIKit Debug Overlay") { process in
+                        let result = springBoardEffects.enableDebugOverlay(session: process)
                         return result == 0
                             ? "enable_debug_overlay() -> ok"
                             : "enable_debug_overlay() -> failed (\(result))"
@@ -207,16 +211,27 @@ struct RemoteView: View {
                     Text("GPU Time").tag(9)
                     Text("Memory Bandwidth").tag(10)
                 }
-                .onChange(of: performanceHUD) { newValue in
-                    springBoardEffects.setPerformanceHUD(
-                        session: mgr.sbProc,
-                        selection: Int32(newValue)
-                    )
+                Button("Apply Performance HUD") {
+                    let selection = performanceHUD
+                    run("Performance HUD") { process in
+                        _ = springBoardEffects.setPerformanceHUD(
+                            session: process,
+                            selection: Int32(selection)
+                        )
+                        guard process.isHealthy, !process.lastCallTimedOut else {
+                            return "set_performance_hud(\(selection)) -> failed: remote session unhealthy"
+                        }
+                        let observed = springBoardEffects.performanceHUD(session: process)
+                        return observed == Int32(selection)
+                            ? "set_performance_hud(\(selection)) -> readback matched"
+                            : "set_performance_hud(\(selection)) -> failed readback (\(observed))"
+                    }
+                }
+                Button("Refresh Current HUD") {
+                    refreshPerformanceHUD()
                 }
                 .onAppear {
-                    if mgr.rcrunning {
-                        performanceHUD = Int(springBoardEffects.performanceHUD(session: mgr.sbProc))
-                    }
+                    refreshPerformanceHUD()
                 }
             } footer: {
                 Text("These call into SpringBoard via RemoteCall. Keep RemoteCall initialized while running them.")
@@ -225,23 +240,35 @@ struct RemoteView: View {
                     Text("RemoteCall is not initialized. How are you here?")
                 }
             }
-            .disabled(!mgr.rcready || running)
+            .disabled(!mgr.rcready || running || mgr.rcrunning || mgr.rcSafetyLocked)
             
             if #available(iOS 17.4, *) {
                 Section {
                     Button {
                         mgr.rcinitDaemon(serviceName: "com.apple.xpc.amsaccountsd", process: "amsaccountsd", migbypass: false) { proc in
                             guard let proc else {
-                                mgr.logmsg("rc init failed")
+                                DispatchQueue.main.async { mgr.logmsg("rc init failed") }
                                 return
                             }
-                            mgr.logmsg("rc init succeeded!")
                             let succeeded = marketplaceEffects.overwriteEligibility(session: proc) == 0
+                            let healthy = proc.isHealthy && !proc.lastCallTimedOut
+                            let cleanupResult = healthy ? remoteFactory.destroy(proc) : -1
                             DispatchQueue.main.async {
-                                mgr.eligibilitystate = succeeded
-                                mgr.logmsg("overwrite_eligibility() returned: \(succeeded ? "success" : "failure")")
+                                if cleanupResult != 0 {
+                                    mgr.retainFailedDetachedRemoteCall(
+                                        proc, reason: "Marketplace eligibility session cleanup failed"
+                                    )
+                                }
+                                mgr.eligibilitystate = succeeded && cleanupResult == 0
+                                mgr.logmsg("overwrite_eligibility() returned: \(succeeded && cleanupResult == 0 ? "success" : "failure")")
+                                if cleanupResult != 0 {
+                                    Alertinator.shared.notice(
+                                        title: "Marketplace Session Failed",
+                                        body: "Close and reopen Eagle before another RemoteCall operation.",
+                                        succeeded: false
+                                    )
+                                }
                             }
-                            _ = remoteFactory.destroy(proc)
                         }
                     } label: {
                         HStack {
@@ -267,36 +294,62 @@ struct RemoteView: View {
                         mgr.eu2running = true
                         mgr.rcinitDaemon(serviceName: "com.apple.managedappdistributiond.xpc", process: "managedappdistributiond", migbypass: false) { proc in
                             guard let proc else {
-                                mgr.logmsg("rc init failed")
-                                mgr.eu1running = false
+                                DispatchQueue.main.async {
+                                    mgr.logmsg("rc init failed")
+                                    mgr.eu1running = false
+                                }
                                 return
                             }
-                            mgr.logmsg("rc init succeeded!")
                             marketplaceEffects.overrideCountryCode(session: proc) { progress in
                                 DispatchQueue.main.async {
                                     self.mgr.eu1progress = progress
                                 }
                             }
-                            _ = remoteFactory.destroy(proc)
+                            let healthy = proc.isHealthy && !proc.lastCallTimedOut
+                            let cleanupResult = healthy ? remoteFactory.destroy(proc) : -1
                             DispatchQueue.main.async {
+                                if cleanupResult != 0 {
+                                    mgr.retainFailedDetachedRemoteCall(
+                                        proc, reason: "Managed App Distribution session cleanup failed"
+                                    )
+                                    mgr.eu1progress = 0
+                                    Alertinator.shared.notice(
+                                        title: "Marketplace Session Failed",
+                                        body: "Close and reopen Eagle before another RemoteCall operation.",
+                                        succeeded: false
+                                    )
+                                }
                                 mgr.eu1running = false
                             }
                         }
                         // fix unable to load app info
                         mgr.rcinitDaemon(serviceName: "com.apple.appstorecomponentsd.xpc", process: "appstorecomponentsd", migbypass: false) { proc in
                             guard let proc else {
-                                mgr.logmsg("rc init failed")
-                                mgr.eu2running = false
+                                DispatchQueue.main.async {
+                                    mgr.logmsg("rc init failed")
+                                    mgr.eu2running = false
+                                }
                                 return
                             }
-                            mgr.logmsg("rc init succeeded!")
                             marketplaceEffects.overrideCountryCode(session: proc) { progress in
                                 DispatchQueue.main.async {
                                     self.mgr.eu2progress = progress
                                 }
                             }
-                            _ = remoteFactory.destroy(proc)
+                            let healthy = proc.isHealthy && !proc.lastCallTimedOut
+                            let cleanupResult = healthy ? remoteFactory.destroy(proc) : -1
                             DispatchQueue.main.async {
+                                if cleanupResult != 0 {
+                                    mgr.retainFailedDetachedRemoteCall(
+                                        proc, reason: "App Store Components session cleanup failed"
+                                    )
+                                    mgr.eu2progress = 0
+                                    Alertinator.shared.notice(
+                                        title: "Marketplace Session Failed",
+                                        body: "Close and reopen Eagle before another RemoteCall operation.",
+                                        succeeded: false
+                                    )
+                                }
                                 mgr.eu2running = false
                             }
                         }
@@ -331,11 +384,37 @@ struct RemoteView: View {
             
             Section {
                 Button {
-                    applicationEffects.applyYouTubeTweaks(session: mgr.ytProc)
+                    let manager = mgr
+                    run("YouTube Tweaks") { _ in
+                        guard let proc = remoteFactory.make(process: "youtube", migbypass: false) else {
+                            return "youtube: failed to initialize remote session"
+                        }
+                        guard proc.isHealthy, !proc.lastCallTimedOut, proc.pid > 0 else {
+                            DispatchQueue.main.async {
+                                manager.retainFailedDetachedRemoteCall(
+                                    proc, reason: "YouTube remote session failed validation"
+                                )
+                            }
+                            return "youtube: remote session is invalid; close and reopen Eagle"
+                        }
+                        applicationEffects.applyYouTubeTweaks(session: proc)
+                        let healthy = proc.isHealthy && !proc.lastCallTimedOut
+                        let cleanupResult = healthy ? remoteFactory.destroy(proc) : -1
+                        if cleanupResult != 0 {
+                            DispatchQueue.main.async {
+                                manager.retainFailedDetachedRemoteCall(
+                                    proc, reason: "YouTube remote session cleanup failed"
+                                )
+                            }
+                            return "youtube: session timed out or cleanup failed; close and reopen Eagle"
+                        }
+                        return "youtube: request sent; verify the effect in the app"
+                    }
                 } label: {
                     Text("Generic Youtube Tweaks")
                 }
             }
+            .disabled(!mgr.rcready || running || mgr.rcrunning || mgr.rcSafetyLocked)
             
             Section {
                 Button {
@@ -346,6 +425,7 @@ struct RemoteView: View {
             } header: {
                 Text("Tools")
             }
+            .disabled(!mgr.rcready || running || mgr.rcrunning || mgr.rcSafetyLocked)
             
             Section {
                 TextField("Process name", text: $customProcessName)
@@ -379,13 +459,16 @@ struct RemoteView: View {
                 Toggle("MIG filter bypass", isOn: $customMigBypass)
 
                 Button {
-                    run("Custom RemoteCall \(customProcessName):\(customFunctionName)") {
-                        let process = customProcessName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let function = customFunctionName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !process.isEmpty else { return "custom: missing process name" }
+                    let processName = customProcessName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let function = customFunctionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let (args, parseError) = parseRemoteCallArgs(customArgsText)
+                    let migBypass = customMigBypass
+                    let timeoutMs = customTimeoutMs
+                    let manager = mgr
+                    run("Custom RemoteCall \(processName):\(function)") { _ in
+                        guard !processName.isEmpty else { return "custom: missing process name" }
                         guard !function.isEmpty else { return "custom: missing function name" }
 
-                        let (args, parseError) = parseRemoteCallArgs(customArgsText)
                         if let parseError {
                             return "custom: args parse error: \(parseError)"
                         }
@@ -394,21 +477,32 @@ struct RemoteView: View {
                             return "custom: failed to resolve \(function)"
                         }
 
-                        guard let proc = remoteFactory.make(process: process, migbypass: customMigBypass) else {
-                            return "custom: RemoteCall init failed for \(process)"
+                        guard let proc = remoteFactory.make(process: processName, migbypass: migBypass) else {
+                            return "custom: RemoteCall init failed for \(processName)"
                         }
-                        defer { _ = remoteFactory.destroy(proc) }
 
                         let ret = remoteFactory.call(
                             session: proc,
                             target: target,
                             args: args,
-                            timeout: Int32(customTimeoutMs)
+                            timeout: Int32(timeoutMs)
                         )
 
                         let err = proc.lastError ?? ""
                         let suffix = err.isEmpty ? "" : " (err: \(err))"
-                        return "custom: \(process) \(function)(\(args.count) args) -> 0x\(String(ret, radix: 16)) / \(ret)\(suffix)"
+                        let healthy = proc.isHealthy && !proc.lastCallTimedOut
+                        let cleanupResult = healthy ? remoteFactory.destroy(proc) : -1
+                        if cleanupResult != 0 {
+                            // The queued closure retains proc until the session store
+                            // takes ownership. A timed-out call is never destroyed here.
+                            DispatchQueue.main.async {
+                                manager.retainFailedDetachedRemoteCall(
+                                    proc, reason: "Custom RemoteCall session cleanup failed"
+                                )
+                            }
+                            return "custom: session timed out or cleanup failed; close and reopen Eagle"
+                        }
+                        return "custom: \(processName) \(function)(\(args.count) args) -> 0x\(String(ret, radix: 16)) / \(ret)\(suffix)"
                     } onComplete: { msg in
                         self.customLastResult = msg
                     }
@@ -427,7 +521,7 @@ struct RemoteView: View {
             } footer: {
                 Text("Resolves a symbol or an absolute address. Numeric args are passed as x0-x7 then stack.")
             }
-            .disabled(!mgr.rcready || running)
+            .disabled(!mgr.rcready || running || mgr.rcrunning || mgr.rcSafetyLocked)
 
             Section {
                 HStack(alignment: .top) {
@@ -528,20 +622,49 @@ struct RemoteView: View {
         }
     }
 
-    private func run(_ name: String, _ work: @escaping () -> String, onComplete: ((String) -> Void)? = nil) {
-        guard mgr.rcready, !running else { return }
+    private func run(
+        _ name: String,
+        _ work: @escaping (RemoteCall) -> String,
+        onComplete: ((String) -> Void)? = nil
+    ) {
+        guard mgr.rcready, !running, !mgr.rcrunning, !mgr.rcSafetyLocked,
+              let process = mgr.sbProc else { return }
+        let operationLabel = "RemoteView:\(UUID().uuidString)"
+        guard mgr.beginExclusiveRemoteCall(
+            label: operationLabel, expectedSession: process
+        ) else {
+            mgr.logmsg("(rc) \(name) rejected: remote session busy or invalid")
+            return
+        }
         running = true
         mgr.logmsg("(rc) \(name)...")
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = work()
+            let result = work(process)
+            let healthy = process.isHealthy && !process.lastCallTimedOut
             DispatchQueue.main.async {
+                if !healthy {
+                    self.mgr.quarantineRemoteCall(reason: "RemoteView \(name) session failed verification")
+                }
+                self.mgr.endExclusiveRemoteCall(label: operationLabel)
                 self.mgr.logmsg("(rc) \(result)")
                 onComplete?(result)
-                if self.isRemoteCallFailure(result) {
-                    Alertinator.shared.notice(title: "\(name) Failed", body: result, succeeded: false)
+                if !healthy || self.isRemoteCallFailure(result) {
+                    let message = healthy ? result : "RemoteCall session failed verification. Close and reopen Eagle before another operation."
+                    Alertinator.shared.notice(title: "\(name) Failed", body: message, succeeded: false)
                 }
                 self.running = false
+            }
+        }
+    }
+
+    private func refreshPerformanceHUD() {
+        run("Read Performance HUD") { process in
+            String(springBoardEffects.performanceHUD(session: process))
+        } onComplete: { value in
+            if let selection = Int(value),
+               [-1, 0, 1, 2, 3, 5, 7, 8, 9, 10].contains(selection) {
+                performanceHUD = selection
             }
         }
     }
@@ -549,9 +672,9 @@ struct RemoteView: View {
     private func isRemoteCallFailure(_ result: String) -> Bool {
         let lowercased = result.lowercased()
         return lowercased.contains("-> -1") ||
-            lowercased.contains("-> failed") ||
-            lowercased.contains(": failed") ||
-            lowercased.contains("failed to")
+            lowercased.contains("failed") ||
+            lowercased.contains("timed out") ||
+            lowercased.contains("invalid")
     }
 
     private func togglefreakydog() {

@@ -102,6 +102,37 @@ comprobación física.
   tienen aislamiento explícito. No se silencian las capturas de `RemoteCall`
   entre hilos: requieren revisar propiedad y vida útil de la sesión.
 
+## Tercera pasada de estabilidad
+
+- Un interruptor auxiliar de MobileGestalt actualiza su estado visible solo
+  después de confirmar la escritura. Al desactivarlo, no crea un plist que
+  todavía no existía.
+- JIT espera la preparación y validación de SpringBoard y reserva la sesión
+  remota en exclusiva antes de usarla. Una sesión que falla la comprobación
+  posterior bloquea nuevos intentos durante esa ejecución de Eagle. Las
+  enumeraciones de apps que terminan después de una actualización o de perder
+  el sandbox ya no reemplazan la lista vigente.
+- El retoque de YouTube no intenta acceder a una sesión nula. La declaración
+  nativa refleja el valor opcional que el llamador ya podía pasar; también se
+  corrigió el tipo del formato bitmap usado para medios del Dock y Island.
+- Prepare, Setup, Fresh y Teardown retienen fuera de `sbProc` cualquier sesión
+  cuya destrucción nativa no pudo completarse, incluso si el resultado llega
+  después de un timeout. Eagle bloquea nuevas llamadas durante esa ejecución
+  para evitar reutilizar puertos o hilos de estado incierto. Los candidatos
+  descartados siguen la misma regla.
+- Las acciones comunes de RemoteCall Customizer y JIT reservan una sesión
+  validada hasta terminar la llamada. El HUD se aplica con un botón explícito
+  y compara el valor leído después; una coincidencia del registro no demuestra
+  que el HUD sea visible. Cambiar el selector ya no dispara una llamada nativa
+  involuntaria. Custom RemoteCall y las operaciones de los
+  daemons conservan en cuarentena cualquier sesión secundaria que agote el
+  tiempo o no se pueda limpiar y dejan visible el fallo. Respring también
+  adquiere la reserva exclusiva.
+- YouTube crea una sesión nueva al pulsar la acción, comprueba su estado y
+  que el PID sea positivo, y comprueba la limpieza antes de liberarla. La
+  vista solo indica que envió la
+  solicitud: el efecto dentro de YouTube no tiene lectura de confirmación.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -117,10 +148,21 @@ comprobación física.
 - Medios propios: índice inválido o ausente, recursos activos y ajenos,
   archivos recientes, symlinks y límite de recolección. Localización: frases
   y plantillas ejecutadas en Swift, con chequeo estricto de concurrencia.
+- RemoteCall: pruebas con transportes simulados cubren admisión, sesión activa
+  frente a cuarentena, destrucción fallida y tardía, cancelación por timeout,
+  reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta
+  un símbolo. El flujo Prepare también pasa con destrucción fallida.
+- MobileGestalt: la prueba de preferencias comprueba que el cambio visible
+  dependa del resultado de escritura y que desactivar una clave no cree un
+  archivo ausente.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
 - Release conserva advertencias de aislamiento de actor, especialmente en
   `RemoteCall`, FileView y DirectoryView, además de nulabilidad nativa.
   Esta compilación Swift 5 no acredita una migración a Swift 6 estricto.
+- FileView y DirectoryView todavía leen VFS y estado del manager desde colas
+  de fondo. La corrección requiere un ejecutor VFS serial que posea la sesión
+  sin trasladar lecturas grandes al hilo principal; no se silenciaron esas
+  advertencias como si fueran solo cosméticas.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
   en SpringBoard ni compatibilidad completa con iOS 26.

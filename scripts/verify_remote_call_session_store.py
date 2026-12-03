@@ -73,6 +73,15 @@ store.resetTransientLifecycle()
 require(!store.freshSessionInFlight && !store.nativeCallInFlight,
         "Prepare reset retained transient lifecycle state")
 require(store.session === second, "Lifecycle reset discarded the owned session")
+store.replaceSession(nil)
+let quarantined = RemoteCall()
+store.retainQuarantinedSession(quarantined)
+store.retainQuarantinedSession(quarantined)
+require(store.session == nil && store.quarantinedSessions.count == 1,
+        "Quarantined transport was exposed or retained twice")
+store.resetTransientLifecycle()
+require(store.session == nil && store.quarantinedSessions.first === quarantined,
+        "Transient reset released a quarantined transport")
 print("PASS: RemoteCall session ownership, generations, exclusive calls and daemon queue")
 '''
     )
