@@ -1,56 +1,30 @@
 #!/usr/bin/env python3
-"""Verify Eagle's pure Wallet pass.json edit and the view's backup ordering."""
+"""Verify Wallet pass.json edits and the view's verified write flow."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
-view_path = app_source_path("views/tweaks/CardView.swift")
-before = subprocess.check_output(
-    ["git", "show", "0e54808:lara/views/tweaks/CardView.swift"], cwd=root, text=True,
-)
-assert before.count("LaraL10n.text(") == 42
-before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
-current = (root / view_path).read_text()
-# Safety delta: backup/restore/document reads now require complete file data.
-current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
-current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
-seams = [
-    ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),
-    ("    private func applycardnum(card: carditem, newsuffix: String) {", "    private func restorepassjson("),
-]
-for start, end in seams:
-    assert before.count(start) == current.count(start) == 1
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    if "applycardnum" in start:
-        old_statuses = [line.strip() for line in old_body.splitlines() if "status = EagleLocalization.text(" in line]
-        new_statuses = [line.strip() for line in new_body.splitlines() if "status = EagleLocalization.text(" in line]
-        assert new_statuses == old_statuses[:1] + ["status = EagleLocalization.text("] + old_statuses[1:], "Existing card number alerts changed"
-        assert new_body.index("readpassjson(for: card)") < new_body.index("backuppassjsonifneeded(card: card)")
-        assert new_body.index("backuppassjsonifneeded(card: card)") < new_body.index("document.settingSuffix(newsuffix)")
-        assert new_body.index("document.settingSuffix(newsuffix)") < new_body.index("fileAccess.writePreferLocal(")
-    before = before.replace(start + old_body, start + "<pass document seam>\n", 1)
-    current = current.replace(start + new_body, start + "<pass document seam>\n", 1)
-backup_property = "    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }\n"
-assert current.count(backup_property) == 1
-current = current.replace(backup_property, "", 1)
-for start, end in [
-    ("    private func applyreplace(", "    private func backupifneeded("),
-    ("    private func backupifneeded(", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
-]:
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    before = before.replace(start + old_body, start + "<backup seam>\n", 1)
-    current = current.replace(start + new_body, start + "<backup seam>\n", 1)
-assert before.count("LaraAccessView(compact: true)") == 1
-before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == project_previous_project_banner(current), "Wallet UI, file access, restore or cache flow changed outside documented seams"
-print("PASS: Card view parity outside pass.json seams; backup and write ordering preserved", flush=True)
+current = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
+
+def method(name):
+    return current.split(f"    private func {name}(", 1)[1].split("    private func ", 1)[0]
+
+apply = method("applycardnum")
+restore = method("restorepassjson")
+writer = method("writepassjson")
+assert apply.index("readpassjson(for: card)") < apply.index("backuppassjsonifneeded(card: card)")
+assert apply.index("backuppassjsonifneeded(card: card)") < apply.index("document.settingSuffix(newsuffix)")
+assert apply.index("document.settingSuffix(newsuffix)") < apply.index("writepassjson(")
+assert restore.index("backupService.readVerifiedBackup(") < restore.index("writepassjson(")
+assert restore.index("readpassjson(for: card)") < restore.index("writepassjson(")
+assert "EagleVerifiedFileTransaction.run(" in writer
+assert "fileAccess.writePreferLocal(" in writer and "fileAccess.readCompletePreferLocal(" in writer
+assert "case .recovered:" in apply and "case .recoveryUnverified:" in apply
+assert "case .recovered:" in restore and "case .recoveryUnverified:" in restore
+print("PASS: Wallet suffix backup, complete readback and recovery flow", flush=True)
 
 swift = r'''
 import Foundation

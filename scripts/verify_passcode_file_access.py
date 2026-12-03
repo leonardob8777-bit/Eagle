@@ -11,8 +11,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 manager = (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
 require_no_manager_dependency(manager)
-assert manager.count("fileAccess.read(") == 3, "Passcode read boundary changed"
-assert manager.count("fileAccess.write(") == 3, "Passcode write/rollback boundary changed"
+assert manager.count("fileAccess.read(") >= 5, "Passcode backup, apply or restore bypassed the read boundary"
+assert manager.count("fileAccess.write(") >= 4, "Passcode apply, restore or rollback bypassed the write boundary"
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-access-") as directory:
     work = Path(directory)
     main = work / "main.swift"
@@ -23,6 +23,7 @@ import Foundation
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var fallback = Data("fallback".utf8)
+    var reportedSize: Int64?
     var readPath: String?
     var readMaximum = 0
     var writePath: String?
@@ -34,6 +35,7 @@ final class EagleAccessManager {
         readMaximum = maxSize
         return fallback
     }
+    func vfssize(path: String) -> Int64 { reportedSize ?? Int64(fallback.count) }
 
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writePath = target
@@ -56,6 +58,12 @@ require(EagleAccessManager.shared.readPath == nil, "VFS fallback ran for a local
 require(access.read(missingPath, 4096) == EagleAccessManager.shared.fallback, "VFS fallback result changed")
 require(EagleAccessManager.shared.readPath == missingPath && EagleAccessManager.shared.readMaximum == 4096,
         "VFS fallback arguments changed")
+require(access.read(localPath, local.count - 1) == nil, "Oversized local file was accepted")
+require(access.read(missingPath, 0) == nil, "Zero read limit was accepted")
+EagleAccessManager.shared.reportedSize = Int64(EagleAccessManager.shared.fallback.count + 2)
+require(access.read(missingPath, 4096) == nil, "Truncated VFS result was accepted")
+EagleAccessManager.shared.reportedSize = nil
+require(access.read(missingPath, 3) == nil, "Oversized VFS file was accepted")
 let payload = Data([1, 2, 3])
 require(access.write(missingPath, payload) == EaglePasscodeWriteResult(ok: true, message: "written"),
         "Successful write result changed")

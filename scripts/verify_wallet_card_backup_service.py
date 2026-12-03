@@ -13,11 +13,16 @@ current = (root / view_path).read_text()
 # Lara view would reject intentional UI changes. Keep the safety ordering gate.
 for method, backup in [("restoreimg", "backuppath"), ("restorepassjson", "backup")]:
     action = current.split(f"    private func {method}(", 1)[1].split("    private func ", 1)[0]
-    assert action.index(f"backupService.readVerifiedBackup(path: {backup},") < action.index("fileAccess.writePreferLocal(")
+    write_call = "fileAccess.writePreferLocal(" if method == "restoreimg" else "writepassjson("
+    assert action.index(f"backupService.readVerifiedBackup(path: {backup},") < action.index(write_call)
 image_apply = current.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
 json_apply = current.split("    private func applycardnum(", 1)[1].split("    private func restorepassjson(", 1)[0]
 assert image_apply.index("guard backupifneeded(card: card) else") < image_apply.index("fileAccess.writePreferLocal(")
 assert json_apply.index("guard backuppassjsonifneeded(card: card) else") < json_apply.index("document.settingSuffix(newsuffix)")
+assert json_apply.index("document.settingSuffix(newsuffix)") < json_apply.index("writepassjson(")
+json_writer = current.split("    private func writepassjson(", 1)[1].split("    private func ", 1)[0]
+assert "EagleVerifiedFileTransaction.run(" in json_writer
+assert "fileAccess.writePreferLocal(" in json_writer and "fileAccess.readCompletePreferLocal(" in json_writer
 assert "promptforrespring = false" in image_apply.split("guard backupifneeded(card: card) else", 1)[1].split("fileAccess.writePreferLocal(", 1)[0]
 assert "return" in image_apply.split("guard backupifneeded(card: card) else", 1)[1].split("fileAccess.writePreferLocal(", 1)[0]
 assert "return" in json_apply.split("guard backuppassjsonifneeded(card: card) else", 1)[1].split("document.settingSuffix(newsuffix)", 1)[0]

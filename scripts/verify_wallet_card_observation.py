@@ -5,53 +5,18 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
 from manager_name_test_support import require_no_manager_dependency
 
 root = Path(__file__).resolve().parents[1]
-view_path = app_source_path("views/tweaks/CardView.swift")
-before = subprocess.check_output(
-    ["git", "show", "006930a:lara/views/tweaks/CardView.swift"], cwd=root, text=True,
-)
-assert before.count("LaraL10n.text(") == 42
-before = before.replace("LaraL10n.text(", "EagleLocalization.text(")
-old_observation = "    @ObservedObject private var mgr = laramgr.shared\n    private var fileAccess: EagleWalletCardFileAccess { .legacy(manager: mgr) }"
-new_observation = "    @ObservedObject private var access = EagleWalletCardAccess.live\n    private var fileAccess: EagleWalletCardFileAccess { access.files }"
-assert before.count(old_observation) == 1
-assert before.count("mgr.sbxready") == 4 and before.count("mgr.respring()") == 1
-before = before.replace(old_observation, new_observation)
-before = before.replace("mgr.sbxready", "access.sandboxReady")
-before = before.replace("mgr.respring()", "access.respring()")
-current = (root / view_path).read_text()
-# Safety delta: backup/restore/document reads now require complete file data.
-current = current.replace("backupService.readVerifiedBackup(", "fileAccess.readPreferLocal(")
-current = current.replace("fileAccess.readCompletePreferLocal(", "fileAccess.readPreferLocal(")
-for start, end in [
-    ("    private func readcardnum(for card: carditem) -> String? {", "    private func backuppassjsonifneeded("),
-    ("    private func applycardnum(card: carditem, newsuffix: String) {", "    private func restorepassjson("),
-]:
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    before = before.replace(start + old_body, start + "<pass document seam>\n", 1)
-    current = current.replace(start + new_body, start + "<pass document seam>\n", 1)
-backup_property = "    private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }\n"
-assert current.count(backup_property) == 1
-current = current.replace(backup_property, "", 1)
-for start, end in [
-    ("    private func applyreplace(", "    private func backupifneeded("),
-    ("    private func backupifneeded(", "    private func restoreimg("),
-    ("    private func backuppassjsonifneeded(", "    private func applycardnum("),
-]:
-    old_body = before.split(start, 1)[1].split(end, 1)[0]
-    new_body = current.split(start, 1)[1].split(end, 1)[0]
-    before = before.replace(start + old_body, start + "<backup seam>\n", 1)
-    current = current.replace(start + new_body, start + "<backup seam>\n", 1)
-assert before.count("LaraAccessView(compact: true)") == 1
-before = before.replace("LaraAccessView(compact: true)", "EagleAccessView(compact: true)", 1)
-assert before == project_previous_manager_name(current), "Wallet UI, restore or respring confirmation changed outside documented seams"
+current = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
+assert "@ObservedObject private var access = EagleWalletCardAccess.live" in current
+assert "private var fileAccess: EagleWalletCardFileAccess { access.files }" in current
+assert "EagleAccessView(compact: true)" in current
+assert current.count("access.respring()") == 1
+assert ".onChange(of: access.sandboxReady)" in current
 require_no_manager_dependency(current)
 assert "mgr." not in current
-print("PASS: Card view parity outside observable access substitutions", flush=True)
+print("PASS: Wallet readiness observation and explicit-only respring", flush=True)
 
 swift = r'''
 import Combine

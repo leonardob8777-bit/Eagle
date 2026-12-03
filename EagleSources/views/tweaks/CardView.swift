@@ -579,7 +579,7 @@ struct CardView: View {
                 path: card.imgpath, maximumSize: 16 * 1024 * 1024
             ) == previous
             promptforrespring = false
-            clearcache(for: card)
+            if rollbackAccepted && restored { clearcache(for: card) }
             status = rollbackAccepted && restored
                 ? EagleLocalization.text(
                     en: "The original design could not be verified. Your previous design was restored.",
@@ -617,6 +617,20 @@ struct CardView: View {
         return nil
     }
 
+    private func writepassjson(
+        card: carditem,
+        previous: Data,
+        desired: Data
+    ) -> EagleVerifiedFileTransaction.Outcome {
+        let path = passjsonpath(for: card)
+        return EagleVerifiedFileTransaction.run(
+            previous: previous,
+            desired: desired,
+            write: { fileAccess.writePreferLocal(path: path, data: $0) },
+            read: { fileAccess.readCompletePreferLocal(path: path, maximumSize: 512 * 1024) }
+        )
+    }
+
     private func readcardnum(for card: carditem) -> String? {
         guard let data = readpassjson(for: card),
               let suffix = EagleWalletPassDocument(data: data)?.suffix else {
@@ -634,7 +648,9 @@ struct CardView: View {
     }
 
     private func applycardnum(card: carditem, newsuffix: String) {
-        guard let document = (readpassjson(for: card)).flatMap(EagleWalletPassDocument.init(data:)) else {
+        promptforrespring = false
+        guard let previous = readpassjson(for: card),
+              let document = EagleWalletPassDocument(data: previous) else {
             status = EagleLocalization.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
             return
         }
@@ -645,35 +661,62 @@ struct CardView: View {
             )
             return
         }
-        guard let edited = document.settingSuffix(newsuffix) else {
+        guard let edited = document.settingSuffix(newsuffix),
+              edited.data.count <= 512 * 1024 else {
             status = EagleLocalization.text(en: "The card information could not be prepared.", es: "No se pudo preparar la información de la tarjeta.")
             return
         }
-        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: edited.data) {
+        switch writepassjson(card: card, previous: previous, desired: edited.data) {
+        case .applied:
             clearcache(for: card)
             currentcardnum = edited.trimmed
             status = EagleLocalization.text(en: "The card ending was updated.", es: "La terminación se actualizó.")
-        } else {
-            status = EagleLocalization.text(en: "The card ending could not be updated.", es: "No se pudo actualizar la terminación.")
+        case .alreadyDesired:
+            currentcardnum = edited.trimmed
+            status = EagleLocalization.text(en: "The card ending is already set.", es: "La terminación ya está configurada.")
+        case .unchanged:
+            status = EagleLocalization.text(en: "The card ending was not changed. The previous information is intact.", es: "La terminación no cambió. La información anterior sigue intacta.")
+        case .recovered:
+            clearcache(for: card)
+            currentcardnum = document.suffix ?? ""
+            status = EagleLocalization.text(en: "The card change could not be verified. The previous information was restored.", es: "No se pudo verificar el cambio de la tarjeta. Se restauró la información anterior.")
+        case .recoveryUnverified:
+            status = EagleLocalization.text(en: "The card change and recovery could not be verified. The original backup was kept.", es: "No se pudo verificar el cambio ni la recuperación de la tarjeta. Se conservó la copia original.")
         }
     }
 
     private func restorepassjson(card: carditem) {
+        promptforrespring = false
         let backup = passjsonbackuppath(for: card)
         guard FileManager.default.fileExists(atPath: backup) else {
             status = EagleLocalization.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
             return
         }
-        guard let data = backupService.readVerifiedBackup(path: backup, maximumSize: 512 * 1024) else {
+        guard let data = backupService.readVerifiedBackup(path: backup, maximumSize: 512 * 1024),
+              let originalDocument = EagleWalletPassDocument(data: data) else {
             status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
             return
         }
-        if fileAccess.writePreferLocal(path: passjsonpath(for: card), data: data) {
+        guard let previous = readpassjson(for: card) else {
+            status = EagleLocalization.text(en: "The current card information could not be read. No changes were made.", es: "No se pudo leer la información actual de la tarjeta. No se realizó ningún cambio.")
+            return
+        }
+        switch writepassjson(card: card, previous: previous, desired: data) {
+        case .applied:
             clearcache(for: card)
-            currentcardnum = readcardnum(for: card) ?? ""
+            currentcardnum = originalDocument.suffix ?? ""
             status = EagleLocalization.text(en: "The original card ending was restored.", es: "Se restauró la terminación original.")
-        } else {
-            status = EagleLocalization.text(en: "The original card ending could not be restored.", es: "No se pudo restaurar la terminación original.")
+        case .alreadyDesired:
+            currentcardnum = originalDocument.suffix ?? ""
+            status = EagleLocalization.text(en: "The original card ending is already present.", es: "La terminación original ya está presente.")
+        case .unchanged:
+            status = EagleLocalization.text(en: "The original card ending was not restored. The previous information is intact.", es: "No se restauró la terminación original. La información anterior sigue intacta.")
+        case .recovered:
+            clearcache(for: card)
+            currentcardnum = EagleWalletPassDocument(data: previous)?.suffix ?? ""
+            status = EagleLocalization.text(en: "The original ending could not be verified. The previous information was restored.", es: "No se pudo verificar la terminación original. Se restauró la información anterior.")
+        case .recoveryUnverified:
+            status = EagleLocalization.text(en: "The original ending and recovery could not be verified. The backup was kept.", es: "No se pudo verificar la terminación original ni la recuperación. Se conservó la copia.")
         }
     }
 

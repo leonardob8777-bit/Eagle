@@ -28,12 +28,20 @@ final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var failPath: String?
     var dropPath: String?
+    var partialPath: String?
+    var partialWritten = false
     var writes = 0
     func vfsread(path: String, maxSize: Int) -> Data? { nil }
+    func vfssize(path: String) -> Int64 { -1 }
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writes += 1
         if target == failPath { return (false, "injected write failure") }
         if target == dropPath { return (true, "silent no-op") }
+        if target == partialPath && !partialWritten {
+            partialWritten = true
+            try? Data("partial".utf8).write(to: URL(fileURLWithPath: target))
+            return (true, "partial write")
+        }
         do { try data.write(to: URL(fileURLWithPath: target)); return (true, "ok") }
         catch { return (false, error.localizedDescription) }
     }
@@ -88,10 +96,25 @@ mustThrow { try manager.restoreAll(basePath: cache.path) }
 precondition(manager.hasBackup(targetPath: failing.path))
 native.dropPath = nil
 try manager.restoreAll(basePath: cache.path)
+// A restore that writes only part of a file must roll back the immediately
+// previous themed image and keep the original backup for a later retry.
+let previousTheme = Data("still-themed-after-restore".utf8)
+try previousTheme.write(to: failing)
+native.partialPath = failing.path
+native.partialWritten = false
+mustThrow { try manager.restoreBackup(targetPath: failing.path) }
+precondition(try! Data(contentsOf: failing) == previousTheme)
+precondition(manager.hasBackup(targetPath: failing.path))
+native.partialPath = nil
+try manager.restoreBackup(targetPath: failing.path)
 // A corrupt existing backup must not authorize a destructive apply or a restore.
 let badBackup = passcodeBackupDir.appendingPathComponent(failing.path.replacingOccurrences(of: "/", with: "_"))
 try Data().write(to: badBackup)
 let before = native.writes
+mustThrow { try manager.applyImage(data: Data("replacement".utf8), to: failing.path) }
+mustThrow { try manager.restoreBackup(targetPath: failing.path) }
+precondition(native.writes == before)
+try Data(repeating: 1, count: 8 * 1024 * 1024 + 1).write(to: badBackup)
 mustThrow { try manager.applyImage(data: Data("replacement".utf8), to: failing.path) }
 mustThrow { try manager.restoreBackup(targetPath: failing.path) }
 precondition(native.writes == before)
@@ -111,7 +134,7 @@ precondition(manager.originalDataIfAvailable(targetPath: legacyTarget.path) == l
 try manager.restoreBackup(targetPath: legacyTarget.path)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
 precondition(try! Data(contentsOf: legacyBackup) == legacyOriginal)
-print("PASS: all 10 digits, retry recovery, retained originals, corrupt-backup guard and legacy restore")
+print("PASS: all 10 digits, partial restore rollback, retained originals, corrupt-backup guard and legacy restore")
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")

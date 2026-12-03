@@ -14,10 +14,20 @@ struct EaglePasscodeFileAccess {
 
     static let live = EaglePasscodeFileAccess(
         read: { path, maximumSize in
-            (try? Data(
-                contentsOf: URL(fileURLWithPath: path),
-                options: .mappedIfSafe
-            )) ?? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
+            guard maximumSize > 0 else { return nil }
+            if let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+               let size = (attributes[.size] as? NSNumber)?.int64Value {
+                guard size > 0, size <= Int64(maximumSize) else { return nil }
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
+                    guard data.count == Int(size) else { return nil }
+                    return data
+                }
+            }
+            let size = EagleAccessManager.shared.vfssize(path: path)
+            guard size > 0, size <= Int64(maximumSize),
+                  let data = EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize),
+                  data.count == Int(size) else { return nil }
+            return data
         },
         write: { path, data in
             let result = EagleAccessManager.shared.overwriteFile(

@@ -33,6 +33,9 @@ final class EagleAccessManager {
     var faults: [String] = []
     var writes = 0
     func vfsread(path: String, maxSize: Int) -> Data? { try? Data(contentsOf: URL(fileURLWithPath: path)) }
+    func vfssize(path: String) -> Int64 {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? -1
+    }
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         writes += 1
         let fault = faults.isEmpty ? "" : faults.removeFirst()
@@ -79,6 +82,8 @@ for scenario in ["success", "empty", "drop", "partial", "rollback-failure"] wher
     } else if scenario == "empty" {
         mustThrow { try manager.applyImage(data: Data(), to: target.path) }
         require(native.writes == before, "Empty imported digit must not reach native write")
+        mustThrow { try manager.applyImage(data: Data(repeating: 1, count: 8 * 1024 * 1024 + 1), to: target.path) }
+        require(native.writes == before, "Oversized digit must not reach native write")
     } else {
         native.faults = scenario == "rollback-failure" ? ["partial", "fail"] : [scenario]
         mustThrow { try manager.applyImage(data: next, to: target.path) }

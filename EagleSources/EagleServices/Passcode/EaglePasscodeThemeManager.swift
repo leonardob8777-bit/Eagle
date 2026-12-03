@@ -44,14 +44,24 @@ final class EaglePasscodeThemeManager: ObservableObject {
     }
 
     func originalDataIfAvailable(targetPath: String) -> Data? {
-        if let current = try? Data(contentsOf: backupURLFor(targetPath: targetPath), options: .mappedIfSafe) {
+        if let current = readCompleteBackup(at: backupURLFor(targetPath: targetPath)) {
             return current
         }
-        return try? Data(contentsOf: legacyBackupURLFor(targetPath: targetPath), options: .mappedIfSafe)
+        return readCompleteBackup(at: legacyBackupURLFor(targetPath: targetPath))
+    }
+
+    private func readCompleteBackup(at url: URL) -> Data? {
+        guard let attributes = try? fm.attributesOfItem(atPath: url.path),
+              let size = (attributes[.size] as? NSNumber)?.int64Value,
+              size > 0, size <= 8 * 1024 * 1024,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count == Int(size) else { return nil }
+        return data
     }
 
     func restoreBackup(targetPath: String) throws {
-        guard let data = originalDataIfAvailable(targetPath: targetPath), !data.isEmpty else {
+        guard let data = originalDataIfAvailable(targetPath: targetPath),
+              !data.isEmpty, data.count <= 8 * 1024 * 1024 else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The original digit backup is missing or unreadable.",
@@ -59,20 +69,35 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-
-        let overwrite = fileAccess.write(targetPath, data)
-
-        if !overwrite.ok {
-            throw NSError(domain: "PasscodeTheme", code: 1, userInfo: [ NSLocalizedDescriptionKey: overwrite.message ]
-            )
-        }
-        let restored = fileAccess.read(targetPath, 8 * 1024 * 1024)
-        guard restored == data else {
-            throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
+        guard let previous = fileAccess.read(targetPath, 8 * 1024 * 1024),
+              !previous.isEmpty, previous.count <= 8 * 1024 * 1024 else {
+            throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The restored digit could not be verified. Its original backup is retained.",
-                    es: "No se pudo verificar el número restaurado. Se conserva su copia original."
+                    en: "The current digit could not be read before restoration.",
+                    es: "No se pudo leer el número actual antes de restaurarlo."
                 )
+            ])
+        }
+        if previous == data { return }
+        let overwrite = fileAccess.write(targetPath, data)
+        let restored = fileAccess.read(targetPath, 8 * 1024 * 1024)
+        guard overwrite.ok && restored == data else {
+            var recovered = restored == previous
+            if !recovered {
+                let rollback = fileAccess.write(targetPath, previous)
+                recovered = rollback.ok &&
+                    fileAccess.read(targetPath, 8 * 1024 * 1024) == previous
+            }
+            throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
+                NSLocalizedDescriptionKey: recovered
+                    ? EagleLocalization.text(
+                        en: "The original digit was not verified. The previous image is preserved.",
+                        es: "No se verificó el número original. Se conserva la imagen anterior."
+                    )
+                    : EagleLocalization.text(
+                        en: "The original digit and recovery could not be verified. Its backup is retained.",
+                        es: "No se pudieron verificar el número original ni la recuperación. Se conserva su copia."
+                    )
             ])
         }
     }
@@ -122,16 +147,17 @@ final class EaglePasscodeThemeManager: ObservableObject {
     }
 
     func applyImage(data: Data, to targetPath: String) throws {
-        guard !data.isEmpty else {
+        guard !data.isEmpty, data.count <= 8 * 1024 * 1024 else {
             throw NSError(domain: "PasscodeTheme", code: 8, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The selected digit image is empty.",
-                    es: "La imagen del número seleccionado está vacía."
+                    en: "The selected digit image is empty or exceeds 8 MB.",
+                    es: "La imagen del número seleccionado está vacía o supera los 8 MB."
                 )
             ])
         }
         backupIfNeeded(targetPath: targetPath)
-        guard let original = originalDataIfAvailable(targetPath: targetPath), !original.isEmpty else {
+        guard let original = originalDataIfAvailable(targetPath: targetPath),
+              !original.isEmpty, original.count <= 8 * 1024 * 1024 else {
             throw NSError(
                 domain: "PasscodeTheme",
                 code: 4,
