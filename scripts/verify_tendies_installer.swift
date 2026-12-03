@@ -18,6 +18,7 @@ nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess, @unchecked
     let sourceCommit = "fixture"
     let maximumDescriptorsPerInstall: Int
     let canWrite: Bool
+    let canRead: Bool
     let failOnCall: Int?
     let failRestore: Bool
     @MainActor var canAttemptAccess: Bool { true }
@@ -32,10 +33,11 @@ nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess, @unchecked
     var restored: [URL] { lock.withLock { recordedRestores } }
     var descriptorPaths: [URL] { lock.withLock { recordedDescriptors } }
 
-    init(maximumDescriptorsPerInstall: Int = 64, canWrite: Bool = true,
+    init(maximumDescriptorsPerInstall: Int = 64, canWrite: Bool = true, canRead: Bool = true,
          failOnCall: Int? = nil, failRestore: Bool = false) {
         self.maximumDescriptorsPerInstall = maximumDescriptorsPerInstall
         self.canWrite = canWrite
+        self.canRead = canRead
         self.failOnCall = failOnCall
         self.failRestore = failRestore
     }
@@ -55,7 +57,7 @@ nonisolated final class RecordingPosterBoard: EaglePosterBoardAccess, @unchecked
         defer { lock.unlock() }
         recordedCalls.append("verify")
         return EaglePosterBoardAccessResult(
-            canRead: true, canWrite: canWrite, writeProbeVerified: canWrite, detail: "fixture"
+            canRead: canRead, canWrite: canWrite, writeProbeVerified: canWrite && canRead, detail: "fixture"
         )
     }
     func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
@@ -112,12 +114,29 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
         } catch AnimatedWallpaperError.posterBoardUnavailable {}
         precondition(denied.calls == ["diagnose", "verify"])
 
+        let writeOnly = RecordingPosterBoard(canRead: false)
+        do {
+            _ = try TendiesInstaller.install(data: data, engine: writeOnly)
+            fatalError("Accepted a multi-descriptor package without a rollback route")
+        } catch EagleWallpaperError.prepareRequiredForMultipleWallpapers {}
+        precondition(writeOnly.calls == ["diagnose", "verify"] && writeOnly.restored.isEmpty,
+                     "Write-only route must not begin a batch")
+
+        let singleData = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
+        let singleWriteOnly = RecordingPosterBoard(canRead: false)
+        let singleResult = try TendiesInstaller.install(data: singleData, engine: singleWriteOnly)
+        precondition(singleResult.installedCount == 1 &&
+                     singleWriteOnly.calls == ["diagnose", "verify", "install-0"],
+                     "Single-descriptor write-only import remains available")
+
         for failRestore in [false, true] {
             let failed = RecordingPosterBoard(failOnCall: 2, failRestore: failRestore)
             do {
                 _ = try TendiesInstaller.install(data: data, engine: failed)
                 fatalError("Accepted failed descriptor")
-            } catch FixtureFailure.install {}
+            } catch FixtureFailure.install where !failRestore {
+            } catch EagleWallpaperError.restoreUnverified where failRestore {
+            }
             precondition(failed.restored.map(\.path) == ["/fixture/0"])
             precondition(failed.calls == ["diagnose", "verify", "install-0", "install-1", "install-2", "restore"])
             precondition(failed.descriptorPaths.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
@@ -129,6 +148,6 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
             fatalError("Accepted too many descriptors")
         } catch EagleWallpaperError.tooManyDescriptors {}
         precondition(limited.calls.isEmpty)
-        print("PASS: access denial, descriptor limit, existing/new counts, selective rollback, original error and temporary cleanup")
+        print("PASS: access denial, write-only batch gate, descriptor limit, selective rollback reporting and cleanup")
     }
 }

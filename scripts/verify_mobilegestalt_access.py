@@ -13,7 +13,12 @@ access = (root / app_source_path("EagleServices/Preferences/EagleMobileGestaltAc
 host = (root / app_source_path("views/tweaks/TweaksView.swift")).read_text()
 assert view.count("access.writeVerifiedCache(") == 2
 assert view.count("access.readCompleteCache(") == 2
-assert "if restoreGestalt() { resetnugget() }" in view
+assert "if restoreGestalt() {" in view
+assert "let failures = resetnugget()" in view
+assert "Reset incomplete" in view
+assert "if !result.ok { failures.append(" in view
+reset = view[view.index("private func resetnugget()") :]
+assert "force: false" in reset and "force: true" not in reset
 assert "access.writeCache(path: mgCurrentPath" not in view
 assert "EagleVerifiedFileTransaction.run(" in access
 assert 'GestaltView(access: .legacy(manager: mgr))' in host

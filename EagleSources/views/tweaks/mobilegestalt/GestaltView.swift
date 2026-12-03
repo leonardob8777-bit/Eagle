@@ -65,7 +65,28 @@ struct GestaltView: View {
                     }
                     
                     Button {
-                        if restoreGestalt() { resetnugget() }
+                        if restoreGestalt() {
+                            let failures = resetnugget()
+                            if failures.isEmpty {
+                                Alertinator.shared.notice(
+                                    title: EagleLocalization.text(en: "MobileGestalt cache restored", es: "Caché de MobileGestalt restaurada"),
+                                    body: EagleLocalization.text(
+                                        en: "Other preference writes were accepted. Reboot to see any changes.",
+                                        es: "Se aceptaron las escrituras de las otras preferencias. Reinicia para ver los cambios."
+                                    ),
+                                    succeeded: true
+                                )
+                            } else {
+                                Alertinator.shared.notice(
+                                    title: EagleLocalization.text(en: "Reset incomplete", es: "Restauración incompleta"),
+                                    body: EagleLocalization.text(
+                                        en: "The MobileGestalt cache was restored, but \(failures.count) other preference writes failed:\n",
+                                        es: "Se restauró la caché de MobileGestalt, pero fallaron \(failures.count) escrituras de otras preferencias:\n"
+                                    ) + failures.joined(separator: "\n"),
+                                    succeeded: false
+                                )
+                            }
+                        }
                     } label: {
                         Text("Reset Tweaks")
                     }
@@ -462,7 +483,6 @@ struct GestaltView: View {
             switch outcome {
             case .applied, .alreadyDesired:
                 mgCurrentDict = restored
-                Alertinator.shared.notice(title: "MobileGestalt cache restored", body: "Reboot to see any changes.", succeeded: true)
                 return true
             case .unchanged:
                 throw "The original MobileGestalt cache was not restored."
@@ -689,7 +709,7 @@ struct GestaltView: View {
         )
     }
 
-    private func resetnugget() {
+    private func resetnugget() -> [String] {
         let tweaks: [(String, String)] = [
             ("SBSuppressDynamicIslandCompletely", fileloc.springboard.rawValue),
             ("SBShowAuthenticationEngineeringUI", fileloc.springboard.rawValue),
@@ -726,15 +746,18 @@ struct GestaltView: View {
             ("BKDigitizerVisualizeTouches", fileloc.backboardd.rawValue)
         ]
 
+        var failures: [String] = []
         for (key, path) in tweaks {
-            _ = access.setPreference(
+            let result = access.setPreference(
                 path: path,
                 key: (key, nil),
-                force: true
+                force: false
             )
+            if !result.ok { failures.append("\(key): \(result.message)") }
         }
 
         loadnuggettweaks()
+        return failures
     }
 }
 

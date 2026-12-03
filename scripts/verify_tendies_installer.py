@@ -9,13 +9,11 @@ from eagle_project_paths import app_source_path
 
 repo = Path(__file__).resolve().parents[1]
 installer = repo / app_source_path("EagleServices/Wallpapers/EagleTendiesInstaller.swift")
-view_path = app_source_path("views/wallpapers/WallpaperGalleryView.swift")
-previous = subprocess.check_output(["git", "show", "d0d5107:lara/views/wallpapers/WallpaperGalleryView.swift"], cwd=repo, text=True)
-start = previous.index("nonisolated struct TendiesInstallResult:")
-assert installer.read_text() == "import Foundation\n\n" + previous[start:].replace(
-    "                log: log\n", "                log: { log($0) }\n", 1
-)
-view = (repo / view_path).read_text()
+current = installer.read_text()
+assert "guard access.canRead || descriptors.count == 1" in current
+assert "EagleWallpaperError.prepareRequiredForMultipleWallpapers" in current
+assert "if recoveryFailed { throw EagleWallpaperError.restoreUnverified }" in current
+view = (repo / app_source_path("views/wallpapers/WallpaperGalleryView.swift")).read_text()
 assert "struct TendiesInstallResult" not in view and "enum TendiesInstaller" not in view
 
 with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory:
@@ -26,6 +24,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory
             root = f"Descriptors/{index}/"
             archive.writestr(root + "com.apple.posterkit.provider.descriptor.identifier", str(index))
             archive.writestr(root + "versions/1/payload", b"fixture")
+    single = folder / "single.tendies"
+    with zipfile.ZipFile(single, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("Descriptors/one/com.apple.posterkit.provider.descriptor.identifier", "one")
+        archive.writestr("Descriptors/one/versions/1/payload", b"fixture")
     binary = folder / "verify"
     paths = [
         app_source_path("EagleCore/Localization/EagleLocalization.swift"),
@@ -40,4 +42,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         *[str(repo / path) for path in paths], str(installer), "-o", str(binary),
     ], check=True)
-    subprocess.run([str(binary), str(package)], check=True, timeout=20)
+    subprocess.run([str(binary), str(package), str(single)], check=True, timeout=20)

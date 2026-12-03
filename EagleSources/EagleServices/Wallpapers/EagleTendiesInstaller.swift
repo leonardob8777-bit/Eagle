@@ -24,6 +24,11 @@ nonisolated enum TendiesInstaller {
                 log("(posterboard diagnosis) \(diagnosis.report)")
                 let access = try engine.verifyAccess()
                 guard access.canWrite else { throw AnimatedWallpaperError.posterBoardUnavailable }
+                // A saved-UUID route can move an item into PosterBoard but cannot
+                // read or remove it. Do not start a batch that could be left half installed.
+                guard access.canRead || descriptors.count == 1 else {
+                    throw EagleWallpaperError.prepareRequiredForMultipleWallpapers
+                }
                 log("(wallpaper) engine=\(engine.identifier), writeProbeVerified=\(access.writeProbeVerified), " +
                     "access=\(access.detail)")
 
@@ -52,9 +57,15 @@ nonisolated enum TendiesInstaller {
                         installedDestinations: installed
                     )
                 } catch {
+                    var recoveryFailed = false
                     for destination in installed {
-                        try? engine.restoreDescriptor(at: destination)
+                        do {
+                            try engine.restoreDescriptor(at: destination)
+                        } catch {
+                            recoveryFailed = true
+                        }
                     }
+                    if recoveryFailed { throw EagleWallpaperError.restoreUnverified }
                     throw error
                 }
             }

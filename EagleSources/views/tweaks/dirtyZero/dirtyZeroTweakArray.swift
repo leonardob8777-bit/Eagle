@@ -27,6 +27,26 @@ struct ZeroTweak: Identifiable, Equatable, Encodable, Decodable {
 }
 
 enum TweakArray {
+    static func eligibleSelections(
+        saved: [ZeroSection],
+        catalog: [ZeroSection] = tweaks,
+        version: Double,
+        allowRisky: Bool
+    ) -> [ZeroTweak] {
+        let selected = Set(saved.flatMap { section in
+            section.tweaks.filter(\.isOn).map { "\(section.name)\u{0}\($0.name)" }
+        })
+        return catalog.flatMap { section -> [ZeroTweak] in
+            guard section.name != "Risky Tweaks" || allowRisky else { return [] }
+            return section.tweaks.filter { tweak in
+                selected.contains("\(section.name)\u{0}\(tweak.name)") &&
+                    version >= tweak.minSupportedVersion &&
+                    version <= tweak.maxSupportedVersion &&
+                    !tweak.paths.isEmpty
+            }
+        }
+    }
+
     static var tweaks: [ZeroSection] = [
         ZeroSection(name: "Home Screen", icon: "house", tweaks: [
             ZeroTweak(name: "Hide Dock Background", icon: "dock.rectangle", minSupportedVersion: 16.0, maxSupportedVersion: 18.9, paths: ["/System/Library/PrivateFrameworks/CoreMaterial.framework/dockDark.materialrecipe", "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockLight.materialrecipe"]),

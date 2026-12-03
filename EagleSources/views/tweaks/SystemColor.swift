@@ -39,8 +39,20 @@ struct SystemColor: View {
     @State private var status = "Not loaded"
     @State private var ogdata: Data?
     @State private var parsedentries: [EagleSystemColorEntry] = []
+    @State private var backupReady = false
     
     let syspath = "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/DarkStandard.car"
+    private let maximumArchiveSize = 8 * 1024 * 1024
+
+    private var baselineURL: URL? {
+        guard let build = eagleSystemBuild(), !build.isEmpty, build.count <= 32,
+              build.range(of: "^[A-Za-z0-9]+$", options: .regularExpression) != nil else { return nil }
+        let machine = devicemachine()
+        guard !machine.isEmpty, machine.count <= 32,
+              machine.range(of: "^[A-Za-z0-9,]+$", options: .regularExpression) != nil else { return nil }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("EagleSystemColor/Baselines/\(machine)-\(build)-DarkStandard.car")
+    }
 
     var body: some View {
         NavigationStack {
@@ -124,17 +136,30 @@ struct SystemColor: View {
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                 }
+                .accessibilityLabel("Apply SystemColors")
+                .disabled(!backupReady)
+                Button {
+                    restore()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward.circle")
+                }
+                .accessibilityLabel("Restore captured SystemColor baseline")
+                .disabled(!backupReady)
             }
             .onAppear(perform: load)
         }
     }
 
     func load() {
-        let path = syspath
-        let url = URL(fileURLWithPath: path)
-
+        backupReady = false
+        ogdata = nil
+        parsedentries = []
+        entries = []
         do {
-            let data = try Data(contentsOf: url)
+            guard let data = access.readCompleteColors(path: syspath, maximumSize: maximumArchiveSize) else {
+                status = "System color archive could not be read completely (8 MB limit)."
+                return
+            }
             ogdata = data
 
             let parsed = try EagleSystemColorArchive.parse(data)
@@ -153,8 +178,16 @@ struct SystemColor: View {
                     a: $0.oga
                 )
             }
-
-            status = "Loaded \(entries.count) colors"
+            if let baselineURL,
+               access.saveBaselineIfMissing(data, at: baselineURL, maximumSize: maximumArchiveSize),
+               let baseline = access.verifiedBaseline(at: baselineURL, maximumSize: maximumArchiveSize),
+               baseline.count == data.count,
+               (try? EagleSystemColorArchive.parse(baseline)) != nil {
+                backupReady = true
+                status = "Loaded \(entries.count) colors. Captured baseline is ready for Restore; it may include older changes."
+            } else {
+                status = "Loaded \(entries.count) colors. A captured baseline is unavailable; Apply is disabled."
+            }
 
         } catch {
             status = "Failed: \(error.localizedDescription)"
@@ -168,13 +201,24 @@ struct SystemColor: View {
             return
         }
 
-        guard var original = ogdata else {
-            status = "No original data"
+        guard backupReady, let baselineURL,
+              let baseline = access.verifiedBaseline(at: baselineURL, maximumSize: maximumArchiveSize),
+              (try? EagleSystemColorArchive.parse(baseline)) != nil else {
+            status = "A verified captured baseline is required before Apply."
             return
         }
 
+        guard let original = ogdata,
+              original.count == baseline.count,
+              let previous = access.readCompleteColors(path: syspath, maximumSize: maximumArchiveSize),
+              previous == original else {
+            status = "System color archive changed. Reload before applying."
+            return
+        }
+
+        var patched: Data
         do {
-            original = try EagleSystemColorPatch.prepare(
+            patched = try EagleSystemColorPatch.prepare(
                 original: original,
                 entries: &parsedentries,
                 colors: entries.map { EagleSystemColorChannels(r: $0.r, g: $0.g, b: $0.b, a: $0.a) }
@@ -184,18 +228,50 @@ struct SystemColor: View {
             return
         }
 
-        let tmp = NSTemporaryDirectory() + "patched.car"
-        do {
-            try original.write(to: URL(fileURLWithPath: tmp))
-        } catch {
-            status = "Temp write failed: \(error.localizedDescription)"
+        let outcome = access.writeVerifiedColors(
+            target: syspath, previous: previous, desired: patched,
+            maximumSize: maximumArchiveSize
+        )
+        switch outcome {
+        case .applied:
+            ogdata = patched
+            status = "System colors written and read back. Respring to view the effect."
+        case .alreadyDesired:
+            status = "System colors are already set."
+        case .unchanged:
+            status = "System color archive was not changed."
+        case .recovered:
+            status = "Write was not verified. The previous archive was restored."
+        case .recoveryUnverified:
+            status = "Write and recovery could not be verified. The captured baseline was kept."
+        }
+    }
+
+    func restore() {
+        guard access.isReady, backupReady, let baselineURL,
+              let baseline = access.verifiedBaseline(at: baselineURL, maximumSize: maximumArchiveSize),
+              (try? EagleSystemColorArchive.parse(baseline)) != nil,
+              let previous = access.readCompleteColors(path: syspath, maximumSize: maximumArchiveSize),
+              previous.count == baseline.count else {
+            status = "Captured baseline or current archive could not be verified. Nothing was changed."
             return
         }
 
-        let res = access.writeColors(target: syspath, source: tmp)
-        status = res.ok ? "Patched!" : "Failed: \(res.message)"
-
-        try? FileManager.default.removeItem(atPath: tmp)
+        let outcome = access.writeVerifiedColors(
+            target: syspath, previous: previous, desired: baseline,
+            maximumSize: maximumArchiveSize
+        )
+        switch outcome {
+        case .applied, .alreadyDesired:
+            load()
+            status = "Captured SystemColor baseline restored and read back. Respring to view the effect."
+        case .unchanged:
+            status = "Captured SystemColor baseline was not restored."
+        case .recovered:
+            status = "Restore was not verified. The previous archive was recovered."
+        case .recoveryUnverified:
+            status = "Restore and recovery could not be verified. The captured baseline was kept."
+        }
     }
     
     func clamptouint8(_ value: CGFloat) -> UInt8 {

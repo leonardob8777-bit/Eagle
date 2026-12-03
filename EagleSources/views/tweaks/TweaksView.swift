@@ -38,7 +38,7 @@ struct TweaksView: View {
                 Section(header: HeaderLabel(text: "Apps", icon: "app")) {
                     if EagleFeatureProfile.includes(.cardOverwrite) {
                         NavigationLink("Card Overwrite", destination: CardView())
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.appDecrypt) {
                         NavigationLink("App Decrypt", destination: DecryptView(access: .legacy(manager: mgr)))

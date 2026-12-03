@@ -22,6 +22,7 @@ struct CardView: View {
     private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }
     private var themeSelection: EagleWalletThemeSelection { .init() }
     @State private var cards: [carditem] = []
+    @State private var cardScanStatus: EagleWalletCardScanResult.Status = .unknownLayout
     @State private var status: String?
     @State private var working = false
     @State private var showimgpicker = false
@@ -220,7 +221,7 @@ struct CardView: View {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if !access.sandboxReady {
                     EagleAccessView(compact: true)
-                } else if working && cards.isEmpty {
+                } else if working {
                     HStack(spacing: 12) {
                         ProgressView()
                         Text(EagleLocalization.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
@@ -230,15 +231,12 @@ struct CardView: View {
                     .eagleHeaderCard()
                 } else if cards.isEmpty {
                     VStack(spacing: 10) {
-                        Image(systemName: "creditcard")
+                        Image(systemName: cardScanStatus == .unreadable ? "lock.slash" : "creditcard")
                             .font(.system(size: 30, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Text(EagleLocalization.text(en: "No cards found", es: "No encontramos tarjetas"))
+                        Text(emptyCardTitle)
                             .font(.headline)
-                        Text(EagleLocalization.text(
-                            en: "Add a compatible card to Wallet, then search again.",
-                            es: "Agrega una tarjeta compatible a Wallet y vuelve a buscar."
-                        ))
+                        Text(emptyCardDetail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -418,11 +416,43 @@ struct CardView: View {
         guard !working else { return }
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let items = EagleWalletCardDiscovery().scan()
+            let result = EagleWalletCardDiscovery().scanDetailed()
             DispatchQueue.main.async {
-                self.cards = items
+                self.cards = result.cards
+                self.cardScanStatus = result.status
                 self.working = false
             }
+        }
+    }
+
+    private var emptyCardTitle: String {
+        switch cardScanStatus {
+        case .found, .emptyVerified:
+            return EagleLocalization.text(en: "No compatible card artwork found", es: "No se encontraron diseños de tarjeta compatibles")
+        case .unreadable:
+            return EagleLocalization.text(en: "Could not read Wallet cards", es: "No se pudieron leer las tarjetas de Wallet")
+        case .unknownLayout:
+            return EagleLocalization.text(en: "Wallet layout not recognized", es: "No se reconoce la estructura de Wallet")
+        }
+    }
+
+    private var emptyCardDetail: String {
+        switch cardScanStatus {
+        case .found, .emptyVerified:
+            return EagleLocalization.text(
+                en: "Eagle read the known Wallet folders but found no compatible card artwork. Add a compatible card, then search again.",
+                es: "Eagle leyó las carpetas conocidas de Wallet, pero no encontró diseños de tarjeta compatibles. Agrega una tarjeta compatible y vuelve a buscar."
+            )
+        case .unreadable:
+            return EagleLocalization.text(
+                en: "Eagle could not inspect one or more Wallet folders. Check access and search again. No card was changed.",
+                es: "Eagle no pudo leer una o más carpetas de Wallet. Comprueba el acceso y vuelve a buscar. No se cambió ninguna tarjeta."
+            )
+        case .unknownLayout:
+            return EagleLocalization.text(
+                en: "Eagle did not find a supported card folder in this Wallet layout. No card was changed.",
+                es: "Eagle no encontró una carpeta de tarjetas compatible en esta estructura de Wallet. No se cambió ninguna tarjeta."
+            )
         }
     }
 

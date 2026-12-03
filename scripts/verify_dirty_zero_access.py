@@ -5,32 +5,24 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
-from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
-path = app_source_path("views/tweaks/dirtyZero/dirtyZeroView.swift")
-before = subprocess.check_output(
-    ["git", "show", "baf12ed:lara/views/tweaks/dirtyZero/dirtyZeroView.swift"], cwd=root, text=True
-)
-for old, new, count in [
-    ("@EnvironmentObject private var mgr: laramgr", "@ObservedObject var access: EagleDirtyZeroAccess", 1),
-    ("mgr.vfsready", "access.isVFSReady", 1),
-    ("mgr.vfszeropage(at: path, dumb: true)", "access.zero(at: path, fullFile: true)", 1),
-    ("mgr.respring()", "access.requestRespring()", 2),
-]:
-    assert before.count(old) == count, old
-    before = before.replace(old, new)
-assert before == project_previous_manager_name((root / path).read_text()), "dirtyZero selection, UI or error flow changed"
-host = app_source_path("views/tweaks/TweaksView.swift")
-before = subprocess.check_output(
-    ["git", "show", "baf12ed:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True
-)
-assert before.count('NavigationLink("dirtyZero", destination: dirtyZeroView())') == 1
-assert normalize_tweaks_host(before.replace(
-    'NavigationLink("dirtyZero", destination: dirtyZeroView())',
-    'NavigationLink("dirtyZero", destination: dirtyZeroView(access: .legacy(manager: mgr)))',
-)) == project_previous_manager_name((root / host).read_text())
+view = (root / app_source_path("views/tweaks/dirtyZero/dirtyZeroView.swift")).read_text()
+catalog = (root / app_source_path("views/tweaks/dirtyZero/dirtyZeroTweakArray.swift")).read_text()
+host = (root / app_source_path("views/tweaks/TweaksView.swift")).read_text()
+assert "@ObservedObject var access: EagleDirtyZeroAccess" in view
+assert "guard !isunsupported() else" in view
+assert "guard access.isVFSReady else" in view
+assert "TweakArray.eligibleSelections(" in view
+assert "for tweak in tweaks" in view and "for path in tweak.paths" in view
+assert "access.zero(at: path, fullFile: true)" in view
+assert "access.requestRespring()" in view
+assert "mgr." not in view
+assert "static func eligibleSelections(" in catalog
+assert "selected.contains(" in catalog and "!tweak.paths.isEmpty" in catalog
+assert 'section.name != "Risky Tweaks" || allowRisky' in catalog
+assert 'dirtyZeroView(access: .legacy(manager: mgr))' in host
+print("PASS: dirtyZero apply uses admitted engine and canonical eligible catalog", flush=True)
 
 swift = r'''
 import Combine

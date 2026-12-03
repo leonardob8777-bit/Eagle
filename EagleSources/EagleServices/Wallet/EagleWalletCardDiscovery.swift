@@ -10,6 +10,20 @@ struct EagleWalletCard: Identifiable, Sendable {
     let bgfilename: String
 }
 
+/// A readable Wallet folder with no supported artwork is different from a
+/// folder that Eagle could not inspect or a layout Eagle does not recognize.
+struct EagleWalletCardScanResult {
+    enum Status {
+        case found
+        case emptyVerified
+        case unreadable
+        case unknownLayout
+    }
+
+    let cards: [EagleWalletCard]
+    let status: Status
+}
+
 struct EagleWalletCardDiscovery {
     var roots: [String] = [
         "/var/mobile/Library/Passes/Cards",
@@ -22,6 +36,8 @@ struct EagleWalletCardDiscovery {
         "/private/var/mobile/Library/Passes"
     ]
     var fileManager: FileManager = .default
+    /// Optional directory reader for deterministic diagnostics and tests.
+    var listEntries: ((String) throws -> [String])? = nil
 
     private static let cardFiles = [
         "cardBackground@2x.png",
@@ -29,37 +45,75 @@ struct EagleWalletCardDiscovery {
         "cardBackgroundCombined-watch@2x.png"
     ]
 
+    /// Preserve the original inventory API for callers that only need cards.
     func scan() -> [EagleWalletCard] {
+        scanDetailed().cards
+    }
+
+    func scanDetailed() -> EagleWalletCardScanResult {
+        var observation = Observation()
         for root in roots {
-            let bundles = collectCardBundles(in: root)
+            let bundles = collectCardBundles(in: root, observation: &observation)
             if !bundles.isEmpty {
-                return bundles
+                return EagleWalletCardScanResult(cards: bundles, status: .found)
             }
         }
 
         for container in passDirectories {
-            let topEntries = listDirectory(container)
+            guard let topEntries = listedEntries(in: container, observation: &observation) else { continue }
+            observation.readableParent = true
+            if !topEntries.isEmpty && !topEntries.contains(where: { ["Cards", "Passes", "Wallet"].contains($0) }) {
+                observation.unknownContent = true
+            }
             for primary in ["Cards", "Passes", "Wallet"] where topEntries.contains(primary) {
                 let candidate = joinPath(container, primary)
-                let bundles = collectCardBundles(in: candidate)
-                if !bundles.isEmpty { return bundles }
+                let bundles = collectCardBundles(in: candidate, observation: &observation)
+                if !bundles.isEmpty {
+                    return EagleWalletCardScanResult(cards: bundles, status: .found)
+                }
                 let nested = joinPath(candidate, "Cards")
-                let nestedBundles = collectCardBundles(in: nested)
-                if !nestedBundles.isEmpty { return nestedBundles }
+                let nestedBundles = collectCardBundles(in: nested, observation: &observation)
+                if !nestedBundles.isEmpty {
+                    return EagleWalletCardScanResult(cards: nestedBundles, status: .found)
+                }
             }
         }
-        return []
+        let status: EagleWalletCardScanResult.Status
+        if observation.unreadable {
+            status = .unreadable
+        } else if observation.unknownContent {
+            status = .unknownLayout
+        } else if observation.readableCandidate || observation.readableParent {
+            status = .emptyVerified
+        } else {
+            status = .unknownLayout
+        }
+        return EagleWalletCardScanResult(cards: [], status: status)
     }
 
-    private func collectCardBundles(in cardsRoot: String) -> [EagleWalletCard] {
-        let entries = listDirectory(cardsRoot)
+    private struct Observation {
+        var readableCandidate = false
+        var readableParent = false
+        var unreadable = false
+        var unknownContent = false
+    }
+
+    private enum DirectoryListing {
+        case entries([String])
+        case missing
+        case unreadable
+    }
+
+    private func collectCardBundles(in cardsRoot: String, observation: inout Observation) -> [EagleWalletCard] {
+        guard let entries = listedEntries(in: cardsRoot, observation: &observation) else { return [] }
+        observation.readableCandidate = true
         guard !entries.isEmpty else { return [] }
 
         var bundles: [EagleWalletCard] = []
         var seenDirs: Set<String> = []
         for entry in entries where entry != "." && entry != ".." {
             let candidateDir = joinPath(cardsRoot, entry)
-            if let bgFile = cardBackgroundFile(in: candidateDir) {
+            if let bgFile = cardBackgroundFile(in: candidateDir, observation: &observation) {
                 if !seenDirs.contains(candidateDir) {
                     bundles.append(EagleWalletCard(
                         id: candidateDir,
@@ -73,10 +127,10 @@ struct EagleWalletCardDiscovery {
                 continue
             }
 
-            let nestedEntries = listDirectory(candidateDir)
+            guard let nestedEntries = listedEntries(in: candidateDir, observation: &observation) else { continue }
             for nested in nestedEntries where nested != "." && nested != ".." {
                 let nestedDir = joinPath(candidateDir, nested)
-                if let bgFile = cardBackgroundFile(in: nestedDir),
+                if let bgFile = cardBackgroundFile(in: nestedDir, observation: &observation),
                    !seenDirs.contains(nestedDir) {
                     bundles.append(EagleWalletCard(
                         id: nestedDir,
@@ -89,11 +143,12 @@ struct EagleWalletCardDiscovery {
                 }
             }
         }
+        if bundles.isEmpty { observation.unknownContent = true }
         return bundles
     }
 
-    private func cardBackgroundFile(in cardDir: String) -> String? {
-        let files = listDirectory(cardDir)
+    private func cardBackgroundFile(in cardDir: String, observation: inout Observation) -> String? {
+        guard let files = listedEntries(in: cardDir, observation: &observation) else { return nil }
         guard !files.isEmpty else { return nil }
         for name in Self.cardFiles where files.contains(name) {
             return name
@@ -101,15 +156,43 @@ struct EagleWalletCardDiscovery {
         return nil
     }
 
-    private func listDirectory(_ path: String) -> [String] {
+    private func listedEntries(in path: String, observation: inout Observation) -> [String]? {
+        switch listDirectory(path) {
+        case .entries(let entries): return entries
+        case .missing: return nil
+        case .unreadable:
+            observation.unreadable = true
+            return nil
+        }
+    }
+
+    private func listDirectory(_ path: String) -> DirectoryListing {
+        var unreadable = false
         for variant in Self.pathVariants(for: path) {
             do {
-                return try fileManager.contentsOfDirectory(atPath: variant)
+                if let listEntries {
+                    return .entries(try listEntries(variant))
+                }
+                return .entries(try fileManager.contentsOfDirectory(atPath: variant))
             } catch {
-                continue
+                if !Self.isMissingOrNotDirectory(error as NSError) { unreadable = true }
             }
         }
-        return []
+        return unreadable ? .unreadable : .missing
+    }
+
+    private static func isMissingOrNotDirectory(_ error: NSError) -> Bool {
+        if error.domain == NSCocoaErrorDomain,
+           [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
+            return true
+        }
+        if error.domain == NSPOSIXErrorDomain, [2, 20].contains(error.code) {
+            return true
+        }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+            return isMissingOrNotDirectory(underlying)
+        }
+        return false
     }
 
     static func pathVariants(for path: String) -> [String] {

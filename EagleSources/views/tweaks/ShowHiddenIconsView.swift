@@ -9,6 +9,7 @@ struct ShowHiddenIconsView: View {
     @ObservedObject var access: EagleHiddenIconsAccess
 
     @State private var isEnabled = false
+    @State private var hasLoadedPreference = false
     @State private var isLoading = false
     @State private var status: String?
     @State private var confirmRebuildDB = false
@@ -17,19 +18,19 @@ struct ShowHiddenIconsView: View {
         List {
             Section(
                 header: HeaderLabel(text: "Home Screen", icon: "app.badge"),
-                footer: Text("Inspired by Nugget's \"Show Hidden Icons on Home Screen\" tweak. Writes SBIconVisibility to GlobalPreferences. This may not take effect until SpringBoard's Application State DB is rebuilt.")
+                footer: Text("Writes SBIconVisibility to GlobalPreferences. Reboot to check the effect. Application State DB rebuild is currently unavailable.")
             ) {
                 Toggle("Show Hidden Icons", isOn: Binding(
                     get: { isEnabled },
                     set: { setEnabled($0) }
                 ))
-                .disabled(isLoading || !canWrite)
+                .disabled(isLoading || !canWrite || !hasLoadedPreference)
 
                 HStack {
                     Text("Preference")
                     Spacer()
-                    Text(isEnabled ? "Enabled" : "Disabled")
-                        .foregroundColor(isEnabled ? .green : .secondary)
+                    Text(hasLoadedPreference ? (isEnabled ? "Enabled" : "Disabled") : "Unknown")
+                        .foregroundColor(hasLoadedPreference && isEnabled ? .green : .secondary)
                         .monospaced()
                 }
             }
@@ -59,14 +60,14 @@ struct ShowHiddenIconsView: View {
                     } label: {
                         Text("Remove Preference")
                     }
-                    .disabled(isLoading || !canWrite)
+                    .disabled(isLoading || !canWrite || !hasLoadedPreference)
 
                     Spacer()
 
                     Button {
                         Alertinator.shared.alert(
                             title: "Remove Preference",
-                            body: "Deletes the SBIconVisibility key from GlobalPreferences instead of writing false. This restores the default preference value. If SpringBoard has already cached the old state, you may still need to rebuild the Application State DB and reboot."
+                            body: "Deletes the SBIconVisibility key from GlobalPreferences instead of writing false. This restores the default preference value. Reboot to check the effect; Application State DB rebuild is currently unavailable."
                         )
                     } label: {
                         Image(systemName: "info.circle")
@@ -81,14 +82,14 @@ struct ShowHiddenIconsView: View {
                     } label: {
                         Text("Rebuild Application State DB")
                     }
-                    .disabled(isLoading || !canWrite)
+                    .disabled(isLoading || !canWrite || !access.canSafelyRebuildApplicationStateDatabase)
 
                     Spacer()
 
                     Button {
                         Alertinator.shared.alert(
                             title: "Rebuild Application State DB",
-                            body: "Clears SpringBoard's applicationState.db, applicationState.db-wal, and applicationState.db-shm so SpringBoard rebuilds them. Reboot after applying. Respring may leave SpringBoard on a black screen, and some widget configuration may be lost."
+                            body: "Unavailable until Eagle can stop database activity, preserve all original files, verify the rebuild and restore them safely after a failure. Show Hidden Icons and Remove Preference remain available."
                         )
                     } label: {
                         Image(systemName: "info.circle")
@@ -96,6 +97,9 @@ struct ShowHiddenIconsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Text("Database rebuild is unavailable until its backup and restore path are verified.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Show Hidden Icons")
@@ -109,7 +113,7 @@ struct ShowHiddenIconsView: View {
                 rebuildApplicationStateDB()
             }
         } message: {
-            Text("This matches Nugget's \"Rebuild SpringBoard Application State DB\" option. It replaces SpringBoard's applicationState.db with an empty file so SpringBoard can rebuild it. You should reboot the device after applying. Respring may leave SpringBoard on a black screen. Rebuilding this DB can also reset some app/widget state, including widget configuration. Continue only if you accept that risk.")
+            Text("Database rebuild is unavailable until Eagle can preserve and restore every database file safely while SpringBoard is active. No database file will be changed.")
         }
     }
 
@@ -119,6 +123,7 @@ struct ShowHiddenIconsView: View {
 
     private func loadState() {
         guard canWrite else {
+            hasLoadedPreference = false
             status = "Sandbox escape or VFS is not ready."
             return
         }
@@ -127,10 +132,12 @@ struct ShowHiddenIconsView: View {
         defer { isLoading = false }
 
         let result = access.getVisibilityPreference()
-        if result.ok, let value = result.value as? Bool {
-            isEnabled = value
+        if result.ok {
+            isEnabled = result.value as? Bool ?? false
+            hasLoadedPreference = true
         } else {
-            isEnabled = false
+            hasLoadedPreference = false
+            status = result.message
         }
     }
 
@@ -148,8 +155,8 @@ struct ShowHiddenIconsView: View {
         if result.ok {
             isEnabled = enabled
             status = enabled
-                ? "SBIconVisibility enabled. If there is no visible effect, you may need to rebuild SpringBoard's Application State DB, then reboot the device."
-                : "SBIconVisibility preference removed. If there is no visible effect, rebuild SpringBoard's Application State DB, then reboot the device."
+                ? "SBIconVisibility enabled. Reboot to check the effect. Database rebuild is currently unavailable."
+                : "SBIconVisibility preference removed. Reboot to check the effect. Database rebuild is currently unavailable."
         } else {
             status = result.message
             loadState()
@@ -161,6 +168,10 @@ struct ShowHiddenIconsView: View {
     }
 
     private func rebuildApplicationStateDB() {
+        guard access.canSafelyRebuildApplicationStateDatabase else {
+            status = "Database rebuild is unavailable until its backup and restore path are verified. No database file was changed."
+            return
+        }
         guard canWrite else {
             status = "Sandbox escape or VFS is not ready."
             return

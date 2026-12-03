@@ -7,6 +7,8 @@ nonisolated enum EagleWallpaperError: LocalizedError {
     case packageIntegrity
     case noDescriptors
     case tooManyDescriptors
+    case prepareRequiredForMultipleWallpapers
+    case restoreUnverified
     case requiresIOS(Int)
     case unsupportedExtension
 
@@ -41,6 +43,16 @@ nonisolated enum EagleWallpaperError: LocalizedError {
             return EagleLocalization.text(
                 en: "This package contains too many wallpapers for one installation.",
                 es: "El paquete contiene demasiados fondos para una sola instalación."
+            )
+        case .prepareRequiredForMultipleWallpapers:
+            return EagleLocalization.text(
+                en: "Prepare Eagle before importing a package with multiple wallpapers. Saved UUID access cannot undo a partial import.",
+                es: "Prepara Eagle antes de importar un paquete con varios fondos. El acceso con UUID guardado no puede deshacer una importación parcial."
+            )
+        case .restoreUnverified:
+            return EagleLocalization.text(
+                en: "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.",
+                es: "Falló la importación y Eagle no pudo comprobar que se retiraran todos los elementos nuevos. Revisa Fondos antes de volver a intentarlo."
             )
         case .requiresIOS(let major):
             return EagleLocalization.text(

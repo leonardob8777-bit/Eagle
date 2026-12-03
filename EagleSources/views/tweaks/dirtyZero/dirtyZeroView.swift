@@ -15,7 +15,7 @@ struct dirtyZeroView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"), footer: Text("All tweaks are done in memory, so if something goes wrong, please reboot your device. Made with love by [jailbreak.party](https://jailbreak.party). This section of tweaks is also available as a [seperate app!](https://github.com/jailbreakdotparty/dirtyZero)")) {
+                Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"), footer: Text("dirtyZero zeroes full system file mappings. Eagle has no verified restore for these tweaks, and a reboot has not been confirmed to restore every effect. Based on [jailbreak.party](https://jailbreak.party); also available as a [separate app](https://github.com/jailbreakdotparty/dirtyZero).")) {
                     Button("Apply Tweaks", action: {
                         applyTweaks()
                     })
@@ -48,14 +48,24 @@ struct dirtyZeroView: View {
     }
     
     func applyTweaks() {
+        guard !isunsupported() else {
+            Alertinator.shared.notice(title: "dirtyZero", body: "This device or iOS version is not admitted by the access engine.", succeeded: false)
+            return
+        }
         guard access.isVFSReady else {
             Alertinator.shared.notice(title: "dirtyZero", body: "VFS is not ready.", succeeded: false)
             return
         }
 
-        let tweaks = tweakArray.flatMap { $0.tweaks }.filter { $0.isOn }
+        let savedCount = tweakArray.flatMap { $0.tweaks }.filter(\.isOn).count
+        let tweaks = TweakArray.eligibleSelections(
+            saved: tweakArray,
+            version: doubleSystemVersion(),
+            allowRisky: enableRiskyTweaks
+        )
+        let skippedCount = max(0, savedCount - tweaks.count)
         guard !tweaks.isEmpty else {
-            Alertinator.shared.notice(title: "dirtyZero", body: "No tweaks are selected.", succeeded: false)
+            Alertinator.shared.notice(title: "dirtyZero", body: "No selected tweak is eligible on this device and iOS version.", succeeded: false)
             return
         }
 
@@ -73,11 +83,14 @@ struct dirtyZeroView: View {
         }
 
         if failCount == 0 {
-            Alertinator.shared.alert(title: "Tweaks applied", body: "Please respring your device to see any changes.", actionLabel: "Respring", action: {
+            let detail = skippedCount == 0
+                ? "The VFS operations returned success. Respring to check for a visible effect."
+                : "The VFS operations returned success; \(skippedCount) saved selection(s) were skipped because they are not eligible here. Respring to check the effect."
+            Alertinator.shared.alert(title: "Eligible VFS operations finished", body: detail, actionLabel: "Respring", action: {
                 access.requestRespring()
             })
         } else {
-            Alertinator.shared.notice(title: "dirtyZero finished with errors", body: "\(successCount) write(s) succeeded and \(failCount) failed.", succeeded: false)
+            Alertinator.shared.notice(title: "dirtyZero finished with errors", body: "\(successCount) VFS operation(s) reported success, \(failCount) failed, and \(skippedCount) saved selection(s) were skipped. No batch restore is available.", succeeded: false)
         }
     }
 }
