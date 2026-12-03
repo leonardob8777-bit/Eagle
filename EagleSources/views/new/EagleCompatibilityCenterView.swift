@@ -24,7 +24,9 @@ struct EagleCompatibilityCenterView: View {
         return EagleCompatibilityFeatures(
             prepareAllowed: support.allowsPrepare,
             effectsReady: accessManager.dsready,
-            effectsSupportedOS: [17, 18].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
+            effectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
+                ProcessInfo.processInfo.operatingSystemVersion
+            ),
             sandboxReady: accessManager.sbxready,
             canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
             experimentalWallpapers: experimentalWallpapers,

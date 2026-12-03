@@ -27,7 +27,8 @@ requiere su propia comprobación física.
 - Dock, Island y medios propios contrastan la versión del ejecutor y el PID
   actual de SpringBoard antes de mostrar un estilo como activo. En versiones
   sin ejecutor validado, la importación y la vista previa siguen disponibles,
-  pero Apply/Restore del efecto del sistema aparecen como vista previa.
+  pero Apply/Restore del efecto del sistema aparecen como vista previa. El
+  Centro de Compatibilidad usa la misma regla de versión.
 - Home Bar queda temporalmente fuera de Apply/Reset en todas las versiones:
   el código heredado escribía tres bytes en `Assets.car` y no tenía una
   restauración real. La opción y preferencia se conservan para implementar
