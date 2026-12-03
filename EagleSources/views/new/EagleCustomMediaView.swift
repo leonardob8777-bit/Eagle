@@ -150,6 +150,13 @@ struct EagleCustomMediaView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(EagleLocalization.text(en: "System effect", es: "Efecto del sistema"))
                 .font(.headline)
+            if !systemEffectOSSupported {
+                Text(EagleLocalization.text(
+                    en: "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.",
+                    es: "Puedes importar y previsualizar. Aplicar el contenido a SpringBoard en esta versión de iOS aún necesita una prueba en dispositivo."
+                ))
+                .font(.footnote.weight(.semibold))
+            }
             Text(EagleLocalization.text(
                 en: "Apply sends verified PNG frames through the existing Gallery engine on supported iOS 17/18 devices. A preview alone does not change the system. GIF uses its first frame.",
                 es: "Aplicar envía fotogramas PNG verificados mediante el motor Gallery existente en dispositivos iOS 17/18 compatibles. La vista previa no cambia el sistema. GIF usa su primer fotograma."
@@ -174,6 +181,12 @@ struct EagleCustomMediaView: View {
         surface == .island ? "eagle.customMedia.activeIslandID" : "eagle.customMedia.activeDockID"
     }
 
+    private var systemEffectOSSupported: Bool {
+        EagleSpringBoardEffectIdentity.supportsRenderer(
+            ProcessInfo.processInfo.operatingSystemVersion
+        )
+    }
+
     private var applyBar: some View {
         VStack(spacing: 8) {
             if let asset = selectedAsset, isVerifiedActive(asset) {
@@ -186,18 +199,23 @@ struct EagleCustomMediaView: View {
                 Button { applySelected() } label: {
                     Group {
                         if applying { ProgressView().tint(.white) }
-                        else { Text(EagleLocalization.text(en: "Apply", es: "Aplicar")) }
+                        else {
+                            Text(systemEffectOSSupported
+                                ? EagleLocalization.text(en: "Apply", es: "Aplicar")
+                                : EagleLocalization.text(en: "Preview only", es: "Solo vista previa"))
+                        }
                     }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+                    .background(systemEffectOSSupported ? Color.black : Color.gray,
+                                in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .disabled(selectedAsset == nil || applying || importing)
+                .disabled(selectedAsset == nil || applying || importing || !systemEffectOSSupported)
                 .accessibilityIdentifier("eagle-custom-media-apply")
 
                 Button { restoreOriginal() } label: {
@@ -210,7 +228,7 @@ struct EagleCustomMediaView: View {
                                     in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
-                .disabled(applying || importing)
+                .disabled(applying || importing || !systemEffectOSSupported)
                 .accessibilityIdentifier("eagle-custom-media-restore")
             }
         }
@@ -226,7 +244,11 @@ struct EagleCustomMediaView: View {
         let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
         return activeID == asset.id.uuidString && flags & expectedFlag == expectedFlag &&
-            savedPID > 0 && savedPID == Int(currentPID)
+            EagleSpringBoardEffectIdentity.isCurrent(
+                storedPID: savedPID,
+                currentPID: currentPID,
+                version: ProcessInfo.processInfo.operatingSystemVersion
+            )
     }
 
     private func applySelected() {

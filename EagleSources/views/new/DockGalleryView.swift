@@ -46,6 +46,7 @@ struct DockGalleryView: View {
     private var selectedRaw = DockGalleryStyle.bubblegum.rawValue
     @AppStorage("eagle.dockGallery.activeStyle") private var activeRaw = 0
     @AppStorage("eagle.auraStudio.activeFlags") private var activeFlagsRaw = 0
+    @AppStorage("eagle.auraStudio.activeSpringBoardPID") private var activeSpringBoardPID = 0
     @AppStorage("eagle.auraStudio.activeDockMode") private var activeDockModeRaw = 0
     @AppStorage("eagle.dockGallery.activeRemoteID") private var activeRemoteID = ""
     @AppStorage("eagle.dockGallery.glowIntensity") private var glowIntensity = 0.72
@@ -253,12 +254,14 @@ struct DockGalleryView: View {
                             ? "arrow.counterclockwise"
                             : "sparkles")
                     }
-                    Text(active
-                        ? EagleLocalization.text(en: "Remove", es: "Quitar")
-                        : EagleLocalization.text(
-                            en: "Apply \(style.title)",
-                            es: "Aplicar \(style.title)"
-                        ))
+                    Text(!systemEffectsSupported
+                        ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+                        : (active
+                            ? EagleLocalization.text(en: "Remove", es: "Quitar")
+                            : EagleLocalization.text(
+                                en: "Apply \(style.title)",
+                                es: "Aplicar \(style.title)"
+                            )))
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -267,7 +270,7 @@ struct DockGalleryView: View {
             .buttonStyle(EagleApplyButtonStyle(fill: active ? .red : EagleVisualTheme.actionFill,
                                                text: active ? .white : EagleVisualTheme.actionText,
                                                busy: isApplying))
-            .disabled(isApplying || !manager.dsready)
+            .disabled(isApplying || !manager.dsready || !systemEffectsSupported)
         }
         .padding(14)
         .background(
@@ -495,15 +498,19 @@ struct DockGalleryView: View {
                     if downloading || isApplying {
                         ProgressView().tint(EagleVisualTheme.actionText)
                     } else {
-                        Image(systemName: !manager.dsready
-                            ? "lock.shield.fill"
-                            : (active ? "arrow.clockwise" : "arrow.down.circle.fill"))
+                        Image(systemName: !systemEffectsSupported
+                            ? "eye"
+                            : (!manager.dsready
+                                ? "lock.shield.fill"
+                                : (active ? "arrow.clockwise" : "arrow.down.circle.fill")))
                     }
-                    Text(!manager.dsready
-                        ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
-                        : (active
-                            ? EagleLocalization.text(en: "Reapply \(theme.localizedTitle)", es: "Reaplicar \(theme.localizedTitle)")
-                            : EagleLocalization.text(en: "Apply \(theme.localizedTitle)", es: "Aplicar \(theme.localizedTitle)")))
+                    Text(!systemEffectsSupported
+                        ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+                        : (!manager.dsready
+                            ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
+                            : (active
+                                ? EagleLocalization.text(en: "Reapply \(theme.localizedTitle)", es: "Reaplicar \(theme.localizedTitle)")
+                                : EagleLocalization.text(en: "Apply \(theme.localizedTitle)", es: "Aplicar \(theme.localizedTitle)"))))
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -527,7 +534,7 @@ struct DockGalleryView: View {
                 ))
             }
         }
-        .disabled(isApplying || remoteGallery.downloadingID != nil)
+        .disabled(isApplying || remoteGallery.downloadingID != nil || !systemEffectsSupported)
         .animation(.none, value: theme.id)
     }
 
@@ -745,7 +752,19 @@ struct DockGalleryView: View {
     }
 
     private var hasVerifiedDock: Bool {
-        EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0
+        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        return EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0 &&
+            EagleSpringBoardEffectIdentity.isCurrent(
+                storedPID: activeSpringBoardPID,
+                currentPID: currentPID,
+                version: ProcessInfo.processInfo.operatingSystemVersion
+            )
+    }
+
+    private var systemEffectsSupported: Bool {
+        EagleSpringBoardEffectIdentity.supportsRenderer(
+            ProcessInfo.processInfo.operatingSystemVersion
+        )
     }
 
     private var currentIndex: Int {

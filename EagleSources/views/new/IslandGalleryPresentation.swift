@@ -48,6 +48,7 @@ struct IslandGalleryView: View {
     @AppStorage("eagle.islandGallery.positionX") private var positionX = 0.0
     @AppStorage("eagle.islandGallery.positionY") private var positionY = 0.0
     @AppStorage("eagle.auraStudio.activeFlags") private var activeFlagsRaw = 0
+    @AppStorage("eagle.auraStudio.activeSpringBoardPID") private var activeSpringBoardPID = 0
     @AppStorage("eagle.auraStudio.activeIslandMode") private var activeIslandModeRaw = 0
     @AppStorage("eagle.islandGallery.activeLiveID") private var activeLiveID = "singularity-live"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -98,11 +99,25 @@ struct IslandGalleryView: View {
         artworks.first(where: isActive)
     }
     private var hasRetiredIslandStyle: Bool {
-        (activeFlagsRaw & 1) != 0 &&
+        hasVerifiedIslandSession && (activeFlagsRaw & 1) != 0 &&
             IslandGalleryStyle(rawValue: activeIslandModeRaw)?.isAvailableInGallery == false
     }
+    private var hasVerifiedIslandSession: Bool {
+        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        return EagleSpringBoardEffectIdentity.isCurrent(
+            storedPID: activeSpringBoardPID,
+            currentPID: currentPID,
+            version: ProcessInfo.processInfo.operatingSystemVersion
+        )
+    }
+    private var systemEffectsSupported: Bool {
+        EagleSpringBoardEffectIdentity.supportsRenderer(
+            ProcessInfo.processInfo.operatingSystemVersion
+        )
+    }
     private func isActive(_ item: IslandGalleryArtwork) -> Bool {
-        (activeFlagsRaw & 1) != 0 && activeIslandModeRaw == item.style.rawValue &&
+        hasVerifiedIslandSession && (activeFlagsRaw & 1) != 0 &&
+            activeIslandModeRaw == item.style.rawValue &&
             (!item.isRemote || activeLiveID == item.id)
     }
     private var selectionIndex: Int {
@@ -512,15 +527,19 @@ struct IslandGalleryView: View {
                     HStack(spacing: 8) {
                         if applying { ProgressView().tint(EagleVisualTheme.actionText) }
                         else {
-                            Image(systemName: !manager.dsready
-                                ? "lock.shield.fill"
-                                : (isActive(item) ? "arrow.clockwise" : "arrow.down.circle.fill"))
+                            Image(systemName: !systemEffectsSupported
+                                ? "eye"
+                                : (!manager.dsready
+                                    ? "lock.shield.fill"
+                                    : (isActive(item) ? "arrow.clockwise" : "arrow.down.circle.fill")))
                         }
-                        Text(!manager.dsready
-                            ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
-                            : (isActive(item)
-                                ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
-                                : EagleLocalization.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)")))
+                        Text(!systemEffectsSupported
+                            ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+                            : (!manager.dsready
+                                ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
+                                : (isActive(item)
+                                    ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
+                                    : EagleLocalization.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)"))))
                             .font(.headline)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -530,6 +549,7 @@ struct IslandGalleryView: View {
                     .foregroundStyle(EagleVisualTheme.actionText)
                 }
                 .buttonStyle(EagleApplyButtonStyle(busy: applying))
+                .disabled(!systemEffectsSupported)
                 .accessibilityIdentifier("island-apply")
 
                 if isActive(item) && manager.dsready {
