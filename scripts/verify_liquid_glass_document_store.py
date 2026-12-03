@@ -9,7 +9,7 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 screen = (root / app_source_path("views/tweaks/liquidglass/LiquidGlassView.swift")).read_text()
 assert screen.count("documentStore.loadCurrentPreservingOriginal()") == 1
-assert screen.count("documentStore.restorationDraft()") == 1
+assert screen.count("documentStore.restorationDraft()") == 2
 assert "let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)" in screen
 assert "gpCurrentDict = restored" in screen
 assert "FileManager.default.copyItem" not in screen
@@ -41,6 +41,11 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(try Data(contentsOf: saved) == originalBytes, "Later load never replaces original")
         let restored = try store.restorationDraft()
         require(restored["SolariumForceFallback"] as? Bool == true, "Restoration reads saved original")
+        let oversized = Data(repeating: 1, count: 16 * 1024 * 1024 + 1)
+        try oversized.write(to: saved)
+        do { _ = try store.restorationDraft(); fatalError("Oversized backup accepted") }
+        catch { }
+        try originalBytes.write(to: saved)
         restored["SolariumForceFallback"] = false
         require(try Data(contentsOf: saved) == originalBytes, "Draft edit never changes saved file")
         require(try Data(contentsOf: current) == modifiedBytes, "Draft read never writes current file")
@@ -56,6 +61,10 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         try FileManager.default.removeItem(at: current)
         do { _ = try store.loadCurrentPreservingOriginal(); fatalError("Missing current accepted") }
         catch { require(!FileManager.default.fileExists(atPath: saved.path), "Missing source does not create snapshot") }
+        try oversized.write(to: current)
+        do { _ = try store.loadCurrentPreservingOriginal(); fatalError("Oversized current accepted") }
+        catch { require(!FileManager.default.fileExists(atPath: saved.path), "Oversized source does not create snapshot") }
+        try FileManager.default.removeItem(at: current)
         let draft = NSMutableDictionary(dictionary: ["Unrelated": ["flag": true]])
         require(!store.isEnabled(in: draft, key: "Normal"), "Missing normal key defaults off")
         store.setEnabled(true, in: draft, key: "Normal")

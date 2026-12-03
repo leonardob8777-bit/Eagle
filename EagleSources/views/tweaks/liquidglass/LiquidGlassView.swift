@@ -14,6 +14,7 @@ let gpCurrentPath = "/var/Managed Preferences/mobile/.GlobalPreferences.plist"
 
 struct LiquidGlassView: View {
     let access: EagleLiquidGlassAccess
+    private let maximumPreferencesSize = 16 * 1024 * 1024
     private var documentStore: EagleLiquidGlassDocumentStore {
         EagleLiquidGlassDocumentStore(
             currentURL: URL(fileURLWithPath: gpCurrentPath),
@@ -80,13 +81,32 @@ struct LiquidGlassView: View {
             return
         }
         do {
+            _ = try documentStore.restorationDraft()
+            guard let previous = access.readCompletePreferences(
+                path: gpCurrentPath, maximumSize: maximumPreferencesSize
+            ) else {
+                throw EagleLocalization.text(
+                    en: "The current preferences could not be read completely. No change was made.",
+                    es: "No se pudieron leer completamente las preferencias actuales. No se realizó ningún cambio."
+                )
+            }
             let gpData = try verifyPlist(gpCurrentDict, targetPath: gpCurrentPath)
-            let result = access.writePreferences(path: gpCurrentPath, data: gpData)
-            
-            if result.ok {
+            guard gpData.count <= maximumPreferencesSize else {
+                throw EagleLocalization.text(en: "The preferences file is too large.", es: "El archivo de preferencias es demasiado grande.")
+            }
+            let outcome = access.writeVerifiedPreferences(
+                path: gpCurrentPath, previous: previous,
+                desired: gpData, maximumSize: maximumPreferencesSize
+            )
+            switch outcome {
+            case .applied, .alreadyDesired:
                 Alertinator.shared.notice(title: "Successfully applied Liquid Glass Tweaks!", body: "Reboot your device to see any changes", succeeded: true)
-            } else {
-                throw "Overwrite failed: \(result.message)"
+            case .unchanged:
+                throw EagleLocalization.text(en: "The preferences were not changed.", es: "Las preferencias no cambiaron.")
+            case .recovered:
+                throw EagleLocalization.text(en: "The write was not verified. Previous preferences were restored.", es: "No se verificó la escritura. Se restauraron las preferencias anteriores.")
+            case .recoveryUnverified:
+                throw EagleLocalization.text(en: "The write and recovery could not be verified. The original backup was kept.", es: "No se pudieron verificar la escritura ni la recuperación. Se conservó la copia original.")
             }
         } catch {
             Alertinator.shared.notice(title: "Failed to enable Liquid Glass Tweaks!", body: "\(error)", succeeded: false)
@@ -100,13 +120,33 @@ struct LiquidGlassView: View {
         }
         do {
             let restored = try documentStore.restorationDraft()
-            let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
-            let result = access.writePreferences(path: gpCurrentPath, data: gpData)
-            guard result.ok else {
-                throw "Overwrite failed: \(result.message)"
+            guard let previous = access.readCompletePreferences(
+                path: gpCurrentPath, maximumSize: maximumPreferencesSize
+            ) else {
+                throw EagleLocalization.text(
+                    en: "The current preferences could not be read completely. No change was made.",
+                    es: "No se pudieron leer completamente las preferencias actuales. No se realizó ningún cambio."
+                )
             }
-            gpCurrentDict = restored
-            Alertinator.shared.notice(title: "Successfully restored Liquid Glass!", body: "Reboot your device to see any changes", succeeded: true)
+            let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
+            guard gpData.count <= maximumPreferencesSize else {
+                throw EagleLocalization.text(en: "The preferences file is too large.", es: "El archivo de preferencias es demasiado grande.")
+            }
+            let outcome = access.writeVerifiedPreferences(
+                path: gpCurrentPath, previous: previous,
+                desired: gpData, maximumSize: maximumPreferencesSize
+            )
+            switch outcome {
+            case .applied, .alreadyDesired:
+                gpCurrentDict = restored
+                Alertinator.shared.notice(title: "Successfully restored Liquid Glass!", body: "Reboot your device to see any changes", succeeded: true)
+            case .unchanged:
+                throw EagleLocalization.text(en: "The original preferences were not restored.", es: "No se restauraron las preferencias originales.")
+            case .recovered:
+                throw EagleLocalization.text(en: "Restore was not verified. Previous preferences were recovered.", es: "No se verificó la restauración. Se recuperaron las preferencias anteriores.")
+            case .recoveryUnverified:
+                throw EagleLocalization.text(en: "Restore and recovery could not be verified. The original backup was kept.", es: "No se pudieron verificar la restauración ni la recuperación. Se conservó la copia original.")
+            }
         } catch {
             Alertinator.shared.notice(title: "Failed to restore Liquid Glass!", body: "\(error)", succeeded: false)
         }

@@ -1,7 +1,7 @@
 import Foundation
 
 @main
-struct VerifyWalletFileTransaction {
+struct VerifyFileTransaction {
     static func main() {
         let old = Data("original".utf8)
         let desired = Data("updated".utf8)
@@ -66,6 +66,6 @@ struct VerifyWalletFileTransaction {
             read: { bytes }
         )
         precondition(uncertain == .recoveryUnverified && bytes != old)
-        print("PASS: Wallet write readback and recovery outcomes")
+        print("PASS: shared file write readback and recovery outcomes")
     }
 }

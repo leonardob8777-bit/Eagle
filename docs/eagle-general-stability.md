@@ -19,6 +19,9 @@ requiere su propia comprobación física.
 - Passcode limita a 8 MB el archivo, la copia y la imagen nueva. Rechaza
   lecturas locales o VFS incompletas, verifica Restore y recupera la imagen
   inmediatamente anterior cuando una escritura queda parcial.
+- Liquid Glass exige copia válida, lectura completa del archivo actual y
+  verificación de Apply/Restore. Recupera los bytes anteriores si una
+  escritura queda parcial y limita a 16 MB las preferencias y la copia.
 - SpringBoard Customizer valida todas las recetas de color/desenfoque y lee
   todos los destinos antes de escribir. Exige tamaño idéntico, verifica cada
   lectura posterior y recupera el lote si falla una parte. Una recuperación
@@ -39,7 +42,7 @@ requiere su propia comprobación física.
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
   respuestas falsas de éxito, límites de tamaño, readback, rollback y
-  recuperación incierta en Wallet, Passcode y SpringBoard.
+  recuperación incierta en Wallet, Passcode, Liquid Glass y SpringBoard.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos

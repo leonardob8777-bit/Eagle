@@ -7,10 +7,20 @@ struct EagleLiquidGlassDocumentStore {
     let savedURL: URL
     var fileManager: FileManager = .default
 
+    private func requireBoundedFile(_ url: URL) throws {
+        let attributes = try fileManager.attributesOfItem(atPath: url.path)
+        guard let size = (attributes[.size] as? NSNumber)?.int64Value,
+              size > 0, size <= 16 * 1024 * 1024 else {
+            throw "Global Preferences file is empty or exceeds 16 MB."
+        }
+    }
+
     func loadCurrentPreservingOriginal() throws -> NSMutableDictionary {
+        try requireBoundedFile(currentURL)
         if !fileManager.fileExists(atPath: savedURL.path) {
             try fileManager.copyItem(at: currentURL, to: savedURL)
         }
+        try requireBoundedFile(savedURL)
         // Preserve the existing backup permissions; failure was not fatal.
         chmod(savedURL.path, 0o644)
         return try NSMutableDictionary(contentsOf: currentURL, error: ())
@@ -20,6 +30,7 @@ struct EagleLiquidGlassDocumentStore {
         guard fileManager.fileExists(atPath: savedURL.path) else {
             throw "No Global Prefs file found!"
         }
+        try requireBoundedFile(savedURL)
         return try NSMutableDictionary(contentsOf: savedURL, error: ())
     }
 
