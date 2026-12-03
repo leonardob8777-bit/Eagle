@@ -75,6 +75,33 @@ comprobación física.
   un camino reversible cuando haya bytes y restauración verificados. Un fallo
   al restaurar Switcher ya se refleja en el resultado general.
 
+## Segunda pasada de estabilidad
+
+- VarClean vuelve a derivar las rutas permitidas de sus reglas al borrar.
+  Rechaza selecciones ajenas al catálogo, raíces críticas, rutas no canónicas
+  y padres simbólicos; cuenta solo borrados reales y deja visible que no hay
+  Restore. Persiste una carrera entre comprobar la ruta y eliminarla que
+  requiere operaciones basadas en descriptores para cerrarse por completo.
+- Custom Overwrite limita fuente y destino a 8 MB, exige lectura completa,
+  comprueba cada byte escrito y trata de restaurar los anteriores si falla la
+  verificación. Informa cuando tampoco puede comprobar la recuperación.
+  Las copias temporales importadas se eliminan al cambiar de archivo o cerrar
+  la vista, sin retirarlas durante una operación en curso. La operación puede
+  pausar la interfaz; el acceso VFS no permite demostrar la
+  identidad del inode de destino cuando la ruta no es legible localmente.
+- La biblioteca de medios propios revisa en segundo plano como máximo 256
+  entradas y limpia hasta 32 archivos huérfanos antiguos por apertura, solo
+  con índice válido y nombres exactos creados por Eagle. Conserva recursos
+  activos, enlaces simbólicos, archivos ajenos y archivos de importación
+  recientes. No cambia Apply ni demuestra un efecto de Dock o Island en
+  nuevas versiones de iOS.
+- Los traductores chino, ruso y vietnamita declaran explícitamente su acceso
+  no aislado y conservan la caché protegida por lock. Se añadieron 39 mensajes
+  recientes de Apply, Restore y compatibilidad a los tres idiomas.
+- Los tipos puros de ruta Prepare y el sink de callbacks ya sincronizado
+  tienen aislamiento explícito. No se silencian las capturas de `RemoteCall`
+  entre hilos: requieren revisar propiedad y vida útil de la sesión.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -84,10 +111,16 @@ comprobación física.
   dirtyZero y estados de descubrimiento de Wallet.
 - Prueba del importador PosterBoard: paquete múltiple bloqueado en la ruta de
   UUID con solo escritura y fallo de recuperación comunicado al llamador.
+- VarClean: rutas críticas, catálogo vigente, padres simbólicos, enlaces
+  colgantes y recuento. Custom Overwrite: lectura completa, tamaño, readback,
+  rollback fallido y limpieza de copias mientras cambia la selección.
+- Medios propios: índice inválido o ausente, recursos activos y ajenos,
+  archivos recientes, symlinks y límite de recolección. Localización: frases
+  y plantillas ejecutadas en Swift, con chequeo estricto de concurrencia.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
-- Release conserva advertencias de aislamiento de actor y de nulabilidad en
-  rutas no modificadas; esta compilación Swift 5 no acredita una migración a
-  Swift 6 estricto.
+- Release conserva advertencias de aislamiento de actor, especialmente en
+  `RemoteCall`, FileView y DirectoryView, además de nulabilidad nativa.
+  Esta compilación Swift 5 no acredita una migración a Swift 6 estricto.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
   en SpringBoard ni compatibilidad completa con iOS 26.

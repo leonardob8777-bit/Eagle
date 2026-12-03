@@ -43,11 +43,70 @@ enum MediaStoreChecks {
             format: .jpeg, pixelWidth: 20, pixelHeight: 20,
             duration: nil, for: .island
         )
+        let assets = root.appendingPathComponent("Assets", isDirectory: true)
+        let thumbnails = root.appendingPathComponent("Thumbnails", isDirectory: true)
+        let orphanID = UUID().uuidString
+        let oldAsset = assets.appendingPathComponent("\(orphanID).png")
+        let oldThumbnail = thumbnails.appendingPathComponent("\(orphanID).jpg")
+        let oldStaging = assets.appendingPathComponent(".import-\(UUID().uuidString)")
+        let recentStaging = assets.appendingPathComponent(".import-\(UUID().uuidString)")
+        let unrelated = assets.appendingPathComponent("notes.txt")
+        let symlink = assets.appendingPathComponent("\(UUID().uuidString).png")
+        for url in [oldAsset, oldThumbnail, oldStaging, recentStaging, unrelated] {
+            try Data([9]).write(to: url)
+        }
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: root)
+        let oldDate = Date().addingTimeInterval(-2 * 60 * 60)
+        for url in [oldAsset, oldThumbnail, oldStaging] {
+            try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: url.path)
+        }
+        let removed = try store.reclaimUnreferencedMedia()
+        precondition(removed.removed == 3 && removed.scanned <= 256,
+                     "Only old, owned orphan files should be reclaimed within the scan cap")
+        precondition([oldAsset, oldThumbnail, oldStaging].allSatisfy {
+            !FileManager.default.fileExists(atPath: $0.path)
+        })
+        precondition([recentStaging, unrelated, symlink, store.mediaURL(for: first),
+                      store.mediaURL(for: second)].allSatisfy {
+            FileManager.default.fileExists(atPath: $0.path)
+        }, "Live, recent, unrelated and symlinked files must remain")
+
         let remaining = try store.delete(id: first.id)
         precondition(remaining.map(\.id) == [second.id])
         precondition(!FileManager.default.fileExists(atPath: media.path))
+        let index = root.appendingPathComponent("Library.json")
+        let validIndex = try Data(contentsOf: index)
+        let laterOrphan = assets.appendingPathComponent("\(UUID().uuidString).png")
+        try Data([8]).write(to: laterOrphan)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: laterOrphan.path)
+        try Data("broken".utf8).write(to: index)
+        precondition((try? store.reclaimUnreferencedMedia()) == nil &&
+                     FileManager.default.fileExists(atPath: laterOrphan.path),
+                     "Invalid index must never authorize cleanup")
+        try FileManager.default.removeItem(at: index)
+        let missingIndexCleanup = try store.reclaimUnreferencedMedia()
+        precondition(missingIndexCleanup.removed == 0 && missingIndexCleanup.scanned == 0 &&
+                     FileManager.default.fileExists(atPath: laterOrphan.path),
+                     "Missing index must never authorize cleanup")
+        try validIndex.write(to: index)
+        let anotherOrphan = assets.appendingPathComponent("\(UUID().uuidString).gif")
+        try Data([7]).write(to: anotherOrphan)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: anotherOrphan.path)
+        let oneEntry = try store.reclaimUnreferencedMedia(maximumScannedEntries: 1)
+        precondition(oneEntry.scanned == 1 && oneEntry.removed <= 1,
+                     "Cleanup must stop enumeration at its per-pass scan limit")
+        for _ in 0..<2 {
+            let extra = assets.appendingPathComponent("\(UUID().uuidString).png")
+            try Data([6]).write(to: extra)
+            try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: extra.path)
+        }
+        let firstCleanup = try store.reclaimUnreferencedMedia(maximumRemovals: 1)
+        precondition(firstCleanup.removed == 1 && firstCleanup.scanned <= 256,
+                     "Cleanup must honor its per-launch removal cap")
+        let secondCleanup = try store.reclaimUnreferencedMedia(maximumRemovals: 1)
+        precondition(secondCleanup.removed == 1 && secondCleanup.scanned <= 256)
         let finalIDs = try store.load().map(\.id)
         precondition(finalIDs == [second.id])
-        print("PASS: custom media persistence, edits, stale authorization, symlink rejection and selective deletion")
+        print("PASS: custom media persistence, stale authorization, symlinks, selective deletion and bounded orphan cleanup")
     }
 }

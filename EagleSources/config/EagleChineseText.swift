@@ -3,7 +3,7 @@ import Foundation
 /// Simplified Chinese for Eagle's interface: every `text(en:es:)` string, keyed by its English
 /// text. Strings built with values (counts, names) are matched as templates. Anything not listed
 /// stays in English. Interface text only.
-enum EagleChineseText {
+nonisolated enum EagleChineseText {
     static func translate(_ english: String) -> String {
         if let exact = table[english] { return exact }
         lock.lock(); defer { lock.unlock() }
@@ -1446,5 +1446,44 @@ enum EagleChineseText {
         "The original design could not be verified after writing. The backup is kept.": "写入后无法验证原始设计。备份已保留。",
         "The original design could not be verified. Your previous design was restored.": "无法验证原始设计。已恢复先前设计。",
         "The original design could not be verified, and recovery is uncertain. The backup is kept.": "无法验证原始设计，恢复结果不确定。备份已保留。",
+        "At least one file could not be changed. Review the log before trying again; Eagle did not request a respring.": "至少有一个文件未能更改。重试前请查看日志；Eagle 未请求重新启动 SpringBoard。",
+        "Could not read Wallet cards": "无法读取 Wallet 卡片",
+        "Eagle could not inspect one or more Wallet folders. Check access and search again. No card was changed.": "Eagle 无法检查一个或多个 Wallet 文件夹。请检查访问权限后重新搜索。未更改任何卡片。",
+        "Eagle did not find a supported card folder in this Wallet layout. No card was changed.": "Eagle 在此 Wallet 目录结构中未找到受支持的卡片文件夹。未更改任何卡片。",
+        "Eagle read the known Wallet folders but found no compatible card artwork. Add a compatible card, then search again.": "Eagle 已读取已知的 Wallet 文件夹，但未找到兼容的卡片图像。请添加兼容的卡片后重新搜索。",
+        "Home Bar is unavailable until its system file and restore path can be verified for this iOS build.": "在此 iOS 构建版本的系统文件和恢复路径通过验证前，主屏幕横条不可用。",
+        "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.": "可以导入和预览。在此 iOS 版本上应用到 SpringBoard 仍需设备测试。",
+        "MobileGestalt cache restored": "MobileGestalt 缓存已恢复",
+        "No compatible card artwork found": "未找到兼容的卡片图像",
+        "Other preference writes were accepted. Reboot to see any changes.": "其他偏好设置写入已被接受。请重启设备以查看变化。",
+        "Prepare Eagle before importing a package with multiple wallpapers. Saved UUID access cannot undo a partial import.": "导入包含多个壁纸的包前请先准备 Eagle。仅凭已保存的 UUID 无法撤销部分导入。",
+        "Preview only": "仅预览",
+        "Preview only on this iOS": "在此 iOS 版本上仅能预览",
+        "Reset incomplete": "重置未完成",
+        "Restore and recovery could not be verified. The original backup was kept.": "无法验证恢复或补救结果。原始备份已保留。",
+        "Restore was not verified. Previous preferences were recovered.": "无法验证恢复结果。先前的偏好设置已复原。",
+        "SpringBoard update failed": "SpringBoard 更新失败",
+        "The card change and recovery could not be verified. The original backup was kept.": "无法验证卡片更改或补救结果。原始备份已保留。",
+        "The card change could not be verified. The previous information was restored.": "无法验证卡片更改。先前的信息已恢复。",
+        "The card ending is already set.": "卡片尾号已设置。",
+        "The card ending was not changed. The previous information is intact.": "卡片尾号未更改。先前的信息保持完好。",
+        "The current card information could not be read. No changes were made.": "无法读取当前卡片信息。未进行任何更改。",
+        "The current digit could not be read before restoration.": "恢复前无法读取当前数字图像。",
+        "The current preferences could not be read completely. No change was made.": "无法完整读取当前偏好设置。未进行任何更改。",
+        "The original card ending is already present.": "原始卡片尾号已存在。",
+        "The original card ending was not restored. The previous information is intact.": "原始卡片尾号未恢复。先前的信息保持完好。",
+        "The original digit and recovery could not be verified. Its backup is retained.": "无法验证原始数字图像或补救结果。其备份已保留。",
+        "The original digit was not verified. The previous image is preserved.": "无法验证原始数字图像。先前的图像已保留。",
+        "The original ending and recovery could not be verified. The backup was kept.": "无法验证原始尾号或补救结果。备份已保留。",
+        "The original ending could not be verified. The previous information was restored.": "无法验证原始尾号。先前的信息已恢复。",
+        "The original preferences were not restored.": "原始偏好设置未恢复。",
+        "The preferences file is too large.": "偏好设置文件过大。",
+        "The preferences were not changed.": "偏好设置未更改。",
+        "The selected digit image is empty or exceeds 8 MB.": "所选数字图像为空或超过 8 MB。",
+        "The write and recovery could not be verified. The original backup was kept.": "无法验证写入或补救结果。原始备份已保留。",
+        "The write was not verified. Previous preferences were restored.": "无法验证写入。先前的偏好设置已恢复。",
+        "These classic SpringBoard recipes need files and a restore path verified for this iOS build. No system change is available here yet.": "这些经典 SpringBoard 样式需要针对当前 iOS 构建版本验证文件和恢复路径。目前无法在此更改系统。",
+        "Wallet layout not recognized": "无法识别 Wallet 目录结构",
+        "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "壁纸导入失败，Eagle 无法验证所有新项目均已移除。重试前请检查“壁纸”。",
     ]
 }

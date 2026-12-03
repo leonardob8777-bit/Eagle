@@ -69,6 +69,79 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         return index.assets
     }
 
+    /// A crash after moving imported bytes but before committing Library.json,
+    /// or a failed best-effort unlink after Delete, can leave files outside the
+    /// per-surface quota. Reclaim only old, unreferenced files with Eagle's own
+    /// exact naming scheme after the existing index has loaded completely.
+    /// The age gate keeps an in-flight import safe if another reader scans.
+    func reclaimUnreferencedMedia(
+        now: Date = Date(), minimumAge: TimeInterval = 60 * 60,
+        maximumScannedEntries: Int = 256, maximumRemovals: Int = 32
+    ) throws -> (removed: Int, scanned: Int) {
+        guard minimumAge >= 0, maximumScannedEntries > 0, maximumRemovals > 0,
+              try regularFileSizeIfPresent(indexURL) != nil else {
+            return (0, 0)
+        }
+        let current = try load()
+        let mediaNames = Set(current.map { mediaURL(for: $0).lastPathComponent })
+        let thumbnailNames = Set(current.map { thumbnailURL(for: $0).lastPathComponent })
+        let deadline = now.addingTimeInterval(-minimumAge)
+        let fm = FileManager.default
+        var removed = 0
+        var scanned = 0
+        for (directory, liveNames, thumbnail) in [
+            (assetsDirectory, mediaNames, false),
+            (thumbnailsDirectory, thumbnailNames, true)
+        ] {
+            guard let entries = fm.enumerator(
+                at: directory, includingPropertiesForKeys: nil,
+                options: [.skipsSubdirectoryDescendants]
+            ) else { throw EagleCustomMediaError.libraryUnavailable }
+            while scanned < maximumScannedEntries,
+                  removed < maximumRemovals,
+                  let url = entries.nextObject() as? URL {
+                scanned += 1
+                guard url.deletingLastPathComponent().standardizedFileURL ==
+                        directory.standardizedFileURL else { continue }
+                let name = url.lastPathComponent
+                let isStaging = !thumbnail && Self.isOwnedStagingName(name)
+                guard isStaging || Self.isOwnedAssetName(name, thumbnail: thumbnail),
+                      !liveNames.contains(name) else { continue }
+                guard (try? fm.destinationOfSymbolicLink(atPath: url.path)) == nil,
+                      let attributes = try? fm.attributesOfItem(atPath: url.path),
+                      attributes[.type] as? FileAttributeType == .typeRegular,
+                      let modified = attributes[.modificationDate] as? Date,
+                      modified <= deadline else { continue }
+                do {
+                    try fm.removeItem(at: url)
+                    removed += 1
+                } catch {
+                    // A failed unlink remains an orphan for a later attempt.
+                }
+            }
+            if scanned >= maximumScannedEntries || removed >= maximumRemovals { break }
+        }
+        return (removed, scanned)
+    }
+
+    private static func isOwnedStagingName(_ name: String) -> Bool {
+        let prefix = ".import-"
+        guard name.hasPrefix(prefix) else { return false }
+        let raw = String(name.dropFirst(prefix.count))
+        return UUID(uuidString: raw)?.uuidString == raw
+    }
+
+    private static func isOwnedAssetName(_ name: String, thumbnail: Bool) -> Bool {
+        let url = URL(fileURLWithPath: name)
+        let ext = url.pathExtension
+        guard (thumbnail && ext == "jpg") ||
+              (!thumbnail && ["jpg", "png", "gif", "mov", "mp4", "m4v"].contains(ext)) else {
+            return false
+        }
+        let raw = url.deletingPathExtension().lastPathComponent
+        return UUID(uuidString: raw)?.uuidString == raw
+    }
+
     func save(
         data: Data?, temporaryFile: URL?, thumbnail: Data,
         format: EagleCustomMediaFormat, pixelWidth: Int, pixelHeight: Int,

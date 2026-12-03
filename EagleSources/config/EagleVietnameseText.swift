@@ -3,7 +3,7 @@ import Foundation
 /// Vietnamese for Eagle's interface: every `text(en:es:)` string, keyed by its English text, as in
 /// `EagleChineseText`. Strings built with values (counts, names) are matched as templates. Anything
 /// not listed stays in English. Interface text only.
-enum EagleVietnameseText {
+nonisolated enum EagleVietnameseText {
     static func translate(_ english: String) -> String {
         if let exact = table[english] { return exact }
         lock.lock(); defer { lock.unlock() }
@@ -1493,5 +1493,44 @@ enum EagleVietnameseText {
         "The original design could not be verified after writing. The backup is kept.": "Không thể xác minh thiết kế gốc sau khi ghi. Bản sao lưu vẫn được giữ.",
         "The original design could not be verified. Your previous design was restored.": "Không thể xác minh thiết kế gốc. Thiết kế trước đó đã được khôi phục.",
         "The original design could not be verified, and recovery is uncertain. The backup is kept.": "Không thể xác minh thiết kế gốc và chưa rõ kết quả khôi phục. Bản sao lưu vẫn được giữ.",
+        "At least one file could not be changed. Review the log before trying again; Eagle did not request a respring.": "Không thể thay đổi ít nhất một tệp. Hãy xem nhật ký trước khi thử lại; Eagle không yêu cầu khởi động lại SpringBoard.",
+        "Could not read Wallet cards": "Không thể đọc các thẻ trong Wallet",
+        "Eagle could not inspect one or more Wallet folders. Check access and search again. No card was changed.": "Eagle không thể kiểm tra một hoặc nhiều thư mục Wallet. Hãy kiểm tra quyền truy cập rồi tìm lại. Không có thẻ nào bị thay đổi.",
+        "Eagle did not find a supported card folder in this Wallet layout. No card was changed.": "Eagle không tìm thấy thư mục thẻ tương thích trong cấu trúc Wallet này. Không có thẻ nào bị thay đổi.",
+        "Eagle read the known Wallet folders but found no compatible card artwork. Add a compatible card, then search again.": "Eagle đã đọc các thư mục Wallet đã biết nhưng không tìm thấy hình thẻ tương thích. Hãy thêm thẻ tương thích rồi tìm lại.",
+        "Home Bar is unavailable until its system file and restore path can be verified for this iOS build.": "Thanh Home chưa khả dụng cho đến khi tệp hệ thống và đường khôi phục được xác minh cho bản dựng iOS này.",
+        "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.": "Bạn có thể nhập và xem trước. Việc áp dụng lên SpringBoard trên phiên bản iOS này vẫn cần được thử trên thiết bị.",
+        "MobileGestalt cache restored": "Đã khôi phục bộ nhớ đệm MobileGestalt",
+        "No compatible card artwork found": "Không tìm thấy hình thẻ tương thích",
+        "Other preference writes were accepted. Reboot to see any changes.": "Các thao tác ghi tùy chọn khác đã được chấp nhận. Hãy khởi động lại để xem thay đổi.",
+        "Prepare Eagle before importing a package with multiple wallpapers. Saved UUID access cannot undo a partial import.": "Hãy chuẩn bị Eagle trước khi nhập gói có nhiều hình nền. Quyền truy cập bằng UUID đã lưu không thể hoàn tác một lần nhập dở dang.",
+        "Preview only": "Chỉ xem trước",
+        "Preview only on this iOS": "Chỉ xem trước trên iOS này",
+        "Reset incomplete": "Đặt lại chưa hoàn tất",
+        "Restore and recovery could not be verified. The original backup was kept.": "Không thể xác minh việc khôi phục hoặc phục hồi. Bản sao lưu gốc vẫn được giữ.",
+        "Restore was not verified. Previous preferences were recovered.": "Không thể xác minh việc khôi phục. Các tùy chọn trước đó đã được phục hồi.",
+        "SpringBoard update failed": "Cập nhật SpringBoard thất bại",
+        "The card change and recovery could not be verified. The original backup was kept.": "Không thể xác minh thay đổi thẻ hoặc việc phục hồi. Bản sao lưu gốc vẫn được giữ.",
+        "The card change could not be verified. The previous information was restored.": "Không thể xác minh thay đổi thẻ. Thông tin trước đó đã được khôi phục.",
+        "The card ending is already set.": "Các số cuối của thẻ đã được đặt.",
+        "The card ending was not changed. The previous information is intact.": "Các số cuối của thẻ không thay đổi. Thông tin trước đó vẫn nguyên vẹn.",
+        "The current card information could not be read. No changes were made.": "Không thể đọc thông tin thẻ hiện tại. Không có thay đổi nào.",
+        "The current digit could not be read before restoration.": "Không thể đọc chữ số hiện tại trước khi khôi phục.",
+        "The current preferences could not be read completely. No change was made.": "Không thể đọc đầy đủ các tùy chọn hiện tại. Không có thay đổi nào.",
+        "The original card ending is already present.": "Các số cuối ban đầu của thẻ đã có sẵn.",
+        "The original card ending was not restored. The previous information is intact.": "Không thể khôi phục các số cuối ban đầu của thẻ. Thông tin trước đó vẫn nguyên vẹn.",
+        "The original digit and recovery could not be verified. Its backup is retained.": "Không thể xác minh chữ số ban đầu hoặc việc phục hồi. Bản sao lưu vẫn được giữ.",
+        "The original digit was not verified. The previous image is preserved.": "Không thể xác minh chữ số ban đầu. Hình ảnh trước đó được giữ nguyên.",
+        "The original ending and recovery could not be verified. The backup was kept.": "Không thể xác minh các số cuối ban đầu hoặc việc phục hồi. Bản sao lưu vẫn được giữ.",
+        "The original ending could not be verified. The previous information was restored.": "Không thể xác minh các số cuối ban đầu. Thông tin trước đó đã được khôi phục.",
+        "The original preferences were not restored.": "Các tùy chọn ban đầu chưa được khôi phục.",
+        "The preferences file is too large.": "Tệp tùy chọn quá lớn.",
+        "The preferences were not changed.": "Các tùy chọn không thay đổi.",
+        "The selected digit image is empty or exceeds 8 MB.": "Hình ảnh chữ số đã chọn trống hoặc vượt quá 8 MB.",
+        "The write and recovery could not be verified. The original backup was kept.": "Không thể xác minh thao tác ghi hoặc việc phục hồi. Bản sao lưu gốc vẫn được giữ.",
+        "The write was not verified. Previous preferences were restored.": "Không thể xác minh thao tác ghi. Các tùy chọn trước đó đã được khôi phục.",
+        "These classic SpringBoard recipes need files and a restore path verified for this iOS build. No system change is available here yet.": "Các kiểu SpringBoard cổ điển này cần tệp và đường khôi phục được xác minh cho bản dựng iOS này. Hiện chưa thể thay đổi hệ thống tại đây.",
+        "Wallet layout not recognized": "Không nhận dạng được cấu trúc Wallet",
+        "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "Nhập hình nền thất bại và Eagle không thể xác minh đã xóa mọi mục mới. Hãy kiểm tra Hình nền trước khi thử lại.",
     ]
 }

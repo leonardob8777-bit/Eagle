@@ -5,23 +5,19 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
-from host_access_contract import normalize_tweaks_host
 
 root = Path(__file__).resolve().parents[1]
-reference = '1ee1434'
-path = app_source_path('views/tweaks/VarCleanView.swift')
-before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/VarCleanView.swift'], cwd=root, text=True)
-before = before[:before.index('nonisolated private struct varcleanmatch:')] + before[before.index('struct VarCleanView: View {'):]
-before = before[:before.index('nonisolated private func loadvarcleangroups()')].rstrip() + '\n'
-before = before.replace('loadvarcleangroups()', 'EagleVarCleanDiscovery.loadGroups()')
-before = before.replace('varcleangroup', 'EagleVarCleanGroup')
-assert before == project_previous_manager_name((root / path).read_text()), 'VarClean scan, selection, confirmation or status changed'
-path = app_source_path('views/tweaks/TweaksView.swift')
-before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
-before = before.replace('WhitelistView()', 'WhitelistView(access: .legacy(manager: mgr))')
-assert normalize_tweaks_host(before) == project_previous_manager_name((root / path).read_text())
-print('PASS: exact scan, selection, confirmation, status and host parity', flush=True)
+view = (root / app_source_path('views/tweaks/VarCleanView.swift')).read_text()
+host = (root / app_source_path('views/tweaks/TweaksView.swift')).read_text()
+assert '@ObservedObject var access: EagleVarCleanAccess' in view
+assert 'access.canDelete' in view and 'EagleVarCleanDiscovery.loadGroups()' in view
+assert '.alert("Delete Selected Items?"' in view
+assert 'EagleVarCleanDeletion.mayRemoveSelectedPath(item.path)' in view
+assert 'EagleVarCleanDeletion.mayRemoveSelectedPath(groups[groupidx].items[itemidx].path)' in view
+assert 'EagleVarCleanDeletion.delete(selectedPaths: selectedpaths)' in view
+assert 'VarCleanView(access: .legacy(manager: mgr))' in host
+assert 'mgr.' not in view
+print('PASS: VarClean protected selection, confirmation and injected access', flush=True)
 
 swift = r'''
 import Combine

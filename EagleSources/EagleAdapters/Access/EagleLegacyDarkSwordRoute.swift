@@ -3,7 +3,7 @@ import Foundation
 /// Transitional adapter for Eagle's existing DarkSword Prepare implementation.
 /// The selector is Eagle-owned; native DarkSword execution still lives in EagleAccessManager.
 enum EagleLegacyDarkSwordRoute {
-    static let engineID = "darksword"
+    nonisolated static let engineID = "darksword"
 
     static let candidate = EagleAccessCandidate { context in
         let assessment = eagleSupportAssessment(

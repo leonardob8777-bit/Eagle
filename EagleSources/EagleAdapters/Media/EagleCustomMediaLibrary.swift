@@ -19,6 +19,12 @@ final class EagleCustomMediaLibrary: ObservableObject {
         self.store = store
         do {
             items = try store.load()
+            // Keep catalog loading authoritative. Cleanup runs at utility
+            // priority with a per-pass scan cap and cannot hide valid media.
+            let cleanupStore = store
+            Task.detached(priority: .utility) {
+                _ = try? cleanupStore.reclaimUnreferencedMedia()
+            }
         } catch {
             loadError = error
         }

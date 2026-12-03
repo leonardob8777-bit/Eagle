@@ -3,7 +3,7 @@ import Foundation
 /// Russian for Eagle's interface: every `text(en:es:)` string, keyed by its English text, as in
 /// `EagleChineseText`. Strings built with values (counts, names) are matched as templates. Anything
 /// not listed stays in English. Interface text only.
-enum EagleRussianText {
+nonisolated enum EagleRussianText {
     static func translate(_ english: String) -> String {
         if let exact = table[english] { return exact }
         lock.lock(); defer { lock.unlock() }
@@ -1424,5 +1424,44 @@ enum EagleRussianText {
         "The original design could not be verified after writing. The backup is kept.": "Не удалось проверить исходный дизайн после записи. Резервная копия сохранена.",
         "The original design could not be verified. Your previous design was restored.": "Не удалось проверить исходный дизайн. Предыдущий дизайн восстановлен.",
         "The original design could not be verified, and recovery is uncertain. The backup is kept.": "Не удалось проверить исходный дизайн, результат восстановления неизвестен. Резервная копия сохранена.",
+        "At least one file could not be changed. Review the log before trying again; Eagle did not request a respring.": "Не удалось изменить хотя бы один файл. Перед повторной попыткой проверьте журнал; Eagle не запускал респринг.",
+        "Could not read Wallet cards": "Не удалось прочитать карты Wallet",
+        "Eagle could not inspect one or more Wallet folders. Check access and search again. No card was changed.": "Eagle не смог проверить одну или несколько папок Wallet. Проверьте доступ и повторите поиск. Карты не изменены.",
+        "Eagle did not find a supported card folder in this Wallet layout. No card was changed.": "Eagle не нашёл папку карт с поддерживаемой структурой Wallet. Карты не изменены.",
+        "Eagle read the known Wallet folders but found no compatible card artwork. Add a compatible card, then search again.": "Eagle прочитал известные папки Wallet, но не нашёл совместимое оформление карты. Добавьте совместимую карту и повторите поиск.",
+        "Home Bar is unavailable until its system file and restore path can be verified for this iOS build.": "Индикатор «Домой» недоступен, пока для этой сборки iOS не проверены системный файл и способ восстановления.",
+        "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.": "Импорт и предварительный просмотр доступны. Применение в SpringBoard на этой версии iOS ещё требует проверки на устройстве.",
+        "MobileGestalt cache restored": "Кэш MobileGestalt восстановлен",
+        "No compatible card artwork found": "Совместимое оформление карты не найдено",
+        "Other preference writes were accepted. Reboot to see any changes.": "Запись остальных настроек принята. Перезагрузите устройство, чтобы увидеть изменения.",
+        "Prepare Eagle before importing a package with multiple wallpapers. Saved UUID access cannot undo a partial import.": "Подготовьте Eagle перед импортом пакета с несколькими обоями. Доступ по сохранённому UUID не позволяет отменить частичный импорт.",
+        "Preview only": "Только предварительный просмотр",
+        "Preview only on this iOS": "На этой версии iOS доступен только предварительный просмотр",
+        "Reset incomplete": "Сброс не завершён",
+        "Restore and recovery could not be verified. The original backup was kept.": "Не удалось проверить восстановление и откат. Исходная резервная копия сохранена.",
+        "Restore was not verified. Previous preferences were recovered.": "Не удалось проверить восстановление. Предыдущие настройки возвращены.",
+        "SpringBoard update failed": "Не удалось обновить SpringBoard",
+        "The card change and recovery could not be verified. The original backup was kept.": "Не удалось проверить изменение карты и откат. Исходная резервная копия сохранена.",
+        "The card change could not be verified. The previous information was restored.": "Не удалось проверить изменение карты. Предыдущие данные восстановлены.",
+        "The card ending is already set.": "Последние цифры карты уже установлены.",
+        "The card ending was not changed. The previous information is intact.": "Последние цифры карты не изменены. Предыдущие данные сохранены.",
+        "The current card information could not be read. No changes were made.": "Не удалось прочитать текущие данные карты. Изменений нет.",
+        "The current digit could not be read before restoration.": "Не удалось прочитать текущую цифру перед восстановлением.",
+        "The current preferences could not be read completely. No change was made.": "Не удалось полностью прочитать текущие настройки. Изменений нет.",
+        "The original card ending is already present.": "Исходные последние цифры карты уже установлены.",
+        "The original card ending was not restored. The previous information is intact.": "Не удалось восстановить исходные последние цифры карты. Предыдущие данные сохранены.",
+        "The original digit and recovery could not be verified. Its backup is retained.": "Не удалось проверить исходную цифру и откат. Её резервная копия сохранена.",
+        "The original digit was not verified. The previous image is preserved.": "Не удалось проверить исходную цифру. Предыдущее изображение сохранено.",
+        "The original ending and recovery could not be verified. The backup was kept.": "Не удалось проверить исходные последние цифры и откат. Резервная копия сохранена.",
+        "The original ending could not be verified. The previous information was restored.": "Не удалось проверить исходные последние цифры. Предыдущие данные восстановлены.",
+        "The original preferences were not restored.": "Исходные настройки не восстановлены.",
+        "The preferences file is too large.": "Файл настроек слишком велик.",
+        "The preferences were not changed.": "Настройки не изменены.",
+        "The selected digit image is empty or exceeds 8 MB.": "Выбранное изображение цифры пусто или превышает 8 МБ.",
+        "The write and recovery could not be verified. The original backup was kept.": "Не удалось проверить запись и откат. Исходная резервная копия сохранена.",
+        "The write was not verified. Previous preferences were restored.": "Не удалось проверить запись. Предыдущие настройки восстановлены.",
+        "These classic SpringBoard recipes need files and a restore path verified for this iOS build. No system change is available here yet.": "Для этих классических стилей SpringBoard необходимо проверить файлы и способ восстановления на данной сборке iOS. Системные изменения здесь пока недоступны.",
+        "Wallet layout not recognized": "Структура Wallet не распознана",
+        "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "Импорт обоев не удался, и Eagle не смог проверить удаление всех новых элементов. Перед повторной попыткой проверьте раздел «Обои».",
     ]
 }

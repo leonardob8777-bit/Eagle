@@ -3,7 +3,7 @@ import Foundation
 /// The C callbacks cannot capture a Swift closure. Keep the current listener
 /// behind a lock and call it outside the lock so native bursts cannot block
 /// registration or re-enter the lock through app logging.
-private final class EagleDarkSwordCallbackSink: @unchecked Sendable {
+private nonisolated final class EagleDarkSwordCallbackSink: @unchecked Sendable {
     static let shared = EagleDarkSwordCallbackSink()
     private let lock = NSLock()
     private var logHandler: ((String) -> Void)?

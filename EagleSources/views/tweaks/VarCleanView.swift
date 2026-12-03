@@ -18,7 +18,9 @@ struct VarCleanView: View {
     private var cleanupok: Bool { access.canDelete }
 
     private var selectedcount: Int {
-        groups.reduce(0) { $0 + $1.items.filter(\.isselected).count }
+        groups.reduce(0) { count, group in
+            count + group.items.filter { $0.isselected && EagleVarCleanDeletion.mayRemoveSelectedPath($0.path) }.count
+        }
     }
 
     var body: some View {
@@ -27,6 +29,9 @@ struct VarCleanView: View {
                 Text(cleanupok
                      ? "Cleanup enabled via sandbox escape."
                      : "Detection only. Escape the sandbox to delete matched paths.")
+                    .foregroundColor(.secondary)
+                Text("Deletion has no in-app restore. Direct children of /var are protected.")
+                    .font(.footnote)
                     .foregroundColor(.secondary)
 
                 if let statusmsg, !statusmsg.isEmpty {
@@ -46,8 +51,9 @@ struct VarCleanView: View {
                     Section(groups[groupidx].path) {
                         ForEach(groups[groupidx].items.indices, id: \.self) { itemidx in
                             let item = groups[groupidx].items[itemidx]
+                            let mayRemove = EagleVarCleanDeletion.mayRemoveSelectedPath(item.path)
                             Button {
-                                guard cleanupok else { return }
+                                guard cleanupok, mayRemove else { return }
                                 groups[groupidx].items[itemidx].isselected.toggle()
                             } label: {
                                 HStack(spacing: 12) {
@@ -63,14 +69,18 @@ struct VarCleanView: View {
                                             .lineLimit(2)
                                     }
                                     Spacer()
-                                    if cleanupok {
+                                    if !mayRemove {
+                                        Text("Protected")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    } else if cleanupok {
                                         Image(systemName: item.isselected ? "checkmark.circle.fill" : "circle")
                                             .foregroundColor(item.isselected ? .red : .secondary)
                                     }
                                 }
                             }
                             .buttonStyle(.plain)
-                            .disabled(!cleanupok)
+                            .disabled(!cleanupok || !mayRemove)
                         }
                     }
                 }
@@ -110,7 +120,7 @@ struct VarCleanView: View {
                 Task { await deleteselected() }
             }
         } message: {
-            Text("Delete \(selectedcount) matched path\(selectedcount == 1 ? "" : "s")?")
+            Text("Delete \(selectedcount) matched path\(selectedcount == 1 ? "" : "s")? Eagle cannot restore deleted files.")
         }
     }
 
@@ -118,7 +128,8 @@ struct VarCleanView: View {
         let shouldselect = selectedcount == 0
         for groupidx in groups.indices {
             for itemidx in groups[groupidx].items.indices {
-                groups[groupidx].items[itemidx].isselected = shouldselect
+                groups[groupidx].items[itemidx].isselected = shouldselect &&
+                    EagleVarCleanDeletion.mayRemoveSelectedPath(groups[groupidx].items[itemidx].path)
             }
         }
     }
@@ -159,7 +170,7 @@ struct VarCleanView: View {
         if failures.isEmpty {
             statusmsg = "Deleted \(deletedcount) path\(deletedcount == 1 ? "" : "s")."
         } else {
-            statusmsg = "Deleted \(deletedcount) path\(deletedcount == 1 ? "" : "s"), failed \(failures.count)."
+            statusmsg = "Deleted \(deletedcount) path\(deletedcount == 1 ? "" : "s"), failed \(failures.count): \(failures.prefix(2).joined(separator: "; "))"
         }
 
         await refresh()
