@@ -219,6 +219,11 @@ comprobación física.
   video registra cuándo está presentada; un import o cambio de selección
   tardío tras cerrarla ya no configura ni reanuda el reproductor. Al volver a
   abrirla, sincroniza de nuevo el recurso seleccionado.
+- Custom Media, Island Gallery y Dock Gallery comprueban primero si existe un
+  efecto activo que corresponda al recurso. Solo entonces consultan el PID de
+  SpringBoard. Esto evita recorrer procesos del motor en redibujados de
+  galería y ajustes cuando no hay nada aplicado, sin relajar la verificación
+  del PID cuando sí hay un efecto activo.
 
 ## Verificación local
 
@@ -260,6 +265,11 @@ comprobación física.
   normal de 128 MiB sigue pasando. El harness de Prepare rechaza recuentos
   nativos inválidos de directorio y comprueba la liberación de su memoria.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
+- `verify_eagle_island_action_flow.py` sigue fallando en su proyección visual
+  histórica: espera una secuencia de modificadores que ya no existe en la
+  pantalla. El mismo fallo se reprodujo sustituyendo la pantalla por la de
+  `HEAD` antes de esta pasada. La prueba de selección de Island sí pasó tras
+  incluir su dependencia actual de verificación de sesión en el harness.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
   El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
   entrega de una referencia; no convierte `RemoteCall` en un objeto seguro

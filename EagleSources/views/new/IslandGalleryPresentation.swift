@@ -103,6 +103,7 @@ struct IslandGalleryView: View {
             IslandGalleryStyle(rawValue: activeIslandModeRaw)?.isAvailableInGallery == false
     }
     private var hasVerifiedIslandSession: Bool {
+        guard (activeFlagsRaw & 1) != 0 else { return false }
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: activeSpringBoardPID,

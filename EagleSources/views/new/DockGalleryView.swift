@@ -752,13 +752,15 @@ struct DockGalleryView: View {
     }
 
     private var hasVerifiedDock: Bool {
+        guard EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0 else {
+            return false
+        }
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
-        return EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0 &&
-            EagleSpringBoardEffectIdentity.isCurrent(
-                storedPID: activeSpringBoardPID,
-                currentPID: currentPID,
-                version: ProcessInfo.processInfo.operatingSystemVersion
-            )
+        return EagleSpringBoardEffectIdentity.isCurrent(
+            storedPID: activeSpringBoardPID,
+            currentPID: currentPID,
+            version: ProcessInfo.processInfo.operatingSystemVersion
+        )
     }
 
     private var systemEffectsSupported: Bool {

@@ -36,7 +36,8 @@ types = "\n".join((repo / app_source_path(f"EagleCore/IslandGallery/EagleIslandG
 helpers = "\n".join(declaration(marker) for marker in [
     "private var artworks:", "private var favorites:", "private var visibleArtworks:",
     "private var selected:", "private var activeArtwork:",
-    "private var hasRetiredIslandStyle:", "private func isActive(",
+    "private var hasRetiredIslandStyle:", "private var hasVerifiedIslandSession:",
+    "private func isActive(",
     "private var selectionIndex:", "private var selectionController:", "private func toggleFavorite(", "private func select(",
     "private func selectFilter(", "private func synchronizeSelection(",
     "private func restoreSelection(", "private func step(",
@@ -55,12 +56,25 @@ enum IslandLiveMedia {
     static let posterURL = URL(string: "https://example.test/singularity-live.png")!
 }
 struct UISelectionFeedbackGenerator { func selectionChanged() {} }
+@MainActor enum ProcessProbe { static var count = 0 }
+@MainActor func find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 {
+    assert(String(cString: name) == "SpringBoard")
+    ProcessProbe.count += 1
+    return 42
+}
+enum EagleSpringBoardEffectIdentity {
+    static func isCurrent(storedPID: Int, currentPID: Int32,
+                          version: OperatingSystemVersion) -> Bool {
+        storedPID == Int(currentPID) && storedPID > 0
+    }
+}
 @MainActor final class Harness {
     let likes = EagleLikes.shared
     var selectedRaw = IslandGalleryStyle.starlight.rawValue
     var selectedID = ""
     var favoritesJSON = "[]"
     var activeFlagsRaw = 0
+    var activeSpringBoardPID = 42
     var activeIslandModeRaw = 0
     var activeLiveID = "singularity-live"
     var liveThemes: [IslandLiveTheme] = []
@@ -78,6 +92,8 @@ tests = r'''
         assert(IslandGalleryFilter.still.title == "Static")
         assert(IslandGalleryFilter.favorites.title == "Saves")
         h.restoreSelection()
+        let lookupsBeforeInactive = ProcessProbe.count
+        assert(h.activeArtwork == nil && ProcessProbe.count == lookupsBeforeInactive)
         assert(h.selectedID == "island-9")
         h.liveThemes = catalog.themes
         let liveCount = catalog.themes.filter(\.isAnimated).count

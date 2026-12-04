@@ -246,14 +246,16 @@ struct EagleCustomMediaView: View {
         let defaults = UserDefaults.standard
         let expectedFlag: UInt32 = surface == .island ? 1 : (1 << 5)
         let flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags"))
+        guard activeID == asset.id.uuidString, flags & expectedFlag == expectedFlag else {
+            return false
+        }
         let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
-        return activeID == asset.id.uuidString && flags & expectedFlag == expectedFlag &&
-            EagleSpringBoardEffectIdentity.isCurrent(
-                storedPID: savedPID,
-                currentPID: currentPID,
-                version: ProcessInfo.processInfo.operatingSystemVersion
-            )
+        return EagleSpringBoardEffectIdentity.isCurrent(
+            storedPID: savedPID,
+            currentPID: currentPID,
+            version: ProcessInfo.processInfo.operatingSystemVersion
+        )
     }
 
     private func applySelected() {
