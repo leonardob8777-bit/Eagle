@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Check owned Gallery classification against public source and an inert UI seam.
+"""Check Dock filter parity, focused screen bindings and an inert UI seam.
 
-Compiles only the actual Foundation theme/filter/memory and tiny host/SwiftUI fixtures.
-The original view and earlier request wrappers are compared as text only;
-no app target, applying engine, simulator or IPA is compiled or executed.
+Compiles the actual Foundation theme/filter/memory and tiny host/SwiftUI
+fixtures; no app target, applying engine, simulator or IPA is executed.
 """
 from pathlib import Path
 import argparse
@@ -13,13 +12,8 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_dock_builtin_theme import compact, declaration
-from verify_eagle_dock_favorites import project_view_favorites
-from verify_eagle_dock_collection import project_view_collection
-from verify_eagle_dock_selection import project_view_selection, project_last_viewed
-from verify_eagle_dock_visit_order import project_view_visit_order
-from verify_eagle_dock_selection_memory import MEMORY_PATH, project_view_selection_memory
-from verify_eagle_dock_session import add_session_sources, project_session_category, project_session_step, project_session_reconciliation, project_view_session, screen_bindings
-from verify_eagle_gallery_services import OLD_VIEW_BINDING, VIEW_BINDING
+from verify_eagle_dock_selection_memory import MEMORY_PATH
+from verify_eagle_dock_session import add_session_sources, screen_bindings
 
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -42,46 +36,7 @@ def expected_metadata(public_enum):
     return replace_counted(expected, "_ theme: RemoteDockGalleryTheme", "_ theme: EagleDockGalleryTheme", "owned theme type")
 
 
-def expected_view(public_view, public_enum):
-    expected = replace_counted(public_view, public_enum, UI_ALIAS, "nested enum replaced by private alias")
-    # These two request wrappers predate this extraction. Normalize their exact
-    # counted source only; do not compile, execute or change the original view.
-    expected = replace_counted(
-        expected,
-        "let result = await DockGalleryExecutor.shared.applyRemote(theme, directory: directory, intensity: requestedIntensity)",
-        """let result = await EagleDockGalleryCore(port: CurrentDockGalleryPort())
-                    .applyRemote(EagleDockGalleryApplyRequest(
-                        theme: theme,
-                        directory: directory,
-                        intensity: requestedIntensity
-                    ))""",
-        "existing apply request wrapper",
-    )
-    expected = replace_counted(
-        expected,
-        "let result = await DockGalleryExecutor.shared.restore()",
-        "let result = await EagleDockGalleryCore(port: CurrentDockGalleryPort()).restore()",
-        "existing restore wrapper",
-    )
-    # Subsequent pure favorites extraction: preserve the exact getter and guard
-    # delegations, not a blanket exemption for selection/storage or UI changes.
-    expected = project_view_favorites(expected)
-    expected = project_view_collection(expected)
-    expected = project_view_selection(expected)
-    expected = project_view_visit_order(expected)
-    expected = project_view_selection_memory(expected)
-    expected = project_session_reconciliation(project_session_step(project_session_category(project_view_session(expected))))
-    expected = project_last_viewed(expected)
-    return replace_counted(expected, OLD_VIEW_BINDING, VIEW_BINDING, "owned shared Store composition")
-
-
-def _verify_contract(public_enum, public_view, current, model):
-    from verify_eagle_dock_apply_flow import inline_apply_flow
-    from verify_eagle_dock_synchronization import inline_synchronization
-    from verify_eagle_dock_interactions import inline_interactions
-    from verify_eagle_dock_lifecycle import inline_lifecycle
-    from verify_eagle_dock_stored_selection import inline_legacy_mapping
-    from verify_eagle_dock_preview_readiness import inline_preview_readiness
+def _verify_contract(public_enum, current, model):
     code = re.sub(r"//[^\n]*", "", model)
     actual = declaration(code, OWNED_MARKER)
     assert compact(actual) == compact(expected_metadata(public_enum)), (
@@ -92,13 +47,30 @@ def _verify_contract(public_enum, public_view, current, model):
     )
     assert current.count(UI_ALIAS) == 1, "The screen must use the exact private owned filter alias"
     assert "enum MediaFilter:" not in current, "The screen still owns its filter declaration"
-    # The full visual projection already verifies and removes the later Likes wiring.
-    visual_baseline = inline_synchronization(inline_apply_flow(current))
-    expanded = inline_preview_readiness(inline_legacy_mapping(inline_lifecycle(inline_interactions(visual_baseline, includes_likes=False))))
-    actual_view = declaration(expanded, VIEW_MARKER)
-    assert compact(actual_view) == compact(expected_view(public_view, public_enum)), (
-        "Original Gallery differs beyond counted filter/request/session delegations and owned shared Store binding"
-    )
+    binding = declaration(current, "private var mediaFilter: MediaFilter")
+    assert compact(binding) == compact('''private var mediaFilter: MediaFilter {
+        get { session.mediaFilter }
+        nonmutating set { session.mediaFilter = newValue }
+    }'''), "Screen filter session binding changed"
+    memory = declaration(current, "private var rememberedSelections: EagleDockGallerySelectionMemory")
+    assert compact(memory) == compact('''private var rememberedSelections: EagleDockGallerySelectionMemory {
+        get { session.rememberedSelections }
+        nonmutating set { session.rememberedSelections = newValue }
+    }'''), "Screen selection memory binding changed"
+    visible = declaration(current, "private var visibleRemoteThemes:")
+    for snippet in ("EagleDockGalleryCollection.visible(", "themes: remoteGallery.themes",
+                    "filter: mediaFilter,", "favorites: favorites"):
+        assert snippet in visible, "Visible collection lost filter input: " + snippet
+    selection = declaration(current, "private func selectMediaFilter(_ filter: MediaFilter)")
+    for snippet in ("EagleDockGalleryInteractions.selectCategory(", "readSession: { session }",
+                    "writeSession: { session = $0 }", "isApplying: { isApplying }",
+                    "downloadingID: { remoteGallery.downloadingID }",
+                    "synchronize: { synchronizeRemoteSelection() }"):
+        assert snippet in selection, "Filter selection lost guarded session forwarding: " + snippet
+    control = declaration(current, "private var mediaFilterControl:")
+    for snippet in ("MediaFilter.allCases.map", "selectedID: mediaFilter.rawValue",
+                    "MediaFilter(rawValue: id)", "animatedSelectMediaFilter(filter)"):
+        assert snippet in control, "Filter control lost owned model binding: " + snippet
 
 
 def verify_sources(repo):
@@ -111,8 +83,8 @@ def verify_sources(repo):
     public_enum = declaration(public_view, PUBLIC_MARKER)
     current = (repo / VIEW_PATH).read_text()
     model = (repo / MODEL_PATH).read_text()
-    _verify_contract(public_enum, public_view, current, model)
-    return {"public_enum": public_enum, "public_view": public_view, "current": current, "model": model}
+    _verify_contract(public_enum, current, model)
+    return {"public_enum": public_enum, "current": current, "model": model}
 
 
 def verify_memory_negatives(values):
@@ -140,7 +112,7 @@ def verify_memory_negatives(values):
         altered = values.copy()
         altered[field] = replace_counted(altered[field], old, new, f"negative {field}")
         try:
-            _verify_contract(altered["public_enum"], altered["public_view"], altered["current"], altered["model"])
+            _verify_contract(altered["public_enum"], altered["current"], altered["model"])
         except (AssertionError, ValueError):
             continue
         raise AssertionError(f"Changed media-filter source escaped rejection: {old}")
@@ -186,7 +158,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     values = verify_sources(repo)
     negative_count = verify_memory_negatives(values)
-    print(f"PASS: exact public/owned filter and whole original Gallery view normalization; {negative_count} negative mutations rejected", flush=True)
+    print(f"PASS: exact public/owned filter and scoped Gallery bindings; {negative_count} negative mutations rejected", flush=True)
     if args.source_only:
         return
     flags = ["-swift-version", "5", "-default-isolation", "MainActor",

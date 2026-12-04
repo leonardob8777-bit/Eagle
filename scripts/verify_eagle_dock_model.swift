@@ -99,6 +99,12 @@ private enum EagleDockModelContract {
 
         let decoder = JSONDecoder()
         let still = try decoder.decode(EagleDockGalleryTheme.self, from: fixture())
+        precondition(still.hasSafeCacheIdentifier && still.isSupportedPackage)
+        for id in ["", ".", "..", "../escape", "a/b", "a\\b", "line\nbreak"] {
+            let unsafe = try decoder.decode(EagleDockGalleryTheme.self, from: fixture(["id": id]))
+            precondition(!unsafe.hasSafeCacheIdentifier && !unsafe.isSupportedPackage,
+                         "Unsafe cache identifier was accepted")
+        }
         precondition(still.presentationPreviewURL.absoluteString == "https://example.invalid/still.png?preview=4-static#still")
         let live = try decoder.decode(EagleDockGalleryTheme.self, from: fixture(["frameCount": 17, "fps": 6]))
         precondition(live.presentationPreviewURL.absoluteString == "https://example.invalid/live.gif?preview=4-animated#live")

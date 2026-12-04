@@ -40,6 +40,17 @@ HEADER = """static func reconcile(
         setActiveRemoteID: (String) -> Void
     )"""
 FIELDS = ("selectedRaw", "activeRaw", "activeFlagsRaw", "activeDockModeRaw", "activeRemoteID")
+VERIFIED_DOCK = '''private var hasVerifiedDock: Bool {
+        guard EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0 else {
+            return false
+        }
+        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        return EagleSpringBoardEffectIdentity.isCurrent(
+            storedPID: activeSpringBoardPID,
+            currentPID: currentPID,
+            version: ProcessInfo.processInfo.operatingSystemVersion
+        )
+    }'''
 
 
 def replace_counted(source, old, new, count=1):
@@ -117,7 +128,13 @@ def verify_contract(public, current, core):
     for name in FIELDS:
         assert compact(storage_declaration(current, name)) == compact(storage_declaration(public, name)), f"Preference key/default changed: {name}"
     verified = "private var hasVerifiedDock: Bool"
-    assert compact(declaration(current, verified)) == compact(declaration(public, verified)), "Verified-Dock flag interpretation changed"
+    # The saved-selection algorithm still matches the public migration, while
+    # the active badge now requires the persisted flag and the same live
+    # SpringBoard process on a renderer release admitted by the identity helper.
+    assert compact(declaration(public, verified)) == compact('''private var hasVerifiedDock: Bool {
+        EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0
+    }'''), "Public verified-Dock baseline changed"
+    assert compact(declaration(current, verified)) == compact(VERIFIED_DOCK), "Verified-Dock session gate changed"
 
 
 def verify_sources(repo):
@@ -154,6 +171,12 @@ def verify_negatives(public, current, core):
         ("current", "EagleDockGalleryStoredSelection.remoteID(forLegacyMode: mode)", "EagleDockGalleryStoredSelection.remoteID(forLegacyMode: 15)"),
         ("current", '@AppStorage("eagle.dockGallery.selectedStyle")', '@AppStorage("eagle.dockGallery.selectedStyleV2")'),
         ("current", 'private var activeRemoteID = ""', 'private var activeRemoteID = "bubblegum"'),
+        ("current", "guard EagleStoredThemeValues.flags(activeFlagsRaw) & (1 << 5) != 0", "guard true"),
+        ("current", '"SpringBoard".withCString', '"backboardd".withCString'),
+        ("current", "storedPID: activeSpringBoardPID", "storedPID: 1"),
+        ("current", "currentPID: currentPID", "currentPID: 1"),
+        ("current", "version: ProcessInfo.processInfo.operatingSystemVersion", "version: OperatingSystemVersion(majorVersion: 18, minorVersion: 0, patchVersion: 0)"),
+        ("current", "return EagleSpringBoardEffectIdentity.isCurrent(", "return true && EagleSpringBoardEffectIdentity.isCurrent("),
     ]
     for field, old, new in cases:
         altered = replace_counted(core if field == "core" else current, old, new)
@@ -183,7 +206,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     public, current, core = verify_sources(repo)
     count = verify_negatives(public, current, core)
-    print(f"PASS: exact public saved-selection rules, mapping, screen forwarding and preference keys/defaults; {count} mutations rejected", flush=True)
+    print(f"PASS: public saved-selection rules, mapping, screen forwarding, preference defaults and current SpringBoard PID gate; {count} mutations rejected", flush=True)
     if args.source_only:
         return
     flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]

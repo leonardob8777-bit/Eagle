@@ -69,6 +69,11 @@ comprobación física.
   sin ejecutor validado, la importación y la vista previa siguen disponibles,
   pero Apply/Restore del efecto del sistema aparecen como vista previa. El
   Centro de Compatibilidad usa la misma regla de versión.
+- El borrado de medios propios consulta de nuevo el ID y la bandera guardados.
+  Si coinciden y la lectura del PID actual falla, conserva el recurso hasta
+  restaurar o confirmar un SpringBoard nuevo con PID distinto. La insignia de
+  «aplicado» sigue exigiendo identidad verificada; un PID desconocido no se
+  presenta como efecto activo comprobado.
 - Home Bar queda temporalmente fuera de Apply/Reset en todas las versiones:
   el código heredado escribía tres bytes en `Assets.car` y no tenía una
   restauración real. La opción y preferencia se conservan para implementar
@@ -276,9 +281,13 @@ comprobación física.
   únicamente archivos regulares sin seguir enlaces simbólicos. El harness
   aislado confirmó el orden de sesiones Eagle/Lara, la coexistencia con los
   escritores nativos, el tratamiento de archivos inválidos y que un enlace
-  hacia otro archivo no incorpora su contenido al informe. Debug arm64e sin
-  firma compiló con el SDK de iOS 26.5. Queda sin probar la generación del
-  informe en un dispositivo físico.
+  hacia otro archivo no incorpora su contenido al informe. La carpeta de
+  informes también debe ser un directorio real; la prueba reprodujo una
+  escritura a través de un enlace y confirmó que ahora se rechaza. Debug
+  arm64e sin firma compiló con el SDK de iOS 26.5. Queda sin probar la
+  generación del informe en un dispositivo físico. Una sustitución concurrente
+  de la carpeta después de la comprobación aún requiere escritura anclada a
+  un descriptor para quedar excluida por completo.
 - Los verificadores de logger, historial y composición de Dock vuelven a pasar
   sin depender de la firma completa de una pantalla anterior. Mantienen las
   comparaciones precisas del logger, Store, rutas de diagnóstico y cambio de
@@ -287,6 +296,13 @@ comprobación física.
   Release arm64 con comprobación estricta de concurrencia y sin símbolos del
   motor nativo. El registro exacto de archivos sigue siendo la puerta de
   membresía, sin recuentos manuales obsoletos.
+- El modelo Dock vuelve a pasar 746 casos de paridad con el formato público y
+  siete mutaciones negativas, incluidos identificadores de caché inseguros.
+  Apply remoto, Restore y Apply integrado pasan con puertos de grabación y
+  720 escenarios combinados; el filtro conserva 9632 comparaciones de
+  clasificación y un fixture SwiftUI aislado. El borrado de medios propios
+  se probó para Island y Dock con PID coincidente, desconocido y distinto,
+  Restore y cambio de versión de iOS, sin invocar SpringBoard.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
   El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
   entrega de una referencia; no convierte `RemoteCall` en un objeto seguro
@@ -305,8 +321,3 @@ comprobación física.
   en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
   2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
   se ejecutó una prueba de aplicación en ese dispositivo.
-- Pendiente de actualizar: `verify_eagle_dock_model.py` todavía recompone la
-  pantalla Dock de una versión anterior y se detiene ante la lectura actual
-  del PID de SpringBoard para validar la insignia activa. La prueba aislada
-  del Store y la compilación Core/adaptadores sí pasaron; este fallo del
-  verificador histórico no acredita por sí solo una regresión del producto.

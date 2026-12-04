@@ -13,7 +13,11 @@ def inline_dock_executor(view, repo=REPO):
     executor = (repo / DOCK_EXECUTOR).read_text()
     imports = "import Foundation\n\n"
     assert executor.startswith(imports)
-    assert "RemoteCall" not in view and "find_process_pid" not in view
+    assert "RemoteCall" not in view
+    # The screen reads SpringBoard's PID once to validate its active badge;
+    # effect execution and native session ownership remain in the adapter.
+    assert view.count("find_process_pid(") == 1
+    assert "EagleSpringBoardEffectIdentity.isCurrent(" in view
     builtin_title, remote_title, executor = executor[len(imports):].split("\n}\n\n", 2)
     assert executor.startswith("private final class DockGalleryRemoteCallBox:")
 
@@ -31,7 +35,6 @@ def inline_dock_executor(view, repo=REPO):
         ("\nfinal class DockGalleryExecutor {", "\nprivate final class DockGalleryExecutor {", 1),
         ("\nstruct CurrentDockGalleryPort:", "\nprivate struct CurrentDockGalleryPort:", 1),
         ("    fileprivate func applyRemote(\n        _ theme:", "    func applyRemote(\n        _ theme:", 1),
-        ("    fileprivate func restore() async -> DockGalleryApplyResult", "    func restore() async -> DockGalleryApplyResult", 1),
         ("EagleDockGalleryBuiltInTheme", "DockGalleryStyle", 3),
         ("EagleDockGalleryTheme", "RemoteDockGalleryTheme", 3),
         ("EagleGalleryPosition", "GalleryPosition", 2),

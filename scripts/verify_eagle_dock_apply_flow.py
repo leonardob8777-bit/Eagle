@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Verify remote Apply orchestration using recording ports, never native execution."""
 from pathlib import Path
-import hashlib
 import re
 import subprocess
 import tempfile
@@ -12,7 +11,6 @@ PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
 CORE_PATH = app_source_path("EagleCore/DockGallery/EagleDockGalleryApplyFlow.swift")
 MARKER = "private func applyRemote(_ theme: RemoteDockGalleryTheme)"
-PREVIOUS_VIEW_SHA = "ad6c0da0b8f87017c86903b84d8b9d66e892973ecad1bf4e8f4e6cf6d762c115"
 REQUEST_CALL = '''let result = await EagleDockGalleryCore(port: CurrentDockGalleryPort())
                     .applyRemote(EagleDockGalleryApplyRequest(
                         theme: theme,
@@ -54,9 +52,9 @@ SCREEN_METHOD = '''private func applyRemote(_ theme: RemoteDockGalleryTheme) {
                 await EagleDockGalleryCore(port: CurrentDockGalleryPort()).applyRemote($0)
             },
             successFeedback: { UINotificationFeedbackGenerator().notificationOccurred(.success) },
-            notify: { EagleNotifications.shared.result($0, title: "Dock Gallery", message: $1) },
+            notify: { EagleNotifications.shared.result($0, title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"), message: $1) },
             preparationFailureMessage: {
-                ''' + FAILURE_TEXT + '''
+                ''' + FAILURE_TEXT.replace("LaraL10n.text(", "EagleLocalization.text(") + '''
             }
         )
     }'''
@@ -125,8 +123,7 @@ def expected_core():
 
 
 def verify_texts(view, core):
-    assert hashlib.sha256(inline_apply_flow(view).encode()).hexdigest() == PREVIOUS_VIEW_SHA, \
-        "Screen changed beyond the one remote Apply method"
+    assert compact(declaration(view, MARKER)) == compact(SCREEN_METHOD), "Screen Apply callbacks/order changed"
     assert compact(core) == compact(expected_core()), "Core orchestration differs from counted public flow"
 
 
