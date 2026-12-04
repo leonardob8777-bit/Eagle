@@ -157,8 +157,12 @@ comprobación física.
   parciales. Un bloqueo compartido serializa las llamadas nativas VFS desde
   Swift, incluidas las del lector heredado y la inicialización del motor.
   Cada bloque de una exportación obtiene su propia reserva: otro cliente
-  puede modificar el archivo entre bloques y la copia completa no es una
-  transacción atómica. El listado nativo comprueba fallos de memoria al crear
+  puede modificar el archivo entre bloques. La exportación captura una
+  generación de escritura; si Eagle intenta una mutación VFS durante la
+  copia, se rechaza el bloque y se elimina el temporal incompleto. No retiene
+  el bloqueo durante los 128 MiB ni detecta escrituras de otros procesos, por
+  lo que la copia completa no es una transacción atómica. El listado nativo
+  comprueba fallos de memoria al crear
   o ampliar la lista y termina siempre los nombres; el adaptador descarta
   recuentos fuera del límite nativo y libera la lista recibida.
 
@@ -209,7 +213,9 @@ comprobación física.
   respuestas parciales de 64 KiB y solicitudes de hasta 1 MiB. El harness de
   daemons cubre admisión, cola FIFO, generación tardía y limpieza fallida.
   La prueba del bloqueo VFS confirma exclusión con 300 llamadas concurrentes
-  y entrada anidada sin bloqueo mutuo. El harness de Prepare rechaza recuentos
+  y entrada anidada sin bloqueo mutuo. Una escritura inyectada durante una
+  exportación invalida el resultado y elimina su copia parcial; la exportación
+  normal de 128 MiB sigue pasando. El harness de Prepare rechaza recuentos
   nativos inválidos de directorio y comprueba la liberación de su memoria.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
@@ -219,8 +225,9 @@ comprobación física.
   Swift 6 estricto.
 - La disponibilidad VFS se captura antes de encolar cada lectura y podría
   cambiar mientras la operación avanza. El bloqueo cubre las entradas VFS
-  conocidas desde Swift, pero no reserva toda la exportación ni protege de
-  escrituras ajenas al proceso. La reserva del daemon impide destruir su
+  conocidas desde Swift; el contador detecta sus escrituras durante la
+  exportación, pero no protege de escrituras ajenas al proceso. La reserva del
+  daemon impide destruir su
   sesión mientras el trabajador la usa; la propiedad global frente a todos
   los consumidores de código nativo requiere validación adicional antes de
   afirmar exclusión completa.

@@ -430,12 +430,21 @@ if blockedRoute {
                         "Invalid directory listing must be freed")
             }
             listingCountOverride = nil
+            let beforeWrite = EagleVFSOperationGate.mutationGeneration()
             require(manager.vfswrite(path: "test-file", data: Data("ok".utf8)), "VFS write uses engine access")
+            require(!EagleVFSOperationGate.isUnchanged(since: beforeWrite),
+                    "VFS write must invalidate an in-progress export")
             let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try! Data("ok".utf8).write(to: source)
+            let beforeOverwrite = EagleVFSOperationGate.mutationGeneration()
             require(manager.vfsoverwritefromlocalpath(target: "target", source: source.path), "VFS overwrite uses engine access")
+            require(!EagleVFSOperationGate.isUnchanged(since: beforeOverwrite),
+                    "VFS overwrite must invalidate an in-progress export")
             try? FileManager.default.removeItem(at: source)
+            let beforeZero = EagleVFSOperationGate.mutationGeneration()
             require(manager.vfszeropage(at: "target", dumb: true), "Full-file zero uses engine access")
+            require(!EagleVFSOperationGate.isUnchanged(since: beforeZero),
+                    "VFS zero must invalidate an in-progress export")
             require(manager.vfszeropage(at: "target", dumb: false), "First-page zero uses engine access")
             var sandboxCompletion: Bool?
             var sandboxCompletions = 0

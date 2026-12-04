@@ -18,6 +18,7 @@ def main():
         app_source_path("EagleCore/Files/EagleFileContent.swift"),
         app_source_path("EagleCore/Files/EagleFileInformation.swift"),
         app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
+        app_source_path("EagleCore/Access/EagleVFSOperationGate.swift"),
         app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift"),
         app_source_path("EagleServices/Files/EagleFileBrowserContentAccess.swift"),
     ]

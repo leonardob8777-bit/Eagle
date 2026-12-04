@@ -200,7 +200,7 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func writeFile(path: String, data: Data) -> Bool {
-        EagleVFSOperationGate.withLock {
+        EagleVFSOperationGate.withMutation {
             var written = 0
             return data.withUnsafeBytes { pointer -> Bool in
                 guard let base = pointer.baseAddress else { return data.isEmpty }
@@ -220,11 +220,11 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func overwriteFile(target: String, source: String) -> Int32 {
-        EagleVFSOperationGate.withLock { vfs_overwritefile(target, source) }
+        EagleVFSOperationGate.withMutation { vfs_overwritefile(target, source) }
     }
 
     func zeroFile(path: String, entireFile: Bool) -> Int32 {
-        EagleVFSOperationGate.withLock {
+        EagleVFSOperationGate.withMutation {
             if entireFile {
                 return path.withCString { vfs_zerofile($0) }
             }

@@ -35,6 +35,24 @@ nonisolated final class SyntheticLargeEngine: EagleVFSReadAccess, @unchecked Sen
     }
 }
 
+nonisolated final class SyntheticMutatingEngine: EagleVFSReadAccess, @unchecked Sendable {
+    let size: Int64 = 2 * 1024 * 1024
+    private let lock = NSLock()
+    private var reads = 0
+
+    func listDirectory(path: String) -> EagleVFSListResult { .failed(-1) }
+    func readFile(path: String, maxSize: Int) -> Data? { nil }
+    func fileSize(path: String) -> Int64 { size }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
+        lock.lock()
+        reads += 1
+        lock.unlock()
+        if offset == 0 { EagleVFSOperationGate.withMutation {} }
+        return Data(repeating: 0xA5, count: count)
+    }
+    var readCount: Int { lock.lock(); defer { lock.unlock() }; return reads }
+}
+
 nonisolated final class Backend {
     var calls: [String] = []
     var writes: [(String, Data)] = []
@@ -293,6 +311,23 @@ nonisolated final class Backend {
             maximumSize: largeEngine.size - 1, temporaryDirectory: copies
         ) == nil)
 
-        print("PASS: local/outside reads, VFS write priority, temporary-copy limits and cleanup, 128 MiB injected-engine export in partial bounded chunks, complete/limited/unknown previews; scratch neighbors preserved")
+        // An Eagle VFS write during a chunk invalidates the export. The
+        // incomplete temporary file is removed before it can be shared.
+        let mutatingEngine = SyntheticMutatingEngine()
+        let changing = EagleFileBrowserContentAccess.make(
+            snapshot: EagleFileBrowserReadSnapshot(engine: mutatingEngine, isVFSReady: true),
+            ticket: EagleFileBrowserReadTicket()
+        )
+        precondition(changing.prepareTemporary(
+            item: EagleFileItem(path: "/simulated/changing.bin", isdir: false),
+            readsSandbox: false, maximumSize: mutatingEngine.size,
+            temporaryDirectory: copies
+        ) == nil)
+        precondition(mutatingEngine.readCount == 1)
+        let copyNames = try fm.contentsOfDirectory(atPath: copies.path)
+        precondition(Set(copyNames) == Set([unrelated.lastPathComponent, largeURL.lastPathComponent]),
+                     "Invalidated export left a partial temporary file")
+
+        print("PASS: local/outside reads, VFS write priority, temporary-copy limits and cleanup, 128 MiB injected-engine export, mutation invalidation, complete/limited/unknown previews; scratch neighbors preserved")
     }
 }

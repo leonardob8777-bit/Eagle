@@ -54,7 +54,12 @@ private final class Observation: @unchecked Sendable {
             }
         }
         observation.verify()
-        print("PASS: concurrent VFS callers serialized and nested reservation completed")
+        let before = EagleVFSOperationGate.mutationGeneration()
+        EagleVFSOperationGate.withLock {}
+        precondition(EagleVFSOperationGate.isUnchanged(since: before))
+        EagleVFSOperationGate.withMutation {}
+        precondition(!EagleVFSOperationGate.isUnchanged(since: before))
+        print("PASS: concurrent VFS callers serialized, nested reservation completed and writes invalidated snapshots")
     }
 }
 '''
