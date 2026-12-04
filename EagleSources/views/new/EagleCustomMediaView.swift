@@ -21,6 +21,7 @@ struct EagleCustomMediaView: View {
     @State private var importing = false
     @State private var applying = false
     @State private var activeID: String?
+    @State private var isVisible = false
     @State private var showDeleteConfirmation = false
     @State private var status: String?
     @State private var statusSucceeded: Bool?
@@ -136,6 +137,7 @@ struct EagleCustomMediaView: View {
             await importSelection(pickerSelection)
         }
         .onAppear {
+            isVisible = true
             activeID = UserDefaults.standard.string(forKey: activeKey)
             synchronizeSelection()
         }
@@ -143,7 +145,10 @@ struct EagleCustomMediaView: View {
         .onChange(of: selectedID) { _ in synchronizeSelection() }
         .onChange(of: scenePhase) { _ in updatePlayback() }
         .onChange(of: reduceMotion) { _ in updatePlayback() }
-        .onDisappear { playback.stop() }
+        .onDisappear {
+            isVisible = false
+            playback.stop()
+        }
     }
 
     private var systemEffectSection: some View {
@@ -306,7 +311,7 @@ struct EagleCustomMediaView: View {
             Text(EagleLocalization.text(en: "Your media", es: "Tus archivos"))
                 .font(.headline)
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                LazyHStack(spacing: 10) {
                     ForEach(savedAssets) { asset in
                         Button {
                             selectedID = asset.id
@@ -408,6 +413,10 @@ struct EagleCustomMediaView: View {
     }
 
     private func synchronizeSelection() {
+        guard isVisible else {
+            playback.stop()
+            return
+        }
         guard let asset = selectedAsset else {
             selectedID = nil
             playback.stop()
@@ -427,7 +436,7 @@ struct EagleCustomMediaView: View {
 
     private func updatePlayback() {
         playback.setPlaying(
-            selectedAsset?.kind == .video && draftEdit.loop &&
+            isVisible && selectedAsset?.kind == .video && draftEdit.loop &&
                 scenePhase == .active && !reduceMotion && !importing
         )
     }

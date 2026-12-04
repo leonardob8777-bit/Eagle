@@ -1,6 +1,6 @@
 # Eagle: estabilidad general de archivos y restauración
 
-Fecha: 2 de diciembre de 2026. Actualizado: 3 de diciembre de 2026.
+Fecha: 2 de diciembre de 2026. Actualizado: 4 de diciembre de 2026.
 Rama `stability/eagle-general`, basada en
 `feature/eagle-custom-media-gallery`. La rama estable, la integración de
 independencia y el laboratorio de iOS 26 permanecen separados.
@@ -211,6 +211,14 @@ comprobación física.
 - La información de versión y nombre visible de la app usa valores de respaldo
   legibles cuando el `Info.plist` generado no aporta una clave; no fuerza un
   cast de `CFBundleName` que podría cerrar la pantalla de Ajustes.
+
+## Séptima pasada de estabilidad
+
+- Custom Media crea las celdas de miniatura a medida que entran en la zona
+  visible, evitando cargar simultáneamente toda la biblioteca. La vista de
+  video registra cuándo está presentada; un import o cambio de selección
+  tardío tras cerrarla ya no configura ni reanuda el reproductor. Al volver a
+  abrirla, sincroniza de nuevo el recurso seleccionado.
 
 ## Verificación local
 
