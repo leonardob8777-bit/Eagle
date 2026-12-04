@@ -226,4 +226,6 @@ comprobación física.
   afirmar exclusión completa.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
-  en SpringBoard ni compatibilidad completa con iOS 26.
+  en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
+  2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
+  se ejecutó una prueba de aplicación en ese dispositivo.
