@@ -4,9 +4,8 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// A local editor for the two existing Gallery surfaces. It never calls a
-/// native effect executor; the Gallery's existing Apply/Restore controls own
-/// those operations and their verification.
+/// A local editor for the two existing Gallery surfaces. Preview stays in
+/// Eagle; Apply/Restore use the existing Gallery executors and their checks.
 struct EagleCustomMediaView: View {
     let surface: EagleCustomMediaSurface
 
@@ -258,6 +257,20 @@ struct EagleCustomMediaView: View {
         )
     }
 
+    private func mustRestoreBeforeDeleting(_ asset: EagleCustomMediaAsset) -> Bool {
+        let defaults = UserDefaults.standard
+        let expectedFlag: UInt32 = surface == .island ? 1 : (1 << 5)
+        let flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags"))
+        guard defaults.string(forKey: activeKey) == asset.id.uuidString,
+              flags & expectedFlag == expectedFlag else { return false }
+
+        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+        // An unavailable PID is not proof that the applied effect disappeared.
+        // A different, positive PID confirms that the old SpringBoard ended.
+        return currentPID <= 0 || savedPID <= 0 || savedPID == Int(currentPID)
+    }
+
     private func applySelected() {
         guard let asset = selectedAsset, !applying, !importing else { return }
         do {
@@ -457,7 +470,7 @@ struct EagleCustomMediaView: View {
     private func deleteSelected() {
         guard !applying, !importing else { return }
         guard let asset = selectedAsset else { return }
-        guard !isVerifiedActive(asset) else {
+        guard !mustRestoreBeforeDeleting(asset) else {
             status = EagleLocalization.text(
                 en: "Restore the original appearance before deleting applied media.",
                 es: "Restaura la apariencia original antes de eliminar el archivo aplicado."

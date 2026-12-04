@@ -207,7 +207,19 @@ def project_prepare_report_refresh(previous):
 ''')
 
 
-def project_safe_report_read(previous):
+def project_safe_report_paths(previous):
+    creation = '''        try manager.createDirectory(
+            at: destinationFolder,
+            withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )'''
+    directory_check = '''        var folderStatus = stat()
+        let folderResult = destinationFolder.path.withCString { lstat($0, &folderStatus) }
+        guard folderResult == 0,
+              folderStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }'''
+    previous = once(previous, creation, creation + "\n" + directory_check)
     old_method = declaration(previous, "    nonisolated private static func readTail(")
     replacement = '''        // Open the final path without following links. Documents can contain
         // files supplied through file sharing, but a diagnostic report must
@@ -253,7 +265,7 @@ def verify_sources(repo):
     assert diagnostics.count("LaraL10n.text(") == 4
     diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
     assert previous_source(repo, path) == diagnostics, "Frozen diagnostics reference changed"
-    expected_diagnostics = project_safe_report_read(
+    expected_diagnostics = project_safe_report_paths(
         project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
     )
     assert (repo / path).read_text() == expected_diagnostics, f"Unrelated consumer changed: {path}"

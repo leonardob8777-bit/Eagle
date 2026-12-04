@@ -69,6 +69,12 @@ final class EaglePrepareDiagnostics: ObservableObject {
             withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
+        var folderStatus = stat()
+        let folderResult = destinationFolder.path.withCString { lstat($0, &folderStatus) }
+        guard folderResult == 0,
+              folderStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
 
         let logText = readTail(source, maximumBytes: 256 * 1024)
         let previousLogText = previousSessions.first.map { readTail($0, maximumBytes: 256 * 1024) }

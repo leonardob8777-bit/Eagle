@@ -161,7 +161,7 @@ def main():
                         "-parse-as-library", str(root / PATHS), str(root / LOGGER), str(report_source),
                         str(root / "scripts/verify_eagle_log_files.swift"), str(native_object),
                         "-framework", "Foundation", "-o", str(binary)], check=True, timeout=120)
-        for mode in ("paths", "shared-writers", "reports", "invalid-current-directory", "invalid-current-permission"):
+        for mode in ("paths", "shared-writers", "reports", "linked-report-folder", "invalid-current-directory", "invalid-current-permission"):
             scratch = work / mode; scratch.mkdir()
             subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
     print("PASS: exact native pathname-only boundary, shared file helpers and reports in scratch; no engine or app-global logger")

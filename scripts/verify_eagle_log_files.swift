@@ -286,6 +286,19 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         print("PASS: actual report writer refreshes logs without replacing previous reports, redacts identifiers and exposes selected read errors")
     }
 
+    static func linkedReportFolder(_ root: URL) throws {
+        let outside = try child(root, "outside")
+        let reports = root.appendingPathComponent("EaglePrepareReports", isDirectory: true)
+        try fm.createSymbolicLink(at: reports, withDestinationURL: outside)
+        let result = try? FixturePrepareReport.writeReport(
+            metadata: "fixture metadata", attemptCheckpoint: "fixture checkpoint"
+        )
+        require(result == nil, "report accepted a linked destination folder")
+        require(try fm.contentsOfDirectory(atPath: outside.path).isEmpty,
+                "report wrote through a linked destination folder")
+        print("PASS: linked report destination rejected without writing outside Documents")
+    }
+
     static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let defaults = UserDefaults.standard
@@ -296,6 +309,7 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         case "paths": try paths(root)
         case "shared-writers": try await sharedWriters(root)
         case "reports": try reports(root)
+        case "linked-report-folder": try linkedReportFolder(root)
         case "invalid-current-directory": try invalidCurrent(root, directory: true)
         case "invalid-current-permission": try invalidCurrent(root, directory: false)
         default: preconditionFailure("Unknown isolated fixture mode")
