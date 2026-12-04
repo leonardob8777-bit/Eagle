@@ -93,12 +93,14 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
         progress: @escaping (Double) -> Void
     ) {
         EagleDarkSwordCallbackSink.shared.configureVFS(log: log, progress: progress)
-        vfs_setlogcallback { messageCStr in
-            guard let messageCStr else { return }
-            EagleDarkSwordCallbackSink.shared.emitVFSLog(String(cString: messageCStr))
-        }
-        vfs_setprogresscallback { value in
-            EagleDarkSwordCallbackSink.shared.emitVFSProgress(value)
+        EagleVFSOperationGate.withLock {
+            vfs_setlogcallback { messageCStr in
+                guard let messageCStr else { return }
+                EagleDarkSwordCallbackSink.shared.emitVFSLog(String(cString: messageCStr))
+            }
+            vfs_setprogresscallback { value in
+                EagleDarkSwordCallbackSink.shared.emitVFSProgress(value)
+            }
         }
     }
 
@@ -130,11 +132,11 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func initializeVFS() -> Int32 {
-        vfs_init()
+        EagleVFSOperationGate.withLock { vfs_init() }
     }
 
     func verifyVFS(returnCode: Int32) -> Bool {
-        returnCode == 0 && vfs_isready()
+        EagleVFSOperationGate.withLock { returnCode == 0 && vfs_isready() }
     }
 
     func openSandbox() -> Int32 {
@@ -146,77 +148,88 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func listDirectory(path: String) -> EagleVFSListResult {
-        var pointer: UnsafeMutablePointer<vfs_entry_t>?
-        var count: Int32 = 0
-        let result = vfs_listdir(path, &pointer, &count)
-        guard result == 0, let entries = pointer else {
-            return .failed(result)
-        }
-        defer { vfs_freelisting(entries) }
-
-        var items: [EagleVFSDirectoryEntry] = []
-        for index in 0..<Int(count) {
-            let entry = entries[index]
-            let name = withUnsafePointer(to: entry.name) { pointer in
-                pointer.withMemoryRebound(to: CChar.self, capacity: 256) {
-                    String(cString: $0)
-                }
+        EagleVFSOperationGate.withLock {
+            var pointer: UnsafeMutablePointer<vfs_entry_t>?
+            var count: Int32 = 0
+            let result = vfs_listdir(path, &pointer, &count)
+            guard result == 0, let entries = pointer else {
+                return .failed(result)
             }
-            items.append(EagleVFSDirectoryEntry(name: name, isDirectory: entry.d_type == 4))
+            defer { vfs_freelisting(entries) }
+            guard (0...10000).contains(count) else { return .failed(-1) }
+
+            var items: [EagleVFSDirectoryEntry] = []
+            for index in 0..<Int(count) {
+                let entry = entries[index]
+                let name = withUnsafePointer(to: entry.name) { pointer in
+                    pointer.withMemoryRebound(to: CChar.self, capacity: 256) {
+                        String(cString: $0)
+                    }
+                }
+                items.append(EagleVFSDirectoryEntry(name: name, isDirectory: entry.d_type == 4))
+            }
+            return .listed(items)
         }
-        return .listed(items)
     }
 
     func readFile(path: String, maxSize: Int) -> Data? {
-        let size = vfs_filesize(path)
-        if size <= 0 || maxSize <= 0 { return nil }
-        let toRead = min(Int(size), maxSize)
-        var buffer = [UInt8](repeating: 0, count: toRead)
-        let count = vfs_read(path, &buffer, toRead, 0)
-        if count <= 0 || count > toRead { return nil }
-        return Data(buffer.prefix(Int(count)))
+        EagleVFSOperationGate.withLock {
+            let size = vfs_filesize(path)
+            if size <= 0 || maxSize <= 0 { return nil }
+            let toRead = min(Int(size), maxSize)
+            var buffer = [UInt8](repeating: 0, count: toRead)
+            let count = vfs_read(path, &buffer, toRead, 0)
+            if count <= 0 || count > toRead { return nil }
+            return Data(buffer.prefix(Int(count)))
+        }
     }
 
     func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
         guard count > 0, count <= 1024 * 1024, offset >= 0,
               offset <= Int64.max - Int64(count) else { return nil }
-        var buffer = [UInt8](repeating: 0, count: count)
-        let received = vfs_read(path, &buffer, count, off_t(offset))
-        guard received > 0, received <= count else { return nil }
-        return Data(buffer.prefix(Int(received)))
+        return EagleVFSOperationGate.withLock {
+            var buffer = [UInt8](repeating: 0, count: count)
+            let received = vfs_read(path, &buffer, count, off_t(offset))
+            guard received > 0, received <= count else { return nil }
+            return Data(buffer.prefix(Int(received)))
+        }
     }
 
     func fileSize(path: String) -> Int64 {
-        vfs_filesize(path)
+        EagleVFSOperationGate.withLock { vfs_filesize(path) }
     }
 
     func writeFile(path: String, data: Data) -> Bool {
-        var written = 0
-        return data.withUnsafeBytes { pointer -> Bool in
-            guard let base = pointer.baseAddress else { return data.isEmpty }
-            while written < data.count {
-                let count = vfs_write(
-                    path,
-                    base.advanced(by: written),
-                    data.count - written,
-                    off_t(written)
-                )
-                if count <= 0 { return false }
-                written += Int(count)
+        EagleVFSOperationGate.withLock {
+            var written = 0
+            return data.withUnsafeBytes { pointer -> Bool in
+                guard let base = pointer.baseAddress else { return data.isEmpty }
+                while written < data.count {
+                    let count = vfs_write(
+                        path,
+                        base.advanced(by: written),
+                        data.count - written,
+                        off_t(written)
+                    )
+                    if count <= 0 { return false }
+                    written += Int(count)
+                }
+                return true
             }
-            return true
         }
     }
 
     func overwriteFile(target: String, source: String) -> Int32 {
-        vfs_overwritefile(target, source)
+        EagleVFSOperationGate.withLock { vfs_overwritefile(target, source) }
     }
 
     func zeroFile(path: String, entireFile: Bool) -> Int32 {
-        if entireFile {
-            return path.withCString { vfs_zerofile($0) }
+        EagleVFSOperationGate.withLock {
+            if entireFile {
+                return path.withCString { vfs_zerofile($0) }
+            }
+            return path.withCString { vfs_zeropage($0, 0) }
         }
-        return path.withCString { vfs_zeropage($0, 0) }
     }
 
     func read64(address: UInt64) -> UInt64 {

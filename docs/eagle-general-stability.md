@@ -154,8 +154,13 @@ comprobación física.
   serializan en una cola propia y descartan resultados de vistas cerradas o
   búsquedas sustituidas. La exportación VFS sigue limitada a 128 MiB y avanza
   por bloques de hasta 1 MiB, incluso cuando el motor entrega bloques
-  parciales. Esa cola no serializa los demás clientes VFS de Eagle; todavía
-  falta una reserva compartida para demostrar exclusión global.
+  parciales. Un bloqueo compartido serializa las llamadas nativas VFS desde
+  Swift, incluidas las del lector heredado y la inicialización del motor.
+  Cada bloque de una exportación obtiene su propia reserva: otro cliente
+  puede modificar el archivo entre bloques y la copia completa no es una
+  transacción atómica. El listado nativo comprueba fallos de memoria al crear
+  o ampliar la lista y termina siempre los nombres; el adaptador descarta
+  recuentos fuera del límite nativo y libera la lista recibida.
 
 ## Verificación local
 
@@ -183,15 +188,19 @@ comprobación física.
   cancelación al cerrar la vista y exportación VFS simulada de 128 MiB con
   respuestas parciales de 64 KiB y solicitudes de hasta 1 MiB. El harness de
   daemons cubre admisión, cola FIFO, generación tardía y limpieza fallida.
+  La prueba del bloqueo VFS confirma exclusión con 300 llamadas concurrentes
+  y entrada anidada sin bloqueo mutuo. El harness de Prepare rechaza recuentos
+  nativos inválidos de directorio y comprueba la liberación de su memoria.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
 - Debug y Release conservan ocho advertencias `Sendable` al trasladar objetos
   `RemoteCall` entre colas. Ya no aparecen las advertencias de FileView,
   DirectoryView ni de nulabilidad de `rc.h` en estos builds. La compilación
   Swift 5 no acredita una migración a Swift 6 estricto.
 - La disponibilidad VFS se captura antes de encolar cada lectura y podría
-  cambiar mientras la operación avanza. La cola del explorador no excluye a
-  otros clientes VFS ni al motor Prepare. La propiedad global de la sesión
-  requiere una coordinación posterior antes de afirmar exclusión completa.
+  cambiar mientras la operación avanza. El bloqueo cubre las entradas VFS
+  conocidas desde Swift, pero no reserva toda la exportación ni protege de
+  escrituras ajenas al proceso. La propiedad global de la sesión requiere
+  coordinación posterior antes de afirmar exclusión completa.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
   en SpringBoard ni compatibilidad completa con iOS 26.

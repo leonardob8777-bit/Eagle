@@ -45,6 +45,7 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/Access/EaglePrepareAttemptJournal.swift",
     "EagleCore/Access/EagleVFSReadAccess.swift",
     "EagleCore/Access/EagleVFSWriteAccess.swift",
+    "EagleCore/Access/EagleVFSOperationGate.swift",
     "EagleCore/Access/EagleSandboxFileAccess.swift",
     "EagleCore/Access/EagleSandboxTokenAccess.swift",
     "EagleCore/Access/EagleKernelPrimitiveAccess.swift",

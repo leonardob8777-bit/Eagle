@@ -94,7 +94,8 @@ def main():
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
             str(code), str(root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")),
-            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")), "-o", str(binary),
+            str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+            str(root / app_source_path("EagleCore/Access/EagleVFSOperationGate.swift")), "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=30)
         subprocess.run([str(binary), str(work), "--write-failure"], check=True, timeout=20, preexec_fn=limit_copy_output)

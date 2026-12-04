@@ -110,8 +110,19 @@ func vfs_init() -> Int32 {
 }
 func vfs_isready() -> Bool { vfsReady }
 struct vfs_entry_t { var name: [CChar]; var d_type: UInt8 }
-func vfs_listdir(_ path: String, _ pointer: inout UnsafeMutablePointer<vfs_entry_t>?, _ count: inout Int32) -> Int32 { -1 }
-func vfs_freelisting(_ pointer: UnsafeMutablePointer<vfs_entry_t>) {}
+var listingCountOverride: Int32?
+func vfs_listdir(_ path: String, _ pointer: inout UnsafeMutablePointer<vfs_entry_t>?, _ count: inout Int32) -> Int32 {
+    guard let listingCountOverride else { return -1 }
+    pointer = .allocate(capacity: 1)
+    pointer?.initialize(to: vfs_entry_t(name: [CChar](repeating: 0, count: 256), d_type: 0))
+    count = listingCountOverride
+    return 0
+}
+func vfs_freelisting(_ pointer: UnsafeMutablePointer<vfs_entry_t>) {
+    pointer.deinitialize(count: 1)
+    pointer.deallocate()
+    Events.shared.append("vfs_listing_freed")
+}
 func vfs_filesize(_ path: String) -> Int64 { path == "test-file" ? 5 : -1 }
 func vfs_read(_ path: String, _ buffer: inout [UInt8], _ size: Int, _ offset: off_t) -> Int {
     guard path == "test-file" else { return -1 }
@@ -206,6 +217,7 @@ engine_sources = "\n".join(
     for path in (
         app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
         app_source_path("EagleCore/Access/EagleVFSWriteAccess.swift"),
+        app_source_path("EagleCore/Access/EagleVFSOperationGate.swift"),
         app_source_path("EagleCore/Access/EagleKernelPrimitiveAccess.swift"),
         app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
         app_source_path("EagleCore/Access/EaglePrepareEngine.swift"),
@@ -408,6 +420,15 @@ if blockedRoute {
             let read = manager.vfsread(path: "test-file", maxSize: 3)
             require(read == Data("hel".utf8), "Bounded VFS read uses engine access")
             require(manager.vfslistdir(path: "missing") == nil, "Failed directory listing remains nil")
+            for invalidCount: Int32 in [-1, 10001] {
+                listingCountOverride = invalidCount
+                let freesBefore = Events.shared.all.filter { $0 == "vfs_listing_freed" }.count
+                require(manager.vfslistdir(path: "invalid-count") == nil,
+                        "Invalid native directory count must fail")
+                require(Events.shared.all.filter { $0 == "vfs_listing_freed" }.count == freesBefore + 1,
+                        "Invalid directory listing must be freed")
+            }
+            listingCountOverride = nil
             require(manager.vfswrite(path: "test-file", data: Data("ok".utf8)), "VFS write uses engine access")
             let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try! Data("ok".utf8).write(to: source)

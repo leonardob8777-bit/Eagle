@@ -90,8 +90,15 @@ enum EagleFileContentServices {
     static let live = EagleFileContentAccess(
         readOutside: { EagleFileManagerAccess.live.read(at: $0, maximumSize: $1) },
         writeOutside: { EagleFileManagerAccess.live.overwrite(at: $0, data: $1) },
-        outsideFileSize: { vfs_filesize($0) },
-        ''' + declaration(helper, "outsideRead: { path, count, offset in").replace("outsideRead:", "readOutsideChunk:", 1).replace("\n    ", "\n") + '''
+        outsideFileSize: { path in EagleVFSOperationGate.withLock { vfs_filesize(path) } },
+        readOutsideChunk: { path, count, offset in
+            EagleVFSOperationGate.withLock {
+                var bytes = [UInt8](repeating: 0, count: count)
+                let got = vfs_read(path, &bytes, count, off_t(offset))
+                guard got > 0, got <= count else { return nil }
+                return Data(bytes.prefix(Int(got)))
+            }
+        }
     )
 }
 '''
@@ -165,7 +172,8 @@ nonisolated struct EagleFileContentAccess {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(source), str(root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")),
+            str(source), str(root / app_source_path("EagleCore/Access/EagleVFSOperationGate.swift")),
+            str(root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")),
             "-o", str(binary),
         ], check=True, timeout=55)
         subprocess.run([str(binary)], check=True, timeout=20)
