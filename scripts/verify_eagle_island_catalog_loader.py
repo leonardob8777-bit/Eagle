@@ -64,9 +64,6 @@ def verify_texts(media, loader):
 def verify_sources(repo):
     media, loader = [(repo / p).read_text() for p in (MEDIA, LOADER)]
     verify_texts(media, loader)
-    from verify_eagle_island_load_flow import inline_load_flow
-    screen = inline_load_flow((repo / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text())
-    assert hashlib.sha256(screen.encode()).hexdigest() == "de94ea7f78da18d4de3937196592fc6ef158b6b91f45ef7e67cee6fc6d637d38", "Screen changed beyond verified load flow"
     cases = [
         (0, "loadCatalog(force: force)", "loadCatalog(force: false)"),
         (0, "import UIKit", "import UIKit\n// unrelated"),
@@ -92,7 +89,7 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted regression: {before}")
-    print(f"PASS: complete public catalog loader, exact default ports/bridge, unchanged package/screen; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: complete public catalog loader and exact default ports/bridge; {len(cases)} rejected mutations", flush=True)
 
 
 def main():

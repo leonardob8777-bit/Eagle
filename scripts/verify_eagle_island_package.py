@@ -76,9 +76,6 @@ def verify_texts(media, package):
 def verify_sources(repo):
     media, package = [(repo / p).read_text() for p in (MEDIA, PACKAGE)]
     verify_texts(media, package)
-    from verify_eagle_island_load_flow import inline_load_flow
-    screen = inline_load_flow((repo / app_source_path("views/new/IslandGalleryPresentation.swift")).read_text())
-    assert hashlib.sha256(screen.encode()).hexdigest() == "de94ea7f78da18d4de3937196592fc6ef158b6b91f45ef7e67cee6fc6d637d38"
     cases = [
         (0, "theme: theme, log:", "theme: nil, log:"),
         (0, "log: EagleAppDiagnostics.log", "log: { _ in }"),

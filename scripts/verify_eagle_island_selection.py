@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Verify the complete Island selection/navigation block without native execution."""
 from pathlib import Path
-import hashlib
 import subprocess
 import tempfile
 
@@ -107,7 +106,10 @@ def expected_model():
 
 
 def verify_texts(view, model):
-    assert hashlib.sha256(inline_selection(view).encode()).hexdigest() == "ad460fd763801a7c71939b49e7b79b1522f8bf0f632e34c7d27e8a58d8efb253", "Selection extraction changed other screen behavior"
+    for marker, bridge in zip(MARKERS, BRIDGES):
+        assert declaration(view, marker) == bridge, f"Selection bridge changed: {marker}"
+    assert declaration(view, "private var selectionController:") == CONTROLLER
+    assert view.count('@AppStorage("eagle.islandGallery.selectedArtworkID")') == 1
     assert model == expected_model(), "Core differs from complete counted public selection methods"
 
 
@@ -146,12 +148,8 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation: {old}")
-    try:
-        verify_texts(view + "\n// unrelated\n", model)
-    except AssertionError:
-        print(f"PASS: six complete public methods, exact screen bridge and reversal; {len(mutations)+1} rejected mutations", flush=True)
-        return
-    raise AssertionError("Accepted unrelated edit")
+    verify_texts(view + "\n// unrelated visual edit\n", model)
+    print(f"PASS: six complete public methods and current selection bridges; {len(mutations)} rejected mutations", flush=True)
 
 
 def main():

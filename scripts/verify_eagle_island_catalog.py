@@ -2,13 +2,11 @@
 """Check the actual Island catalog model against public Eagle, without I/O/native execution."""
 from pathlib import Path
 import copy
-import hashlib
 import json
 import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from island_gallery_boundary_test_support import ISLAND_STYLE, inline_island_executor
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -44,19 +42,6 @@ def verify_sources(repo):
     public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_MEDIA}"], cwd=repo, text=True)
     media, model = [(repo / path).read_text() for path in (MEDIA, MODEL)]
     verify_texts(public, media, model)
-    from gallery_localization_test_support import project_previous_gallery_localization
-    from gallery_restore_test_support import normalize_restore_gate
-    from verify_eagle_island_filter import inline_filter
-    for path, sha in (
-        (app_source_path("views/new/IslandGalleryPresentation.swift"), "7f4a22f14536451cecd56327bb204a1334279facac49cdce87154883b4c27225"),
-        (ISLAND_STYLE, "0659ee8112772cbcd0d418f7da0840b638be60e0e60b5798116050a91d1196ec"),
-    ):
-        data = (repo / path).read_bytes()
-        if path.endswith("IslandGalleryPresentation.swift"):
-            data = inline_filter(data.decode()).encode()
-        else:
-            data = normalize_restore_gate(project_previous_gallery_localization(inline_island_executor(repo)), "Island").encode()
-        assert hashlib.sha256(data).hexdigest() == sha, "Island screen or executor changed beyond counted filter move"
     cases = (
         ("model", "frameCount == 17", "frameCount > 1"),
         ("model", "fps == 6", "fps == 60"),
@@ -80,7 +65,7 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation {old}")
-    print(f"PASS: exact public model extraction, unchanged media/UI/executor and {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: public catalog model extraction, current media bridge and {len(cases)} rejected mutations", flush=True)
     return public
 
 

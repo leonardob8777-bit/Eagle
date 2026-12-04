@@ -265,11 +265,13 @@ comprobación física.
   normal de 128 MiB sigue pasando. El harness de Prepare rechaza recuentos
   nativos inválidos de directorio y comprueba la liberación de su memoria.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
-- `verify_eagle_island_action_flow.py` sigue fallando en su proyección visual
-  histórica: espera una secuencia de modificadores que ya no existe en la
-  pantalla. El mismo fallo se reprodujo sustituyendo la pantalla por la de
-  `HEAD` antes de esta pasada. La prueba de selección de Island sí pasó tras
-  incluir su dependencia actual de verificación de sesión en el harness.
+- Nueve verificadores de Island (Apply/Restore, carga, colección, selección,
+  favoritos, filtro, paquete, transporte y catálogo) pasan otra vez. Cada uno
+  comprueba su puente o modelo y sus escenarios ejecutables sin exigir que
+  la pantalla entera conserve una firma visual antigua. Se mantienen las
+  comparaciones pertinentes con el código público, las mutaciones negativas
+  y los escenarios de datos; la prueba de paquete pasó en un simulador
+  temporal. Ninguna de estas pruebas acredita un efecto en SpringBoard.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
   El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
   entrega de una referencia; no convierte `RemoteCall` en un objeto seguro

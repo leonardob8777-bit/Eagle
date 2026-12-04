@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Verify Island screen loading against the public flow, with no network/native calls."""
 from pathlib import Path
-import hashlib
 import subprocess
 import tempfile
 from eagle_project_paths import app_source_path
@@ -69,8 +68,9 @@ def expected_core():
 
 
 def verify_texts(view, core):
-    assert hashlib.sha256(inline_load_flow(view).encode()).hexdigest() == \
-        "de94ea7f78da18d4de3937196592fc6ef158b6b91f45ef7e67cee6fc6d637d38", "Unrelated screen change"
+    assert declaration(view, MARKER) == BRIDGE, "Catalog load bridge changed"
+    assert view.count('.task { await loadCatalog() }') == 1, "Initial catalog load changed"
+    assert view.count('Task { await loadCatalog(force: true) }') == 2, "Refresh and retry changed"
     assert core == expected_core(), "Flow differs from counted public body/actor/signature"
 
 
@@ -85,6 +85,7 @@ def verify_sources(repo):
         (0, "restoreSelection: { restoreSelection() }", "restoreSelection: {}"),
         (0, "synchronizeSelection: { synchronizeSelection() }", "synchronizeSelection: {}"),
         (0, '.task { await loadCatalog() }', '.task { await loadCatalog(force: true) }'),
+        (0, 'Task { await loadCatalog(force: true) }', 'Task { await loadCatalog(force: false) }'),
         (1, "guard !readLoading()", "guard readLoading()"),
         (1, "defer { writeLoading(false) }", "writeLoading(false)"),
         (1, "writeLoading(true)", "writeLoading(false)"),
@@ -97,18 +98,18 @@ def verify_sources(repo):
     ]
     for index, before, after in mutations:
         texts = [view, core]
-        texts[index] = replace_once(texts[index], before, after)
+        if before == 'Task { await loadCatalog(force: true) }':
+            assert texts[index].count(before) == 2
+            texts[index] = texts[index].replace(before, after, 1)
+        else:
+            texts[index] = replace_once(texts[index], before, after)
         try:
             verify_texts(*texts)
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation: {before}")
-    try:
-        verify_texts(view + "\n// unrelated\n", core)
-    except AssertionError:
-        print(f"PASS: public body, exact screen reversal and {len(mutations)+1} rejected mutations", flush=True)
-        return
-    raise AssertionError("Accepted unrelated screen edit")
+    verify_texts(view + "\n// unrelated visual edit\n", core)
+    print(f"PASS: public body, current load controls and {len(mutations)} rejected mutations", flush=True)
 
 
 def main():

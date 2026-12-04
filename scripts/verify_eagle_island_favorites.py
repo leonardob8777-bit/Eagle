@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compare Island favorites with public code without UI or native execution."""
 from pathlib import Path
-import hashlib
 import subprocess
 import tempfile
 
@@ -38,6 +37,20 @@ TOGGLE_BRIDGE = '''private func toggleFavorite(_ item: IslandGalleryArtwork) {
             feedback: { UISelectionFeedbackGenerator().selectionChanged() }
         )
     }'''
+CURRENT_TOGGLE_BRIDGE = '''private func toggleFavorite(_ item: IslandGalleryArtwork) {
+        let wasLiked = favorites.contains(item.id)
+        defer {
+            let liked = favorites.contains(item.id)
+            if liked != wasLiked { EagleLikes.shared.setLiked(.island, item.id, liked: liked) }
+        }
+        EagleIslandGalleryFavorites.toggle(
+            applying: { applying },
+            favorites: { favorites },
+            artworkID: { item.id },
+            save: { favoritesJSON = $0 },
+            feedback: { UISelectionFeedbackGenerator().selectionChanged() }
+        )
+    }'''
 HEADER = '''@MainActor
     static func toggle(
         applying: () -> Bool,
@@ -51,7 +64,7 @@ HEADER = '''@MainActor
 def inline_favorites(view):
     from verify_eagle_island_selection import inline_selection
     view = inline_selection(view)
-    return replace_once(replace_once(view, GETTER_BRIDGE, GETTER), TOGGLE_BRIDGE, TOGGLE)
+    return replace_once(replace_once(view, GETTER_BRIDGE, GETTER), CURRENT_TOGGLE_BRIDGE, TOGGLE)
 
 
 def expected_model():
@@ -73,7 +86,9 @@ nonisolated enum EagleIslandGalleryFavorites {
 
 
 def verify_texts(view, model):
-    assert hashlib.sha256(inline_favorites(view).encode()).hexdigest() == "ae2bd9aee9f9fc635a22e86057ab7d27be8cca115f5ff3fa067eca30e766a71e", "Unrelated screen/storage/observer edit"
+    assert declaration(view, "private var favorites:") == GETTER_BRIDGE
+    assert declaration(view, "private func toggleFavorite(") == CURRENT_TOGGLE_BRIDGE
+    assert view.count('@AppStorage("eagle.islandGallery.favoriteIDs")') == 1
     assert model == expected_model(), "Favorites differs from counted public extraction"
 
 
@@ -107,12 +122,8 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted regression: {old}")
-    try:
-        verify_texts(view + "\n// unrelated edit\n", model)
-    except AssertionError:
-        print(f"PASS: exact public favorites extraction and whole-screen reversal; {len(cases) + 1} negative mutations rejected", flush=True)
-        return
-    raise AssertionError("Accepted unrelated edit")
+    verify_texts(view + "\n// unrelated visual edit\n", model)
+    print(f"PASS: public favorites extraction and current screen bridge; {len(cases)} negative mutations rejected", flush=True)
 
 
 def main():

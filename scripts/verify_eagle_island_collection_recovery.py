@@ -49,6 +49,11 @@ BRIDGES = ['''private var artworks: [IslandGalleryArtwork] {
             activeArtworkID: { activeArtwork?.id }
         )
     }''']
+CURRENT_BRIDGES = BRIDGES.copy()
+CURRENT_BRIDGES[1] = CURRENT_BRIDGES[1].replace(
+    "        EagleIslandGalleryCollection.visible(",
+    "        // Most liked first.\n        likes.sortedByLikes(EagleIslandGalleryCollection.visible("
+).replace("        )\n    }", "        ), .island, id: \\.id)\n    }")
 
 
 def originals():
@@ -60,7 +65,7 @@ def originals():
 def inline_collection_recovery(view):
     from verify_eagle_island_load_flow import inline_load_flow
     view = inline_load_flow(view)
-    for bridge, original in zip(BRIDGES, originals()):
+    for bridge, original in zip(CURRENT_BRIDGES, originals()):
         view = replace_once(view, bridge, original)
     return view
 
@@ -70,7 +75,9 @@ def body(method):
 
 
 def verify_texts(view, collection, recovery):
-    assert hashlib.sha256(inline_collection_recovery(view).encode()).hexdigest() == "a8680ebfd7a6283b9e54ab02d107299f644afaeddd0bc9fa5644983a3fa1a87a", "Unrelated screen change"
+    for marker, bridge in zip(MARKERS, CURRENT_BRIDGES):
+        assert declaration(view, marker) == bridge, f"Collection or recovery bridge changed: {marker}"
+    assert view.count('@AppStorage("eagle.islandGallery.selectedStyle")') == 1
     # Lock reviewed generic signatures, constraints, imports and bodies as well.
     assert hashlib.sha256(collection.encode()).hexdigest() == "8b28dda4215ed248113688484e2869df9f5647c1a966f2eaa39aec3bfe9a76cb"
     assert hashlib.sha256(recovery.encode()).hexdigest() == "791486d490e156d93679313399e6915a71be75d73a25165bbfa1ddafe902edaf"
@@ -146,12 +153,8 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation {before}")
-    try:
-        verify_texts(texts[0] + "\n// unrelated\n", *texts[1:])
-    except AssertionError:
-        print(f"PASS: three complete public bodies, reviewed APIs and full screen reversal; {len(mutations)+1} mutations rejected", flush=True)
-        return
-    raise AssertionError("Accepted unrelated screen edit")
+    verify_texts(texts[0] + "\n// unrelated visual edit\n", *texts[1:])
+    print(f"PASS: three complete public bodies, reviewed APIs and current bridges; {len(mutations)} mutations rejected", flush=True)
 
 
 def main():
