@@ -199,6 +199,8 @@ comprobación física.
   `KRWPrimitive` después de limpiar correctamente; los tokens ausentes se
   tratan como fallos recuperables en vez de aserciones. El diccionario de
   persistencia ya no se escribe en el log porque contiene tokens de acceso.
+  La copia remota de cada token y la creación de ambos `fileport` deben
+  confirmar éxito antes de leerlos o registrarlos.
   Un registro parcial en `launchd` todavía exige comprobación física antes de afirmar
   recuperación completa.
 

@@ -31,6 +31,11 @@ def main():
         assert implementation.index("persist_finish_remote_call(proc)") < implementation.index(
             'setObject:primitive forKey:@"KRWPrimitive"'
         ), "Primitive was published before native cleanup"
+    assert standard.count("RemoteArbCall(proc, strcpy,") == 4
+    assert standard.count("!= mem+0x200") == 4
+    assert "controlFilePortResult != 0 || rwFilePortResult != 0" in standard
+    assert "controlFilePortResult != 0 || rwFilePortResult != 0" in ios16
+    assert source.count("!= mem + 0x200") == 2
 
     harness = r'''
 #import <Foundation/Foundation.h>
