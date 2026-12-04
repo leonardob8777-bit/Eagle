@@ -10,13 +10,15 @@ import UIKit
 
 public enum AppInfo {
     public static var appName: String {
-        return Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? Bundle.main.infoDictionary?["CFBundleName"] as! String
+        return Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String
+            ?? Bundle.main.infoDictionary?["CFBundleName"] as? String
+            ?? "Eagle"
     }
     public static var appVersion: String {
         return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0"
     }
     public static var appBuild: String {
-        return Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "stop fucking with me apple"
+        return Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     public static var isDebug: Bool {
         #if DEBUG

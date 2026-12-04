@@ -208,6 +208,9 @@ comprobación física.
   limitada a 64 KiB. Rechaza una longitud fuera de límite y un fallo de lectura
   en vez de reservar memoria sin límite o construir una cadena con bytes no
   inicializados. Los tokens reales requieren validación física.
+- La información de versión y nombre visible de la app usa valores de respaldo
+  legibles cuando el `Info.plist` generado no aporta una clave; no fuerza un
+  cast de `CFBundleName` que podría cerrar la pantalla de Ajustes.
 
 ## Verificación local
 
