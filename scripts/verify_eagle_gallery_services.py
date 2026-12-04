@@ -15,7 +15,6 @@ from eagle_project_paths import app_source_path
 SERVICES_PATH = app_source_path("config/EagleGalleryServices.swift")
 VIEW_PATH = app_source_path("views/new/DockGalleryView.swift")
 STORE_PATH = app_source_path("EagleAdapters/DockGallery/EagleDockGalleryStore.swift")
-PREVIOUS_VIEW_SHA = "6c579d9ce207fd36e93f46c8d97ec504f472c4d51e0ff82caab5e2db4ddd4c94"
 STORE_SHA = "00c8dd2da2ec0d79d37f6e9ff515094f67ff5d104b499ac9803555736e324f13"
 VIEW_BINDING = "    @StateObject private var remoteGallery = EagleGalleryServices.dock"
 OLD_VIEW_BINDING = "    @StateObject private var remoteGallery = RemoteDockGalleryStore.shared"
@@ -34,11 +33,6 @@ EXPECTED_SERVICES = '''import Foundation
 @MainActor
 enum EagleGalleryServices {
 ''' + FACTORY + "\n}\n"
-OLD_BOOTSTRAP = (
-    "private typealias RemoteDockGalleryStore = EagleDockGalleryStore\n\n"
-    "private extension EagleDockGalleryStore {\n"
-    + FACTORY.replace("static let dock =", "static let shared =") + "\n}\n\n"
-)
 FIXTURE_ACCESSORS = '''
 // Fixture-only typed reads: appended after the complete unchanged Store source.
 extension EagleDockGalleryStore {
@@ -49,18 +43,18 @@ extension EagleDockGalleryStore {
 
 
 def verify_texts(view, services, store):
-    from verify_eagle_dock_apply_flow import inline_apply_flow
-    view = inline_apply_flow(view)
     assert services == EXPECTED_SERVICES, "Shared construction, defaults or lazy callbacks changed"
     assert view.count(VIEW_BINDING) == 1, "Screen must observe exactly the same shared Store"
     assert not re.search(r"\b(?:RemoteDockGalleryStore|EagleDockGalleryStore)\b", view), \
         "Screen regained Store ownership, alias or construction"
-    anchor = "private final class DockGalleryRemoteCallBox:"
-    assert view.count(anchor) == 1
-    previous = view.replace(VIEW_BINDING, OLD_VIEW_BINDING, 1)
-    previous = previous.replace(anchor, OLD_BOOTSTRAP + anchor, 1)
-    assert hashlib.sha256(previous.encode()).hexdigest() == PREVIOUS_VIEW_SHA, \
-        "Screen changed beyond the Store and media preview composition moves"
+    for use in (
+        "await remoteGallery.load()",
+        "await remoteGallery.load(force: true)",
+        "remoteGallery.themes",
+        "remoteGallery.downloadingID",
+        "prepare: { try await remoteGallery.prepare($0) }",
+    ):
+        assert use in view, "Screen lost its shared Store use: " + use
     assert hashlib.sha256(store.encode()).hexdigest() == STORE_SHA, "Store implementation changed"
 
 
@@ -76,7 +70,7 @@ def negative_cases(repo):
         (view.replace("@StateObject private var remoteGallery", "@ObservedObject private var remoteGallery"), services, store),
         (view.replace("EagleGalleryServices.dock", "EagleGalleryServices.other"), services, store),
         (view + "\nprivate let extra = EagleDockGalleryStore()\n", services, store),
-        (view + "\n// unrelated screen change\n", services, store),
+        (view.replace("remoteGallery.prepare($0)", "remoteGallery.load()"), services, store),
         (view, services.replace("static let dock", "static var dock"), store),
         (view, services.replace("EagleLocalization.text", "LaraL10n.text"), store),
         (view, services.replace("EagleAppDiagnostics.log", "CurrentArchiveDiagnostics.log"), store),

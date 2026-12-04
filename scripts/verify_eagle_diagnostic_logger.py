@@ -13,7 +13,6 @@ import tempfile
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_eagle_core_project_membership import inspect_membership, load_project
-from verify_eagle_log_history import verify_manager_sources
 
 INTEGRATION_REFERENCE = "fcdc40b"
 LOG_FILES_REFERENCE = "a76dde3"
@@ -208,6 +207,32 @@ def project_prepare_report_refresh(previous):
 ''')
 
 
+def project_safe_report_read(previous):
+    old_method = declaration(previous, "    nonisolated private static func readTail(")
+    replacement = '''        // Open the final path without following links. Documents can contain
+        // files supplied through file sharing, but a diagnostic report must
+        // only include an actual log file at the selected path.
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else {
+            return "<not available>"
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+            return "<not available>"
+        }'''
+    old_open = '''        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return "<not available>"
+        }
+        defer { try? handle.close() }'''
+    new_method = once(old_method, old_open, replacement)
+    return once(previous, old_method, new_method)
+
+
 def verify_sources(repo):
     public = public_source(repo, PUBLIC_LOGGER_PATH)
     owned = (repo / OWNED_PATH).read_text()
@@ -221,15 +246,16 @@ def verify_sources(repo):
     assert all(name not in owned for name in (
         "laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "EaglePreferenceKeys", "globallogger",
     )), "Owned logger depends on app or native-access implementations"
-    # The manager's history move is checked as a complete counted projection;
-    # delivery, file consumers and lifecycle retain their existing connection.
-    verify_manager_sources(repo)
+    # Manager/history routing has its own fixture. The logger service must not
+    # depend on Dock screen layout or its unrelated historical projection.
     path = app_source_path("classes/EaglePrepareDiagnostics.swift")
     diagnostics = public_source(repo, "lara/classes/EaglePrepareDiagnostics.swift")
     assert diagnostics.count("LaraL10n.text(") == 4
     diagnostics = diagnostics.replace("LaraL10n.text(", "EagleLocalization.text(")
     assert previous_source(repo, path) == diagnostics, "Frozen diagnostics reference changed"
-    expected_diagnostics = project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
+    expected_diagnostics = project_safe_report_read(
+        project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
+    )
     assert (repo / path).read_text() == expected_diagnostics, f"Unrelated consumer changed: {path}"
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")

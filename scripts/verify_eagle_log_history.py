@@ -155,8 +155,9 @@ def verify_manager_sources(repo):
     assert (repo / DELIVERY_PATH).read_text() == EXPECTED_DELIVERY, "Delivery order, lifetime or queue changed"
     assert (repo / BINDING_PATH).read_text() == EXPECTED_BINDING, "Shared/private history or lazy logger wiring changed"
     assert (repo / app_source_path("classes/zipmgr.swift")).read_text() == EXPECTED_ARCHIVE_BRIDGE, "Archive defaults or diagnostic alias changed"
-    from verify_eagle_gallery_services import verify_sources as verify_gallery_services
-    services = verify_gallery_services(repo)
+    from verify_eagle_gallery_services import EXPECTED_SERVICES, SERVICES_PATH
+    services = (repo / SERVICES_PATH).read_text()
+    assert services == EXPECTED_SERVICES, "Gallery diagnostic callback or app composition changed"
     assert services.count("diagnostics: { EagleAppDiagnostics.log }") == 1
     assert "CurrentArchiveDiagnostics" not in services
     icons = (repo / ICON_PATH).read_text()

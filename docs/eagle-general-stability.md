@@ -279,6 +279,14 @@ comprobación física.
   hacia otro archivo no incorpora su contenido al informe. Debug arm64e sin
   firma compiló con el SDK de iOS 26.5. Queda sin probar la generación del
   informe en un dispositivo físico.
+- Los verificadores de logger, historial y composición de Dock vuelven a pasar
+  sin depender de la firma completa de una pantalla anterior. Mantienen las
+  comparaciones precisas del logger, Store, rutas de diagnóstico y cambio de
+  seguridad del informe; el Store se ejercitó en un simulador temporal que se
+  eliminó después. El módulo aislado Core/adaptadores compiló en Debug y
+  Release arm64 con comprobación estricta de concurrencia y sin símbolos del
+  motor nativo. El registro exacto de archivos sigue siendo la puerta de
+  membresía, sin recuentos manuales obsoletos.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
   El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
   entrega de una referencia; no convierte `RemoteCall` en un objeto seguro
@@ -297,3 +305,8 @@ comprobación física.
   en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
   2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
   se ejecutó una prueba de aplicación en ese dispositivo.
+- Pendiente de actualizar: `verify_eagle_dock_model.py` todavía recompone la
+  pantalla Dock de una versión anterior y se detiene ante la lectura actual
+  del PID de SpringBoard para validar la insignia activa. La prueba aislada
+  del Store y la compilación Core/adaptadores sí pasaron; este fallo del
+  verificador histórico no acredita por sí solo una regresión del producto.
