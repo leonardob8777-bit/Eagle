@@ -122,10 +122,22 @@ final class EaglePrepareDiagnostics: ObservableObject {
         _ url: URL,
         maximumBytes: Int
     ) -> String {
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
+        // Open the final path without following links. Documents can contain
+        // files supplied through file sharing, but a diagnostic report must
+        // only include an actual log file at the selected path.
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else {
             return "<not available>"
         }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+            return "<not available>"
+        }
 
         do {
             let end = try handle.seekToEnd()

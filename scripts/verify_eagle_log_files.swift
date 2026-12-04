@@ -264,6 +264,22 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         let previousSection = section(invalid, "Previous app session")
         require(previousSection.contains("<could not read:") || previousSection.contains("<not available>"), "invalid selected history hid its read error")
         require(!previousSection.contains("LEGACY-CURRENT"), "invalid selected history silently fell back to legacy")
+        let outside = root.appendingPathComponent("outside-logs.txt")
+        try Data("PRIVATE-OUTSIDE-LOG\n".utf8).write(to: outside)
+        try fm.removeItem(at: files.previous)
+        try fm.createSymbolicLink(at: files.previous, withDestinationURL: outside)
+        let linkedHistory = try report()
+        require(section(linkedHistory, "Previous app session").contains("<not available>"),
+                "linked history did not expose an unavailable selected log")
+        require(!linkedHistory.contains("PRIVATE-OUTSIDE-LOG"), "report followed a linked previous log")
+        try fm.removeItem(at: files.current)
+        try fm.createSymbolicLink(at: files.current, withDestinationURL: outside)
+        let linkedCurrent = try text(FixturePrepareReport.writeReport(
+            metadata: "fixture metadata", attemptCheckpoint: "fixture checkpoint"
+        ))
+        require(section(linkedCurrent, "Current app session").contains("<not available>"),
+                "linked current log did not expose an unavailable selected log")
+        require(!linkedCurrent.contains("PRIVATE-OUTSIDE-LOG"), "report followed a linked current log")
         for (index, name) in ["lara.log", "lara.previous.log", "lara.previous.2.log"].enumerated() {
             require(try Data(contentsOf: root.appendingPathComponent(name)) == originals[index], "report mutated legacy evidence")
         }

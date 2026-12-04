@@ -272,6 +272,13 @@ comprobación física.
   comparaciones pertinentes con el código público, las mutaciones negativas
   y los escenarios de datos; la prueba de paquete pasó en un simulador
   temporal. Ninguna de estas pruebas acredita un efecto en SpringBoard.
+- Informes de Prepare: la lectura de los registros actuales y anteriores abre
+  únicamente archivos regulares sin seguir enlaces simbólicos. El harness
+  aislado confirmó el orden de sesiones Eagle/Lara, la coexistencia con los
+  escritores nativos, el tratamiento de archivos inválidos y que un enlace
+  hacia otro archivo no incorpora su contenido al informe. Debug arm64e sin
+  firma compiló con el SDK de iOS 26.5. Queda sin probar la generación del
+  informe en un dispositivo físico.
 - Debug y Release terminan sin advertencias después del traspaso explícito.
   El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
   entrega de una referencia; no convierte `RemoteCall` en un objeto seguro
