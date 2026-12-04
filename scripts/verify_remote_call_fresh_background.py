@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-fresh-background-") as directory:
         root / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift"),
         *[access / name for name in (
             "EagleRemoteCallSafetyCoordinator.swift", "EagleRemoteCallSessionStore.swift",
+            "EagleRemoteCallHandoff.swift",
             "EagleRemoteCallSessionValidator.swift", "EagleRemoteCallFreshSessionCoordinator.swift",
             "EagleRemoteCallBackgroundCoordinator.swift",
         )],

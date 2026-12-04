@@ -222,6 +222,7 @@ engine_sources = "\n".join(
         app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
         app_source_path("EagleCore/Access/EaglePrepareEngine.swift"),
         app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
+        app_source_path("EagleAdapters/Access/EagleRemoteCallHandoff.swift"),
         app_source_path("EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift"),
         app_source_path("EagleAdapters/Access/EaglePrepareEngineRegistry.swift"),
         app_source_path("EagleAdapters/Access/EaglePrepareRunCoordinator.swift"),

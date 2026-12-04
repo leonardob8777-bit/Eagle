@@ -150,8 +150,12 @@ if not args.baseline:
     for screen in ('IslandGalleryView.swift', 'IslandGalleryPresentation.swift', 'DockGalleryView.swift'):
         source = (root / app_source_path('views/new/' + screen)).read_text()
         assert not any(marker in source for marker in (
-            'RemoteCall', 'find_process_pid(', 'eagle_set_aura_studio(',
+            'RemoteCall', 'eagle_set_aura_studio(',
         )), f'{screen} must leave native session admission and effect execution to its adapter'
+        if 'find_process_pid(' in source:
+            assert source.count('find_process_pid(') == 1 and \
+                'EagleSpringBoardEffectIdentity.isCurrent(' in source, \
+                f'{screen} may read SpringBoard PID only to verify its active badge'
 with tempfile.TemporaryDirectory(prefix='eagle-gallery-lifetime-') as temp:
     for baseline_name, file in files:
         path = args.baseline / baseline_name if args.baseline else root / file

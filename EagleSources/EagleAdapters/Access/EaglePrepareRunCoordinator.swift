@@ -29,29 +29,33 @@ struct EaglePrepareRunCoordinator {
     ) {
         #if !DISABLE_REMOTECALL
         let remoteFactoryAdapter = EagleRemoteCallFactory()
+        let previousHandoff = EagleRemoteCallHandoff(previousSession)
         #endif
 
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
             #if !DISABLE_REMOTECALL
             // Finish the old transport before Prepare changes shared kernel
             // state. Previously these ran on two unrelated global workers.
-            if let previousSession {
+            if let previousSession = previousHandoff.take() {
                 EaglePrepareAttemptJournal.mark(
                     attemptID,
                     stage: .armed,
                     detail: "cleaning previous remote session before DarkSword"
                 )
                 if remoteFactoryAdapter.destroy(previousSession) != 0 {
+                    let failedHandoff = EagleRemoteCallHandoff(previousSession)
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
                         detail: "previous remote session cleanup failed; DarkSword was not entered"
                     )
                     DispatchQueue.main.async {
+                        if let previousSession = failedHandoff.take() {
+                            store.retainQuarantinedSession(previousSession)
+                        }
                         guard let host else { return }
                         host.dsrunning = false
                         host.dsfailed = true
-                        store.retainQuarantinedSession(previousSession)
                         host.quarantineRemoteCall(reason: "Previous remote session could not be cleaned up before Prepare")
                         completion?(false)
                     }

@@ -343,6 +343,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-fresh-") as directory:
         str(root / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift")),
         str(access / "EagleRemoteCallSafetyCoordinator.swift"),
         str(access / "EagleRemoteCallSessionStore.swift"),
+        str(access / "EagleRemoteCallHandoff.swift"),
         str(access / "EagleRemoteCallSessionValidator.swift"),
         str(access / "EagleRemoteCallFreshSessionCoordinator.swift"),
         str(harness), "-o", str(binary),

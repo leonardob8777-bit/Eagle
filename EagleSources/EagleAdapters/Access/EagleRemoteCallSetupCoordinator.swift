@@ -57,15 +57,17 @@ struct EagleRemoteCallSetupCoordinator {
                 host.rcLastError = issue
                 host.logmsg("discarding stale remote call session: \(issue)")
                 let repairGeneration = store.advanceGeneration()
-                let staleSession = host.sbProc
+                let staleHandoff = EagleRemoteCallHandoff(host.sbProc)
                 host.sbProc = nil
                 host.rcready = false
                 host.rcrunning = true
                 DispatchQueue.global(qos: .utility).async { [weak host] in
+                    let staleSession = staleHandoff.take()
                     let cleanupResult = factory.destroy(staleSession)
+                    let failedHandoff = cleanupResult != 0 ? EagleRemoteCallHandoff(staleSession) : nil
                     DispatchQueue.main.async {
                         if cleanupResult != 0 {
-                            if let staleSession {
+                            if let staleSession = failedHandoff?.take() {
                                 store.retainQuarantinedSession(staleSession)
                             }
                             host?.quarantineRemoteCall(reason: "Stale remote session cleanup failed")
@@ -101,16 +103,21 @@ struct EagleRemoteCallSetupCoordinator {
         // creating another session. Never overwrite a live object and leak its
         // exception ports/thread state.
         if let staleSession = store.session {
+            let staleHandoff = EagleRemoteCallHandoff(staleSession)
             let repairGeneration = store.advanceGeneration()
             host.sbProc = nil
             host.rcready = false
             host.rcrunning = true
             host.logmsg("repairing incomplete remote call session...")
             DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+                let staleSession = staleHandoff.take()
                 let cleanupResult = factory.destroy(staleSession)
+                let failedHandoff = cleanupResult != 0 ? EagleRemoteCallHandoff(staleSession) : nil
                 DispatchQueue.main.async {
                     if cleanupResult != 0 {
-                        store.retainQuarantinedSession(staleSession)
+                        if let staleSession = failedHandoff?.take() {
+                            store.retainQuarantinedSession(staleSession)
+                        }
                         host?.quarantineRemoteCall(reason: "Incomplete remote session cleanup failed")
                         completion?(false)
                         return
@@ -142,9 +149,12 @@ struct EagleRemoteCallSetupCoordinator {
         host.logmsg("initializing remote call on \(process)...")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
-            let candidate = factory.make(process: process, migbypass: migbypass)
+            let candidateHandoff = EagleRemoteCallHandoff(
+                factory.make(process: process, migbypass: migbypass)
+            )
 
             DispatchQueue.main.async {
+                let candidate = candidateHandoff.take()
                 guard let host else {
                     if let candidate {
                         coordinator.discard(candidate, store: store, host: nil)
@@ -201,11 +211,16 @@ struct EagleRemoteCallSetupCoordinator {
         host: (any EagleRemoteCallSetupHost)?
     ) {
         let factory = self.factory
+        let handoff = EagleRemoteCallHandoff(session)
         DispatchQueue.global(qos: .utility).async { [weak host] in
+            let session = handoff.take()
             let result = factory.destroy(session)
             guard result != 0 else { return }
+            let failedHandoff = EagleRemoteCallHandoff(session)
             DispatchQueue.main.async {
-                store.retainQuarantinedSession(session)
+                if let session = failedHandoff.take() {
+                    store.retainQuarantinedSession(session)
+                }
                 if let host, !host.rcSafetyLocked {
                     host.quarantineRemoteCall(reason: "Discarded remote session cleanup failed")
                 }

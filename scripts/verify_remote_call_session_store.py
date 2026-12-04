@@ -17,10 +17,11 @@ import Foundation
 
 final class RemoteCall {}
 
-func require(_ value: @autoclosure () -> Bool, _ message: String) {
+@MainActor func require(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { fatalError(message) }
 }
 
+@MainActor func runScenarios() {
 let store = EagleRemoteCallSessionStore()
 let first = RemoteCall()
 let second = RemoteCall()
@@ -83,12 +84,14 @@ store.resetTransientLifecycle()
 require(store.session == nil && store.quarantinedSessions.first === quarantined,
         "Transient reset released a quarantined transport")
 print("PASS: RemoteCall session ownership, generations, exclusive calls and daemon queue")
+}
+MainActor.assumeIsolated { runScenarios() }
 '''
     )
     binary = work / "verify"
     subprocess.run(
         [
-            "xcrun", "swiftc", "-swift-version", "5",
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             str(root / app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift")),
             str(main), "-o", str(binary),
         ],

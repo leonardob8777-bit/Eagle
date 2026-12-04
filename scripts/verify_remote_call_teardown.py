@@ -121,6 +121,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-teardown-") as directory:
         "-warnings-as-errors",
         str(root / app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift")),
         str(access / "EagleRemoteCallSessionStore.swift"),
+        str(access / "EagleRemoteCallHandoff.swift"),
         str(access / "EagleRemoteCallTeardownCoordinator.swift"),
         str(source), "-o", str(binary),
     ], check=True, timeout=55)

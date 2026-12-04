@@ -18,6 +18,7 @@ enum EagleRemoteCallExclusiveEnd: Equatable {
 /// UI-facing readiness and error values remain in the manager while callers
 /// migrate, but the manager no longer stores or independently sequences the
 /// native transport.
+@MainActor
 final class EagleRemoteCallSessionStore {
     private(set) var session: RemoteCall?
     // Failed native teardown may leave exception ports attached. Retain such

@@ -186,6 +186,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift",
     "EagleAdapters/Access/EagleRemoteApplicationEffects.swift",
     "EagleAdapters/Access/EagleRemoteCallSessionValidator.swift",
+    "EagleAdapters/Access/EagleRemoteCallHandoff.swift",
     "EagleAdapters/Access/EagleRemoteCallFactory.swift",
     "EagleAdapters/Access/EagleRemoteMarketplaceEffects.swift",
     "EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift",

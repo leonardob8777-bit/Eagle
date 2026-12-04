@@ -240,6 +240,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-setup-") as directory:
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-warnings-as-errors",
         str(access / "EagleRemoteCallSessionStore.swift"),
+        str(access / "EagleRemoteCallHandoff.swift"),
         str(access / "EagleRemoteCallSessionValidator.swift"),
         str(access / "EagleRemoteCallSetupCoordinator.swift"), str(harness), "-o", str(binary),
     ], check=True, timeout=55)

@@ -293,6 +293,7 @@ struct Harness {
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-warnings-as-errors",
             str(access / "EagleRemoteCallSessionStore.swift"),
+            str(access / "EagleRemoteCallHandoff.swift"),
             str(access / "EagleRemoteCallSessionValidator.swift"),
             str(access / "EagleRemoteCallDaemonCoordinator.swift"),
             str(harness), "-o", str(binary),

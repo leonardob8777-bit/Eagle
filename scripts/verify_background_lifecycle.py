@@ -224,7 +224,9 @@ do {
     check(remote.entered.wait(timeout: .now() + 1) == .success, "Idle background cleanup starts")
     remote.proceed.signal(); drain()
     check(m.rcSafetyLocked && !m.rcready, "Failed cleanup must lock retries")
-    check(m.remoteSessions.session === remote, "Failed cleanup must retain the original session")
+    check(m.remoteSessions.session == nil &&
+          m.remoteSessions.quarantinedSessions.contains(where: { $0 === remote }),
+          "Failed cleanup must quarantine the detached original session")
     var rejected = false
     m.rcdestroy { rejected = true }
     check(rejected && remote.entered.wait(timeout: .now()) == .timedOut, "Quarantined session was retried")
@@ -244,11 +246,13 @@ do {
     let replacement = session(m)
     old.proceed.signal(); drain()
     check(completions == 1, "Stale teardown must still finish its callback")
-    check(m.remoteSessions.session === replacement && m.rcrunning && m.rcready,
+    check(m.remoteSessions.session === replacement && !m.rcrunning && !m.rcready,
           "Stale teardown changed the replacement state")
-    check(!m.rcSafetyLocked, "Stale teardown quarantined the replacement")
-    check(m.messages.last == "ignored stale remote call teardown result",
-          "Stale teardown reported a lock for the replacement")
+    check(m.rcSafetyLocked &&
+          m.remoteSessions.quarantinedSessions.contains(where: { $0 === old }),
+          "Failed stale teardown must lock reuse and retain its old object")
+    check(m.messages.last == "remote call cleanup failed; further changes are locked",
+          "Failed stale teardown must report the safety lock")
     m.rcrunning = false; drain()
     check(UIApplication.shared.handlers.isEmpty, "Replacement leaves no assertion")
 }
@@ -283,6 +287,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-lifecycle-qa-") as temp:
         str(repo / app_source_path("EagleCore/Access/EagleRemoteCallSafetyState.swift")),
         str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallSafetyCoordinator.swift")),
         str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift")),
+        str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallHandoff.swift")),
         str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallTeardownCoordinator.swift")),
         str(repo / app_source_path("EagleAdapters/Access/EagleRemoteCallBackgroundCoordinator.swift")),
         str(ui_adapter),

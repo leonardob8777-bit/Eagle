@@ -37,18 +37,20 @@ struct EagleRemoteCallTeardownCoordinator {
         }
 
         host.logmsg("destroying remote call session...")
-        let session = store.detachSession()
+        let handoff = EagleRemoteCallHandoff(store.detachSession())
         let factory = self.factory
         host.rcready = false
         host.rcrunning = true
 
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+            let session = handoff.take()
             let result = factory.destroy(session)
+            let failedHandoff = result != 0 ? EagleRemoteCallHandoff(session) : nil
 
             DispatchQueue.main.async { [weak host] in
                 defer { completion?() }
                 if result != 0 {
-                    if let session {
+                    if let session = failedHandoff?.take() {
                         store.retainQuarantinedSession(session)
                     }
                     host?.quarantineRemoteCall(reason: "Remote session teardown did not finish safely")

@@ -99,8 +99,8 @@ comprobación física.
   no aislado y conservan la caché protegida por lock. Se añadieron 39 mensajes
   recientes de Apply, Restore y compatibilidad a los tres idiomas.
 - Los tipos puros de ruta Prepare y el sink de callbacks ya sincronizado
-  tienen aislamiento explícito. No se silencian las capturas de `RemoteCall`
-  entre hilos: requieren revisar propiedad y vida útil de la sesión.
+  tienen aislamiento explícito. En esta pasada aún quedaba por revisar la
+  propiedad de las sesiones `RemoteCall` entre hilos.
 
 ## Tercera pasada de estabilidad
 
@@ -162,6 +162,24 @@ comprobación física.
   o ampliar la lista y termina siempre los nombres; el adaptador descarta
   recuentos fuera del límite nativo y libera la lista recibida.
 
+## Quinta pasada de estabilidad
+
+- Las sesiones `RemoteCall` que salen hacia trabajadores nativos o regresan a
+  la cola principal pasan por un contenedor de entrega única protegido por
+  bloqueo. El almacén declara su propiedad `@MainActor`. Prepare, Setup,
+  Fresh y Teardown separan primero la sesión activa del almacén; el daemon
+  toma prestada la de SpringBoard mientras mantiene su reserva de ciclo de
+  vida. Una destrucción fallida devuelve el objeto a
+  la cola principal solo para conservarlo en cuarentena, incluso si la vista
+  dueña ya desapareció durante Prepare. El objeto nativo mutable no se
+  declara `Sendable`.
+- El test de segundo plano se ajustó al contrato de seguridad vigente: una
+  destrucción fallida conserva la sesión separada en cuarentena y bloquea la
+  reutilización, incluso cuando llega después de otra sesión.
+- El verificador de galerías permite una lectura de PID exclusivamente para
+  comprobar si la insignia activa corresponde al SpringBoard actual; sigue
+  prohibiendo que la vista ejecute efectos nativos o admita `RemoteCall`.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -180,7 +198,9 @@ comprobación física.
 - RemoteCall: pruebas con transportes simulados cubren admisión, sesión activa
   frente a cuarentena, destrucción fallida y tardía, cancelación por timeout,
   reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta
-  un símbolo. El flujo Prepare también pasa con destrucción fallida.
+  un símbolo. El flujo Prepare también pasa con destrucción fallida. La prueba
+  del traspaso comprueba que solo uno de 200 consumidores concurrentes puede
+  tomar el mismo objeto mutable.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
@@ -192,15 +212,18 @@ comprobación física.
   y entrada anidada sin bloqueo mutuo. El harness de Prepare rechaza recuentos
   nativos inválidos de directorio y comprueba la liberación de su memoria.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
-- Debug y Release conservan ocho advertencias `Sendable` al trasladar objetos
-  `RemoteCall` entre colas. Ya no aparecen las advertencias de FileView,
-  DirectoryView ni de nulabilidad de `rc.h` en estos builds. La compilación
-  Swift 5 no acredita una migración a Swift 6 estricto.
+- Debug y Release terminan sin advertencias después del traspaso explícito.
+  El contenedor usa `@unchecked Sendable` únicamente para sincronizar la
+  entrega de una referencia; no convierte `RemoteCall` en un objeto seguro
+  para uso simultáneo. La compilación Swift 5 no acredita una migración a
+  Swift 6 estricto.
 - La disponibilidad VFS se captura antes de encolar cada lectura y podría
   cambiar mientras la operación avanza. El bloqueo cubre las entradas VFS
   conocidas desde Swift, pero no reserva toda la exportación ni protege de
-  escrituras ajenas al proceso. La propiedad global de la sesión requiere
-  coordinación posterior antes de afirmar exclusión completa.
+  escrituras ajenas al proceso. La reserva del daemon impide destruir su
+  sesión mientras el trabajador la usa; la propiedad global frente a todos
+  los consumidores de código nativo requiere validación adicional antes de
+  afirmar exclusión completa.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
   en SpringBoard ni compatibilidad completa con iOS 26.

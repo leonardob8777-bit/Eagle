@@ -86,16 +86,23 @@ struct EagleRemoteCallDaemonCoordinator {
         let validator = self.validator
         let coordinator = self
         let generation = store.generation
+        let springBoardIdentity = ObjectIdentifier(springBoard)
+        let springBoardHandoff = EagleRemoteCallHandoff(springBoard)
 
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
-            factory.wakeIfNeeded(
-                session: springBoard,
-                serviceName: request.serviceName,
-                framework: request.framework,
-                process: request.process
-            )
-
-            let wakeIssue = validator.issue(springBoard, process: "SpringBoard")
+            let borrowedSpringBoard = springBoardHandoff.take()
+            let wakeIssue: String?
+            if let borrowedSpringBoard {
+                factory.wakeIfNeeded(
+                    session: borrowedSpringBoard,
+                    serviceName: request.serviceName,
+                    framework: request.framework,
+                    process: request.process
+                )
+                wakeIssue = validator.issue(borrowedSpringBoard, process: "SpringBoard")
+            } else {
+                wakeIssue = "SpringBoard RemoteCall handoff was unavailable"
+            }
             let session = wakeIssue == nil
                 ? factory.make(process: request.process, migbypass: request.migbypass)
                 : nil
@@ -108,7 +115,8 @@ struct EagleRemoteCallDaemonCoordinator {
                 guard let host else { return false }
                 return store.isCurrent(generation: generation) &&
                     store.daemonRunning && host.rcrunning && host.rcready &&
-                    !host.rcSafetyLocked && host.sbProc === springBoard
+                    !host.rcSafetyLocked &&
+                    host.sbProc.map(ObjectIdentifier.init) == springBoardIdentity
             }
             let mayDeliver = session != nil && wakeIssue == nil && sessionIssue == nil && stillOwned
             var cleanupFailed: RemoteCall?
@@ -116,9 +124,12 @@ struct EagleRemoteCallDaemonCoordinator {
                 cleanupFailed = session
             }
             if let cleanupFailed {
+                let failedHandoff = EagleRemoteCallHandoff(cleanupFailed)
                 DispatchQueue.main.async { [weak host] in
-                    store.retainQuarantinedSession(cleanupFailed)
-                    host?.quarantineRemoteCall(reason: "Discarded daemon session cleanup failed")
+                    if let cleanupFailed = failedHandoff.take() {
+                        store.retainQuarantinedSession(cleanupFailed)
+                        host?.quarantineRemoteCall(reason: "Discarded daemon session cleanup failed")
+                    }
                 }
             }
             if let wakeIssue {

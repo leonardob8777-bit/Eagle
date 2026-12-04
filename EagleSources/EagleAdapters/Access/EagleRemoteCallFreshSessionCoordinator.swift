@@ -78,7 +78,7 @@ struct EagleRemoteCallFreshSessionCoordinator {
             generation: generation,
             process: process
         )
-        let previousSession = store.detachSession()
+        let previousHandoff = EagleRemoteCallHandoff(store.detachSession())
         let factory = self.factory
         let validator = self.validator
 
@@ -139,10 +139,12 @@ struct EagleRemoteCallFreshSessionCoordinator {
 
         host.logmsg("preparing a fresh remote call session on \(process)...")
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+            let previousSession = previousHandoff.take()
             let cleanupResult = factory.destroy(previousSession)
+            let failedHandoff = cleanupResult != 0 ? EagleRemoteCallHandoff(previousSession) : nil
             DispatchQueue.main.async {
                 if cleanupResult != 0 {
-                    if let previousSession {
+                    if let previousSession = failedHandoff?.take() {
                         // A timeout or generation change can finish the app
                         // callback while native teardown is still running.
                         // Keep a failed object without publishing it for calls.
@@ -161,8 +163,11 @@ struct EagleRemoteCallFreshSessionCoordinator {
                     return
                 }
                 DispatchQueue.global(qos: .userInitiated).async { [weak host] in
-                    let candidate = factory.make(process: process, migbypass: migbypass)
+                    let candidateHandoff = EagleRemoteCallHandoff(
+                        factory.make(process: process, migbypass: migbypass)
+                    )
                     DispatchQueue.main.async {
+                        let candidate = candidateHandoff.take()
                         guard let host,
                               store.isCurrent(generation: generation),
                               !preparation.completed else {
@@ -206,11 +211,16 @@ struct EagleRemoteCallFreshSessionCoordinator {
         host: (any EagleRemoteCallFreshSessionHost)?
     ) {
         let factory = self.factory
+        let handoff = EagleRemoteCallHandoff(session)
         DispatchQueue.global(qos: .utility).async { [weak host] in
+            let session = handoff.take()
             let result = factory.destroy(session)
             guard result != 0 else { return }
+            let failedHandoff = EagleRemoteCallHandoff(session)
             DispatchQueue.main.async {
-                store.retainQuarantinedSession(session)
+                if let session = failedHandoff.take() {
+                    store.retainQuarantinedSession(session)
+                }
                 if let host, !host.rcSafetyLocked {
                     host.quarantineRemoteCall(reason: "Discarded remote session cleanup failed")
                 }
