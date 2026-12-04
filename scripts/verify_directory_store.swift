@@ -2,6 +2,13 @@ import Combine
 import Foundation
 import os
 
+nonisolated struct FixtureReadEngine: EagleVFSReadAccess {
+    func listDirectory(path: String) -> EagleVFSListResult { .failed(-1) }
+    func readFile(path: String, maxSize: Int) -> Data? { nil }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? { nil }
+    func fileSize(path: String) -> Int64 { -1 }
+}
+
 // Listings are simulated. A temporary directory exercises the real recursive search.
 nonisolated enum ListingFixture {
     struct Read: Sendable {
@@ -34,7 +41,9 @@ struct Checks {
     static func main() async throws {
         let store = EagleDirectoryStore(
             item: EagleFileItem(path: "/fixture", isdir: true),
-            readsbx: true, writevfs: false, readDirectory: { ListingFixture.read($0, $1) }
+            readsbx: true, writevfs: false,
+            readDirectory: { item, sandbox, _ in ListingFixture.read(item, sandbox) },
+            readSnapshot: { EagleFileBrowserReadSnapshot(engine: FixtureReadEngine(), isVFSReady: true) }
         )
         let first = EagleFileItem(path: "/fixture/first", isdir: false)
         let last = EagleFileItem(path: "/fixture/last", isdir: false)
@@ -44,18 +53,19 @@ struct Checks {
             visibleEvents.append(items.map(\.path))
         }
 
-        // The latest completed load remains visible if an older read finishes later.
+        // Browser reads serialize; a pending old result cannot overwrite the
+        // newer request once it gets its turn on the queue.
         let oldRead = ListingFixture.enqueue([first])
         store.load(query: "first")
         precondition(oldRead.started.wait(timeout: .now() + 3) == .success)
         let newRead = ListingFixture.enqueue([last])
         store.load(query: "last")
+        precondition(newRead.started.wait(timeout: .now() + 0.05) == .timedOut)
+        oldRead.release.signal()
         precondition(newRead.started.wait(timeout: .now() + 3) == .success)
         newRead.release.signal()
         try await waitUntil { !store.loading }
         precondition(store.allitems == [last] && store.shownitems == [last] && store.emptymsg == nil)
-        oldRead.release.signal()
-        try await Task.sleep(nanoseconds: 150_000_000)
         precondition(store.allitems == [last] && !visibleEvents.contains([first.path]))
 
         // An obsolete completion must not clear the spinner while the latest read waits.
@@ -64,14 +74,23 @@ struct Checks {
         precondition(prior.started.wait(timeout: .now() + 3) == .success)
         let latest = ListingFixture.enqueue([], empty: "Unable to list directory.")
         store.load()
-        precondition(latest.started.wait(timeout: .now() + 3) == .success)
+        precondition(latest.started.wait(timeout: .now() + 0.05) == .timedOut)
         prior.release.signal()
+        precondition(latest.started.wait(timeout: .now() + 3) == .success)
         try await Task.sleep(nanoseconds: 150_000_000)
         precondition(store.loading && store.shownitems == [last])
         latest.release.signal()
         try await waitUntil { !store.loading }
         precondition(store.allitems.isEmpty && store.shownitems.isEmpty)
         precondition(store.emptymsg == "Unable to list directory.")
+
+        let cancelled = ListingFixture.enqueue([first])
+        store.load()
+        precondition(cancelled.started.wait(timeout: .now() + 3) == .success)
+        store.cancel()
+        cancelled.release.signal()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        precondition(!store.loading && store.allitems.isEmpty && store.shownitems.isEmpty)
 
         // Sorting and hidden-file settings are captured when the request starts.
         let hidden = EagleFileItem(path: "/fixture/.hidden", isdir: false)
@@ -99,10 +118,11 @@ struct Checks {
         for readsSandbox in [true, false] {
             let search = EagleDirectoryStore(
                 item: parent, readsbx: readsSandbox, writevfs: false,
-                readDirectory: { item, sandbox in
+                readDirectory: { item, sandbox, _ in
                     precondition(item == parent && sandbox == readsSandbox)
                     return ListingFixture.read(item, sandbox)
-                }
+                },
+                readSnapshot: { EagleFileBrowserReadSnapshot(engine: FixtureReadEngine(), isVFSReady: true) }
             )
             search.recsearch = true
             let read = ListingFixture.enqueue([childDirectory])

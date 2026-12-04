@@ -37,7 +37,10 @@ struct santanderdirview: View {
         self.writevfs = writevfs
         _model = StateObject(wrappedValue: EagleDirectoryStore(
             item: item, readsbx: readsbx, writevfs: writevfs,
-            readDirectory: { EagleDirectoryListingSource.live(item: $0, readsSandbox: $1) }
+            readDirectory: {
+                EagleDirectoryListingSource.browser(item: $0, readsSandbox: $1, snapshot: $2)
+            },
+            readSnapshot: { EagleFileBrowserReadServices.snapshot() }
         ))
     }
 
@@ -130,6 +133,7 @@ struct santanderdirview: View {
             syncsettings()
             model.load()
         }
+        .onDisappear { model.cancel() }
         .onChange(of: query) { newvalue in
             syncsettings()
             model.load(query: newvalue.trimmingCharacters(in: .whitespacesAndNewlines))

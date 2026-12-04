@@ -133,6 +133,30 @@ comprobación física.
   vista solo indica que envió la
   solicitud: el efecto dentro de YouTube no tiene lectura de confirmación.
 
+## Cuarta pasada de estabilidad
+
+- Medios propios bloquea Apply, Restore y Delete mientras otra operación de
+  importación o aplicación sigue en curso. Un recurso marcado como activo en
+  la sesión actual debe restaurarse antes de borrarlo; así se conserva la
+  copia asociada a ese estado. Los errores de importación, edición
+  y borrado se presentan como fallos en la vista. La nueva indicación se
+  tradujo también al chino, ruso y vietnamita.
+- El coordinador de daemons exige un dueño para la sesión devuelta, valida
+  SpringBoard antes y después de despertarlos, descarta resultados que llegan
+  después de un cambio de generación y retiene en cuarentena cualquier
+  limpieza fallida. Las solicitudes en cola reciben un fallo si ya no pueden
+  arrancar. Una inicialización que devuelve `nil` no se registra como éxito.
+- Los contratos de nulabilidad de `rc.h` reflejan dónde se admiten argumentos
+  ausentes y dónde el llamador debe entregar una sesión válida. Upside Down y
+  las operaciones HUD rechazan ahora una sesión nula en el código nativo.
+- El explorador captura el motor VFS seleccionado y su disponibilidad en el
+  hilo principal antes de leer. Sus lecturas de archivos y directorios se
+  serializan en una cola propia y descartan resultados de vistas cerradas o
+  búsquedas sustituidas. La exportación VFS sigue limitada a 128 MiB y avanza
+  por bloques de hasta 1 MiB, incluso cuando el motor entrega bloques
+  parciales. Esa cola no serializa los demás clientes VFS de Eagle; todavía
+  falta una reserva compartida para demostrar exclusión global.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -155,14 +179,19 @@ comprobación física.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
+- Explorador: rutas del motor inyectado, resultados de directorio obsoletos,
+  cancelación al cerrar la vista y exportación VFS simulada de 128 MiB con
+  respuestas parciales de 64 KiB y solicitudes de hasta 1 MiB. El harness de
+  daemons cubre admisión, cola FIFO, generación tardía y limpieza fallida.
 - Compilaciones genéricas iOS Debug y Release sin firma. No se generó IPA.
-- Release conserva advertencias de aislamiento de actor, especialmente en
-  `RemoteCall`, FileView y DirectoryView, además de nulabilidad nativa.
-  Esta compilación Swift 5 no acredita una migración a Swift 6 estricto.
-- FileView y DirectoryView todavía leen VFS y estado del manager desde colas
-  de fondo. La corrección requiere un ejecutor VFS serial que posea la sesión
-  sin trasladar lecturas grandes al hilo principal; no se silenciaron esas
-  advertencias como si fueran solo cosméticas.
+- Debug y Release conservan ocho advertencias `Sendable` al trasladar objetos
+  `RemoteCall` entre colas. Ya no aparecen las advertencias de FileView,
+  DirectoryView ni de nulabilidad de `rc.h` en estos builds. La compilación
+  Swift 5 no acredita una migración a Swift 6 estricto.
+- La disponibilidad VFS se captura antes de encolar cada lectura y podría
+  cambiar mientras la operación avanza. La cola del explorador no excluye a
+  otros clientes VFS ni al motor Prepare. La propiedad global de la sesión
+  requiere una coordinación posterior antes de afirmar exclusión completa.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura
   del destino y restauración verificada. Una compilación no acredita efectos
   en SpringBoard ni compatibilidad completa con iOS 26.

@@ -6,7 +6,9 @@ import Foundation
 
 @MainActor
 final class EagleDirectoryStore: ObservableObject {
-    typealias ReadDirectory = @Sendable (EagleFileItem, Bool) -> EagleDirectoryListing
+    typealias ReadDirectory = @Sendable (
+        EagleFileItem, Bool, EagleFileBrowserReadSnapshot
+    ) -> EagleDirectoryListing
 
     @Published var allitems: [EagleFileItem] = []
     @Published var shownitems: [EagleFileItem] = []
@@ -21,16 +23,28 @@ final class EagleDirectoryStore: ObservableObject {
     var showhidden = true
     var recsearch = false
     private var latestRequest: UUID?
+    private var latestTicket: EagleFileBrowserReadTicket?
     private let readDirectory: ReadDirectory
+    private let readSnapshot: @MainActor () -> EagleFileBrowserReadSnapshot
 
-    init(item: EagleFileItem, readsbx: Bool, writevfs: Bool, readDirectory: @escaping ReadDirectory) {
+    init(
+        item: EagleFileItem,
+        readsbx: Bool,
+        writevfs: Bool,
+        readDirectory: @escaping ReadDirectory,
+        readSnapshot: @escaping @MainActor () -> EagleFileBrowserReadSnapshot
+    ) {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
         self.readDirectory = readDirectory
+        self.readSnapshot = readSnapshot
     }
 
     func load(query: String = "") {
+        latestTicket?.cancel()
+        let ticket = EagleFileBrowserReadTicket()
+        latestTicket = ticket
         let request = UUID()
         latestRequest = request
         loading = true
@@ -40,9 +54,11 @@ final class EagleDirectoryStore: ObservableObject {
         let showhidden = showhidden
         let recsearch = recsearch
         let readDirectory = readDirectory
+        let snapshot = readSnapshot()
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let listing = readDirectory(item, readsbx)
+        EagleFileBrowserReadWorker.queue.async {
+            guard !ticket.isCancelled else { return }
+            let listing = readDirectory(item, readsbx, snapshot)
             let shown = EagleFileCollection.visible(
                 all: listing.items,
                 query: query,
@@ -61,12 +77,19 @@ final class EagleDirectoryStore: ObservableObject {
             )
 
             DispatchQueue.main.async {
-                guard self.latestRequest == request else { return }
+                guard self.latestRequest == request, !ticket.isCancelled else { return }
                 self.allitems = listing.items
                 self.shownitems = shown
                 self.emptymsg = empty
                 self.loading = false
             }
         }
+    }
+
+    func cancel() {
+        latestTicket?.cancel()
+        latestTicket = nil
+        latestRequest = nil
+        loading = false
     }
 }

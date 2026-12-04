@@ -1423,6 +1423,7 @@ nonisolated enum EagleChineseText {
         "Adjustments could not be saved.": "无法保存调整。",
         "Saved media deleted.": "已删除保存的媒体。",
         "Media could not be deleted.": "无法删除媒体。",
+        "Restore the original appearance before deleting applied media.": "删除已应用的媒体前，请先恢复原始外观。",
         "Saved in Eagle.": "已保存在 Eagle 中。",
         "This media could not be imported. Check its format, size and duration.": "无法导入此媒体。请检查格式、大小和时长。",
         "Choose your media": "选择媒体",

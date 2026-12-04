@@ -113,7 +113,7 @@ struct vfs_entry_t { var name: [CChar]; var d_type: UInt8 }
 func vfs_listdir(_ path: String, _ pointer: inout UnsafeMutablePointer<vfs_entry_t>?, _ count: inout Int32) -> Int32 { -1 }
 func vfs_freelisting(_ pointer: UnsafeMutablePointer<vfs_entry_t>) {}
 func vfs_filesize(_ path: String) -> Int64 { path == "test-file" ? 5 : -1 }
-func vfs_read(_ path: String, _ buffer: inout [UInt8], _ size: Int, _ offset: Int) -> Int {
+func vfs_read(_ path: String, _ buffer: inout [UInt8], _ size: Int, _ offset: off_t) -> Int {
     guard path == "test-file" else { return -1 }
     let bytes = Array("hello".utf8.prefix(size))
     for index in bytes.indices { buffer[index] = bytes[index] }

@@ -9,6 +9,19 @@ nonisolated struct EagleFileManagerAccess {
     }
 }
 
+nonisolated struct InjectedDirectoryEngine: EagleVFSReadAccess {
+    func listDirectory(path: String) -> EagleVFSListResult {
+        precondition(path == "/parent")
+        return .listed([
+            EagleVFSDirectoryEntry(name: "injected.txt", isDirectory: false),
+            EagleVFSDirectoryEntry(name: "subfolder", isDirectory: true),
+        ])
+    }
+    func readFile(path: String, maxSize: Int) -> Data? { nil }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? { nil }
+    func fileSize(path: String) -> Int64 { -1 }
+}
+
 @main struct Checks {
     static func main() throws {
         let directory = EagleFileItem(path: "/parent", isdir: true)
@@ -55,6 +68,15 @@ nonisolated struct EagleFileManagerAccess {
             precondition(calls == expectedCalls, "\(calls) instead of \(expectedCalls)")
             precondition(result.items == items && result.empty == empty)
         }
+
+        let injected = EagleDirectoryListingSource.browser(
+            item: directory, readsSandbox: false,
+            snapshot: EagleFileBrowserReadSnapshot(engine: InjectedDirectoryEngine(), isVFSReady: true)
+        )
+        precondition(injected.items == [
+            EagleFileItem(path: "/parent/injected.txt", isdir: false),
+            EagleFileItem(path: "/parent/subfolder", isdir: true),
+        ] && injected.empty == nil)
 
         let scratch = URL(fileURLWithPath: CommandLine.arguments[1])
             .appendingPathComponent("direct", isDirectory: true)

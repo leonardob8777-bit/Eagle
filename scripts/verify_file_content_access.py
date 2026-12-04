@@ -17,6 +17,9 @@ def main():
         app_source_path("EagleCore/Files/EagleFileItem.swift"),
         app_source_path("EagleCore/Files/EagleFileContent.swift"),
         app_source_path("EagleCore/Files/EagleFileInformation.swift"),
+        app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
+        app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift"),
+        app_source_path("EagleServices/Files/EagleFileBrowserContentAccess.swift"),
     ]
     loader = (root / app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")).read_text()
     assert loader.count("import UIKit\n") == 1

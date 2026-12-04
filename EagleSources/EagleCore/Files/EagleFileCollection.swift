@@ -3,7 +3,7 @@
 
 import Foundation
 
-nonisolated enum EagleFileSortOrder: String, CaseIterable {
+nonisolated enum EagleFileSortOrder: String, CaseIterable, Sendable {
     case az
     case za
 }

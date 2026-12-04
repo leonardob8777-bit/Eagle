@@ -15,10 +15,46 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-daemon-") as directory:
         r'''
 import Foundation
 
-final class RemoteCall {
+nonisolated final class RemoteCall: Sendable {
     let process: String
+    var pid: Int32 { process == "stale" ? 41 : 42 }
+    let isHealthy = true
+    let lastCallTimedOut = false
+    let lastError: String? = nil
     init(_ process: String) { self.process = process }
 }
+nonisolated func find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { 42 }
+
+nonisolated final class Controls: @unchecked Sendable {
+    let proceed = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var entered = false
+    private var blockedProcess: String?
+    private var failedDestroyProcess: String?
+    func configure(block: String?, failedDestroy: String?) {
+        lock.lock(); defer { lock.unlock() }
+        blockedProcess = block
+        failedDestroyProcess = failedDestroy
+        entered = false
+    }
+    func blocks(_ process: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return blockedProcess == process
+    }
+    func failsDestroy(_ process: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return failedDestroyProcess == process
+    }
+    func markEntered() {
+        lock.lock(); defer { lock.unlock() }
+        entered = true
+    }
+    func didEnter() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return entered
+    }
+}
+let controls = Controls()
 
 final class Trace {
     private let lock = NSLock()
@@ -49,10 +85,19 @@ struct EagleRemoteCallFactory {
     func make(process: String, migbypass: Bool) -> RemoteCall? {
         precondition(!Thread.isMainThread && migbypass == (process == "third"))
         trace.append("make " + process)
+        if controls.blocks(process) {
+            controls.markEntered()
+            controls.proceed.wait()
+        }
         return process == "second" ? nil : RemoteCall(process)
     }
 
     func lastError() -> String? { "fake init error" }
+
+    func destroy(_ session: RemoteCall?) -> Int32 {
+        if let session { trace.append("destroy " + session.process) }
+        return session.map { controls.failsDestroy($0.process) ? -1 : 0 } ?? 0
+    }
 }
 
 @MainActor
@@ -60,11 +105,18 @@ final class Host: EagleRemoteCallDaemonHost {
     var fileopinprogress = false
     var dsready = true
     var rcSafetyLocked = false
+    var rcready = true
     var sbProc: RemoteCall? = RemoteCall("SpringBoard")
     var rcrunning = false
     var rcLastError: String?
 
     func logmsg(_ message: String) { trace.append(message) }
+    func quarantineRemoteCall(reason: String) {
+        rcSafetyLocked = true
+        rcready = false
+        rcrunning = false
+        rcLastError = reason
+    }
 }
 
 @main
@@ -115,7 +167,8 @@ struct Harness {
         while store.daemonRunning {
             try await Task.sleep(nanoseconds: 1_000_000)
         }
-        precondition(!host.rcrunning && store.dequeueDaemon() == nil)
+        precondition(!host.rcrunning && store.dequeueDaemon() == nil,
+                     "Daemon did not finish idle; events: \(trace.snapshot())")
         let events = trace.snapshot()
         let workerEvents = events.filter {
             $0.hasPrefix("wake ") || $0.hasPrefix("make ") || $0.hasPrefix("callback ")
@@ -127,8 +180,108 @@ struct Harness {
         ], "Daemon workers or callbacks overlapped or reordered: \(events)")
         precondition(events.contains("queued remote call daemon session on second"))
         precondition(events.contains("queued remote call daemon session on third"))
-        precondition(events.contains("remote call init failed on second: fake init error"))
-        precondition(events.last == "remote call initialized on third")
+        precondition(events.contains("remote call init failed on second: fake init error"),
+                     "Missing nil-session report: \(events)")
+        precondition(events.last == "remote call initialized on third", "Wrong final event: \(events)")
+
+        do {
+            let rejected = Host(), rejectedStore = EagleRemoteCallSessionStore()
+            rejected.rcready = false
+            var didFail = false
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.no-ready", framework: nil,
+                process: "no-ready", migbypass: false,
+                completion: { session in
+                    precondition(Thread.isMainThread && session == nil)
+                    didFail = true
+                }
+            ), store: rejectedStore, host: rejected)
+            precondition(didFail && !rejectedStore.daemonRunning)
+            rejected.rcready = true
+            rejected.sbProc = RemoteCall("stale")
+            didFail = false
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.stale", framework: nil,
+                process: "stale", migbypass: false,
+                completion: { session in
+                    precondition(session == nil)
+                    didFail = true
+                }
+            ), store: rejectedStore, host: rejected)
+            precondition(didFail && !rejected.rcready && !rejectedStore.daemonRunning)
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.no-owner", framework: nil,
+                process: "no-owner", migbypass: false, completion: nil
+            ), store: rejectedStore, host: rejected)
+            precondition(rejected.rcLastError == "Daemon RemoteCall requires a completion to own its session")
+        }
+
+        do {
+            let lateHost = Host(), lateStore = EagleRemoteCallSessionStore()
+            controls.configure(block: "late", failedDestroy: "late")
+            var lateResult = false
+            var queuedResult = false
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.late", framework: "Framework",
+                process: "late", migbypass: false,
+                completion: { session in
+                    precondition(!Thread.isMainThread && session == nil)
+                    lateResult = true
+                }
+            ), store: lateStore, host: lateHost)
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.queued", framework: "Framework",
+                process: "queued", migbypass: false,
+                completion: { session in
+                    precondition(Thread.isMainThread && session == nil)
+                    queuedResult = true
+                }
+            ), store: lateStore, host: lateHost)
+            let deadline = Date().addingTimeInterval(2)
+            while !controls.didEnter() && Date() < deadline {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            precondition(Date() < deadline, "Native test call never entered")
+            lateStore.advanceGeneration()
+            lateHost.quarantineRemoteCall(reason: "background expired")
+            controls.proceed.signal()
+            while lateStore.daemonRunning && Date() < deadline {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            precondition(!lateStore.daemonRunning && lateResult && queuedResult,
+                         "Late or queued callback was lost")
+            precondition(lateStore.session == nil &&
+                         lateStore.quarantinedSessions.contains(where: { $0.process == "late" }))
+            precondition(trace.snapshot().contains("destroy late"), "Late object was not cleaned")
+            controls.configure(block: nil, failedDestroy: nil)
+        }
+        do {
+            let changedHost = Host(), changedStore = EagleRemoteCallSessionStore()
+            controls.configure(block: "changed", failedDestroy: nil)
+            var changedResult = false
+            coordinator.submit(EagleRemoteCallDaemonRequest(
+                serviceName: "service.changed", framework: "Framework",
+                process: "changed", migbypass: false,
+                completion: { session in
+                    precondition(!Thread.isMainThread && session == nil)
+                    changedResult = true
+                }
+            ), store: changedStore, host: changedHost)
+            let deadline = Date().addingTimeInterval(2)
+            while !controls.didEnter() && Date() < deadline {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            precondition(Date() < deadline)
+            changedStore.advanceGeneration()
+            controls.proceed.signal()
+            while changedStore.daemonRunning && Date() < deadline {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            precondition(changedResult && changedHost.rcSafetyLocked && !changedHost.rcrunning)
+            precondition(changedStore.quarantinedSessions.isEmpty)
+            precondition(trace.snapshot().contains("destroy changed"))
+            controls.configure(block: nil, failedDestroy: nil)
+        }
         print("PASS: daemon admission, FIFO worker callbacks, failure reporting and idle state")
     }
 }
@@ -140,6 +293,7 @@ struct Harness {
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-warnings-as-errors",
             str(access / "EagleRemoteCallSessionStore.swift"),
+            str(access / "EagleRemoteCallSessionValidator.swift"),
             str(access / "EagleRemoteCallDaemonCoordinator.swift"),
             str(harness), "-o", str(binary),
         ],

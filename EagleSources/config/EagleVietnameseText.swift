@@ -1470,6 +1470,7 @@ nonisolated enum EagleVietnameseText {
         "Adjustments could not be saved.": "Không thể lưu các điều chỉnh.",
         "Saved media deleted.": "Đã xóa tệp đã lưu.",
         "Media could not be deleted.": "Không thể xóa tệp.",
+        "Restore the original appearance before deleting applied media.": "Khôi phục giao diện gốc trước khi xóa tệp đã áp dụng.",
         "Saved in Eagle.": "Đã lưu trong Eagle.",
         "This media could not be imported. Check its format, size and duration.": "Không thể nhập tệp. Hãy kiểm tra định dạng, kích thước và thời lượng.",
         "Choose your media": "Chọn tệp",

@@ -252,7 +252,7 @@ struct EagleCustomMediaView: View {
     }
 
     private func applySelected() {
-        guard let asset = selectedAsset, !applying else { return }
+        guard let asset = selectedAsset, !applying, !importing else { return }
         do {
             try library.updateEdit(id: asset.id, edit: draftEdit)
         } catch {
@@ -281,7 +281,7 @@ struct EagleCustomMediaView: View {
     }
 
     private func restoreOriginal() {
-        guard !applying else { return }
+        guard !applying, !importing else { return }
         applying = true
         status = nil
         statusSucceeded = nil
@@ -436,27 +436,41 @@ struct EagleCustomMediaView: View {
         do {
             try library.updateEdit(id: id, edit: draftEdit)
             status = nil
+            statusSucceeded = nil
         } catch {
             status = EagleLocalization.text(en: "Adjustments could not be saved.", es: "No se pudieron guardar los ajustes.")
+            statusSucceeded = false
         }
     }
 
     private func deleteSelected() {
+        guard !applying, !importing else { return }
         guard let asset = selectedAsset else { return }
+        guard !isVerifiedActive(asset) else {
+            status = EagleLocalization.text(
+                en: "Restore the original appearance before deleting applied media.",
+                es: "Restaura la apariencia original antes de eliminar el archivo aplicado."
+            )
+            statusSucceeded = false
+            return
+        }
         do {
             playback.stop()
             try library.delete(asset)
             selectedID = nil
             synchronizeSelection()
             status = EagleLocalization.text(en: "Saved media deleted.", es: "Se eliminó el archivo guardado.")
+            statusSucceeded = true
         } catch {
             status = EagleLocalization.text(en: "Media could not be deleted.", es: "No se pudo eliminar el archivo.")
+            statusSucceeded = false
         }
     }
 
     private func importSelection(_ item: PhotosPickerItem) async {
         importing = true
         status = nil
+        statusSucceeded = nil
         playback.setPlaying(false)
         defer {
             importing = false
@@ -470,6 +484,7 @@ struct EagleCustomMediaView: View {
             draftEdit = asset.edit
             synchronizeSelection()
             status = EagleLocalization.text(en: "Saved in Eagle.", es: "Guardado en Eagle.")
+            statusSucceeded = true
         } catch is CancellationError {
             return
         } catch {
@@ -477,6 +492,7 @@ struct EagleCustomMediaView: View {
                 en: "This media could not be imported. Check its format, size and duration.",
                 es: "No se pudo importar el archivo. Comprueba su formato, tamaño y duración."
             )
+            statusSucceeded = false
         }
     }
 

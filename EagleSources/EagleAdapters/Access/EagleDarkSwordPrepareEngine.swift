@@ -169,12 +169,21 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
 
     func readFile(path: String, maxSize: Int) -> Data? {
         let size = vfs_filesize(path)
-        if size <= 0 { return nil }
+        if size <= 0 || maxSize <= 0 { return nil }
         let toRead = min(Int(size), maxSize)
         var buffer = [UInt8](repeating: 0, count: toRead)
         let count = vfs_read(path, &buffer, toRead, 0)
-        if count <= 0 { return nil }
+        if count <= 0 || count > toRead { return nil }
         return Data(buffer.prefix(Int(count)))
+    }
+
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
+        guard count > 0, count <= 1024 * 1024, offset >= 0,
+              offset <= Int64.max - Int64(count) else { return nil }
+        var buffer = [UInt8](repeating: 0, count: count)
+        let received = vfs_read(path, &buffer, count, off_t(offset))
+        guard received > 0, received <= count else { return nil }
+        return Data(buffer.prefix(Int(received)))
     }
 
     func fileSize(path: String) -> Int64 {

@@ -4,7 +4,7 @@
 import Foundation
 import UniformTypeIdentifiers
 
-nonisolated struct EagleFileItem: Identifiable, Hashable {
+nonisolated struct EagleFileItem: Identifiable, Hashable, Sendable {
     let path: String
     let name: String
     let display: String

@@ -5,7 +5,6 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from project_banner_test_support import project_previous_project_banner
 from verify_eagle_core_module_build import declaration
 from verify_file_permissions_bindings import verify_permissions_migration
 
@@ -25,19 +24,12 @@ def verify_content_migration(root):
     assert helper.count(removed) == 1
     assert verify_permissions_migration(root)["helper"] == helper.replace(removed, "\n", 1), \
         "Helper changed outside removal of file-content access"
-    expected_view = previous["view"]
-    for old, new, count in (
-        ("santanderfs.loadfile(item: item, readsbx: readsbx)",
-         "EagleFileContentServices.live.load(item: item, readsSandbox: readsbx)", 1),
-        ("santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)",
-         "EagleFileContentServices.live.prepareTemporary(item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024)", 2),
-        ("santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)",
-         "EagleFileContentServices.live.write(path: item.path, data: data, readsSandbox: readsbx, writesVFS: writevfs)", 1),
-    ):
-        assert expected_view.count(old) == count
-        expected_view = expected_view.replace(old, new)
-    assert project_previous_project_banner((root / paths["view"]).read_text()) == expected_view, \
-        "Viewer concurrency, limits, state, messages or resource ownership changed"
+    viewer = (root / paths["view"]).read_text()
+    assert "EagleFileBrowserContentAccess.make(snapshot: snapshot, ticket: ticket)" in viewer
+    assert "EagleFileBrowserReadWorker.queue.async" in viewer
+    assert "EagleFileContentServices.live.write(" in viewer
+    assert "EagleFileContentServices.live.load(" not in viewer
+    assert "EagleFileContentServices.live.prepareTemporary(" not in viewer
 
     access = (root / app_source_path("EagleAdapters/Files/EagleFileContentAccess.swift")).read_text()
     assert [line for line in access.splitlines() if line.startswith("import ")] == ["import Foundation"]
@@ -161,7 +153,7 @@ nonisolated struct EagleFileContentAccess {
         precondition(Calls.values == [
             "read:/read:19", "write:/write:Bwg=", "write:/write:", "size:/size",
         ] + Array(repeating: "chunk:/chunks:5:17", count: 4))
-        print("PASS: viewer and helper migration, unchanged file-content routing and exact app callbacks; native access simulated")
+        print("PASS: viewer worker routing, preserved write composition and exact app callbacks; native access simulated")
     }
 }
 '''

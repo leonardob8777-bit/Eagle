@@ -15,5 +15,6 @@ nonisolated enum EagleVFSListResult: Sendable {
 nonisolated protocol EagleVFSReadAccess: Sendable {
     func listDirectory(path: String) -> EagleVFSListResult
     func readFile(path: String, maxSize: Int) -> Data?
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data?
     func fileSize(path: String) -> Int64
 }

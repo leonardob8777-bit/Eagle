@@ -219,6 +219,10 @@ final class EagleAccessManager: ObservableObject {
         prepareEngine = engine
     }
 
+    func fileBrowserReadSnapshot() -> EagleFileBrowserReadSnapshot {
+        EagleFileBrowserReadSnapshot(engine: prepareEngine, isVFSReady: vfsready && !fileopinprogress)
+    }
+
     func installPrepareAttempt(_ attemptID: String?) {
         prepareAttemptID = attemptID
     }

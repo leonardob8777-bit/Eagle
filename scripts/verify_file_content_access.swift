@@ -9,6 +9,32 @@ nonisolated struct UIImage {
     }
 }
 
+nonisolated final class SyntheticLargeEngine: EagleVFSReadAccess, @unchecked Sendable {
+    let size: Int64 = 128 * 1024 * 1024
+    private let lock = NSLock()
+    private var reads = 0
+    private var largestRequest = 0
+    private var largestResponse = 0
+
+    func listDirectory(path: String) -> EagleVFSListResult { .failed(-1) }
+    func readFile(path: String, maxSize: Int) -> Data? { nil }
+    func fileSize(path: String) -> Int64 { size }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
+        guard offset >= 0, offset < size, count <= 1024 * 1024 else { return nil }
+        let length = min(count, 64 * 1024, Int(size - offset))
+        lock.lock()
+        reads += 1
+        largestRequest = max(largestRequest, count)
+        largestResponse = max(largestResponse, length)
+        lock.unlock()
+        return Data(repeating: 0xA5, count: length)
+    }
+    func metrics() -> (reads: Int, request: Int, response: Int) {
+        lock.lock(); defer { lock.unlock() }
+        return (reads, largestRequest, largestResponse)
+    }
+}
+
 nonisolated final class Backend {
     var calls: [String] = []
     var writes: [(String, Data)] = []
@@ -236,6 +262,37 @@ nonisolated final class Backend {
         try expectNeighbor()
         try expectNoCopy()
 
-        print("PASS: local/outside reads, VFS write priority without fallback, local writes and errors, temporary-copy limits and cleanup, complete/limited/unknown previews; scratch neighbors preserved")
+        // The selected engine serves a 128 MiB VFS export in partial 64 KiB
+        // responses. The fixture never allocates the full file in memory.
+        let largeEngine = SyntheticLargeEngine()
+        let ticket = EagleFileBrowserReadTicket()
+        let browser = EagleFileBrowserContentAccess.make(
+            snapshot: EagleFileBrowserReadSnapshot(engine: largeEngine, isVFSReady: true),
+            ticket: ticket
+        )
+        let largeItem = EagleFileItem(path: "/simulated/large.bin", isdir: false)
+        guard let largeURL = browser.prepareTemporary(
+            item: largeItem, readsSandbox: false,
+            maximumSize: largeEngine.size, temporaryDirectory: copies
+        ) else { preconditionFailure("Bounded VFS export failed") }
+        defer { try? fm.removeItem(at: largeURL) }
+        let largeSize = try fm.attributesOfItem(atPath: largeURL.path)[.size] as? NSNumber
+        precondition(largeSize?.int64Value == largeEngine.size)
+        let largeHandle = try FileHandle(forReadingFrom: largeURL)
+        defer { try? largeHandle.close() }
+        let firstBytes = try largeHandle.read(upToCount: 4)
+        precondition(firstBytes == Data(repeating: 0xA5, count: 4))
+        try largeHandle.seek(toOffset: UInt64(largeEngine.size - 4))
+        let lastBytes = try largeHandle.read(upToCount: 4)
+        precondition(lastBytes == Data(repeating: 0xA5, count: 4))
+        let metrics = largeEngine.metrics()
+        precondition(metrics.reads == 2048 && metrics.request <= 1024 * 1024 &&
+                     metrics.response <= 64 * 1024)
+        precondition(browser.prepareTemporary(
+            item: largeItem, readsSandbox: false,
+            maximumSize: largeEngine.size - 1, temporaryDirectory: copies
+        ) == nil)
+
+        print("PASS: local/outside reads, VFS write priority, temporary-copy limits and cleanup, 128 MiB injected-engine export in partial bounded chunks, complete/limited/unknown previews; scratch neighbors preserved")
     }
 }

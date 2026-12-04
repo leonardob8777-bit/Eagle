@@ -15,7 +15,7 @@ nonisolated struct EagleFileMessage: Identifiable {
     let text: String
 }
 
-nonisolated struct EagleDirectoryListing {
+nonisolated struct EagleDirectoryListing: Sendable {
     let items: [EagleFileItem]
     let empty: String?
 }

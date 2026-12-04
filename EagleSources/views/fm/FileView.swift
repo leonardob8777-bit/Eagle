@@ -20,6 +20,7 @@ struct santanderfileview: View {
     @State private var msg: EagleFileMessage?
     @State private var exporturl: URL?
     @State private var showexport = false
+    @State private var readTicket: EagleFileBrowserReadTicket?
 
     var body: some View {
         Group {
@@ -121,15 +122,28 @@ struct santanderfileview: View {
     }
 
     private func load() {
+        readTicket?.cancel()
+        let ticket = EagleFileBrowserReadTicket()
+        readTicket = ticket
         let resources = resources
         let request = resources.begin()
         preview = .loading
         let item = item
         let readsbx = readsbx
+        let snapshot = EagleFileBrowserReadServices.snapshot()
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = EagleFileContentServices.live.load(item: item, readsSandbox: readsbx)
-            let outurl = EagleFileContentServices.live.prepareTemporary(item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024)
+        EagleFileBrowserReadWorker.queue.async {
+            guard !ticket.isCancelled else { return }
+            let access = EagleFileBrowserContentAccess.make(snapshot: snapshot, ticket: ticket)
+            let loaded = access.load(item: item, readsSandbox: readsbx)
+            let outurl: URL?
+            if case let .media(url) = loaded.preview {
+                outurl = url
+            } else {
+                outurl = ticket.isCancelled ? nil : access.prepareTemporary(
+                    item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024
+                )
+            }
 
             DispatchQueue.main.async {
                 var createdFiles: [URL] = []
@@ -158,12 +172,8 @@ struct santanderfileview: View {
         }
         switch result {
         case .saved:
-            preview = .text(editor.text, true)
             msg = EagleFileMessage(title: "Saved", text: "File updated.")
-            if !readsbx {
-                exporturl = EagleFileContentServices.live.prepareTemporary(item: item, readsSandbox: readsbx, maximumSize: 128 * 1024 * 1024)
-                resources.retainCreatedFile(exporturl)
-            }
+            load()
         case .invalidPropertyList:
             msg = EagleFileMessage(title: "Save Failed", text: "Invalid plist format.")
         case .writeFailed:
@@ -194,6 +204,8 @@ struct santanderfileview: View {
     }
 
     private func cleanup() {
+        readTicket?.cancel()
+        readTicket = nil
         resources.close()
     }
 }
