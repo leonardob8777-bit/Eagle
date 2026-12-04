@@ -199,8 +199,9 @@ comprobación física.
   `KRWPrimitive` después de limpiar correctamente; los tokens ausentes se
   tratan como fallos recuperables en vez de aserciones. El diccionario de
   persistencia ya no se escribe en el log porque contiene tokens de acceso.
-  La copia remota de cada token y la creación de ambos `fileport` deben
-  confirmar éxito antes de leerlos o registrarlos.
+  La copia remota de cada token está limitada al espacio restante de la
+  página de trabajo y rechaza cadenas truncadas; la creación de ambos
+  `fileport` debe confirmar éxito antes de registrarlos.
   Un registro parcial en `launchd` todavía exige comprobación física antes de
   afirmar recuperación completa.
 - El lector heredado de cadenas de `RemoteCall` usa una longitud remota
@@ -231,9 +232,10 @@ comprobación física.
   tomar el mismo objeto mutable. La prueba de persistencia rechaza nueve
   estados ocupados o bloqueados, comprueba éxito y fallo nativos y descarta
   un éxito tardío tras el cambio de generación. Una prueba Objective-C del
-  helper nativo comprueba fallo de cleanup, retención del objeto y el orden
-  entre cleanup y publicación de preferencias. Otro harness Objective-C
-  comprueba la lectura remota válida, vacía, demasiado larga y fallida.
+  helper nativo comprueba fallo de cleanup, retención del objeto, límites de
+  copia de tokens y el orden entre cleanup y publicación de preferencias.
+  Otro harness Objective-C comprueba la lectura remota válida, vacía,
+  demasiado larga y fallida.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
