@@ -32,18 +32,18 @@ func state(_ file: Bool = false, _ remote: Bool = false,
 }
 
 let idle = state()
-require(idle.allowsPrepare && idle.allowsFreshSession && idle.allowsExclusiveCall && idle.allowsDestroy, "Idle state rejected")
+require(idle.allowsPrepare && idle.allowsFreshSession && idle.allowsExclusiveCall && idle.allowsDestroy && idle.allowsPersistenceTransfer, "Idle state rejected")
 let file = state(true)
-require(file.allowsPrepare && !file.allowsFreshSession && !file.allowsExclusiveCall && file.allowsDestroy, "File gate changed")
+require(file.allowsPrepare && !file.allowsFreshSession && !file.allowsExclusiveCall && file.allowsDestroy && !file.allowsPersistenceTransfer, "File gate changed")
 let remote = state(false, true)
-require(!remote.allowsPrepare && !remote.allowsFreshSession && !remote.allowsExclusiveCall && !remote.allowsDestroy, "Remote-running gate changed")
+require(!remote.allowsPrepare && !remote.allowsFreshSession && !remote.allowsExclusiveCall && !remote.allowsDestroy && !remote.allowsPersistenceTransfer, "Remote-running gate changed")
 let fresh = state(false, false, true)
-require(!fresh.allowsPrepare && !fresh.allowsFreshSession && fresh.allowsExclusiveCall && !fresh.allowsDestroy, "Fresh-session gate changed")
+require(!fresh.allowsPrepare && !fresh.allowsFreshSession && fresh.allowsExclusiveCall && !fresh.allowsDestroy && !fresh.allowsPersistenceTransfer, "Fresh-session gate changed")
 let native = state(false, false, false, true)
-require(!native.allowsPrepare && !native.allowsFreshSession && !native.allowsExclusiveCall && !native.allowsDestroy, "Native-call gate changed")
+require(!native.allowsPrepare && !native.allowsFreshSession && !native.allowsExclusiveCall && !native.allowsDestroy && !native.allowsPersistenceTransfer, "Native-call gate changed")
 let locked = state(false, false, false, false, true)
-require(!locked.allowsPrepare && locked.allowsFreshSession && !locked.allowsExclusiveCall && !locked.allowsDestroy, "Safety-lock gate changed")
-print("PASS: RemoteCall Prepare, fresh, exclusive and teardown gates")
+require(!locked.allowsPrepare && locked.allowsFreshSession && !locked.allowsExclusiveCall && !locked.allowsDestroy && !locked.allowsPersistenceTransfer, "Safety-lock gate changed")
+print("PASS: RemoteCall Prepare, fresh, exclusive, teardown and persistence gates")
 '''
     )
     binary = work / "verify"

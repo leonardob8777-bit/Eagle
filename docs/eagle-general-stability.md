@@ -162,8 +162,8 @@ comprobación física.
   copia, se rechaza el bloque y se elimina el temporal incompleto. No retiene
   el bloqueo durante los 128 MiB ni detecta escrituras de otros procesos, por
   lo que la copia completa no es una transacción atómica. El listado nativo
-  comprueba fallos de memoria al crear
-  o ampliar la lista y termina siempre los nombres; el adaptador descarta
+  comprueba fallos de memoria al crear o ampliar la lista y termina siempre
+  los nombres; el adaptador descarta
   recuentos fuera del límite nativo y libera la lista recibida.
 
 ## Quinta pasada de estabilidad
@@ -173,8 +173,8 @@ comprobación física.
   bloqueo. El almacén declara su propiedad `@MainActor`. Prepare, Setup,
   Fresh y Teardown separan primero la sesión activa del almacén; el daemon
   toma prestada la de SpringBoard mientras mantiene su reserva de ciclo de
-  vida. Una destrucción fallida devuelve el objeto a
-  la cola principal solo para conservarlo en cuarentena, incluso si la vista
+  vida. Una destrucción fallida devuelve el objeto a la cola principal solo
+  para conservarlo en cuarentena, incluso si la vista
   dueña ya desapareció durante Prepare. El objeto nativo mutable no se
   declara `Sendable`.
 - El test de segundo plano se ajustó al contrato de seguridad vigente: una
@@ -183,6 +183,16 @@ comprobación física.
 - El verificador de galerías permite una lectura de PID exclusivamente para
   comprobar si la insignia activa corresponde al SpringBoard actual; sigue
   prohibiendo que la vista ejecute efectos nativos o admita `RemoteCall`.
+
+## Sexta pasada de estabilidad
+
+- La transferencia manual de KRW a `launchd` exige ahora Prepare verificado,
+  primer plano y ausencia de operaciones de archivo, Prepare, RemoteCall o
+  daemon en curso y de bloqueo de seguridad. Reserva una generación antes de
+  iniciar el trabajo nativo. Si expira el tiempo de segundo plano o cambia la
+  generación mientras el trabajador sigue activo, su respuesta tardía se
+  comunica como fallo y no sustituye el diagnóstico de seguridad. La
+  respuesta del botón se entrega en el actor principal.
 
 ## Verificación local
 
@@ -204,7 +214,9 @@ comprobación física.
   reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta
   un símbolo. El flujo Prepare también pasa con destrucción fallida. La prueba
   del traspaso comprueba que solo uno de 200 consumidores concurrentes puede
-  tomar el mismo objeto mutable.
+  tomar el mismo objeto mutable. La prueba de persistencia rechaza nueve
+  estados ocupados o bloqueados, comprueba éxito y fallo nativos y descarta
+  un éxito tardío tras el cambio de generación.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
@@ -227,8 +239,8 @@ comprobación física.
   cambiar mientras la operación avanza. El bloqueo cubre las entradas VFS
   conocidas desde Swift; el contador detecta sus escrituras durante la
   exportación, pero no protege de escrituras ajenas al proceso. La reserva del
-  daemon impide destruir su
-  sesión mientras el trabajador la usa; la propiedad global frente a todos
+  daemon impide destruir su sesión mientras el trabajador la usa; la
+  propiedad global frente a todos
   los consumidores de código nativo requiere validación adicional antes de
   afirmar exclusión completa.
 - Pendiente: prueba física por modelo/build con aplicación visible, lectura

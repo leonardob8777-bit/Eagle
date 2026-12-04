@@ -28,4 +28,9 @@ nonisolated struct EagleRemoteCallAdmission {
         !remoteRunning && !freshSessionInFlight &&
         !nativeCallInFlight && !safetyLocked
     }
+
+    var allowsPersistenceTransfer: Bool {
+        !fileOperationInProgress && !remoteRunning &&
+        !freshSessionInFlight && !nativeCallInFlight && !safetyLocked
+    }
 }

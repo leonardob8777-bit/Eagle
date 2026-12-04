@@ -589,12 +589,22 @@ final class EagleAccessManager: ObservableObject {
         )
     }
 
-    func stashKRWToLaunchd(completion: ((Bool) -> Void)? = nil) {
-        guard dsready, !rcrunning else {
+    func stashKRWToLaunchd(completion: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { completion?(false); return }
+                self.stashKRWToLaunchd(completion: completion)
+            }
+            return
+        }
+        guard dsready, !dsrunning, remoteCallAdmission.allowsPersistenceTransfer,
+              !remoteSessions.daemonRunning,
+              UIApplication.shared.applicationState == .active else {
             completion?(false)
             return
         }
 
+        let generation = remoteSessions.advanceGeneration()
         rcrunning = true
         rcLastError = nil
         logmsg("(persist) manually transferring KRW primitives to launchd...")
@@ -603,8 +613,14 @@ final class EagleAccessManager: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let success = factory.transferKRWToLaunchd()
 
-            DispatchQueue.main.async {
-                guard let self else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { completion?(false); return }
+                guard self.remoteSessions.isCurrent(generation: generation),
+                      !self.rcSafetyLocked else {
+                    self.logmsg("(persist) ignored stale manual KRW transfer result")
+                    completion?(false)
+                    return
+                }
                 self.rcrunning = false
                 if success {
                     self.rcLastError = nil
