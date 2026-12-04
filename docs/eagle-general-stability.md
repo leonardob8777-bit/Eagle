@@ -201,8 +201,12 @@ comprobación física.
   persistencia ya no se escribe en el log porque contiene tokens de acceso.
   La copia remota de cada token y la creación de ambos `fileport` deben
   confirmar éxito antes de leerlos o registrarlos.
-  Un registro parcial en `launchd` todavía exige comprobación física antes de afirmar
-  recuperación completa.
+  Un registro parcial en `launchd` todavía exige comprobación física antes de
+  afirmar recuperación completa.
+- El lector heredado de cadenas de `RemoteCall` usa una longitud remota
+  limitada a 64 KiB. Rechaza una longitud fuera de límite y un fallo de lectura
+  en vez de reservar memoria sin límite o construir una cadena con bytes no
+  inicializados. Los tokens reales requieren validación física.
 
 ## Verificación local
 
@@ -228,7 +232,8 @@ comprobación física.
   estados ocupados o bloqueados, comprueba éxito y fallo nativos y descarta
   un éxito tardío tras el cambio de generación. Una prueba Objective-C del
   helper nativo comprueba fallo de cleanup, retención del objeto y el orden
-  entre cleanup y publicación de preferencias.
+  entre cleanup y publicación de preferencias. Otro harness Objective-C
+  comprueba la lectura remota válida, vacía, demasiado larga y fallida.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
