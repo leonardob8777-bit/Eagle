@@ -193,6 +193,14 @@ comprobación física.
   generación mientras el trabajador sigue activo, su respuesta tardía se
   comunica como fallo y no sustituye el diagnóstico de seguridad. La
   respuesta del botón se entrega en el actor principal.
+- Las rutas nativas de persistencia en iOS 16 y otras versiones terminan
+  mediante una limpieza común. Si `destroyRemoteCall` falla, retienen la
+  sesión en cuarentena durante esta ejecución y devuelven fallo. Solo guardan
+  `KRWPrimitive` después de limpiar correctamente; los tokens ausentes se
+  tratan como fallos recuperables en vez de aserciones. El diccionario de
+  persistencia ya no se escribe en el log porque contiene tokens de acceso.
+  Un registro parcial en `launchd` todavía exige comprobación física antes de afirmar
+  recuperación completa.
 
 ## Verificación local
 
@@ -216,7 +224,9 @@ comprobación física.
   del traspaso comprueba que solo uno de 200 consumidores concurrentes puede
   tomar el mismo objeto mutable. La prueba de persistencia rechaza nueve
   estados ocupados o bloqueados, comprueba éxito y fallo nativos y descarta
-  un éxito tardío tras el cambio de generación.
+  un éxito tardío tras el cambio de generación. Una prueba Objective-C del
+  helper nativo comprueba fallo de cleanup, retención del objeto y el orden
+  entre cleanup y publicación de preferencias.
 - MobileGestalt: la prueba de preferencias comprueba que el cambio visible
   dependa del resultado de escritura y que desactivar una clave no cree un
   archivo ausente.
