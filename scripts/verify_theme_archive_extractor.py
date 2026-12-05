@@ -9,6 +9,7 @@ import zipfile
 
 from eagle_project_paths import app_source_path
 from verify_file_permissions_bindings import verify_permissions_migration
+from verify_icon_metadata_cache_bindings import expected_bounded_archive_copy
 
 root = Path(__file__).resolve().parents[1]
 reference = "be93cff"
@@ -53,7 +54,7 @@ replacement = '''    func unzipFile(at source: URL, to destination: URL) throws 
     }
 
 '''
-assert before[:start] + replacement + before[end:] == current_icon
+assert expected_bounded_archive_copy(before[:start] + replacement + before[end:]) == current_icon
 
 runner = r'''
 import Foundation

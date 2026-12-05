@@ -127,11 +127,14 @@ nonisolated public final class ZipArchive {
     private var entryMap: [String: ZipEntry]
     private var error = ""
 
-    public init(data: Data, log: @escaping @Sendable (String) -> Void) throws {
+    public init(
+        data: Data, log: @escaping @Sendable (String) -> Void,
+        maximumEntries: Int? = nil
+    ) throws {
         self.data = data
         self.log = log
         self.entryMap = [:]
-        try scanEntries()
+        try scanEntries(maximumEntries: maximumEntries)
         var map: [String: ZipEntry] = [:]
         for entry in entries {
             map[entry.path] = entry
@@ -179,7 +182,7 @@ nonisolated public final class ZipArchive {
         }
     }
 
-    private func scanEntries() throws {
+    private func scanEntries(maximumEntries: Int?) throws {
         guard data.count >= 22 else {
             error = "(zip) too small"
             log(error)
@@ -204,6 +207,12 @@ nonisolated public final class ZipArchive {
             cdOffset = UInt64(cdOffset32)
             cdSize = UInt64(cdSize32)
             totalEntries = UInt64(totalEntries16)
+        }
+
+        if let maximumEntries {
+            guard maximumEntries >= 0, totalEntries <= UInt64(maximumEntries) else {
+                throw ZipError.corruptArchive("ZIP entry count exceeds the import limit")
+            }
         }
 
         guard cdOffset <= UInt64(data.count), cdSize <= UInt64(data.count) - cdOffset,

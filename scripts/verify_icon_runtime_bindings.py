@@ -7,6 +7,7 @@ from eagle_project_paths import app_source_path
 from manager_name_test_support import project_previous_manager_name, require_no_manager_dependency
 from verify_eagle_core_module_build import declaration
 from verify_live_icon_bindings import verify_live_icon_migration
+from verify_icon_metadata_cache_bindings import expected_bounded_archive_copy
 
 
 def verify_icon_runtime_migration(root):
@@ -34,6 +35,7 @@ def verify_icon_runtime_migration(root):
         assert expected.count(old) == count, old
         expected = expected.replace(old, new)
     current = verify_live_icon_migration(root)
+    expected = expected_bounded_archive_copy(expected)
     assert current == expected, "Icon session guards, native order, queues, diagnostics or other behavior changed"
     require_no_manager_dependency(current)
     assert "self.mgr" not in current
@@ -94,7 +96,7 @@ enum EagleIconRuntimeServices {
         ("func prepareSession(", "func prepareSession(process: String, timeout: TimeInterval, completion: @escaping Completion) {\n        prepare(process, timeout, completion)\n    }"),
     ):
         assert declaration(access, marker) == body, "Runtime operation changed: " + marker
-    return previous
+    return expected_bounded_archive_copy(previous)
 
 
 if __name__ == "__main__":

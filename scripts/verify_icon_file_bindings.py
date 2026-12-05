@@ -7,6 +7,7 @@ from eagle_project_paths import app_source_path
 from manager_name_test_support import project_previous_manager_name
 from verify_eagle_core_module_build import declaration
 from verify_icon_runtime_bindings import verify_icon_runtime_migration
+from verify_icon_metadata_cache_bindings import expected_bounded_archive_copy
 
 
 def verify_icon_file_migration(root):
@@ -40,6 +41,7 @@ def verify_icon_file_migration(root):
     writer = "laramgr.shared.lara_overwritefile(target: iconURL.path, data: data)"
     assert expected.count(writer) == 1
     expected = expected.replace(writer, "EagleIconFileServices.live.write(path: iconURL.path, data: data)", 1)
+    expected = expected_bounded_archive_copy(expected)
     assert verify_icon_runtime_migration(root) == expected, \
         "Icon rendering, permissions, sessions, errors or behavior outside file composition changed"
 
@@ -94,7 +96,7 @@ enum EagleIconFileServices {
     }
 }
 ''', "Icon writer route, default fallback, manager capture or isolation changed"
-    return previous
+    return expected_bounded_archive_copy(previous)
 
 
 if __name__ == "__main__":

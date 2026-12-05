@@ -1,4 +1,43 @@
+import CoreGraphics
 import Foundation
+import ImageIO
+
+/// Decode only the dimensions needed for a Wallet card. A small compressed
+/// file can otherwise expand into a very large bitmap before PNG encoding.
+enum EagleWalletCardArtworkDecoder {
+    static let maximumDimension = 2048
+    static let maximumSourcePixels: Int64 = 100_000_000
+
+    static func decode(
+        _ data: Data,
+        maximumDimension: Int = maximumDimension,
+        maximumSourcePixels: Int64 = maximumSourcePixels
+    ) -> CGImage? {
+        guard !data.isEmpty, data.count <= EagleWalletCardImportReader.maximumSize,
+              maximumDimension > 0, maximumSourcePixels > 0,
+              let source = CGImageSourceCreateWithData(
+                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary
+              ), CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0,
+              Int64(width) <= maximumSourcePixels / Int64(height) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumDimension
+        ] as CFDictionary
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              max(image.width, image.height) <= maximumDimension else { return nil }
+        return image
+    }
+
+    static func acceptsEncodedArtwork(_ data: Data) -> Bool {
+        !data.isEmpty && data.count <= EagleWalletCardImportReader.maximumSize
+    }
+}
 
 /// Read a copied document-picker file without allowing an oversized import to
 /// allocate an unbounded Data value before CardView can validate the image.

@@ -13,7 +13,6 @@ nonisolated enum EaglePasscodePackageImporter {
             }
         }
 
-        let data = try Data(contentsOf: url)
         let tempDir = temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer {
@@ -21,7 +20,7 @@ nonisolated enum EaglePasscodePackageImporter {
         }
 
         let zipPath = tempDir.appendingPathComponent("theme.zip")
-        try data.write(to: zipPath)
+        try EagleThemeArchiveExtractor.copyArchive(at: url, to: zipPath)
         try EagleThemeArchiveExtractor.extract(
             at: zipPath,
             to: tempDir,

@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 
 from eagle_project_paths import app_source_path
-from verify_icon_metadata_cache_bindings import verify_icon_metadata_cache_migration
+from verify_icon_metadata_cache_bindings import verify_icon_metadata_cache_migration, expected_bounded_archive_copy
 
 
 def verify_live_icon_migration(root):
@@ -22,6 +22,7 @@ def verify_live_icon_migration(root):
         expected = expected.replace(old, new)
     current_sources = verify_icon_metadata_cache_migration(root)
     current = current_sources["caller"]
+    expected = expected_bounded_archive_copy(expected)
     assert current == expected, "Live-icon guards, call/read order, queues, state or other feature behavior changed"
     assert "eagle_apply_live_icon" not in current and "find_process_pid" not in current
 
@@ -66,7 +67,7 @@ nonisolated enum EagleLiveIconServices {
 }
 #endif
 ''', "Live-icon selection gained scheduling, state or another engine"
-    return previous
+    return expected_bounded_archive_copy(previous)
 
 
 if __name__ == "__main__":

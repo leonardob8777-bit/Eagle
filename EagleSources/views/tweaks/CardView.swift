@@ -481,10 +481,11 @@ struct CardView: View {
     }
 
     private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
-        guard let image = UIImage(data: imgdata) else {
+        guard let decoded = EagleWalletCardArtworkDecoder.decode(imgdata) else {
             status = EagleLocalization.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
             return
         }
+        let image = UIImage(cgImage: decoded)
 
         let lower = card.bgfilename.lowercased()
         var payload: Data?
@@ -502,6 +503,13 @@ struct CardView: View {
 
         guard let data = payload else {
             status = EagleLocalization.text(en: "The image could not be prepared.", es: "No se pudo preparar la imagen.")
+            return
+        }
+        guard EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(data) else {
+            status = EagleLocalization.text(
+                en: "The prepared card design exceeds the 16 MB limit. No card was changed.",
+                es: "El diseño preparado supera el límite de 16 MB. No se cambió la tarjeta."
+            )
             return
         }
 

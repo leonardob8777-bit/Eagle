@@ -20,8 +20,26 @@ baseline = subprocess.check_output(
 )
 marker = "nonisolated private let crcTable:"
 body = core.read_text().split(marker, 1)[1]
-# Reverse ONLY the logging-dependency edits. Every other implementation line
-# must remain byte-for-byte equal to the public baseline, including errors.
+# Reverse ONLY the logging and optional import-count gate. Every other
+# implementation line must remain byte-for-byte equal to the public baseline.
+for bounded, original in (
+    ('''    public init(
+        data: Data, log: @escaping @Sendable (String) -> Void,
+        maximumEntries: Int? = nil
+    ) throws {''',
+     "    public init(data: Data, log: @escaping @Sendable (String) -> Void) throws {"),
+    ("        try scanEntries(maximumEntries: maximumEntries)", "        try scanEntries()"),
+    ("    private func scanEntries(maximumEntries: Int?) throws {", "    private func scanEntries() throws {"),
+    ('''        if let maximumEntries {
+            guard maximumEntries >= 0, totalEntries <= UInt64(maximumEntries) else {
+                throw ZipError.corruptArchive("ZIP entry count exceeds the import limit")
+            }
+        }
+
+''', ""),
+):
+    assert body.count(bounded) == 1, "Optional ZIP import gate changed unexpectedly"
+    body = body.replace(bounded, original, 1)
 body = body.replace("    private let log: @Sendable (String) -> Void\n", "")
 body = body.replace("    public init(data: Data, log: @escaping @Sendable (String) -> Void) throws {",
                     "    public init(data: Data) throws {")

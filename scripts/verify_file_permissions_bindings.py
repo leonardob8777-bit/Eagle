@@ -6,6 +6,7 @@ import subprocess
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 from verify_icon_file_bindings import verify_icon_file_migration
+from verify_icon_metadata_cache_bindings import expected_bounded_archive_copy
 
 
 def verify_permissions_migration(root):
@@ -41,6 +42,7 @@ def verify_permissions_migration(root):
     old_owner = "SantanderChown.chown("
     assert expected_icon.count(old_owner) == 2
     expected_icon = expected_icon.replace(old_owner, "EagleFilePermissionsServices.live.changeOwner(")
+    expected_icon = expected_bounded_archive_copy(expected_icon)
     assert verify_icon_file_migration(root) == expected_icon, \
         "Icon preparation, write, finalization, verification or other behavior changed"
 
@@ -71,6 +73,7 @@ nonisolated protocol EagleFilePermissionsAccess: Sendable {
     func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool
 }
 ''', "Permission interface gained another responsibility"
+    previous["icon"] = expected_bounded_archive_copy(previous["icon"])
     return previous
 
 

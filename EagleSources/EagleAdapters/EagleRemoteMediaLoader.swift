@@ -2,6 +2,39 @@ import Foundation
 import Combine
 import ImageIO
 
+/// Metadata gates shared by local and downloaded gallery previews. Gallery
+/// artwork never needs a full-resolution decode to decide whether to display.
+nonisolated enum EagleRemoteMediaValidation {
+    static let maximumBytes = 40 * 1024 * 1024
+    static let maximumDimension = 8_192
+    static let maximumPixels = 32 * 1024 * 1024
+
+    static func localFileIsWithinLimit(_ url: URL) -> Bool {
+        guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [
+                  .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey
+              ]),
+              values.isRegularFile == true, values.isSymbolicLink != true,
+              let size = values.fileSize, size > 0, size <= maximumBytes else {
+            return false
+        }
+        return true
+    }
+
+    static func imageDataIsWithinLimit(_ data: Data) -> Bool {
+        guard !data.isEmpty, data.count <= maximumBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0,
+              width <= maximumDimension, height <= maximumDimension,
+              width * height <= maximumPixels else { return false }
+        return true
+    }
+}
+
 @MainActor
 final class EagleRemoteMediaLoader: ObservableObject {
     enum State {
@@ -54,10 +87,11 @@ final class EagleRemoteMediaLoader: ObservableObject {
                 try Task.checkCancellation()
                 guard generation == requestGeneration else { return }
                 if url.isFileURL {
+                    guard EagleRemoteMediaValidation.localFileIsWithinLimit(url) else {
+                        throw URLError(.cannotDecodeContentData)
+                    }
                     let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                    guard !data.isEmpty, data.count <= 40 * 1024 * 1024,
-                          let source = CGImageSourceCreateWithData(data as CFData, nil),
-                          CGImageSourceGetCount(source) > 0 else {
+                    guard EagleRemoteMediaValidation.imageDataIsWithinLimit(data) else {
                         throw URLError(.cannotDecodeContentData)
                     }
                     Self.cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
@@ -85,8 +119,7 @@ final class EagleRemoteMediaLoader: ObservableObject {
                     throw URLError(.cannotDecodeContentData)
                 }
                 let data = try Data(contentsOf: file, options: .mappedIfSafe)
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      CGImageSourceGetCount(source) > 0 else {
+                guard EagleRemoteMediaValidation.imageDataIsWithinLimit(data) else {
                     throw URLError(.cannotDecodeContentData)
                 }
 

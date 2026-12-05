@@ -670,7 +670,7 @@ final class IconThemeManager: ObservableObject {
             let extractDir = tempDir.appendingPathComponent("Extracted", isDirectory: true)
             try fm.createDirectory(at: extractDir, withIntermediateDirectories: true, attributes: nil)
             let archivePath = tempDir.appendingPathComponent("import.\(ext)")
-            try Data(contentsOf: workingURL).write(to: archivePath)
+            try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)
             try unzipFile(at: archivePath, to: extractDir)
             sourceDirectory = try resolveThemeSourceDirectory(from: extractDir)
         }
@@ -752,7 +752,8 @@ final class IconThemeManager: ObservableObject {
 
         var importedCount = 0
         for icon in sourceIcons {
-            guard let data = try? Data(contentsOf: icon), UIImage(data: data) != nil else {
+            guard let data = EagleIconThemeImagePolicy.validatedPNGData(at: icon),
+                  UIImage(data: data) != nil else {
                 icon_logmsg("skipped unreadable image: \(icon.lastPathComponent)")
                 continue
             }
@@ -1221,7 +1222,7 @@ final class IconThemeManager: ObservableObject {
         return candidates.filter { url in
             guard !isArchiveMetadataURL(url),
                   url.pathExtension.lowercased() == "png",
-                  let data = try? Data(contentsOf: url),
+                  let data = EagleIconThemeImagePolicy.validatedPNGData(at: url),
                   UIImage(data: data) != nil else {
                 return false
             }

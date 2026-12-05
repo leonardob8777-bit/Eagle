@@ -249,6 +249,30 @@ comprobación física.
   caché cambia solo la extensión de la carpeta `.pkpass`, sin alterar los
   componentes de ruta anteriores.
 
+## Novena pasada de estabilidad
+
+- Card reduce la imagen elegida a un máximo de 2048 píxeles por eje antes de
+  crear el PNG o PDF de Wallet. Rechaza fuentes de más de 100 megapíxeles y
+  comprueba que el resultado no supere 16 MiB antes de crear la copia o
+  escribir. Así evita una escritura cuyo readback fallaría por tamaño.
+  El selector compartido de Fotos todavía carga inicialmente la imagen antes
+  de esta reducción.
+- Las vistas previas de galería comprueban tamaño y tipo del archivo local
+  antes de leerlo: rechazan enlaces simbólicos y archivos de más de 40 MiB.
+  Tanto el contenido local como el descargado deben declarar una imagen de
+  hasta 8192 píxeles por eje y 32 megapíxeles. La validación de metadatos
+  no garantiza que todos los píxeles de un archivo truncado sean decodificables.
+- Los ZIP de temas de iconos y Passcode se copian por fragmentos, con un
+  máximo de 64 MiB. Antes de extraer, el lector limita el tema a 4096 entradas,
+  16 MiB por entrada extraída y 128 MiB expandidos; el límite de entradas se
+  aplica antes de materializar cada entrada. Los archivos auxiliares de macOS
+  que Eagle ya omitía y las rutas de recorrido rechazadas tampoco consumen
+  la cuota de expansión. Los PNG de temas
+  de iconos se validan antes de `UIImage`: máximo 16 MiB, 4096 píxeles por eje
+  y 16 megapíxeles.
+  Paquetes que superen estas cuotas se rechazan. No hay ZIP de temas incluidos
+  en el repositorio para comprobar paquetes históricos por encima de ellas.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -272,6 +296,20 @@ comprobación física.
   limpiar `card.cache` deja intacto un ancestro llamado `ancestor-cache`.
   Localización: frases y plantillas ejecutadas en Swift, con chequeo estricto
   de concurrencia.
+- Card: un JPEG de 2700 × 2700 píxeles que antes producía un PNG superior a
+  16 MiB ahora se reduce; la prueba verifica el límite antes de backup y
+  escritura. Las pruebas de copia, acceso y observación de Wallet siguen
+  pasando. Galería: una imagen real de Dock se carga; cabeceras malformadas,
+  dimensiones excesivas, archivos locales grandes y enlaces simbólicos se
+  rechazan. Los flujos restantes de red, caché, reintento y cancelación se
+  comparan con Eagle 1.0.7.
+- Temas: ZIP con más de 4096 entradas, entrada extraíble mayor de 16 MiB o
+  expansión total superior a 128 MiB se rechazan antes de escribir archivos.
+  Un ZIP con icono válido y archivos auxiliares de macOS grandes conserva el
+  icono. Una imagen PNG válida pasa; otra con dimensiones excesivas, un archivo
+  demasiado grande o un enlace simbólico se rechaza. Pasan la paridad
+  histórica del extractor, la importación de Passcode y los casos de
+  estabilidad del lector ZIP.
 - RemoteCall: pruebas con transportes simulados cubren admisión, sesión activa
   frente a cuarentena, destrucción fallida y tardía, cancelación por timeout,
   reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta

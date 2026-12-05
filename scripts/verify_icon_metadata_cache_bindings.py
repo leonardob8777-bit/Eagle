@@ -8,6 +8,28 @@ from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 
+def expected_bounded_archive_copy(source):
+    old = "            try Data(contentsOf: workingURL).write(to: archivePath)"
+    new = "            try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)"
+    assert source.count(old) == 1, "Historical icon import copy changed"
+    source = source.replace(old, new, 1)
+    for old, new in (
+        (
+            "guard let data = try? Data(contentsOf: icon), UIImage(data: data) != nil else {",
+            "guard let data = EagleIconThemeImagePolicy.validatedPNGData(at: icon),\n"
+            "                  UIImage(data: data) != nil else {",
+        ),
+        (
+            "let data = try? Data(contentsOf: url),\n                  UIImage(data: data) != nil else {",
+            "let data = EagleIconThemeImagePolicy.validatedPNGData(at: url),\n"
+            "                  UIImage(data: data) != nil else {",
+        ),
+    ):
+        assert source.count(old) == 1, "Historical icon image validation changed"
+        source = source.replace(old, new, 1)
+    return source
+
+
 def verify_icon_metadata_cache_migration(root):
     historical_paths = {
         "caller": "lara/classes/tweaks/darkboard/IconThemeManager.swift",
@@ -83,6 +105,7 @@ def verify_icon_metadata_cache_migration(root):
     ):
         assert expected.count(old) == 1, old
         expected = expected.replace(old, new, 1)
+    expected = expected_bounded_archive_copy(expected)
     assert (root / paths["caller"]).read_text() == expected, \
         "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 
@@ -128,6 +151,7 @@ nonisolated enum EagleIconCacheServices {
     assert native_before.count(old_declaration) == 1
     assert (root / native_path).read_text() == native_before.replace(old_declaration, new_declaration, 1), \
         "Native XPC cache request or reply handling changed outside the entry-point rename"
+    previous["caller"] = expected_bounded_archive_copy(previous["caller"])
     return previous
 
 
