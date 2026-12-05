@@ -1,12 +1,14 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Decode only the dimensions needed for a Wallet card. A small compressed
 /// file can otherwise expand into a very large bitmap before PNG encoding.
-enum EagleWalletCardArtworkDecoder {
+nonisolated enum EagleWalletCardArtworkDecoder {
     static let maximumDimension = 2048
     static let maximumSourcePixels: Int64 = 100_000_000
+    static let maximumPhotoFileBytes = 128 * 1024 * 1024
 
     static func decode(
         _ data: Data,
@@ -17,7 +19,16 @@ enum EagleWalletCardArtworkDecoder {
               maximumDimension > 0, maximumSourcePixels > 0,
               let source = CGImageSourceCreateWithData(
                 data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary
-              ), CGImageSourceGetCount(source) > 0,
+              ) else { return nil }
+        return decode(source: source, maximumDimension: maximumDimension,
+                      maximumSourcePixels: maximumSourcePixels)
+    }
+
+    private static func decode(
+        source: CGImageSource, maximumDimension: Int,
+        maximumSourcePixels: Int64
+    ) -> CGImage? {
+        guard CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
@@ -37,12 +48,42 @@ enum EagleWalletCardArtworkDecoder {
     static func acceptsEncodedArtwork(_ data: Data) -> Bool {
         !data.isEmpty && data.count <= EagleWalletCardImportReader.maximumSize
     }
+
+    /// PHPicker's file URL is valid only inside its completion handler. ImageIO
+    /// downsamples from that URL; the original is never loaded into a Data.
+    static func preparePhotoFile(_ url: URL) -> EagleWalletCardImportReader.Result {
+        guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey
+              ]), values.isRegularFile == true, values.isSymbolicLink != true,
+              let size = values.fileSize, size > 0 else { return .unreadable }
+        guard size <= maximumPhotoFileBytes else { return .tooLarge }
+        guard let source = CGImageSourceCreateWithURL(
+            url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary
+        ) else { return .unreadable }
+        // A detailed RGBA photo can exceed the Card readback limit even at
+        // 2048 pixels. Retry from the source URL at smaller sizes instead of
+        // rejecting a valid selection or retaining each encoded attempt.
+        for dimension in [maximumDimension, 1024, 512, 202] {
+            guard let image = decode(source: source, maximumDimension: dimension,
+                                     maximumSourcePixels: maximumSourcePixels) else { return .unreadable }
+            let encoded = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(
+                encoded, UTType.png.identifier as CFString, 1, nil
+            ) else { return .unreadable }
+            CGImageDestinationAddImage(destination, image, nil)
+            guard CGImageDestinationFinalize(destination) else { return .unreadable }
+            let data = encoded as Data
+            if acceptsEncodedArtwork(data) { return .loaded(data) }
+        }
+        return .tooLarge
+    }
 }
 
 /// Read a copied document-picker file without allowing an oversized import to
 /// allocate an unbounded Data value before CardView can validate the image.
-enum EagleWalletCardImportReader {
-    enum Result {
+nonisolated enum EagleWalletCardImportReader {
+    enum Result: Sendable {
         case loaded(Data)
         case tooLarge
         case unreadable
@@ -68,6 +109,29 @@ enum EagleWalletCardImportReader {
             return .unreadable
         }
         return data.isEmpty ? .unreadable : .loaded(data)
+    }
+}
+
+/// A picker can finish after another card has been selected or Wallet has
+/// changed. Only the current request for the same artwork may continue.
+enum EagleWalletCardPickerAdmission {
+    enum Decision: Equatable {
+        case stale
+        case unavailable
+        case ready
+    }
+
+    static func evaluate(
+        receivedRequestID: UUID, activeRequestID: UUID?,
+        selected: EagleWalletCard?, current: [EagleWalletCard],
+        sandboxReady: Bool
+    ) -> Decision {
+        guard receivedRequestID == activeRequestID else { return .stale }
+        guard sandboxReady, let selected, current.contains(where: {
+            $0.id == selected.id && $0.imgpath == selected.imgpath &&
+                $0.bgfilename == selected.bgfilename
+        }) else { return .unavailable }
+        return .ready
     }
 }
 

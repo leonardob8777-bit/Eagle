@@ -27,6 +27,13 @@ def expected_bounded_archive_copy(source):
     ):
         assert source.count(old) == 1, "Historical icon image validation changed"
         source = source.replace(old, new, 1)
+    old_single = ("guard !bundleID.isEmpty,\n"
+                  "              let image = UIImage(data: data),\n"
+                  "              let pngData = image.pngData() else {")
+    new_single = ("guard !bundleID.isEmpty,\n"
+                  "              let pngData = EagleSingleIconArtwork.normalizedPNG(data: data) else {")
+    assert source.count(old_single) == 1, "Historical single-icon import changed"
+    source = source.replace(old_single, new_single, 1)
     return source
 
 

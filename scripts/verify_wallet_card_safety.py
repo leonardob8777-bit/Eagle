@@ -14,6 +14,12 @@ VIEW = ROOT / "EagleSources/views/tweaks/CardView.swift"
 def main() -> None:
     view = VIEW.read_text()
     assert "EagleWalletCardImportReader.read(url)" in view
+    assert "CardPhotoPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)" in view
+    assert "loadFileRepresentation(forTypeIdentifier: imageType)" in view
+    assert "EagleWalletCardPickerAdmission.evaluate(" in view
+    assert "guard admission != .stale else { return }" in view
+    assert "guard admission == .ready, let card else {" in view
+    assert "ImagePicker(imageData: $pickedimgdata)" not in view
     assert "EagleWalletCardCachePath.path(for: card.dirpath)" in view
     assert 'replacingOccurrences(of: "pkpass", with: "cache")' not in view
     apply = view.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
@@ -36,6 +42,31 @@ func require(_ condition: Bool, _ message: String) {
 @main struct Verify {
     static func main() throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let requestA = UUID()
+        let requestB = UUID()
+        let cardA = EagleWalletCard(
+            id: "same-directory", imgpath: "/cards/one.png",
+            dirpath: "/cards/same-directory", bundlename: "Card",
+            bgfilename: "one.png"
+        )
+        let changedCard = EagleWalletCard(
+            id: cardA.id, imgpath: "/cards/two.png",
+            dirpath: cardA.dirpath, bundlename: cardA.bundlename,
+            bgfilename: "two.png"
+        )
+        let gate = EagleWalletCardPickerAdmission.self
+        require(gate.evaluate(receivedRequestID: requestA, activeRequestID: requestB,
+                              selected: cardA, current: [cardA], sandboxReady: true) == .stale,
+                "Late result A must not apply to request B")
+        require(gate.evaluate(receivedRequestID: requestA, activeRequestID: requestA,
+                              selected: cardA, current: [changedCard], sandboxReady: true) == .unavailable,
+                "A changed image path in the same card folder must not be accepted")
+        require(gate.evaluate(receivedRequestID: requestA, activeRequestID: requestA,
+                              selected: cardA, current: [cardA], sandboxReady: false) == .unavailable,
+                "Lost Wallet access must stop a pending picker result")
+        require(gate.evaluate(receivedRequestID: requestA, activeRequestID: requestA,
+                              selected: cardA, current: [cardA], sandboxReady: true) == .ready,
+                "Current card and request should remain usable")
         let exact = root.appendingPathComponent("exact.png")
         let oversized = root.appendingPathComponent("oversized.png")
         let empty = root.appendingPathComponent("empty.png")
@@ -97,20 +128,77 @@ func require(_ condition: Bool, _ message: String) {
                 "Reduced Card image still exceeds readback limit")
         require(EagleWalletCardArtworkDecoder.decode(jpeg, maximumSourcePixels: 1_000_000) == nil,
                 "Excessive source pixel count was accepted")
-        print("PASS: bounded import, exact cache deletion and safe JPEG-to-PNG Card output")
+        let photoURL = root.appendingPathComponent("selected-photo.jpg")
+        try jpeg.write(to: photoURL)
+        if case .loaded(let prepared) = EagleWalletCardArtworkDecoder.preparePhotoFile(photoURL) {
+            require(EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(prepared),
+                    "Photos picker prepared an oversized Card image")
+            guard let image = EagleWalletCardArtworkDecoder.decode(prepared) else {
+                preconditionFailure("Prepared Photos image is not decodable")
+            }
+            require(max(image.width, image.height) <= 2048,
+                    "Photos picker did not reduce the image before publishing")
+        } else { preconditionFailure("Photos file representation did not prepare") }
+        let largeValidJPEG = encode(
+            noiseImage(width: 4800, height: 4800),
+            type: UTType.jpeg.identifier as CFString, quality: 1.0
+        )
+        require(largeValidJPEG.count > EagleWalletCardImportReader.maximumSize &&
+                largeValidJPEG.count <= EagleWalletCardArtworkDecoder.maximumPhotoFileBytes,
+                "Fixture needs a valid photo above the Files import limit")
+        let largeValidPhoto = root.appendingPathComponent("large-valid-photo.jpg")
+        try largeValidJPEG.write(to: largeValidPhoto)
+        if case .loaded(let prepared) = EagleWalletCardArtworkDecoder.preparePhotoFile(largeValidPhoto) {
+            require(EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(prepared),
+                    "Large Photos input did not produce bounded Card artwork")
+        } else { preconditionFailure("Valid Photos input above 16 MiB was rejected") }
+        let detailedRGBA = encode(
+            noiseImage(width: 2048, height: 2048, randomAlpha: true),
+            type: UTType.png.identifier as CFString
+        )
+        require(detailedRGBA.count > EagleWalletCardImportReader.maximumSize &&
+                detailedRGBA.count <= EagleWalletCardArtworkDecoder.maximumPhotoFileBytes,
+                "Fixture needs a valid detailed RGBA PNG above the output limit")
+        let detailedPhoto = root.appendingPathComponent("detailed-rgba.png")
+        try detailedRGBA.write(to: detailedPhoto)
+        if case .loaded(let prepared) = EagleWalletCardArtworkDecoder.preparePhotoFile(detailedPhoto) {
+            require(EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(prepared),
+                    "Detailed RGBA Photos input did not produce bounded Card artwork")
+            guard let image = EagleWalletCardArtworkDecoder.decode(prepared) else {
+                preconditionFailure("Detailed RGBA Photos output is not decodable")
+            }
+            require(max(image.width, image.height) < 2048,
+                    "Detailed RGBA Photos output did not exercise the smaller-size fallback")
+        } else { preconditionFailure("Valid detailed RGBA Photos input was rejected") }
+        let symlinkPhoto = root.appendingPathComponent("linked-photo.jpg")
+        try FileManager.default.createSymbolicLink(at: symlinkPhoto, withDestinationURL: photoURL)
+        if case .unreadable = EagleWalletCardArtworkDecoder.preparePhotoFile(symlinkPhoto) {
+        } else { preconditionFailure("Photos file symlink was accepted") }
+        let largePhoto = root.appendingPathComponent("large-photo.jpg")
+        try Data().write(to: largePhoto)
+        let handle = try FileHandle(forWritingTo: largePhoto)
+        try handle.truncate(atOffset: UInt64(EagleWalletCardArtworkDecoder.maximumPhotoFileBytes + 1))
+        try handle.close()
+        if case .tooLarge = EagleWalletCardArtworkDecoder.preparePhotoFile(largePhoto) {
+        } else { preconditionFailure("Photos input over 128 MiB was accepted") }
+        if case .unreadable = EagleWalletCardArtworkDecoder.preparePhotoFile(empty) {
+        } else { preconditionFailure("Empty Photos input was accepted") }
+        print("PASS: Card picker identity, large JPEG and detailed RGBA Photos, bounded output and exact cache deletion")
     }
 
-    private static func noiseImage(width: Int, height: Int) -> CGImage {
+    private static func noiseImage(width: Int, height: Int, randomAlpha: Bool = false) -> CGImage {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         pixels.withUnsafeMutableBytes { raw in
             arc4random_buf(raw.baseAddress!, raw.count)
         }
-        for offset in stride(from: 3, to: pixels.count, by: 4) { pixels[offset] = 255 }
+        if !randomAlpha {
+            for offset in stride(from: 3, to: pixels.count, by: 4) { pixels[offset] = 255 }
+        }
         let provider = CGDataProvider(data: Data(pixels) as CFData)!
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            bitmapInfo: CGBitmapInfo(rawValue: (randomAlpha ? CGImageAlphaInfo.last : .premultipliedLast).rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
         )!
     }
@@ -135,7 +223,9 @@ func require(_ condition: Bool, _ message: String) {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(SOURCE), str(fixture_file), "-o", str(binary),
+            str(SOURCE),
+            str(ROOT / "EagleSources/EagleServices/Wallet/EagleWalletCardDiscovery.swift"),
+            str(fixture_file), "-o", str(binary),
         ], check=True, cwd=ROOT)
         subprocess.run([str(binary), str(temp)], check=True, cwd=ROOT)
 

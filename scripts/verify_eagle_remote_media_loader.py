@@ -17,14 +17,23 @@ expected_adapter = subprocess.run(
     cwd=repo, check=True, capture_output=True, text=True,
 ).stdout
 adapter = (repo / adapter_path).read_text()
-# Project the bounded metadata gate out of the current loader, then compare
-# every untouched request, cache, cancellation and retry path with 1.0.7.
+# Project the bounded metadata and MIME-cache corrections out, then compare
+# every untouched request, cancellation and retry path with 1.0.7.
 gate = declaration(adapter, "nonisolated enum EagleRemoteMediaValidation")
 assert adapter.count(gate) == 1
 gate_comment = ("/// Metadata gates shared by local and downloaded gallery previews. Gallery\n"
                 "/// artwork never needs a full-resolution decode to decide whether to display.\n")
 assert adapter.count(gate_comment + gate) == 1
 projected = adapter.replace(gate_comment + gate + "\n\n", "", 1)
+cache_entry = declaration(projected, "private final class EagleRemoteMediaCacheEntry")
+assert projected.count(cache_entry + "\n\n") == 1
+projected = projected.replace(cache_entry + "\n\n", "", 1)
+assert projected.count("NSCache<NSURL, EagleRemoteMediaCacheEntry>") == 2
+projected = projected.replace("NSCache<NSURL, EagleRemoteMediaCacheEntry>", "NSCache<NSURL, NSData>")
+new_cached = declaration(projected, "        if !forceRefresh, let cached = Self.cache.object(")
+old_cached = declaration(expected_adapter, "        if !forceRefresh, let cached = Self.cache.object(")
+assert "cached.mimeType" in new_cached and "cached.data" in new_cached
+projected = projected.replace(new_cached, old_cached, 1)
 new_local = declaration(projected, "                if url.isFileURL {")
 old_local = declaration(expected_adapter, "                if url.isFileURL {")
 assert "EagleRemoteMediaValidation.localFileIsWithinLimit(url)" in new_local
@@ -35,7 +44,24 @@ old_remote = ("                guard let source = CGImageSourceCreateWithData(da
               "                      CGImageSourceGetCount(source) > 0 else {")
 assert projected.count(new_remote) == 1 and expected_adapter.count(old_remote) == 1
 projected = projected.replace(new_remote, old_remote, 1)
-assert projected == expected_adapter, "Loader paths beyond the bounded image gate differ from Eagle 1.0.7"
+new_remote_cache = '''                let type = Self.mimeType(for: url, response: response)
+                Self.cache.setObject(
+                    EagleRemoteMediaCacheEntry(data: data, mimeType: type),
+                    forKey: url as NSURL, cost: data.count
+                )
+                guard generation == requestGeneration else { return }
+                state = .loaded(data, type, requestGeneration)'''
+old_remote_cache = '''                Self.cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
+                guard generation == requestGeneration else { return }
+                state = .loaded(
+                    data,
+                    Self.mimeType(for: url, response: response),
+                    requestGeneration
+                )'''
+assert projected.count(new_remote_cache) == 1
+assert expected_adapter.count(old_remote_cache) == 1
+projected = projected.replace(new_remote_cache, old_remote_cache, 1)
+assert projected == expected_adapter, "Loader paths beyond validated media and MIME cache differ from Eagle 1.0.7"
 
 current_view, _ = verify_sources(repo)
 assert current_view.count("@StateObject private var loader = EagleRemoteMediaLoader()") == 1
@@ -43,5 +69,5 @@ assert current_view.count("EagleRemoteMediaLoader.clearCache()") == 1
 assert all(name not in adapter for name in (
     "laramgr", "EagleAccessManager", "DarkSword", "RemoteCall", "LaraL10n", "SwiftUI", "WebKit",
 )), "Eagle-owned loader gained a screen or native engine dependency"
-print("PASS: media requests, cache, retries and cancellation match Eagle 1.0.7 outside bounded image validation")
+print("PASS: media requests, cache limits, retries and cancellation match Eagle 1.0.7 outside validation and cached MIME")
 print("PASS: owned preview and gallery composition preserve public view behavior and loader wiring")

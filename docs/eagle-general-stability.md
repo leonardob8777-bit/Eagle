@@ -255,8 +255,6 @@ comprobación física.
   crear el PNG o PDF de Wallet. Rechaza fuentes de más de 100 megapíxeles y
   comprueba que el resultado no supere 16 MiB antes de crear la copia o
   escribir. Así evita una escritura cuyo readback fallaría por tamaño.
-  El selector compartido de Fotos todavía carga inicialmente la imagen antes
-  de esta reducción.
 - Las vistas previas de galería comprueban tamaño y tipo del archivo local
   antes de leerlo: rechazan enlaces simbólicos y archivos de más de 40 MiB.
   Tanto el contenido local como el descargado deben declarar una imagen de
@@ -272,6 +270,29 @@ comprobación física.
   y 16 megapíxeles.
   Paquetes que superen estas cuotas se rechazan. No hay ZIP de temas incluidos
   en el repositorio para comprobar paquetes históricos por encima de ellas.
+
+## Décima pasada de estabilidad
+
+- Card usa un selector de Fotos propio que prepara la representación temporal
+  dentro de su callback: admite una foto de hasta 128 MiB sin cargarla entera
+  en memoria, reduce con ImageIO a 2048 píxeles o menos si el PNG excede
+  16 MiB, y comprueba el resultado antes de entregarlo a la vista. Archivos
+  mantiene el límite de 16 MiB de entrada. El selector de Passcode permanece
+  intacto. Fotos y Archivos llevan un identificador por solicitud; al recibir
+  la imagen, Card confirma que sigue disponible el
+  mismo fondo y el acceso sandbox antes de aplicar. La interacción real del
+  selector aún necesita prueba en iPhone.
+- El icono manual valida el archivo seleccionado antes de decodificarlo:
+  máximo 64 MiB de entrada y 100 megapíxeles, reducción a 1024 píxeles o
+  menos para que el PNG final no exceda 8 MiB. El gestor repite la
+  normalización si recibe los bytes directamente. Los paquetes de temas
+  conservan sus límites separados.
+- La lectura de plists por la ruta de preferencias abre un archivo regular y
+  lee como máximo 16 MiB. También rechaza la salida serializada que exceda
+  ese tamaño antes de llamar al escritor, conservando el destino anterior.
+- La caché de vistas previas guarda el tipo MIME junto a los bytes. Una
+  animación recibida como `image/gif` conserva ese tipo al mostrarse de nuevo
+  aunque su URL no tenga extensión.
 
 ## Verificación local
 
@@ -310,6 +331,15 @@ comprobación física.
   demasiado grande o un enlace simbólico se rechaza. Pasan la paridad
   histórica del extractor, la importación de Passcode y los casos de
   estabilidad del lector ZIP.
+- Card/Fotos: archivo temporal grande, JPEG válido reducido, PNG RGBA detallado
+  aceptado con escala menor, resultado acotado y selección tardía asociada a
+  la solicitud vigente. Icono manual: PNG grande válido, PNG RGBA de 16 bits
+  aceptado con escala menor, dimensiones extremas, archivo local superior a
+  64 MiB, enlace simbólico y entrada inválida. Preferencias: plist de más de 16 MiB
+  y salida serializada excesiva se rechazan sin invocar el escritor ni alterar
+  el archivo. Un servidor local reproduce el cambio incorrecto de MIME de
+  una animación GIF sin extensión después de entrar en caché; ahora conserva
+  el MIME HTTP.
 - RemoteCall: pruebas con transportes simulados cubren admisión, sesión activa
   frente a cuarentena, destrucción fallida y tardía, cancelación por timeout,
   reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta

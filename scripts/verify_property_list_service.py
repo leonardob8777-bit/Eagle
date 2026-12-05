@@ -73,6 +73,28 @@ try PropertyListSerialization.data(fromPropertyList: ["array"], format: .binary,
     .write(to: invalid)
 require(EaglePropertyListService.get(path: invalid.path, key: "anything").message.contains("Property list root is not a dictionary."), "Invalid root message changed")
 
+let oversized = root.appendingPathComponent("oversized.plist")
+FileManager.default.createFile(atPath: oversized.path, contents: nil)
+let oversizedHandle = try FileHandle(forWritingTo: oversized)
+try oversizedHandle.truncate(atOffset: UInt64(EaglePropertyListService.maximumDocumentBytes + 1))
+try oversizedHandle.close()
+require(EaglePropertyListService.get(path: oversized.path, key: "anything").message.contains("exceeds 16 MiB"),
+        "Oversized plist was read before admission")
+var oversizedWrites = 0
+let oversizedSet = EaglePropertyListService.set(path: oversized.path, key: ("new", "value")) { _, _ in
+    oversizedWrites += 1
+    return (true, "unexpected")
+}
+require(!oversizedSet.ok && oversizedWrites == 0, "Oversized plist reached the writer")
+let oversizedSize = (try FileManager.default.attributesOfItem(atPath: oversized.path)[.size] as? NSNumber)?.intValue
+require(oversizedSize == EaglePropertyListService.maximumDocumentBytes + 1,
+        "Rejected plist changed on disk")
+
+let linked = root.appendingPathComponent("linked.plist")
+try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: target)
+require(EaglePropertyListService.get(path: linked.path, key: "keep").value as? String == "original",
+        "Existing symlink-to-regular-file reads changed")
+
 let originalTargetBytes = try Data(contentsOf: target)
 let validated = try EaglePropertyListService.validatedOverwriteData(initial, targetPath: target.path)
 require(validated.starts(with: Data("bplist".utf8)), "Validated overwrite must produce a binary plist")
@@ -85,6 +107,7 @@ let issueCases: [(EaglePropertyListService.WriteValidationIssue, String, String,
     (.invalidStructure, "Invalid Property List", "The plist is invalid and cannot be written safely.", "Invalid plist structure."),
     (.emptySerializedData, "Refusing Empty Plist Write", "The generated plist would become 0 bytes after overwrite. Operation cancelled.", "Serialized plist data is empty."),
     (.invalidSerializedData, "Invalid Serialized Property List", "The generated plist failed validation after serialization.", "Serialized plist validation failed."),
+    (.oversizedSerializedData, "Property List Too Large", "The generated plist exceeds 16 MiB. No changes were made.", "Serialized plist exceeds 16 MiB."),
 ]
 for (issue, title, body, message) in issueCases {
     require(issue.title == title && issue.body == body && issue.message == message, "Validation alert or error text changed")
@@ -105,6 +128,21 @@ do {
 }
 let afterRejection = try Data(contentsOf: target)
 require(afterRejection == originalTargetBytes, "Rejected validation must not write target")
+let hugeValue = Data(repeating: 0x4f, count: EaglePropertyListService.maximumDocumentBytes)
+var hugeWrites = 0
+let hugeSet = EaglePropertyListService.set(path: target.path, key: ("huge", hugeValue)) { _, _ in
+    hugeWrites += 1
+    return (true, "unexpected")
+}
+require(!hugeSet.ok && hugeWrites == 0, "Oversized serialized plist reached the writer")
+do {
+    _ = try EaglePropertyListService.validatedOverwriteData(["huge": hugeValue], targetPath: target.path)
+    fatalError("Oversized serialized document was accepted")
+} catch let issue as EaglePropertyListService.WriteValidationIssue {
+    require(issue == .oversizedSerializedData, "Oversized document returned the wrong issue")
+}
+let afterOversizedOutput = try Data(contentsOf: target)
+require(afterOversizedOutput == originalTargetBytes, "Oversized output changed the target")
 print("PASS: plist preservation, binary format, force, removal, failed writes and pre-write validation/alerts")
 '''
     )

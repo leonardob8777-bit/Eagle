@@ -569,8 +569,7 @@ struct DarkBoardView: View {
 
         do {
             if url.pathExtension.lowercased() == "png" {
-                let data = try Data(contentsOf: url)
-                guard UIImage(data: data) != nil else {
+                guard let data = EagleSingleIconArtwork.preparedPNG(at: url) else {
                     throw NSError(
                         domain: "IconThemer",
                         code: 11,

@@ -35,6 +35,16 @@ nonisolated enum EagleRemoteMediaValidation {
     }
 }
 
+private final class EagleRemoteMediaCacheEntry {
+    let data: Data
+    let mimeType: String
+
+    init(data: Data, mimeType: String) {
+        self.data = data
+        self.mimeType = mimeType
+    }
+}
+
 @MainActor
 final class EagleRemoteMediaLoader: ObservableObject {
     enum State {
@@ -43,8 +53,8 @@ final class EagleRemoteMediaLoader: ObservableObject {
         case failed
     }
 
-    private static let cache: NSCache<NSURL, NSData> = {
-        let cache = NSCache<NSURL, NSData>()
+    private static let cache: NSCache<NSURL, EagleRemoteMediaCacheEntry> = {
+        let cache = NSCache<NSURL, EagleRemoteMediaCacheEntry>()
         // Room for every thumbnail of a gallery, so scrolling back does not download them again.
         cache.countLimit = 80
         cache.totalCostLimit = 48 * 1024 * 1024
@@ -74,11 +84,7 @@ final class EagleRemoteMediaLoader: ObservableObject {
         state = .loading
 
         if !forceRefresh, let cached = Self.cache.object(forKey: url as NSURL) {
-            state = .loaded(
-                cached as Data,
-                Self.mimeType(for: url, response: nil),
-                requestGeneration
-            )
+            state = .loaded(cached.data, cached.mimeType, requestGeneration)
             return
         }
 
@@ -94,9 +100,13 @@ final class EagleRemoteMediaLoader: ObservableObject {
                     guard EagleRemoteMediaValidation.imageDataIsWithinLimit(data) else {
                         throw URLError(.cannotDecodeContentData)
                     }
-                    Self.cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
+                    let type = Self.mimeType(for: url, response: nil)
+                    Self.cache.setObject(
+                        EagleRemoteMediaCacheEntry(data: data, mimeType: type),
+                        forKey: url as NSURL, cost: data.count
+                    )
                     guard generation == requestGeneration else { return }
-                    state = .loaded(data, Self.mimeType(for: url, response: nil), requestGeneration)
+                    state = .loaded(data, type, requestGeneration)
                     return
                 }
                 var request = URLRequest(url: url)
@@ -123,13 +133,13 @@ final class EagleRemoteMediaLoader: ObservableObject {
                     throw URLError(.cannotDecodeContentData)
                 }
 
-                Self.cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
-                guard generation == requestGeneration else { return }
-                state = .loaded(
-                    data,
-                    Self.mimeType(for: url, response: response),
-                    requestGeneration
+                let type = Self.mimeType(for: url, response: response)
+                Self.cache.setObject(
+                    EagleRemoteMediaCacheEntry(data: data, mimeType: type),
+                    forKey: url as NSURL, cost: data.count
                 )
+                guard generation == requestGeneration else { return }
+                state = .loaded(data, type, requestGeneration)
                 return
             } catch is CancellationError {
                 return

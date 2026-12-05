@@ -1,11 +1,18 @@
+import Darwin
 import Foundation
 
 /// Property-list preparation is independent of the access route used to write
 /// the resulting bytes. The supplied writer keeps the caller's existing
 /// sandbox and VFS fallback policy.
 nonisolated enum EaglePropertyListService {
+    static let maximumDocumentBytes = 16 * 1024 * 1024
+
     private struct InvalidRoot: Error, CustomStringConvertible {
         var description: String { "Property list root is not a dictionary." }
+    }
+
+    private struct InvalidDocument: Error, CustomStringConvertible {
+        var description: String { "Property list is unreadable or exceeds 16 MiB." }
     }
 
     enum WriteValidationIssue: Error, Equatable {
@@ -13,6 +20,7 @@ nonisolated enum EaglePropertyListService {
         case invalidStructure
         case emptySerializedData
         case invalidSerializedData
+        case oversizedSerializedData
 
         var title: String {
             switch self {
@@ -20,6 +28,7 @@ nonisolated enum EaglePropertyListService {
             case .invalidStructure: "Invalid Property List"
             case .emptySerializedData: "Refusing Empty Plist Write"
             case .invalidSerializedData: "Invalid Serialized Property List"
+            case .oversizedSerializedData: "Property List Too Large"
             }
         }
 
@@ -33,6 +42,8 @@ nonisolated enum EaglePropertyListService {
                 "The generated plist would become 0 bytes after overwrite. Operation cancelled."
             case .invalidSerializedData:
                 "The generated plist failed validation after serialization."
+            case .oversizedSerializedData:
+                "The generated plist exceeds 16 MiB. No changes were made."
             }
         }
 
@@ -42,6 +53,7 @@ nonisolated enum EaglePropertyListService {
             case .invalidStructure: "Invalid plist structure."
             case .emptySerializedData: "Serialized plist data is empty."
             case .invalidSerializedData: "Serialized plist validation failed."
+            case .oversizedSerializedData: "Serialized plist exceeds 16 MiB."
             }
         }
     }
@@ -69,6 +81,9 @@ nonisolated enum EaglePropertyListService {
         )
         if data.isEmpty || data.count == 0 {
             throw WriteValidationIssue.emptySerializedData
+        }
+        guard data.count <= maximumDocumentBytes else {
+            throw WriteValidationIssue.oversizedSerializedData
         }
 
         do {
@@ -107,6 +122,7 @@ nonisolated enum EaglePropertyListService {
                 format: .binary,
                 options: 0
             )
+            guard data.count <= maximumDocumentBytes else { throw InvalidDocument() }
             let result = overwrite(path, data)
             if result.ok {
                 return (true, "overwrote plist at path \(path)")
@@ -134,7 +150,25 @@ nonisolated enum EaglePropertyListService {
     }
 
     private static func loadDictionary(from url: URL) throws -> NSMutableDictionary {
-        let data = try Data(contentsOf: url)
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var info = stat()
+        guard Darwin.fstat(handle.fileDescriptor, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_size > 0,
+              info.st_size <= maximumDocumentBytes else {
+            throw InvalidDocument()
+        }
+        var data = Data()
+        data.reserveCapacity(Int(info.st_size))
+        while true {
+            let remaining = maximumDocumentBytes - data.count
+            let chunk = try handle.read(upToCount: min(64 * 1024, remaining + 1))
+            guard let chunk, !chunk.isEmpty else { break }
+            data.append(chunk)
+            guard data.count <= maximumDocumentBytes else { throw InvalidDocument() }
+        }
+        guard data.count == Int(info.st_size) else { throw InvalidDocument() }
         var format = PropertyListSerialization.PropertyListFormat.binary
         let plist = try PropertyListSerialization.propertyList(
             from: data,

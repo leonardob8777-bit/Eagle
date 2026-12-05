@@ -7,6 +7,7 @@
 
 import SwiftUI
 import PDFKit
+import PhotosUI
 import UniformTypeIdentifiers
 
 enum replaceoption: String, CaseIterable, Identifiable {
@@ -14,6 +15,12 @@ enum replaceoption: String, CaseIterable, Identifiable {
     case files = "Archivos"
     
     var id: String { self.rawValue }
+}
+
+private struct CardPickedImage {
+    let id = UUID()
+    let requestID: UUID
+    let result: EagleWalletCardImportReader.Result
 }
 
 struct CardView: View {
@@ -28,7 +35,8 @@ struct CardView: View {
     @State private var showimgpicker = false
     @State private var showdocpicker = false
     @State private var pendingcard: carditem?
-    @State private var pickedimgdata: Data?
+    @State private var imageRequestID: UUID?
+    @State private var pickedImage: CardPickedImage?
     @State private var shownumbereditor = false
     @State private var cardnuminput = ""
     @State private var currentcardnum = ""
@@ -256,6 +264,7 @@ struct CardView: View {
                             ending: readcardnum(for: card).flatMap { $0.isEmpty ? nil : $0 },
                             onreplace: { card, option in
                                 pendingcard = card
+                                imageRequestID = UUID()
                                 switch option {
                                 case .photos:
                                     showimgpicker = true
@@ -356,10 +365,10 @@ struct CardView: View {
                 : EagleLocalization.text(en: "Current ending: \(currentcardnum)", es: "Terminación actual: \(currentcardnum)"))
         }
         .sheet(isPresented: $showimgpicker) {
-            ImagePicker(imageData: $pickedimgdata)
+            CardPhotoPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)
         }
         .sheet(isPresented: $showdocpicker) {
-            CardImageDocumentPicker(imgdata: $pickedimgdata, errorMessage: $status)
+            CardImageDocumentPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)
         }
         .sheet(item: $galleryCard) { card in
             CardThemeGalleryView(
@@ -394,11 +403,41 @@ struct CardView: View {
                 }
             )
         }
-        .onChange(of: pickedimgdata) { _ in
-            guard let card = pendingcard, let data = pickedimgdata else { return }
+        .onChange(of: pickedImage?.id) { _ in
+            guard let received = pickedImage else { return }
+            pickedImage = nil
+            let admission = EagleWalletCardPickerAdmission.evaluate(
+                receivedRequestID: received.requestID,
+                activeRequestID: imageRequestID,
+                selected: pendingcard,
+                current: cards,
+                sandboxReady: access.sandboxReady
+            )
+            guard admission != .stale else { return }
+            let card = pendingcard
             pendingcard = nil
-            pickedimgdata = nil
-            applyreplace(card: card, imgdata: data)
+            imageRequestID = nil
+            guard admission == .ready, let card else {
+                status = EagleLocalization.text(
+                    en: "Card access changed. Search for cards again before applying.",
+                    es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+                )
+                return
+            }
+            switch received.result {
+            case .loaded(let data):
+                applyreplace(card: card, imgdata: data)
+            case .tooLarge:
+                status = EagleLocalization.text(
+                    en: "The selected image exceeds Card's size limits. No card was changed.",
+                    es: "La imagen seleccionada supera los límites de tamaño de Card. No se cambió la tarjeta."
+                )
+            case .unreadable:
+                status = EagleLocalization.text(
+                    en: "The selected image could not be read. No card was changed.",
+                    es: "No se pudo leer la imagen seleccionada. No se cambió la tarjeta."
+                )
+            }
         }
         .onAppear {
             if access.sandboxReady {
@@ -769,9 +808,52 @@ struct CardView: View {
 
 }
 
-struct CardImageDocumentPicker: UIViewControllerRepresentable {
-    @Binding var imgdata: Data?
-    @Binding var errorMessage: String?
+private struct CardPhotoPicker: UIViewControllerRepresentable {
+    let requestID: UUID
+    @Binding var selection: CardPickedImage?
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images
+        configuration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let parent: CardPhotoPicker
+
+        init(_ parent: CardPhotoPicker) { self.parent = parent }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            parent.dismiss()
+            guard let provider = results.first?.itemProvider else { return }
+            let imageType = provider.registeredTypeIdentifiers.first {
+                UTType($0)?.conforms(to: .image) == true
+            } ?? UTType.image.identifier
+            // The provider deletes this URL when the callback returns. Keep
+            // bounded decoding inside the callback, then publish only Data.
+            provider.loadFileRepresentation(forTypeIdentifier: imageType) { url, _ in
+                let result = url.map(EagleWalletCardArtworkDecoder.preparePhotoFile) ?? .unreadable
+                DispatchQueue.main.async {
+                    self.parent.selection = CardPickedImage(
+                        requestID: self.parent.requestID, result: result
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct CardImageDocumentPicker: UIViewControllerRepresentable {
+    let requestID: UUID
+    @Binding var selection: CardPickedImage?
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let types: [UTType] = [.png, .jpeg, .image]
@@ -796,20 +878,10 @@ struct CardImageDocumentPicker: UIViewControllerRepresentable {
             _ = url.startAccessingSecurityScopedResource()
             defer { url.stopAccessingSecurityScopedResource() }
 
-            switch EagleWalletCardImportReader.read(url) {
-            case .loaded(let data):
-                parent.imgdata = data
-            case .tooLarge:
-                parent.errorMessage = EagleLocalization.text(
-                    en: "The selected image exceeds the 16 MB limit. No card was changed.",
-                    es: "La imagen seleccionada supera el límite de 16 MB. No se cambió la tarjeta."
-                )
-            case .unreadable:
-                parent.errorMessage = EagleLocalization.text(
-                    en: "The selected image could not be read. No card was changed.",
-                    es: "No se pudo leer la imagen seleccionada. No se cambió la tarjeta."
-                )
-            }
+            parent.selection = CardPickedImage(
+                requestID: parent.requestID,
+                result: EagleWalletCardImportReader.read(url)
+            )
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}

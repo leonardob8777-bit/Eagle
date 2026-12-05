@@ -698,8 +698,7 @@ final class IconThemeManager: ObservableObject {
     func importSingleIcon(data: Data, for bundleID: String) throws -> EagleIconTheme {
         createDirectoriesIfNeeded()
         guard !bundleID.isEmpty,
-              let image = UIImage(data: data),
-              let pngData = image.pngData() else {
+              let pngData = EagleSingleIconArtwork.normalizedPNG(data: data) else {
             throw NSError(
                 domain: "IconThemer",
                 code: 11,
