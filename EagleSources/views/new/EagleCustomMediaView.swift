@@ -114,9 +114,14 @@ struct EagleCustomMediaView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(EagleLocalization.text(en: "Done", es: "Listo")) { dismiss() }
+                Button(EagleLocalization.text(en: "Done", es: "Listo")) {
+                    guard !importing && !applying else { return }
+                    dismiss()
+                }
+                .disabled(importing || applying)
             }
         }
+        .interactiveDismissDisabled(importing || applying)
         .safeAreaInset(edge: .bottom) { applyBar }
         .confirmationDialog(
             EagleLocalization.text(en: "Delete this imported media?", es: "¿Eliminar este archivo importado?"),
@@ -297,6 +302,7 @@ struct EagleCustomMediaView: View {
             statusSucceeded = result.0
             activeID = UserDefaults.standard.string(forKey: activeKey)
             applying = false
+            EagleNotifications.shared.result(result.0, title: title, message: result.1)
         }
     }
 
@@ -318,6 +324,7 @@ struct EagleCustomMediaView: View {
             statusSucceeded = result.0
             activeID = UserDefaults.standard.string(forKey: activeKey)
             applying = false
+            EagleNotifications.shared.result(result.0, title: title, message: result.1)
         }
     }
 
@@ -503,11 +510,18 @@ struct EagleCustomMediaView: View {
         }
         do {
             let asset = try await library.importItem(item, for: surface)
-            try Task.checkCancellation()
+            // A successful save has already committed the library index.
+            // Do not discard that result if presentation cancellation races
+            // with the final await.
+            let savedMessage = EagleLocalization.text(en: "Saved in Eagle.", es: "Guardado en Eagle.")
+            guard isVisible else {
+                EagleNotifications.shared.result(true, title: title, message: savedMessage)
+                return
+            }
             selectedID = asset.id
             draftEdit = asset.edit
             synchronizeSelection()
-            status = EagleLocalization.text(en: "Saved in Eagle.", es: "Guardado en Eagle.")
+            status = savedMessage
             statusSucceeded = true
         } catch is CancellationError {
             return

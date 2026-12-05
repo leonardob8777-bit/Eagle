@@ -308,6 +308,7 @@ APP_SERVICE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleServices/Wallet/EagleWalletPassDocument.swift",
     "EagleServices/Wallet/EagleWalletCardAccess.swift",
     "EagleServices/Wallet/EagleWalletCardFileAccess.swift",
+    "EagleServices/Wallet/EagleWalletCardSafety.swift",
     "EagleServices/Wallet/EagleWalletCardDiscovery.swift",
     "EagleServices/Preferences/EagleLiquidGlassDocumentStore.swift",
     "EagleServices/Preferences/EagleLiquidGlassAccess.swift",

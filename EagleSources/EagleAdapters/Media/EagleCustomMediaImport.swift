@@ -226,7 +226,7 @@ enum EagleCustomMediaImport {
         } onCancel: { worker.cancel() }
     }
 
-    nonisolated private static func video(file: EagleCustomMediaTemporaryFile, format: EagleCustomMediaFormat) async throws -> EagleCustomMediaPrepared {
+    nonisolated static func video(file: EagleCustomMediaTemporaryFile, format: EagleCustomMediaFormat) async throws -> EagleCustomMediaPrepared {
         try Task.checkCancellation()
         let url = file.url
         let size = try EagleCustomMediaDecoder.regularFileSize(url)
@@ -250,11 +250,16 @@ enum EagleCustomMediaImport {
             throw EagleCustomMediaError.invalidDimensions
         }
         try Task.checkCancellation()
+        let firstFrameSecond = await EagleCustomMediaVideoTimeline.firstFrameSecond(
+            for: track, duration: duration.seconds
+        )
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: EagleCustomMediaPolicy.thumbnailDimension,
                                        height: EagleCustomMediaPolicy.thumbnailDimension)
-        let frame = try generator.copyCGImage(at: .zero, actualTime: nil)
+        let frame = try generator.copyCGImage(
+            at: CMTime(seconds: firstFrameSecond, preferredTimescale: 600_000), actualTime: nil
+        )
         guard let thumbnail = EagleCustomMediaDecoder.jpeg(frame, quality: 0.78),
               thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes else {
             throw EagleCustomMediaError.invalidVideo

@@ -359,7 +359,7 @@ struct CardView: View {
             ImagePicker(imageData: $pickedimgdata)
         }
         .sheet(isPresented: $showdocpicker) {
-            CardImageDocumentPicker(imgdata: $pickedimgdata)
+            CardImageDocumentPicker(imgdata: $pickedimgdata, errorMessage: $status)
         }
         .sheet(item: $galleryCard) { card in
             CardThemeGalleryView(
@@ -752,13 +752,7 @@ struct CardView: View {
 
     private func clearcache(for card: carditem) {
         let fm = FileManager.default
-        let dir = card.dirpath
-        let cachepath: String
-        if dir.lowercased().hasSuffix(".pkpass") {
-            cachepath = dir.replacingOccurrences(of: "pkpass", with: "cache")
-        } else {
-            cachepath = dir + ".cache"
-        }
+        let cachepath = EagleWalletCardCachePath.path(for: card.dirpath)
         if fm.fileExists(atPath: cachepath) {
             try? fm.removeItem(atPath: cachepath)
         }
@@ -769,6 +763,7 @@ struct CardView: View {
 
 struct CardImageDocumentPicker: UIViewControllerRepresentable {
     @Binding var imgdata: Data?
+    @Binding var errorMessage: String?
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let types: [UTType] = [.png, .jpeg, .image]
@@ -793,8 +788,19 @@ struct CardImageDocumentPicker: UIViewControllerRepresentable {
             _ = url.startAccessingSecurityScopedResource()
             defer { url.stopAccessingSecurityScopedResource() }
 
-            if let data = try? Data(contentsOf: url) {
+            switch EagleWalletCardImportReader.read(url) {
+            case .loaded(let data):
                 parent.imgdata = data
+            case .tooLarge:
+                parent.errorMessage = EagleLocalization.text(
+                    en: "The selected image exceeds the 16 MB limit. No card was changed.",
+                    es: "La imagen seleccionada supera el límite de 16 MB. No se cambió la tarjeta."
+                )
+            case .unreadable:
+                parent.errorMessage = EagleLocalization.text(
+                    en: "The selected image could not be read. No card was changed.",
+                    es: "No se pudo leer la imagen seleccionada. No se cambió la tarjeta."
+                )
             }
         }
 

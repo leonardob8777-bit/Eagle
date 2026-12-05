@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// App-container persistence for imported media. The index is published only
 /// after the media and thumbnail are complete. A failed import leaves the
@@ -107,11 +108,18 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
                 let isStaging = !thumbnail && Self.isOwnedStagingName(name)
                 guard isStaging || Self.isOwnedAssetName(name, thumbnail: thumbnail),
                       !liveNames.contains(name) else { continue }
-                guard (try? fm.destinationOfSymbolicLink(atPath: url.path)) == nil,
-                      let attributes = try? fm.attributesOfItem(atPath: url.path),
-                      attributes[.type] as? FileAttributeType == .typeRegular,
-                      let modified = attributes[.modificationDate] as? Date,
-                      modified <= deadline else { continue }
+                var info = stat()
+                let metadata = url.path.withCString { Darwin.lstat($0, &info) }
+                guard metadata == 0,
+                      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { continue }
+                // FileManager.copyItem preserves a source's old modification
+                // date. The inode change time stays recent for a new copy,
+                // so an in-flight import must pass both age checks.
+                let modified = TimeInterval(info.st_mtimespec.tv_sec) +
+                    TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
+                let changed = TimeInterval(info.st_ctimespec.tv_sec) +
+                    TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000
+                guard max(modified, changed) <= deadline.timeIntervalSince1970 else { continue }
                 do {
                     try fm.removeItem(at: url)
                     removed += 1

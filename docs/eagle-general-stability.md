@@ -98,8 +98,10 @@ comprobación física.
   entradas y limpia hasta 32 archivos huérfanos antiguos por apertura, solo
   con índice válido y nombres exactos creados por Eagle. Conserva recursos
   activos, enlaces simbólicos, archivos ajenos y archivos de importación
-  recientes. No cambia Apply ni demuestra un efecto de Dock o Island en
-  nuevas versiones de iOS.
+  recientes. La edad de limpieza exige tanto modificación como cambio de inode
+  antiguos: FileManager puede copiar un video reciente conservando la fecha
+  antigua del original. No cambia Apply ni demuestra un efecto de Dock o
+  Island en nuevas versiones de iOS.
 - Los traductores chino, ruso y vietnamita declaran explícitamente su acceso
   no aislado y conservan la caché protegida por lock. Se añadieron 39 mensajes
   recientes de Apply, Restore y compatibilidad a los tres idiomas.
@@ -230,6 +232,23 @@ comprobación física.
   galería y ajustes cuando no hay nada aplicado, sin relajar la verificación
   del PID cuando sí hay un efecto activo.
 
+## Octava pasada de estabilidad
+
+- La limpieza de medios propios comprueba también el cambio de inode para
+  conservar videos recién copiados aunque la fuente tenga una fecha de
+  modificación antigua. La importación y el renderizado buscan el primer
+  tramo de video con imágenes: un MOV que comienza en el segundo 1 ya genera
+  miniatura y fotogramas.
+- Custom Media impide cerrar la hoja con Listo o con el gesto mientras importa,
+  aplica o restaura. Una importación ya guardada no se descarta por una
+  cancelación tardía de la vista; si esta se cerró por otra navegación, Eagle
+  comunica el guardado. Apply y Restore muestran su resultado también mediante
+  la notificación global.
+- Card limita a 16 MB la lectura de una imagen elegida en Archivos, de acuerdo
+  con el límite ya usado para leer el diseño de la tarjeta. Al limpiar la
+  caché cambia solo la extensión de la carpeta `.pkpass`, sin alterar los
+  componentes de ruta anteriores.
+
 ## Verificación local
 
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
@@ -243,8 +262,16 @@ comprobación física.
   colgantes y recuento. Custom Overwrite: lectura completa, tamaño, readback,
   rollback fallido y limpieza de copias mientras cambia la selección.
 - Medios propios: índice inválido o ausente, recursos activos y ajenos,
-  archivos recientes, symlinks y límite de recolección. Localización: frases
-  y plantillas ejecutadas en Swift, con chequeo estricto de concurrencia.
+  archivos recientes, symlinks y límite de recolección. Una prueba reprodujo
+  el borrado incorrecto de una copia nueva con fecha original antigua y
+  confirmó que ahora permanece mientras es reciente. Otra genera un MOV con
+  primer fotograma en el segundo 1 y comprueba su miniatura y 17 PNG del Dock.
+  La prueba de la hoja comprueba cierre bloqueado durante import/Apply/Restore
+  y entrega global del resultado; sigue siendo una prueba de contrato SwiftUI,
+  no una prueba del gesto en iPhone. Card comprueba el límite de lectura y que
+  limpiar `card.cache` deja intacto un ancestro llamado `ancestor-cache`.
+  Localización: frases y plantillas ejecutadas en Swift, con chequeo estricto
+  de concurrencia.
 - RemoteCall: pruebas con transportes simulados cubren admisión, sesión activa
   frente a cuarentena, destrucción fallida y tardía, cancelación por timeout,
   reintentos bloqueados, reserva exclusiva y liberación incluso cuando falta

@@ -28,6 +28,28 @@ private nonisolated final class EagleCustomMediaMask: @unchecked Sendable {
     init(_ image: CGImage) { self.image = image }
 }
 
+nonisolated enum EagleCustomMediaVideoTimeline {
+    static func firstFrameSecond(for track: AVAssetTrack, duration: Double) async -> Double {
+        guard duration.isFinite, duration > 0,
+              let segments = try? await track.load(.segments) else { return 0 }
+        return segments.lazy
+            .filter { !$0.isEmpty && $0.timeMapping.target.duration.seconds > 0 }
+            .map { $0.timeMapping.target.start.seconds }
+            .filter { $0.isFinite && $0 >= 0 && $0 < duration }
+            .min() ?? 0
+    }
+
+    static func frameSecond(index: Int, fps: Double, duration: Double, first: Double) throws -> Double {
+        let playableDuration = duration - first
+        guard playableDuration.isFinite, playableDuration > 0,
+              first.isFinite, first >= 0, fps.isFinite, fps > 0 else {
+            throw EagleCustomMediaError.invalidVideo
+        }
+        let relative = (Double(index) / fps).truncatingRemainder(dividingBy: playableDuration)
+        return min(first + relative, max(first, duration - 0.001))
+    }
+}
+
 nonisolated enum EagleCustomMediaFrameRenderer {
     private static let fps = 6.0
     private static let animatedFrameCount = 17
@@ -70,9 +92,22 @@ nonisolated enum EagleCustomMediaFrameRenderer {
               asset.surface == .dock || maskImage != nil else {
             throw EagleCustomMediaError.invalidImage
         }
+        let firstVideoFrameSecond: Double
+        if asset.kind == .video {
+            guard let duration = asset.duration,
+                  let track = try await AVURLAsset(url: source).loadTracks(withMediaType: .video).first else {
+                throw EagleCustomMediaError.invalidVideo
+            }
+            firstVideoFrameSecond = await EagleCustomMediaVideoTimeline.firstFrameSecond(
+                for: track, duration: duration
+            )
+        } else {
+            firstVideoFrameSecond = 0
+        }
         let mask = maskImage.map(EagleCustomMediaMask.init)
         let worker = Task.detached(priority: .userInitiated) {
-            try render(asset: asset, source: source, mask: mask)
+            try render(asset: asset, source: source, mask: mask,
+                       firstVideoFrameSecond: firstVideoFrameSecond)
         }
         return try await withTaskCancellationHandler {
             try await worker.value
@@ -82,7 +117,8 @@ nonisolated enum EagleCustomMediaFrameRenderer {
     private static func render(
         asset: EagleCustomMediaAsset,
         source: URL,
-        mask: EagleCustomMediaMask?
+        mask: EagleCustomMediaMask?,
+        firstVideoFrameSecond: Double
     ) throws -> EagleCustomMediaFramePackage {
         try Task.checkCancellation()
         let fm = FileManager.default
@@ -127,11 +163,12 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                             guard let clipDuration = asset.duration, clipDuration > 0 else {
                                 throw EagleCustomMediaError.invalidVideo
                             }
-                            let seconds = min((Double(index) / fps).truncatingRemainder(
-                                dividingBy: clipDuration
-                            ), max(0, clipDuration - 0.001))
+                            let seconds = try EagleCustomMediaVideoTimeline.frameSecond(
+                                index: index, fps: fps, duration: clipDuration,
+                                first: firstVideoFrameSecond
+                            )
                             frame = try generator.copyCGImage(
-                                at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil
+                                at: CMTime(seconds: seconds, preferredTimescale: 600_000), actualTime: nil
                             )
                         } else if let imageSource,
                                   let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {

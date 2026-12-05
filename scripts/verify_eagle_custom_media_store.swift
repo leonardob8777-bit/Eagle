@@ -45,6 +45,20 @@ enum MediaStoreChecks {
         )
         let assets = root.appendingPathComponent("Assets", isDirectory: true)
         let thumbnails = root.appendingPathComponent("Thumbnails", isDirectory: true)
+        let oldDate = Date().addingTimeInterval(-2 * 60 * 60)
+        let futureNow = Date().addingTimeInterval(3 * 60 * 60)
+        let oldSource = root.appendingPathComponent("old-source.mov")
+        try Data([8]).write(to: oldSource)
+        try FileManager.default.setAttributes(
+            [.modificationDate: oldDate, .creationDate: oldDate], ofItemAtPath: oldSource.path
+        )
+        let freshCopy = assets.appendingPathComponent("\(UUID().uuidString).mov")
+        try FileManager.default.copyItem(at: oldSource, to: freshCopy)
+        let earlyCleanup = try store.reclaimUnreferencedMedia()
+        precondition(earlyCleanup.removed == 0 && FileManager.default.fileExists(atPath: freshCopy.path),
+                     "A newly copied, old-dated import was mistaken for a stale orphan")
+        try FileManager.default.removeItem(at: freshCopy)
+        try FileManager.default.removeItem(at: oldSource)
         let orphanID = UUID().uuidString
         let oldAsset = assets.appendingPathComponent("\(orphanID).png")
         let oldThumbnail = thumbnails.appendingPathComponent("\(orphanID).jpg")
@@ -56,11 +70,14 @@ enum MediaStoreChecks {
             try Data([9]).write(to: url)
         }
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: root)
-        let oldDate = Date().addingTimeInterval(-2 * 60 * 60)
         for url in [oldAsset, oldThumbnail, oldStaging] {
             try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: url.path)
         }
-        let removed = try store.reclaimUnreferencedMedia()
+        try FileManager.default.setAttributes(
+            [.modificationDate: futureNow.addingTimeInterval(-30 * 60)],
+            ofItemAtPath: recentStaging.path
+        )
+        let removed = try store.reclaimUnreferencedMedia(now: futureNow)
         precondition(removed.removed == 3 && removed.scanned <= 256,
                      "Only old, owned orphan files should be reclaimed within the scan cap")
         precondition([oldAsset, oldThumbnail, oldStaging].allSatisfy {
@@ -92,7 +109,7 @@ enum MediaStoreChecks {
         let anotherOrphan = assets.appendingPathComponent("\(UUID().uuidString).gif")
         try Data([7]).write(to: anotherOrphan)
         try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: anotherOrphan.path)
-        let oneEntry = try store.reclaimUnreferencedMedia(maximumScannedEntries: 1)
+        let oneEntry = try store.reclaimUnreferencedMedia(now: futureNow, maximumScannedEntries: 1)
         precondition(oneEntry.scanned == 1 && oneEntry.removed <= 1,
                      "Cleanup must stop enumeration at its per-pass scan limit")
         for _ in 0..<2 {
@@ -100,10 +117,10 @@ enum MediaStoreChecks {
             try Data([6]).write(to: extra)
             try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: extra.path)
         }
-        let firstCleanup = try store.reclaimUnreferencedMedia(maximumRemovals: 1)
+        let firstCleanup = try store.reclaimUnreferencedMedia(now: futureNow, maximumRemovals: 1)
         precondition(firstCleanup.removed == 1 && firstCleanup.scanned <= 256,
                      "Cleanup must honor its per-launch removal cap")
-        let secondCleanup = try store.reclaimUnreferencedMedia(maximumRemovals: 1)
+        let secondCleanup = try store.reclaimUnreferencedMedia(now: futureNow, maximumRemovals: 1)
         precondition(secondCleanup.removed == 1 && secondCleanup.scanned <= 256)
         let finalIDs = try store.load().map(\.id)
         precondition(finalIDs == [second.id])
