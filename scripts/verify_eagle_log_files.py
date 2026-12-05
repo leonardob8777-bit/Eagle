@@ -135,6 +135,31 @@ def report_unit(report):
         )'''
             block = once(block, original,
                          '        let documents = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)')
+            staging = '''        let staging = try manager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )'''
+            block = once(block, staging,
+                         '        let staging = documents.appendingPathComponent("private-staging", isDirectory: true)\n'
+                         '        try manager.createDirectory(at: staging, withIntermediateDirectories: true)')
+            opened = '        defer { _ = Darwin.close(reportsFD) }'
+            swap = r'''        // Fixture-only race: replace the visible path after its descriptor opens.
+        if CommandLine.arguments[1] == "swapped-before-publish" {
+            let moved = documents.appendingPathComponent("moved", isDirectory: true)
+            let outside = documents.appendingPathComponent("outside", isDirectory: true)
+            for index in 1...12 {
+                let old = destinationFolder.appendingPathComponent(
+                    "Eagle-Prepare-Diagnostic-old-\(index).txt"
+                )
+                try Data("old".utf8).write(to: old)
+            }
+            try manager.moveItem(at: destinationFolder, to: moved)
+            try manager.createDirectory(at: outside, withIntermediateDirectories: false)
+            try manager.createSymbolicLink(at: destinationFolder, withDestinationURL: outside)
+        }'''
+            block = once(block, opened, opened + "\n" + swap)
         if "filenameTimestamp" in marker:
             block = once(block, "Date()", "Date(timeIntervalSince1970: 0)")
         extracted += block.replace("nonisolated private static func", "nonisolated static func", 1) + "\n\n"
@@ -161,7 +186,9 @@ def main():
                         "-parse-as-library", str(root / PATHS), str(root / LOGGER), str(report_source),
                         str(root / "scripts/verify_eagle_log_files.swift"), str(native_object),
                         "-framework", "Foundation", "-o", str(binary)], check=True, timeout=120)
-        for mode in ("paths", "shared-writers", "reports", "linked-report-folder", "invalid-current-directory", "invalid-current-permission"):
+        for mode in ("paths", "shared-writers", "reports", "linked-report-folder",
+                     "report-retention", "swapped-report-folder", "swapped-before-publish",
+                     "invalid-current-directory", "invalid-current-permission"):
             scratch = work / mode; scratch.mkdir()
             subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
     print("PASS: exact native pathname-only boundary, shared file helpers and reports in scratch; no engine or app-global logger")

@@ -281,13 +281,19 @@ comprobación física.
   únicamente archivos regulares sin seguir enlaces simbólicos. El harness
   aislado confirmó el orden de sesiones Eagle/Lara, la coexistencia con los
   escritores nativos, el tratamiento de archivos inválidos y que un enlace
-  hacia otro archivo no incorpora su contenido al informe. La carpeta de
-  informes también debe ser un directorio real; la prueba reprodujo una
-  escritura a través de un enlace y confirmó que ahora se rechaza. Debug
-  arm64e sin firma compiló con el SDK de iOS 26.5. Queda sin probar la
-  generación del informe en un dispositivo físico. Una sustitución concurrente
-  de la carpeta después de la comprobación aún requiere escritura anclada a
-  un descriptor para quedar excluida por completo.
+  hacia otro archivo no incorpora su contenido al informe. El informe se
+  prepara en Application Support con la opción de protección hasta el primer
+  desbloqueo; se publica con renombrado exclusivo dentro de la carpeta de
+  informes abierta sin seguir enlaces. La poda enumera y borra desde ese
+  descriptor. Las pruebas reprodujeron la sustitución de la carpeta antes de
+  publicar y durante la poda: no hubo escritura ni borrado en el destino
+  sustituido, los informes previos no se podaron tras un fallo de publicación
+  y se limpiaron los temporales. Tras crear quince informes, quedaron diez y
+  se conservó el último. Aún falta comprobar la protección del archivo en
+  un dispositivo físico. Como el informe se comparte por una URL en
+  Documentos, otro actor con acceso a Documentos puede cambiar esa ruta
+  después de que Eagle la devuelve; el anclaje protege la operación de Eagle,
+  no una URL compartida indefinidamente.
 - Los verificadores de logger, historial y composición de Dock vuelven a pasar
   sin depender de la firma completa de una pantalla anterior. Mantienen las
   comparaciones precisas del logger, Store, rutas de diagnóstico y cambio de

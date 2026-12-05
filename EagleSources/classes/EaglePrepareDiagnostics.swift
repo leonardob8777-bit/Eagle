@@ -69,12 +69,17 @@ final class EaglePrepareDiagnostics: ObservableObject {
             withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
-        var folderStatus = stat()
-        let folderResult = destinationFolder.path.withCString { lstat($0, &folderStatus) }
-        guard folderResult == 0,
-              folderStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
-            throw CocoaError(.fileWriteNoPermission)
+        let documentsFD = documents.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
+        guard documentsFD >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        defer { _ = Darwin.close(documentsFD) }
+        let folderName = "EaglePrepareReports"
+        let reportsFD = folderName.withCString {
+            Darwin.openat(documentsFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard reportsFD >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        defer { _ = Darwin.close(reportsFD) }
 
         let logText = readTail(source, maximumBytes: 256 * 1024)
         let previousLogText = previousSessions.first.map { readTail($0, maximumBytes: 256 * 1024) }
@@ -104,23 +109,68 @@ final class EaglePrepareDiagnostics: ObservableObject {
         \(redact(logText))
         """
 
-        let filenameStem = "Eagle-Prepare-Diagnostic-\(filenameTimestamp())"
-        var destination = destinationFolder.appendingPathComponent("\(filenameStem).txt")
-        var sequence = 2
-        while manager.fileExists(atPath: destination.path) {
-            destination = destinationFolder.appendingPathComponent("\(filenameStem)-\(sequence).txt")
-            sequence += 1
-        }
         let reportData = Data(report.utf8)
         guard !reportData.isEmpty, reportData.count <= 1024 * 1024 else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
-        try reportData.write(to: destination, options: .atomic)
-        try? manager.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: destination.path
+
+        // Stage privately with the report's data-protection class, then move
+        // into the opened directory. A replaced Documents pathname cannot
+        // redirect publication or make a collision overwrite another report.
+        let staging = try manager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
         )
-        pruneReports(in: destinationFolder, keeping: 10, preserving: destination)
+        let stagingFD = staging.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard stagingFD >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        defer { _ = Darwin.close(stagingFD) }
+        let temporaryName = "EaglePrepareReport-\(UUID().uuidString).tmp"
+        let temporary = staging.appendingPathComponent(temporaryName)
+        try reportData.write(to: temporary, options: [
+            .atomic, .completeFileProtectionUntilFirstUserAuthentication,
+        ])
+        defer { try? manager.removeItem(at: temporary) }
+
+        let filenameStem = "Eagle-Prepare-Diagnostic-\(filenameTimestamp())"
+        var publishedName: String?
+        for sequence in 1...1_000 {
+            let name = sequence == 1 ? "\(filenameStem).txt" : "\(filenameStem)-\(sequence).txt"
+            let result = temporaryName.withCString { source in
+                name.withCString { target in
+                    Darwin.renameatx_np(stagingFD, source, reportsFD, target, UInt32(RENAME_EXCL))
+                }
+            }
+            if result == 0 {
+                publishedName = name
+                break
+            }
+            guard errno == EEXIST else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        guard let publishedName else { throw CocoaError(.fileWriteOutOfSpace) }
+        let destination = destinationFolder.appendingPathComponent(publishedName)
+        func requireVisibleFolder() throws {
+            var opened = stat()
+            var visible = stat()
+            let visibleResult = folderName.withCString {
+                fstatat(documentsFD, $0, &visible, AT_SYMLINK_NOFOLLOW)
+            }
+            guard fstat(reportsFD, &opened) == 0, visibleResult == 0,
+                  opened.st_dev == visible.st_dev, opened.st_ino == visible.st_ino else {
+                _ = publishedName.withCString { unlinkat(reportsFD, $0, 0) }
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        }
+        // A failed publication must not prune older reports, even when the
+        // original directory was moved after its descriptor was opened.
+        try requireVisibleFolder()
+        pruneReports(in: reportsFD, keeping: 10, preserving: publishedName)
+        try requireVisibleFolder()
         return destination
     }
 
@@ -163,37 +213,44 @@ final class EaglePrepareDiagnostics: ObservableObject {
     }
 
     nonisolated private static func pruneReports(
-        in folder: URL,
+        in folderFD: Int32,
         keeping limit: Int,
-        preserving protectedURL: URL
+        preserving protectedName: String
     ) {
         guard limit > 0 else { return }
-        let manager = FileManager.default
-        let keys: Set<URLResourceKey> = [
-            .contentModificationDateKey,
-            .isRegularFileKey,
-            .isSymbolicLinkKey,
-        ]
-        let reports = ((try? manager.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: Array(keys),
-            options: [.skipsHiddenFiles]
-        )) ?? []).compactMap { url -> (URL, Date)? in
-            guard url.lastPathComponent.hasPrefix("Eagle-Prepare-Diagnostic-"),
-                  url.pathExtension.lowercased() == "txt",
-                  let values = try? url.resourceValues(forKeys: keys),
-                  values.isRegularFile == true,
-                  values.isSymbolicLink != true else { return nil }
-            return (url, values.contentModificationDate ?? .distantPast)
-        }.sorted { $0.1 > $1.1 }
-
-        let protectedPath = protectedURL.standardizedFileURL.path
+        let scanFD = Darwin.openat(folderFD, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard scanFD >= 0 else { return }
+        guard let directory = fdopendir(scanFD) else {
+            _ = Darwin.close(scanFD)
+            return
+        }
+        defer { closedir(directory) }
+        var reports: [(name: String, seconds: Int, nanoseconds: Int)] = []
+        while let entry = readdir(directory) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            guard name.hasPrefix("Eagle-Prepare-Diagnostic-"),
+                  name.lowercased().hasSuffix(".txt") else {
+                continue
+            }
+            var info = stat()
+            let result = name.withCString { fstatat(folderFD, $0, &info, AT_SYMLINK_NOFOLLOW) }
+            guard result == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+                continue
+            }
+            reports.append((name, Int(info.st_mtimespec.tv_sec), Int(info.st_mtimespec.tv_nsec)))
+        }
+        reports.sort {
+            ($0.seconds, $0.nanoseconds, $0.name) > ($1.seconds, $1.nanoseconds, $1.name)
+        }
         var retained = 1
-        for report in reports where report.0.standardizedFileURL.path != protectedPath {
+        for report in reports where report.name != protectedName {
             if retained < limit {
                 retained += 1
             } else {
-                try? manager.removeItem(at: report.0)
+                _ = report.name.withCString { unlinkat(folderFD, $0, 0) }
             }
         }
     }

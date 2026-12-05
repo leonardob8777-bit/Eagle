@@ -208,18 +208,6 @@ def project_prepare_report_refresh(previous):
 
 
 def project_safe_report_paths(previous):
-    creation = '''        try manager.createDirectory(
-            at: destinationFolder,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-        )'''
-    directory_check = '''        var folderStatus = stat()
-        let folderResult = destinationFolder.path.withCString { lstat($0, &folderStatus) }
-        guard folderResult == 0,
-              folderStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
-            throw CocoaError(.fileWriteNoPermission)
-        }'''
-    previous = once(previous, creation, creation + "\n" + directory_check)
     old_method = declaration(previous, "    nonisolated private static func readTail(")
     replacement = '''        // Open the final path without following links. Documents can contain
         // files supplied through file sharing, but a diagnostic report must
@@ -268,7 +256,23 @@ def verify_sources(repo):
     expected_diagnostics = project_safe_report_paths(
         project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
     )
-    assert (repo / path).read_text() == expected_diagnostics, f"Unrelated consumer changed: {path}"
+    current_diagnostics = (repo / path).read_text()
+    writer = declaration(current_diagnostics, "    nonisolated private static func writeReport(")
+    pruning = declaration(current_diagnostics, "    nonisolated private static func pruneReports(")
+    for snippet in ("Darwin.openat(documentsFD", "O_NOFOLLOW", "Darwin.renameatx_np(",
+                    "UInt32(RENAME_EXCL)", ".completeFileProtectionUntilFirstUserAuthentication",
+                    "pruneReports(in: reportsFD", "fstatat(documentsFD"):
+        assert snippet in writer, "Prepare report lost descriptor-anchored publication: " + snippet
+    for snippet in ("fdopendir(scanFD)", "fstatat(folderFD", "AT_SYMLINK_NOFOLLOW",
+                    "unlinkat(folderFD", "protectedName"):
+        assert snippet in pruning, "Prepare report lost descriptor-anchored pruning: " + snippet
+    for marker, current_method in (
+        ("    nonisolated private static func writeReport(", writer),
+        ("    nonisolated private static func pruneReports(", pruning),
+    ):
+        baseline_method = declaration(expected_diagnostics, marker)
+        expected_diagnostics = once(expected_diagnostics, baseline_method, current_method)
+    assert current_diagnostics == expected_diagnostics, f"Unrelated consumer changed: {path}"
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")
     migration_start = previous_preferences.index("enum EaglePreferenceMigration")

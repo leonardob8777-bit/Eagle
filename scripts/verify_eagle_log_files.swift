@@ -299,6 +299,66 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         print("PASS: linked report destination rejected without writing outside Documents")
     }
 
+    static func reportRetention(_ root: URL) throws {
+        var latest: URL?
+        for _ in 0..<15 {
+            latest = try FixturePrepareReport.writeReport(
+                metadata: "fixture metadata", attemptCheckpoint: "fixture checkpoint"
+            )
+        }
+        let reports = root.appendingPathComponent("EaglePrepareReports", isDirectory: true)
+        let names = try fm.contentsOfDirectory(atPath: reports.path)
+        require(names.filter { $0.hasSuffix(".txt") }.count == 10,
+                "report retention lost its ten-file bound")
+        require(latest.map { fm.fileExists(atPath: $0.path) } == true,
+                "retention deleted the newly published report")
+        let staging = root.appendingPathComponent("private-staging", isDirectory: true)
+        require(try fm.contentsOfDirectory(atPath: staging.path).isEmpty,
+                "report staging left a private temporary file")
+        print("PASS: fifteen atomic reports retain ten, preserve newest and clean staging")
+    }
+
+    static func swappedReportFolder(_ root: URL) throws {
+        let reports = try child(root, "EaglePrepareReports")
+        let outside = try child(root, "outside")
+        let saved = "Eagle-Prepare-Diagnostic-saved.txt"
+        let old = "Eagle-Prepare-Diagnostic-old.txt"
+        let oldUppercase = "Eagle-Prepare-Diagnostic-old.TXT"
+        try put(reports, saved, "saved")
+        try put(reports, old, "old")
+        try put(reports, oldUppercase, "old uppercase")
+        try put(outside, old, "outside must remain")
+        let descriptor = reports.path.withCString { Darwin.open($0, O_RDONLY | O_DIRECTORY) }
+        require(descriptor >= 0, "report directory could not be opened")
+        defer { _ = Darwin.close(descriptor) }
+        let moved = root.appendingPathComponent("moved", isDirectory: true)
+        try fm.moveItem(at: reports, to: moved)
+        try fm.createSymbolicLink(at: reports, withDestinationURL: outside)
+        FixturePrepareReport.pruneReports(in: descriptor, keeping: 1, preserving: saved)
+        require(try fm.contentsOfDirectory(atPath: moved.path) == [saved],
+                "pruning did not stay inside the opened directory")
+        require(try text(outside.appendingPathComponent(old)) == "outside must remain",
+                "pruning followed a swapped report folder")
+        print("PASS: pruning stays on the opened directory after pathname swap")
+    }
+
+    static func swappedBeforePublish(_ root: URL) throws {
+        let result = try? FixturePrepareReport.writeReport(
+            metadata: "fixture metadata", attemptCheckpoint: "fixture checkpoint"
+        )
+        require(result == nil, "report returned a URL after its folder moved")
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        let moved = root.appendingPathComponent("moved", isDirectory: true)
+        let staging = root.appendingPathComponent("private-staging", isDirectory: true)
+        require(try fm.contentsOfDirectory(atPath: outside.path).isEmpty,
+                "report published through the swapped visible path")
+        require(try fm.contentsOfDirectory(atPath: moved.path).count == 12,
+                "failed publication pruned prior reports in the moved directory")
+        require(try fm.contentsOfDirectory(atPath: staging.path).isEmpty,
+                "report left a private temporary file after the failed publication")
+        print("PASS: swapped folder during publication fails closed and cleans both locations")
+    }
+
     static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let defaults = UserDefaults.standard
@@ -310,6 +370,9 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         case "shared-writers": try await sharedWriters(root)
         case "reports": try reports(root)
         case "linked-report-folder": try linkedReportFolder(root)
+        case "report-retention": try reportRetention(root)
+        case "swapped-report-folder": try swappedReportFolder(root)
+        case "swapped-before-publish": try swappedBeforePublish(root)
         case "invalid-current-directory": try invalidCurrent(root, directory: true)
         case "invalid-current-permission": try invalidCurrent(root, directory: false)
         default: preconditionFailure("Unknown isolated fixture mode")
