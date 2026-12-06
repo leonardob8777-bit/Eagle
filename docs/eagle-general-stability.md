@@ -1,6 +1,6 @@
 # Eagle: estabilidad general de archivos y restauración
 
-Fecha: 2 de diciembre de 2026. Actualizado: 4 de diciembre de 2026.
+Fecha: 2 de diciembre de 2026. Actualizado: 5 de diciembre de 2026.
 Rama `stability/eagle-general`, basada en
 `feature/eagle-custom-media-gallery`. La rama estable, la integración de
 independencia y el laboratorio de iOS 26 permanecen separados.
@@ -294,8 +294,38 @@ comprobación física.
   animación recibida como `image/gif` conserva ese tipo al mostrarse de nuevo
   aunque su URL no tenga extensión.
 
+## Undécima pasada de estabilidad
+
+- El logger de Eagle abre `eagle.log` sin seguir enlaces, confirma por
+  descriptor que es un archivo regular con un solo enlace y crea uno nuevo
+  de forma exclusiva si falta. La rotación lee como máximo 512 KiB desde un
+  descriptor validado y no usa destinos de archivo simbólicos o especiales.
+  Los dos escritores nativos comparten la misma admisión antes de añadir
+  líneas; no se cambió la lógica del exploit. Un archivo nuevo se crea sin
+  cambiar atributos por una ruta que pueda sustituirse. El fixture reprodujo
+  la truncación de un archivo víctima mediante un enlace en `eagle.log`
+  antes de la corrección y comprobó que ya no ocurre.
+- El generador de fotogramas de Dock/Island solicita a ImageIO una miniatura
+  acotada de fotos o GIF antes de componer el PNG. Rechaza metadatos de tamaño
+  ausentes o fuera del límite; la prueba incluye un GIF válido de 4000 por
+  4000 píxeles. La memoria transitoria interna de ImageIO sigue dependiendo
+  del decodificador y requiere observación en dispositivo.
+- Custom Overwrite solo habilita la fuente preparada si aún es un archivo
+  regular de 1 a 8 MiB. Directorios, enlaces, archivos vacíos o demasiado
+  grandes quedan deshabilitados antes de pulsar Apply; las comprobaciones
+  de lectura y escritura del Apply existente permanecen.
+- Prepare descarta valores de progreso no finitos recibidos por callback y
+  acota los finitos a `0...1` antes de publicarlos. Así la conversión del
+  porcentaje visible a entero no puede fallar por `NaN` o infinito; los
+  valores normales mantienen su orden y precisión.
+
 ## Verificación local
 
+- Undécima pasada: los fixtures de logger Swift/nativo comprueban archivo
+  normal, rotación, symlink, hardlink, directorio, FIFO y reapertura; los de
+  medios, Custom Overwrite y Prepare cubren GIF grande, fuente sustituida y
+  progreso no finito. `verify_eagle_native_names.py` vuelve a pasar tras
+  reconocer la lectura remota acotada ya presente en el código.
 - Pruebas con fallos inyectados: cambios completos, escrituras parciales,
   respuestas falsas de éxito, límites de tamaño, readback, rollback y
   recuperación incierta en Wallet, Passcode, Liquid Glass, MobileGestalt,

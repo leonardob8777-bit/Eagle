@@ -27,6 +27,8 @@ import Foundation
         let first = try EagleCustomOverwriteFiles.importSource(source, directory: staging)
         let firstURL = URL(fileURLWithPath: first.path)
         precondition(first.name == source.lastPathComponent && firstURL.deletingLastPathComponent() == staging)
+        precondition(EagleCustomOverwriteFiles.sourceExists(atPath: first.path),
+                     "Valid staged source must keep the overwrite action enabled")
         precondition(EagleCustomOverwriteFiles.readCompleteSource(atPath: first.path, maximumSize: 4) == original)
         try Data([9]).write(to: source)
         precondition(EagleCustomOverwriteFiles.readCompleteSource(atPath: first.path, maximumSize: 4) == original,
@@ -62,6 +64,17 @@ import Foundation
         try Data().write(to: empty)
         let oversized = folder.appendingPathComponent("oversized")
         try Data(repeating: 1, count: 5).write(to: oversized)
+        for rejected in [missing, directory, link, empty] {
+            precondition(!EagleCustomOverwriteFiles.sourceExists(atPath: rejected.path),
+                         "Invalid or replaced staged source must not enable overwrite: \(rejected.path)")
+        }
+        let aboveDefaultLimit = folder.appendingPathComponent("above-default-limit")
+        try Data().write(to: aboveDefaultLimit)
+        let handle = try FileHandle(forWritingTo: aboveDefaultLimit)
+        try handle.truncate(atOffset: UInt64(EagleCustomOverwriteFiles.maximumSourceSize + 1))
+        try handle.close()
+        precondition(!EagleCustomOverwriteFiles.sourceExists(atPath: aboveDefaultLimit.path),
+                     "Oversized staged source must not enable overwrite")
         for rejected in [missing, directory, link, empty, oversized] {
             do {
                 _ = try EagleCustomOverwriteFiles.importSource(rejected, directory: staging,

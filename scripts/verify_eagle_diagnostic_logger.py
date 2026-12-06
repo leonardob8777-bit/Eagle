@@ -125,6 +125,43 @@ def project_file_logging(previous):
     return once(expected, old_reopen, helper + new_reopen)
 
 
+def project_safe_log_file_access(expected, owned):
+    """Allow only descriptor-checked log/archive paths beyond the frozen logger."""
+    creation = '''        if !FileManager.default.fileExists(atPath: url.path) {
+            FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [
+                FileAttributeKey.protectionKey: FileProtectionType.none
+            ])
+        }
+'''
+    for marker in ("    private func setuplogfile()", "    private func reopenlogfileondemand()"):
+        old = declaration(expected, marker)
+        assert old.count(creation) == 1, "Historical log creation boundary changed"
+        updated = old.replace(creation, "", 1)
+        if marker == "    private func setuplogfile()":
+            updated = once(updated, "        \n        logfilehandle", "        logfilehandle")
+        expected = once(expected, old, updated)
+
+    for marker, required in (
+        ("    private func preservePreviousLog(", ("archiveDestinationIsSafe(previousURL)",
+                                                   "archiveDestinationIsSafe(olderURL)")),
+        ("    private func tailData(", ("O_NOFOLLOW", "O_NONBLOCK", "fstat(descriptor",
+                                              "status.st_nlink == 1", "while data.count < maximumBytes",
+                                              "maximumBytes - data.count")),
+        ("    private func openLogForAppending(", ("O_NOFOLLOW", "O_NONBLOCK", "O_CLOEXEC",
+                                                       "O_CREAT | O_EXCL", "fstat(descriptor",
+                                                       "status.st_nlink == 1")),
+    ):
+        old = declaration(expected, marker)
+        new = declaration(owned, marker)
+        assert all(piece in new for piece in required), "Unsafe log path: " + marker
+        expected = once(expected, old, new)
+    archive = declaration(owned, "    private func archiveDestinationIsSafe(")
+    assert all(piece in archive for piece in ("Darwin.lstat", "S_IFREG", "status.st_nlink == 1"))
+    insert_at = "    private func tailData("
+    assert expected.count(insert_at) == 1
+    return expected.replace(insert_at, archive + "\n\n" + insert_at, 1)
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -239,8 +276,8 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_file_logging(previous), \
-        "Logging changed outside the counted path, append and shared-inode operations"
+    assert owned == project_safe_log_file_access(project_file_logging(previous), owned), \
+        "Logging changed outside the counted path, append and safe log-file operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
@@ -343,7 +380,7 @@ def main():
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])
-        for mode in ("presentation", "rotation", "owned-capture", "public-capture"):
+        for mode in ("presentation", "rotation", "unsafe-paths", "owned-capture", "public-capture"):
             fixture = work / mode
             fixture.mkdir()
             run([str(executable), mode, str(fixture)])

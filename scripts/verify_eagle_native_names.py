@@ -35,6 +35,15 @@ def verify_sources(root):
             assert expected.count(old) == count, f"Native name reference changed: {old}"
             expected = expected.replace(old, new)
         actual = (root / path).read_text()
+        if path.endswith("/TaskRop/RemoteCall.m"):
+            marker = "- (NSString *)string {"
+            original_getter = declaration(expected, marker)
+            bounded_getter = declaration(actual, marker)
+            assert all(piece in bounded_getter for piece in (
+                "kMaxRemoteStringBytes", "strnlen", "len >= kMaxRemoteStringBytes",
+                "if (![self.remoteCall remoteRead:", "free(buf);",
+            )), "Remote string length/read gate changed"
+            expected = expected.replace(original_getter, bounded_getter, 1)
         assert actual == expected, f"Native logic changed beyond the counted names: {path}"
         sources[path] = actual
 

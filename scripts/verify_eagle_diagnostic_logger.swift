@@ -161,6 +161,74 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         print("PASS: missing/empty/populated/previous-missing rotation, 512 KiB tails and preservation-failure append")
     }
 
+    static func unsafePaths(_ root: URL) async throws {
+        let manager = FileManager.default
+        let sentinel = Data("KEEP ME".utf8)
+        for kind in ["current-symlink", "current-dangling", "current-hardlink", "current-directory",
+                     "current-fifo",
+                     "previous-symlink", "older-symlink"] {
+            let fixture = try directory(root, kind)
+            let files = EagleLogFiles(directory: fixture)
+            let victim = fixture.appendingPathComponent("victim.txt")
+            try sentinel.write(to: victim)
+            let original = Data("ORIGINAL LOG\n".utf8)
+            switch kind {
+            case "current-symlink":
+                try manager.createSymbolicLink(at: files.current, withDestinationURL: victim)
+            case "current-dangling":
+                try manager.createSymbolicLink(
+                    at: files.current,
+                    withDestinationURL: fixture.appendingPathComponent("missing.txt")
+                )
+            case "current-hardlink":
+                try manager.linkItem(at: victim, to: files.current)
+            case "current-directory":
+                try manager.createDirectory(at: files.current, withIntermediateDirectories: false)
+            case "current-fifo":
+                precondition(files.current.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
+            case "previous-symlink":
+                try original.write(to: files.current)
+                try manager.createSymbolicLink(at: files.previous, withDestinationURL: victim)
+            case "older-symlink":
+                try original.write(to: files.current)
+                try Data("PREVIOUS\n".utf8).write(to: files.previous)
+                try manager.createSymbolicLink(at: files.older, withDestinationURL: victim)
+            default: preconditionFailure("Unknown unsafe path")
+            }
+            let started = Date()
+            let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: fixture)
+            precondition(Date().timeIntervalSince(started) < 2, "Unsafe log path blocked startup")
+            logger.log("attempted log write")
+            if kind.hasPrefix("current-") { logger.clear() }
+            logger.flushToDisk()
+            await drain()
+            let victimAfter = try Data(contentsOf: victim)
+            precondition(victimAfter == sentinel,
+                         "Unsafe \(kind) path changed another file")
+            if kind == "current-dangling" {
+                precondition(!manager.fileExists(atPath: fixture.appendingPathComponent("missing.txt").path),
+                             "Dangling log symlink created its target")
+            }
+            if kind == "current-directory" {
+                var isDirectory: ObjCBool = false
+                precondition(manager.fileExists(atPath: files.current.path, isDirectory: &isDirectory) &&
+                             isDirectory.boolValue, "Directory log path was replaced")
+            }
+            if kind == "current-fifo" {
+                var metadata = stat()
+                precondition(files.current.path.withCString { Darwin.lstat($0, &metadata) } == 0 &&
+                             metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFIFO),
+                             "FIFO log path was replaced")
+            }
+            if kind == "previous-symlink" || kind == "older-symlink" {
+                let currentAfter = try Data(contentsOf: files.current)
+                precondition(currentAfter.starts(with: original),
+                             "Failed archive preservation truncated the current log")
+            }
+        }
+        print("PASS: symlink, dangling, hardlink, directory and FIFO log paths do not alter other files")
+    }
+
     static func waitFor(_ value: String, logger: any LoggerProbe) async throws {
         let deadline = Date().addingTimeInterval(4)
         while !logger.logs.contains(value) {
@@ -218,6 +286,7 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         switch mode {
         case "presentation": try await presentation(root)
         case "rotation": try rotation(root)
+        case "unsafe-paths": try await unsafePaths(root)
         case "owned-capture": try await capture(root, publicReference: false)
         case "public-capture": try await capture(root, publicReference: true)
         default: preconditionFailure("Unknown fixture mode")

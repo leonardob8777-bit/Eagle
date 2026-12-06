@@ -179,7 +179,11 @@ final class EagleAccessManager: ObservableObject {
     }
 
     nonisolated func enqueueDSProgress(_ progress: Double) {
-        prepareDiagnostics.enqueue(logLine: nil, progress: progress) { [weak self] batch in
+        // A non-finite native callback would trap when the UI converts the
+        // percentage to Int. Reject it before it replaces a pending valid value.
+        guard progress.isFinite else { return }
+        let bounded = min(1.0, max(0.0, progress))
+        prepareDiagnostics.enqueue(logLine: nil, progress: bounded) { [weak self] batch in
             self?.consumePrepareDiagnostics(batch)
         }
     }

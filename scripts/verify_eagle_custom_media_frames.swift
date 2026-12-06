@@ -60,6 +60,29 @@ enum CustomFrameChecks {
         let bundledFrame = try decode(bundledPackage.directory.appendingPathComponent("frame01.png"))
         precondition(alpha(bundledFrame, x: 0, y: 0) == 0)
         precondition(alpha(bundledFrame, x: 600, y: 250) > 0)
+        let largeGIF = temp.appendingPathComponent("large.gif")
+        // Original two-color fixture generated with:
+        // ffmpeg -f lavfi -i color=c=red:s=4000x4000:r=1 -t 2 -loop 0 custom_media_4000.gif
+        let largeGIFBytes = try Data(contentsOf: URL(fileURLWithPath:
+            "scripts/fixtures/custom_media_4000.gif"))
+        try largeGIFBytes.write(to: largeGIF)
+        guard let gifSource = CGImageSourceCreateWithURL(largeGIF as CFURL, nil) else {
+            preconditionFailure("Large GIF fixture could not be opened")
+        }
+        let bounded = try EagleCustomMediaFrameRenderer.boundedStillFrame(gifSource)
+        precondition(max(bounded.width, bounded.height) <= EagleCustomMediaPolicy.photoDecodeDimension,
+                     "Large GIF expanded beyond the still-frame decode limit")
+        let gif = EagleCustomMediaAsset(
+            id: UUID(), surface: .dock, format: .gif,
+            pixelWidth: 4000, pixelHeight: 4000, byteCount: Int64(largeGIFBytes.count),
+            duration: 0.2, createdAt: Date(), edit: .init()
+        )
+        let gifPackage = try await EagleCustomMediaFrameRenderer.prepare(
+            asset: gif, source: largeGIF, maskImage: nil
+        )
+        precondition(gifPackage.frameCount == 1)
+        let gifFrame = try decode(gifPackage.directory.appendingPathComponent("frame01.png"))
+        precondition(gifFrame.width == 1146 && gifFrame.height == 318)
         if CommandLine.arguments.count > 1 {
             let movie = URL(fileURLWithPath: CommandLine.arguments[1])
             let video = EagleCustomMediaAsset(
@@ -76,7 +99,7 @@ enum CustomFrameChecks {
             let fourthMovieFrame = try Data(contentsOf: moviePackage.directory.appendingPathComponent("frame04.png"))
             precondition(firstMovieFrame != fourthMovieFrame, "Video frames should differ")
         }
-        print("PASS: Dock capsule opacity and Island alpha mask, dimensions, 1/17 frames")
+        print("PASS: Dock opacity, Island mask, bounded large-GIF still decode, dimensions and 1/17 frames")
     }
 
     static func makeSource() -> Data {

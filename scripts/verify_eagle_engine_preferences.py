@@ -41,6 +41,11 @@ def project_engine_preferences(previous, filename):
         counts.append(count)
     assert counts == ([7, 1, 14, 18] if filename == "offsets.m" else [2, 0, 0, 0]), \
         "Native preference selector count changed: " + repr(counts)
+    if filename == "utils.m":
+        old_log_open = 'open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644)'
+        assert expected.count(old_log_open) == 1
+        expected = expected.replace(old_log_open,
+                                    'EagleOpenNativeLogFile(path.fileSystemRepresentation)', 1)
     return expected
 
 

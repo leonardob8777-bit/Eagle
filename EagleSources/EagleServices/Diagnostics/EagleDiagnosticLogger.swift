@@ -333,12 +333,6 @@ class EagleDiagnosticLogger: ObservableObject {
             olderURL: olderURL,
             maximumBytes: 512 * 1024
         )
-        if !FileManager.default.fileExists(atPath: url.path) {
-            FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [
-                FileAttributeKey.protectionKey: FileProtectionType.none
-            ])
-        }
-        
         logfilehandle = openLogForAppending(url)
         if rotated { try? logfilehandle?.truncate(atOffset: 0) }
         _ = try? logfilehandle?.seekToEnd()
@@ -363,6 +357,8 @@ class EagleDiagnosticLogger: ObservableObject {
     ) -> Bool {
         let manager = FileManager.default
         guard manager.fileExists(atPath: currentURL.path) else { return true }
+        guard archiveDestinationIsSafe(previousURL),
+              archiveDestinationIsSafe(olderURL) else { return false }
 
         do {
             if manager.fileExists(atPath: previousURL.path) {
@@ -394,24 +390,62 @@ class EagleDiagnosticLogger: ObservableObject {
         }
     }
 
-    private func tailData(from url: URL, maximumBytes: Int) throws -> Data {
-        let manager = FileManager.default
-        let attributes = try manager.attributesOfItem(atPath: url.path)
-        let byteCount = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
-        guard byteCount > 0 else { return Data() }
+    private func archiveDestinationIsSafe(_ url: URL) -> Bool {
+        var status = stat()
+        let result = url.path.withCString { Darwin.lstat($0, &status) }
+        if result != 0 { return errno == ENOENT }
+        return status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            status.st_nlink == 1
+    }
 
-        let handle = try FileHandle(forReadingFrom: url)
+    private func tailData(from url: URL, maximumBytes: Int) throws -> Data {
+        guard maximumBytes > 0 else { return Data() }
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
+        var status = stat()
+        guard Darwin.fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              status.st_nlink == 1,
+              status.st_size >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let byteCount = UInt64(status.st_size)
+        guard byteCount > 0 else { return Data() }
         let limit = UInt64(max(1, maximumBytes))
         if byteCount > limit {
             try handle.seek(toOffset: byteCount - limit)
         }
-        return try handle.readToEnd() ?? Data()
+        var data = Data()
+        data.reserveCapacity(Int(min(byteCount, limit)))
+        while data.count < maximumBytes {
+            let chunk = try handle.read(upToCount: min(64 * 1024, maximumBytes - data.count))
+            guard let chunk, !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
+        return data
     }
 
     private func openLogForAppending(_ url: URL) -> FileHandle? {
-        let descriptor = url.path.withCString { Darwin.open($0, O_WRONLY | O_APPEND) }
+        let flags = O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
+        let descriptor = url.path.withCString { path in
+            let existing = Darwin.open(path, flags)
+            if existing >= 0 { return existing }
+            guard errno == ENOENT else { return -1 }
+            let fresh = Darwin.open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+            if fresh >= 0 { return fresh }
+            // Another writer may have created the log after the first open.
+            return errno == EEXIST ? Darwin.open(path, flags) : -1
+        }
         guard descriptor >= 0 else { return nil }
+        var status = stat()
+        guard Darwin.fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              status.st_nlink == 1 else {
+            Darwin.close(descriptor)
+            return nil
+        }
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
@@ -420,11 +454,6 @@ class EagleDiagnosticLogger: ObservableObject {
         defer { fileLock.unlock() }
         if logfilehandle != nil { return }
         guard let url = logfileurl else { return }
-        if !FileManager.default.fileExists(atPath: url.path) {
-            FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [
-                FileAttributeKey.protectionKey: FileProtectionType.none
-            ])
-        }
         logfilehandle = openLogForAppending(url)
         _ = try? logfilehandle?.seekToEnd()
     }

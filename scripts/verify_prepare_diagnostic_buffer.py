@@ -106,7 +106,23 @@ import Foundation
     precondition(group.wait(timeout: .now() + 2) == .success)
     waitFor { host.logHistory.text == "bridge message\n" }
     precondition(globallogger.messages == ["bridge message"] && host.dsprogress == 0.6)
-    print("PASS: bounded batching, Unicode, latest progress, eight producers, reentrant delivery, owner release and actual manager callbacks")
+    // Invalid callbacks must not replace a valid value waiting in the batch.
+    host.enqueueDSProgress(0.75)
+    host.enqueueDSProgress(.nan)
+    host.enqueueDSProgress(.infinity)
+    host.enqueueDSProgress(-.infinity)
+    waitFor { host.dsprogress == 0.75 }
+    precondition(Int(host.dsprogress * 100) == 75)
+    host.enqueueDSProgress(-0.4)
+    waitFor { host.dsprogress == 0 }
+    precondition(Int(host.dsprogress * 100) == 0)
+    host.enqueueDSProgress(1.4)
+    waitFor { host.dsprogress == 1 }
+    precondition(Int(host.dsprogress * 100) == 100)
+    host.enqueueDSProgress(0.35)
+    waitFor { host.dsprogress == 0.35 }
+    precondition(Int(host.dsprogress * 100) == 35)
+    print("PASS: bounded batching, concurrent producers, actual manager callbacks and finite UI progress")
 }
 MainActor.assumeIsolated { runScenarios() }
 '''

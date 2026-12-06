@@ -170,9 +170,8 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                             frame = try generator.copyCGImage(
                                 at: CMTime(seconds: seconds, preferredTimescale: 600_000), actualTime: nil
                             )
-                        } else if let imageSource,
-                                  let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
-                            frame = image
+                        } else if let imageSource {
+                            frame = try boundedStillFrame(imageSource)
                         } else {
                             throw EagleCustomMediaError.invalidImage
                         }
@@ -197,6 +196,40 @@ nonisolated enum EagleCustomMediaFrameRenderer {
             try? fm.removeItem(at: directory)
             throw error
         }
+    }
+
+    /// GIFs can retain a large first frame in the library. Ask ImageIO for a
+    /// bounded thumbnail before the 1200/1146-pixel Gallery render.
+    static func boundedStillFrame(_ source: CGImageSource) throws -> CGImage {
+        guard CGImageSourceGetCount(source) > 0 else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        let frame = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let container = CGImageSourceCopyProperties(source, nil) as? [CFString: Any]
+        let gif = container?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        let width = (frame?[kCGImagePropertyPixelWidth] as? Int) ??
+            (gif?[kCGImagePropertyGIFCanvasPixelWidth] as? Int)
+        let height = (frame?[kCGImagePropertyPixelHeight] as? Int) ??
+            (gif?[kCGImagePropertyGIFCanvasPixelHeight] as? Int)
+        guard let width, let height,
+              EagleCustomMediaPolicy.validDimensions(
+                width: width, height: height, source: false
+              ) else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: EagleCustomMediaPolicy.photoDecodeDimension
+        ] as CFDictionary
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              EagleCustomMediaPolicy.validDimensions(
+                width: image.width, height: image.height, source: false
+              ), max(image.width, image.height) <= EagleCustomMediaPolicy.photoDecodeDimension else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        return image
     }
 
     private static func encode(

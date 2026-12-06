@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Local file preparation for Custom Overwrite, independent of the native writer.
@@ -30,7 +31,11 @@ nonisolated enum EagleCustomOverwriteFiles {
     }
 
     static func sourceExists(atPath path: String) -> Bool {
-        FileManager.default.fileExists(atPath: path)
+        guard !path.isEmpty else { return false }
+        var info = stat()
+        guard path.withCString({ Darwin.lstat($0, &info) }) == 0 else { return false }
+        return (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) &&
+            info.st_size > 0 && info.st_size <= Int64(maximumSourceSize)
     }
 
     static func readCompleteSource(atPath path: String, maximumSize: Int) -> Data? {

@@ -5,6 +5,7 @@ import Foundation
 @_silgen_name("fixture_native_utils") private func nativeUtils(_ message: UnsafePointer<CChar>)
 @_silgen_name("fixture_native_ds") private func nativeDS(_ message: UnsafePointer<CChar>)
 @_silgen_name("fixture_native_fd_count") private func nativeCount() -> Int32
+@_silgen_name("fixture_native_attempt_count") private func nativeAttempts() -> Int32
 @_silgen_name("fixture_native_inode") private func nativeInode(_ index: Int32) -> UInt64
 @_silgen_name("fixture_native_flags") private func nativeFlags(_ index: Int32) -> Int32
 
@@ -205,7 +206,7 @@ nonisolated final class MetadataFaultManager: FileManager, @unchecked Sendable {
         }
         root.path.withCString { nativeConfigure($0) }
         "native-must-not-fallback".withCString { nativeUtils($0); nativeDS($0) }
-        require(nativeCount() == 2 && nativeInode(0) == 0 && nativeInode(1) == 0,
+        require(nativeCount() == 0 && nativeAttempts() >= 2,
                 "invalid Eagle current did not stop native file opens")
         let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: root)
         logger.log("Swift must not fall back")

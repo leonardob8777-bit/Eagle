@@ -30,6 +30,10 @@ def verify_sources(root):
     native_name = re.search(r'^#define EAGLE_CURRENT_LOG_FILENAME @"([^"]+)"$', header, re.M)
     swift_name = re.search(r'    static let currentFilename = "([^"]+)"', paths)
     assert native_name and swift_name and native_name[1] == swift_name[1] == "eagle.log"
+    assert all(token in header for token in (
+        "EagleOpenNativeLogFile", "O_NOFOLLOW", "O_NONBLOCK", "O_CLOEXEC",
+        "O_CREAT | O_EXCL", "S_ISREG(status.st_mode)", "status.st_nlink != 1",
+    ))
     sources = {}
     include = '#import "../EagleServices/Diagnostics/EagleNativeLogNames.h"\n'
     for filename, first_include in (("utils.m", '#import "utils.h"\n'),
@@ -45,6 +49,10 @@ def verify_sources(root):
         assert frozen_log_cut == expected, "Frozen native log-path cut changed: " + filename
         if filename == "utils.m":
             expected = project_engine_preferences(frozen_log_cut, filename)
+        else:
+            expected = once(expected,
+                            'open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644)',
+                            'EagleOpenNativeLogFile(path.fileSystemRepresentation)')
         current = (root / path).read_text()
         assert current == expected, "Native source changed beyond its log path and checked preference wiring: " + filename
         sources[filename] = current
@@ -73,26 +81,36 @@ def native_unit(root, sources):
 #include <sys/stat.h>
 #include <unistd.h>
 '''
-    prelude += '#import "' + str(root / HEADER) + '"\n'
     prelude += r'''
 static NSString *fixture_directory;
 static int fixture_fds[2] = {-1, -1};
 static int fixture_count;
+static int fixture_attempts;
 static NSArray<NSString *> *fixture_paths(NSSearchPathDirectory directory, NSSearchPathDomainMask domains, BOOL expand) {
     (void)directory; (void)domains; (void)expand;
     return fixture_directory ? @[fixture_directory] : @[];
 }
 static int fixture_open(const char *path, int flags, ...) {
-    va_list arguments;
-    va_start(arguments, flags);
-    mode_t mode = (mode_t)va_arg(arguments, int);
-    va_end(arguments);
-    int fd = open(path, flags, mode);
-    if (fixture_count < 2) fixture_fds[fixture_count++] = fd;
+    fixture_attempts++;
+    int fd;
+    if (flags & O_CREAT) {
+        va_list arguments;
+        va_start(arguments, flags);
+        mode_t mode = (mode_t)va_arg(arguments, int);
+        va_end(arguments);
+        fd = open(path, flags, mode);
+    } else {
+        fd = open(path, flags);
+    }
+    if (fd >= 0 && fixture_count < 2) fixture_fds[fixture_count++] = fd;
     return fd;
 }
-#define NSSearchPathForDirectoriesInDomains fixture_paths
 #define open fixture_open
+'''
+    prelude += '#import "' + str(root / HEADER) + '"\n'
+    prelude += r'''
+#undef open
+#define NSSearchPathForDirectoriesInDomains fixture_paths
 '''
     helpers = "\n\n".join((
         declaration(sources["utils.m"], "static void utils_log_file(const char *fmt, ...) {"),
@@ -107,6 +125,7 @@ void fixture_native_configure(const char *path) { fixture_directory = [NSString 
 void fixture_native_utils(const char *message) { utils_log_file("%s", message); }
 void fixture_native_ds(const char *message) { pe_log_file_write(message); }
 int fixture_native_fd_count(void) { return fixture_count; }
+int fixture_native_attempt_count(void) { return fixture_attempts; }
 uint64_t fixture_native_inode(int index) {
     struct stat info;
     return index >= 0 && index < fixture_count && fstat(fixture_fds[index], &info) == 0 ? (uint64_t)info.st_ino : 0;
@@ -191,7 +210,7 @@ def main():
                      "invalid-current-directory", "invalid-current-permission"):
             scratch = work / mode; scratch.mkdir()
             subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
-    print("PASS: exact native pathname-only boundary, shared file helpers and reports in scratch; no engine or app-global logger")
+    print("PASS: exact native log path and safe opener, shared file helpers and reports in scratch; no engine or app-global logger")
 
 
 if __name__ == "__main__":
