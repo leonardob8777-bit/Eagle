@@ -8,6 +8,18 @@
 import Darwin
 import Foundation
 
+/// XPF and the app-owned cache pathname are shared across the fetch and
+/// import screens. Reject a second operation instead of racing their writes.
+nonisolated enum EagleKernelCacheOperation {
+    private static let lock = NSLock()
+
+    static func tryRun<T>(_ operation: () -> T) -> T? {
+        guard lock.try() else { return nil }
+        defer { lock.unlock() }
+        return operation()
+    }
+}
+
 func syskcpath() -> String? {
     guard let hash = getbmhash() else { return nil }
     return "/private/preboot/\(hash)/System/Library/Caches/com.apple.kernelcaches/kernelcache"
@@ -21,6 +33,21 @@ func eagleKernelCachePath() -> String? {
 /// Publish only a completed capture. The staging file lives beside the
 /// existing cache so rename never needs a cross-volume copy or truncation.
 nonisolated enum EagleKernelCachePublication {
+    enum ImportResult: Sendable, Equatable {
+        case applied
+        case appliedWithBackup
+        case busy
+        case rejected
+        case recoveryFailed
+    }
+
+    private struct FileIdentity {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    private static let maximumImportBytes: Int64 = 1_073_741_824
+
     static func backupPath(for destinationPath: String) -> String {
         destinationPath + ".eagle-previous"
     }
@@ -29,23 +56,29 @@ nonisolated enum EagleKernelCachePublication {
     /// pathname. Native offset initialization can open that pathname before
     /// checking the saved device/build identity.
     static func parkExisting(at destinationPath: String) -> Bool {
-        guard !destinationPath.isEmpty else { return false }
+        parkExistingAndReport(at: destinationPath) != nil
+    }
+
+    /// Returns whether this call actually moved an active file.
+    private static func parkExistingAndReport(at destinationPath: String) -> Bool? {
+        guard !destinationPath.isEmpty else { return nil }
         var current = stat()
         let found = destinationPath.withCString { Darwin.lstat($0, &current) }
-        if found != 0 { return errno == ENOENT }
+        if found != 0 { return errno == ENOENT ? false : nil }
         let currentType = current.st_mode & mode_t(S_IFMT)
-        guard currentType == mode_t(S_IFREG) || currentType == mode_t(S_IFLNK) else { return false }
+        guard currentType == mode_t(S_IFREG) || currentType == mode_t(S_IFLNK) else { return nil }
 
         let backup = backupPath(for: destinationPath)
         var previous = stat()
         let backupFound = backup.withCString { Darwin.lstat($0, &previous) }
-        if backupFound == 0 { return false }
-        guard errno == ENOENT else { return false }
-        return destinationPath.withCString { from in
+        if backupFound == 0 { return nil }
+        guard errno == ENOENT else { return nil }
+        let parked = destinationPath.withCString { from in
             backup.withCString { to in
                 Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL)) == 0
             }
         }
+        return parked ? true : nil
     }
 
     static func discardBackup(for destinationPath: String) -> Bool {
@@ -79,34 +112,144 @@ nonisolated enum EagleKernelCachePublication {
         to destinationPath: String,
         writeStaged: (Int32) -> Int?
     ) -> Bool {
-        guard !destinationPath.isEmpty else { return false }
+        publishWithReceipt(to: destinationPath, beforePublish: { true }, writeStaged: writeStaged) != nil
+    }
+
+    private static func publishWithReceipt(
+        to destinationPath: String,
+        beforePublish: () -> Bool,
+        writeStaged: (Int32) -> Int?
+    ) -> FileIdentity? {
+        guard !destinationPath.isEmpty else { return nil }
         let stagingPath = destinationPath + ".eagle-staging-" + UUID().uuidString
         let descriptor = stagingPath.withCString {
             Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         }
-        guard descriptor >= 0 else { return false }
+        guard descriptor >= 0 else { return nil }
         defer {
             Darwin.close(descriptor)
             _ = stagingPath.withCString { Darwin.unlink($0) }
         }
 
-        guard let bytesWritten = writeStaged(descriptor), bytesWritten >= 6 else { return false }
+        guard let bytesWritten = writeStaged(descriptor), bytesWritten >= 6 else { return nil }
         var status = stat()
         guard Darwin.fstat(descriptor, &status) == 0,
               status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               status.st_nlink == 1,
               status.st_size == Int64(bytesWritten),
-              Darwin.fsync(descriptor) == 0 else { return false }
+              Darwin.fsync(descriptor) == 0 else { return nil }
         var magic = [UInt8](repeating: 0, count: 2)
         let magicCount = magic.withUnsafeMutableBytes {
             Darwin.pread(descriptor, $0.baseAddress, 2, 0)
         }
-        guard magicCount == 2, magic[0] == 0x30, magic[1] == 0x84 else { return false }
-        return stagingPath.withCString { from in
+        guard magicCount == 2, magic[0] == 0x30, magic[1] == 0x84,
+              beforePublish() else { return nil }
+        let published = stagingPath.withCString { from in
             destinationPath.withCString { to in
                 Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL)) == 0
             }
         }
+        return published ? FileIdentity(device: status.st_dev, inode: status.st_ino) : nil
+    }
+
+    private static func matches(_ identity: FileIdentity, at path: String) -> Bool {
+        var status = stat()
+        return path.withCString { Darwin.lstat($0, &status) } == 0 &&
+            status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            status.st_dev == identity.device && status.st_ino == identity.inode
+    }
+
+    private static func undoFailedImport(
+        at destinationPath: String,
+        identity: FileIdentity,
+        parkedPrevious: Bool
+    ) -> Bool {
+        guard matches(identity, at: destinationPath) else { return false }
+        if !parkedPrevious {
+            return destinationPath.withCString { Darwin.unlink($0) == 0 }
+        }
+        let backup = backupPath(for: destinationPath)
+        let swapped = destinationPath.withCString { active in
+            backup.withCString { previous in
+                Darwin.renameatx_np(AT_FDCWD, active, AT_FDCWD, previous, UInt32(RENAME_SWAP)) == 0
+            }
+        }
+        guard swapped, matches(identity, at: backup) else { return false }
+        return backup.withCString { Darwin.unlink($0) == 0 }
+    }
+
+    /// The source is opened read-only with nonblocking semantics and copied in
+    /// bounded chunks. A failed offset resolution restores the parked cache.
+    static func importFile(
+        from sourceURL: URL,
+        to destinationPath: String,
+        validatePublished: () -> Bool
+    ) -> ImportResult {
+        let source = sourceURL.path.withCString { Darwin.open($0, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
+        guard source >= 0 else { return .rejected }
+        defer { Darwin.close(source) }
+        var original = stat()
+        guard Darwin.fstat(source, &original) == 0,
+              original.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              original.st_size >= 6,
+              original.st_size <= maximumImportBytes else { return .rejected }
+
+        var parkedPrevious = false
+        guard let identity = publishWithReceipt(
+            to: destinationPath,
+            beforePublish: {
+                guard let parked = parkExistingAndReport(at: destinationPath) else { return false }
+                parkedPrevious = parked
+                return true
+            },
+            writeStaged: { target in
+                var buffer = [UInt8](repeating: 0, count: 0x4000)
+                var total = 0
+                while total < Int(original.st_size) {
+                    let requested = min(buffer.count, Int(original.st_size) - total)
+                    let count = buffer.withUnsafeMutableBytes {
+                        Darwin.read(source, $0.baseAddress, requested)
+                    }
+                    if count < 0 && errno == EINTR { continue }
+                    guard count > 0 else { return nil }
+                    var written = 0
+                    while written < count {
+                        let result = buffer.withUnsafeBytes {
+                            Darwin.write(target, $0.baseAddress!.advanced(by: written), count - written)
+                        }
+                        if result < 0 && errno == EINTR { continue }
+                        guard result > 0 else { return nil }
+                        written += result
+                    }
+                    total += count
+                }
+                var extra: UInt8 = 0
+                guard Darwin.read(source, &extra, 1) == 0 else { return nil }
+                var current = stat()
+                guard Darwin.fstat(source, &current) == 0,
+                      current.st_dev == original.st_dev,
+                      current.st_ino == original.st_ino,
+                      current.st_size == original.st_size,
+                      current.st_mtimespec.tv_sec == original.st_mtimespec.tv_sec,
+                      current.st_mtimespec.tv_nsec == original.st_mtimespec.tv_nsec,
+                      current.st_ctimespec.tv_sec == original.st_ctimespec.tv_sec,
+                      current.st_ctimespec.tv_nsec == original.st_ctimespec.tv_nsec else { return nil }
+                return total
+            }
+        ) else { return .rejected }
+
+        if validatePublished() {
+            if parkedPrevious && !discardBackup(for: destinationPath) {
+                return .appliedWithBackup
+            }
+            var previous = stat()
+            let backup = backupPath(for: destinationPath)
+            return backup.withCString({ Darwin.lstat($0, &previous) }) == 0
+                ? .appliedWithBackup : .applied
+        }
+        return undoFailedImport(at: destinationPath, identity: identity,
+                                parkedPrevious: parkedPrevious)
+            ? .rejected : .recoveryFailed
     }
 }
 

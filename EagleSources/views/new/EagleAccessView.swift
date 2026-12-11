@@ -515,8 +515,9 @@ struct EagleAccessView: View {
             es: "Obteniendo compatibilidad para tu iPhone"
         ), nil)
         DispatchQueue.global(qos: .userInitiated).async {
-            let fetched = fetchkcache()
-            let loaded = fetched && dlkcache()
+            let loaded = EagleKernelCacheOperation.tryRun {
+                fetchkcache() && dlkcache()
+            } ?? false
             DispatchQueue.main.async {
                 mgr.hasOffsets = loaded
                 if loaded {

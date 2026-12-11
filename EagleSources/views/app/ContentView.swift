@@ -90,19 +90,11 @@ struct ContentView: View {
                     dlingkcache = true
 
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let fetched = fetchkcache()
-
-                        if fetched {
-                            let dlkc = dlkcache()
-                            DispatchQueue.main.async {
-                                mgr.hasOffsets = dlkc
-                                dlingkcache = false
-                            }
-                            return
-                        }
-
+                        let loaded = EagleKernelCacheOperation.tryRun {
+                            fetchkcache() && dlkcache()
+                        } ?? false
                         DispatchQueue.main.async {
-                            mgr.hasOffsets = false
+                            mgr.hasOffsets = loaded
                             dlingkcache = false
                         }
                     }

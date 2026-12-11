@@ -376,8 +376,39 @@ comprobación física.
   físicamente que todos esos destinos sean seguros o que la escritura sea
   atómica.
 
+## Decimocuarta pasada de estabilidad
+
+- La importación manual de kernelcache en Laboratorio abre un archivo regular
+  en modo de lectura sin bloqueo y lo copia por bloques de 16 KiB, con un
+  límite de 1 GiB. Rechaza lectura incompleta, crecimiento o cambios de
+  identidad y fecha del archivo durante la copia. Valida tamaño y cabecera
+  del temporal antes de apartar el caché activo; publica con renombrado
+  exclusivo. Si XPF no resuelve offsets, intercambia el archivo anterior de
+  vuelta y retira el importado, siempre que el inode publicado siga siendo el
+  mismo. Cuando no había copia previa, elimina el importado fallido. Un
+  conflicto con otro escritor se conserva y se informa como recuperación
+  incompleta; Eagle borra las preferencias de offsets en ese caso para no
+  tratar el archivo incierto como válido al próximo arranque.
+- La vista informa el rechazo o una recuperación incompleta y conserva un
+  respaldo preexistente. Las pruebas locales cubren archivo válido, cabecera
+  errónea, FIFO, carpeta, archivo disperso mayor del límite, enlace hacia un
+  archivo víctima, respaldo ocupado, XPF simulado fallido y sustitución
+  concurrente de la ruta publicada. No acreditan que un kernelcache importado
+  corresponda realmente al build del dispositivo.
+- Las tres rutas de captura, la importación y la limpieza comparten una
+  reserva exclusiva que rechaza una segunda operación mientras XPF o la ruta
+  de Documentos está en uso. El rechazo no espera ni bloquea la interfaz. El
+  fixture confirma que solo una operación entra y que la siguiente puede
+  arrancar al liberar la reserva.
+
 ## Verificación local
 
+- Decimocuarta pasada: `verify_kernelcache_import.py` compila y ejecuta el
+  helper real con resolución simulada; el fixture de captura y publicación
+  anterior vuelve a pasar. `verify_kernelcache_operation_gate.py` inyecta
+  dos operaciones simultáneas y comprueba las cinco rutas de llamada. La app
+  compiló Debug y Release iOS sin firma después del cambio de importación. No
+  se generó IPA.
 - Decimotercera pasada: fixtures reales del escritor sandbox y ambos
   overloads del manager, Whitelist, launchd, captura/publicación del
   kernelcache, identidad de arranque, limpieza de preferencias y preflight
@@ -522,13 +553,14 @@ comprobación física.
   en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
   2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
   se ejecutó una prueba de aplicación en ese dispositivo.
-- La validación de una captura comprueba cabecera y longitud, no certifica
-  completamente IMG4 ni que sus bytes correspondan al build actual. La
-  importación manual de Laboratorio todavía reemplaza el archivo activo antes
-  de resolverlo y necesita un flujo transaccional propio. Los temporales de
-  captura pueden quedar tras un cierre inesperado. La comprobación de identidad
-  de arranque se hace por pathname y tiene una ventana de carrera; queda
-  pendiente una prueba física de captura, Apply y Restore por dispositivo.
+- La validación de una captura o importación comprueba cabecera y longitud,
+  no certifica completamente IMG4 ni que sus bytes correspondan al build
+  actual. Los temporales de captura pueden quedar tras un cierre inesperado.
+  La comprobación de identidad de arranque y la restauración de importación
+  se hacen por pathname y tienen una ventana de carrera frente a otro proceso
+  que modifique Documentos. La reserva cubre las rutas conocidas dentro de
+  Eagle, no cambios hechos por Files u otra herramienta. Queda pendiente una
+  prueba física de captura, importación, Apply y Restore por dispositivo.
 - El lector de `disabled.plist` conserva la interpretación heredada de una
   etiqueta ausente como habilitada. Un plist sin ninguna etiqueta consultada
   puede significar valores por defecto o nombres cambiados en otra versión;

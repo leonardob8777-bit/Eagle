@@ -91,29 +91,67 @@ struct LaboratoryToolsView: View {
                     guard let url = urls.first else { return }
                     importingkcache = true
                     DispatchQueue.global(qos: .userInitiated).async {
-                        var ok = false
                         let shouldStopAccess = url.startAccessingSecurityScopedResource()
                         defer {
                             if shouldStopAccess {
                                 url.stopAccessingSecurityScopedResource()
                             }
                         }
-                        let fm = FileManager.default
-                        if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
-                            let dest = docs.appendingPathComponent("kernelcache")
-                            do {
-                                if fm.fileExists(atPath: dest.path) {
-                                    try fm.removeItem(at: dest)
-                                }
-                                try fm.copyItem(at: url, to: dest)
-                                ok = dlkcache()
-                            } catch {
-                                print("failed to import kernelcache: \(error)")
-                                ok = false
-                            }
+                        let outcome: EagleKernelCachePublication.ImportResult
+                        if let docs = FileManager.default.urls(
+                            for: .documentDirectory, in: .userDomainMask
+                        ).first {
+                            outcome = EagleKernelCacheOperation.tryRun {
+                                EagleKernelCachePublication.importFile(
+                                    from: url,
+                                    to: docs.appendingPathComponent("kernelcache").path,
+                                    validatePublished: { dlkcache() }
+                                )
+                            } ?? .busy
+                        } else {
+                            outcome = .rejected
+                        }
+                        if case .recoveryFailed = outcome {
+                            eagle_clear_cached_kernelcache_preferences()
                         }
                         DispatchQueue.main.async {
-                            mgr.hasOffsets = ok
+                            switch outcome {
+                            case .applied:
+                                mgr.hasOffsets = true
+                                mgr.logmsg("Imported kernelcache and verified offsets")
+                            case .appliedWithBackup:
+                                mgr.hasOffsets = true
+                                mgr.logmsg("Imported kernelcache; a previous backup remains")
+                            case .busy:
+                                mgr.logmsg("Kernelcache import deferred: another operation is running")
+                                Alertinator.shared.alert(
+                                    title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                                    body: EagleLocalization.text(
+                                        en: "Another kernelcache operation is running. Try again when it finishes.",
+                                        es: "Hay otra operación de kernelcache en curso. Reinténtalo cuando termine."
+                                    )
+                                )
+                            case .rejected:
+                                mgr.hasOffsets = false
+                                mgr.logmsg("Kernelcache import rejected; previous cache was preserved")
+                                Alertinator.shared.alert(
+                                    title: EagleLocalization.text(en: "Kernelcache import failed", es: "Falló la importación del kernelcache"),
+                                    body: EagleLocalization.text(
+                                        en: "The file was rejected or its offsets could not be resolved. The previous cache was kept when available.",
+                                        es: "Se rechazó el archivo o no se pudieron resolver sus offsets. Se conservó el caché anterior cuando existía."
+                                    )
+                                )
+                            case .recoveryFailed:
+                                mgr.hasOffsets = false
+                                mgr.logmsg("Kernelcache import failed; recovery needs manual cleanup")
+                                Alertinator.shared.alert(
+                                    title: EagleLocalization.text(en: "Kernelcache recovery incomplete", es: "Recuperación del kernelcache incompleta"),
+                                    body: EagleLocalization.text(
+                                        en: "The previous cache could not be verified as restored. Clear kernelcache data before trying again.",
+                                        es: "No se pudo verificar la restauración del caché anterior. Borra los datos del kernelcache antes de reintentarlo."
+                                    )
+                                )
+                            }
                             importingkcache = false
                         }
                     }
@@ -178,19 +216,11 @@ struct LaboratoryToolsView: View {
                         dlingkcache = true
 
                         DispatchQueue.global(qos: .userInitiated).async {
-                            let fetched = fetchkcache()
-
-                            if fetched {
-                                let dlkc = dlkcache()
-                                DispatchQueue.main.async {
-                                    mgr.hasOffsets = dlkc
-                                    dlingkcache = false
-                                }
-                                return
-                            }
-
+                            let loaded = EagleKernelCacheOperation.tryRun {
+                                fetchkcache() && dlkcache()
+                            } ?? false
                             DispatchQueue.main.async {
-                                mgr.hasOffsets = false
+                                mgr.hasOffsets = loaded
                                 dlingkcache = false
                             }
                         }
@@ -362,6 +392,20 @@ struct LaboratoryToolsView: View {
     }
 
     private func clearKcacheData() {
+        guard EagleKernelCacheOperation.tryRun({ clearKcacheDataUnlocked() }) != nil else {
+            mgr.logmsg("Kernelcache cleanup deferred: another operation is running")
+            Alertinator.shared.alert(
+                title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                body: EagleLocalization.text(
+                    en: "Another kernelcache operation is running. Try again when it finishes.",
+                    es: "Hay otra operación de kernelcache en curso. Reinténtalo cuando termine."
+                )
+            )
+            return
+        }
+    }
+
+    private func clearKcacheDataUnlocked() {
         let fm = FileManager.default
         guard let docsPath = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             mgr.logmsg("Failed to locate Documents for kernelcache cleanup")
