@@ -436,8 +436,24 @@ comprobación física.
   Se conservaron las decisiones de intento único del laboratorio y la
   secuencia de checkpoints.
 
+## Decimoctava pasada de estabilidad
+
+- El fallback del catálogo Island ya comprueba tamaño y tipo del archivo de
+  caché antes de cargarlo. Abre sin seguir enlaces, exige un archivo regular
+  con un solo enlace duro y lee como máximo 2 MiB completos. Rechaza FIFO,
+  carpeta, enlace y archivo excesivo, conservando los resultados y códigos de
+  error del cargador anterior para los casos ordinarios. La descarga de red
+  todavía llega como `Data` antes de comprobar su tamaño; esta corrección
+  cubre el caché local, no el límite de memoria de una respuesta HTTP maliciosa.
+
 ## Verificación local
 
+- Decimoctava pasada: `verify_island_catalog_cache_reader.py` ejecuta el
+  lector real con caché válido, límite exacto, exceso, enlaces, FIFO y carpeta.
+  `verify_eagle_island_catalog_loader.py` conserva 528 casos de paridad entre
+  el cargador público y Eagle, incluidos errores y caché sin red. El módulo
+  Core/adaptadores y la app completa compilaron Debug/Release arm64 iOS sin
+  firma. No se generó IPA.
 - Decimoséptima pasada: `verify_prepare_attempt_journal_file.py` ejecuta el
   lector real con archivo pequeño, límite exacto, exceso de tamaño, enlace,
   hardlink, FIFO y carpeta. Las pruebas de cleanup y diagnósticos de Prepare

@@ -24,7 +24,8 @@ HEADER = '''static func loadCatalog(
             try await URLSession.shared.data(for: $0)
         }
     ) async throws -> [EagleIslandGalleryTheme]'''
-PREFIX = '''import Foundation
+PREFIX = '''import Darwin
+import Foundation
 
 /// Owns Island catalog transport, validation and disk fallback outside the media facade.
 /// Default ports retain the public cache location and shared network session.
@@ -58,7 +59,13 @@ def injected_reference():
 
 def verify_texts(media, loader):
     assert hashlib.sha256(inline_catalog_loader(media).encode()).hexdigest() == "7687fe79e838d8a5515dfc041594fc704517d00cab6b38cc76eef36637e1d9ee", "Unrelated media/package change"
-    assert loader == PREFIX + injected_reference() + "\n}\n", "Loader differs from full public body/default ports"
+    bounded = injected_reference().replace(
+        "let data = try Data(contentsOf: saved)",
+        "let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)",
+    )
+    reader = declaration(loader, "static func readCachedCatalog(")
+    assert loader == PREFIX + bounded + "\n\n    " + reader + "\n}\n", \
+        "Loader differs from public transport or bounded cache fallback"
 
 
 def verify_sources(repo):
@@ -78,7 +85,8 @@ def verify_sources(repo):
         (1, "response.statusCode == 200", "response.statusCode < 400"),
         (1, "data.count <= 2 * 1024 * 1024 else { throw URLError(.badServerResponse)", "data.count < 2 * 1024 * 1024 else { throw URLError(.badServerResponse)"),
         (1, "try data.write(to: saved, options: .atomic)", "// skipped cache write"),
-        (1, "let data = try Data(contentsOf: saved)", "throw error\n            let data = try Data(contentsOf: saved)"),
+        (1, "let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)",
+         "throw error\n            let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)"),
         (1, "guard data.count <= 2 * 1024 * 1024", "guard data.count <= 3 * 1024 * 1024"),
         (1, "import Foundation", "import Foundation\nimport UIKit"),
     ]
