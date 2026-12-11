@@ -130,7 +130,10 @@ struct EagleLikesGuide: View {
                         .font(.subheadline.weight(.bold).monospacedDigit())
                         .foregroundStyle(.white)
                         .contentTransition(.numericText())
+                        .lineLimit(1)
                 }
+                // Its own width, so the count is never cut to "1…" by the narrow phone it sits on.
+                .fixedSize()
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .background(.ultraThinMaterial, in: Capsule())

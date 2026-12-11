@@ -648,6 +648,18 @@ struct EagleResonanceView: View {
     @State private var includeWallpaper = true
     @State private var includePasscode = true
     @State private var includeCard = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The Tapprint button's colours spread across the whole circle: pink at the top left, through
+    /// purple, to indigo at the bottom right.
+    private var tapprintOrbFill: RadialGradient {
+        RadialGradient(
+            colors: [.pink, .purple, .indigo],
+            center: .topLeading,
+            startRadius: 5,
+            endRadius: 190
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -742,13 +754,24 @@ struct EagleResonanceView: View {
         .foregroundStyle(.white)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.04, green: 0.08, blue: 0.18), .purple, .pink],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        .background {
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.04, green: 0.08, blue: 0.18), .purple, .pink],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                // A soft light behind the wave, as if the sound were glowing from inside the card.
+                RadialGradient(
+                    colors: [.white.opacity(0.16), .white.opacity(0.05), .clear],
+                    center: UnitPoint(x: 0.55, y: 0.36),
+                    startRadius: 0,
+                    endRadius: 230
+                )
+                .blendMode(.plusLighter)
+            }
+            .allowsHitTesting(false)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
@@ -833,15 +856,30 @@ struct EagleResonanceView: View {
                 resonance.addTap()
             } label: {
                 ZStack {
+                    // Soft light in the button's own colours, a little below it, like a glow on the card.
+                    Circle()
+                        .fill(tapprintOrbFill)
+                        .blur(radius: 26)
+                        .opacity(0.45)
+                        .offset(y: 8)
+                        .allowsHitTesting(false)
+                    if let lastTap = resonance.taps.last, !reduceMotion {
+                        // A ring opens out from the button with every beat. A new beat starts a new ring.
+                        TapprintRipple()
+                            .id(lastTap)
+                    }
+                    Circle()
+                        .fill(tapprintOrbFill)
+                    // A faint sheen on the upper half so the button reads as rounded, not flat.
                     Circle()
                         .fill(
-                            RadialGradient(
-                                colors: [.pink, .purple, .indigo],
-                                center: .topLeading,
-                                startRadius: 5,
-                                endRadius: 92
+                            LinearGradient(
+                                colors: [.white.opacity(0.16), .clear],
+                                startPoint: .top,
+                                endPoint: .center
                             )
                         )
+                        .allowsHitTesting(false)
                     Circle()
                         .stroke(.white.opacity(0.26), lineWidth: 2)
                         .padding(8)
@@ -860,8 +898,10 @@ struct EagleResonanceView: View {
 
             HStack(spacing: 6) {
                 ForEach(0..<min(max(resonance.taps.count, 5), 16), id: \.self) { index in
+                    // Same purple-to-pink as the Voiceprint meter, so both tabs speak one colour.
+                    let tint = resonanceTint(Double(index) / 15)
                     Capsule()
-                        .fill(index < resonance.taps.count ? Color.purple : Color.secondary.opacity(0.16))
+                        .fill(index < resonance.taps.count ? tint : tint.opacity(0.18))
                         .frame(width: index < resonance.taps.count ? 13 : 8, height: 7)
                 }
             }
@@ -894,7 +934,7 @@ struct EagleResonanceView: View {
 
     private var renderingCard: some View {
         VStack(spacing: 12) {
-            ProgressView().controlSize(.large)
+            EagleRainbowSpinner(size: 34)
             Text(EagleLocalization.text(en: "Extracting visual DNA…", es: "Extrayendo ADN visual…"))
                 .font(.headline)
             Text(EagleLocalization.text(
@@ -1112,6 +1152,33 @@ struct EagleResonanceView: View {
     }
 }
 
+/// Resonance's colour at a point from 0 (purple, left) to 1 (pink, right), shared by the meter and
+/// the Tapprint beats.
+private func resonanceTint(_ position: Double) -> Color {
+    let p = min(max(position, 0), 1)
+    return Color(red: 0.62 + 0.38 * p, green: 0.30 + 0.02 * p, blue: 0.98 - 0.36 * p)
+}
+
+/// One ring that opens out from the Tapprint button and fades, played once when it appears.
+private struct TapprintRipple: View {
+    @State private var isOpen = false
+
+    var body: some View {
+        Circle()
+            .stroke(
+                LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                lineWidth: 2
+            )
+            .scaleEffect(isOpen ? 1.42 : 1)
+            .opacity(isOpen ? 0 : 0.75)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.75)) { isOpen = true }
+            }
+    }
+}
+
 private struct ResonanceMeter: View {
     let level: Double
 
@@ -1121,8 +1188,12 @@ private struct ResonanceMeter: View {
                 ForEach(0..<24, id: \.self) { index in
                     let position = Double(index) / 23
                     let shape = 0.25 + abs(sin(position * .pi * 2.8)) * 0.75
+                    // Each bar takes its colour from the card above, purple on the left to pink on the
+                    // right. Waiting bars keep a faint hint of it; the sound lights them up.
+                    let tint = resonanceTint(position)
+                    let isLit = level > 0.001 && position <= level
                     Capsule()
-                        .fill(position <= level ? Color.purple : Color.secondary.opacity(0.13))
+                        .fill(isLit ? tint : tint.opacity(0.18))
                         .frame(
                             width: max(2, (proxy.size.width - 92) / 24),
                             height: max(6, proxy.size.height * CGFloat(shape) * CGFloat(0.45 + level * 0.55))
@@ -1139,23 +1210,61 @@ private struct ResonanceWaveView: View {
     let liveLevel: Double
     let color: Color
 
+    /// Extra room around the wave so its soft glow never meets the canvas edge in a straight line.
+    private let bleed: CGFloat = 16
+
     var body: some View {
         GeometryReader { proxy in
             Canvas { context, size in
                 let samples = values.isEmpty ? fallbackValues : values
-                var path = Path()
-                for index in samples.indices {
-                    let x = CGFloat(index) / CGFloat(max(1, samples.count - 1)) * size.width
+                let width = size.width - bleed * 2
+                let height = size.height - bleed * 2
+                let points: [CGPoint] = samples.indices.map { index in
+                    let x = bleed + CGFloat(index) / CGFloat(max(1, samples.count - 1)) * width
                     let direction: CGFloat = index.isMultiple(of: 2) ? -1 : 1
-                    let amplitude = CGFloat(samples[index]) * size.height * 0.42
-                    let y = size.height / 2 + direction * amplitude
-                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
-                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    // The rounded curve only reaches about half way to each point, so the points sit
+                    // twice as far out to keep the wave as tall as before.
+                    let amplitude = CGFloat(samples[index]) * height * 0.80
+                    return CGPoint(x: x, y: bleed + height / 2 + direction * amplitude)
                 }
-                context.stroke(path, with: .color(color.opacity(0.92)), lineWidth: 2.5)
+                guard points.count > 2 else { return }
+                func middle(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
+                    CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                }
+
+                // Rounded wave: each turn bends through the midpoint between two samples instead of a
+                // sharp corner, so the same signal reads as a smooth sound wave. It starts and ends on
+                // a midpoint too, so neither end shoots off.
+                var path = Path()
+                path.move(to: middle(points[0], points[1]))
+                for index in 1..<(points.count - 1) {
+                    path.addQuadCurve(to: middle(points[index], points[index + 1]), control: points[index])
+                }
+
+                let line = StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+                context.drawLayer { glow in
+                    glow.addFilter(.blur(radius: 7))
+                    glow.stroke(path, with: .color(color.opacity(0.55)), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                }
+                context.stroke(path, with: .color(color.opacity(0.95)), style: line)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            .frame(width: proxy.size.width + bleed * 2, height: proxy.size.height + bleed * 2)
+            .mask {
+                // Both ends fade away softly instead of stopping in a hard edge.
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.12),
+                        .init(color: .black, location: 0.88),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+            .offset(x: -bleed, y: -bleed)
         }
+        .accessibilityHidden(true)
     }
 
     private var fallbackValues: [Double] {

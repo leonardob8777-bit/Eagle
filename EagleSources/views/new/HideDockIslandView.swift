@@ -164,35 +164,46 @@ struct HideDockIslandView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                HideSurfacesPreview(
+                    islandHidden: systemIslandSuppressed,
+                    dockHidden: dockBackgroundController.hidden
+                )
                 systemIslandCard
                 if dockBackgroundController.needsRecovery {
-                    Button(EagleLocalization.text(en: "Restore Dock", es: "Restaurar Dock")) {
+                    Button {
                         updateDockBackgroundVisibility(false)
+                    } label: {
+                        Text(EagleLocalization.text(en: "Restore Dock", es: "Restaurar Dock"))
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(EagleSecondaryButtonStyle())
                     .disabled(!mgr.dsready || !mgr.hasOffsets)
                 }
                 if !mgr.dsready {
                     Button { showAccess = true } label: {
                         Label(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"),
                               systemImage: "lock.shield.fill")
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    // The contrasting colour on the black/white fill, grey while disabled.
-                    .eagleProminentLabel()
+                    // Same Apply-style button as the rest of Eagle's screens.
+                    .buttonStyle(EagleApplyButtonStyle())
                 }
                 if islandReadFailed {
-                    Button(EagleLocalization.text(en: "Retry Island status", es: "Reintentar estado de Island")) {
+                    Button {
                         readSystemIslandSetting()
+                    } label: {
+                        Text(EagleLocalization.text(en: "Retry Island status", es: "Reintentar estado de Island"))
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(EagleSecondaryButtonStyle())
                 }
-                if busy { ProgressView().frame(maxWidth: .infinity) }
+                if busy { EagleRainbowSpinner(size: 24).frame(maxWidth: .infinity) }
             }
             .padding(20)
             .disabled(busy)
         }
         .eagleScreenBackdrop()
-        .navigationTitle("Hide Dock + Island")
+        .navigationTitle(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .sheet(isPresented: $showAccess) {
@@ -213,12 +224,12 @@ struct HideDockIslandView: View {
         }
         .alert(item: Binding(get: { notice?.offersRespring == true ? notice : nil }, set: { notice = $0 })) { notice in
             if notice.offersRespring {
-                return Alert(title: Text("Hide Dock + Island"), message: Text(notice.message),
+                return Alert(title: Text(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")), message: Text(notice.message),
                     primaryButton: .default(Text(EagleLocalization.text(en: "Respring now", es: "Respring ahora"))) {
                         mgr.respring()
                     }, secondaryButton: .cancel(Text(EagleLocalization.text(en: "Later", es: "Después"))))
             }
-            return Alert(title: Text("Hide Dock + Island"), message: Text(notice.message),
+            return Alert(title: Text(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")), message: Text(notice.message),
                          dismissButton: .default(Text("OK")))
         }
         .onAppear { refreshState() }
@@ -317,7 +328,7 @@ struct HideDockIslandView: View {
             Spacer(minLength: 4)
 
             if isUpdatingDockBackground {
-                ProgressView()
+                EagleRainbowSpinner(size: 18)
                     .accessibilityLabel(EagleLocalization.text(en: "Updating Dock", es: "Actualizando Dock"))
             }
 
@@ -494,4 +505,89 @@ struct HideDockIslandView: View {
         return number.boolValue
     }
 
+}
+
+
+/// The two things this screen hides, straight on Eagle's backdrop: the Dynamic Island between the time
+/// and the status icons, and the Dock with four apps. Each one fades out as its switch is turned on,
+/// so the result is visible before respringing. Appearance only.
+private struct HideSurfacesPreview: View {
+    let islandHidden: Bool
+    let dockHidden: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let actualWidth = min(max(proxy.size.width, 250), 430)
+            let width = min(proxy.size.width, actualWidth)
+            let scale = width / actualWidth
+            let dockHeight = 102.333333 * scale
+            let dock = RoundedRectangle(cornerRadius: 40 * scale, style: .circular)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Text(verbatim: "9:41")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .fixedSize()
+                        .frame(width: 60, alignment: .leading)
+                        .eagleBackdropText()
+
+                    Capsule(style: .continuous)
+                        .fill(Color.black)
+                        .frame(width: 126 * 1.15, height: 37.33 * 1.15)
+                        .scaleEffect(islandHidden ? 0.72 : 1)
+                        .opacity(islandHidden ? 0 : 1)
+                        .frame(maxWidth: .infinity)
+
+                    HStack(spacing: 5) {
+                        Image(systemName: "cellularbars")
+                        Image(systemName: "wifi")
+                        Image(systemName: "battery.100percent")
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .fixedSize()
+                    .frame(width: 60, alignment: .trailing)
+                    .eagleBackdropText()
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 6)
+
+                Spacer(minLength: 24)
+
+                ZStack {
+                    EagleDockWallpaperLight(width: width, height: dockHeight)
+
+                    dock.fill(.ultraThinMaterial)
+                        .overlay { dock.strokeBorder(Color.white.opacity(0.14), lineWidth: 1) }
+                        .opacity(dockHidden ? 0 : 1)
+
+                    HStack(spacing: 24 * scale) {
+                        ForEach(Array(Self.apps.enumerated()), id: \.offset) { _, app in
+                            RoundedRectangle(cornerRadius: 60 * scale * 0.225, style: .continuous)
+                                .fill(app.tint.gradient)
+                                .frame(width: 60 * scale, height: 60 * scale)
+                                .overlay {
+                                    Image(systemName: app.symbol)
+                                        .font(.system(size: 60 * scale * 0.42, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                        }
+                    }
+                }
+                .frame(width: width, height: dockHeight)
+                .environment(\.colorScheme, .dark)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .frame(height: 220)
+        .padding(.bottom, 4)
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: islandHidden)
+        .animation(.easeInOut(duration: 0.3), value: dockHidden)
+        .accessibilityHidden(true)
+    }
+
+    private static let apps: [(symbol: String, tint: Color)] = [
+        ("phone.fill", .green), ("safari.fill", .blue), ("message.fill", .indigo), ("music.note", .pink)
+    ]
 }

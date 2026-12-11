@@ -34,6 +34,7 @@ public struct LinkCreditCell<Icon: View>: View {
                     Text(description)
                         .multilineTextAlignment(.leading)
                         .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !url.isEmpty {
@@ -55,41 +56,40 @@ public struct LinkCreditCell<Icon: View>: View {
 // icon for credits cell
 public struct LinkCreditIcon: View {
     var url: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     init(url: String) {
         self.url = url
     }
     
     public var body: some View {
+        // While the avatar loads, or if it never arrives, a quiet neutral disc of the same size and
+        // edge holds its place instead of a spinner that can turn forever. The photo fades in over it.
+        let avatar = AsyncImage(
+            url: URL(string: url),
+            transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.25))
+        ) { phase in
+            if let image = phase.image {
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .background(Color(.systemGray6))
+            } else {
+                Color(.tertiarySystemFill)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(Circle())
+
         if #available(iOS 19.0, *) {
-            AsyncImage(url: URL(string: url)) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 40, height: 40)
-                    .background(Color(.systemGray6))
-                    .clipShape(Circle())
-                    .glassEffect(.regular, in: Circle())
-            } placeholder: {
-                ProgressView()
-                    .frame(width: 40, height: 40)
-            }
+            avatar
+                .glassEffect(.regular, in: Circle())
         } else {
-            AsyncImage(url: URL(string: url)) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 40, height: 40)
-                    .background(Color(.systemGray6))
-                    .clipShape(Circle())
-                    .overlay {
-                        Circle()
-                            .stroke(Color.primary.opacity(0.2), lineWidth: 1)
-                    }
-            } placeholder: {
-                ProgressView()
-                    .frame(width: 40, height: 40)
-            }
+            avatar
+                .overlay {
+                    Circle()
+                        .stroke(Color.primary.opacity(0.2), lineWidth: 1)
+                }
         }
     }
 }

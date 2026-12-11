@@ -207,7 +207,7 @@ private struct CompletePasscodeLivePage: View {
                     } else if case .failure = phase {
                         unavailable
                     } else {
-                        ProgressView().tint(.white)
+                        EagleMarkSpinner(size: 18, color: .white)
                     }
                 }
                 .padding(22)
@@ -422,6 +422,7 @@ struct CompleteStyleMixerView: View {
                         animated: false,
                         contentMode: .fill,
                         showsRetry: false,
+                        compactPlaceholder: true,
                         background: wallpaperPack.secondary.color
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -443,7 +444,7 @@ struct CompleteStyleMixerView: View {
                         if case .success(let image) = phase {
                             image.resizable().scaledToFit()
                         } else {
-                            ProgressView().tint(.white)
+                            EagleMarkSpinner(size: 18, color: .white)
                         }
                     }
                     .frame(width: 112, height: 92)

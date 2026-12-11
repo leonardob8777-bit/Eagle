@@ -48,11 +48,19 @@ def main():
     rejected = 0
     for view, check, mutations in checks:
         check(view)
+        # The architecture checkers above protect extraction boundaries. These
+        # additional screen fragments are this test's visual and interaction
+        # contract (including the heart's binding to persisted favorites).
+        # Keep them checked on mutated sources too, since some are outside the
+        # extracted models inspected by those checkers.
+        required_counts = {before: view.count(before) for before, _ in mutations}
+        assert all(count > 0 for count in required_counts.values()), "Circle screen contract changed"
         for before, after in mutations:
-            assert before in view
             changed = view.replace(before, after, 1)
             try:
                 check(changed)
+                assert all(changed.count(fragment) == count
+                           for fragment, count in required_counts.items()), "Circle screen contract changed"
             except AssertionError:
                 rejected += 1
             else:

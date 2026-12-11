@@ -118,7 +118,8 @@ struct EagleBeta10WelcomeView: View {
                                     .font(.headline)
                                     .foregroundStyle(.black)
                                     .frame(maxWidth: .infinity, minHeight: 54)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                                    // EagleApplyButtonStyle's own shape, so its press ripple covers the button exactly.
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             }
                             .buttonStyle(EagleApplyButtonStyle(fill: nil))
                             .disabled(!scene.finished || gathering || exiting)
@@ -313,6 +314,7 @@ struct EagleBeta10WelcomeView: View {
 
                     Text("\(deviceName) · iOS \(systemVersion)")
                         .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
 
                 }
             }
@@ -549,7 +551,20 @@ struct EagleBeta10WelcomeView: View {
         systemImage: String,
         color: Color
     ) -> some View {
-        Label(title, systemImage: systemImage)
+        /// Puts the icon in the rows' 28 pt tile column, so the heading lines up with the row titles.
+        struct TileColumnLabelStyle: LabelStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    configuration.icon
+                        .frame(width: 28)
+                        .accessibilityHidden(true)
+                    configuration.title
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        return Label(title, systemImage: systemImage)
+            .labelStyle(TileColumnLabelStyle())
             .font(.headline)
             .foregroundStyle(color)
             .accessibilityAddTraits(.isHeader)

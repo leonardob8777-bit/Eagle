@@ -14,7 +14,7 @@ final class EagleLikes: ObservableObject {
     static let shared = EagleLikes()
 
     enum Kind: String, CaseIterable {
-        case wallpaper, passcode, dock, island
+        case wallpaper, passcode, dock, island, card
     }
 
     private static let baseURL = URL(string: "https://eagle-likes.eagle-likes.workers.dev")!

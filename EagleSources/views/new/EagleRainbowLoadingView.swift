@@ -328,6 +328,7 @@ struct EagleHeaderBar: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "globe")
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.primary)
                 Text(language.shortName)
                     .font(.caption.weight(.bold))

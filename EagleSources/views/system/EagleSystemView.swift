@@ -1987,7 +1987,7 @@ struct EagleScenesView: View {
             .padding(20)
         }
         .eagleScreenBackdrop()
-        .navigationTitle("Scenes")
+        .navigationTitle(EagleLocalization.text(en: "Scenes", es: "Escenas"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             moment = EagleMomentEngine.suggestion()

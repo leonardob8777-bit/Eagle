@@ -56,6 +56,11 @@ exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
      '    @ObservedObject var access: EaglePasscodeScreenAccess\n'
      '    let onUse: () -> Void\n'
      '    @Environment(\\.dismiss) private var dismiss', 1),
+    # Visual polish only: Eagle's own loading mark and the compact gallery placeholder.
+    ('ProgressView().controlSize(.large)', 'EagleMarkSpinner(size: 34, color: .secondary)', 1),
+    ('ProgressView().tint(.white)', 'EagleMarkSpinner(size: 22, color: .white)', 1),
+    ('showsRetry: false\n                    )',
+     'showsRetry: false,\n                        compactPlaceholder: true\n                    )', 1),
 ])
 for path in (
     'lara/views/tweaks/TweaksView.swift',

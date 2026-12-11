@@ -268,7 +268,7 @@ def inline_island_apply_visuals(source):
     source = counted(source, ".buttonStyle(EaglePressableStyle(kind: .swatch))", ".buttonStyle(.plain)", 3)
     source = counted(source, ".buttonStyle(EaglePressableStyle(kind: .card))", ".buttonStyle(.plain)", 1)
     source = replace_once(source, '            .eagleScreenBackdrop()', '            .background(Color(uiColor: .systemBackground))')
-    source = replace_once(source, '''            .navigationTitle("Island Gallery")
+    source = replace_once(source, '''            .navigationTitle(EagleLocalization.text(en: "Island Gallery", es: "Galería Island"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {''', '''            .navigationTitle("Island Gallery")
             .navigationBarTitleDisplayMode(.inline)

@@ -14,6 +14,8 @@ struct DockCustomizerView: View {
     @State private var alert: EagleDockAlert?
 
     private let capacities = [4, 5, 6]
+    /// The chosen capacity's card slides between the three choices instead of jumping.
+    @Namespace private var capacitySelection
 
     var body: some View {
         ScrollView {
@@ -67,64 +69,65 @@ struct DockCustomizerView: View {
         }
     }
 
-    /// The bottom of a Home Screen: two quiet rows of apps, the page dots and the Dock holding the
-    /// chosen number of apps, which rearrange as the choice changes.
+    /// The real Dock straight on Eagle's backdrop, with Dock Gallery's proportions (the iPhone's Dock
+    /// width, 102.33 pt tall, 40 pt corners at that size) and the chosen number of apps, which
+    /// rearrange as the choice changes. No box around it: the backdrop shows through, as in the galleries.
     private var dockPreview: some View {
         let count = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)
-        let icon: CGFloat = count >= 6 ? 42 : (count == 5 ? 48 : 56)
-        let spacing: CGFloat = count >= 6 ? 7 : (count == 5 ? 10 : 18)
 
-        return VStack(spacing: 16) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 4), spacing: 16) {
-                ForEach(0..<8, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white.opacity(0.09))
-                        .frame(width: 54, height: 54)
+        return GeometryReader { proxy in
+            // Size from this window, so Split View does not shrink the Dock against
+            // the iPad's full screen width. Cap the mock at an iPhone-sized Dock.
+            let actualWidth = min(max(proxy.size.width, 250), 430)
+            let actualHeight: CGFloat = 102.333333
+            let width = min(proxy.size.width, actualWidth)
+            let scale = width / actualWidth
+            let height = actualHeight * scale
+            let icon = (count >= 6 ? 46 : (count == 5 ? 52 : 60)) * scale
+            let spacing = (count >= 6 ? 9 : (count == 5 ? 14 : 24)) * scale
+            let shape = RoundedRectangle(cornerRadius: 40 * scale, style: .circular)
+
+            VStack(spacing: 14) {
+                HStack(spacing: 7) {
+                    ForEach(0..<3, id: \.self) { page in
+                        Circle()
+                            .fill(Color.white.opacity(page == 0 ? 0.9 : 0.35))
+                            .frame(width: 6, height: 6)
+                    }
                 }
-            }
-            .padding(.horizontal, 10)
+                .eagleBackdropText()
 
-            HStack(spacing: 7) {
-                ForEach(0..<3, id: \.self) { page in
-                    Circle()
-                        .fill(Color.white.opacity(page == 0 ? 0.85 : 0.3))
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .padding(.top, 4)
+                ZStack {
+                    EagleDockWallpaperLight(width: width, height: height)
 
-            HStack(spacing: spacing) {
-                ForEach(0..<count, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: icon * 0.225, style: .continuous)
-                        .fill(previewColor(for: index).gradient)
-                        .frame(width: icon, height: icon)
-                        .overlay {
-                            Image(systemName: previewSymbol(for: index))
-                                .font(.system(size: icon * 0.4, weight: .semibold))
-                                .foregroundStyle(.white)
+                    if !hideDockBackground {
+                        shape.fill(.ultraThinMaterial)
+                        shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    }
+
+                    HStack(spacing: spacing) {
+                        ForEach(0..<count, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: icon * 0.225, style: .continuous)
+                                .fill(previewColor(for: index).gradient)
+                                .frame(width: icon, height: icon)
+                                .overlay {
+                                    Image(systemName: previewSymbol(for: index))
+                                        .font(.system(size: icon * 0.42, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
                         }
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
                 }
+                .frame(width: width, height: height)
+                .animation(.spring(response: 0.42, dampingFraction: 0.8), value: count)
+                .animation(.easeInOut(duration: 0.2), value: hideDockBackground)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 80)
-            .background {
-                if !hideDockBackground {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .fill(Color.white.opacity(0.14))
-                }
-            }
-            .animation(.spring(response: 0.42, dampingFraction: 0.8), value: count)
+            .environment(\.colorScheme, .dark)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .padding(12)
-        .padding(.top, 14)
-        .background(Color(red: 0.07, green: 0.07, blue: 0.09))
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        }
-        .environment(\.colorScheme, .dark)
+        .frame(height: 150)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(EagleLocalization.text(
             en: "Dock preview with \(count) apps",
@@ -162,10 +165,17 @@ struct DockCustomizerView: View {
                     .foregroundStyle(selected ? EagleVisualTheme.actionText : Color.primary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(
-                        selected ? EagleVisualTheme.actionFill : Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    )
+                    .background {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                            if selected {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .fill(EagleVisualTheme.actionFill)
+                                    .matchedGeometryEffect(id: "capacity", in: capacitySelection)
+                            }
+                        }
+                    }
                     .overlay {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .strokeBorder(.primary.opacity(selected ? 0 : 0.06), lineWidth: 1)
@@ -338,4 +348,34 @@ struct DockCustomizerView: View {
         }
     }
 
+}
+
+/// Soft wallpaper light behind Dock previews (Dock, Hide Dock + Island), so its frosted glass picks up color the way
+/// the real Dock does over a wallpaper. Heavily blurred: no edges, no box.
+struct EagleDockWallpaperLight: View {
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let blob = height * 1.05
+        ZStack {
+            Circle()
+                .fill(Color(red: 0.52, green: 0.34, blue: 0.98))
+                .frame(width: blob, height: blob)
+                .offset(x: -width * 0.28, y: height * 0.06)
+            Circle()
+                .fill(Color(red: 0.16, green: 0.74, blue: 0.88))
+                .frame(width: blob * 0.95, height: blob * 0.95)
+                .offset(x: width * 0.02, y: -height * 0.08)
+            Circle()
+                .fill(Color(red: 0.98, green: 0.46, blue: 0.56))
+                .frame(width: blob * 0.9, height: blob * 0.9)
+                .offset(x: width * 0.30, y: height * 0.08)
+        }
+        .opacity(0.78)
+        .blur(radius: height * 0.36)
+        .frame(width: width, height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }

@@ -76,6 +76,8 @@ struct AnimatedWallpapersView: View {
     @AppStorage("eagle.wallpapers.mode")
     private var mode: WallpaperMode = .explore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.eagleTabIsCurrent) private var tabIsCurrent
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 0) {
@@ -161,7 +163,11 @@ struct AnimatedWallpapersView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The preview's aurora colours glow in the card's top corner and fade out before the text.
+        .background { AnimatedWallpaperHeaderGlow().padding(-18) }
         .eagleHeaderCard()
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var preview: some View {
@@ -202,8 +208,17 @@ struct AnimatedWallpapersView: View {
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-            .padding(.top, 38)
+            .padding(.top, 46)
             .allowsHitTesting(false)
+
+            // The Dynamic Island, so the mock reads as a real iPhone, like Composer's preview.
+            Capsule()
+                .fill(Color.black)
+                .frame(width: 84, height: 24)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 11)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .aspectRatio(9.0 / 17.5, contentMode: .fit)
         .frame(maxWidth: 286)
@@ -219,23 +234,39 @@ struct AnimatedWallpapersView: View {
             : EagleLocalization.text(en: "Animated wallpaper preview", es: "Vista previa del fondo animado"))
     }
 
-    // Slow, soft aurora that orbits behind the empty preview so the mock feels
+    // Slow, soft aurora that drifts behind the empty preview so the mock feels
     // alive. Hidden once a real video is loaded; frozen with Reduce Motion.
+    // It fills the whole screen of the mock and the colours circle inside it
+    // (the layer itself never turns), so its edge lies under the phone's own
+    // rounded edge instead of showing as a blurred square inside the phone.
     private var previewAurora: some View {
-        EagleAmbientTimeline(paused: reduceMotion) { context in
+        EagleAmbientTimeline(
+            minimumInterval: 1.0 / 12.0,
+            paused: reduceMotion || !tabIsCurrent || scenePhase != .active
+        ) { context in
             let seconds = context.date.timeIntervalSinceReferenceDate
-            let spin = reduceMotion
+            let phase = reduceMotion
                 ? 0
-                : (seconds / 16).truncatingRemainder(dividingBy: 1) * 360
+                : (seconds / 16).truncatingRemainder(dividingBy: 1) * 2 * Double.pi
 
-            ZStack {
-                auroraBlob(Color(red: 0.30, green: 0.80, blue: 1.00), size: 220, x: -60, y: -150)
-                auroraBlob(Color(red: 0.62, green: 0.40, blue: 1.00), size: 240, x: 70, y: -20)
-                auroraBlob(Color(red: 1.00, green: 0.42, blue: 0.72), size: 200, x: -50, y: 150)
+            GeometryReader { proxy in
+                let w = proxy.size.width
+                let h = proxy.size.height
+                let drift = { (turn: Double) -> CGSize in
+                    CGSize(width: cos(phase + turn) * w * 0.14, height: sin(phase + turn) * h * 0.07)
+                }
+                ZStack {
+                    auroraBlob(Color(red: 0.30, green: 0.80, blue: 1.00), size: w * 0.95,
+                               x: -w * 0.20 + drift(0).width, y: -h * 0.22 + drift(0).height)
+                    auroraBlob(Color(red: 0.62, green: 0.40, blue: 1.00), size: w * 1.05,
+                               x: w * 0.20 + drift(2.1).width, y: h * 0.02 + drift(2.1).height)
+                    auroraBlob(Color(red: 1.00, green: 0.42, blue: 0.72), size: w * 0.90,
+                               x: -w * 0.12 + drift(4.2).width, y: h * 0.26 + drift(4.2).height)
+                }
+                .frame(width: w, height: h)
+                .blur(radius: 45)
+                .opacity(0.5)
             }
-            .rotationEffect(.degrees(spin))
-            .blur(radius: 45)
-            .opacity(0.5)
         }
     }
 
@@ -315,8 +346,7 @@ struct AnimatedWallpapersView: View {
                 } label: {
                     HStack {
                         if installer.isWorking {
-                            ProgressView()
-                                .tint(EagleVisualTheme.actionText)
+                            EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
                         }
                         Text(installer.isWorking
                             ? EagleLocalization.text(en: "Preparing wallpaper…", es: "Preparando fondo…")
@@ -379,5 +409,41 @@ struct AnimatedWallpapersView: View {
                 }
             }
         }
+    }
+}
+
+/// The empty preview's aurora colours (cyan, violet, pink) in the Create card's top corner, fading
+/// out before the text, so the card and the phone below it read as one piece. Appearance only.
+private struct AnimatedWallpaperHeaderGlow: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let size = min(proxy.size.height * 0.62, 120)
+            ZStack {
+                Circle()
+                    .fill(Color(red: 0.30, green: 0.80, blue: 1.00))
+                    .frame(width: size, height: size)
+                    .offset(x: size * 0.30, y: -size * 0.18)
+                Circle()
+                    .fill(Color(red: 0.62, green: 0.40, blue: 1.00))
+                    .frame(width: size, height: size)
+                    .offset(x: -size * 0.30, y: size * 0.12)
+                Circle()
+                    .fill(Color(red: 1.00, green: 0.42, blue: 0.72))
+                    .frame(width: size, height: size)
+                    .offset(x: size * 0.20, y: size * 0.44)
+            }
+            .opacity(0.5)
+            .blur(radius: size * 0.22)
+            .position(x: proxy.size.width * 0.86, y: proxy.size.height * 0.34)
+        }
+        .mask(
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.55), .black],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

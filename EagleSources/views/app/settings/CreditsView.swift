@@ -10,7 +10,7 @@ struct CreditsView: View {
     var body: some View {
         List {
                 LinkCreditCell(name: "rit3zh", description: "Dynamic notification interaction · native Eagle adaptation", url: "https://github.com/rit3zh/expo-dynamic-notifications") {
-                    Image(systemName: "bell.badge.fill")
+                    CreditSymbolIcon(systemName: "bell.badge.fill")
                 }
                 LinkCreditCell(
                     name: "roooot",
@@ -54,5 +54,29 @@ struct CreditsView: View {
                 }
         }
         .navigationTitle(EagleLocalization.text(en: "Credits", es: "Créditos"))
+    }
+}
+
+/// A symbol credit drawn in the same 40 pt circle and edge as the GitHub avatars, so its name and
+/// description start on the same line as every other row. Appearance only.
+private struct CreditSymbolIcon: View {
+    var systemName: String
+
+    var body: some View {
+        let disc = Image(systemName: systemName)
+            .font(.system(size: 17, weight: .semibold))
+            .frame(width: 40, height: 40)
+            .background(Color(.tertiarySystemFill), in: Circle())
+
+        if #available(iOS 19.0, *) {
+            disc
+                .glassEffect(.regular, in: Circle())
+        } else {
+            disc
+                .overlay {
+                    Circle()
+                        .stroke(Color.primary.opacity(0.2), lineWidth: 1)
+                }
+        }
     }
 }

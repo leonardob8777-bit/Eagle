@@ -30,7 +30,8 @@ struct EagleCustomMediaView: View {
     }
 
     private var selectedAsset: EagleCustomMediaAsset? {
-        savedAssets.first(where: { $0.id == selectedID }) ?? savedAssets.first
+        // A deleted selection falls back to the latest remaining import.
+        savedAssets.first(where: { $0.id == selectedID }) ?? savedAssets.max(by: { $0.createdAt < $1.createdAt })
     }
 
     private var title: String {
@@ -40,59 +41,72 @@ struct EagleCustomMediaView: View {
     }
 
     var body: some View {
+        // The preview stays put above the scrolling part, so every adjustment below
+        // can be watched while it is made.
+        VStack(spacing: 0) {
+            EagleCustomMediaStage(
+                surface: surface,
+                asset: selectedAsset,
+                edit: draftEdit,
+                player: playback.player
+            )
+            .frame(maxWidth: 540)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 4)
+
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                EagleCustomMediaStage(
-                    surface: surface,
-                    asset: selectedAsset,
-                    edit: draftEdit,
-                    player: playback.player
-                )
-
-                Text(EagleLocalization.text(
-                    en: "Preview in Eagle. Your system appearance has not changed.",
-                    es: "Vista previa en Eagle. La apariencia del sistema no ha cambiado."
-                ))
-                .font(.footnote)
-                .foregroundStyle(Color.primary)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 12))
-
+            VStack(alignment: .leading, spacing: 26) {
                 PhotosPicker(
                     selection: $pickerSelection,
                     matching: .any(of: [.images, .videos]),
                     preferredItemEncoding: .current
                 ) {
-                    Label(
-                        EagleLocalization.text(en: "Import photo or video", es: "Importar foto o video"),
-                        systemImage: "photo.badge.plus"
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .foregroundStyle(Color.white)
-                    .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    HStack(spacing: 12) {
+                        EagleCustomMediaIconTile(systemImage: "photo.badge.plus")
+                        Text(EagleLocalization.text(en: "Import photo or video", es: "Importar foto o video"))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 8)
+                        if importing {
+                            EagleRainbowSpinner(size: 18)
+                        } else {
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 62)
+                    .eagleCustomMediaCard(cornerRadius: 18)
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EaglePressableStyle(kind: .card))
                 .disabled(importing || applying)
                 .accessibilityIdentifier("eagle-custom-media-import")
 
                 if importing {
-                    ProgressView(EagleLocalization.text(en: "Checking media…", es: "Verificando el archivo…"))
+                    Text(EagleLocalization.text(en: "Checking media…", es: "Verificando el archivo…"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, -14)
+                        .padding(.horizontal, 4)
                 }
 
                 if let status {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(statusSucceeded == false ? Color.red : Color.primary)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityIdentifier("eagle-custom-media-status")
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: statusSucceeded == false ? "exclamationmark.triangle.fill"
+                              : statusSucceeded == true ? "checkmark.circle.fill" : "hourglass")
+                            .foregroundStyle(statusSucceeded == false ? Color.red
+                                             : statusSucceeded == true ? Color.green : Color.secondary)
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(14)
+                    .eagleCustomMediaCard(cornerRadius: 16)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("eagle-custom-media-status")
                 }
 
                 if !savedAssets.isEmpty {
@@ -107,7 +121,21 @@ struct EagleCustomMediaView: View {
             }
             .frame(maxWidth: 540)
             .frame(maxWidth: .infinity)
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 20)
+        }
+        // On the scroll view itself: the list runs under the bar and fades out,
+        // instead of being cut in a straight line at the bar's top.
+        .safeAreaInset(edge: .bottom) { applyBar }
+        // What scrolls up dissolves under the preview instead of ending in a straight cut.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 22)
+                Color.black
+            }
+        }
         }
         .eagleScreenBackdrop()
         .navigationTitle(title)
@@ -122,7 +150,6 @@ struct EagleCustomMediaView: View {
             }
         }
         .interactiveDismissDisabled(importing || applying)
-        .safeAreaInset(edge: .bottom) { applyBar }
         .confirmationDialog(
             EagleLocalization.text(en: "Delete this imported media?", es: "¿Eliminar este archivo importado?"),
             isPresented: $showDeleteConfirmation
@@ -157,13 +184,17 @@ struct EagleCustomMediaView: View {
 
     private var systemEffectSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(EagleLocalization.text(en: "System effect", es: "Efecto del sistema"))
-                .font(.headline)
+            sectionTitle(EagleLocalization.text(en: "System effect", es: "Efecto del sistema"))
+            VStack(alignment: .leading, spacing: 10) {
             if !systemEffectOSSupported {
-                Text(EagleLocalization.text(
-                    en: "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.",
-                    es: "Puedes importar y previsualizar. Aplicar el contenido a SpringBoard en esta versión de iOS aún necesita una prueba en dispositivo."
-                ))
+                Label {
+                    Text(EagleLocalization.text(
+                        en: "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.",
+                        es: "Puedes importar y previsualizar. Aplicar el contenido a SpringBoard en esta versión de iOS aún necesita una prueba en dispositivo."
+                    ))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
                 .font(.footnote.weight(.semibold))
             }
             Text(EagleLocalization.text(
@@ -180,10 +211,18 @@ struct EagleCustomMediaView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .eagleCustomMediaCard(cornerRadius: 20)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.title3.bold())
+            .padding(.horizontal, 4)
+            .eagleBackdropText()
     }
 
     private var activeKey: String {
@@ -207,43 +246,55 @@ struct EagleCustomMediaView: View {
             HStack(spacing: 10) {
                 Button { applySelected() } label: {
                     Group {
-                        if applying { ProgressView().tint(.white) }
+                        if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
                         else {
                             Text(systemEffectOSSupported
                                 ? EagleLocalization.text(en: "Apply", es: "Aplicar")
                                 : EagleLocalization.text(en: "Preview only", es: "Solo vista previa"))
                         }
                     }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(systemEffectOSSupported ? Color.black : Color.gray,
-                                in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                // Eagle's own Apply look, as on every other Apply screen.
+                .buttonStyle(EagleApplyButtonStyle(busy: applying))
                 .disabled(selectedAsset == nil || applying || importing || !systemEffectOSSupported)
                 .accessibilityIdentifier("eagle-custom-media-apply")
 
                 Button { restoreOriginal() } label: {
-                    Text(EagleLocalization.text(en: "Restore original", es: "Restaurar original"))
+                    Label(EagleLocalization.text(en: "Restore original", es: "Restaurar original"),
+                          systemImage: "arrow.uturn.backward")
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                         .foregroundStyle(Color.primary)
+                        .padding(.horizontal, 14)
                         .frame(height: 50)
-                        .padding(.horizontal, 12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: 12))
+                        .eagleCustomMediaCard(cornerRadius: 15)
+                        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EaglePressableStyle(kind: .swatch))
                 .disabled(applying || importing || !systemEffectOSSupported)
+                .opacity(applying || importing || !systemEffectOSSupported ? 0.45 : 1)
                 .accessibilityIdentifier("eagle-custom-media-restore")
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.regularMaterial)
+        .padding(.top, 40)
+        .padding(.bottom, 10)
+        // Fades into the screen instead of a grey band with a hard top edge.
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: Color(uiColor: .systemBackground).opacity(0), location: 0),
+                    .init(color: Color(uiColor: .systemBackground).opacity(0.55), location: 0.14),
+                    .init(color: Color(uiColor: .systemBackground).opacity(0.92), location: 0.26),
+                    .init(color: Color(uiColor: .systemBackground), location: 0.34)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+        }
     }
 
     private func isVerifiedActive(_ asset: EagleCustomMediaAsset) -> Bool {
@@ -330,17 +381,22 @@ struct EagleCustomMediaView: View {
 
     private var librarySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(EagleLocalization.text(en: "Your media", es: "Tus archivos"))
-                .font(.headline)
+            sectionTitle(EagleLocalization.text(en: "Your media", es: "Tus archivos"))
+
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 10) {
                     ForEach(savedAssets) { asset in
+                        let selected = asset.id == selectedAsset?.id
+                        let kind = asset.kind == .video
+                            ? EagleLocalization.text(en: "Video", es: "Video")
+                            : asset.kind == .gif ? "GIF" : EagleLocalization.text(en: "Photo", es: "Foto")
                         Button {
                             selectedID = asset.id
                             draftEdit = asset.edit
                             status = nil
+                            statusSucceeded = nil
                         } label: {
-                            VStack(spacing: 5) {
+                            VStack(spacing: 6) {
                                 if let image = UIImage(contentsOfFile: asset.thumbnailURL.path) {
                                     Image(uiImage: image)
                                         .resizable()
@@ -349,89 +405,125 @@ struct EagleCustomMediaView: View {
                                         .clipped()
                                 } else {
                                     Image(systemName: "photo")
+                                        .foregroundStyle(.secondary)
                                         .frame(width: 92, height: 66)
                                 }
-                                Text(asset.kind == .video ? EagleLocalization.text(en: "Video", es: "Video")
-                                     : asset.kind == .gif ? "GIF" : EagleLocalization.text(en: "Photo", es: "Foto"))
-                                    .font(.caption2)
+                                Text(kind)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.primary)
                             }
                             .frame(width: 96)
-                            .padding(4)
-                            .background(
-                                Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
+                            .padding(5)
+                            .eagleCustomMediaCard(cornerRadius: 13)
                             .overlay {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(asset.id == selectedAsset?.id ? Color.accentColor : .clear, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EaglePressableStyle(kind: .card))
+                        .disabled(importing || applying)
+                        .accessibilityLabel(kind)
+                        .accessibilityValue(selected
+                            ? EagleLocalization.text(en: "Selected", es: "Seleccionado") : "")
                         .accessibilityIdentifier("eagle-custom-media-\(asset.id.uuidString)")
                     }
                 }
+                .padding(2)
             }
             .scrollIndicators(.hidden)
         }
     }
 
     private func editor(for asset: EagleCustomMediaAsset) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(EagleLocalization.text(en: "Adjust preview", es: "Ajustar vista previa"))
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle(EagleLocalization.text(en: "Adjust preview", es: "Ajustar vista previa"))
 
-            HStack {
-                Text(EagleLocalization.text(en: "Crop", es: "Recorte"))
-                Spacer()
+            VStack(alignment: .leading, spacing: 0) {
                 Picker(EagleLocalization.text(en: "Crop", es: "Recorte"), selection: $draftEdit.cropMode) {
                     Text(EagleLocalization.text(en: "Fill", es: "Llenar")).tag(EagleCustomMediaCropMode.fill)
                     Text(EagleLocalization.text(en: "Fit", es: "Ajustar")).tag(EagleCustomMediaCropMode.fit)
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 190)
-            }
-            .onChange(of: draftEdit.cropMode) { _ in saveEdit(asset.id) }
+                .padding(.bottom, 14)
+                .onChange(of: draftEdit.cropMode) { _ in saveEdit(asset.id) }
 
-            editorSlider(EagleLocalization.text(en: "Scale", es: "Escala"), value: $draftEdit.scale, range: 1...3, id: asset.id)
-            editorSlider(EagleLocalization.text(en: "Horizontal position", es: "Posición horizontal"), value: $draftEdit.offsetX, range: -1...1, id: asset.id)
-            editorSlider(EagleLocalization.text(en: "Vertical position", es: "Posición vertical"), value: $draftEdit.offsetY, range: -1...1, id: asset.id)
-            if surface == .dock {
-                editorSlider(EagleLocalization.text(en: "Transparency", es: "Transparencia"), value: $draftEdit.opacity, range: 0...1, id: asset.id)
-            }
-            if asset.kind != .photo {
-                Toggle(EagleLocalization.text(en: "Loop preview", es: "Repetir vista previa"), isOn: $draftEdit.loop)
+                editorSlider(EagleLocalization.text(en: "Scale", es: "Escala"), symbol: "arrow.up.left.and.arrow.down.right",
+                             value: $draftEdit.scale, range: 1...3, readout: String(format: "%.1f×", draftEdit.scale), id: asset.id)
+                editorSlider(EagleLocalization.text(en: "Horizontal position", es: "Posición horizontal"), symbol: "arrow.left.and.right",
+                             value: $draftEdit.offsetX, range: -1...1, readout: signedPercent(draftEdit.offsetX), id: asset.id)
+                editorSlider(EagleLocalization.text(en: "Vertical position", es: "Posición vertical"), symbol: "arrow.up.and.down",
+                             value: $draftEdit.offsetY, range: -1...1, readout: signedPercent(draftEdit.offsetY), id: asset.id)
+                if surface == .dock {
+                    editorSlider(EagleLocalization.text(en: "Transparency", es: "Transparencia"), symbol: "circle.lefthalf.filled",
+                                 value: $draftEdit.opacity, range: 0...1,
+                                 readout: "\(Int((draftEdit.opacity * 100).rounded()))%", id: asset.id)
+                }
+                if asset.kind != .photo {
+                    Divider().padding(.vertical, 6)
+                    Toggle(isOn: $draftEdit.loop) {
+                        Label(EagleLocalization.text(en: "Loop preview", es: "Repetir vista previa"),
+                              systemImage: "repeat")
+                            .font(.subheadline)
+                    }
                     .onChange(of: draftEdit.loop) { _ in
                         saveEdit(asset.id)
                         updatePlayback()
                     }
-            }
+                }
 
-            HStack {
-                Button(EagleLocalization.text(en: "Reset adjustments", es: "Restablecer ajustes")) {
-                    draftEdit = EagleCustomMediaEdit()
-                    saveEdit(asset.id)
+                Divider().padding(.vertical, 10)
+
+                HStack {
+                    Button {
+                        draftEdit = EagleCustomMediaEdit()
+                        saveEdit(asset.id)
+                    } label: {
+                        Label(EagleLocalization.text(en: "Reset adjustments", es: "Restablecer ajustes"),
+                              systemImage: "arrow.counterclockwise")
+                    }
+                    .foregroundStyle(.primary)
+                    Spacer()
+                    Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                        Label(EagleLocalization.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
+                    }
+                    .foregroundStyle(.red)
                 }
-                .buttonStyle(.bordered)
-                Spacer()
-                Button(role: .destructive) { showDeleteConfirmation = true } label: {
-                    Label(EagleLocalization.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
-                }
-                .buttonStyle(.bordered)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderless)
             }
+            .padding(16)
+            .eagleCustomMediaCard(cornerRadius: 20)
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .disabled(importing || applying)
     }
 
-    private func editorSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, id: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline)
+    private func signedPercent(_ value: Double) -> String {
+        let percent = Int((value * 100).rounded())
+        return percent > 0 ? "+\(percent)%" : "\(percent)%"
+    }
+
+    private func editorSlider(_ title: String, symbol: String, value: Binding<Double>, range: ClosedRange<Double>,
+                              readout: String, id: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                Text(title).font(.subheadline)
+                Spacer()
+                Text(readout)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
             Slider(value: value, in: range) { editing in
                 if !editing { saveEdit(id) }
             }
+            .tint(.primary)
             .accessibilityLabel(title)
+            .accessibilityValue(readout)
         }
+        .padding(.vertical, 4)
     }
 
     private func synchronizeSelection() {
@@ -536,6 +628,33 @@ struct EagleCustomMediaView: View {
 
 }
 
+private struct EagleCustomMediaIconTile: View {
+    let systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 36, height: 36)
+            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+}
+
+private extension View {
+    /// Eagle's grouped card: system card colour, continuous corners, hairline edge.
+    func eagleCustomMediaCard(cornerRadius: CGFloat) -> some View {
+        background(Color(uiColor: .secondarySystemGroupedBackground),
+                   in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+            }
+    }
+}
+
+/// The preview drawn the way Island Gallery and Dock Gallery draw theirs: only the exact shape
+/// of the island or the Dock, straight on Eagle's backdrop, with the status bar or app icons
+/// around it. Presentation only.
 private struct EagleCustomMediaStage: View {
     let surface: EagleCustomMediaSurface
     let asset: EagleCustomMediaAsset?
@@ -543,64 +662,114 @@ private struct EagleCustomMediaStage: View {
     let player: AVQueuePlayer
 
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
-            ZStack {
-                Color.black
-                if let asset {
-                    Group {
-                        if asset.kind == .video {
-                            EagleCustomMediaVideoLayer(player: player, cropMode: edit.cropMode)
-                        } else if let image = UIImage(contentsOfFile: asset.thumbnailURL.path) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(contentMode: edit.cropMode == .fill ? .fill : .fit)
-                        }
-                    }
-                    .frame(width: width, height: height)
-                    .scaleEffect(edit.scale)
-                    .offset(x: edit.offsetX * width * 0.5, y: edit.offsetY * height * 0.5)
-                    .opacity(surface == .dock ? edit.opacity : 1)
-                    .mask {
-                        if surface == .island {
-                            Image("PhotoAuraVortex")
-                                .resizable()
-                                .frame(width: width, height: height)
-                        } else {
-                            Rectangle().fill(.white)
-                        }
-                    }
-                } else {
-                    Label(EagleLocalization.text(en: "Choose your media", es: "Elige un archivo"), systemImage: "photo")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
-                }
-            }
-            .frame(width: width, height: height)
-            .clipped()
-            .overlay {
-                if surface == .dock {
-                    HStack(spacing: 18) {
-                        ForEach(0..<4) { _ in
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(.white.opacity(0.86))
-                                .frame(width: 42, height: 42)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-        }
-        .aspectRatio(surface == .island ? 2.4 : 3.6, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: surface == .island ? 48 : 999))
-        .overlay {
-            RoundedRectangle(cornerRadius: surface == .island ? 48 : 999)
-                .strokeBorder(.white.opacity(0.16), lineWidth: 1)
+        Group {
+            if surface == .island { islandStage } else { dockStage }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(EagleLocalization.text(en: "Local media preview", es: "Vista previa local"))
+    }
+
+    /// The media laid out on a canvas of the given size, with the user's crop, scale and offset.
+    @ViewBuilder
+    private func media(width: CGFloat, height: CGFloat) -> some View {
+        if let asset {
+            Group {
+                if asset.kind == .video {
+                    EagleCustomMediaVideoLayer(player: player, cropMode: edit.cropMode)
+                } else if let image = UIImage(contentsOfFile: asset.thumbnailURL.path) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: edit.cropMode == .fill ? .fill : .fit)
+                }
+            }
+            .frame(width: width, height: height)
+            .scaleEffect(edit.scale)
+            .offset(x: edit.offsetX * width * 0.5, y: edit.offsetY * height * 0.5)
+            .frame(width: width, height: height)
+            .clipped()
+        }
+    }
+
+    // Same sizes as Island Gallery's stage: the 1200x500 canvas, island inset in it,
+    // cut by the island mask and enlarged 1.4 times between the time and the status icons.
+    private var islandStage: some View {
+        GeometryReader { proxy in
+            let islandWidth = min(max(proxy.size.width - 145, 126), 210)
+            let canvasHeight = islandWidth / 2.4
+            HStack(spacing: 10) {
+                Text(verbatim: "9:41")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .frame(width: 38, alignment: .leading)
+                    .eagleBackdropText()
+
+                ZStack {
+                    Color.black
+                    media(width: islandWidth, height: canvasHeight)
+                }
+                .frame(width: islandWidth, height: canvasHeight)
+                .mask {
+                    Image("PhotoAuraVortex")
+                        .resizable()
+                        .frame(width: islandWidth, height: canvasHeight)
+                }
+                .scaleEffect(1.40)
+                .frame(width: islandWidth, height: canvasHeight)
+
+                HStack(spacing: 5) {
+                    Image(systemName: "cellularbars")
+                    Image(systemName: "wifi")
+                    Image(systemName: "battery.100percent")
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .fixedSize()
+                .eagleBackdropText()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(height: 112)
+    }
+
+    // Same proportions as Dock Gallery: the real Dock's width and its 102.33 pt height,
+    // corners of 40 pt at that size, and four app icons on top.
+    private var dockStage: some View {
+        GeometryReader { proxy in
+            let actualWidth = max(UIScreen.main.bounds.width - 30, 250)
+            let actualHeight: CGFloat = 102.333333
+            let width = min(proxy.size.width, proxy.size.height * actualWidth / actualHeight)
+            let height = width * actualHeight / actualWidth
+            let scale = height / actualHeight
+            let shape = RoundedRectangle(cornerRadius: 40 * scale, style: .circular)
+
+            ZStack {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    media(width: width, height: height)
+                        .opacity(edit.opacity)
+                }
+                .frame(width: width, height: height)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1) }
+
+                HStack(spacing: 14 * scale) {
+                    ForEach(0..<4, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: 10 * scale, style: .continuous)
+                            .fill(Color.white.opacity(0.90 - Double(index) * 0.08))
+                            .frame(width: 43 * scale, height: 43 * scale)
+                            .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .environment(\.colorScheme, .dark)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .frame(height: 150)
     }
 }
 

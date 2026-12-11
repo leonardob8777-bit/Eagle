@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Typecheck the Card gallery and exercise its persisted selection rules."""
+"""Typecheck the Card gallery, its original themes, and persisted selection rules.
+
+Remote card artwork remains disabled until redistribution rights are documented.
+"""
 
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -10,13 +14,44 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "EagleSources/EagleServices/Wallet/EagleWalletThemeCatalog.swift"
 SELECTION = ROOT / "EagleSources/EagleServices/Wallet/EagleWalletThemeSelection.swift"
 GALLERY = ROOT / "EagleSources/views/tweaks/CardThemeGalleryView.swift"
+TIMELINE = ROOT / "EagleSources/views/new/EagleAmbientTimeline.swift"
+STORE = ROOT / "EagleSources/EagleServices/Wallet/EagleCardThemeStore.swift"
+LIKES = ROOT / "EagleSources/EagleCore/Likes/EagleLikes.swift"
+SPINNER = ROOT / "EagleSources/views/new/EagleMarkSpinner.swift"
 
 
 def run(*command: str) -> None:
     subprocess.run(command, check=True, cwd=ROOT)
 
 
+ORIGINAL_IDS = [
+    "midnight-orbit", "silver-rays", "polar-light", "golden-hour", "rose-prism",
+    "electric-blue", "copper-glow", "forest-ridge", "ocean-current", "dusk-valley",
+]
+ASSETS = ROOT / "EagleSources/other/media.xcassets"
+
+
+def check_catalog() -> None:
+    source = CATALOG.read_text()
+    built_in = re.search(r'static let catalog: \[Self\] = \[(.*?)\n    \]', source, re.S)
+    assert built_in, "original catalog missing"
+    ids = re.findall(r'\.init\(id: "([^"]+)"', built_in[1])
+    # Saved favorites and active records keep these IDs: never reorder or rename.
+    assert ids == ORIGINAL_IDS, ids
+    assert "static var visible: [Self] { catalog }" in source
+    assert "EagleRemoteCardTheme" not in source
+    assert "EagleCardThemeStore.shared.themes" not in source
+
+    store = STORE.read_text()
+    assert "URLSession" not in store and "URLRequest" not in store
+    assert "Data(contentsOf:" not in store and "EagleRemoteCardTheme" not in store
+    bundled = sorted(p.name for p in ASSETS.glob("CardTheme*.imageset"))
+    assert not bundled, f"unexpected Card theme images: {bundled}"
+    print(f"PASS: {len(ids)} original Card themes visible; remote artwork disabled")
+
+
 def main() -> None:
+    check_catalog()
     with tempfile.TemporaryDirectory(prefix="eagle-card-gallery-") as directory:
         temp = Path(directory)
         ios_stub = temp / "iOSStubs.swift"
@@ -24,11 +59,34 @@ def main() -> None:
             """import Foundation
 import SwiftUI
 struct EagleWalletCard { let imgpath: String }
+enum EagleLaunchSplash { static let mark = Path() }
+enum EagleLanguage: String { case en }
 enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
+    static var language: EagleLanguage { .en }
+}
+struct EaglePressableStyle: ButtonStyle {
+    enum Kind { case card, row, swatch }
+    let kind: Kind
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+extension View {
+    func eagleSymbolPop<Trigger: Equatable>(_ trigger: Trigger) -> some View { self }
 }
 extension View {
     func eagleScreenBackdrop() -> some View { self }
+    func eagleBackdropText() -> some View { self }
+}
+final class EagleWalletCardAccess: ObservableObject {
+    static let live = EagleWalletCardAccess()
+    var sandboxReady = false
+}
+struct EagleApplyButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+struct EagleAccessView: View {
+    init(compact: Bool = false, onReady: (() -> Void)? = nil) {}
+    var body: some View { EmptyView() }
 }
 """
         )
@@ -39,7 +97,8 @@ extension View {
             "xcrun", "swiftc", "-typecheck", "-swift-version", "5",
             "-default-isolation", "MainActor", "-sdk", sdk,
             "-target", "arm64-apple-ios16.0-simulator",
-            str(ios_stub), str(CATALOG), str(SELECTION), str(GALLERY),
+            str(ios_stub), str(CATALOG), str(SELECTION), str(GALLERY), str(TIMELINE),
+            str(STORE), str(LIKES), str(SPINNER),
         )
 
         host_stub = temp / "HostStubs.swift"
@@ -68,6 +127,11 @@ struct EagleWalletCard { let imgpath: String }
         assert(EagleWalletThemeSelection(defaults: defaults).favorites() == ["orbit", "forest"])
         store.setFavorite(false, themeID: "orbit")
         assert(store.favorites() == ["forest"])
+        // An older favorite not currently in the catalog is preserved.
+        defaults.set(["forest", "later"], forKey: "eagle.wallet.themes.favorites.v1")
+        store.setFavorite(true, themeID: "orbit")
+        assert(Set(defaults.stringArray(forKey: "eagle.wallet.themes.favorites.v1") ?? []) == ["forest", "later", "orbit"])
+        store.setFavorite(false, themeID: "orbit")
 
         store.markApplied("orbit", to: first, artwork: artwork)
         assert(store.activeThemeID(for: first, currentArtwork: artwork) == "orbit")

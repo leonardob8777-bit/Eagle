@@ -53,12 +53,22 @@ struct EagleHomeFeatureCard: View {
                 }
             }
             .frame(height: 154)
+            .overlay(alignment: .bottom) {
+                // The artwork melts into the card instead of ending on a straight edge.
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(uiColor: .secondarySystemGroupedBackground).opacity(0), location: 0),
+                        .init(color: Color(uiColor: .secondarySystemGroupedBackground).opacity(0.55), location: 0.55),
+                        .init(color: Color(uiColor: .secondarySystemGroupedBackground), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 46)
+                .allowsHitTesting(false)
+            }
             .clipped()
             .accessibilityHidden(true)
-
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(height: 1)
 
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: systemImage)
@@ -140,7 +150,7 @@ struct EagleHomeFeatureCard: View {
     private var stylesArtwork: some View {
         let previews = "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/previews/"
         return HStack(alignment: .center, spacing: -24) {
-            coverPhone(previews + "passcode/applicable-v3/orbit.png")
+            coverPhone(previews + "passcode/symbols-v1/iced-out.jpg")
                 .rotationEffect(.degrees(-9))
                 .offset(y: 12)
             coverPhone(previews + "wallpapers/hora-dorada.png")
@@ -159,7 +169,8 @@ struct EagleHomeFeatureCard: View {
                 url: URL(string: address),
                 animated: false,
                 contentMode: .fill,
-                showsRetry: false
+                showsRetry: false,
+                compactPlaceholder: true
             )
         }
         .frame(width: 64)

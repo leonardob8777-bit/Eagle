@@ -31,7 +31,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
         case .dockGallery:
             return EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")
         case .hideSurfaces:
-            return "Hide Dock + Island"
+            return EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")
         case .advancedSettings:
             return EagleLocalization.text(en: "Advanced system tools", es: "Herramientas avanzadas")
         case .auraStudio: return "Aura Studio"

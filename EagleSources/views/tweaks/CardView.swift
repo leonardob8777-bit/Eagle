@@ -42,10 +42,19 @@ struct CardView: View {
     @State private var currentcardnum = ""
     @State private var pendingnumcard: carditem?
     @State private var pendingrestorecard: carditem?
-    @State private var galleryCard: carditem?
+    @State private var gallerySession: GallerySession?
+    @State private var themeAwaitingCard: EagleWalletTheme?
+    @State private var showCardChooser = false
+    @State private var activeThemeIDs: Set<String> = []
     @State private var promptforrespring = false
 
     private typealias carditem = EagleWalletCard
+
+    private struct GallerySession: Identifiable {
+        let id = UUID()
+        let card: carditem?
+        let initialThemeID: String?
+    }
 
     private struct cardrow: View {
         let card: carditem
@@ -58,7 +67,7 @@ struct CardView: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 16) {
-                CardPreview(image: previewimg(card))
+                EagleCardArtPreview(image: previewimg(card))
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -131,68 +140,6 @@ struct CardView: View {
         }
     }
 
-    // Preview de la tarjeta con un brillo especular sutil que la recorre y
-    // "respira", como la luz sobre una tarjeta física. Solo presentación.
-    private struct CardPreview: View {
-        let image: UIImage?
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            Group {
-                if let image = image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    ZStack {
-                        Color(uiColor: .tertiarySystemFill)
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 38, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1.586, contentMode: .fit)
-            .overlay { sheen }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(.white.opacity(0.10), lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
-        }
-
-        @ViewBuilder private var sheen: some View {
-            if image != nil {
-                EagleAmbientTimeline(paused: reduceMotion) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    let sweep = 6.5
-                    let breath = 5.0
-                    let phase = (t.truncatingRemainder(dividingBy: sweep)) / sweep
-                    let p = phase * 1.4 - 0.2
-                    let lo = min(max(p - 0.16, 0), 1)
-                    let mid = min(max(p, 0), 1)
-                    let hi = min(max(p + 0.16, 0), 1)
-                    let breathPhase = (t.truncatingRemainder(dividingBy: breath)) / breath
-                    let breathe = 0.5 + 0.5 * sin(breathPhase * 2 * .pi)
-                    let peak = reduceMotion ? 0.0 : (0.07 + 0.06 * breathe)
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: lo),
-                            .init(color: .white.opacity(peak), location: mid),
-                            .init(color: .clear, location: hi)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
-                }
-            }
-        }
-    }
-
     // Use a paired dynamic fill and foreground so the light button always has
     // dark text, including when the app's accent itself resolves to white.
     private struct CardProminentButtonStyle: ButtonStyle {
@@ -227,11 +174,30 @@ struct CardView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
+                CardThemeShowcase(
+                    activeThemeIDs: activeThemeIDs,
+                    onSelect: { theme in
+                        gallerySession = GallerySession(card: nil, initialThemeID: theme.id)
+                    },
+                    onSeeAll: {
+                        gallerySession = GallerySession(card: nil, initialThemeID: nil)
+                    }
+                )
+
                 if !access.sandboxReady {
-                    EagleAccessView(compact: true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(EagleLocalization.text(
+                            en: "Preview any theme now. Applying one to a Wallet card needs Prepare first.",
+                            es: "Puedes ver cualquier tema ahora. Para aplicarlo a una tarjeta de Wallet, primero hace falta Prepare."
+                        ))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .eagleBackdropText()
+                        EagleAccessView(compact: true)
+                    }
                 } else if working {
                     HStack(spacing: 12) {
-                        ProgressView()
+                        EagleMarkSpinner(size: 20, color: .secondary)
                         Text(EagleLocalization.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
                             .foregroundStyle(.secondary)
                     }
@@ -283,7 +249,7 @@ struct CardView: View {
                                 shownumbereditor = true
                             },
                             ongallery: { card in
-                                galleryCard = card
+                                gallerySession = GallerySession(card: card, initialThemeID: nil)
                             },
                             previewimg: previewimg
                         )
@@ -312,7 +278,7 @@ struct CardView: View {
                     refresh()
                 } label: {
                     if working {
-                        ProgressView()
+                        EagleMarkSpinner(size: 18)
                     } else {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -370,38 +336,56 @@ struct CardView: View {
         .sheet(isPresented: $showdocpicker) {
             CardImageDocumentPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)
         }
-        .sheet(item: $galleryCard) { card in
-            CardThemeGalleryView(
-                currentImage: previewimg(for: card),
-                activeThemeID: themeSelection.activeThemeID(
-                    for: card,
-                    currentArtwork: fileAccess.readCompletePreferLocal(
-                        path: card.imgpath,
-                        maximumSize: 16 * 1024 * 1024
-                    )
-                ),
-                hasOriginalBackup: FileManager.default.fileExists(atPath: card.imgpath + ".backup"),
-                onApply: { theme in
-                    guard access.sandboxReady, cards.contains(where: { $0.id == card.id }) else {
-                        status = EagleLocalization.text(
-                            en: "Card access changed. Search for cards again before applying.",
-                            es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+        .sheet(item: $gallerySession, onDismiss: {
+            presentPendingThemeIfReady()
+        }) { session in
+            if let card = session.card {
+                CardThemeGalleryView(
+                    currentImage: previewimg(for: card),
+                    activeThemeID: themeSelection.activeThemeID(
+                        for: card,
+                        currentArtwork: fileAccess.readCompletePreferLocal(
+                            path: card.imgpath,
+                            maximumSize: 16 * 1024 * 1024
                         )
-                        return
-                    }
-                    guard let data = EagleWalletThemeArtwork.applicationData(for: theme) else {
-                        status = EagleLocalization.text(
-                            en: "The design could not be prepared.",
-                            es: "No se pudo preparar el diseño."
-                        )
-                        return
-                    }
-                    applyreplace(card: card, imgdata: data, themeID: theme.id)
-                },
-                onRestoreOriginal: {
-                    restoreimg(card: card)
+                    ),
+                    hasOriginalBackup: FileManager.default.fileExists(atPath: card.imgpath + ".backup"),
+                    initialThemeID: session.initialThemeID,
+                    onApply: { theme in applyTheme(theme, to: card) },
+                    onRestoreOriginal: { restoreimg(card: card) }
+                )
+            } else {
+                CardThemeGalleryView(
+                    currentImage: cards.count == 1 ? previewimg(for: cards[0]) : nil,
+                    activeThemeID: activeThemeIDs.count == 1 ? activeThemeIDs.first : nil,
+                    hasOriginalBackup: false,
+                    initialThemeID: session.initialThemeID,
+                    // Wait for this sheet to finish closing before applying or
+                    // presenting the card chooser.
+                    onApply: { theme in themeAwaitingCard = theme },
+                    onRestoreOriginal: {}
+                )
+            }
+        }
+        .confirmationDialog(
+            EagleLocalization.text(en: "Choose a card", es: "Elige una tarjeta"),
+            isPresented: $showCardChooser,
+            titleVisibility: .visible
+        ) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { entry in
+                let card = entry.element
+                let description = readcardnum(for: card).flatMap { $0.isEmpty ? nil : "•••• \($0)" }
+                    ?? EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet")
+                Button("\(entry.offset + 1). \(description)") {
+                    if let theme = themeAwaitingCard { applyTheme(theme, to: card) }
+                    themeAwaitingCard = nil
                 }
-            )
+            }
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+                themeAwaitingCard = nil
+            }
+        } message: {
+            Text(EagleLocalization.text(en: "Which card should use this theme?", es: "¿Qué tarjeta usará este tema?"))
         }
         .onChange(of: pickedImage?.id) { _ in
             guard let received = pickedImage else { return }
@@ -460,8 +444,78 @@ struct CardView: View {
                 self.cards = result.cards
                 self.cardScanStatus = result.status
                 self.working = false
+                self.updateActiveThemes()
+                if self.themeAwaitingCard != nil, !self.showCardChooser {
+                    self.presentPendingThemeIfReady()
+                }
             }
         }
+    }
+
+    private func applyTheme(_ theme: EagleWalletTheme, to card: carditem) {
+        guard access.sandboxReady, cards.contains(where: { $0.id == card.id }) else {
+            status = EagleLocalization.text(
+                en: "Card access changed. Search for cards again before applying.",
+                es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+            )
+            return
+        }
+        guard let data = EagleWalletThemeArtwork.applicationData(for: theme) else {
+            status = EagleLocalization.text(
+                en: "The design could not be prepared.",
+                es: "No se pudo preparar el diseño."
+            )
+            return
+        }
+        applyreplace(card: card, imgdata: data, themeID: theme.id)
+    }
+
+    private func applyThemeToChosenCard(_ theme: EagleWalletTheme) {
+        guard access.sandboxReady else {
+            themeAwaitingCard = nil
+            status = EagleLocalization.text(
+                en: "Card access changed. Search for cards again before applying.",
+                es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+            )
+            return
+        }
+        if working {
+            themeAwaitingCard = theme
+            return
+        }
+        switch cards.count {
+        case 0:
+            themeAwaitingCard = nil
+            status = EagleLocalization.text(
+                en: "No compatible Wallet card was found. No card was changed.",
+                es: "No se encontró una tarjeta de Wallet compatible. No se cambió ninguna tarjeta."
+            )
+        case 1:
+            themeAwaitingCard = nil
+            applyTheme(theme, to: cards[0])
+        default:
+            themeAwaitingCard = theme
+            // The chooser opens from sheet onDismiss, after the gallery is gone.
+        }
+    }
+
+    private func presentPendingThemeIfReady() {
+        guard let theme = themeAwaitingCard, !working else { return }
+        if access.sandboxReady && cards.count > 1 {
+            showCardChooser = true
+        } else {
+            applyThemeToChosenCard(theme)
+        }
+    }
+
+    private func updateActiveThemes() {
+        guard access.sandboxReady else { activeThemeIDs = []; return }
+        activeThemeIDs = Set(cards.compactMap { card in
+            themeSelection.activeThemeID(
+                for: card,
+                currentArtwork: fileAccess.readCompletePreferLocal(path: card.imgpath, maximumSize: 16 * 1024 * 1024)
+            )
+        })
     }
 
     private var emptyCardTitle: String {
@@ -576,6 +630,7 @@ struct CardView: View {
         if writeAccepted && observed == data {
             if let themeID { themeSelection.markApplied(themeID, to: card, artwork: data) }
             else { themeSelection.clearActive(for: card) }
+            updateActiveThemes()
             clearcache(for: card)
             promptforrespring = true
             status = EagleLocalization.text(en: "The card was updated. Restart the interface now?", es: "La tarjeta se actualizó. ¿Quieres reiniciar la interfaz ahora?")
@@ -647,6 +702,7 @@ struct CardView: View {
         )
         if writeAccepted && observed == data {
             themeSelection.clearActive(for: card)
+            updateActiveThemes()
             clearcache(for: card)
             promptforrespring = true
             status = EagleLocalization.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")

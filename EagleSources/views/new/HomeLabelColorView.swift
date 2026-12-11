@@ -230,12 +230,64 @@ struct HomeLabelColorView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
         .padding(.vertical, 22)
-        .background(Color(red: 0.07, green: 0.07, blue: 0.09), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background {
+            previewWallpaper
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
         }
         .environment(\.colorScheme, .dark)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: labelIsLight)
+    }
+
+    /// Whether the chosen name colour is a light one; the preview wallpaper turns the other way so
+    /// the names always read, like on a real Home Screen.
+    private var labelIsLight: Bool {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(selectedColor).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return true }
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.45
+    }
+
+    /// A soft Home Screen wallpaper behind the preview: deep for light names, pale for dark ones.
+    private var previewWallpaper: some View {
+        ZStack {
+            wallpaperLayer(
+                top: Color(red: 0.10, green: 0.11, blue: 0.20),
+                bottom: Color(red: 0.05, green: 0.05, blue: 0.09),
+                glowA: Color(red: 0.36, green: 0.30, blue: 0.78).opacity(0.45),
+                glowB: Color(red: 0.10, green: 0.55, blue: 0.70).opacity(0.35)
+            )
+            .opacity(labelIsLight ? 1 : 0)
+
+            wallpaperLayer(
+                top: Color(red: 0.93, green: 0.94, blue: 0.97),
+                bottom: Color(red: 0.86, green: 0.88, blue: 0.93),
+                glowA: Color(red: 1.00, green: 0.80, blue: 0.62).opacity(0.55),
+                glowB: Color(red: 0.62, green: 0.78, blue: 1.00).opacity(0.55)
+            )
+            .opacity(labelIsLight ? 0 : 1)
+        }
+    }
+
+    /// The gradient sets the size; the two glows only paint on top of it.
+    private func wallpaperLayer(top: Color, bottom: Color, glowA: Color, glowB: Color) -> some View {
+        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
+            .overlay {
+                GeometryReader { proxy in
+                    Circle()
+                        .fill(glowA)
+                        .frame(width: 230, height: 230)
+                        .blur(radius: 70)
+                        .position(x: proxy.size.width * 0.18, y: proxy.size.height * 0.2)
+                    Circle()
+                        .fill(glowB)
+                        .frame(width: 220, height: 220)
+                        .blur(radius: 70)
+                        .position(x: proxy.size.width * 0.85, y: proxy.size.height * 0.85)
+                }
+            }
     }
 
     private var previewApps: [(icon: String, name: String, tint: Color)] {
@@ -261,9 +313,11 @@ struct HomeLabelColorView: View {
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(.white)
                 }
+                .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
             Text(name)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(selectedColor)
+                .shadow(color: .black.opacity(labelIsLight ? 0.35 : 0), radius: 1.5, y: 0.5)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)

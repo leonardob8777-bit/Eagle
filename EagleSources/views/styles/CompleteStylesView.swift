@@ -2047,7 +2047,8 @@ struct CompleteStylesView: View {
                                 en: "One photo styles your whole iPhone",
                                 es: "Una foto da estilo a todo tu iPhone"
                             ),
-                            systemImage: "camera.filters"
+                            systemImage: "camera.filters",
+                            artwork: .composer
                         )
                     }
                     .buttonStyle(EagleStyleToolPressFeedback())
@@ -2062,7 +2063,8 @@ struct CompleteStylesView: View {
                                 es: "Un sonido se convierte en tu firma visual"
                             ),
                             systemImage: "waveform",
-                            isNew: true
+                            isNew: true,
+                            artwork: .resonance
                         )
                     }
                     .buttonStyle(EagleStyleToolPressFeedback())
@@ -2397,7 +2399,7 @@ private struct CompleteStyleDetailView: View {
                 HStack(spacing: 10) {
                     if manager.isWorking {
                         // Same colour as the text: a white spinner vanished on the white dark-mode button.
-                        ProgressView().tint(EagleVisualTheme.actionText)
+                        EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
                     } else {
                         Image(systemName: "sparkles")
                     }
@@ -2537,6 +2539,7 @@ private struct CompleteStylePreview: View {
                 animated: false,
                 contentMode: .fill,
                 showsRetry: false,
+                compactPlaceholder: true,
                 background: pack.secondary.color
             )
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))

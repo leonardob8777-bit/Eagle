@@ -18,7 +18,9 @@ struct EagleWalletThemeSelection {
 
     func setFavorite(_ favorite: Bool, themeID: String) {
         guard EagleWalletTheme.contains(themeID) else { return }
-        var ids = favorites()
+        // Preserve previously stored IDs when changing a favorite, even if an
+        // older theme is not in the current catalog.
+        var ids = Set(defaults.stringArray(forKey: Self.favoritesKey) ?? [])
         if favorite { ids.insert(themeID) } else { ids.remove(themeID) }
         defaults.set(ids.sorted(), forKey: Self.favoritesKey)
     }

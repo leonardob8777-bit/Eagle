@@ -12,6 +12,11 @@ struct EagleAppShellView: View {
     @State private var selectedSection = EagleAppSection.customize
     /// Observed so the tab titles and contents change language at once, like the rest of the app.
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
+    /// Bumped a moment after the language changes, once no menu or sheet is still open: the tabs are
+    /// then rebuilt in the new language. Rebuilding them at once tore the language menu and the
+    /// Settings sheet out from under the finger while they were still on screen, freezing the app.
+    @State private var languageEpoch = 0
+    @State private var languageRebuildPending = false
 
     private let shellBackground = Color(uiColor: .systemGroupedBackground)
 
@@ -20,7 +25,7 @@ struct EagleAppShellView: View {
             EagleBeta10AccessView()
                 // Rebuilt in the new language at once (cards that hold no language state otherwise
                 // keep their old text until reopened). The tab itself stays where it is.
-                .id(language)
+                .id(languageEpoch)
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .access)
                 .environment(\.eagleTabIsCurrent, selectedSection == .access)
                 .tabItem {
@@ -29,7 +34,7 @@ struct EagleAppShellView: View {
                 .tag(EagleAppSection.access)
 
             EagleHomeView(passcodeAccess: passcodeAccess)
-                .id(language)
+                .id(languageEpoch)
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)
                 .tabItem {
@@ -43,6 +48,7 @@ struct EagleAppShellView: View {
         .background(shellBackground.ignoresSafeArea())
         // A light tick when switching tabs, like a system picker.
         .onChange(of: selectedSection) { _ in UISelectionFeedbackGenerator().selectionChanged() }
+        .onChange(of: language) { _ in rebuildTabsWhenSettled() }
         .onAppear {
             // The screens land as soon as Eagle opens. With the welcome on top this happens out of sight,
             // so when it opens they are already in place and nothing lands afterwards.
@@ -60,6 +66,35 @@ struct EagleAppShellView: View {
                 )
             }
         }
+    }
+
+    /// Lets the language menu finish closing, and waits for any sheet or alert (Settings shows its own
+    /// texts in the new language meanwhile), then rebuilds both tabs in the new language.
+    private func rebuildTabsWhenSettled() {
+        guard !languageRebuildPending else { return }
+        languageRebuildPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { finishLanguageRebuild() }
+    }
+
+    private func finishLanguageRebuild() {
+        if Self.windowIsPresenting {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { finishLanguageRebuild() }
+            return
+        }
+        languageRebuildPending = false
+        EagleThemeCrossfade.run()
+        languageEpoch += 1
+    }
+
+    /// True while the app's window shows a sheet, cover or alert (the notification window is ignored).
+    private static var windowIsPresenting: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { window in
+                window.windowLevel == .normal && !window.isHidden
+                    && window.rootViewController?.presentedViewController != nil
+            }
     }
 
 }

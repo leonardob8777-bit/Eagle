@@ -30,6 +30,7 @@ enum Failure: Error { case transport }
         events.append("restore:\(items):\(failed):\(busy)")
         if !items.contains(selected) { selected = items.first ?? "" }
     }
+    func chooseInitialFilterForSelectedArtwork() {}
     func synchronizeSelection() { events.append("sync:\(selected):\(busy)") }
     func run(_ force: Bool) async { fatalError("abstract") }
     func fetch(force: Bool) async throws -> [String] {

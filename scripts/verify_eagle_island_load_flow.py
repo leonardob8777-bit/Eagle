@@ -19,7 +19,10 @@ BRIDGE = '''private func loadCatalog(force: Bool = false) async {
             fetch: { try await IslandLiveMedia.loadCatalog(force: $0) },
             writeThemes: { liveThemes = $0 },
             writeFailed: { loadFailed = $0 },
-            restoreSelection: { restoreSelection() },
+            restoreSelection: {
+                restoreSelection()
+                chooseInitialFilterForSelectedArtwork()
+            },
             synchronizeSelection: { synchronizeSelection() }
         )
     }'''
@@ -82,7 +85,10 @@ def verify_sources(repo):
         (0, "readLoading: { loading }", "readLoading: { false }"),
         (0, "writeThemes: { liveThemes = $0 }", "writeThemes: { _ in }"),
         (0, "writeFailed: { loadFailed = $0 }", "writeFailed: { _ in }"),
-        (0, "restoreSelection: { restoreSelection() }", "restoreSelection: {}"),
+        (0, "restoreSelection: {\n                restoreSelection()\n                chooseInitialFilterForSelectedArtwork()\n            },",
+         "restoreSelection: { chooseInitialFilterForSelectedArtwork() },"),
+        (0, "restoreSelection: {\n                restoreSelection()\n                chooseInitialFilterForSelectedArtwork()\n            },",
+         "restoreSelection: { restoreSelection() },"),
         (0, "synchronizeSelection: { synchronizeSelection() }", "synchronizeSelection: {}"),
         (0, '.task { await loadCatalog() }', '.task { await loadCatalog(force: true) }'),
         (0, 'Task { await loadCatalog(force: true) }', 'Task { await loadCatalog(force: false) }'),

@@ -31,7 +31,10 @@ struct EagleWalletTheme: Identifiable, Equatable {
     let colors: [UInt32]
 
     var title: String { EagleLocalization.text(en: name, es: spanishName) }
+    var categoryKey: String { category.rawValue }
+    var categoryTitle: String { category.title }
 
+    /// Eagle's ten original procedural designs. Keep IDs and order for saved themes.
     static let catalog: [Self] = [
         .init(id: "midnight-orbit", name: "Midnight Orbit", spanishName: "Órbita nocturna", category: .minimal, motif: .orbit, colors: [0x070B1A, 0x151D37, 0x273C56]),
         .init(id: "silver-rays", name: "Silver Rays", spanishName: "Rayos de plata", category: .minimal, motif: .rays, colors: [0x292D35, 0x626A75, 0xA2A7AA]),
@@ -45,11 +48,12 @@ struct EagleWalletTheme: Identifiable, Equatable {
         .init(id: "dusk-valley", name: "Dusk Valley", spanishName: "Valle al anochecer", category: .nature, motif: .horizon, colors: [0x2A214E, 0x766A91, 0xE7A98F])
     ]
 
+    static var visible: [Self] { catalog }
+
     static func contains(_ id: String) -> Bool { catalog.contains { $0.id == id } }
 }
 
-/// Original, local artwork. The same drawing is used for the gallery preview
-/// and the bytes supplied to CardView's existing backup and apply flow.
+/// Original local artwork for previews and CardView's existing apply flow.
 @MainActor
 enum EagleWalletThemeArtwork {
     private static let thumbnails = NSCache<NSString, UIImage>()
@@ -62,8 +66,17 @@ enum EagleWalletThemeArtwork {
         return image
     }
 
+    /// Sharp enough for the full-width card preview.
+    static func display(for theme: EagleWalletTheme) -> UIImage {
+        let key = ("display." + theme.id) as NSString
+        if let cached = thumbnails.object(forKey: key) { return cached }
+        let image = render(theme, width: 960)
+        thumbnails.setObject(image, forKey: key)
+        return image
+    }
+
     static func applicationData(for theme: EagleWalletTheme) -> Data? {
-        render(theme, width: 1200).pngData()
+        return render(theme, width: 1200).pngData()
     }
 
     private static func render(_ theme: EagleWalletTheme, width: Int) -> UIImage {

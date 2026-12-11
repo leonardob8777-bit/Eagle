@@ -43,10 +43,16 @@ struct EagleCurrentStyleCard: View {
 /// One of Eagle's creative tools as a square tile: its symbol in black or white on a flat tile, the
 /// name and one line of what it does.
 struct EagleStyleToolTile: View {
+    enum Artwork {
+        case composer
+        case resonance
+    }
+
     let title: String
     let subtitle: String
     let systemImage: String
     var isNew = false
+    var artwork: Artwork?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -76,6 +82,16 @@ struct EagleStyleToolTile: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+        .background {
+            switch artwork {
+            case .composer:
+                EagleComposerTileArt()
+            case .resonance:
+                EagleResonanceTileArt()
+            case nil:
+                EmptyView()
+            }
+        }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
@@ -127,4 +143,93 @@ struct EagleStyleToolPressFeedback: ButtonStyle {
             .opacity(configuration.isPressed ? 0.94 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
+}
+
+/// Three soft colours overlapping, like the palette Composer takes from one photo. Drawn in the
+/// tile's empty middle; it fades out before the title so the text always reads.
+private struct EagleComposerTileArt: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let size = min(proxy.size.width * 0.42, 74)
+            ZStack {
+                Circle()
+                    .fill(Color(red: 1.00, green: 0.45, blue: 0.55).opacity(0.55))
+                    .frame(width: size, height: size)
+                    .offset(x: -size * 0.32, y: size * 0.12)
+                Circle()
+                    .fill(Color(red: 1.00, green: 0.76, blue: 0.30).opacity(0.50))
+                    .frame(width: size, height: size)
+                    .offset(x: size * 0.30, y: -size * 0.14)
+                Circle()
+                    .fill(Color(red: 0.28, green: 0.72, blue: 0.95).opacity(0.50))
+                    .frame(width: size, height: size)
+                    .offset(x: size * 0.22, y: size * 0.40)
+            }
+            .blur(radius: 12)
+            .opacity(0.85)
+            .position(x: proxy.size.width * 0.68, y: proxy.size.height * 0.38)
+        }
+        .mask(fadeTowardTitle)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A quiet waveform that breathes slowly, like the sound Resonance listens to.
+private struct EagleResonanceTileArt: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.eagleTabIsCurrent) private var tabIsCurrent
+    @Environment(\.scenePhase) private var scenePhase
+    private let bars = 12
+
+    var body: some View {
+        // The slow breath needs few frames. EagleAmbientTimeline also stops when this screen
+        // disappears; the tab and scene checks cover tabs kept alive by TabView and app backgrounding.
+        EagleAmbientTimeline(
+            minimumInterval: 1.0 / 12.0,
+            paused: reduceMotion || !tabIsCurrent || scenePhase != .active
+        ) { context in
+            let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+            GeometryReader { proxy in
+                let spacing: CGFloat = 4
+                let width = (proxy.size.width * 0.48 - spacing * CGFloat(bars - 1)) / CGFloat(bars)
+                HStack(alignment: .center, spacing: spacing) {
+                    ForEach(0..<bars, id: \.self) { index in
+                        let base = 0.35 + 0.65 * abs(sin(Double(index) * 0.82 + 0.6))
+                        let breath = 0.82 + 0.18 * sin(time * 1.6 + Double(index) * 0.55)
+                        Capsule(style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.55, green: 0.50, blue: 1.00),
+                                        Color(red: 0.30, green: 0.85, blue: 0.95)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: max(width, 2), height: proxy.size.height * 0.26 * base * breath)
+                    }
+                }
+                .opacity(0.6)
+                .position(x: proxy.size.width * 0.70, y: proxy.size.height * 0.42)
+            }
+        }
+        .mask(fadeTowardTitle)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Keeps tile artwork in the upper part and lets it vanish smoothly before the title.
+private var fadeTowardTitle: some View {
+    LinearGradient(
+        stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: 0.46),
+            .init(color: .clear, location: 0.66)
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
 }

@@ -340,24 +340,50 @@ final class EagleNavigationBarStyleSentinel: UIView {
 }
 
 extension View {
-    /// The fixed bottom bar of an inner screen (Apply, Restore, Prepare): it floats over the content on
-    /// the same light material as the tab bar, with a hairline, in reach of the thumb, and stays put
-    /// while the screen scrolls.
+    /// The fixed bottom bar of an inner screen (Apply, Restore, Prepare), in reach of the thumb, that
+    /// stays put while the screen scrolls. It sits on the backdrop's own bottom colour and the content
+    /// above dissolves into it over a soft fade, so there is no grey band and no straight line where
+    /// the content ends. Appearance only.
     func eagleActionBar() -> some View {
-        self
+        modifier(EagleActionBarModifier())
+    }
+}
+
+private struct EagleActionBarModifier: ViewModifier {
+    @AppStorage(EagleBackdrop.storageKey) private var enabled = true
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Height of the fade above the bar, where the content dissolves.
+    private let fade: CGFloat = 30
+
+    /// The backdrop's colour at the bottom of the screen: black in dark appearance, studio white in light.
+    private var base: Color {
+        guard enabled else { return Color(uiColor: .systemGroupedBackground) }
+        return colorScheme == .dark ? .black : Color(red: 245 / 255, green: 245 / 255, blue: 243 / 255)
+    }
+
+    func body(content: Content) -> some View {
+        content
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
             .frame(maxWidth: .infinity)
-            // A separate layer: with the material as the background style itself, SwiftUI makes the
-            // buttons' white/black fills vibrant (washed-out grey).
-            .background {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .ignoresSafeArea(edges: .bottom)
-            }
-            .overlay(alignment: .top) {
-                Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
+            .background(alignment: .top) {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        stops: (0...10).map { i in
+                            let u = Double(i) / 10
+                            return .init(color: base.opacity(u * u * (3 - 2 * u)), location: u)
+                        },
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: fade)
+                    base
+                }
+                .padding(.top, -fade)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
             }
     }
 }

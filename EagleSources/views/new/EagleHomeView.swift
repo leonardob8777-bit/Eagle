@@ -24,6 +24,11 @@ struct EagleHomeView: View {
     @State private var flashLevel: Double = 0
     @State private var showingSettings = false
     @State private var showingLaboratory = false
+    /// The selected channel's pill slides between the three segments instead of jumping.
+    @Namespace private var channelPill
+    /// One height for the three channel symbols (they are drawn at different heights), growing with the
+    /// text size, so Stable, Advanced and Laboratory sit on the same line.
+    @ScaledMetric(relativeTo: .subheadline) private var channelIconHeight: CGFloat = 18
 
     var body: some View {
         let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
@@ -98,7 +103,7 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: hideSurfacesDestination) {
                                         EagleHomeToolRow(
-                                            title: "Hide Dock + Island",
+                                            title: EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"),
                                             subtitle: EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema"),
                                             systemImage: "eye.slash.fill",
                                             accent: .indigo,
@@ -234,7 +239,7 @@ struct EagleHomeView: View {
                 presenting: pendingDowngrade
             ) { target in
                 Button(role: .destructive) {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                         channelRaw = target.rawValue
                     }
                     flashChannelActivation(target)
@@ -310,6 +315,7 @@ struct EagleHomeView: View {
                 Image(systemName: channelIcon(channel))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(channelIconColor(channel))
+                    .frame(height: channelIconHeight)
                 Text(channel.title)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
@@ -322,10 +328,17 @@ struct EagleHomeView: View {
                     ? AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))
                     : AnyShapeStyle(Color.primary)
             )
-            .background(
-                isSelected ? Color.primary : Color.primary.opacity(0.05),
-                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-            )
+            .background {
+                // Only the selected pill is drawn, like the system segmented control: no tile behind the
+                // other two, so the bar reads as one calm control instead of three boxes in a box.
+                ZStack {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(Color.primary)
+                            .matchedGeometryEffect(id: "pill", in: channelPill)
+                    }
+                }
+            }
             .overlay {
                 // Green confirmation flash that fades out on selection.
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -337,7 +350,7 @@ struct EagleHomeView: View {
             .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(EaglePressableStyle())
-        .animation(.easeInOut(duration: 0.18), value: isSelected)
+        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isSelected)
         .accessibilityLabel(channel.title)
         .accessibilityValue(
             isSelected ? EagleLocalization.text(en: "Active", es: "Activo") : ""
@@ -369,7 +382,7 @@ struct EagleHomeView: View {
         if channel.level < currentChannel.level {
             pendingDowngrade = channel
         } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                 channelRaw = channel.rawValue
             }
             flashChannelActivation(channel)

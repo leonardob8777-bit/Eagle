@@ -13,6 +13,9 @@ assert "presentationPicker" not in source
 assert "collectionIntro" not in source
 assert "Small Island" not in source
 assert "A preview of the look" not in source
+assert source.count("chooseInitialFilterForSelectedArtwork()") == 3
+assert "restoreSelection()\n                chooseInitialFilterForSelectedArtwork()" in source
+assert "filterChosenByUser = true\n            selectFilter(option)" in source
 filter_model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")).read_text()
 assert 'case .still: return "Static"' in filter_model
 
@@ -40,7 +43,7 @@ helpers = "\n".join(declaration(marker) for marker in [
     "private func isActive(",
     "private var selectionIndex:", "private var selectionController:", "private func toggleFavorite(", "private func select(",
     "private func selectFilter(", "private func synchronizeSelection(",
-    "private func restoreSelection(", "private func step(",
+    "private func restoreSelection(", "private func chooseInitialFilterForSelectedArtwork(", "private func step(",
 ])
 stub = r'''
 enum EagleLocalization { static func text(en: String, es: String) -> String { es } }
@@ -79,6 +82,7 @@ enum EagleSpringBoardEffectIdentity {
     var activeLiveID = "singularity-live"
     var liveThemes: [IslandLiveTheme] = []
     var filter: IslandGalleryFilter = .all
+    var filterChosenByUser = false
     var search = ""
     var applying = false
     var rememberedSelections: [IslandGalleryFilter: String] = [:]
@@ -177,6 +181,37 @@ tests = r'''
         restored.liveThemes = []
         restored.synchronizeSelection()
         assert(restored.selected != nil) // Built-in art remains usable offline.
+        // The UI starts on Static. A saved remote Live ID is not in artworks
+        // until the catalog arrives, so the filter must be chosen before sync.
+        let late = Harness()
+        late.filter = .still
+        late.selectedID = "blue-flame"
+        late.restoreSelection()
+        late.chooseInitialFilterForSelectedArtwork()
+        assert(late.filter == .still && late.selectedID == "blue-flame")
+        // A failed offline load leaves the saved ID available for a later retry.
+        late.liveThemes = catalog.themes
+        late.restoreSelection()
+        late.chooseInitialFilterForSelectedArtwork()
+        late.synchronizeSelection()
+        assert(late.filter == .live && late.selectedID == "blue-flame" && late.selected?.id == "blue-flame")
+        let cached = Harness()
+        cached.filter = .still
+        cached.selectedID = "blue-flame"
+        cached.liveThemes = catalog.themes
+        cached.restoreSelection()
+        cached.chooseInitialFilterForSelectedArtwork()
+        cached.synchronizeSelection()
+        assert(cached.filter == .live && cached.selected?.id == "blue-flame")
+        // A deliberate Static tap while loading wins over the late catalog.
+        let manual = Harness()
+        manual.filter = .still
+        manual.selectedID = "blue-flame"
+        manual.filterChosenByUser = true
+        manual.liveThemes = catalog.themes
+        manual.chooseInitialFilterForSelectedArtwork()
+        manual.synchronizeSelection()
+        assert(manual.filter == .still && manual.selectedID != "blue-flame")
         print("PASS: \(allCount) unique styles; \(liveCount) Live; \(stillCount) static; carousel wraparound; category memory; saved/removable favorites; empty/search states; unique active identity; operation lock; cold-start restoration; offline fallback")
     }
 }
@@ -190,4 +225,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-island-selection-") as temporary:
     binary = Path(temporary) / "verify"
     subprocess.run(["xcrun", "--sdk", "macosx", "swiftc", "-swift-version", "5", "-parse-as-library",
                     str(path), "-o", str(binary)], check=True)
-    subprocess.run([str(binary), str(repo.parent / "Eagle-Gallery/catalogs/island-gallery-v1.json")], check=True)
+    # An isolated worktree may be far from the sibling Eagle-Gallery checkout.
+    common_git = Path(subprocess.check_output(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd=repo, text=True
+    ).strip())
+    candidates = (repo.parent, *common_git.parents)
+    catalog = next((base / "Eagle-Gallery/catalogs/island-gallery-v1.json"
+                    for base in candidates
+                    if (base / "Eagle-Gallery/catalogs/island-gallery-v1.json").is_file()), None)
+    assert catalog is not None, "Eagle-Gallery catalog checkout not found"
+    subprocess.run([str(binary), str(catalog)], check=True)

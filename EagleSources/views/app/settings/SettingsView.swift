@@ -47,6 +47,14 @@ struct SettingsView: View {
         EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
     }
 
+    /// On iOS 26 the navigation bar keeps no black band of its own: the list slides under the title and
+    /// Close behind the system's soft edge instead of being cut by a straight line. Earlier systems keep
+    /// the bar exactly as before. Appearance only.
+    private static var navigationBarBackgroundVisibility: Visibility {
+        if #available(iOS 26.0, *) { return .hidden }
+        return .automatic
+    }
+
     /// Eagle and its creator in one card: the app with its version, then the link to Leonardo's GitHub.
     private var identityCard: some View {
         VStack(spacing: 0) {
@@ -66,7 +74,9 @@ struct SettingsView: View {
             }
             .padding(16)
 
-            Divider().padding(.leading, 16)
+            Divider()
+                .padding(.leading, 16)
+                .padding(.trailing, identityCardDividerTrailingInset)
 
             Link(destination: URL(string: "https://github.com/leonardob8777-bit")!) {
                 HStack(spacing: 12) {
@@ -103,7 +113,19 @@ struct SettingsView: View {
             .accessibilityAddTraits(.isLink)
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: identityCardCornerRadius, style: .continuous))
+    }
+
+    /// On iOS 26 the card takes the 26 pt corners of the grouped sections below it; earlier systems keep its original 20 pt.
+    private var identityCardCornerRadius: CGFloat {
+        if #available(iOS 26.0, *) { return 26 }
+        return 20
+    }
+
+    /// On iOS 26 the list separators stop 16 pt before the trailing edge, so this divider does too; earlier systems keep it running to the edge.
+    private var identityCardDividerTrailingInset: CGFloat {
+        if #available(iOS 26.0, *) { return 16 }
+        return 0
     }
 
     var body: some View {
@@ -112,6 +134,8 @@ struct SettingsView: View {
                 preferencesSections
             }
             .eagleSettingsList(title: EagleLocalization.text(en: "Settings", es: "Ajustes"), dismiss: dismiss)
+            // iOS 26: a soft edge under the title bar instead of a straight black cut (see above).
+            .toolbarBackground(Self.navigationBarBackgroundVisibility, for: .navigationBar)
             .sheet(isPresented: $showingTelegram) {
                 TelegramSafariView(url: EagleLinks.telegram)
                     .ignoresSafeArea()
@@ -148,6 +172,8 @@ struct SettingsView: View {
                 SettingsRowLabel(EagleLocalization.text(en: "Appearance", es: "Apariencia"), systemImage: "circle.lefthalf.filled")
             }
             .pickerStyle(.menu)
+            // The menu keeps the chosen option's old text; rebuilt so it follows a language change.
+            .id(language)
 
             // The Eagle background, moved here from Access. From a sheet there is no switch on the
             // screen to open the circle from, so the background simply fades in or out.

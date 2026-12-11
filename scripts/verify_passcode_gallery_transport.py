@@ -84,6 +84,39 @@ for screen in [
     changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
+    # Visual polish only: Eagle's own loading mark, the compact gallery placeholder
+    # and a Dynamic Island on the passcode preview. Gallery transport is unchanged.
+    visual_polish = {
+        "PasscodeView.swift": [
+            ("                    if styleGallery.isLoading {\n"
+             "                        ProgressView()\n",
+             "                    if styleGallery.isLoading {\n"
+             "                        EagleMarkSpinner(size: 18, color: .secondary)\n"),
+            ("                            .padding(.bottom, proxy.size.height * 0.05)\n"
+             "                            .accessibilityHidden(true)\n"
+             "                        }\n",
+             "                            .padding(.bottom, proxy.size.height * 0.05)\n"
+             "                            .accessibilityHidden(true)\n"
+             "                        }\n"
+             "\n"
+             "                        // The Dynamic Island, so the preview reads as a real iPhone.\n"
+             "                        Capsule(style: .continuous)\n"
+             "                            .fill(Color.black)\n"
+             "                            .frame(width: width * 0.31, height: width * 0.09)\n"
+             "                            .frame(maxHeight: .infinity, alignment: .top)\n"
+             "                            .padding(.top, width * 0.035)\n"
+             "                            .accessibilityHidden(true)\n"),
+        ],
+        "PasscodeExploreView.swift": [
+            ("ProgressView().controlSize(.large)", "EagleMarkSpinner(size: 34, color: .secondary)"),
+            ("ProgressView().tint(.white)", "EagleMarkSpinner(size: 22, color: .white)"),
+            ("showsRetry: false\n                    )",
+             "showsRetry: false,\n                        compactPlaceholder: true\n                    )"),
+        ],
+    }
+    for old, new in visual_polish.get(screen.rsplit("/", 1)[-1], []):
+        assert changed.count(old) == 1, (screen, old)
+        changed = changed.replace(old, new)
     assert changed == project_previous_project_banner((root / app_source_path(screen.removeprefix('lara/'))).read_text())
 
 home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()

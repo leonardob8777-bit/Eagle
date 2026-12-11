@@ -6,12 +6,19 @@ struct CardThemeGalleryView: View {
     let currentImage: UIImage?
     let activeThemeID: String?
     let hasOriginalBackup: Bool
+    var initialThemeID: String? = nil
     let onApply: (EagleWalletTheme) -> Void
     let onRestoreOriginal: () -> Void
 
+    /// Read-only: the gallery only decides whether to offer Apply or Prepare.
+    @ObservedObject private var access = EagleWalletCardAccess.live
+    /// Themes come from Eagle-Gallery; the hearts count publicly like Eagle's other galleries.
+    @ObservedObject private var store = EagleCardThemeStore.shared
+    @ObservedObject private var likes = EagleLikes.shared
     @Environment(\.dismiss) private var dismiss
     @State private var selectedThemeID: String?
-    @State private var category: EagleWalletThemeCategory?
+    @State private var showPrepare = false
+    @State private var category: String?
     @State private var favoritesOnly = false
     @State private var favoriteIDs: Set<String> = []
 
@@ -21,11 +28,28 @@ struct CardThemeGalleryView: View {
         EagleWalletTheme.catalog.first { $0.id == selectedThemeID }
     }
 
+    /// Categories in catalog order, each once: (key, title).
+    private var visibleCategories: [(key: String, title: String)] {
+        var seen: Set<String> = []
+        return EagleWalletTheme.visible.compactMap { theme in
+            seen.insert(theme.categoryKey).inserted ? (theme.categoryKey, theme.categoryTitle) : nil
+        }
+    }
+
+    /// Most liked first, like Eagle's other galleries.
+    private var sortedThemes: [EagleWalletTheme] {
+        likes.sortedByLikes(EagleWalletTheme.visible, .card, id: \.id)
+    }
+
     private var visibleThemes: [EagleWalletTheme] {
-        EagleWalletTheme.catalog.filter { theme in
-            (category == nil || theme.category == category) &&
+        sortedThemes.filter { theme in
+            (category == nil || theme.categoryKey == category) &&
             (!favoritesOnly || favoriteIDs.contains(theme.id))
         }
+    }
+
+    private var hottestID: String? {
+        likes.hottest(.card, among: EagleWalletTheme.visible.map(\.id))
     }
 
     var body: some View {
@@ -33,6 +57,19 @@ struct CardThemeGalleryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     preview
+
+                    if showPrepare && !access.sandboxReady {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(EagleLocalization.text(
+                                en: "Eagle needs to prepare this iPhone before it can change a Wallet card. Your theme stays selected.",
+                                es: "Eagle necesita preparar este iPhone antes de cambiar una tarjeta de Wallet. Tu tema sigue seleccionado."
+                            ))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            EagleAccessView(compact: true)
+                        }
+                        .id("prepare")
+                    }
 
                     HStack {
                         Text(EagleLocalization.text(en: "Card themes", es: "Temas de tarjeta"))
@@ -48,10 +85,18 @@ struct CardThemeGalleryView: View {
                         .buttonStyle(.bordered)
                         .tint(favoritesOnly ? .pink : .secondary)
                     }
+                    // Follows the backdrop, so it stays readable when scrolled onto the light top.
+                    .eagleBackdropText()
 
-                    categoryPicker
+                    if visibleCategories.count > 1 {
+                        categoryPicker
+                    }
 
-                    if visibleThemes.isEmpty {
+                    if EagleWalletTheme.visible.isEmpty {
+                        CardThemeLoadingState(isLoading: store.isLoading || !store.lastLoadFailed) {
+                            Task { await store.refresh(force: true) }
+                        }
+                    } else if visibleThemes.isEmpty {
                         VStack(spacing: 10) {
                             Image(systemName: "heart")
                                 .font(.system(size: 30))
@@ -99,23 +144,55 @@ struct CardThemeGalleryView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if let selectedTheme {
+                // While the Prepare panel is on screen it carries its own button.
+                if let selectedTheme, access.sandboxReady || !showPrepare {
                     Button {
-                        dismiss()
-                        onApply(selectedTheme)
+                        if access.sandboxReady {
+                            dismiss()
+                            onApply(selectedTheme)
+                        } else {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { showPrepare = true }
+                        }
                     } label: {
-                        Text(EagleLocalization.text(en: "Apply design", es: "Aplicar diseño"))
-                            .font(.body.weight(.semibold))
+                        Text(access.sandboxReady
+                             ? EagleLocalization.text(en: "Apply design", es: "Aplicar diseño")
+                             : EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone"))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 50)
                     }
-                    .buttonStyle(.borderedProminent)
+                    // Eagle's own Apply look: the system prominent style takes the app's
+                    // white accent and left white text on a white button.
+                    .buttonStyle(EagleApplyButtonStyle())
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial)
+                    .padding(.top, 40)
+                    .padding(.bottom, 10)
+                    // Fades into the screen instead of a grey band.
+                    .background {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(uiColor: .systemBackground).opacity(0), location: 0),
+                                .init(color: Color(uiColor: .systemBackground).opacity(0.55), location: 0.14),
+                                .init(color: Color(uiColor: .systemBackground).opacity(0.92), location: 0.26),
+                                .init(color: Color(uiColor: .systemBackground), location: 0.34)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .bottom)
+                    }
                 }
             }
-            .onAppear { favoriteIDs = EagleWalletThemeSelection().favorites() }
+            .task {
+                await store.refresh()
+                await likes.refresh(.card, favorites: EagleWalletThemeSelection().favorites())
+            }
+            .onAppear {
+                favoriteIDs = EagleWalletThemeSelection().favorites()
+                if selectedThemeID == nil, let initialThemeID, EagleWalletTheme.contains(initialThemeID) {
+                    selectedThemeID = initialThemeID
+                    // Opened by tapping a theme without Prepare: ask for it right away.
+                    showPrepare = !access.sandboxReady
+                }
+            }
         }
     }
 
@@ -125,7 +202,7 @@ struct CardThemeGalleryView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(selectedTheme?.title ?? EagleLocalization.text(en: "Current design", es: "Diseño actual"))
                         .font(.headline)
-                    Text(selectedTheme?.category.title ?? EagleLocalization.text(
+                    Text(selectedTheme?.categoryTitle ?? EagleLocalization.text(
                         en: "Your Wallet card", es: "Tu tarjeta de Wallet"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -138,31 +215,8 @@ struct CardThemeGalleryView: View {
                 }
             }
 
-            Group {
-                if let selectedTheme {
-                    Image(uiImage: EagleWalletThemeArtwork.thumbnail(for: selectedTheme))
-                        .resizable()
-                        .scaledToFill()
-                } else if let currentImage {
-                    Image(uiImage: currentImage)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    ZStack {
-                        Color(uiColor: .tertiarySystemFill)
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 42))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1.586, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
-            }
+            EagleCardArtPreview(image: selectedTheme.map { EagleWalletThemeArtwork.display(for: $0) } ?? currentImage)
+                .animation(.easeInOut(duration: 0.25), value: selectedThemeID)
 
             if selectedTheme != nil {
                 Button(EagleLocalization.text(en: "View current design", es: "Ver diseño actual")) {
@@ -181,20 +235,25 @@ struct CardThemeGalleryView: View {
         .padding(16)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // The same hairline edge as Eagle's header cards, so it reads over the light top and the dark.
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
     }
 
     private var categoryPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 categoryButton(nil, title: EagleLocalization.text(en: "All", es: "Todos"))
-                ForEach(EagleWalletThemeCategory.allCases) { option in
-                    categoryButton(option, title: option.title)
+                ForEach(visibleCategories, id: \.key) { option in
+                    categoryButton(option.key, title: option.title)
                 }
             }
         }
     }
 
-    private func categoryButton(_ option: EagleWalletThemeCategory?, title: String) -> some View {
+    private func categoryButton(_ option: String?, title: String) -> some View {
         Button(title) { category = option }
             .font(.subheadline.weight(.semibold))
             .buttonStyle(.bordered)
@@ -215,30 +274,31 @@ struct CardThemeGalleryView: View {
                         .aspectRatio(1.586, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
+                            // A hairline edge on every card; the chosen one gets a ring just outside
+                            // it in Eagle's black and white, so its artwork stays whole.
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(selectedThemeID == theme.id ? Color.accentColor : .clear,
-                                              lineWidth: 3)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .strokeBorder(Color.primary, lineWidth: 2)
+                                .padding(-5)
+                                .opacity(selectedThemeID == theme.id ? 1 : 0)
+                                .allowsHitTesting(false)
                         }
+                        .animation(.easeOut(duration: 0.2), value: selectedThemeID)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EaglePressableStyle(kind: .card))
                 .accessibilityLabel(theme.title)
 
-                Button {
-                    let favorite = !favoriteIDs.contains(theme.id)
-                    EagleWalletThemeSelection().setFavorite(favorite, themeID: theme.id)
-                    favoriteIDs = EagleWalletThemeSelection().favorites()
-                } label: {
-                    Image(systemName: favoriteIDs.contains(theme.id) ? "heart.fill" : "heart")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(favoriteIDs.contains(theme.id) ? .pink : .white)
-                        .frame(width: 38, height: 38)
-                        .background(.black.opacity(0.35), in: Circle())
+                EagleLikeButton(kind: .card, id: theme.id, isLiked: favoriteIDs.contains(theme.id)) {
+                    favoriteIDs = CardThemeFavorites.toggle(theme.id)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(favoriteIDs.contains(theme.id)
-                    ? EagleLocalization.text(en: "Remove from favorites", es: "Quitar de favoritos")
-                    : EagleLocalization.text(en: "Add to favorites", es: "Añadir a favoritos"))
-                .padding(5)
+            }
+            .overlay(alignment: .topLeading) {
+                if theme.id == hottestID {
+                    EagleHotBadge()
+                        .padding(8)
+                        .allowsHitTesting(false)
+                }
             }
 
             HStack(spacing: 4) {
@@ -252,9 +312,294 @@ struct CardThemeGalleryView: View {
                         .accessibilityLabel(EagleLocalization.text(en: "Active", es: "Activo"))
                 }
             }
-            Text(theme.category.title)
+            .eagleBackdropText()
+            Text(theme.categoryTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .eagleBackdropText()
         }
+    }
+}
+
+
+/// A Wallet card picture with Eagle's slow specular sheen, hairline edge and
+/// shadow. Shared by Card's own card rows, the theme strip and the gallery.
+/// Presentation only.
+struct EagleCardArtPreview: View {
+    let image: UIImage?
+    var cornerRadius: CGFloat = 18
+    /// The showcase lights the card from behind in its own colours instead of the dark shadow.
+    var castsShadow = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                // A blank card: opaque and drawn as one layer, so the shadow below stays behind it
+                // instead of showing through as grey steps and a halo round the glyph.
+                ZStack {
+                    Color(uiColor: .tertiarySystemGroupedBackground)
+                    Image(systemName: "creditcard")
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundStyle(.tertiary)
+                }
+                .compositingGroup()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(1.586, contentMode: .fit)
+        .overlay { sheen }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(castsShadow ? 0.35 : 0), radius: 18, y: 10)
+    }
+
+    // A light band crosses the card and "breathes", like light on a physical card.
+    @ViewBuilder private var sheen: some View {
+        if image != nil {
+            EagleAmbientTimeline(paused: reduceMotion) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let sweep = 6.5
+                let breath = 5.0
+                let phase = (t.truncatingRemainder(dividingBy: sweep)) / sweep
+                let p = phase * 1.4 - 0.2
+                let lo = min(max(p - 0.16, 0), 1)
+                let mid = min(max(p, 0), 1)
+                let hi = min(max(p + 0.16, 0), 1)
+                let breathPhase = (t.truncatingRemainder(dividingBy: breath)) / breath
+                let breathe = 0.5 + 0.5 * sin(breathPhase * 2 * .pi)
+                let peak = reduceMotion ? 0.0 : (0.07 + 0.06 * breathe)
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: lo),
+                        .init(color: .white.opacity(peak), location: mid),
+                        .init(color: .clear, location: hi)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+/// Theme carousel at the top of Card: one full-width card per page. Visible
+/// with or without Prepare; tapping only opens the gallery, it never writes.
+struct CardThemeShowcase: View {
+    let activeThemeIDs: Set<String>
+    let onSelect: (EagleWalletTheme) -> Void
+    let onSeeAll: () -> Void
+
+    @ObservedObject private var store = EagleCardThemeStore.shared
+    @ObservedObject private var likes = EagleLikes.shared
+    @State private var selection = ""
+    @State private var favoriteIDs: Set<String> = []
+
+    /// Most liked first, from Eagle-Gallery.
+    private var themes: [EagleWalletTheme] {
+        likes.sortedByLikes(EagleWalletTheme.visible, .card, id: \.id)
+    }
+    private var current: EagleWalletTheme? { themes.first { $0.id == selection } ?? themes.first }
+    private var hottestID: String? { likes.hottest(.card, among: themes.map(\.id)) }
+
+    /// A paged view clips to its own bounds, so the card's shadow (radius 18, 10 down)
+    /// needs the whole blur inside each page or it ends in a hard, straight line.
+    /// Measured with ImageRenderer: the blur reaches 25 pt above, 45 below, 35 at the sides.
+    private let sideRoom: CGFloat = 40
+    private let shadowTop: CGFloat = 30
+    private let shadowBottom: CGFloat = 50
+    /// Space the strip actually takes above and below the card in the layout. The
+    /// rest of the shadow room overlaps the header and info row, drawn underneath them.
+    private let topRoom: CGFloat = 10
+    private let bottomRoom: CGFloat = 26
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(EagleLocalization.text(en: "Card themes", es: "Temas de tarjeta"))
+                    .font(.title3.bold())
+                Spacer()
+                Button(EagleLocalization.text(en: "See all", es: "Ver todos"), action: onSeeAll)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .eagleBackdropText()
+            .zIndex(1)
+
+            Color.clear
+                .aspectRatio(1.586, contentMode: .fit)
+                .padding(.top, topRoom)
+                .padding(.bottom, bottomRoom)
+                .overlay {
+                    if themes.isEmpty {
+                        CardThemeLoadingState(isLoading: store.isLoading || !store.lastLoadFailed) {
+                            Task { await store.refresh(force: true) }
+                        }
+                        .padding(.top, topRoom)
+                        .padding(.bottom, bottomRoom)
+                    } else {
+                    TabView(selection: $selection) {
+                        ForEach(themes) { theme in
+                            let art = EagleWalletThemeArtwork.display(for: theme)
+                            Button { onSelect(theme) } label: {
+                                EagleCardArtPreview(image: art, castsShadow: false)
+                                    .overlay(alignment: .topLeading) {
+                                        if theme.id == hottestID {
+                                            EagleHotBadge().padding(12)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(ShowcaseCardStyle())
+                            // The card's own colours spill softly onto the backdrop, like the
+                            // islands in Island Gallery. Kept inside the page's shadow room.
+                            .background { CardShowcaseAmbientGlow(image: art) }
+                            .padding(.top, shadowTop)
+                            .padding(.bottom, shadowBottom)
+                            .padding(.horizontal, sideRoom)
+                            .tag(theme.id)
+                            .accessibilityLabel(theme.title)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    // The pager reaches past its layout box by the shadow's room on
+                    // every side, so the card itself still lines up with everything else.
+                    .padding(.horizontal, -sideRoom)
+                    .padding(.top, topRoom - shadowTop)
+                    .padding(.bottom, bottomRoom - shadowBottom)
+                    }
+                }
+
+            if let current {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(current.title)
+                                .font(.headline)
+                            if activeThemeIDs.contains(current.id) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                    .accessibilityLabel(EagleLocalization.text(en: "Active", es: "Activo"))
+                            }
+                        }
+                        Text(current.categoryTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    if themes.count > 1 {
+                        HStack(spacing: 6) {
+                            ForEach(themes) { theme in
+                                Capsule()
+                                    .fill(Color.primary.opacity(theme.id == current.id ? 0.9 : 0.25))
+                                    .frame(width: theme.id == current.id ? 18 : 6, height: 6)
+                            }
+                        }
+                        .animation(.easeOut(duration: 0.25), value: selection)
+                        .accessibilityHidden(true)
+                    }
+                    EagleLikeButton(kind: .card, id: current.id, isLiked: favoriteIDs.contains(current.id),
+                                    onArtwork: false) {
+                        favoriteIDs = CardThemeFavorites.toggle(current.id)
+                    }
+                }
+                .padding(.horizontal, 4)
+                .eagleBackdropText()
+                .zIndex(1)
+            }
+        }
+        .task {
+            await store.refresh()
+            await likes.refresh(.card, favorites: EagleWalletThemeSelection().favorites())
+        }
+        .onAppear { favoriteIDs = EagleWalletThemeSelection().favorites() }
+        // The gallery sheet may change favorites while this strip stays on screen.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let latest = EagleWalletThemeSelection().favorites()
+            if latest != favoriteIDs { favoriteIDs = latest }
+        }
+    }
+
+    private struct ShowcaseCardStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
+        }
+    }
+}
+
+/// The heart on a card theme: a local favorite, also counted publicly (EagleLikes, kind "card").
+@MainActor
+enum CardThemeFavorites {
+    /// Flips the favorite and returns the new set.
+    static func toggle(_ id: String) -> Set<String> {
+        let selection = EagleWalletThemeSelection()
+        let liked = !selection.favorites().contains(id)
+        selection.setFavorite(liked, themeID: id)
+        EagleLikes.shared.setLiked(.card, id, liked: liked)
+        return selection.favorites()
+    }
+}
+
+/// Shown while the first download of card themes runs, or when it failed with nothing cached.
+struct CardThemeLoadingState: View {
+    let isLoading: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if isLoading {
+                EagleMarkSpinner(size: 30, color: .secondary)
+                Text(EagleLocalization.text(en: "Loading…", es: "Cargando…"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(EagleLocalization.text(en: "The online collection could not be loaded.",
+                                            es: "No se pudo cargar la colección en línea."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button(EagleLocalization.text(en: "Try again", es: "Reintentar"), action: onRetry)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minHeight: 160)
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+/// A soft light in the card's own colours behind the showcase card: a smaller, blurred copy of its
+/// artwork, a little lower, so the colours glow out around the edges. It stays within the room each
+/// page leaves for the card's shadow (40 pt at the sides, 30 above, 50 below), so the pager never
+/// cuts it in a straight line. Appearance only.
+private struct CardShowcaseAmbientGlow: View {
+    let image: UIImage
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .scaleEffect(0.94)
+            .offset(y: 14)
+            .blur(radius: 20)
+            .opacity(0.85)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

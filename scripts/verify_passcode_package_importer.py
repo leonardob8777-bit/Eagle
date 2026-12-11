@@ -23,7 +23,32 @@ expected = old[:start] + '''            do {
                 let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)
 
 ''' + old[end:]
-assert expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore") == project_previous_project_banner((root / screen_path).read_text())
+expected = expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
+# Visual-only polish on this screen (spinner and Dynamic Island in the preview);
+# the importer contract above is unchanged.
+for before, after in (
+    ("                    if styleGallery.isLoading {\n"
+     "                        ProgressView()\n",
+     "                    if styleGallery.isLoading {\n"
+     "                        EagleMarkSpinner(size: 18, color: .secondary)\n"),
+    ("                            .padding(.bottom, proxy.size.height * 0.05)\n"
+     "                            .accessibilityHidden(true)\n"
+     "                        }\n",
+     "                            .padding(.bottom, proxy.size.height * 0.05)\n"
+     "                            .accessibilityHidden(true)\n"
+     "                        }\n"
+     "\n"
+     "                        // The Dynamic Island, so the preview reads as a real iPhone.\n"
+     "                        Capsule(style: .continuous)\n"
+     "                            .fill(Color.black)\n"
+     "                            .frame(width: width * 0.31, height: width * 0.09)\n"
+     "                            .frame(maxHeight: .infinity, alignment: .top)\n"
+     "                            .padding(.top, width * 0.035)\n"
+     "                            .accessibilityHidden(true)\n"),
+):
+    assert expected.count(before) == 1, before
+    expected = expected.replace(before, after)
+assert expected == project_previous_project_banner((root / screen_path).read_text())
 
 runner = r'''
 import Foundation

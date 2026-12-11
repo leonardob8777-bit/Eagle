@@ -218,10 +218,7 @@ struct DockGalleryView: View {
                     .padding(.horizontal, 8)
                 HStack(spacing: 14) {
                     ForEach(0..<4, id: \.self) { index in
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.white.opacity(0.90 - Double(index) * 0.08))
-                            .frame(width: 43, height: 43)
-                            .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                        DockGalleryGlassIcon()
                     }
                 }
             }
@@ -248,7 +245,7 @@ struct DockGalleryView: View {
             } label: {
                 HStack(spacing: 8) {
                     if isApplying {
-                        ProgressView().tint(EagleVisualTheme.actionText)
+                        EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
                     } else {
                         Image(systemName: active
                             ? "arrow.counterclockwise"
@@ -290,7 +287,7 @@ struct DockGalleryView: View {
     private var onlineCollection: some View {
         if remoteGallery.loading && remoteGallery.themes.isEmpty {
             HStack(spacing: 10) {
-                ProgressView()
+                EagleRainbowSpinner(size: 18)
                 Text(EagleLocalization.text(en: "Loading online collection…", es: "Cargando colección en línea…"))
                     .foregroundStyle(.secondary)
             }
@@ -349,7 +346,9 @@ struct DockGalleryView: View {
                 .disabled(isApplying || remoteGallery.downloadingID != nil)
                 .accessibilityLabel(EagleLocalization.text(en: "Dock light intensity", es: "Intensidad de luz del Dock"))
         }
-        .padding(.horizontal, 2)
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
     }
 
     private func remoteThemeCard(_ theme: RemoteDockGalleryTheme) -> some View {
@@ -414,10 +413,7 @@ struct DockGalleryView: View {
                     if readyRemotePreviewID == theme.id {
                         HStack(spacing: 14) {
                             ForEach(0..<4, id: \.self) { index in
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.white.opacity(0.90 - Double(index) * 0.08))
-                                    .frame(width: 43, height: 43)
-                                    .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
+                                DockGalleryGlassIcon()
                             }
                         }
                         .transaction { transaction in
@@ -496,7 +492,7 @@ struct DockGalleryView: View {
             } label: {
                 HStack(spacing: 8) {
                     if downloading || isApplying {
-                        ProgressView().tint(EagleVisualTheme.actionText)
+                        EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
                     } else {
                         Image(systemName: !systemEffectsSupported
                             ? "eye"
@@ -700,6 +696,8 @@ struct DockGalleryView: View {
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .background(Color.primary.opacity(0.06), in: Circle())
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(EaglePressableStyle())
         .disabled(isApplying || remoteGallery.downloadingID != nil || visibleRemoteThemes.count < 2)
@@ -885,5 +883,39 @@ struct DockGalleryView: View {
 
     private static func remoteID(forLegacyMode mode: Int) -> String? {
         EagleDockGalleryStoredSelection.remoteID(forLegacyMode: mode)
+    }
+}
+
+/// Placeholder app icon for dock previews: frosted glass like iOS clear
+/// icons, so the dock artwork stays visible behind it.
+private struct DockGalleryGlassIcon: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        shape
+            .fill(.ultraThinMaterial)
+            .environment(\.colorScheme, .light)
+            .overlay {
+                shape.fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.42), .white.opacity(0.10)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.75), .white.opacity(0.18)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.8
+                )
+            }
+            .frame(width: 43, height: 43)
+            .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

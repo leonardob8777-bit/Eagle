@@ -14,7 +14,9 @@ from verify_eagle_core_module_build import declaration
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/new/EagleCustomMediaView.swift")).read_text()
 body = view[view.index("    var body: some View {"):view.index("    private var systemEffectSection:")]
-toolbar = body[body.index("        .toolbar {"):body.index("        .safeAreaInset(edge: .bottom)")]
+# The bottom apply bar now sits on the scroll view itself (a visual change), so the
+# toolbar block runs up to the delete dialog instead.
+toolbar = body[body.index("        .toolbar {"):body.index("        .confirmationDialog(")]
 done = toolbar[toolbar.index('Button(EagleLocalization.text(en: "Done", es: "Listo"))') :]
 
 assert done.index("guard !importing && !applying else { return }") < done.index("dismiss()")

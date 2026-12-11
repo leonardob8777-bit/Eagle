@@ -425,7 +425,9 @@ private struct EagleWallpaperArtwork: View {
                 url: animated ? wallpaper.previewURL : (wallpaper.stillPreviewURL ?? wallpaper.previewURL),
                 animated: animated,
                 contentMode: contentMode,
-                showsRetry: false
+                showsRetry: false,
+                // Thumbnails show only the spinner while loading: the caption crowded the narrow phone.
+                compactPlaceholder: !animated
             )
             if let foregroundURL = wallpaper.foregroundPreviewURL {
                 AsyncImage(url: foregroundURL) { phase in
@@ -578,7 +580,7 @@ private struct EagleWallpaperDetail: View {
                 } label: {
                     HStack {
                         if isInstalling {
-                            ProgressView().tint(EagleVisualTheme.actionText)
+                            EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
                         } else {
                             Image(systemName: "arrow.down.circle.fill")
                         }
@@ -644,7 +646,7 @@ private struct EagleRoundAction: View {
     var body: some View {
         ZStack {
             if busy {
-                ProgressView()
+                EagleMarkSpinner(size: 18)
             } else {
                 Image(systemName: systemImage)
                     .font(.subheadline.weight(.bold))

@@ -56,7 +56,9 @@ struct IslandGalleryView: View {
     @State private var liveThemes: [IslandLiveTheme] = []
     @State private var loading = false
     @State private var loadFailed = false
-    @State private var filter: IslandGalleryFilter = .all
+    // No "All" chip: the gallery opens on Static, or on Live when the chosen style is live.
+    @State private var filter: IslandGalleryFilter = .still
+    @State private var filterChosenByUser = false
     @State private var search = ""
     @State private var motionPaused = false
     @State private var applying = false
@@ -155,7 +157,7 @@ struct IslandGalleryView: View {
                     if loadFailed { catalogRetry }
                     if loading {
                         HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
+                            EagleRainbowSpinner(size: 16)
                             Text(EagleLocalization.text(en: "Loading collection…", es: "Cargando colección…"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -176,7 +178,7 @@ struct IslandGalleryView: View {
             actionBar
             }
             .eagleScreenBackdrop()
-            .navigationTitle("Island Gallery")
+            .navigationTitle(EagleLocalization.text(en: "Island Gallery", es: "Galería Island"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -200,7 +202,10 @@ struct IslandGalleryView: View {
             }
             .task { await loadCatalog() }
             .task { await EagleLikes.shared.refresh(.island, favorites: favorites) }
-            .onAppear { restoreSelection() }
+            .onAppear {
+                restoreSelection()
+                chooseInitialFilterForSelectedArtwork()
+            }
             .onChange(of: search) { _ in synchronizeSelection() }
             .onChange(of: favoritesJSON) { _ in synchronizeSelection() }
         }
@@ -208,7 +213,7 @@ struct IslandGalleryView: View {
 
     private var filterPicker: some View {
         GalleryFilterBar(
-            items: [IslandGalleryFilter.all, .still, .live, .favorites].map {
+            items: [IslandGalleryFilter.still, .live, .favorites].map {
                 GalleryFilterItem(id: $0.rawValue, title: $0.title, icon: $0.icon)
             },
             selectedID: filter.rawValue,
@@ -216,6 +221,7 @@ struct IslandGalleryView: View {
             accessibilityPrefix: "island"
         ) { id in
             guard let option = IslandGalleryFilter(rawValue: id) else { return }
+            filterChosenByUser = true
             selectFilter(option)
         }
     }
@@ -298,7 +304,9 @@ struct IslandGalleryView: View {
                     ? EagleLocalization.text(en: "No shadow", es: "Sin sombra")
                     : "\(Int((shadowIntensity * 100).rounded()))%")
         }
-        .padding(.horizontal, 2)
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
     }
 
     private func navigationButton(_ symbol: String, direction: Int) -> some View {
@@ -306,6 +314,8 @@ struct IslandGalleryView: View {
             Image(systemName: symbol).font(.system(size: 13, weight: .bold))
                 .frame(width: 44, height: 44)
                 .background(Color.primary.opacity(0.06), in: Circle())
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(EaglePressableStyle())
         .disabled(applying || visibleArtworks.count < 2)
@@ -448,7 +458,7 @@ struct IslandGalleryView: View {
                 .font(.headline)
             Button(EagleLocalization.text(en: "Explore all", es: "Explorar todo")) {
                 search = ""
-                selectFilter(.all)
+                selectFilter(.still)
             }
             .buttonStyle(.bordered)
         }
@@ -526,7 +536,7 @@ struct IslandGalleryView: View {
                     else { apply(item) }
                 } label: {
                     HStack(spacing: 8) {
-                        if applying { ProgressView().tint(EagleVisualTheme.actionText) }
+                        if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
                         else {
                             Image(systemName: !systemEffectsSupported
                                 ? "eye"
@@ -642,6 +652,14 @@ struct IslandGalleryView: View {
         )
     }
 
+    /// A saved remote Live theme may appear only after the catalog arrives. Align
+    /// its category before selection synchronization can replace its saved ID.
+    private func chooseInitialFilterForSelectedArtwork() {
+        guard !filterChosenByUser,
+              let chosen = artworks.first(where: { $0.id == selectedID }) else { return }
+        filter = chosen.isLive ? .live : .still
+    }
+
     private func step(_ delta: Int) {
         selectionController.step(delta)
     }
@@ -658,7 +676,10 @@ struct IslandGalleryView: View {
             fetch: { try await IslandLiveMedia.loadCatalog(force: $0) },
             writeThemes: { liveThemes = $0 },
             writeFailed: { loadFailed = $0 },
-            restoreSelection: { restoreSelection() },
+            restoreSelection: {
+                restoreSelection()
+                chooseInitialFilterForSelectedArtwork()
+            },
             synchronizeSelection: { synchronizeSelection() }
         )
     }

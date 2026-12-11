@@ -261,6 +261,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
 APP_SERVICE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleServices/Wallet/EagleWalletThemeCatalog.swift",
     "EagleServices/Wallet/EagleWalletThemeSelection.swift",
+    "EagleServices/Wallet/EagleCardThemeStore.swift",
     "EagleServices/Files/EagleDirectoryStore.swift",
     "EagleServices/Files/EagleDirectoryListingSource.swift",
     "EagleServices/Files/EagleFileBrowserReadWorker.swift",

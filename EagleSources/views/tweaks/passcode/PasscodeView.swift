@@ -258,6 +258,14 @@ struct PasscodeView: View {
                             .padding(.bottom, proxy.size.height * 0.05)
                             .accessibilityHidden(true)
                         }
+
+                        // The Dynamic Island, so the preview reads as a real iPhone.
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: width * 0.31, height: width * 0.09)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .padding(.top, width * 0.035)
+                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -305,7 +313,7 @@ struct PasscodeView: View {
             if styleGallery.themes.isEmpty {
                 HStack(spacing: 10) {
                     if styleGallery.isLoading {
-                        ProgressView()
+                        EagleMarkSpinner(size: 18, color: .secondary)
                     }
                     Text(styleGallery.isLoading
                         ? EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…")

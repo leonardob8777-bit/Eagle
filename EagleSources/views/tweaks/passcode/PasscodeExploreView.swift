@@ -186,7 +186,7 @@ struct PasscodeExploreView: View {
 
     private var loadingView: some View {
         VStack(spacing: 12) {
-            ProgressView().controlSize(.large)
+            EagleMarkSpinner(size: 34, color: .secondary)
             Text(EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -299,13 +299,14 @@ struct PasscodeStyleThumbnail: View {
                         url: previewURL,
                         animated: false,
                         contentMode: .fill,
-                        showsRetry: false
+                        showsRetry: false,
+                        compactPlaceholder: true
                     )
                     .overlay {
                         if isDownloading {
                             ZStack {
                                 Color.black.opacity(0.5)
-                                ProgressView().tint(.white)
+                                EagleMarkSpinner(size: 22, color: .white)
                             }
                         }
                     }

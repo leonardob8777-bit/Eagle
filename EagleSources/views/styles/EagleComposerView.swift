@@ -272,7 +272,10 @@ struct EagleComposerView: View {
             ))
                 .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { EagleComposerHeaderGlow().padding(-18) }
         .eagleHeaderCard()
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var pickerHero: some View {
@@ -283,11 +286,12 @@ struct EagleComposerView: View {
         ) {
             VStack(spacing: 16) {
                 ZStack {
+                    EagleComposerPaletteGlow(size: 64)
                     Circle()
                         .fill(Color.indigo.opacity(0.13))
                         .frame(width: 78, height: 78)
                     if isProcessing {
-                        ProgressView().controlSize(.large)
+                        EagleRainbowSpinner(size: 34)
                     } else {
                         Image(systemName: "camera.filters")
                             .font(.system(size: 32, weight: .semibold))
@@ -639,7 +643,7 @@ struct EagleComposerView: View {
 
     private var composingCard: some View {
         VStack(spacing: 13) {
-            ProgressView().controlSize(.large)
+            EagleRainbowSpinner(size: 34)
             Text(EagleLocalization.text(en: "Creating your system…", es: "Creando tu sistema…"))
                 .font(.headline)
             Text(EagleLocalization.text(
@@ -879,7 +883,7 @@ struct CompleteStyleComparisonView: View {
                                     if case .success(let image) = phase {
                                         image.resizable().scaledToFit()
                                     } else {
-                                        ProgressView().tint(.white)
+                                        EagleMarkSpinner(size: 18, color: .white)
                                     }
                                 }
                             }
@@ -1047,5 +1051,49 @@ private struct CurrentPasscodeGrid: View {
             }
             .padding(6)
         }
+    }
+}
+
+/// Three soft colours overlapping, like the palette Composer takes from one photo (the same
+/// art as its tile in Styles). Heavily blurred: no edges.
+private struct EagleComposerPaletteGlow: View {
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color(red: 1.00, green: 0.45, blue: 0.55))
+                .frame(width: size, height: size)
+                .offset(x: -size * 0.34, y: size * 0.14)
+            Circle()
+                .fill(Color(red: 1.00, green: 0.76, blue: 0.30))
+                .frame(width: size, height: size)
+                .offset(x: size * 0.32, y: -size * 0.16)
+            Circle()
+                .fill(Color(red: 0.28, green: 0.72, blue: 0.95))
+                .frame(width: size, height: size)
+                .offset(x: size * 0.22, y: size * 0.42)
+        }
+        .opacity(0.5)
+        .blur(radius: size * 0.22)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Composer's palette in the intro card's top corner, fading out before the text.
+private struct EagleComposerHeaderGlow: View {
+    var body: some View {
+        GeometryReader { proxy in
+            EagleComposerPaletteGlow(size: min(proxy.size.height * 0.62, 120))
+                .position(x: proxy.size.width * 0.86, y: proxy.size.height * 0.34)
+        }
+        .mask(
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.55), .black],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 }
