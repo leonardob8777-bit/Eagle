@@ -426,8 +426,23 @@ comprobación física.
   comunica como limpieza parcial. Los temporales de una captura interrumpida
   permanecen hasta que el usuario ejecute esta acción.
 
+## Decimoséptima pasada de estabilidad
+
+- El registro de intentos Prepare lee como máximo 64 KiB desde un descriptor
+  regular abierto sin seguir enlaces, sin bloqueo y con un único enlace duro.
+  Exige lectura completa y que la identidad/tamaño del descriptor sigan
+  iguales. Un registro corrupto, grande o especial no fuerza una carga sin
+  límite. El escritor rechaza un JSON serializado mayor del mismo límite.
+  Se conservaron las decisiones de intento único del laboratorio y la
+  secuencia de checkpoints.
+
 ## Verificación local
 
+- Decimoséptima pasada: `verify_prepare_attempt_journal_file.py` ejecuta el
+  lector real con archivo pequeño, límite exacto, exceso de tamaño, enlace,
+  hardlink, FIFO y carpeta. Las pruebas de cleanup y diagnósticos de Prepare
+  vuelven a pasar, así como la compilación aislada Core Debug/Release arm64
+  iOS. La app completa compiló Debug y Release iOS sin firma. No se generó IPA.
 - Decimosexta pasada: el fixture de publicación verifica que «Quitar
   kernelcache» queda fuera de la rama de offsets listos, elimina temporales
   con UUID, conserva un archivo ajeno y el destino de un enlace, y rechaza

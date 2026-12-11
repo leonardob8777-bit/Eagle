@@ -39,6 +39,7 @@ enum EaglePrepareAttemptJournal {
     }
 
     private static let lock = NSLock()
+    private static let maximumRecordBytes = 64 * 1024
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -208,15 +209,53 @@ enum EaglePrepareAttemptJournal {
 
     private static func load() -> Record? {
         guard let url = journalURL(),
-              let data = try? Data(contentsOf: url) else {
+              let data = readJournalData(at: url, maximumBytes: maximumRecordBytes) else {
             return nil
         }
         return try? JSONDecoder().decode(Record.self, from: data)
     }
 
+    /// The journal is tiny. Read only a complete regular file from the opened
+    /// descriptor so a damaged or replaced pathname cannot force a large load.
+    static func readJournalData(at url: URL, maximumBytes: Int) -> Data? {
+        guard maximumBytes > 0 else { return nil }
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return nil }
+        defer { Darwin.close(descriptor) }
+
+        var original = stat()
+        guard Darwin.fstat(descriptor, &original) == 0,
+              original.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              original.st_nlink == 1,
+              original.st_size > 0,
+              original.st_size <= Int64(maximumBytes) else { return nil }
+        let length = Int(original.st_size)
+        var bytes = [UInt8](repeating: 0, count: length)
+        var offset = 0
+        while offset < length {
+            let count = bytes.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress!.advanced(by: offset), length - offset)
+            }
+            if count < 0 && errno == EINTR { continue }
+            guard count > 0 else { return nil }
+            offset += count
+        }
+        var extra: UInt8 = 0
+        guard Darwin.read(descriptor, &extra, 1) == 0 else { return nil }
+        var current = stat()
+        guard Darwin.fstat(descriptor, &current) == 0,
+              current.st_dev == original.st_dev,
+              current.st_ino == original.st_ino,
+              current.st_size == original.st_size else { return nil }
+        return Data(bytes)
+    }
+
     private static func write(_ record: Record) -> Bool {
         guard let url = journalURL(createDirectory: true),
-              let data = try? encoder.encode(record) else {
+              let data = try? encoder.encode(record),
+              data.count <= maximumRecordBytes else {
             return false
         }
 
