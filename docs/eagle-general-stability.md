@@ -401,8 +401,24 @@ comprobación física.
   fixture confirma que solo una operación entra y que la siguiente puede
   arrancar al liberar la reserva.
 
+## Decimoquinta pasada de estabilidad
+
+- La ruta de captura consulta primero `/private/preboot/active` para obtener
+  el hash del arranque actual. Abre ese marcador sin seguir enlaces, exige un
+  archivo regular único, limita su lectura a 256 bytes y valida el texto como
+  hash hexadecimal. Si no puede leerlo, mantiene la búsqueda anterior como
+  fallback para no cerrar el acceso en dispositivos donde el marcador no esté
+  disponible. La [descripción externa del marcador](https://theapplewiki.com/wiki/Filesystem:/private/preboot/active)
+  no acredita por sí sola su formato o permiso en iOS 26; hace falta lectura
+  física del dispositivo. El fallback recursivo aún puede elegir otra carpeta
+  si hay varios hashes y el marcador está inaccesible.
+
 ## Verificación local
 
+- Decimoquinta pasada: `verify_boot_manifest_hash.py` comprueba que el hash
+  activo gana al primer directorio enumerado y que marcador inválido, enlace,
+  FIFO o longitud excesiva conservan el fallback. La captura existente vuelve
+  a pasar. La app compiló Debug y Release iOS sin firma. No se generó IPA.
 - Decimocuarta pasada: `verify_kernelcache_import.py` compila y ejecuta el
   helper real con resolución simulada; el fixture de captura y publicación
   anterior vuelve a pasar. `verify_kernelcache_operation_gate.py` inyecta
