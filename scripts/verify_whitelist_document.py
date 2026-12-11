@@ -8,6 +8,7 @@ from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
 swift = r'''
+import Darwin
 import Foundation
 @main struct Tests {
     nonisolated static func main() throws {
@@ -27,6 +28,26 @@ import Foundation
         precondition(EagleWhitelistDocument.read(path: file.path, maxSize: 100) == bytes)
         precondition(EagleWhitelistDocument.read(path: file.path, maxSize: 10) == bytes.prefix(10))
         precondition(EagleWhitelistDocument.read(path: file.path, maxSize: 40) == bytes)
+        precondition(EagleWhitelistDocument.read(path: file.path, maxSize: 0) == Data())
+        precondition(EagleWhitelistDocument.read(path: file.path, maxSize: -1) == nil)
+        let large = folder.appendingPathComponent("large.plist")
+        try bytes.write(to: large)
+        let largeHandle = try FileHandle(forWritingTo: large)
+        try largeHandle.truncate(atOffset: 128 * 1024 * 1024)
+        try largeHandle.close()
+        precondition(EagleWhitelistDocument.read(path: large.path, maxSize: 10) == bytes.prefix(10),
+                     "Large file preview must read only its requested prefix")
+        let linked = folder.appendingPathComponent("linked.plist")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: file)
+        precondition(EagleWhitelistDocument.read(path: linked.path, maxSize: 10) == nil,
+                     "A linked file must not be treated as the selected system plist")
+        let directory = folder.appendingPathComponent("directory.plist")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        precondition(EagleWhitelistDocument.read(path: directory.path, maxSize: 10) == nil)
+        let fifo = folder.appendingPathComponent("fifo.plist")
+        precondition(fifo.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
+        precondition(EagleWhitelistDocument.read(path: fifo.path, maxSize: 10) == nil,
+                     "A pipe must not block the preview")
         let original = try Data(contentsOf: file)
         precondition(original == bytes)
         let plist = try PropertyListSerialization.data(fromPropertyList: ["Flag": true], format: .binary, options: 0)
@@ -37,7 +58,7 @@ import Foundation
         let long = EagleWhitelistDocument.render(data: Data(repeating: 0xff, count: 4100))
         precondition(long.hasSuffix("... (4100 bytes total)"))
         precondition(long.split(separator: "\n")[0].split(separator: " ").count == 4096)
-        print("PASS: ordered targets, absent/read cap, original bytes, plist/XML, UTF-8, binary hex and 4096-byte display cap")
+        print("PASS: ordered targets, bounded regular-file preview, symlink/FIFO rejection and document rendering")
     }
 }
 '''

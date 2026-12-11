@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Read-only document handling for the existing MobileIdentityData screen.
@@ -17,11 +18,29 @@ nonisolated enum EagleWhitelistDocument {
     }
 
     static func read(path: String, maxSize: Int) -> Data? {
+        guard !path.isEmpty, maxSize >= 0 else { return nil }
+        let descriptor = path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard Darwin.fstat(descriptor, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_size >= 0 else { return nil }
+        let expected = min(maxSize, Int(info.st_size))
+        var data = Data()
+        data.reserveCapacity(expected)
         do {
-            let url = URL(fileURLWithPath: path)
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
-            if data.count > maxSize {
-                return data.prefix(maxSize)
+            while data.count < expected {
+                let chunk = try handle.read(upToCount: min(64 * 1024, expected - data.count))
+                guard let chunk, !chunk.isEmpty else { return nil }
+                data.append(chunk)
+            }
+            if info.st_size <= maxSize {
+                let extra = try handle.read(upToCount: 1)
+                guard extra == nil || extra?.isEmpty == true else { return nil }
             }
             return data
         } catch {

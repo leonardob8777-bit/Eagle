@@ -374,8 +374,18 @@ final class EagleAccessManager: ObservableObject {
             return result
         }
 
+        // A known unsafe local target must not be retried by a VFS route
+        // that could follow the same link or special file.
+        if EagleSandboxFileWriter.isUnsafeTargetFailure(result) { return result }
+
         guard fallback_vfs else {
             return result
+        }
+
+        // When sandbox access was unavailable, it never inspected this path.
+        // Do not send a visible link or special file to the VFS fallback.
+        guard !EagleSandboxFileWriter.knownUnsafeTarget(path: target) else {
+            return (false, "unsafe target: not a single regular file")
         }
         
         guard vfsready else {
@@ -393,8 +403,14 @@ final class EagleAccessManager: ObservableObject {
             return result
         }
 
+        if EagleSandboxFileWriter.isUnsafeTargetFailure(result) { return result }
+
         guard fallback_vfs else {
             return result
+        }
+
+        guard !EagleSandboxFileWriter.knownUnsafeTarget(path: target) else {
+            return (false, "unsafe target: not a single regular file")
         }
         
         guard vfsready else {

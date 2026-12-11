@@ -62,7 +62,13 @@ import Foundation
         precondition(fifo.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
         precondition(reader.read(labels: labels, atPath: fifo.path) == nil,
                      "A pipe must not block status refresh")
-        print("PASS: launchd states, bounded plist, symlink, directory and pipe rejection")
+        precondition(reader.fileExistence(atPath: valid.path) == .found)
+        precondition(reader.fileExistence(atPath: linked.path) == .unavailable,
+                     "A linked backup must not appear as a regular file")
+        precondition(reader.fileExistence(atPath: folder.path) == .unavailable)
+        precondition(reader.fileExistence(atPath: fifo.path) == .unavailable)
+        precondition(reader.fileExistence(atPath: root.appendingPathComponent("missing").path) == .notFound)
+        print("PASS: launchd states, bounded plist and regular backup existence")
     }
 }
 '''

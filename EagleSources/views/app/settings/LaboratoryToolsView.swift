@@ -363,25 +363,22 @@ struct LaboratoryToolsView: View {
 
     private func clearKcacheData() {
         let fm = FileManager.default
-
-        EagleRemoveEnginePreference(.standard, "kernelcache_path")
-        EagleRemoveEnginePreference(.standard, "kernelcache_size")
-
-        let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let kernelcacheDocPath = docsPath.appendingPathComponent("kernelcache")
-
-        do {
-            if fm.fileExists(atPath: kernelcacheDocPath.path) {
-                try fm.removeItem(at: kernelcacheDocPath)
-                mgr.logmsg("Deleted kernelcache from Documents")
-            }
-        } catch {
-            mgr.logmsg("Failed to delete kernelcache: \(error.localizedDescription)")
+        guard let docsPath = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            mgr.logmsg("Failed to locate Documents for kernelcache cleanup")
+            return
         }
+        let kernelcacheDocPath = docsPath.appendingPathComponent("kernelcache").path
+        let cachesRemoved = EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)
+        if !cachesRemoved {
+            mgr.logmsg("Kernelcache cleanup incomplete: active cache or previous backup remains")
+        }
+
+        eagle_clear_cached_kernelcache_preferences()
 
         let tempPath = NSTemporaryDirectory()
         let tempFiles = ["kernelcache.release.ipad", "kernelcache.release.iphone", "kernelcache.release.ipad3", "kernelcache.release.iphone14,3"]
 
+        var tempFilesRemoved = true
         for file in tempFiles {
             let path = tempPath + file
             do {
@@ -390,11 +387,16 @@ struct LaboratoryToolsView: View {
                     mgr.logmsg("Deleted temp kernelcache: \(file)")
                 }
             } catch {
+                tempFilesRemoved = false
                 mgr.logmsg("Failed to delete \(file): \(error.localizedDescription)")
             }
         }
 
-        mgr.logmsg("Kernelcache data cleared")
+        if cachesRemoved && tempFilesRemoved {
+            mgr.logmsg("Kernelcache data cleared")
+        } else {
+            mgr.logmsg("Kernelcache data only partially cleared")
+        }
         mgr.hasOffsets = false
     }
 }

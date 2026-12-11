@@ -1,6 +1,6 @@
 # Eagle: estabilidad general de archivos y restauración
 
-Fecha: 2 de diciembre de 2026. Actualizado: 10 de diciembre de 2026.
+Fecha: 2 de diciembre de 2026. Actualizado: 11 de diciembre de 2026.
 Rama `stability/eagle-general`, basada en
 `feature/eagle-custom-media-gallery`. La rama estable, la integración de
 independencia y el laboratorio de iOS 26 permanecen separados.
@@ -341,8 +341,52 @@ comprobación física.
   reconocen ahora el gate de sandbox de Card introducido anteriormente. No
   cambió la vista host en esta pasada.
 
+## Decimotercera pasada de estabilidad
+
+- El escritor sandbox comprueba el tipo del destino antes de la operación de
+  atributos de iOS 16, abre sin seguir enlaces ni truncar y valida el
+  descriptor antes del truncado. Ambos caminos de `overwriteFile` impiden que
+  un enlace, hardlink o archivo especial visible reaparezca por el fallback
+  VFS, incluso cuando sandbox no está preparado. Una ruta protegida que no se
+  puede inspeccionar localmente conserva el fallback anterior. Persisten la
+  carrera de una comprobación por nombre, los ancestros simbólicos y las
+  llamadas directas al primitivo VFS; no se afirma protección absoluta.
+- El lector de Whitelist exige un archivo regular abierto sin seguir un
+  enlace final y lee solo el prefijo solicitado en bloques acotados. Una
+  lectura completa incompleta o un archivo que crece durante ella se rechaza.
+  La indicación de copia de Screen Time solo considera presente un archivo
+  regular, no una carpeta o un enlace.
+- `fetchkcache()` aparca el caché anterior fuera de la ruta activa, captura en
+  un archivo temporal y publica por renombrado exclusivo tras comprobar
+  tamaño, cabecera y `fsync`. Si falla una lectura, escritura o publicación,
+  la ruta activa no contiene un archivo parcial y el respaldo queda
+  recuperable. El aparcamiento tampoco sobrescribe un respaldo anterior.
+  El arranque omite XPF cuando la identidad guardada no corresponde a
+  modelo/build actuales o la ruta es un enlace, hardlink o archivo no regular;
+  conserva los offsets estructurales usados antes de cargar el caché.
+- Borrar datos del kernelcache elimina tanto la ruta activa como el respaldo
+  exacto, sin seguir un enlace final, y limpia las preferencias de caché y
+  offsets sin borrar otras preferencias del motor. Informa una eliminación
+  parcial. La función nativa heredada ya no usa una ruta mutable guardada en
+  preferencias para decidir qué archivo borrar.
+- El overwrite nativo VFS abre fuente y destino sin bloqueo y exige
+  descriptores de archivos regulares no vacíos antes de mapearlos. Así un FIFO
+  no deja el trabajador bloqueado en `open`. El primitivo todavía resuelve
+  enlaces finales de rutas del sistema por compatibilidad; no se ha probado
+  físicamente que todos esos destinos sean seguros o que la escritura sea
+  atómica.
+
 ## Verificación local
 
+- Decimotercera pasada: fixtures reales del escritor sandbox y ambos
+  overloads del manager, Whitelist, launchd, captura/publicación del
+  kernelcache, identidad de arranque, limpieza de preferencias y preflight
+  VFS. Incluyen enlaces, hardlinks, carpetas, FIFO, lecturas parciales,
+  colisiones de nombres, captura fallida y preferencias ajenas. Pasaron las
+  pruebas adyacentes de Whitelist, Screen Time, permisos, Passcode,
+  MobileGestalt, rutas de Laboratorio y bloqueo VFS. El módulo Core y
+  adaptadores, y la app completa, compilaron Debug/Release arm64 iOS sin
+  firma y sin advertencias. No se generó IPA.
 - Duodécima pasada: fixtures de UTF-8 partido, plist de launchd grande o
   simbólico, progreso inválido de Marketplace y destino local peligroso de
   Whitelist. Las pruebas de las pantallas adyacentes y los logs compartidos
@@ -478,10 +522,13 @@ comprobación física.
   en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
   2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
   se ejecutó una prueba de aplicación en ese dispositivo.
-- Pendiente de rediseño y prueba propia: `fetchkcache()` elimina el caché
-  anterior antes de confirmar el redirect y puede dejar una salida parcial
-  si falla una lectura o escritura. Esta pasada no cambió ese flujo ligado
-  al motor.
+- La validación de una captura comprueba cabecera y longitud, no certifica
+  completamente IMG4 ni que sus bytes correspondan al build actual. La
+  importación manual de Laboratorio todavía reemplaza el archivo activo antes
+  de resolverlo y necesita un flujo transaccional propio. Los temporales de
+  captura pueden quedar tras un cierre inesperado. La comprobación de identidad
+  de arranque se hace por pathname y tiene una ventana de carrera; queda
+  pendiente una prueba física de captura, Apply y Restore por dispositivo.
 - El lector de `disabled.plist` conserva la interpretación heredada de una
   etiqueta ausente como habilitada. Un plist sin ninguna etiqueta consultada
   puede significar valores por defecto o nombres cambiados en otra versión;

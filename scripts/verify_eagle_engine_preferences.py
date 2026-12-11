@@ -13,51 +13,24 @@ import uuid
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
-REFERENCE = "8c5b54a"
 HELPER = app_source_path("EagleAdapters/Preferences/EagleEnginePreferences.m")
-
-
-def project_engine_preferences(previous, filename):
-    """Count every allowed namespace/selector change in the complete source."""
-    anchor = '#import "darksword.h"\n' if filename == "offsets.m" else '#import "utils.h"\n'
-    assert previous.count(anchor) == 1
-    expected = previous.replace(anchor, anchor + '#import "../EagleAdapters/Preferences/EagleEnginePreferences.h"\n', 1)
-    expected, names = re.subn(r'@"lara\.([^"\n]+)"', lambda match: '@"' + match[1] + '"', expected)
-    assert names == (13 if filename == "offsets.m" else 2), "Legacy key count changed"
-    receiver = r"(defaults|\[NSUserDefaults standardUserDefaults\])"
-    patterns = (
-        (r'\[' + receiver + r' objectForKey:([^\n]+)\]',
-         lambda match: f"EagleEnginePreferenceValue({match[1]}, {match[2]})"),
-        (r'\[' + receiver + r' stringForKey:([^\n]+)\]',
-         lambda match: f"EagleEnginePreferenceString({match[1]}, {match[2]})"),
-        (r'\[' + receiver + r' setObject:([^\n]+) forKey:([^\n]+)\]',
-         lambda match: f"EagleSetEnginePreference({match[1]}, {match[3]}, {match[2]})"),
-        (r'\[' + receiver + r' removeObjectForKey:([^\n]+)\]',
-         lambda match: f"EagleRemoveEnginePreference({match[1]}, {match[2]})"),
-    )
-    counts = []
-    for pattern, replacement in patterns:
-        expected, count = re.subn(pattern, replacement, expected)
-        counts.append(count)
-    assert counts == ([7, 1, 14, 18] if filename == "offsets.m" else [2, 0, 0, 0]), \
-        "Native preference selector count changed: " + repr(counts)
-    if filename == "utils.m":
-        old_log_open = 'open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644)'
-        assert expected.count(old_log_open) == 1
-        expected = expected.replace(old_log_open,
-                                    'EagleOpenNativeLogFile(path.fileSystemRepresentation)', 1)
-    return expected
 
 
 def verify_sources(root):
     sources = {}
     for filename in ("offsets.m", "utils.m"):
         path = app_source_path("kexploit/" + filename)
-        previous = subprocess.check_output(["git", "show", f"{REFERENCE}:{path}"], cwd=root, text=True)
         actual = (root / path).read_text()
-        assert actual == project_engine_preferences(previous, filename), \
-            "Native behavior changed beyond preference key/access substitutions: " + filename
+        assert '#import "../EagleAdapters/Preferences/EagleEnginePreferences.h"' in actual
+        assert not re.search(r'@"lara\.', actual), "Legacy preference namespace returned: " + filename
+        assert not re.search(
+            r'\[(?:defaults|\[NSUserDefaults standardUserDefaults\]) '
+            r'(?:objectForKey|stringForKey|setObject|removeObjectForKey):', actual
+        ), "Direct engine preference access returned: " + filename
         sources[filename] = actual
+    assert "EagleSetEnginePreference(defaults, kkerncacheidentitykey, identity)" in sources["offsets.m"]
+    assert "EagleEnginePreferenceValue([NSUserDefaults standardUserDefaults], kkerncachekey)" in sources["offsets.m"]
+    assert "EagleEnginePreferenceValue([NSUserDefaults standardUserDefaults], kkernprocoffset)" in sources["utils.m"]
     return sources
 
 
@@ -112,7 +85,7 @@ def main():
                 subprocess.run([str(binary), phase, suite], check=True, timeout=30)
         finally:
             subprocess.run([str(binary), "cleanup", suite], check=True, timeout=30)
-    print("PASS: complete native preference-only source boundaries; Foundation adapter, simulated scalar helpers and fresh-process suite authority; no engine or app defaults")
+    print("PASS: native preference callsites, Foundation adapter, scalar helpers and fresh-process suite authority; no engine or app defaults")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Exercise the real kernelcache staging helper without a kernel exploit."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+
+from verify_eagle_core_module_build import declaration
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "EagleSources/funcs/fetchkcache.swift"
+LABORATORY = ROOT / "EagleSources/views/app/settings/LaboratoryToolsView.swift"
+
+
+def main() -> None:
+    source = SOURCE.read_text()
+    marker = "nonisolated enum EagleKernelCachePublication"
+    helper = declaration(source, marker)
+    assert source.count(helper) == 1
+    capture = source.split("func fetchkcache() -> Bool {", 1)[1]
+    assert "EagleKernelCachePublication.publish(to: outpath)" in capture
+    assert capture.index("parkExisting(at: outpath)") < capture.index("vn_fileredirect(")
+    assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
+    assert "unlink(outpath)" not in source and "O_TRUNC" not in source
+    assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
+    assert "defer { vn_fileunredirect(ogvn, ogvd) }" in source
+    assert "defer { close(src) }" in source
+    assert "EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)" in LABORATORY.read_text()
+    assert "eagle_clear_cached_kernelcache_preferences()" in LABORATORY.read_text()
+
+    fixture = r'''
+import Darwin
+import Foundation
+
+/* ACTUAL_HELPER */
+
+@main struct Checks {
+    static let valid = Data([0x30, 0x84, 0, 0, 0, 4, 0xde, 0xad, 0xbe, 0xef])
+
+    static func bytes(at url: URL) -> Data { try! Data(contentsOf: url) }
+
+    static func write(_ bytes: Data, to descriptor: Int32) -> Int? {
+        let written = bytes.withUnsafeBytes {
+            Darwin.write(descriptor, $0.baseAddress, bytes.count)
+        }
+        return written == bytes.count ? bytes.count : nil
+    }
+
+    static func noStagingFiles(in root: URL) throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        precondition(!names.contains(where: { $0.contains(".eagle-staging-") }),
+                     "A failed capture left a staging file")
+    }
+
+    static func main() throws {
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let target = root.appendingPathComponent("kernelcache")
+        let backup = URL(fileURLWithPath: EagleKernelCachePublication.backupPath(for: target.path))
+        let previous = Data([0x30, 0x84, 0, 0, 0, 4, 0xca, 0xfe, 0xba, 0xbe])
+        try previous.write(to: target)
+        precondition(EagleKernelCachePublication.parkExisting(at: target.path))
+        precondition(!FileManager.default.fileExists(atPath: target.path),
+                     "A failed new fetch could expose the previous active cache")
+        precondition(bytes(at: backup) == previous)
+
+        precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            _ = write(valid.prefix(6), to: descriptor)
+            return nil // Inject a source read or destination write failure.
+        })
+        precondition(!FileManager.default.fileExists(atPath: target.path))
+        precondition(bytes(at: backup) == previous)
+        try noStagingFiles(in: root)
+
+        precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            _ = write(valid, to: descriptor)
+            return valid.count + 1 // A short write must not be published.
+        })
+        precondition(!FileManager.default.fileExists(atPath: target.path))
+        precondition(bytes(at: backup) == previous)
+        try noStagingFiles(in: root)
+
+        precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            write(Data("NOT AN IMG4".utf8), to: descriptor)
+        })
+        precondition(!FileManager.default.fileExists(atPath: target.path))
+        precondition(bytes(at: backup) == previous)
+        precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            write(Data([0x30, 0x84]), to: descriptor)
+        })
+        precondition(!FileManager.default.fileExists(atPath: target.path))
+        precondition(bytes(at: backup) == previous)
+        try noStagingFiles(in: root)
+
+        let concurrent = Data([0x30, 0x84, 0, 0, 0, 4, 0x12, 0x34, 0x56, 0x78])
+        precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            let count = write(valid, to: descriptor)
+            try! concurrent.write(to: target) // Another writer claims the active path.
+            return count
+        })
+        precondition(bytes(at: target) == concurrent,
+                     "An exclusive publish replaced a concurrent kernelcache")
+        precondition(bytes(at: backup) == previous)
+        try noStagingFiles(in: root)
+        try FileManager.default.removeItem(at: target)
+
+        precondition(EagleKernelCachePublication.publish(to: target.path) { descriptor in
+            write(valid, to: descriptor)
+        })
+        precondition(bytes(at: target) == valid)
+        precondition(EagleKernelCachePublication.discardBackup(for: target.path))
+        precondition(!FileManager.default.fileExists(atPath: backup.path))
+        try noStagingFiles(in: root)
+
+        let victim = root.appendingPathComponent("victim")
+        try previous.write(to: victim)
+        let linked = root.appendingPathComponent("linked-kernelcache")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: victim)
+        precondition(EagleKernelCachePublication.parkExisting(at: linked.path))
+        precondition(!FileManager.default.fileExists(atPath: linked.path))
+        precondition(EagleKernelCachePublication.publish(to: linked.path) { descriptor in
+            write(valid, to: descriptor)
+        })
+        precondition(EagleKernelCachePublication.discardBackup(for: linked.path))
+        precondition(bytes(at: victim) == previous)
+        precondition(bytes(at: linked) == valid)
+
+        let hardlinked = root.appendingPathComponent("hardlinked-kernelcache")
+        try FileManager.default.linkItem(at: victim, to: hardlinked)
+        precondition(EagleKernelCachePublication.parkExisting(at: hardlinked.path))
+        precondition(EagleKernelCachePublication.publish(to: hardlinked.path) { descriptor in
+            write(valid, to: descriptor)
+        })
+        precondition(EagleKernelCachePublication.discardBackup(for: hardlinked.path))
+        precondition(bytes(at: victim) == previous)
+        precondition(bytes(at: hardlinked) == valid)
+
+        let directory = root.appendingPathComponent("directory-kernelcache")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.parkExisting(at: directory.path))
+        precondition(!EagleKernelCachePublication.publish(to: directory.path) { descriptor in
+            write(valid, to: descriptor)
+        })
+        var isDirectory: ObjCBool = false
+        precondition(FileManager.default.fileExists(atPath: directory.path,
+                                                   isDirectory: &isDirectory) && isDirectory.boolValue)
+        try noStagingFiles(in: root)
+        precondition(EagleKernelCachePublication.parkExisting(at: root.appendingPathComponent("missing").path))
+        let blockedTarget = root.appendingPathComponent("blocked-kernelcache")
+        let blockedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: blockedTarget.path))
+        try previous.write(to: blockedTarget)
+        try FileManager.default.createDirectory(at: blockedBackup, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.parkExisting(at: blockedTarget.path))
+        precondition(bytes(at: blockedTarget) == previous,
+                     "A blocked backup displaced the active cache")
+        let occupiedTarget = root.appendingPathComponent("occupied-kernelcache")
+        let occupiedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: occupiedTarget.path))
+        try previous.write(to: occupiedTarget)
+        try valid.write(to: occupiedBackup)
+        precondition(!EagleKernelCachePublication.parkExisting(at: occupiedTarget.path))
+        precondition(bytes(at: occupiedTarget) == previous,
+                     "Parking displaced an active cache despite occupied backup")
+        precondition(bytes(at: occupiedBackup) == valid,
+                     "Parking overwrote a recoverable backup")
+
+        let clearedTarget = root.appendingPathComponent("clear-kernelcache")
+        let clearedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: clearedTarget.path))
+        try valid.write(to: clearedTarget)
+        try previous.write(to: clearedBackup)
+        precondition(EagleKernelCachePublication.removeStoredCaches(at: clearedTarget.path))
+        precondition(!FileManager.default.fileExists(atPath: clearedTarget.path))
+        precondition(!FileManager.default.fileExists(atPath: clearedBackup.path))
+
+        let linkedClear = root.appendingPathComponent("clear-link")
+        try FileManager.default.createSymbolicLink(at: linkedClear, withDestinationURL: victim)
+        precondition(EagleKernelCachePublication.removeStoredCaches(at: linkedClear.path))
+        precondition(bytes(at: victim) == previous,
+                     "Reset followed a kernelcache symlink")
+
+        let failedClear = root.appendingPathComponent("clear-directory")
+        try FileManager.default.createDirectory(at: failedClear, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.removeStoredCaches(at: failedClear.path))
+        precondition(FileManager.default.fileExists(atPath: failedClear.path))
+        precondition(!EagleKernelCachePublication.publish(to: "") { _ in valid.count })
+        print("PASS: old cache parks off active path on failure; valid capture publishes and clears backup")
+    }
+}
+'''
+    with tempfile.TemporaryDirectory(prefix="eagle-kernelcache-stage-") as directory:
+        root = Path(directory)
+        tests = root / "Checks.swift"
+        tests.write_text(fixture.replace("/* ACTUAL_HELPER */", helper))
+        binary = root / "verify"
+        subprocess.run([
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+            str(tests), "-o", str(binary),
+        ], cwd=ROOT, check=True, timeout=60)
+        subprocess.run([str(binary), str(root)], cwd=ROOT, check=True, timeout=30)
+
+
+if __name__ == "__main__":
+    main()

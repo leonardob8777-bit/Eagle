@@ -100,7 +100,8 @@ nonisolated enum EagleLaunchdConfigurationReader {
             lstat(pointer, &fileStatus)
         }
         if result == 0 {
-            return .found
+            return fileStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+                ? .found : .unavailable
         }
         return errno == ENOENT ? .notFound : .unavailable
     }
