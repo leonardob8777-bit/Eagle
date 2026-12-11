@@ -413,8 +413,27 @@ comprobación física.
   física del dispositivo. El fallback recursivo aún puede elegir otra carpeta
   si hay varios hashes y el marcador está inaccesible.
 
+## Decimosexta pasada de estabilidad
+
+- Laboratorio muestra «Quitar kernelcache» también cuando los offsets no están
+  listos. Así el usuario puede ejecutar la recuperación indicada tras un
+  fallo de importación. La acción sigue bloqueada mientras la propia vista
+  captura o importa y participa en la reserva común del kernelcache.
+- La limpieza elimina el caché activo, el respaldo, los temporales de captura
+  con el prefijo exacto y un UUID válido, y los cuatro nombres temporales
+  heredados. Rechaza carpetas y retira enlaces finales sin tocar su destino;
+  conserva archivos que solo se parecen al nombre de staging. Un fallo se
+  comunica como limpieza parcial. Los temporales de una captura interrumpida
+  permanecen hasta que el usuario ejecute esta acción.
+
 ## Verificación local
 
+- Decimosexta pasada: el fixture de publicación verifica que «Quitar
+  kernelcache» queda fuera de la rama de offsets listos, elimina temporales
+  con UUID, conserva un archivo ajeno y el destino de un enlace, y rechaza
+  carpetas y enlaces colgantes sin seguirlos. Debug y Release iOS compilaron
+  sin firma; no sustituye la prueba visual de la pantalla en iPhone ni se
+  generó IPA.
 - Decimoquinta pasada: `verify_boot_manifest_hash.py` comprueba que el hash
   activo gana al primer directorio enumerado y que marcador inválido, enlace,
   FIFO o longitud excesiva conservan el fallback. La captura existente vuelve
@@ -571,7 +590,8 @@ comprobación física.
   se ejecutó una prueba de aplicación en ese dispositivo.
 - La validación de una captura o importación comprueba cabecera y longitud,
   no certifica completamente IMG4 ni que sus bytes correspondan al build
-  actual. Los temporales de captura pueden quedar tras un cierre inesperado.
+  actual. Los temporales de captura pueden quedar tras un cierre inesperado
+  hasta que el usuario ejecute «Quitar kernelcache».
   La comprobación de identidad de arranque y la restauración de importación
   se hacen por pathname y tienen una ventana de carrera frente a otro proceso
   que modifique Documentos. La reserva cubre las rutas conocidas dentro de

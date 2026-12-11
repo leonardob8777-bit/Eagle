@@ -26,8 +26,13 @@ def main() -> None:
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
     assert "defer { vn_fileunredirect(ogvn, ogvd) }" in source
     assert "defer { close(src) }" in source
-    assert "EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)" in LABORATORY.read_text()
-    assert "eagle_clear_cached_kernelcache_preferences()" in LABORATORY.read_text()
+    laboratory = LABORATORY.read_text()
+    assert "EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)" in laboratory
+    assert "EagleKernelCachePublication.removeExactFile(at: path)" in laboratory
+    assert "eagle_clear_cached_kernelcache_preferences()" in laboratory
+    fetching_branch = declaration(laboratory, "if !mgr.hasOffsets {")
+    assert "Button(role: .destructive)" not in fetching_branch
+    assert laboratory.index("Button(role: .destructive)") > laboratory.index(fetching_branch) + len(fetching_branch)
 
     fixture = r'''
 import Darwin
@@ -168,11 +173,25 @@ import Foundation
         let clearedTarget = root.appendingPathComponent("clear-kernelcache")
         let clearedBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: clearedTarget.path))
+        let crashedStage = root.appendingPathComponent(
+            "clear-kernelcache.eagle-staging-" + UUID().uuidString)
+        let linkedStage = root.appendingPathComponent(
+            "clear-kernelcache.eagle-staging-" + UUID().uuidString)
+        let unrelated = root.appendingPathComponent("clear-kernelcache.eagle-staging-user-file")
         try valid.write(to: clearedTarget)
         try previous.write(to: clearedBackup)
+        try valid.write(to: crashedStage)
+        try FileManager.default.createSymbolicLink(at: linkedStage, withDestinationURL: victim)
+        try previous.write(to: unrelated)
         precondition(EagleKernelCachePublication.removeStoredCaches(at: clearedTarget.path))
         precondition(!FileManager.default.fileExists(atPath: clearedTarget.path))
         precondition(!FileManager.default.fileExists(atPath: clearedBackup.path))
+        precondition(!FileManager.default.fileExists(atPath: crashedStage.path))
+        precondition(!FileManager.default.fileExists(atPath: linkedStage.path))
+        precondition(bytes(at: victim) == previous,
+                     "Reset followed a staging symlink")
+        precondition(bytes(at: unrelated) == previous,
+                     "Reset removed a file outside Eagle's staging namespace")
 
         let linkedClear = root.appendingPathComponent("clear-link")
         try FileManager.default.createSymbolicLink(at: linkedClear, withDestinationURL: victim)
@@ -182,8 +201,15 @@ import Foundation
 
         let failedClear = root.appendingPathComponent("clear-directory")
         try FileManager.default.createDirectory(at: failedClear, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.removeExactFile(at: failedClear.path))
         precondition(!EagleKernelCachePublication.removeStoredCaches(at: failedClear.path))
         precondition(FileManager.default.fileExists(atPath: failedClear.path))
+        let dangling = root.appendingPathComponent("dangling-temp")
+        let missingVictim = root.appendingPathComponent("missing-victim")
+        try FileManager.default.createSymbolicLink(at: dangling, withDestinationURL: missingVictim)
+        precondition(EagleKernelCachePublication.removeExactFile(at: dangling.path))
+        var danglingInfo = stat()
+        precondition(dangling.path.withCString { Darwin.lstat($0, &danglingInfo) } != 0)
         precondition(!EagleKernelCachePublication.publish(to: "") { _ in valid.count })
         print("PASS: old cache parks off active path on failure; valid capture publishes and clears backup")
     }

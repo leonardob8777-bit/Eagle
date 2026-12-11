@@ -86,24 +86,38 @@ nonisolated enum EagleKernelCachePublication {
         return backup.withCString { Darwin.unlink($0) == 0 || errno == ENOENT }
     }
 
-    /// The Laboratory reset removes both exact app-owned names. Unlinking a
-    /// final symlink removes the link itself, never the file it points to.
+    /// Unlink one exact app-owned name without recursively deleting a folder
+    /// or following a final symlink.
+    static func removeExactFile(at path: String) -> Bool {
+        guard !path.isEmpty else { return false }
+        var info = stat()
+        let found = path.withCString { Darwin.lstat($0, &info) }
+        if found != 0 { return errno == ENOENT }
+        let type = info.st_mode & mode_t(S_IFMT)
+        guard type == mode_t(S_IFREG) || type == mode_t(S_IFLNK) else { return false }
+        return path.withCString { Darwin.unlink($0) == 0 }
+    }
+
+    /// The Laboratory reset removes exact app-owned names, including staging
+    /// files left by a process crash.
     static func removeStoredCaches(at destinationPath: String) -> Bool {
         guard !destinationPath.isEmpty else { return false }
         var succeeded = true
         for path in [destinationPath, backupPath(for: destinationPath)] {
-            var info = stat()
-            let found = path.withCString { Darwin.lstat($0, &info) }
-            if found != 0 {
-                if errno != ENOENT { succeeded = false }
-                continue
-            }
-            let type = info.st_mode & mode_t(S_IFMT)
-            guard type == mode_t(S_IFREG) || type == mode_t(S_IFLNK) else {
-                succeeded = false
-                continue
-            }
-            if path.withCString({ Darwin.unlink($0) }) != 0 { succeeded = false }
+            if !removeExactFile(at: path) { succeeded = false }
+        }
+
+        let destination = URL(fileURLWithPath: destinationPath)
+        let parent = destination.deletingLastPathComponent()
+        let prefix = destination.lastPathComponent + ".eagle-staging-"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path) else {
+            return false
+        }
+        for name in names where name.hasPrefix(prefix) {
+            let identifier = String(name.dropFirst(prefix.count))
+            guard identifier.count == 36, UUID(uuidString: identifier) != nil else { continue }
+            let path = parent.appendingPathComponent(name).path
+            if !removeExactFile(at: path) { succeeded = false }
         }
         return succeeded
     }

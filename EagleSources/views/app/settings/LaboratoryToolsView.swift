@@ -260,21 +260,21 @@ struct LaboratoryToolsView: View {
                     } label: {
                         SettingsRowLabel(EagleLocalization.text(en: "How to get a kernelcache", es: "Cómo obtener un kernelcache"), systemImage: "questionmark.circle.fill")
                     }
-                } else {
-                    Button(role: .destructive) {
-                        Alertinator.shared.alert(
-                            title: EagleLocalization.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
-                            body: EagleLocalization.text(
-                                en: "This deletes all kernelcache data and saved offsets. You will need to fetch them again to use Eagle.",
-                                es: "Se borran todos los datos del kernelcache y los offsets guardados. Tendrás que obtenerlos de nuevo para usar Eagle."
-                            ),
-                            actionLabel: EagleLocalization.text(en: "Delete", es: "Borrar"),
-                            action: { clearKcacheData() }
-                        )
-                    } label: {
-                        SettingsRowLabel(EagleLocalization.text(en: "Remove kernelcache", es: "Quitar kernelcache"), systemImage: "trash.fill")
-                    }
                 }
+                Button(role: .destructive) {
+                    Alertinator.shared.alert(
+                        title: EagleLocalization.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
+                        body: EagleLocalization.text(
+                            en: "This deletes Eagle's kernelcache data and saved offsets. You will need to fetch them again to use Eagle.",
+                            es: "Se borran los datos del kernelcache de Eagle y los offsets guardados. Tendrás que obtenerlos de nuevo para usar Eagle."
+                        ),
+                        actionLabel: EagleLocalization.text(en: "Delete", es: "Borrar"),
+                        action: { clearKcacheData() }
+                    )
+                } label: {
+                    SettingsRowLabel(EagleLocalization.text(en: "Remove kernelcache", es: "Quitar kernelcache"), systemImage: "trash.fill")
+                }
+                .disabled(dlingkcache || importingkcache)
             } header: {
                 Text("Kernelcache")
             } footer: {
@@ -425,14 +425,9 @@ struct LaboratoryToolsView: View {
         var tempFilesRemoved = true
         for file in tempFiles {
             let path = tempPath + file
-            do {
-                if fm.fileExists(atPath: path) {
-                    try fm.removeItem(atPath: path)
-                    mgr.logmsg("Deleted temp kernelcache: \(file)")
-                }
-            } catch {
+            if !EagleKernelCachePublication.removeExactFile(at: path) {
                 tempFilesRemoved = false
-                mgr.logmsg("Failed to delete \(file): \(error.localizedDescription)")
+                mgr.logmsg("Failed to delete temp kernelcache: \(file)")
             }
         }
 
