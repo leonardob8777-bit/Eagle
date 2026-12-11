@@ -40,6 +40,17 @@ for bounded, original in (
 ):
     assert body.count(bounded) == 1, "Optional ZIP import gate changed unexpectedly"
     body = body.replace(bounded, original, 1)
+# A source read failure is now propagated before creating a ZIP entry.
+for safe, public in (
+    ("private func crc32OfFile(at url: URL) throws -> (crc: UInt32, data: Data) {",
+     "private func crc32OfFile(at url: URL) -> (crc: UInt32, data: Data) {"),
+    ("    let data = try Data(contentsOf: url)\n    return (data.zipCRC32, data)",
+     "    let data = (try? Data(contentsOf: url)) ?? Data()\n    return (data.zipCRC32, data)"),
+    ("let (crc, data) = try crc32OfFile(at: fileURL)",
+     "let (crc, data) = crc32OfFile(at: fileURL)"),
+):
+    assert body.count(safe) == 1, "ZIP source-read failure gate changed unexpectedly"
+    body = body.replace(safe, public, 1)
 body = body.replace("    private let log: @Sendable (String) -> Void\n", "")
 body = body.replace("    public init(data: Data, log: @escaping @Sendable (String) -> Void) throws {",
                     "    public init(data: Data) throws {")
@@ -47,11 +58,11 @@ body = body.replace("        self.log = log\n", "")
 body = body.replace("log(error)", "zipLog(error)")
 body = body.replace("compressionMethod: UInt16 = 0, log: @Sendable (String) -> Void) throws {",
                     "compressionMethod: UInt16 = 0) throws {")
-assert body == baseline.split(marker, 1)[1], "Archive algorithm changed beyond the logging boundary"
+assert body == baseline.split(marker, 1)[1], "Archive algorithm changed beyond logging and failed-read propagation"
 imports = [line for line in core.read_text().splitlines() if line.startswith("import ")]
 assert imports == ["import Foundation", "import zlib"]
 require_no_manager_dependency(core.read_text())
-print("PASS: archive algorithms match public 1.0.5 after reversing only sink injection", flush=True)
+print("PASS: archive algorithms match public 1.0.5 after reversing sink injection and failed-read propagation", flush=True)
 
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",
          "-strict-concurrency=complete", "-warnings-as-errors"]

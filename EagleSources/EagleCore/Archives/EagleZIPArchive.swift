@@ -433,8 +433,8 @@ private func writeLE32(_ value: UInt32, to data: inout Data) {
     withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
 }
 
-private func crc32OfFile(at url: URL) -> (crc: UInt32, data: Data) {
-    let data = (try? Data(contentsOf: url)) ?? Data()
+private func crc32OfFile(at url: URL) throws -> (crc: UInt32, data: Data) {
+    let data = try Data(contentsOf: url)
     return (data.zipCRC32, data)
 }
 
@@ -462,7 +462,7 @@ public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: UR
         if isDir.boolValue {
             dirEntries.append(relPath + "/")
         } else {
-            let (crc, data) = crc32OfFile(at: fileURL)
+            let (crc, data) = try crc32OfFile(at: fileURL)
             fileEntries.append((relPath, data, crc))
         }
     }

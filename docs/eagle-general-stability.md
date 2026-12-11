@@ -446,8 +446,21 @@ comprobación física.
   todavía llega como `Data` antes de comprobar su tamaño; esta corrección
   cubre el caché local, no el límite de memoria de una respuesta HTTP maliciosa.
 
+## Decimonovena pasada de estabilidad
+
+- El creador ZIP deja de convertir un fallo de lectura de una fuente en una
+  entrada vacía aparentemente correcta. Propaga el error antes de crear el
+  archivo de salida; un archivo realmente vacío sigue siendo válido. El
+  formato y el orden de las entradas normales no cambiaron.
+
 ## Verificación local
 
+- Decimonovena pasada: `verify_zip_source_read_failure.py` ejecuta el helper
+  real con un archivo vacío y una ruta ausente; comprueba que la lectura
+  sucede antes de crear el ZIP. Pasan la paridad del archivo Core, el
+  constructor de paquetes Dock y la extracción de temas. Core/adaptadores y
+  la app completa compilaron Debug/Release arm64 iOS sin firma. No se generó
+  IPA.
 - Decimoctava pasada: `verify_island_catalog_cache_reader.py` ejecuta el
   lector real con caché válido, límite exacto, exceso, enlaces, FIFO y carpeta.
   `verify_eagle_island_catalog_loader.py` conserva 528 casos de paridad entre
@@ -628,6 +641,11 @@ comprobación física.
   que modifique Documentos. La reserva cubre las rutas conocidas dentro de
   Eagle, no cambios hechos por Files u otra herramienta. Queda pendiente una
   prueba física de captura, importación, Apply y Restore por dispositivo.
+- El creador ZIP aún carga todos los archivos de la exportación en memoria y
+  conserva sus `Data` hasta terminar. También escribe tamaños y offsets ZIP32
+  sin una validación explícita de sus rangos. Una corrección completa exige
+  escritura por bloques, límites o ZIP64 y pruebas de archivos grandes; la
+  propagación de error de esta pasada no resuelve ese consumo de memoria.
 - El lector de `disabled.plist` conserva la interpretación heredada de una
   etiqueta ausente como habilitada. Un plist sin ninguna etiqueta consultada
   puede significar valores por defecto o nombres cambiados en otra versión;
