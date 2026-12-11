@@ -49,6 +49,26 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         )
     }
 
+    static func streamDecoder() {
+        var decoder = EagleLogStreamDecoder()
+        let bytes = Array("split 🦅 across reads\nnext".utf8)
+        let emojiStart = bytes.firstIndex(of: 0xF0)!
+        precondition(decoder.consume(Data(bytes[0...emojiStart])).isEmpty,
+                     "A partial UTF-8 scalar must remain buffered")
+        precondition(decoder.consume(Data(bytes[(emojiStart + 1)...])) ==
+                     ["split 🦅 across reads"], "A split UTF-8 scalar lost its line")
+        precondition(decoder.consume(Data(" line\n".utf8)) == ["next line"],
+                     "A partial line did not join the next pipe read")
+        precondition(decoder.consume(Data([0xFF, 0x0A])) == ["�"],
+                     "Malformed bytes must not discard an entire diagnostic line")
+        precondition(decoder.consume(Data(repeating: 0x61, count: 100_000)).isEmpty)
+        precondition(decoder.pendingByteCount == EagleLogStreamDecoder.maximumPendingBytes,
+                     "A line without a newline grew without a bound")
+        precondition(decoder.consume(Data([0x0A])) ==
+                     [String(repeating: "a", count: EagleLogStreamDecoder.maximumPendingBytes)])
+        print("PASS: split UTF-8, partial and malformed lines, bounded unterminated pipe data")
+    }
+
     static func presentation(_ root: URL) async throws {
         let entries = ["Águila 🦅\nsecond line", "Warning: timeout", "AGUILA", "Warning: timeout", ""]
         precondition(EagleLogSearch.matches(in: entries, query: " \n\t ") == entries)
@@ -284,6 +304,7 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
         switch mode {
+        case "stream-decoder": streamDecoder()
         case "presentation": try await presentation(root)
         case "rotation": try rotation(root)
         case "unsafe-paths": try await unsafePaths(root)

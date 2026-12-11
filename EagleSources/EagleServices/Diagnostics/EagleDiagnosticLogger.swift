@@ -16,6 +16,26 @@ import Darwin
 import Combine
 import SwiftUI
 
+/// Frame pipe bytes before UTF-8 decoding so a multibyte scalar split across
+/// reads does not discard an entire diagnostic chunk.
+nonisolated struct EagleLogStreamDecoder {
+    static let maximumPendingBytes = 16 * 1024
+    private var pending = Data()
+
+    var pendingByteCount: Int { pending.count }
+
+    mutating func consume(_ chunk: Data) -> [String] {
+        guard !chunk.isEmpty else { return [] }
+        var combined = pending
+        combined.append(chunk)
+        let pieces = combined.split(separator: 0x0A, omittingEmptySubsequences: false)
+        if let last = pieces.last {
+            pending = Data(last.suffix(Self.maximumPendingBytes))
+        }
+        return pieces.dropLast().map { String(decoding: $0, as: UTF8.self) }
+    }
+}
+
 class EagleDiagnosticLogger: ObservableObject {
     @Published var logs: [String] = []
 
@@ -24,7 +44,8 @@ class EagleDiagnosticLogger: ObservableObject {
     private var lastwasdivider = false
     private var pendingdivider = false
     private var stdoutpipe: Pipe?
-    private var panding = ""
+    private var rawDecoder = EagleLogStreamDecoder()
+    private let rawDecodeLock = NSLock()
     private var ogstdout: Int32 = -1
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
@@ -229,8 +250,7 @@ class EagleDiagnosticLogger: ObservableObject {
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if data.isEmpty { return }
-            guard let chunk = String(data: data, encoding: .utf8), !chunk.isEmpty else { return }
-            self?.appendraw(chunk)
+            self?.appendraw(data)
         }
     }
 
@@ -262,10 +282,10 @@ class EagleDiagnosticLogger: ObservableObject {
         }
     }
 
-    private func appendraw(_ chunk: String) {
-        let text = panding + chunk
-        var lines = text.components(separatedBy: "\n")
-        panding = String(lines.removeLast().suffix(16 * 1024))
+    private func appendraw(_ chunk: Data) {
+        rawDecodeLock.lock()
+        let lines = rawDecoder.consume(chunk)
+        rawDecodeLock.unlock()
         if !lines.isEmpty {
             let filtered = lines.filter { !shouldignore($0) }.map { String($0.prefix(8192)) }
             DispatchQueue.main.async {

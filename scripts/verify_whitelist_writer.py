@@ -8,6 +8,7 @@ from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
 swift = r'''
+import Darwin
 import Combine
 import Foundation
 @MainActor final class EagleAccessManager: ObservableObject {
@@ -52,7 +53,31 @@ import Foundation
         precondition(manager.writes.count == 2 && !FileManager.default.fileExists(atPath: unavailable))
         let end = try Data(contentsOf: path)
         precondition(end.isEmpty)
-        print("PASS: direct truncation, empty write, open failure, VFS gating, failure/success results and exact fallback bytes")
+
+        let safeMissing = folder.appendingPathComponent("new.plist")
+        precondition(EagleWhitelistWriter.write(path: safeMissing.path, data: payload, access: access) == "ok (3 bytes)")
+        let newBytes = try Data(contentsOf: safeMissing)
+        precondition(newBytes == payload)
+        let victim = folder.appendingPathComponent("victim.plist")
+        let victimBytes = Data("KEEP ME".utf8)
+        try victimBytes.write(to: victim)
+        let linked = folder.appendingPathComponent("linked.plist")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: victim)
+        let hardlinked = folder.appendingPathComponent("hardlinked.plist")
+        try FileManager.default.linkItem(at: victim, to: hardlinked)
+        let directory = folder.appendingPathComponent("directory.plist")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let fifo = folder.appendingPathComponent("fifo.plist")
+        precondition(fifo.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
+        let fallbackCount = manager.writes.count
+        for unsafe in [linked, hardlinked, directory, fifo] {
+            let result = EagleWhitelistWriter.write(path: unsafe.path, data: payload, access: access)
+            precondition(result.hasPrefix("unsafe target:"), "Unsafe target was not rejected")
+            precondition(manager.writes.count == fallbackCount, "Unsafe target reached VFS fallback")
+        }
+        let victimAfter = try Data(contentsOf: victim)
+        precondition(victimAfter == victimBytes, "A linked target changed")
+        print("PASS: direct write and VFS fallback, safe create, linked/special targets rejected without VFS")
     }
 }
 '''

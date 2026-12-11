@@ -28,7 +28,12 @@ func euenabler_override_country_code(
     _ callback: @escaping (Double) -> Void
 ) {
     countrySession = session
+    callback(.nan)
+    callback(.infinity)
+    callback(-.infinity)
+    callback(-0.25)
     callback(0.625)
+    callback(1.25)
 }
 
 func require(_ value: @autoclosure () -> Bool, _ message: String) {
@@ -39,11 +44,15 @@ let session = RemoteCall()
 let effects = EagleRemoteMarketplaceEffects()
 require(effects.overwriteEligibility(session: session) == 23, "Eligibility result changed")
 require(overwriteSession === session, "Eligibility session changed")
-var progress = 0.0
-effects.overrideCountryCode(session: session) { progress = $0 }
+var progress: [Double] = []
+effects.overrideCountryCode(session: session) { progress.append($0) }
 require(countrySession === session, "Country session changed")
-require(progress == 0.625, "Progress callback changed")
-print("PASS: Marketplace daemon sessions, results and callbacks are preserved")
+require(progress == [0, 0.625, 1], "Progress callback was not bounded or changed valid input")
+for value in progress {
+    require(value.isFinite && (0...1).contains(value), "Unsafe progress reached the UI")
+    _ = Int(value * 100)
+}
+print("PASS: Marketplace daemon sessions and finite UI-safe progress")
 '''
     )
     binary = work / "verify"

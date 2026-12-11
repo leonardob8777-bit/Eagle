@@ -1,6 +1,6 @@
 # Eagle: estabilidad general de archivos y restauración
 
-Fecha: 2 de diciembre de 2026. Actualizado: 5 de diciembre de 2026.
+Fecha: 2 de diciembre de 2026. Actualizado: 10 de diciembre de 2026.
 Rama `stability/eagle-general`, basada en
 `feature/eagle-custom-media-gallery`. La rama estable, la integración de
 independencia y el laboratorio de iOS 26 permanecen separados.
@@ -319,8 +319,34 @@ comprobación física.
   porcentaje visible a entero no puede fallar por `NaN` o infinito; los
   valores normales mantienen su orden y precisión.
 
+## Duodécima pasada de estabilidad
+
+- La captura del logger conserva bytes UTF-8 entre lecturas del pipe antes de
+  formar las líneas. Un emoji partido entre dos lecturas ya no hace que se
+  descarte el fragmento completo. La línea incompleta conserva como máximo
+  16 KiB; los bytes inválidos se sustituyen sin perder el resto de la línea.
+- El lector del estado OTA/Screen Time abre `disabled.plist` como archivo
+  regular sin seguir un enlace final. Lee como máximo 16 MiB y exige una
+  lectura completa antes de presentar un estado como verificado. Un archivo
+  inválido, una carpeta o un pipe producen estado no disponible.
+- El progreso de Marketplace descarta `NaN` e infinitos y limita los números
+  finitos a `0...1` antes de que RemoteView los convierta a porcentaje. El
+  ejecutor actual emite constantes finitas; la prueba cubre callbacks
+  inválidos inyectados, no un cierre observado en dispositivo.
+- Whitelist comprueba el destino local antes de truncarlo: rechaza enlaces,
+  hardlinks y archivos especiales y valida el descriptor abierto. La ruta
+  VFS conserva su comportamiento anterior cuando el sistema no permite el
+  acceso local; este cambio no la convierte en una operación reversible.
+- Los verificadores históricos de las vistas de Whitelist, OTA y Screen Time
+  reconocen ahora el gate de sandbox de Card introducido anteriormente. No
+  cambió la vista host en esta pasada.
+
 ## Verificación local
 
+- Duodécima pasada: fixtures de UTF-8 partido, plist de launchd grande o
+  simbólico, progreso inválido de Marketplace y destino local peligroso de
+  Whitelist. Las pruebas de las pantallas adyacentes y los logs compartidos
+  volvieron a pasar.
 - Undécima pasada: los fixtures de logger Swift/nativo comprueban archivo
   normal, rotación, symlink, hardlink, directorio, FIFO y reapertura; los de
   medios, Custom Overwrite y Prepare cubren GIF grande, fuente sustituida y
@@ -452,3 +478,11 @@ comprobación física.
   en SpringBoard ni compatibilidad completa con iOS 26. El 4 de diciembre de
   2026, `devicectl` mostró el iPhone 16 Pro registrado como `unavailable`; no
   se ejecutó una prueba de aplicación en ese dispositivo.
+- Pendiente de rediseño y prueba propia: `fetchkcache()` elimina el caché
+  anterior antes de confirmar el redirect y puede dejar una salida parcial
+  si falla una lectura o escritura. Esta pasada no cambió ese flujo ligado
+  al motor.
+- El lector de `disabled.plist` conserva la interpretación heredada de una
+  etiqueta ausente como habilitada. Un plist sin ninguna etiqueta consultada
+  puede significar valores por defecto o nombres cambiados en otra versión;
+  requiere evidencia del dispositivo antes de cambiar esa semántica.

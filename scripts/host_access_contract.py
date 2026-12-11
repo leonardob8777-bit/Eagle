@@ -28,4 +28,12 @@ def normalize_tweaks_host(source):
     }
     for old, new in legacy.items():
         source = source.replace(old, new)
+    # Card's later sandbox-readiness gate is covered by its own view/access
+    # checks; older host references still used VFS readiness for this link.
+    source = source.replace(
+        'NavigationLink("Card Overwrite", destination: CardView())\n'
+        '                            .disabled(!mgr.vfsready)',
+        'NavigationLink("Card Overwrite", destination: CardView())\n'
+        '                            .disabled(!mgr.sbxready)',
+    )
     return source.replace('LaraL10n.', 'EagleLocalization.')

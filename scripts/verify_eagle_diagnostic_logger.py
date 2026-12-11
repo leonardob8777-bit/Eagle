@@ -162,6 +162,34 @@ def project_safe_log_file_access(expected, owned):
     return expected.replace(insert_at, archive + "\n\n" + insert_at, 1)
 
 
+def project_utf8_log_stream(expected, owned):
+    decoder = declaration(owned, "nonisolated struct EagleLogStreamDecoder")
+    assert all(piece in decoder for piece in (
+        "maximumPendingBytes = 16 * 1024", "Data(last.suffix(Self.maximumPendingBytes))",
+        "String(decoding: $0, as: UTF8.self)",
+    )), "Pipe decoder lost bounded, incremental UTF-8 framing"
+    marker = "class EagleDiagnosticLogger: ObservableObject {"
+    assert expected.count(marker) == 1
+    decoder_comment = ("/// Frame pipe bytes before UTF-8 decoding so a multibyte scalar split across\n"
+                       "/// reads does not discard an entire diagnostic chunk.\n")
+    assert owned.count(decoder_comment + decoder) == 1
+    expected = expected.replace(marker, decoder_comment + decoder + "\n\n" + marker, 1)
+    expected = once(expected, '    private var panding = ""\n',
+                    '    private var rawDecoder = EagleLogStreamDecoder()\n'
+                    '    private let rawDecodeLock = NSLock()\n')
+    expected = once(expected,
+                    "            guard let chunk = String(data: data, encoding: .utf8), !chunk.isEmpty else { return }\n"
+                    "            self?.appendraw(chunk)",
+                    "            self?.appendraw(data)")
+    old = declaration(expected, "    private func appendraw(_ chunk: String)")
+    new = declaration(owned, "    private func appendraw(_ chunk: Data)")
+    assert all(piece in new for piece in (
+        "rawDecodeLock.lock()", "rawDecoder.consume(chunk)", "rawDecodeLock.unlock()",
+        "self.logs.append(contentsOf: filtered.suffix(400))", "appendtofile(filtered)",
+    )), "Raw log delivery changed outside byte framing"
+    return once(expected, old, new)
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -276,8 +304,9 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_safe_log_file_access(project_file_logging(previous), owned), \
-        "Logging changed outside the counted path, append and safe log-file operations"
+    assert owned == project_utf8_log_stream(
+        project_safe_log_file_access(project_file_logging(previous), owned), owned
+    ), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
@@ -380,7 +409,8 @@ def main():
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])
-        for mode in ("presentation", "rotation", "unsafe-paths", "owned-capture", "public-capture"):
+        for mode in ("stream-decoder", "presentation", "rotation", "unsafe-paths",
+                     "owned-capture", "public-capture"):
             fixture = work / mode
             fixture.mkdir()
             run([str(executable), mode, str(fixture)])

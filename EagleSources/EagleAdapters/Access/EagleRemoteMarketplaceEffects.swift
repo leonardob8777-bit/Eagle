@@ -10,7 +10,10 @@ nonisolated struct EagleRemoteMarketplaceEffects {
         session: RemoteCall,
         progress: @escaping (Double) -> Void
     ) {
-        euenabler_override_country_code(session, progress)
+        euenabler_override_country_code(session) { value in
+            guard value.isFinite else { return }
+            progress(min(1, max(0, value)))
+        }
     }
 }
 #endif
