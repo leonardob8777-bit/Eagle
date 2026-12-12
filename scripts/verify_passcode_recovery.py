@@ -19,6 +19,7 @@ def block(marker):
 
 swift = r'''
 import Foundation
+import Darwin
 protocol ObservableObject {}
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
@@ -107,6 +108,24 @@ precondition(try! Data(contentsOf: failing) == previousTheme)
 precondition(manager.hasBackup(targetPath: failing.path))
 native.partialPath = nil
 try manager.restoreBackup(targetPath: failing.path)
+// A backup for a digit Eagle modified must not disappear from the restore set
+// merely because its current target is missing. Preflight must leave all other
+// targets unchanged and retain the backup for later recovery.
+let missing = cache.appendingPathComponent("other-2-8--dark-extra.png")
+let missingOriginal = Data("extra original".utf8)
+try missingOriginal.write(to: missing)
+try manager.applyImage(data: Data("extra theme".utf8), to: missing.path)
+let missingBackup = passcodeBackupDir.appendingPathComponent(missing.path.replacingOccurrences(of: "/", with: "_"))
+try fm.removeItem(at: missing)
+try Data("still themed".utf8).write(to: failing)
+let beforeMissing = native.writes
+mustThrow { try manager.restoreAll(basePath: cache.path) }
+precondition(native.writes == beforeMissing)
+precondition(try! Data(contentsOf: failing) == Data("still themed".utf8))
+precondition(try! Data(contentsOf: missingBackup) == missingOriginal)
+try Data("extra theme".utf8).write(to: missing)
+try manager.restoreAll(basePath: cache.path)
+precondition(try! Data(contentsOf: missing) == missingOriginal)
 // A corrupt existing backup must not authorize a destructive apply or a restore.
 let badBackup = passcodeBackupDir.appendingPathComponent(failing.path.replacingOccurrences(of: "/", with: "_"))
 try Data().write(to: badBackup)
@@ -118,6 +137,23 @@ try Data(repeating: 1, count: 8 * 1024 * 1024 + 1).write(to: badBackup)
 mustThrow { try manager.applyImage(data: Data("replacement".utf8), to: failing.path) }
 mustThrow { try manager.restoreBackup(targetPath: failing.path) }
 precondition(native.writes == before)
+// Neither a symlink nor a directory may stand in for a regular backup.
+let unrelated = rootURL.appendingPathComponent("unrelated")
+let unrelatedData = Data("not a digit".utf8)
+try unrelatedData.write(to: unrelated)
+try fm.removeItem(at: badBackup)
+try fm.createSymbolicLink(at: badBackup, withDestinationURL: unrelated)
+precondition(manager.originalDataIfAvailable(targetPath: failing.path) == nil)
+mustThrow { try manager.applyImage(data: Data("replacement".utf8), to: failing.path) }
+mustThrow { try manager.restoreBackup(targetPath: failing.path) }
+precondition(native.writes == before)
+precondition(try! Data(contentsOf: unrelated) == unrelatedData)
+try fm.removeItem(at: badBackup)
+try fm.createDirectory(at: badBackup, withIntermediateDirectories: false)
+precondition(manager.originalDataIfAvailable(targetPath: failing.path) == nil)
+mustThrow { try manager.restoreBackup(targetPath: failing.path) }
+precondition(native.writes == before)
+try fm.removeItem(at: badBackup)
 let empty = rootURL.appendingPathComponent("empty-cache")
 try fm.createDirectory(at: empty, withIntermediateDirectories: true)
 mustThrow { try manager.restoreAll(basePath: empty.path) }
@@ -134,7 +170,7 @@ precondition(manager.originalDataIfAvailable(targetPath: legacyTarget.path) == l
 try manager.restoreBackup(targetPath: legacyTarget.path)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
 precondition(try! Data(contentsOf: legacyBackup) == legacyOriginal)
-print("PASS: all 10 digits, partial restore rollback, retained originals, corrupt-backup guard and legacy restore")
+print("PASS: all 10 digits, partial restore rollback, missing-target preflight, safe backup reads and legacy restore")
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")

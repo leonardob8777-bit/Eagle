@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Darwin
 
 final class EaglePasscodeThemeManager: ObservableObject {
     static let shared = EaglePasscodeThemeManager()
@@ -51,11 +52,52 @@ final class EaglePasscodeThemeManager: ObservableObject {
     }
 
     private func readCompleteBackup(at url: URL) -> Data? {
-        guard let attributes = try? fm.attributesOfItem(atPath: url.path),
-              let size = (attributes[.size] as? NSNumber)?.int64Value,
-              size > 0, size <= 8 * 1024 * 1024,
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count == Int(size) else { return nil }
+        // Opening the backup itself with O_NOFOLLOW prevents an imported or
+        // damaged symlink from redirecting an apply/restore to unrelated data.
+        // O_NONBLOCK also keeps a substituted pipe from blocking this path.
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { return nil }
+        defer { _ = Darwin.close(descriptor) }
+
+        var initial = stat()
+        guard Darwin.fstat(descriptor, &initial) == 0,
+              initial.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              initial.st_nlink == 1,
+              initial.st_size > 0, initial.st_size <= 8 * 1024 * 1024 else {
+            return nil
+        }
+
+        var data = Data(count: Int(initial.st_size))
+        let complete = data.withUnsafeMutableBytes { buffer -> Bool in
+            guard let start = buffer.baseAddress else { return false }
+            var offset = 0
+            while offset < buffer.count {
+                let count = Darwin.read(descriptor, start.advanced(by: offset), buffer.count - offset)
+                if count < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                if count == 0 { return false }
+                offset += count
+            }
+            return true
+        }
+        guard complete else { return nil }
+
+        var final = stat()
+        guard Darwin.fstat(descriptor, &final) == 0,
+              final.st_dev == initial.st_dev,
+              final.st_ino == initial.st_ino,
+              final.st_size == initial.st_size,
+              final.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec,
+              final.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec else {
+            return nil
+        }
+        var extra: UInt8 = 0
+        let extraCount = Darwin.read(descriptor, &extra, 1)
+        guard extraCount == 0 else { return nil }
         return data
     }
 
@@ -109,14 +151,39 @@ final class EaglePasscodeThemeManager: ObservableObject {
                           userInfo: [NSLocalizedDescriptionKey: "Failed to enumerate cache"])
         }
 
-        var allTargets: [String] = []
+        var currentTargets: [String] = []
         for case let file as String in enumerator {
             guard file.lowercased().hasSuffix(".png") else { continue }
             let fullPath = "\(basePath)/\(file)"
-            if EaglePasscodeDigitFilename.digit(in: file) != nil, hasBackup(targetPath: fullPath) {
-                allTargets.append(fullPath)
+            if EaglePasscodeDigitFilename.digit(in: file) != nil {
+                currentTargets.append(fullPath)
             }
         }
+
+        // Only compare backups created in Eagle's own directory for this exact
+        // cache layout. An untouched digit never required a backup, while a
+        // missing target with an Eagle backup makes a complete restore
+        // impossible and must be reported before changing any other digit.
+        let prefix = backupURLFor(targetPath: basePath + "/").lastPathComponent
+        if fm.fileExists(atPath: backupLocations.currentDirectory.path) {
+            let backupNames = try fm.contentsOfDirectory(atPath: backupLocations.currentDirectory.path)
+            let targetNames = Set(currentTargets.map { backupURLFor(targetPath: $0).lastPathComponent })
+            let missingTargets = backupNames.filter { name in
+                name.hasPrefix(prefix) &&
+                    name.lowercased().hasSuffix(".png") &&
+                    EaglePasscodeDigitFilename.digit(in: name) != nil &&
+                    !targetNames.contains(name)
+            }
+            guard missingTargets.isEmpty else {
+                throw NSError(domain: "PasscodeTheme", code: 10, userInfo: [
+                    NSLocalizedDescriptionKey: EagleLocalization.text(
+                        en: "An original digit backup has no matching file in the current passcode layout. No digits were changed.",
+                        es: "Una copia original no tiene archivo correspondiente en el diseño actual del código. No se cambió ningún número."
+                    )
+                ])
+            }
+        }
+        let allTargets = currentTargets.filter { hasBackup(targetPath: $0) }
 
         guard !allTargets.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 5, userInfo: [

@@ -7,48 +7,31 @@ import tempfile
 import zipfile
 
 from eagle_project_paths import app_source_path
-from project_banner_test_support import project_previous_project_banner
 
 root = Path(__file__).resolve().parents[1]
 screen_path = app_source_path("views/tweaks/passcode/PasscodeView.swift")
-old = subprocess.check_output(
-    ["git", "show", "5548d0d:lara/views/tweaks/passcode/PasscodeView.swift"], cwd=root, text=True,
-)
-start = old.index("            let accessing = url.startAccessingSecurityScopedResource()")
-end = old.index("                DispatchQueue.main.async {\n                    for (keyId, imageData) in extractedKeys", start)
-assert "url.stopAccessingSecurityScopedResource()" in old[start:end]
-assert 'tempDir.appendingPathComponent("theme.zip")' in old[start:end]
-assert "EaglePasscodeImportedImages.extract(from: tempDir)" in old[start:end]
-expected = old[:start] + '''            do {
-                let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)
+screen = (root / screen_path).read_text()
+file_picker = screen.split("        .fileImporter(", 1)[1].split("        .task {", 1)[0]
+assert 'UTType(filenameExtension: "passthm") ?? .zip, .zip' in file_picker
+assert "allowsMultipleSelection: false" in file_picker
+assert "handleFileImport(result)" in file_picker
 
-''' + old[end:]
-expected = expected.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
-# Visual-only polish on this screen (spinner and Dynamic Island in the preview);
-# the importer contract above is unchanged.
-for before, after in (
-    ("                    if styleGallery.isLoading {\n"
-     "                        ProgressView()\n",
-     "                    if styleGallery.isLoading {\n"
-     "                        EagleMarkSpinner(size: 18, color: .secondary)\n"),
-    ("                            .padding(.bottom, proxy.size.height * 0.05)\n"
-     "                            .accessibilityHidden(true)\n"
-     "                        }\n",
-     "                            .padding(.bottom, proxy.size.height * 0.05)\n"
-     "                            .accessibilityHidden(true)\n"
-     "                        }\n"
-     "\n"
-     "                        // The Dynamic Island, so the preview reads as a real iPhone.\n"
-     "                        Capsule(style: .continuous)\n"
-     "                            .fill(Color.black)\n"
-     "                            .frame(width: width * 0.31, height: width * 0.09)\n"
-     "                            .frame(maxHeight: .infinity, alignment: .top)\n"
-     "                            .padding(.top, width * 0.035)\n"
-     "                            .accessibilityHidden(true)\n"),
-):
-    assert expected.count(before) == 1, before
-    expected = expected.replace(before, after)
-assert expected == project_previous_project_banner((root / screen_path).read_text())
+handler = screen.split("    func handleFileImport(", 1)[1].split("    func importPassthmFile(", 1)[0]
+assert "case .success(let urls):" in handler and "guard let url = urls.first else { return }" in handler
+assert "importPassthmFile(url: url)" in handler
+assert "case .failure(let error):" in handler and "showStatus(failureMessage(error), failed: true, keepVisible: true)" in handler
+
+importer = screen.split("    func importPassthmFile(", 1)[1].split("    func applyTheme()", 1)[0]
+assert "guard !processing && !passcodeThemeManager.isApplying else { return }" in importer
+assert "styleLoadID = UUID()" in importer
+assert "let extractedKeys = try EaglePasscodePackageImporter.importImages(from: url)" in importer
+assert importer.index("importImages(from: url)") < importer.index("DispatchQueue.main.async {\n                    for (keyId, imageData) in extractedKeys")
+assert "selectedKeys[keyId] = imageData" in importer
+assert "if !extractedKeys.isEmpty { loadedStyleName = name }" in importer
+assert importer.count("processing = false") == 2  # Success and failure both release the screen.
+assert "showStatus(failureMessage(error), failed: true, keepVisible: true)" in importer
+assert "startAccessingSecurityScopedResource" not in screen
+assert "EaglePasscodeImportedImages.extract" not in screen
 
 runner = r'''
 import Foundation
@@ -109,4 +92,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-package-") as directory:
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary), str(work)], check=True, timeout=20)
-print("PASS: screen import changed only at package-service call")
+print("PASS: screen delegates package import, reports errors and releases busy state")

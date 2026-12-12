@@ -28,6 +28,9 @@ struct PasscodeView: View {
     @State private var showFilePicker = false
     @State private var processing = false
     @State private var statusMessage: String = ""
+    @State private var statusIsError = false
+    @State private var showRestoreConfirmation = false
+    @State private var styleLoadID = UUID()
     @State private var loadedStyleName: String?
     @State private var openedStyle: PasscodeGalleryTheme?
     @ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared
@@ -86,7 +89,7 @@ struct PasscodeView: View {
                 }
 
                 if !statusMessage.isEmpty {
-                    PasscodeStatusBanner(message: statusMessage)
+                    PasscodeStatusBanner(message: statusMessage, isError: statusIsError)
                 }
 
                 stylesCarousel
@@ -95,11 +98,11 @@ struct PasscodeView: View {
             .padding(.vertical, 12)
             .padding(.bottom, 24)
         }
-        // Apply stays fixed at the bottom once the iPhone is ready. Before that, Prepare is offered
-        // inside each style; here it shows only when the user changed keys by hand.
+        // Keep Restore visible beside Apply so a user can return to Eagle's saved
+        // originals without hunting through the overflow menu.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if access.isReady || !selectedKeys.isEmpty {
-                EagleApplyBar(ready: access.isReady) {
+            EagleApplyBar(ready: access.isReady) {
+                if !selectedKeys.isEmpty {
                     Button {
                         applyTheme()
                     } label: {
@@ -114,6 +117,18 @@ struct PasscodeView: View {
                         !access.isReady
                     )
                 }
+                Button {
+                    showRestoreConfirmation = true
+                } label: {
+                    Label(
+                        EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales"),
+                        systemImage: "arrow.uturn.backward"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(EagleSecondaryButtonStyle())
+                .disabled(processing || passcodeThemeManager.isApplying)
+                .accessibilityIdentifier("eagle-passcode-restore-original")
             }
         }
         .eagleScreenBackdrop()
@@ -130,6 +145,7 @@ struct PasscodeView: View {
                             systemImage: "square.and.arrow.down"
                         )
                     }
+                    .disabled(processing || passcodeThemeManager.isApplying)
 
                     Divider()
 
@@ -142,10 +158,10 @@ struct PasscodeView: View {
                             systemImage: "xmark.circle"
                         )
                     }
-                    .disabled(selectedKeys.isEmpty)
+                    .disabled(selectedKeys.isEmpty || processing || passcodeThemeManager.isApplying)
 
                     Button(role: .destructive) {
-                        restoreTheme()
+                        showRestoreConfirmation = true
                     } label: {
                         Label(
                             EagleLocalization.text(
@@ -165,15 +181,21 @@ struct PasscodeView: View {
         .sheet(item: $showImagePicker) { keyId in
             ImagePicker(imageData: $selectedKeys[keyId])
         }
-        // Results arrive as an Eagle notification, as on every other screen. Progress ("…") stays
-        // on the page, and so do errors with details, which do not fit in a notification.
-        .onChange(of: statusMessage) { message in
-            guard !message.isEmpty, !message.hasSuffix("…") else { return }
-            let failed = message.hasPrefix("Error")
-            let firstLine = message.components(separatedBy: "\n").first ?? message
-            let short = failed ? String(firstLine.dropFirst("Error:".count)).trimmingCharacters(in: .whitespaces) : firstLine
-            EagleNotifications.shared.result(!failed, title: EagleLocalization.text(en: "Passcode", es: "Código"), message: short)
-            if !message.contains("\n") { statusMessage = "" }
+        .confirmationDialog(
+            EagleLocalization.text(en: "Restore saved digit images?", es: "¿Restaurar las imágenes guardadas de los números?"),
+            isPresented: $showRestoreConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(
+                EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales"),
+                role: .destructive
+            ) { restoreTheme() }
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
+        } message: {
+            Text(EagleLocalization.text(
+                en: "Return to the digit images Eagle saved before its first change. Your passcode number stays the same.",
+                es: "Vuelve a las imágenes que Eagle guardó antes del primer cambio. El número de tu código no cambia."
+            ))
         }
         .sheet(item: $openedStyle) { theme in
             PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access) {
@@ -238,6 +260,7 @@ struct PasscodeView: View {
                                             imageData: selectedKeys[digit.id],
                                             onSelect: { showImagePicker = digit.id }
                                         )
+                                        .disabled(processing || passcodeThemeManager.isApplying)
                                     } else {
                                         Color.clear.frame(width: key, height: key)
                                     }
@@ -364,11 +387,16 @@ struct PasscodeView: View {
     }
 
     private func useStyle(_ theme: PasscodeGalleryTheme) async {
+        guard !processing && !passcodeThemeManager.isApplying else { return }
+        let requestID = UUID()
+        styleLoadID = requestID
         do {
             let url = try await styleGallery.downloadAndImport(theme)
+            guard styleLoadID == requestID, !processing && !passcodeThemeManager.isApplying else { return }
             importPassthmFile(url: url, styleName: theme.displayName)
         } catch {
-            statusMessage = "Error: \(error.localizedDescription)"
+            guard styleLoadID == requestID else { return }
+            showStatus(failureMessage(error), failed: true, keepVisible: true)
         }
     }
 
@@ -378,14 +406,16 @@ struct PasscodeView: View {
             guard let url = urls.first else { return }
             importPassthmFile(url: url)
         case .failure(let error):
-            statusMessage = "Error: \(error.localizedDescription)"
+            showStatus(failureMessage(error), failed: true, keepVisible: true)
         }
     }
     
     func importPassthmFile(url: URL, styleName: String? = nil) {
+        guard !processing && !passcodeThemeManager.isApplying else { return }
+        styleLoadID = UUID()
         let name = styleName ?? url.deletingPathExtension().lastPathComponent
         processing = true
-        statusMessage = EagleLocalization.text(en: "Importing style…", es: "Importando estilo…")
+        showStatus(EagleLocalization.text(en: "Importing style…", es: "Importando estilo…"))
         
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -397,26 +427,29 @@ struct PasscodeView: View {
                     }
                     if !extractedKeys.isEmpty { loadedStyleName = name }
                     processing = false
-                    statusMessage = EagleLocalization.text(
+                    showStatus(EagleLocalization.text(
                         en: "Imported \(extractedKeys.count) digits.",
                         es: "Se importaron \(extractedKeys.count) números."
-                    )
+                    ))
                 }
             } catch {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = "Error: \(error.localizedDescription)"
+                    showStatus(failureMessage(error), failed: true, keepVisible: true)
                 }
             }
         }
     }
     
     func applyTheme() {
+        guard !processing && !passcodeThemeManager.isApplying && !selectedKeys.isEmpty else { return }
+        styleLoadID = UUID()
         guard access.isReady else {
-            statusMessage = EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
+            showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
             return
         }
 
+        let keysToApply = selectedKeys
         processing = true
         statusMessage = ""
 
@@ -424,7 +457,7 @@ struct PasscodeView: View {
             guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
+                    showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
             }
@@ -432,12 +465,12 @@ struct PasscodeView: View {
             guard let targets = EaglePasscodeTargets.discover(at: basePath) else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales.")
+                    showStatus(EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales."), failed: true, keepVisible: true)
                 }
                 return
             }
 
-            let total = max(Double(selectedKeys.count), 1.0)
+            let total = max(Double(keysToApply.count), 1.0)
             var successCount = 0
             var failCount = 0
             var errors: [String] = []
@@ -455,7 +488,7 @@ struct PasscodeView: View {
                 }
             }
 
-            for (index, item) in selectedKeys.enumerated() {
+            for (index, item) in keysToApply.enumerated() {
                 autoreleasepool {
                     let keyId = item.key
                     let imageData = item.value
@@ -491,21 +524,23 @@ struct PasscodeView: View {
 
                 if failCount == 0 {
                     passcodeThemeManager.message = EagleLocalization.text(en: "Done", es: "Listo")
-                    statusMessage = EagleLocalization.text(en: "The style was applied successfully.", es: "El estilo se aplicó correctamente.")
+                    showStatus(EagleLocalization.text(en: "The style was applied successfully.", es: "El estilo se aplicó correctamente."), keepVisible: true)
                 } else {
                     passcodeThemeManager.message = EagleLocalization.text(en: "Finished with errors", es: "Terminado con errores")
-                    statusMessage = EagleLocalization.text(
+                    showStatus(EagleLocalization.text(
                         en: "Error: \(successCount) files were applied and \(failCount) failed.\n\n\(errors.joined(separator: "\n"))",
                         es: "Error: se aplicaron \(successCount) archivos y fallaron \(failCount).\n\n\(errors.joined(separator: "\n"))"
-                    )
+                    ), failed: true, keepVisible: true)
                 }
             }
         }
     }
 
     func restoreTheme() {
+        guard !processing && !passcodeThemeManager.isApplying else { return }
+        styleLoadID = UUID()
         guard access.isReady else {
-            statusMessage = EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero.")
+            showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
             return
         }
         processing = true
@@ -515,7 +550,7 @@ struct PasscodeView: View {
             guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo.")
+                    showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
             }
@@ -526,15 +561,32 @@ struct PasscodeView: View {
                 }
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = EagleLocalization.text(en: "The original digits were restored.", es: "Se restauraron los números originales.")
+                    selectedKeys.removeAll()
+                    loadedStyleName = nil
+                    showStatus(EagleLocalization.text(en: "The original digits were restored.", es: "Se restauraron los números originales."), keepVisible: true)
                 }
             } catch {
                 DispatchQueue.main.async {
                     processing = false
-                    statusMessage = "Error: \(error.localizedDescription)"
+                    showStatus(failureMessage(error), failed: true, keepVisible: true)
                 }
             }
         }
+    }
+
+    private func showStatus(_ message: String, failed: Bool = false, keepVisible: Bool = false) {
+        statusIsError = failed
+        if !message.isEmpty && !message.hasSuffix("…") {
+            let firstLine = message.components(separatedBy: "\n").first ?? message
+            EagleNotifications.shared.result(!failed, title: EagleLocalization.text(en: "Passcode", es: "Código"), message: firstLine)
+        }
+        // Notify on every result, including the same message twice. Keep restore
+        // results and detailed failures visible until the next operation.
+        statusMessage = keepVisible || message.contains("\n") || message.hasSuffix("…") ? message : ""
+    }
+
+    private func failureMessage(_ error: Error) -> String {
+        "\(EagleLocalization.text(en: "Error:", es: "Error:")) \(error.localizedDescription)"
     }
 }
 
@@ -630,8 +682,7 @@ private struct PasscodePreviewBackdrop: View {
 
 private struct PasscodeStatusBanner: View {
     let message: String
-
-    private var isError: Bool { message.hasPrefix("Error") }
+    let isError: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {

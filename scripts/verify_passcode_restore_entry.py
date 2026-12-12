@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Check the visible passcode restore flow and its explicit result state.
+
+The manager's backup/readback behavior is covered by the passcode restore tests.
+This check protects the screen wiring that lets a user reach that behavior.
+"""
+
+from pathlib import Path
+
+from eagle_project_paths import app_source_path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+view = (ROOT / app_source_path("views/tweaks/passcode/PasscodeView.swift")).read_text()
+
+
+def between(source: str, start: str, end: str) -> str:
+    assert source.count(start) == 1, (start, source.count(start))
+    left = source.index(start)
+    right = source.index(end, left + len(start))
+    return source[left:right]
+
+
+bar = between(view, ".safeAreaInset(edge: .bottom, spacing: 0)", ".eagleScreenBackdrop()")
+assert "EagleApplyBar(ready: access.isReady)" in bar
+assert "if !selectedKeys.isEmpty" in bar  # Apply may be hidden; Restore stays visible once prepared.
+assert 'en: "Restore original digits"' in bar
+assert "showRestoreConfirmation = true" in bar
+assert ".disabled(processing || passcodeThemeManager.isApplying)" in bar
+assert '.accessibilityIdentifier("eagle-passcode-restore-original")' in bar
+assert bar.index("showRestoreConfirmation = true") < bar.index(".accessibilityIdentifier")
+
+dialog = between(view, ".confirmationDialog(", ".sheet(item: $openedStyle)")
+assert 'en: "Restore saved digit images?"' in dialog
+assert "isPresented: $showRestoreConfirmation" in dialog
+assert "titleVisibility: .visible" in dialog
+assert "role: .destructive" in dialog
+assert ") { restoreTheme() }" in dialog
+assert 'en: "Return to the digit images Eagle saved before its first change. Your passcode number stays the same."' in dialog
+assert view.count("restoreTheme()") == 2  # Declaration and confirmed action only.
+
+restore = between(view, "    func restoreTheme() {", "    private func showStatus(")
+assert "guard !processing && !passcodeThemeManager.isApplying else { return }" in restore
+assert "styleLoadID = UUID()" in restore  # Invalidate an earlier gallery download.
+assert "guard access.isReady else" in restore
+assert "passcodeThemeManager.restoreAll(basePath: basePath)" in restore
+assert 'en: "The original digits were restored."' in restore
+assert "keepVisible: true" in restore
+assert "failed: true, keepVisible: true" in restore
+
+apply = between(view, "    func applyTheme() {", "    func restoreTheme() {")
+assert "styleLoadID = UUID()" in apply
+
+use_style = between(view, "    private func useStyle(", "    func handleFileImport(")
+assert "let requestID = UUID()" in use_style
+assert "styleLoadID = requestID" in use_style
+assert "let url = try await styleGallery.downloadAndImport(theme)" in use_style
+assert "guard styleLoadID == requestID, !processing && !passcodeThemeManager.isApplying else { return }" in use_style
+assert use_style.index("let url = try await") < use_style.index("guard styleLoadID == requestID,") < use_style.index("importPassthmFile(url: url,")
+assert "catch {\n            guard styleLoadID == requestID else { return }" in use_style
+
+status = between(view, "    private func showStatus(", "\n}\n\nstruct PasscodeKeyButton")
+assert "statusIsError = failed" in status
+assert "EagleNotifications.shared.result(!failed," in status
+assert 'statusMessage = keepVisible || message.contains("\\n") || message.hasSuffix("…") ? message : ""' in status
+assert status.index("EagleNotifications.shared.result(!failed,") < status.index("statusMessage = keepVisible")
+assert "PasscodeStatusBanner(message: statusMessage, isError: statusIsError)" in view
+assert "showStatus(EagleLocalization.text(en: \"The original digits were restored.\"" in restore
+assert "keepVisible: true" in restore
+assert 'hasPrefix("Error")' not in view
+
+for language in ("Chinese", "Russian", "Vietnamese"):
+    translations = (ROOT / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
+    for key in (
+        "Restore saved digit images?",
+        "Return to the digit images Eagle saved before its first change. Your passcode number stays the same.",
+        "Error:",
+    ):
+        assert f'"{key}": "' in translations, (language, key)
+
+print("PASS: visible passcode restore, confirmation, explicit result state and translations")

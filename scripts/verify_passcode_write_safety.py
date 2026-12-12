@@ -23,6 +23,7 @@ def block(text, marker):
 
 swift = r'''
 import Foundation
+import Darwin
 protocol ObservableObject {}
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])

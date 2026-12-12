@@ -75,7 +75,6 @@ payload = (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayloa
 assert "Data(SHA256.hash(data: data))" in payload
 assert payload.count("Data(SHA256.hash(data: data))") == 2
 for screen in [
-    "lara/views/tweaks/passcode/PasscodeView.swift",
     "lara/views/tweaks/passcode/PasscodeExploreView.swift",
     "lara/views/tweaks/passcode/PasscodeRepoView.swift",
 ]:
@@ -84,29 +83,8 @@ for screen in [
     changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
     if screen.endswith("PasscodeRepoView.swift"):
         changed = changed.replace("LaraL10n", "EagleLocalization")
-    # Visual polish only: Eagle's own loading mark, the compact gallery placeholder
-    # and a Dynamic Island on the passcode preview. Gallery transport is unchanged.
+    # Keep the gallery and repository screens exact; their transport is unchanged.
     visual_polish = {
-        "PasscodeView.swift": [
-            ("                    if styleGallery.isLoading {\n"
-             "                        ProgressView()\n",
-             "                    if styleGallery.isLoading {\n"
-             "                        EagleMarkSpinner(size: 18, color: .secondary)\n"),
-            ("                            .padding(.bottom, proxy.size.height * 0.05)\n"
-             "                            .accessibilityHidden(true)\n"
-             "                        }\n",
-             "                            .padding(.bottom, proxy.size.height * 0.05)\n"
-             "                            .accessibilityHidden(true)\n"
-             "                        }\n"
-             "\n"
-             "                        // The Dynamic Island, so the preview reads as a real iPhone.\n"
-             "                        Capsule(style: .continuous)\n"
-             "                            .fill(Color.black)\n"
-             "                            .frame(width: width * 0.31, height: width * 0.09)\n"
-             "                            .frame(maxHeight: .infinity, alignment: .top)\n"
-             "                            .padding(.top, width * 0.035)\n"
-             "                            .accessibilityHidden(true)\n"),
-        ],
         "PasscodeExploreView.swift": [
             ("ProgressView().controlSize(.large)", "EagleMarkSpinner(size: 34, color: .secondary)"),
             ("ProgressView().tint(.white)", "EagleMarkSpinner(size: 22, color: .white)"),
@@ -118,6 +96,22 @@ for screen in [
         assert changed.count(old) == 1, (screen, old)
         changed = changed.replace(old, new)
     assert changed == project_previous_project_banner((root / app_source_path(screen.removeprefix('lara/'))).read_text())
+
+# PasscodeView now has restore and explicit result-state controls. Protect its
+# gallery transport contract without tying that UI to an older full-file image.
+passcode = (root / app_source_path("views/tweaks/passcode/PasscodeView.swift")).read_text()
+assert "@ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared" in passcode
+assert "await styleGallery.loadThemes()" in passcode
+assert "PasscodeExploreView(access: access) { url in" in passcode
+assert "importPassthmFile(url: url, styleName: styleGallery.themes.first" in passcode
+assert "previewURL: styleGallery.previewURL(for: theme)" in passcode
+assert "isDownloading: styleGallery.isDownloading(theme)" in passcode
+assert "PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)" in passcode
+use_style = passcode.split("    private func useStyle(", 1)[1].split("    func handleFileImport(", 1)[0]
+assert "let url = try await styleGallery.downloadAndImport(theme)" in use_style
+assert use_style.index("await styleGallery.downloadAndImport(theme)") < use_style.index("importPassthmFile(url: url, styleName: theme.displayName)")
+assert "guard styleLoadID == requestID, !processing && !passcodeThemeManager.isApplying else { return }" in use_style
+assert "URLSession.shared" not in passcode and "PasscodeGalleryManager" not in passcode
 
 home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()
 assert home.count("""            .task {
