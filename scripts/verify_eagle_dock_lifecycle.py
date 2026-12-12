@@ -190,13 +190,13 @@ def swiftui_fixture(current):
     preferences = "\n".join(storage_declaration(current, name) for name in FIELDS)
     verified = declaration(current, "private var hasVerifiedDock: Bool")
     mapping = declaration(current, MAPPING_MARKER)
-    return "import Foundation\nimport SwiftUI\n" + r"""
+    return "import Foundation\nimport SwiftUI\nfunc find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { 0 }\n" + r"""
 private struct LifecycleBindingFixture: View {
     private typealias DockGalleryStyle = EagleDockGalleryBuiltInTheme
     @Environment(\.scenePhase) private var scenePhase
     private struct Download { var downloadingID: String? }
     private let remoteGallery = Download()
-""" + preferences + "\n" + verified + "\n" + mapping + "\n" + bindings + "\n" + "\n".join(fields) + "\nvar body: some View { Text(\"Fixture\")\n" + hooks + "\n}\n" + begin + """
+""" + preferences + "\n" + storage_declaration(current, "activeSpringBoardPID") + "\n" + verified + "\n" + mapping + "\n" + bindings + "\n" + "\n".join(fields) + "\nvar body: some View { Text(\"Fixture\")\n" + hooks + "\n}\n" + begin + """
     private func synchronizeRemoteSelection() {}
 }
 """
@@ -224,7 +224,7 @@ def main():
         fixture = work / "ExactLifecycleSwiftUI.swift"
         fixture.write_text(swiftui_fixture(current))
         from verify_eagle_dock_session import CORE_PATHS
-        paths = (*CORE_PATHS, CORE_PATH, app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"),
+        paths = (*CORE_PATHS, CORE_PATH, app_source_path("EagleCore/Features/EagleSpringBoardEffectIdentity.swift"), app_source_path("EagleCore/DockGallery/EagleDockGalleryBuiltInTheme.swift"),
                  app_source_path("EagleCore/DockGallery/EagleDockGalleryStoredSelection.swift"), app_source_path("classes/EagleStoredThemeValues.swift"))
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True, timeout=55).strip()
         subprocess.run(["xcrun", "--sdk", "iphoneos", "swiftc", *flags, "-typecheck", "-target", "arm64-apple-ios16.0",

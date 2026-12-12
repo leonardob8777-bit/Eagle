@@ -88,6 +88,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-preview-ownership-") as directory
         str(source), str(root / app_source_path("EagleAdapters/Files/EagleFilePreviewResources.swift")),
         str(root / app_source_path("EagleAdapters/Files/EagleFileReader.swift")),
         str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),
+        str(root / app_source_path("EagleCore/Access/EagleVFSOperationGate.swift")),
         "-o", str(executable),
     ], check=True, timeout=55)
     subprocess.run([str(executable), str(work)], check=True, timeout=20)

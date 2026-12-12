@@ -61,6 +61,19 @@ final class ReferenceEditor: EditorFixture {
 
 final class CurrentEditor: EditorFixture {
     var editor = EagleFileEditor()
+    var loadCalls = 0
+
+    // The production viewer now re-reads after a successful write. Complete
+    // that asynchronous read synchronously in this isolated UI fixture; the
+    // content reader and temporary-copy path have their own production tests.
+    func load() {
+        loadCalls += 1
+        preview = .text(editor.text, true)
+        if !readsbx {
+            exporturl = access.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
+            resources.retainCreatedFile(exporturl)
+        }
+    }
 }
 
 @main struct Checks {
@@ -129,6 +142,7 @@ final class CurrentEditor: EditorFixture {
                         previous.save()
                         current.save()
                         try equal(previous, current)
+                        precondition(current.loadCalls == (invalid || !succeeds ? 0 : 1))
                         if invalid {
                             precondition(current.access.calls.isEmpty && current.access.writes.isEmpty)
                             precondition(current.editor.isEditing && current.editor.originalText == "original contents")

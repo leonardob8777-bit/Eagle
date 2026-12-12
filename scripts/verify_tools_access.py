@@ -5,48 +5,25 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/ToolsView.swift")
-before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/ToolsView.swift"], cwd=root, text=True)
-for old, new, count in [
-    ("@ObservedObject private var mgr = laramgr.shared", "@ObservedObject var access: EagleToolsAccess", 1),
-    ("mgr.dsready", "access.isEngineReady", 4),
-    ("mgr.sbxready", "access.isSandboxReady", 3),
-    ("mgr.respring()", "access.requestRespring()", 1),
-    ("mgr.PPHelper()", "access.preparePocketPosterHashes()", 1),
-    ("mgr.sbxissuetoken(extClass: issueclass.rawValue, path: issuepath)",
-     "access.issueToken(extensionClass: issueclass.rawValue, path: issuepath)", 1),
-]:
-    assert before.count(old) == count, old
-    before = before.replace(old, new)
-old_token = '    @AppStorage("lara.sbx.issuedToken") private var token: String = ""'
-assert before.count(old_token) == 1
-before = before.replace(old_token, "    @AppStorage private var token: String", 1)
-token_init = '''
-    init(access: EagleToolsAccess, defaults: UserDefaults = .standard) {
-        self.access = access
-        EagleUtilityPreferences.migrateIssuedToken(defaults: defaults)
-        _token = AppStorage(
-            wrappedValue: EagleUtilityPreferences.issuedToken(defaults: defaults),
-            EagleUtilityPreferences.issuedTokenKey,
-            store: defaults
-        )
-    }
-'''
-marker = '    @State private var crashname: String = "SpringBoard"\n'
-assert before.count(marker) == 1
-before = before.replace(marker, marker + token_init, 1)
-assert before == project_previous_manager_name((root / path).read_text()), "Tools native diagnostics, UI or timing changed"
+current = (root / path).read_text()
+reviewed = subprocess.check_output(["git", "show", f"856a8306:{path}"], cwd=root, text=True)
+assert current == reviewed, "Tools changed since the reviewed preference migration"
+for binding in (
+    "@ObservedObject var access: EagleToolsAccess",
+    "access.isEngineReady", "access.isSandboxReady", "access.requestRespring()",
+    "access.preparePocketPosterHashes()",
+    "access.issueToken(extensionClass: issueclass.rawValue, path: issuepath)",
+    "EagleUtilityPreferences.migrateIssuedToken(defaults: defaults)",
+):
+    assert binding in current, binding
 host = app_source_path("views/tweaks/TweaksView.swift")
-before = subprocess.check_output(["git", "show", "08684ff:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
-before = before.replace('LaraL10n.', 'EagleLocalization.')
-assert before.count('NavigationLink("Extra Tools", destination: ToolsView())') == 1
-assert before.replace(
-    'NavigationLink("Extra Tools", destination: ToolsView())',
-    'NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))',
-) == project_previous_manager_name((root / host).read_text())
+host_current = (root / host).read_text()
+host_reviewed = subprocess.check_output(["git", "show", f"4587e5d0:{host}"], cwd=root, text=True)
+assert host_current == host_reviewed, "Tools host changed since reviewed recovery flow"
+assert 'NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))' in host_current
 
 swift = r'''
 import Combine

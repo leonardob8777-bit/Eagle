@@ -43,7 +43,11 @@ def main():
     expected = once(expected, init_line, init_line + '\n    remote_msg(proc, image, remote_sel(proc, "release"), 0, 0, 0, 0);')
     current = declaration(actual, marker)
     assert current == expected, "Overlay changed outside bundled-image acquisition and retained-image release"
-    assert once(actual, current, old) == before, "Native file changed outside the bounded overlay resource change"
+    # Later reviewed session-safety changes touched other functions in rc.m.
+    # Keep the overlay projection above and freeze the complete native file at
+    # the latest reviewed native commit rather than demanding the 8c5b54a cut.
+    reviewed = subprocess.check_output(["git", "show", f"afeb2b87:{path}"], cwd=root, text=True)
+    assert actual == reviewed, "Native file changed since the reviewed session-safety commit"
     helper_marker = "static uint64_t eagle_build_remote_image("
     assert declaration(actual, helper_marker) == declaration(before, helper_marker), "Existing image-transfer primitive changed"
     view = (root / app_source_path("views/tweaks/RemoteView.swift")).read_text()

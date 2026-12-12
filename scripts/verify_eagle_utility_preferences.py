@@ -35,7 +35,12 @@ def main():
     expected = once(previous, '    private let pendingFixupKey = "lara.iconThemes.pendingFixup"',
                     "    private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey")
     expected = once(expected, "    private init() {\n", "    private init() {\n        EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)\n")
-    assert icons == expected, "Icon manager changed outside the pending-fixup binding"
+    migration_cut = subprocess.check_output(["git", "show", f"856a8306:{icons_path}"], cwd=root, text=True)
+    assert expected == migration_cut, "Historical icon preference migration changed"
+    reviewed = subprocess.check_output(["git", "show", f"18a6cdf3:{icons_path}"], cwd=root, text=True)
+    assert icons == reviewed, "Icon manager changed since reviewed import-safety baseline"
+    assert 'private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey' in icons
+    assert 'EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)' in icons
     helper = root / app_source_path("EagleAdapters/Preferences/EagleUtilityPreferences.swift")
     assert [line for line in helper.read_text().splitlines() if line.startswith("import ")] == ["import Foundation"]
     harness = """import Foundation

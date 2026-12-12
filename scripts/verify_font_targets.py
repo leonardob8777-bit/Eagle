@@ -5,7 +5,6 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_source
 
 root = Path(__file__).resolve().parents[1]
 reference = '546c23c'
@@ -20,7 +19,13 @@ removed = [
 for line in removed:
     assert manager.count(line) == 1
     manager = manager.replace(line, '', 1)
-assert manager == project_previous_manager_source((root / manager_path).read_text()), 'Manager engine or other state changed'
+assert manager == subprocess.check_output(['git', 'show', 'd281128:lara/classes/laramgr.swift'], cwd=root, text=True), \
+    'Historical font removal cut changed'
+# Keep the historical font-removal cut above, then compare today's manager to
+# its latest reviewed safety commit so unrelated hardening remains intact.
+reviewed = subprocess.check_output(['git', 'show', f'a9146bb5:{manager_path}'], cwd=root, text=True)
+assert (root / manager_path).read_text() == reviewed, 'Manager changed since reviewed safety baseline'
+assert all(line.strip() not in reviewed for line in removed), 'Legacy font destinations returned to manager'
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
 view_path = app_source_path('views/tweaks/FontPicker.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:{historic_view_path}'], cwd=root, text=True)

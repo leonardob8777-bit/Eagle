@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from eagle_project_paths import app_source_path
+
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="eagle-sandbox-token-qa-") as directory:
@@ -52,8 +54,8 @@ print("PASS: sandbox token adapter results and native string ownership")
     subprocess.run(
         [
             "xcrun", "swiftc", "-swift-version", "5",
-            str(root / "lara/EagleCore/Access/EagleSandboxTokenAccess.swift"),
-            str(root / "lara/EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift"),
+            str(root / app_source_path("EagleCore/Access/EagleSandboxTokenAccess.swift")),
+            str(root / app_source_path("EagleAdapters/Access/EagleDarkSwordSandboxTokens.swift")),
             str(main), "-o", str(binary),
         ],
         check=True,

@@ -5,7 +5,6 @@ import hashlib
 import subprocess
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,16 +73,15 @@ def main():
         except AssertionError:
             continue
         raise AssertionError('Accepted status regression: ' + before)
-    # The manager has been deliberately decomposed since the original status-bar
-    # change. Pin this audit's reference; its dedicated lifecycle gates validate
-    # those extracted coordinators separately.
+    # The manager has since gained reviewed safety changes. Freeze its latest
+    # reviewed source while the focused assertions above protect status-bar UI.
     manager_path = app_source_path('classes/EagleAccessManager.swift')
-    reference_manager = subprocess.check_output(['git', 'show', '586a55d:lara/classes/laramgr.swift'], cwd=ROOT)
-    current_manager = project_previous_manager_source((ROOT / manager_path).read_bytes().decode()).encode()
+    reference_manager = subprocess.check_output(['git', 'show', f'a9146bb5:{manager_path}'], cwd=ROOT)
+    current_manager = (ROOT / manager_path).read_bytes()
     assert current_manager == reference_manager
     assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
-    print('PASS: manager matches audit reference 586a55d after type/writer name projection and original entitlement hash is preserved; these checks do not replace rendering tests')
+    print('PASS: manager matches reviewed safety reference a9146bb5 and entitlement hash is preserved; these checks do not replace rendering tests')
 
 
 if __name__ == '__main__':

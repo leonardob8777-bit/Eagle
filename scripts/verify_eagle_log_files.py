@@ -11,9 +11,10 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
-from verify_eagle_engine_preferences import project_engine_preferences
+from verify_eagle_engine_preferences import verify_sources as verify_engine_preference_sources
 
 REFERENCE = "a76dde3"
+NATIVE_BASELINES = {"utils.m": "a9146bb5", "darksword.m": "081a4c87"}
 PATHS = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
 LOGGER = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
 HEADER = app_source_path("EagleServices/Diagnostics/EagleNativeLogNames.h")
@@ -25,6 +26,10 @@ def once(source, old, new):
 
 
 def verify_sources(root):
+    # The preference and log-hardening changes followed the original log-path
+    # cut. Check their current contracts, then freeze the complete native files
+    # at their last reviewed commits instead of projecting an obsolete diff.
+    verify_engine_preference_sources(root)
     header = (root / HEADER).read_text()
     paths = (root / PATHS).read_text()
     native_name = re.search(r'^#define EAGLE_CURRENT_LOG_FILENAME @"([^"]+)"$', header, re.M)
@@ -47,14 +52,11 @@ def verify_sources(root):
             ["git", "show", f"8c5b54a:{path}"], cwd=root, text=True
         )
         assert frozen_log_cut == expected, "Frozen native log-path cut changed: " + filename
-        if filename == "utils.m":
-            expected = project_engine_preferences(frozen_log_cut, filename)
-        else:
-            expected = once(expected,
-                            'open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644)',
-                            'EagleOpenNativeLogFile(path.fileSystemRepresentation)')
         current = (root / path).read_text()
-        assert current == expected, "Native source changed beyond its log path and checked preference wiring: " + filename
+        reviewed = subprocess.check_output(
+            ["git", "show", f"{NATIVE_BASELINES[filename]}:{path}"], cwd=root, text=True
+        )
+        assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
     assert "return EagleLogFiles(directory: docs).current" in view
