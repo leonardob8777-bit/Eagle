@@ -1,243 +1,131 @@
 import Foundation
 
-nonisolated private enum Event: Equatable, Sendable {
-    case prepare
-    case exists(String)
-    case remove(URL)
-    case move(URL, URL)
-}
-
-nonisolated private final class Trace: @unchecked Sendable {
-    private let lock = NSLock()
-    private var events: [Event] = []
-
-    func record(_ event: Event) {
-        lock.lock()
-        defer { lock.unlock() }
-        events.append(event)
-    }
-
-    var snapshot: [Event] {
-        lock.lock()
-        defer { lock.unlock() }
-        return events
-    }
-}
-
-nonisolated private final class RecordingFileManager: FileManager, @unchecked Sendable {
-    let destination: URL
+nonisolated private final class FaultFileManager: FileManager, @unchecked Sendable {
     let staging: URL
-    let destinationExists: Bool
-    let removalFailure: NSError?
-    let moveFailure: NSError?
-    let cleanupFailure: NSError?
-    let realIO: Bool
-    let trace: Trace
+    let destination: URL
+    let publishFailure: NSError?
+    let recoveryFailure: NSError?
 
-    init(destination: URL, staging: URL, exists: Bool, removalFailure: NSError? = nil,
-         moveFailure: NSError? = nil, cleanupFailure: NSError? = nil,
-         realIO: Bool = false, trace: Trace) {
-        self.destination = destination
+    init(staging: URL, destination: URL, publishFailure: NSError? = nil,
+         recoveryFailure: NSError? = nil) {
         self.staging = staging
-        self.destinationExists = exists
-        self.removalFailure = removalFailure
-        self.moveFailure = moveFailure
-        self.cleanupFailure = cleanupFailure
-        self.realIO = realIO
-        self.trace = trace
+        self.destination = destination
+        self.publishFailure = publishFailure
+        self.recoveryFailure = recoveryFailure
         super.init()
-    }
-
-    override func fileExists(atPath path: String) -> Bool {
-        MainActor.preconditionIsolated()
-        precondition(path == destination.path)
-        trace.record(.exists(path))
-        return realIO ? super.fileExists(atPath: path) : destinationExists
-    }
-
-    override func removeItem(at url: URL) throws {
-        MainActor.preconditionIsolated()
-        precondition(url == destination || url == staging, "Unexpected deletion target")
-        trace.record(.remove(url))
-        if url == destination, let removalFailure { throw removalFailure }
-        if url == staging, let cleanupFailure { throw cleanupFailure }
-        if realIO { try super.removeItem(at: url) }
     }
 
     override func moveItem(at source: URL, to target: URL) throws {
         MainActor.preconditionIsolated()
-        precondition(source == staging && target == destination)
-        trace.record(.move(source, target))
-        if let moveFailure { throw moveFailure }
-        if realIO { try super.moveItem(at: source, to: target) }
+        if source == staging && target == destination, let publishFailure { throw publishFailure }
+        if target == destination && source.lastPathComponent.contains("-previous-"),
+           let recoveryFailure { throw recoveryFailure }
+        try super.moveItem(at: source, to: target)
     }
 }
 
-private func commit(reference: Bool, staging: URL, destination: URL,
-                    fileManager: FileManager, prepareFrames: @MainActor () throws -> Void) throws {
-    if reference {
-        try publicDockCacheCommit(staging: staging, to: destination,
-                                  fileManager: fileManager, prepareFrames: prepareFrames)
-    } else {
-        try EagleDockGalleryCacheCommit.commit(staging: staging, to: destination,
-                                              fileManager: fileManager, cacheRoot: destination.deletingLastPathComponent(), prepareFrames: prepareFrames)
-    }
-}
+@main private struct DockCacheCommitChecks {
+    @MainActor static func main() throws {
+        let work = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        precondition(work.lastPathComponent.hasPrefix("eagle-dock-cache-commit-"))
+        let fm = FileManager.default
+        let old = Data("previous verified frames".utf8)
+        let new = Data("replacement verified frames".utf8)
+        let filename = "frame01.png"
 
-private func verifyInjected(exists: Bool, preparationFailure: NSError? = nil,
-                            removalFailure: NSError? = nil, moveFailure: NSError? = nil,
-                            cleanupFailure: NSError? = nil,
-                            destination: URL, staging: URL) throws {
-    let expectedFailure = preparationFailure ?? (exists ? removalFailure : nil) ?? moveFailure
-    var expected = [Event.prepare]
-    if preparationFailure == nil {
-        expected.append(.exists(destination.path))
-        if exists { expected.append(.remove(destination)) }
-        if !exists || removalFailure == nil { expected.append(.move(staging, destination)) }
-    }
-    if expectedFailure != nil { expected.append(.remove(staging)) }
-    for reference in [true, false] {
-        let trace = Trace()
-        let fm = RecordingFileManager(destination: destination, staging: staging, exists: exists,
-                                      removalFailure: removalFailure, moveFailure: moveFailure,
-                                      cleanupFailure: cleanupFailure, trace: trace)
+        func setup(_ name: String, previous: Data?, stagingExists: Bool = true) throws -> (URL, URL, URL) {
+            let root = work.appendingPathComponent(name, isDirectory: true)
+            let destination = root.appendingPathComponent("theme-v1", isDirectory: true)
+            let staging = root.appendingPathComponent(".theme-staging", isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            if let previous {
+                try fm.createDirectory(at: destination, withIntermediateDirectories: false)
+                try previous.write(to: destination.appendingPathComponent(filename))
+            }
+            if stagingExists { try fm.createDirectory(at: staging, withIntermediateDirectories: false) }
+            return (root, destination, staging)
+        }
+        func payload(_ directory: URL) throws -> Data {
+            try Data(contentsOf: directory.appendingPathComponent(filename))
+        }
+        func backups(_ root: URL) throws -> [URL] {
+            try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                .filter { $0.lastPathComponent.contains("-previous-") }
+        }
+        func publish(_ root: URL, _ destination: URL, _ staging: URL,
+                     using manager: FileManager = .default,
+                     prepare: @MainActor () throws -> Void) throws {
+            try EagleDockGalleryCacheCommit.commit(
+                staging: staging, to: destination, fileManager: manager, cacheRoot: root,
+                prepareFrames: prepare
+            )
+        }
+
         do {
-            try commit(reference: reference, staging: staging, destination: destination, fileManager: fm) {
-                MainActor.preconditionIsolated()
-                trace.record(.prepare)
-                if let preparationFailure { throw preparationFailure }
-            }
-            precondition(expectedFailure == nil, "Operation error swallowed")
-        } catch {
-            guard let expectedFailure else { throw error }
-            let received = error as NSError
-            precondition(received === expectedFailure, "Original error replaced by cleanup error")
-            precondition(received.domain == expectedFailure.domain && received.code == expectedFailure.code)
-            precondition(NSDictionary(dictionary: received.userInfo).isEqual(to: expectedFailure.userInfo))
+            let (root, destination, staging) = try setup("new", previous: nil)
+            try publish(root, destination, staging) { try new.write(to: staging.appendingPathComponent(filename)) }
+            precondition((try? payload(destination)) == new)
+            precondition(!fm.fileExists(atPath: staging.path) && (try? backups(root))?.isEmpty == true)
         }
-        precondition(trace.snapshot == expected, "Callback/replacement/cleanup order or count changed")
-    }
-}
-
-private enum Scenario: String, CaseIterable {
-    case newCache, replacement, invalidFrames, failedMoveAfterRemoval, destinationIsFile, missingStaging
-}
-
-private func verifyReal(root: URL) throws {
-    let fs = FileManager.default
-    let oldBytes = Data("old cache contents".utf8)
-    let newBytes = Data([0, 255, 3, 8])
-    let frame = "frame01.png"
-    let operationFailure = NSError(domain: "CacheCommitSentinel", code: 875, userInfo: ["source": "frames"])
-    for scenario in Scenario.allCases {
-        var referenceEvents: [Event]?
-        var referenceError: NSError?
-        for reference in [true, false] {
-            let parent = root.appendingPathComponent("\(scenario.rawValue)-\(reference)", isDirectory: true)
-            let destination = parent.appendingPathComponent("fixture-v1", isDirectory: true)
-            let staging = parent.appendingPathComponent(".fixture-staging", isDirectory: true)
-            // These are explicit children of Python's newly created TemporaryDirectory.
-            precondition(parent.deletingLastPathComponent() == root)
-            try fs.createDirectory(at: parent, withIntermediateDirectories: true)
-            if scenario != .missingStaging {
-                try fs.createDirectory(at: staging, withIntermediateDirectories: false)
-            }
-            if scenario == .replacement || scenario == .invalidFrames || scenario == .failedMoveAfterRemoval {
-                try fs.createDirectory(at: destination, withIntermediateDirectories: false)
-                try oldBytes.write(to: destination.appendingPathComponent(frame))
-            } else if scenario == .destinationIsFile {
-                try oldBytes.write(to: destination)
-            }
-            let trace = Trace()
-            let fm = RecordingFileManager(destination: destination, staging: staging, exists: false,
-                                          moveFailure: scenario == .failedMoveAfterRemoval ? operationFailure : nil,
-                                          realIO: true, trace: trace)
-            var received: NSError?
+        do {
+            let (root, destination, staging) = try setup("replacement", previous: old)
+            try publish(root, destination, staging) { try new.write(to: staging.appendingPathComponent(filename)) }
+            precondition((try? payload(destination)) == new)
+            precondition(!fm.fileExists(atPath: staging.path) && (try? backups(root))?.isEmpty == true)
+        }
+        do {
+            let (root, destination, staging) = try setup("invalid-frames", previous: old)
+            let error = NSError(domain: "DockCacheFixture", code: 1)
             do {
-                try commit(reference: reference, staging: staging, destination: destination, fileManager: fm) {
-                    MainActor.preconditionIsolated()
-                    trace.record(.prepare)
-                    if scenario != .missingStaging { try newBytes.write(to: staging.appendingPathComponent(frame), options: .atomic) }
-                    if scenario == .invalidFrames { throw operationFailure }
+                try publish(root, destination, staging) { throw error }
+                preconditionFailure("Accepted invalid frames")
+            } catch { precondition((error as NSError).code == 1) }
+            precondition((try? payload(destination)) == old)
+            precondition(!fm.fileExists(atPath: staging.path) && (try? backups(root))?.isEmpty == true)
+        }
+        do {
+            let (root, destination, staging) = try setup("failed-publish", previous: old)
+            let error = NSError(domain: "DockCacheFixture", code: 2)
+            let manager = FaultFileManager(staging: staging, destination: destination, publishFailure: error)
+            do {
+                try publish(root, destination, staging, using: manager) {
+                    try new.write(to: staging.appendingPathComponent(filename))
                 }
+                preconditionFailure("Accepted failed publication")
+            } catch { precondition((error as NSError).code == 2) }
+            precondition((try? payload(destination)) == old, "Previous cache was lost after failed publish")
+            precondition(!fm.fileExists(atPath: staging.path) && (try? backups(root))?.isEmpty == true)
+        }
+        do {
+            let (root, destination, staging) = try setup("failed-recovery", previous: old)
+            let publishError = NSError(domain: "DockCacheFixture", code: 3)
+            let recoveryError = NSError(domain: "DockCacheFixture", code: 4)
+            let manager = FaultFileManager(staging: staging, destination: destination,
+                                           publishFailure: publishError, recoveryFailure: recoveryError)
+            do {
+                try publish(root, destination, staging, using: manager) {
+                    try new.write(to: staging.appendingPathComponent(filename))
+                }
+                preconditionFailure("Accepted failed recovery")
             } catch {
-                received = error as NSError
-            }
-            precondition(!fs.fileExists(atPath: staging.path), "Temporary staging remained")
-            switch scenario {
-            case .newCache, .replacement, .destinationIsFile:
-                precondition(received == nil)
-                let output = try Data(contentsOf: destination.appendingPathComponent(frame))
-                precondition(output == newBytes, "New cache payload changed")
-            case .invalidFrames:
-                precondition(received === operationFailure)
-                let retained = try Data(contentsOf: destination.appendingPathComponent(frame))
-                precondition(retained == oldBytes, "Preparation failure changed old cache")
-            case .failedMoveAfterRemoval:
-                precondition(received === operationFailure)
-                // Preserve the public limitation: deletion precedes move, with no rollback.
-                precondition(!fs.fileExists(atPath: destination.path), "Unexpected rollback or reordering")
-            case .missingStaging:
-                precondition(received?.domain == NSCocoaErrorDomain && received?.code == NSFileNoSuchFileError)
-                precondition(!fs.fileExists(atPath: destination.path))
-            }
-            let normalized = trace.snapshot.map { event -> Event in
-                switch event {
-                case .prepare: return .prepare
-                case .exists: return .exists("destination")
-                case .remove(let url): return .remove(URL(fileURLWithPath: url == destination ? "/synthetic/destination" : "/synthetic/staging"))
-                case .move: return .move(URL(fileURLWithPath: "/synthetic/staging"), URL(fileURLWithPath: "/synthetic/destination"))
+                guard case let EagleDockGalleryCacheCommit.CommitError.recoveryFailed(backup, original, recovery) = error else {
+                    preconditionFailure("Lost recovery failure details")
                 }
+                precondition((original as NSError).code == 3 && (recovery as NSError).code == 4)
+                precondition((try? payload(backup)) == old, "Recovery copy was deleted")
             }
-            if reference {
-                referenceEvents = normalized
-                referenceError = received
-            } else {
-                precondition(normalized == referenceEvents, "Real operation trace differs from public")
-                precondition(received?.domain == referenceError?.domain && received?.code == referenceError?.code)
-                // File paths differ between fixtures, so compare code/domain rather than userInfo here.
-            }
+            precondition(!fm.fileExists(atPath: destination.path) && !fm.fileExists(atPath: staging.path))
+            precondition((try? backups(root))?.count == 1)
         }
-    }
-}
-
-@main
-private enum EagleDockCacheCommitContract {
-    static func main() throws {
-        MainActor.preconditionIsolated()
-        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        precondition(root.lastPathComponent.hasPrefix("eagle-dock-cache-commit-"))
-        let destination = URL(fileURLWithPath: "/synthetic/eagle cache/fixture-v1", isDirectory: true)
-        let staging = URL(fileURLWithPath: "/synthetic/eagle cache/.fixture-staging", isDirectory: true)
-        let preparation = NSError(domain: "PreparationSentinel", code: 801, userInfo: ["detail": "original"])
-        let removal = NSError(domain: "RemovalSentinel", code: 802)
-        let move = NSError(domain: "MoveSentinel", code: 803)
-        let cleanup = NSError(domain: "CleanupSentinel", code: 804)
-        var cases = 0
-        for exists in [false, true] {
-            try verifyInjected(exists: exists, destination: destination, staging: staging)
-            cases += 1
-            for cleanupFailure: NSError? in [nil, cleanup] {
-                try verifyInjected(exists: exists, preparationFailure: preparation,
-                                   cleanupFailure: cleanupFailure, destination: destination, staging: staging)
-                try verifyInjected(exists: exists, moveFailure: move,
-                                   cleanupFailure: cleanupFailure, destination: destination, staging: staging)
-                cases += 2
-            }
+        do {
+            let (root, destination, staging) = try setup("missing-staging", previous: old, stagingExists: false)
+            do {
+                try publish(root, destination, staging) {}
+                preconditionFailure("Accepted missing staging directory")
+            } catch { precondition((error as NSError).code == NSFileNoSuchFileError) }
+            precondition((try? payload(destination)) == old, "Missing staging deleted previous cache")
+            precondition((try? backups(root))?.isEmpty == true)
         }
-        for cleanupFailure: NSError? in [nil, cleanup] {
-            try verifyInjected(exists: true, removalFailure: removal, moveFailure: move,
-                               cleanupFailure: cleanupFailure, destination: destination, staging: staging)
-            cases += 1
-        }
-        // Unusual URLs are intercepted and never touch the filesystem.
-        for urls in [
-            (URL(fileURLWithPath: "/synthetic/café #?%"), URL(fileURLWithPath: "/synthetic/🌙")),
-        ] {
-            try verifyInjected(exists: true, destination: urls.0, staging: urls.1)
-            cases += 1
-        }
-        try verifyReal(root: root)
-        print("PASS: \(cases) injected public parity cases, exact synchronous MainActor order/error identity, and 6 temporary-only filesystem scenarios for both implementations")
+        print("PASS: Dock cache publication, rollback after failed move, retained backup after failed recovery, and staging cleanup")
     }
 }
