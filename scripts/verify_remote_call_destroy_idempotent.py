@@ -23,8 +23,52 @@ def method(source: str, signature: str) -> str:
     return source[start:cursor]
 
 
+def braced_block(source: str, marker: str) -> str:
+    assert marker in source, f"Missing source block: {marker}"
+    start = source.index(marker)
+    cursor = source.index("{", start) + 1
+    depth = 1
+    while depth:
+        assert cursor < len(source), f"Unclosed source block: {marker}"
+        depth += (source[cursor] == "{") - (source[cursor] == "}")
+        cursor += 1
+    return source[start:cursor]
+
+
 root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("kexploit/TaskRop/RemoteCall.m")).read_text()
+setter = method(
+    source,
+    "- (BOOL)setExceptionPortOnThread:(mach_port_t)exceptionPort forThread:(uint64_t)currThread useMigFilterBypass:(BOOL)useMigFilterBypass",
+)
+initializer = method(
+    source,
+    "- (int)initRemoteCallForProcess:(const char *)process useMigFilterBypass:(BOOL)useMigFilterBypass",
+)
+quarantine = method(source, "- (void)quarantineUncertainNonIOS16ExceptionSetup:(NSString *)reason")
+teardown = method(source, "- (int)destroyRemoteCall")
+
+# The teardown fixture below exercises the actual implementation. These source
+# guards also bind its sticky flag to the production failure and retry sites.
+assert "_nonIOS16ExceptionSetupUncertain = true;" in quarantine
+assert "sessionUnhealthy:YES" in quarantine
+for marker in ("if (!threadresume(machThread))", "if (!success)"):
+    assert "quarantineUncertainNonIOS16ExceptionSetup:" in braced_block(setter, marker), marker
+for marker in (
+    "if (![self setExceptionPortOnThread:firstExceptionPort forThread:currThread useMigFilterBypass:useMigFilterBypass])",
+    "if (![self setExceptionPortOnThread:secondExceptionPort forThread:_callThreadAddr useMigFilterBypass:useMigFilterBypass])",
+):
+    failure = braced_block(initializer, marker)
+    guard = braced_block(failure, "if (_nonIOS16ExceptionSetupUncertain)")
+    assert "[self destroyRemoteCall];" in guard and "return -1;" in guard, marker
+failed_injection = braced_block(initializer, "if (!injectguardexc(currThread, guardCode))")
+assert "quarantineUncertainNonIOS16ExceptionSetup:" in failed_injection
+assert "[self destroyRemoteCall];" in failed_injection and "return -1;" in failed_injection
+assert "!_nonIOS16ExceptionSetupUncertain" in teardown.split("BOOL remoteCleanupSafe =", 1)[1].split(";", 1)[0]
+assert "_nonIOS16ExceptionSetupUncertain" in teardown.split("BOOL retainExceptionPorts =", 1)[1].split(";", 1)[0]
+assert "if (!_nonIOS16ExceptionSetupUncertain && _mainThreadHandlerInstalled &&" in teardown
+assert "if (!rc_is_ios16() && !_nonIOS16ExceptionSetupUncertain)" in teardown
+assert "if (!_nonIOS16ExceptionSetupUncertain) _dummyThread = NULL;" in teardown
 methods = "\n".join(
     method(source, signature)
     for signature in (
@@ -159,6 +203,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     int _destroyResult;
     bool _nativeLeaseRegistered;
     bool _firstPortSetupAttempted;
+    bool _nonIOS16ExceptionSetupUncertain;
     bool _ios16DummyPortSetupAttempted;
     bool _success;
     bool _sessionUnhealthy;
@@ -505,6 +550,72 @@ int main(void) {
         failChecked64AtCall = 0;
 
         isIOS16 = NO;
+        // A non-iOS16 session without setup uncertainty uses ordinary cleanup.
+        RemoteCall *cleanNon16 = [RemoteCall new];
+        cleanNon16->_nativeLeaseRegistered = true;
+        cleanNon16->_success = true;
+        cleanNon16->_trojanMem = 0x4900;
+        cleanNon16->_firstExceptionPort = 49;
+        cleanNon16->_secondExceptionPort = 50;
+        Effects beforeCleanNon16 = effects;
+        assert([cleanNon16 destroyRemoteCall] == 0);
+        assert(effects.remoteCalls == beforeCleanNon16.remoteCalls + 1 &&
+               effects.portDestructs == beforeCleanNon16.portDestructs + 2 &&
+               effects.leaseFailures == beforeCleanNon16.leaseFailures);
+        Effects afterCleanNon16 = effects;
+        assert([cleanNon16 destroyRemoteCall] == 0);
+        cleanNon16 = nil;
+        assert_no_more_effects(afterCleanNon16);
+
+        // A prior setter/injection failure remains unsafe even if a later
+        // candidate appeared to initialize successfully. Never send remote
+        // cleanup or destroy ports once the uncertainty flag is set.
+        RemoteCall *uncertainNon16 = [RemoteCall new];
+        uncertainNon16->_nativeLeaseRegistered = true;
+        uncertainNon16->_success = true;
+        uncertainNon16->_trojanMem = 0x4A00;
+        uncertainNon16->_firstExceptionPort = 51;
+        uncertainNon16->_secondExceptionPort = 52;
+        uncertainNon16->_dummyThread = pthread_self();
+        uncertainNon16->_mainThreadHandlerInstalled = true;
+        uncertainNon16->_nonIOS16ExceptionSetupUncertain = true;
+        Effects beforeUncertainNon16 = effects;
+        assert([uncertainNon16 destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeUncertainNon16.remoteCalls &&
+               effects.portDestructs == beforeUncertainNon16.portDestructs &&
+               effects.leaseFailures == beforeUncertainNon16.leaseFailures + 1 &&
+               effects.errorRecords == beforeUncertainNon16.errorRecords + 1 &&
+               effects.threadCancels == beforeUncertainNon16.threadCancels &&
+               effects.handlerRemovals == beforeUncertainNon16.handlerRemovals);
+        assert(uncertainNon16->_firstExceptionPort == 51 &&
+               uncertainNon16->_secondExceptionPort == 52 &&
+               uncertainNon16->_dummyThread != NULL &&
+               uncertainNon16->_mainThreadHandlerInstalled);
+        Effects afterUncertainNon16 = effects;
+        assert([uncertainNon16 destroyRemoteCall] == -1);
+        uncertainNon16 = nil;
+        assert_no_more_effects(afterUncertainNon16);
+
+        // The same uncertainty must also block pthread_exit on an extra
+        // remote thread; replying to that call would not prove its exit.
+        RemoteCall *uncertainExtraNon16 = [RemoteCall new];
+        uncertainExtraNon16->_nativeLeaseRegistered = true;
+        uncertainExtraNon16->_success = true;
+        uncertainExtraNon16->_creatingExtraThread = true;
+        uncertainExtraNon16->_trojanMem = 0x4B00;
+        uncertainExtraNon16->_firstExceptionPort = 53;
+        uncertainExtraNon16->_secondExceptionPort = 54;
+        uncertainExtraNon16->_nonIOS16ExceptionSetupUncertain = true;
+        Effects beforeUncertainExtra = effects;
+        assert([uncertainExtraNon16 destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeUncertainExtra.remoteCalls &&
+               effects.portDestructs == beforeUncertainExtra.portDestructs &&
+               effects.leaseFailures == beforeUncertainExtra.leaseFailures + 1);
+        Effects afterUncertainExtra = effects;
+        assert([uncertainExtraNon16 destroyRemoteCall] == -1);
+        uncertainExtraNon16 = nil;
+        assert_no_more_effects(afterUncertainExtra);
+
         RemoteCall *third = [RemoteCall new];
         third->_nativeLeaseRegistered = true;
         third->_dummyThread = pthread_self();

@@ -461,3 +461,39 @@ lecturas parciales, fallos de socket y bloqueo, cero válido, contención entre
 hilos, identidad del puerto, restauración y cuarentena. Ninguna de estas
 comprobaciones acredita una restauración en un iPhone físico ni habilita
 iOS 26 por sí sola.
+
+### Octava revisión: fallos parciales del handler fuera de iOS 16
+
+La rama `experiment/eagle-non16-exception-quarantine` conserva la base de
+lecturas comprobadas y evita que una inicialización continúe cuando pudo
+quedar instalado un handler en un hilo anterior. Si el helper de
+`thread_set_exception_ports` pudo reanudarse pero el método no observa el
+intercambio esperado, la sesión se marca insegura. También se detiene tras
+un fallo de `injectguardexc` posterior a un setter que informó éxito. La
+misma regla corta el reintento del segundo puerto cuando su primer intento
+dejó el estado incierto. El teardown conserva ambos puertos y contamina la
+reserva nativa en estos casos, incluso si un llamador llegara a marcar la
+sesión como inicializada.
+Una sesión así tampoco vuelve a intentar retirar el handler principal ni
+cancela el hilo dummy que todavía podría usar el helper.
+
+El indicador de éxito heredado del setter sigue significando únicamente
+que se intentó la escritura del `tro` en la pila del helper. No confirma la
+instalación o retirada física del handler en el hilo remoto. Del mismo modo,
+la respuesta a `pthread_exit` con timeout negativo no confirma la salida
+del hilo. Una solución completa requiere recibos de los handlers, lectura
+posterior y prueba de terminación del hilo por versión y dispositivo. La
+restauración heredada del hilo original todavía responde a un mensaje del
+primer puerto sin comprobar la identidad de su hilo; permanece como límite
+explícito de esta rama de laboratorio. Esta
+revisión permanece aislada y no autoriza afirmar compatibilidad física con
+iOS 26 ni independencia de DarkSword.
+
+El build Release sin firma para iOS `arm64e` y la suite integrada terminaron
+correctamente: **311/311** comprobaciones, con ocho exclusiones declaradas.
+El fixture ejecuta el teardown nativo real con una sesión limpia y varias
+sesiones inciertas; comprueba puertos, hilo dummy, limpieza remota,
+cuarentena e idempotencia. Para los puntos de fallo del setter y la
+inicialización comprueba la estructura del código, sin ejecutar un setter
+remoto ni reproducir una carrera real. Esas pruebas y la compilación no
+sustituyen las pruebas físicas de aplicación, restauración y reinicio.
