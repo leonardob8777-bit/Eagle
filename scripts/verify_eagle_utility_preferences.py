@@ -38,9 +38,12 @@ def main():
     migration_cut = subprocess.check_output(["git", "show", f"856a8306:{icons_path}"], cwd=root, text=True)
     assert expected == migration_cut, "Historical icon preference migration changed"
     reviewed = subprocess.check_output(["git", "show", f"e2d3fece:{icons_path}"], cwd=root, text=True)
-    assert icons == reviewed, "Icon manager changed since reviewed backup preflight"
-    assert 'private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey' in icons
-    assert 'EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)' in icons
+    # Icon import and recovery have their own fixtures. Pin the migration entry
+    # point here so those independent fixes do not stale the preference check.
+    assert declaration(icons, "    private init()") == declaration(reviewed, "    private init()"), \
+        "Icon preference initialization changed since review"
+    assert icons.count('private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey') == 1
+    assert icons.count('EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)') == 1
     helper = root / app_source_path("EagleAdapters/Preferences/EagleUtilityPreferences.swift")
     assert [line for line in helper.read_text().splitlines() if line.startswith("import ")] == ["import Foundation"]
     harness = """import Foundation
@@ -74,7 +77,7 @@ import SwiftUI
                 subprocess.run([str(binary), suite, phase], check=True, timeout=60)
         finally:
             subprocess.run([str(binary), suite, "cleanup"], check=True, timeout=30)
-    print("PASS: exact Tools/icon source boundaries and actual AppStorage constructor; no native readiness or token operation")
+    print("PASS: Tools binding, Icon preference initialization and actual AppStorage constructor; no native readiness or token operation")
 
 
 if __name__ == "__main__":

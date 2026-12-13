@@ -16,6 +16,11 @@ nonisolated final class FailingMoveFileManager: FileManager, @unchecked Sendable
 @main struct Checks {
     static func main() throws {
         let fm = FileManager.default
+        precondition(EagleIconThemeDirectoryPublisher.sanitizedName("Blue / Night") == "Blue _ Night")
+        for unsafe in ["", ".", "..", ".theme-import-fake", ".theme-previous-fake"] {
+            precondition(EagleIconThemeDirectoryPublisher.sanitizedName(unsafe) == "Imported Theme")
+        }
+        precondition(EagleIconThemeDirectoryPublisher.sanitizedName(".oculto") == ".oculto")
         let root = fm.temporaryDirectory.appendingPathComponent("eagle-icon-publish-" + UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: root) }
@@ -81,6 +86,19 @@ nonisolated final class FailingMoveFileManager: FileManager, @unchecked Sendable
         let invalidBackups = try backups(invalidRoot)
         precondition(invalidIcon == Data("old".utf8) && invalidBackups.isEmpty)
 
-        print("PASS: icon theme publish replaces complete draft, restores old theme on failure and retains recoverable backup")
+        for (index, unsafe) in [".", "..", ".theme-import-fake", ".theme-previous-fake"].enumerated() {
+            let (_, original, draft) = try fixture("unsafe-\(index)")
+            let unsafeDestination = original.deletingLastPathComponent()
+                .appendingPathComponent(unsafe, isDirectory: true)
+            do {
+                try EagleIconThemeDirectoryPublisher.publish(staging: draft, to: unsafeDestination)
+                preconditionFailure("Unsafe destination was accepted: " + unsafe)
+            } catch { }
+            let unchanged = try Data(contentsOf: original.appendingPathComponent("icon.png"))
+            precondition(unchanged == Data("old".utf8))
+            precondition(fm.fileExists(atPath: draft.path))
+        }
+
+        print("PASS: icon names and publication paths reject unsafe destinations; replacement and rollback preserve old theme")
     }
 }
