@@ -105,7 +105,9 @@ private final class CompleteStyleResourceCache {
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 120
                 request.cachePolicy = .reloadIgnoringLocalCacheData
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                    request, maximumBytes: maximumSize
+                )
                 guard let http = response as? HTTPURLResponse,
                       http.statusCode == 200,
                       !data.isEmpty,
@@ -117,6 +119,7 @@ private final class CompleteStyleResourceCache {
                 return CompleteStyleCachedResource(data: data, cameFromCache: false)
             } catch {
                 lastError = error
+                if (error as? URLError)?.code == .dataLengthExceedsMaximum { break }
                 if attempt == 0 {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                 }
