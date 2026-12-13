@@ -349,7 +349,7 @@ Persisten problemas de la implementación iOS 16: el registro de restauración
 admite 16 entradas mientras el barrido puede examinar más candidatos; al
 llenarse solo registra un mensaje. Una acción original puede capturarse
 después de reanudar el helper. La restauración borra entradas aunque falle
-una escritura y no verifica lectura posterior. Un timeout de excepción puede
+una escritura aunque el helper sí compara la lectura posterior. Un timeout de excepción puede
 dejar un mensaje pendiente. En la ruta general tampoco hay recibos de todas
 las acciones de excepción instaladas en candidatos; responder al primer
 mensaje o solicitar `pthread_exit` no demuestra que cada handler se retiró.
@@ -362,3 +362,58 @@ Mientras la reserva esté contaminada, OTA y Screen Time también rechazan
 acciones de restauración hasta reabrir Eagle. Esto evita otra operación
 nativa sobre estado incierto, pero exige un mensaje claro y prueba de
 restauración posterior en dispositivo antes de promover el cambio.
+
+### Sexta revisión: recibos de excepción de iOS 16
+
+La rama `experiment/eagle-exception-receipts` conserva las ramas anteriores y
+prueba una política más estricta de limpieza. Captura el puntero original a
+la tabla de acciones antes de reanudar el helper, junto con el hilo,
+`thread_ro` y su identificador `ctid`. Rechaza el intento si el registro de 16
+entradas se llena o si la lectura del puntero original devuelve cero: el
+motor no distingue ese valor de un fallo de lectura. Antes de escribir el
+valor anterior, vuelve a comprobar la identidad y pertenencia del hilo al
+proceso. Solo intenta restaurar cuando el puntero cambió y `EXC_GUARD`
+identifica un puerto de Eagle. Si el puntero sigue igual, conserva el recibo:
+la tabla podría haberse modificado internamente. Una escritura fallida o un
+recibo sin resolver mantiene los puertos y contamina la reserva nativa. El
+mutex temporal del helper se restaura y se
+comprueba también cuando se agotan las búsquedas; un helper todavía en kernel
+se considera fallo. La ruta de respaldo que modifica el puerto del hilo dummy
+también contamina la reserva: todavía no posee una restauración verificada.
+
+**Esta prueba cambia deliberadamente el comportamiento en iOS 16:** una
+sesión con hilo remoto adicional conserva el recibo de ese hilo después de
+enviar `pthread_exit`, porque la respuesta no demuestra que el hilo terminó.
+La sesión queda en cuarentena y Prepare, OTA y Screen Time no pueden iniciar
+otra operación nativa hasta reiniciar Eagle. Los recibos retenidos son
+evidencia de un estado incierto, no una restauración recuperable en la misma
+sesión. Esta política evita declarar una limpieza que no se comprobó, pero
+impide promover esta rama para la comunidad mientras no exista confirmación
+fiable de salida y restauración en dispositivos físicos.
+
+Siguen pendientes los recibos de la ruta no iOS 16, la posible llegada tardía
+de una excepción después de un timeout, y la atomicidad frente a cambios
+concurrentes de acciones dentro de un mismo bloque de zona. Para tablas
+cambiadas, la comprobación de propiedad inspecciona `EXC_GUARD`; los otros
+cuatro tipos instalados necesitan recibos y verificación completos. `ds_kread64`
+no propaga el fallo de su lectura nativa; rechazar cero evita una falsa
+confirmación concreta, pero no convierte la lectura posterior en prueba
+absoluta. Las pruebas de
+código y un build sin firma no demuestran compatibilidad ni estabilidad en
+iOS 26 o en los modelos de los testers.
+
+El inventario de llamadas directas a DarkSword en `RemoteCall.m` pasa de 143
+a 154 por las lecturas de identidad, recibos y comprobaciones de limpieza.
+Esto es una deuda adicional de la ruta experimental, no un avance en la
+independencia del motor. El límite del verificador se actualizó solo para
+estas llamadas revisadas; la rama de uso comunitario no recibió el cambio.
+
+El build Release iOS `arm64e` sin firma terminó correctamente. Los fixtures
+extraen y ejecutan los métodos nativos reales de recibo y destrucción con
+hilos reciclados, lectura cero, puntero sin cambio, escritura fallida,
+desbordamiento y cuarentena; ambos pasaron. La suite integrada comenzó
+mientras aún se ajustaban el código y los fixtures: registró **306/309** y
+ocho exclusiones explícitas. Los tres fallos fueron el inventario de llamadas
+directas, la huella exacta del archivo nativo y el fixture de destrucción;
+repetidos sobre el estado final, pasaron **3/3**. No se presenta esa primera
+ejecución como una suite íntegra del último snapshot ni como prueba física.

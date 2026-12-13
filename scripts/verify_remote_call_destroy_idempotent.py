@@ -30,9 +30,9 @@ methods = "\n".join(
     for signature in (
         "- (int)destroyRemoteCall",
         "- (void)dealloc",
-        "- (void)rememberIOS16ExceptionActionsForThreadRo:(uint64_t)threadRo originalActions:(uint64_t)actions",
-        "- (void)restoreIOS16ExceptionActions",
-        "- (void)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo",
+        "- (BOOL)rememberIOS16ExceptionActionsForThread:(uint64_t)thread",
+        "- (BOOL)restoreIOS16ExceptionActions",
+        "- (BOOL)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo",
     )
 )
 
@@ -46,6 +46,9 @@ harness = r'''
 
 #define RC_IOS16_OFF_THREAD_RO_EXC_ACTIONS 0x58
 #define RC_IOS16_DEBUG_LOG(...) do { if (0) fprintf(stderr, __VA_ARGS__); } while (0)
+#define OWN_ACTIONS 0xDEADULL
+#define OWN_NON_GUARD_ACTIONS 0xD00DULL
+static const uint64_t off_thread_ctid = 0x20;
 
 typedef struct { uint64_t unused; } arm_thread_state64_internal;
 typedef struct {
@@ -62,11 +65,47 @@ typedef struct {
 
 static Effects effects;
 static BOOL isIOS16 = YES;
+static uint64_t failAddress = 0;
 static uint64_t writeAddresses[16];
 static uint64_t writeValues[16];
+typedef struct { uint64_t thread; uint64_t actions; uint32_t ctid; bool valid; } FixtureEntry;
+static FixtureEntry entries[16];
+static int entryCount;
+
+static FixtureEntry *fixture_entry(uint64_t thread) {
+    for (int i = 0; i < entryCount; i++) if (entries[i].thread == thread) return &entries[i];
+    return NULL;
+}
+static FixtureEntry *fixture_action_entry(uint64_t address) {
+    for (int i = 0; i < entryCount; i++)
+        if (entries[i].thread + RC_IOS16_OFF_THREAD_RO_EXC_ACTIONS == address) return &entries[i];
+    return NULL;
+}
+static FixtureEntry *fixture_add_thread(uint64_t thread, uint64_t actions) {
+    assert(entryCount < 16 && !fixture_entry(thread));
+    FixtureEntry *entry = &entries[entryCount++];
+    *entry = (FixtureEntry){thread, actions, 1, true};
+    return entry;
+}
 
 static bool rc_is_ios16(void) { return isIOS16; }
+static bool rc_is_kernel_ptr(uint64_t value) { return value >= 0x1000; }
+// The fixture uses small synthetic action-table addresses; zero is a failed read.
+static bool rc_is_kernel_or_smr_ptr(uint64_t value) { return value != 0; }
 static uint64_t thread_get_t_tro(uint64_t thread) { return thread; }
+static bool rc_validate_thread_candidate(uint64_t thread, uint64_t task) {
+    FixtureEntry *entry = fixture_entry(thread);
+    return task == 0xA && entry && entry->valid;
+}
+static uint32_t ds_kread32(uint64_t address) {
+    for (int i = 0; i < entryCount; i++)
+        if (entries[i].thread + off_thread_ctid == address) return entries[i].ctid;
+    return 0;
+}
+static uint64_t ds_kread64(uint64_t address) {
+    FixtureEntry *entry = fixture_action_entry(address);
+    return entry ? entry->actions : 0;
+}
 static int fixture_remote_call(const char *name) {
     assert(strcmp(name, "munmap") == 0 || strcmp(name, "pthread_exit") == 0);
     effects.remoteCalls++;
@@ -87,7 +126,10 @@ static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
     writeAddresses[effects.zoneWrites] = address;
     writeValues[effects.zoneWrites] = value;
     effects.zoneWrites++;
-    return YES;
+    FixtureEntry *entry = fixture_action_entry(address);
+    if (!entry || address == failAddress) return NO;
+    entry->actions = value;
+    return ds_kread64(address) == value;
 }
 static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     assert(identity);
@@ -106,6 +148,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     int _destroyResult;
     bool _nativeLeaseRegistered;
     bool _firstPortSetupAttempted;
+    bool _ios16DummyPortSetupAttempted;
     bool _success;
     bool _sessionUnhealthy;
     bool _mainThreadHandlerInstalled;
@@ -116,6 +159,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     uint64_t _trojanMem;
     uint64_t _trojanMemScratchOffset;
     uint64_t _trojanThreadAddr;
+    uint64_t _taskAddr;
     NSUInteger _remoteCallDepth;
     mach_port_t _firstExceptionPort;
     mach_port_t _secondExceptionPort;
@@ -123,20 +167,30 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     arm_thread_state64_internal _originalState;
     NSMutableDictionary *_selectorCache;
     NSMutableDictionary *_classCache;
-    struct { uint64_t threadRo; uint64_t actions; } _ios16ExceptionActionsRestore[16];
+    struct { uint64_t thread; uint64_t threadRo; uint32_t ctid; uint64_t actions; }
+        _ios16ExceptionActionsRestore[16];
     int _ios16ExceptionActionsRestoreCount;
 }
 @property(nonatomic, strong) NSMutableArray *threadList;
 - (int)destroyRemoteCall;
-- (void)rememberIOS16ExceptionActionsForThreadRo:(uint64_t)threadRo originalActions:(uint64_t)actions;
-- (void)restoreIOS16ExceptionActions;
-- (void)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo;
+- (BOOL)rememberIOS16ExceptionActionsForThread:(uint64_t)thread;
+- (BOOL)restoreIOS16ExceptionActions;
+- (BOOL)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo;
+- (BOOL)verifyIOS16ExceptionActionsForThread:(uint64_t)thread
+                                exceptionPort:(mach_port_t)exceptionPort stage:(const char *)stage;
 - (BOOL)removeTrackedMainThreadExceptionHandlerBestEffort;
 - (BOOL)restoreTrojanThreadWithState:(arm_thread_state64_internal *)state;
 - (void)recordRemoteCallError:(NSString *)message timeout:(BOOL)timeout sessionUnhealthy:(BOOL)unhealthy;
 @end
 
 @implementation RemoteCall
+- (BOOL)verifyIOS16ExceptionActionsForThread:(uint64_t)thread
+                                exceptionPort:(mach_port_t)exceptionPort stage:(const char *)stage {
+    (void)stage;
+    FixtureEntry *entry = fixture_entry(thread);
+    return entry && entry->actions == OWN_ACTIONS &&
+        (exceptionPort == _firstExceptionPort || exceptionPort == _secondExceptionPort);
+}
 - (BOOL)removeTrackedMainThreadExceptionHandlerBestEffort {
     effects.handlerRemovals++;
     return NO;
@@ -144,7 +198,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
 - (BOOL)restoreTrojanThreadWithState:(arm_thread_state64_internal *)state {
     (void)state;
     effects.threadRestores++;
-    return NO;
+    return YES;
 }
 - (void)recordRemoteCallError:(NSString *)message timeout:(BOOL)timeout sessionUnhealthy:(BOOL)unhealthy {
     (void)message;
@@ -165,18 +219,24 @@ int main(void) {
         first->_success = true;
         first->_nativeLeaseRegistered = true;
         first->_trojanMem = 0x4000;
-        first->_creatingExtraThread = true;
+        first->_creatingExtraThread = false;
         first->_trojanThreadAddr = 0x9000;
+        first->_taskAddr = 0xA;
         first->_firstExceptionPort = 11;
         first->_secondExceptionPort = 12;
-        [first rememberIOS16ExceptionActionsForThreadRo:0x1000 originalActions:0xAA];
+        FixtureEntry *firstThread = fixture_add_thread(0x1000, 0xAA);
+        assert([first rememberIOS16ExceptionActionsForThread:firstThread->thread]);
+        firstThread->actions = OWN_ACTIONS;
         assert([first destroyRemoteCall] == 0);
-        assert(effects.remoteCalls == 2 && effects.portDestructs == 2);
+        assert(effects.remoteCalls == 1 && effects.portDestructs == 2);
         assert(effects.leaseFinishes == 1 && effects.leaseFailures == 0);
         assert(effects.zoneWrites == 1 && writeAddresses[0] == 0x1058 && writeValues[0] == 0xAA);
 
         RemoteCall *second = [RemoteCall new];
-        [second rememberIOS16ExceptionActionsForThreadRo:0x2000 originalActions:0xBB];
+        second->_taskAddr = 0xA;
+        FixtureEntry *secondThread = fixture_add_thread(0x2000, 0xBB);
+        assert([second rememberIOS16ExceptionActionsForThread:secondThread->thread]);
+        secondThread->actions = OWN_ACTIONS;
         Effects afterSuccess = effects;
         assert([first destroyRemoteCall] == 0);
         assert_no_more_effects(afterSuccess);
@@ -192,7 +252,7 @@ int main(void) {
         second->_firstExceptionPort = 21;
         second->_secondExceptionPort = 22;
         assert([second destroyRemoteCall] == -1);
-        assert(effects.handlerRemovals == 1 && effects.threadRestores == 1);
+        assert(effects.handlerRemovals == 1 && effects.threadRestores == 2);
         assert(effects.leaseFinishes == 2 && effects.leaseFailures == 1);
         assert(effects.portDestructs == 2 && effects.zoneWrites == 2);
         assert(writeAddresses[1] == 0x2058 && writeValues[1] == 0xBB);
@@ -204,13 +264,238 @@ int main(void) {
         assert(releasedSecond == nil);
         assert_no_more_effects(afterFailure);
 
+        // A failed readback must retain the port and poison the lease.
+        RemoteCall *failedWrite = [RemoteCall new];
+        failedWrite->_nativeLeaseRegistered = true;
+        failedWrite->_taskAddr = 0xA;
+        failedWrite->_firstExceptionPort = 23;
+        failedWrite->_secondExceptionPort = 24;
+        FixtureEntry *failedThread = fixture_add_thread(0x3000, 0xCC);
+        assert([failedWrite rememberIOS16ExceptionActionsForThread:failedThread->thread]);
+        failedThread->actions = OWN_ACTIONS;
+        failAddress = 0x3058;
+        Effects beforeFailedWrite = effects;
+        assert([failedWrite destroyRemoteCall] == -1);
+        assert(effects.portDestructs == beforeFailedWrite.portDestructs);
+        assert(effects.leaseFailures == beforeFailedWrite.leaseFailures + 1);
+        assert(failedWrite->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterFailedWrite = effects;
+        assert([failedWrite destroyRemoteCall] == -1);
+        failedWrite = nil;
+        assert_no_more_effects(afterFailedWrite);
+        failAddress = 0;
+
+        // Sending pthread_exit does not prove that the extra thread exited.
+        // Its skipped receipt must keep the first port and lease quarantined.
+        RemoteCall *extra = [RemoteCall new];
+        extra->_success = true;
+        extra->_nativeLeaseRegistered = true;
+        extra->_creatingExtraThread = true;
+        extra->_trojanMem = 0x7000;
+        extra->_trojanThreadAddr = 0x9000;
+        extra->_taskAddr = 0xA;
+        extra->_firstExceptionPort = 25;
+        extra->_secondExceptionPort = 26;
+        FixtureEntry *extraThread = fixture_add_thread(0x9000, 0xDD);
+        assert([extra rememberIOS16ExceptionActionsForThread:extraThread->thread]);
+        extraThread->actions = OWN_ACTIONS;
+        Effects beforeExtra = effects;
+        assert([extra destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeExtra.remoteCalls + 2);
+        assert(effects.portDestructs == beforeExtra.portDestructs);
+        assert(effects.leaseFailures == beforeExtra.leaseFailures + 1);
+        assert(extra->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterExtra = effects;
+        assert([extra destroyRemoteCall] == -1);
+        extra = nil;
+        assert_no_more_effects(afterExtra);
+
+        // A receipt for the same address is insufficient after ctid reuse.
+        RemoteCall *extraStale = [RemoteCall new];
+        extraStale->_success = true;
+        extraStale->_nativeLeaseRegistered = true;
+        extraStale->_creatingExtraThread = true;
+        extraStale->_trojanMem = 0x8100;
+        extraStale->_trojanThreadAddr = 0xD000;
+        extraStale->_taskAddr = 0xA;
+        extraStale->_firstExceptionPort = 37;
+        extraStale->_secondExceptionPort = 38;
+        FixtureEntry *extraStaleThread = fixture_add_thread(0xD000, 0xAD);
+        assert([extraStale rememberIOS16ExceptionActionsForThread:extraStaleThread->thread]);
+        extraStaleThread->actions = OWN_ACTIONS;
+        extraStaleThread->ctid = 2;
+        Effects beforeExtraStale = effects;
+        assert([extraStale destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeExtraStale.remoteCalls &&
+               effects.portDestructs == beforeExtraStale.portDestructs &&
+               effects.leaseFailures == beforeExtraStale.leaseFailures + 1);
+        Effects afterExtraStale = effects;
+        assert([extraStale destroyRemoteCall] == -1);
+        extraStale = nil;
+        assert_no_more_effects(afterExtraStale);
+
+        // A changed task owner also blocks the extra-thread cleanup path.
+        RemoteCall *extraWrongTask = [RemoteCall new];
+        extraWrongTask->_success = true;
+        extraWrongTask->_nativeLeaseRegistered = true;
+        extraWrongTask->_creatingExtraThread = true;
+        extraWrongTask->_trojanMem = 0x8200;
+        extraWrongTask->_trojanThreadAddr = 0xE000;
+        extraWrongTask->_taskAddr = 0xA;
+        extraWrongTask->_firstExceptionPort = 39;
+        extraWrongTask->_secondExceptionPort = 40;
+        FixtureEntry *wrongTaskThread = fixture_add_thread(0xE000, 0xAE);
+        assert([extraWrongTask rememberIOS16ExceptionActionsForThread:wrongTaskThread->thread]);
+        wrongTaskThread->actions = OWN_ACTIONS;
+        extraWrongTask->_taskAddr = 0xB;
+        Effects beforeWrongTask = effects;
+        assert([extraWrongTask destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeWrongTask.remoteCalls &&
+               effects.portDestructs == beforeWrongTask.portDestructs &&
+               effects.leaseFailures == beforeWrongTask.leaseFailures + 1);
+        Effects afterWrongTask = effects;
+        assert([extraWrongTask destroyRemoteCall] == -1);
+        extraWrongTask = nil;
+        assert_no_more_effects(afterWrongTask);
+
+        // A reused thread identity cannot authorize restoring its old action.
+        RemoteCall *stale = [RemoteCall new];
+        stale->_nativeLeaseRegistered = true;
+        stale->_taskAddr = 0xA;
+        stale->_firstExceptionPort = 27;
+        stale->_secondExceptionPort = 28;
+        FixtureEntry *staleThread = fixture_add_thread(0xA000, 0xEE);
+        assert([stale rememberIOS16ExceptionActionsForThread:staleThread->thread]);
+        staleThread->actions = OWN_ACTIONS;
+        staleThread->ctid = 2;
+        Effects beforeStale = effects;
+        assert([stale destroyRemoteCall] == -1);
+        assert(effects.zoneWrites == beforeStale.zoneWrites &&
+               effects.portDestructs == beforeStale.portDestructs &&
+               effects.leaseFailures == beforeStale.leaseFailures + 1);
+        assert(stale->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterStale = effects;
+        assert([stale destroyRemoteCall] == -1);
+        stale = nil;
+        assert_no_more_effects(afterStale);
+
+        // The helper's dummy exception handler has no verified receipt yet.
+        RemoteCall *dummy = [RemoteCall new];
+        dummy->_nativeLeaseRegistered = true;
+        dummy->_ios16DummyPortSetupAttempted = true;
+        dummy->_firstExceptionPort = 29;
+        dummy->_secondExceptionPort = 30;
+        Effects beforeDummy = effects;
+        assert([dummy destroyRemoteCall] == -1);
+        assert(effects.portDestructs == beforeDummy.portDestructs &&
+               effects.leaseFailures == beforeDummy.leaseFailures + 1);
+        Effects afterDummy = effects;
+        assert([dummy destroyRemoteCall] == -1);
+        dummy = nil;
+        assert_no_more_effects(afterDummy);
+
+        // An extra thread without a receipt cannot issue remote cleanup.
+        RemoteCall *missing = [RemoteCall new];
+        missing->_success = true;
+        missing->_nativeLeaseRegistered = true;
+        missing->_creatingExtraThread = true;
+        missing->_trojanMem = 0x8000;
+        missing->_trojanThreadAddr = 0xB000;
+        missing->_firstExceptionPort = 33;
+        missing->_secondExceptionPort = 34;
+        Effects beforeMissing = effects;
+        assert([missing destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforeMissing.remoteCalls &&
+               effects.portDestructs == beforeMissing.portDestructs &&
+               effects.leaseFailures == beforeMissing.leaseFailures + 1);
+        Effects afterMissing = effects;
+        assert([missing destroyRemoteCall] == -1);
+        missing = nil;
+        assert_no_more_effects(afterMissing);
+
+        // An unchanged non-GUARD table cannot prove no in-place mutation.
+        RemoteCall *nonGuard = [RemoteCall new];
+        nonGuard->_nativeLeaseRegistered = true;
+        nonGuard->_taskAddr = 0xA;
+        nonGuard->_firstExceptionPort = 35;
+        nonGuard->_secondExceptionPort = 36;
+        FixtureEntry *nonGuardThread = fixture_add_thread(0xC000, OWN_NON_GUARD_ACTIONS);
+        assert([nonGuard rememberIOS16ExceptionActionsForThread:nonGuardThread->thread]);
+        Effects beforeNonGuard = effects;
+        assert([nonGuard destroyRemoteCall] == -1);
+        assert(effects.zoneWrites == beforeNonGuard.zoneWrites &&
+               effects.portDestructs == beforeNonGuard.portDestructs &&
+               effects.leaseFailures == beforeNonGuard.leaseFailures + 1);
+        assert(nonGuard->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterNonGuard = effects;
+        assert([nonGuard destroyRemoteCall] == -1);
+        nonGuard = nil;
+        assert_no_more_effects(afterNonGuard);
+
+        // An unchanged pointer is ambiguous even without a known Eagle port.
+        RemoteCall *unchanged = [RemoteCall new];
+        unchanged->_nativeLeaseRegistered = true;
+        unchanged->_taskAddr = 0xA;
+        unchanged->_firstExceptionPort = 43;
+        unchanged->_secondExceptionPort = 44;
+        FixtureEntry *unchangedThread = fixture_add_thread(0xF000, 0xAB);
+        assert([unchanged rememberIOS16ExceptionActionsForThread:unchangedThread->thread]);
+        Effects beforeUnchanged = effects;
+        assert([unchanged destroyRemoteCall] == -1);
+        assert(effects.zoneWrites == beforeUnchanged.zoneWrites &&
+               effects.portDestructs == beforeUnchanged.portDestructs &&
+               effects.leaseFailures == beforeUnchanged.leaseFailures + 1);
+        assert(unchanged->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterUnchanged = effects;
+        assert([unchanged destroyRemoteCall] == -1);
+        unchanged = nil;
+        assert_no_more_effects(afterUnchanged);
+
+        // Zero cannot be accepted as an original action pointer.
+        RemoteCall *zero = [RemoteCall new];
+        zero->_nativeLeaseRegistered = true;
+        zero->_taskAddr = 0xA;
+        zero->_firstExceptionPort = 45;
+        zero->_secondExceptionPort = 46;
+        FixtureEntry *zeroThread = fixture_add_thread(0x10000, 0);
+        assert(![zero rememberIOS16ExceptionActionsForThread:zeroThread->thread]);
+        assert(zero->_sessionUnhealthy && zero->_ios16ExceptionActionsRestoreCount == 0);
+        Effects beforeZero = effects;
+        assert([zero destroyRemoteCall] == -1);
+        assert(effects.portDestructs == beforeZero.portDestructs &&
+               effects.leaseFailures == beforeZero.leaseFailures + 1);
+        Effects afterZero = effects;
+        assert([zero destroyRemoteCall] == -1);
+        zero = nil;
+        assert_no_more_effects(afterZero);
+
+        // A zero readback after a nonzero receipt cannot report success.
+        RemoteCall *failedRead = [RemoteCall new];
+        failedRead->_nativeLeaseRegistered = true;
+        failedRead->_taskAddr = 0xA;
+        failedRead->_firstExceptionPort = 47;
+        failedRead->_secondExceptionPort = 48;
+        FixtureEntry *readThread = fixture_add_thread(0x11000, 0xAC);
+        assert([failedRead rememberIOS16ExceptionActionsForThread:readThread->thread]);
+        readThread->actions = 0;
+        Effects beforeRead = effects;
+        assert([failedRead destroyRemoteCall] == -1);
+        assert(effects.zoneWrites == beforeRead.zoneWrites &&
+               effects.portDestructs == beforeRead.portDestructs &&
+               effects.leaseFailures == beforeRead.leaseFailures + 1);
+        assert(failedRead->_ios16ExceptionActionsRestoreCount == 1);
+        Effects afterRead = effects;
+        assert([failedRead destroyRemoteCall] == -1);
+        failedRead = nil;
+        assert_no_more_effects(afterRead);
+
         isIOS16 = NO;
         RemoteCall *third = [RemoteCall new];
         third->_nativeLeaseRegistered = true;
         third->_dummyThread = pthread_self();
         assert([third destroyRemoteCall] == 0);
         assert(effects.threadCancels == 1);
-        assert(effects.leaseFinishes == 3 && effects.leaseFailures == 1);
+        assert(effects.leaseFinishes == 14 && effects.leaseFailures == 12);
         Effects afterCancel = effects;
         assert([third destroyRemoteCall] == 0);
         third = nil;
