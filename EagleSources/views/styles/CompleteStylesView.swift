@@ -957,19 +957,24 @@ final class CompleteStyleManager: ObservableObject {
                         files: files
                     )
                     rememberWallpaperPaths(directories)
-                    let removed = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
+                    let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
                         paths: snapshot.installedWallpaperPaths
                     )
-                    forgetWallpaperPaths(snapshot.installedWallpaperPaths)
+                    forgetWallpaperPaths(snapshot.installedWallpaperPaths.filter {
+                        !removal.unresolvedPaths.contains($0)
+                    })
                     results.append(.init(
                         component: .wallpaper,
-                        state: !directories.isEmpty || removed > 0 ? .applied : .skipped,
-                        detail: !directories.isEmpty
+                        state: !removal.unresolvedPaths.isEmpty ? .failed
+                            : (!directories.isEmpty || removal.removed > 0 ? .applied : .skipped),
+                        detail: !removal.unresolvedPaths.isEmpty
+                            ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                            : !directories.isEmpty
                             ? EagleLocalization.text(
                                 en: "Rebuilt \(directories.count) previous wallpaper package(s) from \(restored) files",
                                 es: "Se reconstruyeron \(directories.count) fondo(s) anteriores desde \(restored) archivos"
                             )
-                            : (removed > 0
+                            : (removal.removed > 0
                                 ? EagleLocalization.text(en: "The wallpaper from the latest change was removed", es: "Se retiró el fondo del último cambio")
                                 : EagleLocalization.text(en: "That wallpaper already existed, so it was not removed", es: "Ese fondo ya existía; no fue necesario retirarlo"))
                     ))
@@ -978,19 +983,23 @@ final class CompleteStyleManager: ObservableObject {
                 }
             }
 
-            let liveMessage: String?
+            let liveResults: [EagleSceneComponentResult]
             if snapshot.changedLiveConfiguration == true {
-                liveMessage = await EagleLiveConfigurationController.shared.apply(
+                liveResults = await EagleLiveConfigurationController.shared.applyForScene(
                     dockCapacity: snapshot.previousDockCapacity,
                     iconThemeNames: snapshot.previousIconThemeNames,
                     iconShapeRaw: snapshot.previousIconShape,
                     applyIcons: snapshot.previousIconThemeNames != nil || snapshot.previousIconShape != nil
                 )
             } else {
-                liveMessage = nil
+                liveResults = []
             }
+            let liveMessage = liveResults.isEmpty ? nil : liveResults.map {
+                "\($0.component.localizedName): \($0.state.localizedName) — \($0.detail)"
+            }.joined(separator: ". ")
 
-            let failed = results.contains { $0.state == .failed }
+            let failed = results.contains { $0.state == .failed } ||
+                liveResults.contains { $0.state != .applied }
             if !failed {
                 setActiveStyle(
                     name: snapshot.previousActiveName,
@@ -1180,46 +1189,60 @@ final class CompleteStyleManager: ObservableObject {
             }
 
             if !target.installedWallpaperPaths.isEmpty {
-                let removed = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
+                let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
                     paths: target.installedWallpaperPaths
                 )
-                forgetWallpaperPaths(target.installedWallpaperPaths)
+                forgetWallpaperPaths(target.installedWallpaperPaths.filter {
+                    !removal.unresolvedPaths.contains($0)
+                })
                 results.append(.init(
                     component: .wallpaper,
-                    state: removed > 0 ? .applied : .skipped,
+                    state: !removal.unresolvedPaths.isEmpty ? .failed
+                        : (removal.removed > 0 ? .applied : .skipped),
                     detail: EagleLocalization.text(
-                        en: removed > 0
-                            ? "Removed \(removed) wallpaper addition(s) from that change"
-                            : "Those wallpaper additions were already absent",
-                        es: removed > 0
-                            ? "Se retiraron \(removed) fondo(s) agregados por ese cambio"
-                            : "Esos fondos ya no estaban instalados"
+                        en: !removal.unresolvedPaths.isEmpty
+                            ? "Some parts need another attempt. Eagle kept the snapshot."
+                            : (removal.removed > 0
+                                ? "Removed \(removal.removed) wallpaper addition(s) from that change"
+                                : "Those wallpaper additions were already absent"),
+                        es: !removal.unresolvedPaths.isEmpty
+                            ? "Algunas partes necesitan otro intento. Eagle conservó la instantánea."
+                            : (removal.removed > 0
+                                ? "Se retiraron \(removal.removed) fondo(s) agregados por ese cambio"
+                                : "Esos fondos ya no estaban instalados")
                     )
                 ))
             }
 
-            setActiveStyle(
-                name: target.previousActiveName,
-                packID: target.previousActivePackID,
-                visualPackID: target.previousVisualPackID
-            )
-
+            let liveResults: [EagleSceneComponentResult]
             let liveMessage: String
             if target.changedLiveConfiguration == true {
-                liveMessage = await EagleLiveConfigurationController.shared.apply(
+                liveResults = await EagleLiveConfigurationController.shared.applyForScene(
                     dockCapacity: target.previousDockCapacity,
                     iconThemeNames: target.previousIconThemeNames,
                     iconShapeRaw: target.previousIconShape,
                     applyIcons: target.previousIconThemeNames != nil || target.previousIconShape != nil
                 )
+                liveMessage = liveResults.map {
+                    "\($0.component.localizedName): \($0.state.localizedName) — \($0.detail)"
+                }.joined(separator: ". ")
             } else {
+                liveResults = []
                 liveMessage = EagleLocalization.text(
                     en: "Dock and icons were not part of this recovery point.",
                     es: "Dock e iconos no formaban parte de este punto."
                 )
             }
 
-            let failed = results.contains { $0.state == .failed }
+            let failed = results.contains { $0.state == .failed } ||
+                liveResults.contains { $0.state != .applied }
+            if !failed {
+                setActiveStyle(
+                    name: target.previousActiveName,
+                    packID: target.previousActivePackID,
+                    visualPackID: target.previousVisualPackID
+                )
+            }
             progress = 1
             stage = failed
                 ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
@@ -1305,27 +1328,39 @@ final class CompleteStyleManager: ObservableObject {
             }
             progress = 0.67
 
-            let removed = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
-                paths: wallpaperPathStorage.load()
-            )
+            let trackedWallpapers = wallpaperPathStorage.load()
+            let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(paths: trackedWallpapers)
+            forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })
             results.append(.init(
                 component: .wallpaper,
-                state: removed > 0 ? .applied : .skipped,
-                detail: removed > 0
-                    ? EagleLocalization.text(en: "Removed \(removed) wallpapers added by Styles", es: "Se retiraron \(removed) fondos agregados por Estilos")
-                    : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados")
+                state: !removal.unresolvedPaths.isEmpty ? .failed
+                    : (removal.removed > 0 ? .applied : .skipped),
+                detail: !removal.unresolvedPaths.isEmpty
+                    ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                    : (removal.removed > 0
+                        ? EagleLocalization.text(en: "Removed \(removal.removed) wallpapers added by Styles", es: "Se retiraron \(removal.removed) fondos agregados por Estilos")
+                        : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados"))
             ))
-            wallpaperPathStorage.clear()
-            setActiveStyle(name: nil, packID: nil, visualPackID: nil)
-            CompleteStyleUndoStore.shared.clear()
-            canUndo = false
+            let failed = results.contains { $0.state == .failed }
+            if !failed {
+                wallpaperPathStorage.clear()
+                setActiveStyle(name: nil, packID: nil, visualPackID: nil)
+                CompleteStyleUndoStore.shared.clear()
+                canUndo = false
+            }
 
             progress = 1
-            stage = EagleLocalization.text(en: "Originals restored", es: "Originales restaurados")
+            stage = failed
+                ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
+                : EagleLocalization.text(en: "Originals restored", es: "Originales restaurados")
             isWorking = false
             lastResult = CompleteStyleRunResult(
-                title: EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
-                message: EagleLocalization.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios."),
+                title: failed
+                    ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
+                    : EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
+                message: failed
+                    ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                    : EagleLocalization.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios."),
                 components: results
             )
             _ = PosterBoardWriter.refreshCollections()
@@ -1915,6 +1950,11 @@ enum CompleteCardStyleEngine {
 }
 
 enum CompleteWallpaperStyleEngine {
+    struct RemovalReport {
+        let removed: Int
+        let unresolvedPaths: [String]
+    }
+
     static func snapshotDescriptors(paths: [String]) throws -> [CompleteStyleFileSnapshot] {
         var result: [CompleteStyleFileSnapshot] = []
         var totalBytes = 0
@@ -1994,19 +2034,30 @@ enum CompleteWallpaperStyleEngine {
         return restored
     }
 
-    static func removeTrackedDescriptors(paths: [String]) -> Int {
+    static func removeTrackedDescriptors(
+        paths: [String],
+        remove: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) -> RemovalReport {
         var removed = 0
+        var unresolvedPaths: [String] = []
         for path in paths {
             let url = URL(fileURLWithPath: path, isDirectory: true)
-            guard isSafeDescriptorRoot(path) else { continue }
+            guard isSafeDescriptorRoot(path) else {
+                unresolvedPaths.append(path)
+                continue
+            }
             do {
-                try FileManager.default.removeItem(at: url)
+                try remove(url)
                 removed += 1
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+                [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
+                continue
             } catch {
+                unresolvedPaths.append(path)
                 EagleAccessManager.shared.logmsg("(styles) could not remove wallpaper descriptor: \(error.localizedDescription)")
             }
         }
-        return removed
+        return RemovalReport(removed: removed, unresolvedPaths: unresolvedPaths)
     }
 
     private static func isSafeDescriptorRoot(_ path: String) -> Bool {

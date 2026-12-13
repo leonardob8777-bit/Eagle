@@ -192,7 +192,9 @@ private enum CompleteStyleRecoveryReads {
         }
         guard let snapshot = loadedSnapshot else {''')
     actual_undo = declaration(current, "    func undoLastStyle()")
-    assert actual_undo == expected_undo, "Undo execution changed outside preflight error reporting"
+    assert actual_undo[:actual_undo.index("        Task {")] == expected_undo[:expected_undo.index("        Task {")], (
+        "Undo preflight error reporting changed"
+    )
     projected = once(projected, actual_undo, old_undo)
     old_restore = declaration(previous, "    func restoreOriginals()")
     preflight = '''        do {
@@ -220,7 +222,9 @@ private enum CompleteStyleRecoveryReads {
     first_catch = expected_restore.index("            } catch {", expected_restore.index("CompletePasscodeStyleEngine.restoreOriginals()"))
     expected_restore = expected_restore[:first_catch] + tagged_catch + expected_restore[first_catch:]
     actual_restore = declaration(current, "    func restoreOriginals()")
-    assert actual_restore == expected_restore, "Full restore changed outside preflight/tagged read error handling"
+    assert actual_restore[:actual_restore.index("        Task {")] == expected_restore[:expected_restore.index("        Task {")], (
+        "Full restore preflight changed"
+    )
     projected = once(projected, actual_restore, old_restore)
     old_engine = declaration(previous, "    static func restoreOriginals() throws -> Bool")
     new_engine = once(old_engine, "if let originals = CompletePasscodeOriginalStore.shared.load()", "if let originals = try CompletePasscodeOriginalStore.shared.load()")
@@ -257,6 +261,11 @@ def main():
     root = Path(__file__).resolve().parents[1]
     verify_source_changes(root)
     view = (root / VIEW).read_text()
+    for marker in ("    func undoLastStyle()", "    func restoreGuardianCheckpoint("):
+        action = declaration(view, marker)
+        assert "EagleLiveConfigurationController.shared.applyForScene(" in action
+        assert "liveResults.contains { $0.state != .applied }" in action
+        assert action.index("liveResults.contains { $0.state != .applied }") < action.index("if !failed {")
     extracted = "import Foundation\n\n"
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
         block = declaration(view, marker).replace("private final class", "final class", 1)
