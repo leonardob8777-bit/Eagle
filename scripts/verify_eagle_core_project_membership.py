@@ -180,6 +180,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/IconThemes/EagleIconBackupFiles.swift",
     "EagleAdapters/IconThemes/EagleIconThemeCatalog.swift",
     "EagleAdapters/IconThemes/EagleIconThemeImagePolicy.swift",
+    "EagleAdapters/IconThemes/EagleIconThemeDirectoryPublisher.swift",
     "EagleAdapters/IconThemes/EagleIconThemePreferences.swift",
     "EagleAdapters/Files/EagleSandboxDirectoryListing.swift",
     "EagleAdapters/Files/EagleApplicationNames.swift",

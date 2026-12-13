@@ -39,6 +39,11 @@ import Foundation
                 withIntermediateDirectories: false
             )
         }
+        for name in [".theme-import-draft", ".theme-previous-recovery"] {
+            let pending = catalog.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: pending, withIntermediateDirectories: false)
+            try Data().write(to: pending.appendingPathComponent("icon.png"))
+        }
         let beta = catalog.appendingPathComponent("beta", isDirectory: true)
         for name in ["first.PNG", ".hidden.png", "README", "photo.jpg"] {
             try Data().write(to: beta.appendingPathComponent(name))

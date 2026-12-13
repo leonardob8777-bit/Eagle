@@ -8,7 +8,11 @@ nonisolated enum EagleIconThemeCatalog {
 
     static func load(in directory: URL, fileManager: FileManager = .default) -> [Entry] {
         let contents = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        return contents.filter(\.hasDirectoryPath).map { theme in
+        return contents.filter { theme in
+            theme.hasDirectoryPath &&
+                !theme.lastPathComponent.hasPrefix(".theme-import-") &&
+                !theme.lastPathComponent.hasPrefix(".theme-previous-")
+        }.map { theme in
             let icons = (try? fileManager.contentsOfDirectory(at: theme, includingPropertiesForKeys: nil)) ?? []
             let count = icons.filter { $0.pathExtension.lowercased() == "png" }.count
             return Entry(name: theme.lastPathComponent, iconCount: count)

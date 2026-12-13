@@ -755,9 +755,9 @@ final class IconThemeManager: ObservableObject {
             )
         }
 
-        try? fm.removeItem(at: themeURL)
-        try? fm.removeItem(at: processedThemesDir.appendingPathComponent(themeName, isDirectory: true))
-        try fm.createDirectory(at: themeURL, withIntermediateDirectories: true, attributes: nil)
+        let staging = rawThemesDir.appendingPathComponent(".theme-import-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: nil)
+        defer { try? fm.removeItem(at: staging) }
 
         var importedCount = 0
         for icon in sourceIcons {
@@ -769,19 +769,16 @@ final class IconThemeManager: ObservableObject {
 
             let appID = appIDFromIcon(url: icon)
             guard !appID.isEmpty else { continue }
-            let destination = themeURL.appendingPathComponent(appID + ".png")
-            try? fm.removeItem(at: destination)
-            do {
-                try data.write(to: destination, options: .atomic)
-                importedCount += 1
-                icon_logmsg("copied icon: \(appID)")
-            } catch {
-                icon_logmsg("copy fail: \(appID) -> \(error.localizedDescription)")
+            let destination = staging.appendingPathComponent(appID + ".png")
+            try data.write(to: destination, options: .atomic)
+            guard try Data(contentsOf: destination, options: .mappedIfSafe) == data else {
+                throw CocoaError(.fileWriteUnknown)
             }
+            importedCount += 1
+            icon_logmsg("copied icon: \(appID)")
         }
 
         if importedCount == 0 {
-            try? fm.removeItem(at: themeURL)
             throw NSError(
                 domain: "IconThemer",
                 code: 9,
@@ -791,6 +788,14 @@ final class IconThemeManager: ObservableObject {
                 )]
             )
         }
+        let cache = processedThemesDir.appendingPathComponent(themeName, isDirectory: true)
+        do {
+            try fm.removeItem(at: cache)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
+            // No processed copy existed, including on a first import.
+        }
+        try EagleIconThemeDirectoryPublisher.publish(staging: staging, to: themeURL, fileManager: fm)
     }
 
     func removeTheme(_ theme: EagleIconTheme) throws {

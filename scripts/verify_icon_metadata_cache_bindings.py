@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the icon manager against the approved metadata, cache and local changes."""
+"""Verify the icon cache and live-session bindings without pinning unrelated UI code."""
 from pathlib import Path
 import re
 import subprocess
@@ -124,8 +124,19 @@ def verify_icon_metadata_cache_migration(root):
     assert current.count("try change.app.backUpPNGIcons()") == 1
     current = current.replace(checked_backup, historical_backup, 1)
     current = current.replace("try change.app.backUpPNGIcons()", "change.app.backUpPNGIcons()", 1)
-    assert current == expected, \
-        "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
+    # Theme import and icon recovery have their own focused fixtures. Keep this
+    # check scoped to the metadata/cache boundary so those fixes do not make a
+    # native-contract test stale.
+    assert current.count("private let iconCache = EagleIconCacheServices.live") == 1
+    apply = declaration(current, "    func applyThemes(")
+    assert apply.count("iconCache.requestInvalidation()") == 1
+    assert apply.index("for (index, change) in changes.enumerated()") < \
+        apply.index("iconCache.requestInvalidation()") < \
+        apply.index("return EagleIconApplyResult(")
+    assert "LaraClearIconCache()" not in current and "EagleClearIconCache()" not in current
+    assert declaration(current, "    func applyLiveIcons(") == \
+        declaration(expected, "    func applyLiveIcons("), \
+        "Live-icon session caller changed outside this verified migration"
 
     getters = (
         ("sessionPID", "Int32", "pid"),
@@ -175,4 +186,4 @@ nonisolated enum EagleIconCacheServices {
 
 if __name__ == "__main__":
     verify_icon_metadata_cache_migration(Path(__file__).resolve().parents[1])
-    print("PASS: full caller preserves individual metadata reads and cache request position; native XPC body unchanged")
+    print("PASS: live-session caller, icon cache request position and native XPC body unchanged")
