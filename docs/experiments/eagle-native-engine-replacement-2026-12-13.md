@@ -237,3 +237,51 @@ ocho exclusiones explícitas, incluidas pruebas que requieren artefactos o
 simulador específico. Pasaron builds iOS genéricos sin firma: Debug y Release
 con `ARCHS=arm64e`. La suite no ejecuta Prepare ni comprueba efectos y
 restauración en un dispositivo físico.
+
+## Cuarta revisión: traspaso de Prepare y propiedad de sesiones remotas
+
+La revisión continuó en la rama aislada `experiment/eagle-backend-handoff`,
+creada desde `48136100`, sin alterar la rama comunitaria ni registrar otro
+motor. `EaglePrepareStartCoordinator` antes instalaba el motor Swift y sus
+callbacks antes de desmontar la sesión `RemoteCall` anterior. Ahora conserva
+la selección pendiente: `EaglePrepareRunCoordinator` desmonta primero en un
+worker, instala el motor y configura callbacks en el hilo principal tras un
+resultado correcto, y solo entonces entra a código nativo en otro worker. Si
+la limpieza falla, retiene la sesión en cuarentena, mantiene Prepare no listo
+y no activa el motor pendiente. El fixture comprueba el orden exacto, el estado
+durante una limpieza detenida, la ruta fallida y la desaparición del host.
+
+`RemoteCall` ejecutaba `destroyRemoteCall` otra vez desde `dealloc` después de
+una limpieza explícita. En iOS 16, esa segunda pasada podía restaurar las
+acciones de excepción registradas por una sesión posterior, pues el diario
+era global al proceso. El desmontaje ahora conserva un resultado terminal,
+incluso cuando falla, y una llamada repetida no toca otra vez el transporte.
+El diario de restauración iOS 16 pertenece a cada objeto `RemoteCall`. Una
+prueba compila y ejecuta los métodos reales con dos sesiones y comprueba que
+cada una restaura solo sus entradas. OTA y Screen Time conservan en cuarentena
+sus sesiones `launchd` si falla el desmontaje y devuelven error; antes
+ignoraban ese resultado. Sus métodos de limpieza también se ejercitan con
+sesiones simuladas de éxito y fallo.
+
+Estas correcciones **no constituyen todavía una reserva nativa común**. La
+admisión Swift de Prepare observa su almacén de SpringBoard, pero OTA, Screen
+Time y algunas operaciones de daemons crean otras sesiones. Para sustituir el
+backend se necesita un registro nativo que impida nuevas sesiones durante el
+traspaso, espere sin bloquear el hilo principal a que no haya usos ajenos,
+desmonte la sesión conocida y revalide el estado antes de entrar al nuevo
+motor. Incluso entonces, cada `RemoteCall` y sus helpers deberán conservar un
+contexto de primitivas propio durante toda su vida. Sus llamadas directas a
+`ds_*` y el KRW global persistente impiden declarar independencia completa.
+No se abrió una ruta alternativa ni se amplió la matriz de compatibilidad.
+
+Pasaron los 34 casos de `verify_prepare_cleanup.py`, su caso
+`DISABLE_REMOTECALL`, `verify_remote_call_ios16_restore.py`,
+`verify_remote_call_destroy_idempotent.py`,
+`verify_auxiliary_remote_cleanup.py`, las pruebas de OTA y Screen Time, las
+50 matrices de Prepare, `verify_eagle_native_names.py`, el comprobador de
+dependencia nativa y builds Debug y Release iOS `arm64e` sin firma. La
+comprobación de nombres nativos conserva ahora un hash exacto del
+`RemoteCall.m` revisado y sus fixtures de comportamiento; la referencia histórica de
+«solo cambiar nombres» ya no describía el archivo después de correcciones
+anteriores. Ninguna de estas pruebas demuestra aplicación, restauración o
+ausencia de reinicios en un dispositivo físico, especialmente en iOS 26.

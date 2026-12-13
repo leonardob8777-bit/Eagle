@@ -37,6 +37,12 @@ REVIEWED_SBX_PROBES = {
 # These exact reviewed functions may differ from the historical name-only
 # reference. The native scratch fixture below exercises their behavior too.
 
+# RemoteCall has since gained bounded string reads, transport teardown guards,
+# and per-session iOS 16 restore state. Keep the whole reviewed file frozen;
+# the extracted behavior fixtures below and the dedicated RemoteCall fixtures
+# exercise the name routing, string bound and iOS 16 restore paths.
+REVIEWED_REMOTE_CALL_SHA256 = "1350c8d7c3d4494ae5076ff9c553775699d8972cae9027fd0de599269fa4f7f1"
+
 
 def verify_sources(root):
     sources = {}
@@ -86,7 +92,10 @@ def verify_sources(root):
                 "if (![self.remoteCall remoteRead:", "free(buf);",
             )), "Remote string length/read gate changed"
             expected = expected.replace(original_getter, bounded_getter, 1)
-        assert actual == expected, f"Native logic changed beyond the counted names: {path}"
+            assert sha256(actual.encode()).hexdigest() == REVIEWED_REMOTE_CALL_SHA256, \
+                f"Reviewed RemoteCall source changed: {path}"
+        else:
+            assert actual == expected, f"Native logic changed beyond the counted names: {path}"
         sources[path] = actual
 
     # The synthetic lookup response is only logged and its returned port released;

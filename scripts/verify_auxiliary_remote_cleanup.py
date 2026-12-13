@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Exercise OTA and Screen Time's actual RemoteCall cleanup helpers."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+
+from eagle_project_paths import app_source_path
+
+
+def function(source: str, signature: str) -> str:
+    start = source.index(signature + " {")
+    cursor = source.index("{", start) + 1
+    depth = 1
+    while depth:
+        depth += (source[cursor] == "{") - (source[cursor] == "}")
+        cursor += 1
+    return source[start:cursor]
+
+
+root = Path(__file__).resolve().parents[1]
+ota = (root / app_source_path("kexploit/ota.m")).read_text()
+screen_time = (root / app_source_path("kexploit/screentime.m")).read_text()
+ota_apply = function(ota, "static bool ota_apply_via_launchd_rc(bool disabled)")
+st_patch = function(
+    screen_time,
+    "static bool st_patch_disabled_plist(bool killScreenTimeAgent,\n"
+    "                                     bool killUsageTrackingAgent,\n"
+    "                                     bool killHomed,\n"
+    "                                     bool killFamilycircled,\n"
+    "                                     bool disable)",
+)
+assert ota_apply.count("ota_finish_remote_call(proc)") == 2
+assert "ok = ota_finish_remote_call(proc) && ok;" in ota_apply
+assert st_patch.count("st_finish_remote_call(proc)") == 2
+assert "return st_finish_remote_call(proc) && ok;" in st_patch
+
+helpers = "\n".join((
+    function(ota, "static bool ota_finish_remote_call(RemoteCall *proc)"),
+    function(screen_time, "static bool st_finish_remote_call(RemoteCall *proc)"),
+))
+harness = r'''
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#include <stdio.h>
+
+@interface RemoteCall : NSObject
+@property(nonatomic) int cleanupResult;
+@property(nonatomic) int cleanupCalls;
+- (int)destroyRemoteCall;
+@end
+@implementation RemoteCall
+- (int)destroyRemoteCall {
+    self.cleanupCalls += 1;
+    return self.cleanupResult;
+}
+@end
+''' + helpers + r'''
+
+int main(void) {
+    @autoreleasepool {
+        __weak RemoteCall *releasedOTA;
+        @autoreleasepool {
+            RemoteCall *good = [RemoteCall new];
+            releasedOTA = good;
+            assert(ota_finish_remote_call(good) && good.cleanupCalls == 1);
+        }
+        assert(releasedOTA == nil);
+
+        __weak RemoteCall *retainedOTA;
+        @autoreleasepool {
+            RemoteCall *failed = [RemoteCall new];
+            failed.cleanupResult = -1;
+            retainedOTA = failed;
+            assert(!ota_finish_remote_call(failed) && failed.cleanupCalls == 1);
+        }
+        assert(retainedOTA != nil && retainedOTA.cleanupCalls == 1);
+
+        __weak RemoteCall *releasedST;
+        @autoreleasepool {
+            RemoteCall *good = [RemoteCall new];
+            releasedST = good;
+            assert(st_finish_remote_call(good) && good.cleanupCalls == 1);
+        }
+        assert(releasedST == nil);
+
+        __weak RemoteCall *retainedST;
+        @autoreleasepool {
+            RemoteCall *failed = [RemoteCall new];
+            failed.cleanupResult = -1;
+            retainedST = failed;
+            assert(!st_finish_remote_call(failed) && failed.cleanupCalls == 1);
+        }
+        assert(retainedST != nil && retainedST.cleanupCalls == 1);
+    }
+    puts("PASS: OTA and Screen Time retain failed RemoteCall sessions only");
+    return 0;
+}
+'''
+
+with tempfile.TemporaryDirectory(prefix="eagle-aux-remote-cleanup-") as directory:
+    fixture = Path(directory) / "Fixture.m"
+    fixture.write_text(harness)
+    binary = Path(directory) / "verify"
+    subprocess.run(
+        ["xcrun", "clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+         "-framework", "Foundation", str(fixture), "-o", str(binary)],
+        check=True, timeout=55,
+    )
+    subprocess.run([str(binary)], check=True, timeout=20)
