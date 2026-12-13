@@ -160,14 +160,15 @@ final class EaglePasscodeThemeManager: ObservableObject {
             }
         }
 
-        // Only compare backups created in Eagle's own directory for this exact
-        // cache layout. An untouched digit never required a backup, while a
-        // missing target with an Eagle backup makes a complete restore
-        // impossible and must be reported before changing any other digit.
+        // Compare Eagle and inherited Lara backups only for this exact cache
+        // layout. A missing target with either original backup makes a
+        // complete restore impossible and must be reported before changing
+        // any other digit. Unrelated historical layouts remain untouched.
         let prefix = backupURLFor(targetPath: basePath + "/").lastPathComponent
-        if fm.fileExists(atPath: backupLocations.currentDirectory.path) {
-            let backupNames = try fm.contentsOfDirectory(atPath: backupLocations.currentDirectory.path)
-            let targetNames = Set(currentTargets.map { backupURLFor(targetPath: $0).lastPathComponent })
+        let targetNames = Set(currentTargets.map { backupURLFor(targetPath: $0).lastPathComponent })
+        for directory in [backupLocations.currentDirectory, backupLocations.legacyDirectory]
+            where fm.fileExists(atPath: directory.path) {
+            let backupNames = try fm.contentsOfDirectory(atPath: directory.path)
             let missingTargets = backupNames.filter { name in
                 name.hasPrefix(prefix) &&
                     name.lowercased().hasSuffix(".png") &&

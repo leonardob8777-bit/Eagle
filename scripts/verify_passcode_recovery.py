@@ -170,7 +170,34 @@ precondition(manager.originalDataIfAvailable(targetPath: legacyTarget.path) == l
 try manager.restoreBackup(targetPath: legacyTarget.path)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
 precondition(try! Data(contentsOf: legacyBackup) == legacyOriginal)
-print("PASS: all 10 digits, partial restore rollback, missing-target preflight, safe backup reads and legacy restore")
+// A legacy original for this same cache must block a falsely complete Restore
+// when its digit file disappears. Backups for other cache layouts are ignored.
+let missingLegacyTarget = cache.appendingPathComponent("other-2-8--dark-obsolete.png")
+let missingLegacyBackup = legacyPasscodeBackupDir.appendingPathComponent(
+    missingLegacyTarget.path.replacingOccurrences(of: "/", with: "_")
+)
+let missingLegacyOriginal = Data("old legacy eight".utf8)
+try missingLegacyOriginal.write(to: missingLegacyBackup)
+let unrelatedLegacyBackup = legacyPasscodeBackupDir.appendingPathComponent(
+    "_unrelated_cache_other-2-8--dark.png"
+)
+try Data("other layout".utf8).write(to: unrelatedLegacyBackup)
+try Data("still legacy themed".utf8).write(to: legacyTarget)
+let beforeLegacyMissing = native.writes
+do {
+    try manager.restoreAll(basePath: cache.path)
+    fatalError("Missing legacy digit target was accepted")
+} catch let error as NSError {
+    precondition(error.domain == "PasscodeTheme" && error.code == 10)
+}
+precondition(native.writes == beforeLegacyMissing)
+precondition(try! Data(contentsOf: legacyTarget) == Data("still legacy themed".utf8))
+precondition(try! Data(contentsOf: missingLegacyBackup) == missingLegacyOriginal)
+try Data("legacy theme eight".utf8).write(to: missingLegacyTarget)
+try manager.restoreAll(basePath: cache.path)
+precondition(try! Data(contentsOf: missingLegacyTarget) == missingLegacyOriginal)
+precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
+print("PASS: all 10 digits, partial rollback, current/legacy missing-target preflight and safe backup reads")
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")
