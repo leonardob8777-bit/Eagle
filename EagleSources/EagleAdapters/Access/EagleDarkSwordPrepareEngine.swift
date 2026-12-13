@@ -72,6 +72,8 @@ private nonisolated final class EagleDarkSwordCallbackSink: @unchecked Sendable 
 /// moving the engine-specific decision out of the app's legacy manager.
 nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     let identifier = EagleLegacyDarkSwordRoute.engineID
+    let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
+    let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
 
     func configureCallbacks(
         log: @escaping (String) -> Void,

@@ -16,8 +16,8 @@ import WebKit
 final class EagleAccessManager: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
-    private let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
-    private let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
+    private var sandboxTokens: any EagleSandboxTokenAccess { prepareEngine.sandboxTokens }
+    private var apfsOwnership: any EagleAPFSOwnershipAccess { prepareEngine.apfsOwnership }
     private let remoteSessions = EagleRemoteCallSessionStore()
     #if !DISABLE_REMOTECALL
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()
@@ -473,8 +473,9 @@ final class EagleAccessManager: ObservableObject {
     }
     
     func sbxelevate() {
+        let tokens = sandboxTokens
         DispatchQueue.main.async {
-            self.sandboxTokens.elevate()
+            tokens.elevate()
         }
     }
     

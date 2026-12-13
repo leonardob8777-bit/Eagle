@@ -158,6 +158,18 @@ func vfs_setprogresscallback(_ callback: @escaping (Double) -> Void) { nativeVFS
 func sbx_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) { nativeSandboxLogCallback = callback }
 func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) { nativeLogCallback = callback }
 func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativeProgressCallback = callback }
+struct EagleDarkSwordSandboxTokens: EagleSandboxTokenAccess {
+    func tokenAddress(pid: Int32) -> UInt64? { 0x11 }
+    func copyToken(pid: Int32) -> String? { "legacy-token" }
+    func issueToken(extensionClass: String, path: String) -> String? { "legacy-extension" }
+    func elevate() { Events.shared.append("legacy-elevate") }
+}
+struct EagleDarkSwordAPFSOwnership: EagleAPFSOwnershipAccess {
+    func isAPFS(path: String) -> Bool { true }
+    func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool {
+        Events.shared.append("legacy-owner"); return true
+    }
+}
 final class RemoteCall {
     let entered = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
@@ -219,6 +231,8 @@ engine_sources = "\n".join(
         app_source_path("EagleCore/Access/EagleVFSWriteAccess.swift"),
         app_source_path("EagleCore/Access/EagleVFSOperationGate.swift"),
         app_source_path("EagleCore/Access/EagleKernelPrimitiveAccess.swift"),
+        app_source_path("EagleCore/Access/EagleSandboxTokenAccess.swift"),
+        app_source_path("EagleCore/Access/EagleAPFSOwnershipAccess.swift"),
         app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
         app_source_path("EagleCore/Access/EaglePrepareEngine.swift"),
         app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),
@@ -262,6 +276,11 @@ if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
 if scenario == "build-empty" { systemBuildInput = " \n " }
 if scenario == "build-nil" { systemBuildInput = nil }
 let manager = EagleAccessManager.shared
+let legacyComponents = EagleDarkSwordPrepareEngine()
+require(legacyComponents.sandboxTokens.tokenAddress(pid: 1) == 0x11 &&
+        legacyComponents.sandboxTokens.copyToken(pid: 1) == "legacy-token" &&
+        legacyComponents.apfsOwnership.isAPFS(path: "test"),
+        "Legacy Prepare engine must retain its token and APFS adapters")
 func rejectUnpreparedStages() {
     let eventCount = Events.shared.all.count
     var vfs: Bool?, sandbox: Bool?

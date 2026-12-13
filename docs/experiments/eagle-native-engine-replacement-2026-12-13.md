@@ -23,8 +23,9 @@ funciones conservadas.
 
 Hoy `EaglePrepareEngine` define Prepare, primitivas, VFS y sandbox, pero
 `EaglePrepareEngineRegistry` solo registra `EagleDarkSwordPrepareEngine`.
-`EagleAccessManager` instala ese motor y conserva implementaciones DarkSword
-fijas para tokens y APFS. `RemoteCall.m`, `pe/vfs.m`, `pe/sbx.m`, `pe/apfs.m`,
+En la base `d98adf11`, `EagleAccessManager` instalaba ese motor pero conservaba
+implementaciones DarkSword fijas para tokens y APFS. `RemoteCall.m`,
+`pe/vfs.m`, `pe/sbx.m`, `pe/apfs.m`,
 `utils.m` y otras unidades nativas llaman a `ds_*` directamente. También hay
 usos directos en `fetchkcache.swift`, `EagleAccessView.swift` y `ToolsView.swift`
 en la base auditada. Cambiar solo `ds_run()` o el nombre del motor dejaría a los
@@ -128,8 +129,18 @@ sus antiguas closures de lectura en `EagleFileContentServices.live` no se
 ejecutan en el flujo actual, por lo que no se alteraron solo para reducir el
 recuento.
 
+El contrato `EaglePrepareEngine` exige ahora adaptadores de tokens y APFS.
+`EagleAccessManager` los toma del motor seleccionado, sin conservar los de
+DarkSword tras un cambio de motor. Una operación `sbxelevate` encolada retiene
+el adaptador que estaba seleccionado al solicitarla. La prueba
+`verify_prepare_engine_components.py` ejecuta los métodos reales del manager
+con motores simulados distintos e incluye ese cambio de motor mientras la
+operación está en cola. Esto cierra una dependencia de composición, pero las
+implementaciones nativas de RemoteCall, VFS y APFS siguen ligadas a DarkSword.
+
 Pasaron `verify_tools_access.py`, `verify_prepare_cleanup.py`, las 50 matrices
-de `verify_prepare_matrices.sh`, el nuevo verificador de dependencias y
+de `verify_prepare_matrices.sh`, `verify_prepare_engine_components.py`, el
+nuevo verificador de dependencias y
 `git diff --check`. También compiló `Eagle` Debug para iOS genérico con
 `CODE_SIGNING_ALLOWED=NO`. Estas comprobaciones verifican el código y el
 enrutamiento simulado; no prueban la ejecución de un motor ni un efecto físico.

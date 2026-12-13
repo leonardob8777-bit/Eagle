@@ -4,6 +4,10 @@ import Foundation
 /// verify its own primitive before the app can report that stage as ready.
 nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess, EagleKernelPrimitiveAccess {
     var identifier: String { get }
+    /// Support services belong to the same native session as the primitives.
+    /// A new engine must provide its own adapters before it can be registered.
+    var sandboxTokens: any EagleSandboxTokenAccess { get }
+    var apfsOwnership: any EagleAPFSOwnershipAccess { get }
     func configureCallbacks(
         log: @escaping (String) -> Void,
         progress: @escaping (Double) -> Void
