@@ -8,6 +8,7 @@
 
 import Foundation
 import zlib
+import Darwin
 
 nonisolated private let crcTable: [UInt32] = [
     0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f, 0xe963a535, 0x9e6495a3, 0x0edb8832,
@@ -433,155 +434,234 @@ private func writeLE32(_ value: UInt32, to data: inout Data) {
     withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
 }
 
-private func crc32OfFile(at url: URL) throws -> (crc: UInt32, data: Data) {
-    let data = try Data(contentsOf: url)
-    return (data.zipCRC32, data)
+private struct ZIPWriterEntry {
+    let url: URL?
+    let name: Data
+    let size: UInt32
+    let crc32: UInt32
+    let isDirectory: Bool
+}
+
+private func zipWriterFailure(_ reason: String, log: @Sendable (String) -> Void) -> ZipError {
+    let message = "(zip) " + reason
+    log(message)
+    return .corruptArchive(message)
+}
+
+private func zipCanonicalPath(_ path: String) -> String? {
+    path.withCString { value in
+        guard let resolved = realpath(value, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+}
+
+/// Scan a regular file through an opened descriptor. The caller may consume
+/// chunks while writing, but no complete source file is held in memory.
+private func scanZIPStoredFile(
+    at url: URL,
+    log: @Sendable (String) -> Void,
+    consume: (Data) throws -> Void = { _ in }
+) throws -> (size: UInt32, crc32: UInt32) {
+    let descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+    guard descriptor >= 0 else { throw zipWriterFailure("cannot read source file", log: log) }
+    defer { Darwin.close(descriptor) }
+
+    var info = stat()
+    guard fstat(descriptor, &info) == 0,
+          (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+          info.st_size >= 0 else {
+        throw zipWriterFailure("source is not a regular file", log: log)
+    }
+    let expected = UInt64(info.st_size)
+    // 0xffffffff is ZIP64's sentinel, which this stored writer does not emit.
+    guard expected < UInt64(UInt32.max) else {
+        throw zipWriterFailure("source exceeds ZIP32 file limit", log: log)
+    }
+
+    var bytesRead: UInt64 = 0
+    var checksum: uLong = 0
+    let chunkSize = 64 * 1024
+    var buffer = [UInt8](repeating: 0, count: chunkSize)
+    while true {
+        let count = buffer.withUnsafeMutableBytes {
+            Darwin.read(descriptor, $0.baseAddress, chunkSize)
+        }
+        if count < 0 {
+            if errno == EINTR { continue }
+            throw zipWriterFailure("cannot read source file", log: log)
+        }
+        if count == 0 { break }
+        bytesRead += UInt64(count)
+        guard bytesRead <= expected else {
+            throw zipWriterFailure("source changed during ZIP creation", log: log)
+        }
+        let chunk = Data(buffer.prefix(count))
+        checksum = chunk.withUnsafeBytes { raw in
+            zlib.crc32(checksum, raw.baseAddress?.assumingMemoryBound(to: Bytef.self), uInt(count))
+        }
+        try consume(chunk)
+    }
+    guard bytesRead == expected, fstat(descriptor, &info) == 0,
+          info.st_size == Int64(expected) else {
+        throw zipWriterFailure("source changed during ZIP creation", log: log)
+    }
+    return (UInt32(bytesRead), UInt32(truncatingIfNeeded: checksum))
+}
+
+private func zipLocalHeader(for entry: ZIPWriterEntry) -> Data {
+    var header = Data()
+    writeLE32(lfhSignature, to: &header)
+    writeLE16(20, to: &header)
+    writeLE16(1 << 11, to: &header) // UTF-8 filenames.
+    writeLE16(0, to: &header) // Stored bytes, never deflated.
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE32(entry.crc32, to: &header)
+    writeLE32(entry.size, to: &header)
+    writeLE32(entry.size, to: &header)
+    writeLE16(UInt16(entry.name.count), to: &header)
+    writeLE16(0, to: &header)
+    return header
+}
+
+private func zipCentralHeader(for entry: ZIPWriterEntry, offset: UInt32) -> Data {
+    var header = Data()
+    writeLE32(cdSignature, to: &header)
+    writeLE16(20, to: &header)
+    writeLE16(20, to: &header)
+    writeLE16(1 << 11, to: &header)
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE32(entry.crc32, to: &header)
+    writeLE32(entry.size, to: &header)
+    writeLE32(entry.size, to: &header)
+    writeLE16(UInt16(entry.name.count), to: &header)
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE16(0, to: &header)
+    writeLE32(entry.isDirectory ? 0x41ED0000 : 0x81A40000, to: &header)
+    writeLE32(offset, to: &header)
+    return header
 }
 
 public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: URL, compressionMethod: UInt16 = 0, log: @Sendable (String) -> Void) throws {
-    var error = ""
+    guard compressionMethod == 0 else { throw zipWriterFailure("unsupported compression method", log: log) }
     let fm = FileManager.default
-    var fileEntries: [(name: String, data: Data, crc32: UInt32)] = []
-    var dirEntries: [String] = []
-
-    let resolvedSource = sourceURL.resolvingSymlinksInPath()
-
-    guard let enumerator = fm.enumerator(at: resolvedSource, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
-        error = "(zip) cannot enumerate source directory"
-        log(error)
-        throw ZipError.corruptArchive("\(error)")
+    var rootInfo = stat()
+    guard lstat(sourceURL.path, &rootInfo) == 0,
+          (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+        throw zipWriterFailure("cannot enumerate source directory", log: log)
+    }
+    let source = sourceURL.resolvingSymlinksInPath()
+    let rootPath = source.path
+    guard let canonicalRoot = zipCanonicalPath(sourceURL.path) else {
+        throw zipWriterFailure("cannot enumerate source directory", log: log)
+    }
+    let destinationParent = zipCanonicalPath(destinationURL.deletingLastPathComponent().path)
+    guard destinationParent.map({ $0 != canonicalRoot && !$0.hasPrefix(canonicalRoot + "/") }) != false else {
+        throw zipWriterFailure("output is inside source directory", log: log)
     }
 
+    var files: [ZIPWriterEntry] = []
+    var directories: [ZIPWriterEntry] = []
+    var enumerationError: Error?
+    guard let enumerator = fm.enumerator(
+        at: source, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles],
+        errorHandler: { _, error in enumerationError = error; return false }
+    ) else { throw zipWriterFailure("cannot enumerate source directory", log: log) }
     for case let fileURL as URL in enumerator {
-        let resolvedFile = fileURL.resolvingSymlinksInPath()
-        guard let relRange = resolvedFile.path.range(of: resolvedSource.path + "/") else { continue }
-        let relPath = String(resolvedFile.path[relRange.upperBound...])
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: fileURL.path, isDirectory: &isDir) else { continue }
-
-        if isDir.boolValue {
-            dirEntries.append(relPath + "/")
+        var info = stat()
+        guard lstat(fileURL.path, &info) == 0 else {
+            throw zipWriterFailure("source disappeared during enumeration", log: log)
+        }
+        let mode = info.st_mode & mode_t(S_IFMT)
+        guard mode == mode_t(S_IFDIR) || mode == mode_t(S_IFREG) else {
+            throw zipWriterFailure("source contains a link or special file", log: log)
+        }
+        let resolvedPath = fileURL.resolvingSymlinksInPath().path
+        guard resolvedPath.hasPrefix(rootPath + "/") else {
+            throw zipWriterFailure("source entry escaped directory", log: log)
+        }
+        let relative = String(resolvedPath.dropFirst(rootPath.count + 1))
+        let name = Data((relative + (mode == mode_t(S_IFDIR) ? "/" : "")).utf8)
+        guard !name.isEmpty, name.count <= Int(UInt16.max) else {
+            throw zipWriterFailure("entry name exceeds ZIP32 limit", log: log)
+        }
+        if mode == mode_t(S_IFDIR) {
+            directories.append(ZIPWriterEntry(url: nil, name: name, size: 0, crc32: 0, isDirectory: true))
         } else {
-            let (crc, data) = try crc32OfFile(at: fileURL)
-            fileEntries.append((relPath, data, crc))
+            let inspected = try scanZIPStoredFile(at: fileURL, log: log)
+            files.append(ZIPWriterEntry(url: fileURL, name: name,
+                                        size: inspected.size, crc32: inspected.crc32, isDirectory: false))
         }
     }
-
-    guard fm.createFile(atPath: destinationURL.path, contents: nil, attributes: nil) else {
-        error = "(zip) cannot create output file"
-        log(error)
-        throw ZipError.corruptArchive("\(error)")
+    if enumerationError != nil { throw zipWriterFailure("cannot enumerate complete source directory", log: log) }
+    let entries = files + directories // Preserve the existing file-then-directory order.
+    guard entries.count < Int(UInt16.max) else {
+        throw zipWriterFailure("entry count exceeds ZIP32 limit", log: log)
     }
-    let fh = try FileHandle(forWritingTo: destinationURL)
-    defer { try? fh.close() }
-
-    var localOffsets: [UInt32] = []
-    var cdEntries: [Data] = []
-
-    for entry in fileEntries {
-        let nameData = entry.name.data(using: .utf8)!
-        let nameLen = UInt16(nameData.count)
-        let offset = UInt32(try fh.offset())
-
-        var lfh = Data()
-        writeLE32(lfhSignature, to: &lfh)
-        writeLE16(20, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE16(compressionMethod, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE32(entry.crc32, to: &lfh)
-        writeLE32(UInt32(entry.data.count), to: &lfh)
-        writeLE32(UInt32(entry.data.count), to: &lfh)
-        writeLE16(nameLen, to: &lfh)
-        writeLE16(0, to: &lfh)
-        try fh.write(contentsOf: lfh)
-        try fh.write(contentsOf: nameData)
-        try fh.write(contentsOf: entry.data)
-
-        var cd = Data()
-        writeLE32(cdSignature, to: &cd)
-        writeLE16(20, to: &cd)
-        writeLE16(20, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(compressionMethod, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE32(entry.crc32, to: &cd)
-        writeLE32(UInt32(entry.data.count), to: &cd)
-        writeLE32(UInt32(entry.data.count), to: &cd)
-        writeLE16(nameLen, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE32(0x81A40000, to: &cd)
-        writeLE32(offset, to: &cd)
-        cd.append(nameData)
-
-        localOffsets.append(offset)
-        cdEntries.append(cd)
+    let localSize = entries.reduce(UInt64(0)) {
+        $0 + UInt64(30 + $1.name.count) + UInt64($1.size)
+    }
+    let centralSize = entries.reduce(UInt64(0)) { $0 + UInt64(46 + $1.name.count) }
+    guard localSize + centralSize + 22 < UInt64(UInt32.max) else {
+        throw zipWriterFailure("archive exceeds ZIP32 limit", log: log)
     }
 
-    for dirName in dirEntries {
-        let nameData = dirName.data(using: .utf8)!
-        let nameLen = UInt16(nameData.count)
-        let offset = UInt32(try fh.offset())
-
-        var lfh = Data()
-        writeLE32(lfhSignature, to: &lfh)
-        writeLE16(20, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE16(0, to: &lfh)
-        writeLE32(0, to: &lfh)
-        writeLE32(0, to: &lfh)
-        writeLE32(0, to: &lfh)
-        writeLE16(nameLen, to: &lfh)
-        writeLE16(0, to: &lfh)
-        try fh.write(contentsOf: lfh)
-        try fh.write(contentsOf: nameData)
-
-        var cd = Data()
-        writeLE32(cdSignature, to: &cd)
-        writeLE16(20, to: &cd)
-        writeLE16(20, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE32(0, to: &cd)
-        writeLE32(0, to: &cd)
-        writeLE32(0, to: &cd)
-        writeLE16(nameLen, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE16(0, to: &cd)
-        writeLE32(0x41ED0000, to: &cd)
-        writeLE32(offset, to: &cd)
-        cd.append(nameData)
-
-        cdEntries.append(cd)
+    // Build in the destination directory, then publish with one rename. A
+    // failed read/write leaves an existing archive untouched.
+    let temporary = destinationURL.deletingLastPathComponent().appendingPathComponent(
+        ".EagleZIP-" + UUID().uuidString + ".tmp"
+    )
+    guard fm.createFile(atPath: temporary.path, contents: nil) else {
+        throw zipWriterFailure("cannot create output file", log: log)
     }
+    var published = false
+    defer { if !published { try? fm.removeItem(at: temporary) } }
+    let output = try FileHandle(forWritingTo: temporary)
+    var outputOpen = true
+    defer { if outputOpen { try? output.close() } }
+    var central: [(entry: ZIPWriterEntry, offset: UInt32)] = []
 
-    let cdOffset = UInt32(try fh.offset())
-    var cdSize: UInt32 = 0
-    for cd in cdEntries {
-        try fh.write(contentsOf: cd)
-        cdSize += UInt32(cd.count)
+    for entry in entries {
+        let offset = UInt32(try output.offset()) // Checked by the ZIP32 preflight.
+        try output.write(contentsOf: zipLocalHeader(for: entry))
+        try output.write(contentsOf: entry.name)
+        if let url = entry.url {
+            let observed = try scanZIPStoredFile(at: url, log: log) {
+                try output.write(contentsOf: $0)
+            }
+            guard observed.size == entry.size, observed.crc32 == entry.crc32 else {
+                throw zipWriterFailure("source changed during ZIP creation", log: log)
+            }
+        }
+        central.append((entry, offset))
     }
-
-    let totalEntries = UInt16(fileEntries.count + dirEntries.count)
+    let centralOffset = UInt32(try output.offset())
+    for record in central {
+        try output.write(contentsOf: zipCentralHeader(for: record.entry, offset: record.offset))
+        try output.write(contentsOf: record.entry.name)
+    }
+    let centralLength = UInt32(try output.offset() - UInt64(centralOffset))
     var eocd = Data()
     writeLE32(eocdSignature, to: &eocd)
     writeLE16(0, to: &eocd)
     writeLE16(0, to: &eocd)
-    writeLE16(totalEntries, to: &eocd)
-    writeLE16(totalEntries, to: &eocd)
-    writeLE32(cdSize, to: &eocd)
-    writeLE32(cdOffset, to: &eocd)
+    writeLE16(UInt16(entries.count), to: &eocd)
+    writeLE16(UInt16(entries.count), to: &eocd)
+    writeLE32(centralLength, to: &eocd)
+    writeLE32(centralOffset, to: &eocd)
     writeLE16(0, to: &eocd)
-    try fh.write(contentsOf: eocd)
+    try output.write(contentsOf: eocd)
+    try output.close()
+    outputOpen = false
+
+    let moved = temporary.path.withCString { from in
+        destinationURL.path.withCString { to in Darwin.rename(from, to) }
+    }
+    guard moved == 0 else { throw zipWriterFailure("cannot publish output file", log: log) }
+    published = true
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove this extraction preserves the public ZIP algorithms and Lara-free Core."""
+"""Pin the public ZIP reader while exercising the owned streaming writer."""
 from pathlib import Path
 from manager_name_test_support import require_no_manager_dependency
 import subprocess
@@ -19,9 +19,10 @@ baseline = subprocess.check_output(
     cwd=repo, text=True,
 )
 marker = "nonisolated private let crcTable:"
-body = core.read_text().split(marker, 1)[1]
-# Reverse ONLY the logging and optional import-count gate. Every other
-# implementation line must remain byte-for-byte equal to the public baseline.
+writer_marker = "private func writeLE16("
+body = core.read_text().split(marker, 1)[1].split(writer_marker, 1)[0]
+# Keep the reader byte-for-byte equal to the public baseline after reversing
+# only the logging and optional import-count gate. The writer is tested below.
 for bounded, original in (
     ('''    public init(
         data: Data, log: @escaping @Sendable (String) -> Void,
@@ -40,29 +41,16 @@ for bounded, original in (
 ):
     assert body.count(bounded) == 1, "Optional ZIP import gate changed unexpectedly"
     body = body.replace(bounded, original, 1)
-# A source read failure is now propagated before creating a ZIP entry.
-for safe, public in (
-    ("private func crc32OfFile(at url: URL) throws -> (crc: UInt32, data: Data) {",
-     "private func crc32OfFile(at url: URL) -> (crc: UInt32, data: Data) {"),
-    ("    let data = try Data(contentsOf: url)\n    return (data.zipCRC32, data)",
-     "    let data = (try? Data(contentsOf: url)) ?? Data()\n    return (data.zipCRC32, data)"),
-    ("let (crc, data) = try crc32OfFile(at: fileURL)",
-     "let (crc, data) = crc32OfFile(at: fileURL)"),
-):
-    assert body.count(safe) == 1, "ZIP source-read failure gate changed unexpectedly"
-    body = body.replace(safe, public, 1)
 body = body.replace("    private let log: @Sendable (String) -> Void\n", "")
 body = body.replace("    public init(data: Data, log: @escaping @Sendable (String) -> Void) throws {",
                     "    public init(data: Data) throws {")
 body = body.replace("        self.log = log\n", "")
 body = body.replace("log(error)", "zipLog(error)")
-body = body.replace("compressionMethod: UInt16 = 0, log: @Sendable (String) -> Void) throws {",
-                    "compressionMethod: UInt16 = 0) throws {")
-assert body == baseline.split(marker, 1)[1], "Archive algorithm changed beyond logging and failed-read propagation"
+assert body == baseline.split(marker, 1)[1].split(writer_marker, 1)[0], "ZIP reader changed beyond logging and import-count guard"
 imports = [line for line in core.read_text().splitlines() if line.startswith("import ")]
-assert imports == ["import Foundation", "import zlib"]
+assert imports == ["import Foundation", "import zlib", "import Darwin"]
 require_no_manager_dependency(core.read_text())
-print("PASS: archive algorithms match public 1.0.5 after reversing sink injection and failed-read propagation", flush=True)
+print("PASS: ZIP reader matches public 1.0.5 after reversing sink injection and import-count guard", flush=True)
 
 flags = ["-swift-version", "5", "-default-isolation", "MainActor",
          "-strict-concurrency=complete", "-warnings-as-errors"]

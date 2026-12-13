@@ -1,61 +1,66 @@
 #!/usr/bin/env python3
-"""Verify a failed ZIP input read is not silently encoded as an empty file."""
-
+"""Prove incomplete ZIP sources fail without replacing an existing archive."""
 from pathlib import Path
 import subprocess
 import tempfile
 
-from verify_eagle_core_module_build import declaration
-
+from eagle_project_paths import app_source_path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "EagleSources/EagleCore/Archives/EagleZIPArchive.swift"
-
-
-def main() -> None:
-    source = SOURCE.read_text()
-    helper = declaration(source, "private func crc32OfFile(at url: URL)")
-    assert "let (crc, data) = try crc32OfFile(at: fileURL)" in source
-    assert source.index("let (crc, data) = try crc32OfFile(at: fileURL)") < source.index(
-        "guard fm.createFile(atPath: destinationURL.path"
-    )
-    fixture = r'''
+CORE = ROOT / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
+FIXTURE = r'''
 import Foundation
-
-extension Data { var zipCRC32: UInt32 { 0x12345678 } }
-/* ACTUAL_HELPER */
 
 @main struct Checks {
     static func main() throws {
-        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        let empty = root.appendingPathComponent("empty")
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("eagle-zip-failed-read-" + UUID().uuidString)
+        let source = root.appendingPathComponent("source")
+        try fm.createDirectory(at: source, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let empty = source.appendingPathComponent("empty")
         try Data().write(to: empty)
-        let result = try crc32OfFile(at: empty)
-        precondition(result.data.isEmpty && result.crc == 0x12345678)
-        let missing = root.appendingPathComponent("missing")
+        let output = root.appendingPathComponent("output.zip")
+        try createZipArchive(fromDirectory: source, to: output, log: { _ in })
+        let archive = try ZipArchive(data: Data(contentsOf: output), log: { _ in })
+        guard let entry = archive["empty"] else { preconditionFailure("Empty source was omitted") }
+        let extracted = try archive.extract(entry)
+        precondition(extracted.isEmpty)
+
+        let sentinel = Data("previous archive".utf8)
+        try sentinel.write(to: output)
+        let outside = root.appendingPathComponent("outside")
+        try Data([1, 2, 3]).write(to: outside)
+        try fm.createSymbolicLink(at: source.appendingPathComponent("linked"),
+                                  withDestinationURL: outside)
+        var rejected = false
+        do { try createZipArchive(fromDirectory: source, to: output, log: { _ in }) }
+        catch ZipError.corruptArchive { rejected = true }
+        precondition(rejected)
+        let preserved = try Data(contentsOf: output)
+        precondition(preserved == sentinel)
+
+        let missingOutput = root.appendingPathComponent("missing.zip")
+        rejected = false
         do {
-            _ = try crc32OfFile(at: missing)
-            preconditionFailure("Missing ZIP input became an empty entry")
-        } catch {
-            let observed = error as NSError
-            precondition(observed.domain == NSCocoaErrorDomain && observed.code == 260)
-        }
-        print("PASS: legitimate empty ZIP source is retained; failed source read throws")
+            try createZipArchive(fromDirectory: root.appendingPathComponent("absent"),
+                                 to: missingOutput, log: { _ in })
+        } catch ZipError.corruptArchive { rejected = true }
+        precondition(rejected && !fm.fileExists(atPath: missingOutput.path))
+        print("PASS: empty input retained; linked and missing sources rejected without replacing output")
     }
 }
 '''
-    with tempfile.TemporaryDirectory(prefix="eagle-zip-read-") as directory:
-        root = Path(directory)
-        test = root / "Checks.swift"
-        test.write_text(fixture.replace("/* ACTUAL_HELPER */", helper))
-        binary = root / "verify"
-        subprocess.run([
-            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
-            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(test), "-o", str(binary),
-        ], cwd=ROOT, check=True, timeout=60)
-        subprocess.run([str(binary), str(root)], cwd=ROOT, check=True, timeout=10)
 
-
-if __name__ == "__main__":
-    main()
+with tempfile.TemporaryDirectory(prefix="eagle-zip-failed-read-") as directory:
+    work = Path(directory)
+    source = work / "Checks.swift"
+    source.write_text(FIXTURE)
+    binary = work / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(CORE), str(source), "-o", str(binary),
+    ], cwd=ROOT, check=True, timeout=60)
+    subprocess.run([str(binary)], cwd=ROOT, check=True, timeout=20)
