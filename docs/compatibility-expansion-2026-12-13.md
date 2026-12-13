@@ -37,7 +37,7 @@ tampoco está verificado aquí.
 | Battery Aura | Rechazado por interfaz y nativo | Host y efecto físico |
 | Custom Media y Scenes de Dock/Island | Importación y vista previa locales disponibles; Apply/Restore requieren renderer 17/18 | Efecto físico y restauración |
 | Ocultar fondo del Dock | Rechazado por interfaz y controlador fuera de 17/18 | Archivos de material, formato y restauración |
-| Ocultar Island del sistema | Preferencia intentable tras Prepare; `HideDockIslandView` usa lectura posterior y rollback | Efecto visible tras reinicio y restauración; el acceso duplicado de `GestaltView` no tiene la misma verificación |
+| Ocultar Island del sistema | Preferencia intentable tras Prepare; `HideDockIslandView` y el acceso duplicado de `GestaltView` comprueban la escritura y recuperan el estado anterior cuando pueden verificarlo | Efecto visible tras reinicio y restauración física en iOS 26 |
 | Passcode y Card | Rutas de archivos intentables tras acceso; incluyen backup, lectura posterior y rollback | Destino, formato, efecto visible y restauración física |
 | Home Icon Neon y App Name Color | Rutas remotas intentables tras Prepare, con validación de jerarquía y lectura parcial | Topología y resultado visual/restauración en iOS 26 |
 | Live Icons | Ruta nativa especial para iOS 26, con conteo de cambios, PID y transporte | Lectura posterior de cada icono y efecto/restauración física |
@@ -47,6 +47,15 @@ La revisión encontró que `IslandAuraView` permitía llegar al antiguo
 tratado iOS 26 como iOS 18. Se corrigió con una comprobación antes de `rcinit`
 en la interfaz y otra antes de iniciar la operación nativa. Las rutas 17/18
 siguen pasando por el mismo código. Esta corrección no amplía el renderer.
+
+El interruptor duplicado de ocultar Island en `GestaltView` también se reforzó:
+para esa preferencia solamente, guarda el plist previo, exige lectura exacta
+tras escribir y recupera los bytes anteriores si la escritura fue parcial.
+Reset usa la misma ruta. Cuando el dominio no existía y su creación falla, no
+hay una eliminación protegida segura que permita demostrar la ausencia previa;
+se informa estado no verificado, nunca éxito. Los demás interruptores Gestalt
+conservan su ruta anterior. La lectura del plist no demuestra por sí sola el
+resultado visual después de respring/reinicio.
 
 Apple describe cambios visuales de iOS 26, incluidos Dock e iconos Liquid
 Glass, pero no publica la estructura privada de SpringBoard que Eagle usa
