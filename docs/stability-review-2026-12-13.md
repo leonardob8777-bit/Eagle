@@ -47,3 +47,16 @@ The integrated unsigned Release iOS build passed and produced an arm64e executab
 - Wallpaper sharing reads PNG IHDR dimensions before UIKit decoding and composition. It rejects zero dimensions, either side over 8192 pixels, or over 12 million pixels total. This guards the image renderer against a small compressed file declaring an excessive canvas; it applies to gallery sharing, not user Custom Media imports.
 
 The Passcode, wallpaper transport, project membership and wallpaper sharing simulator fixtures pass. The integrated unsigned Release iOS build passed after this shared-reader refactor and produced an arm64e executable. No device effect or IPA is claimed here.
+
+## Follow-up: original backups, failed publication, and recovery
+
+- MobileGestalt's original snapshot is now read and validated once, written to a private staging name, verified, then linked to `SavedGestalt.plist` without replacing an existing backup. A failed publish leaves no partial named backup. The fixture covers publish failure and another complete backup winning the race.
+- Dock Gallery keeps its previous cached frames until replacement succeeds. If publishing the new directory fails, it moves the previous cache back; if recovery also fails, it retains the backup and reports its path. Focused cache commit, path scope and Core module fixtures pass.
+- Icon restoration retains its pending receipt if scanning installed apps fails, no eligible backups are found, or any restore fails. Partial apply errors also keep the receipt. The Icon screen now presents the fixup sheet, shows failure and Retry, and prevents dismissal while restoration runs. Focused retry, workflow and backup fixtures pass.
+- New Icon recovery messages have Chinese, Russian and Vietnamese entries. The Vietnamese localization verifier passes with 1,448 phrases and 83 runtime templates.
+- Island Gallery uses the shared bounded download reader for its 2 MiB catalog and 32 KiB legacy manifest. A saved manifest fallback uses its existing bounded regular-file reader. Catalog parity and 72 package scenarios pass.
+- Complete Styles uses the shared bounded download reader and does not retry an oversized response. Icon Gallery limits metadata responses in memory, cleans the temporary archive on HTTP and move failures, and checks its existing 64 MiB archive limit before import.
+
+These checks establish local rollback and resource behavior, not a successful system apply or restore on every device. Icon restore verifies each icon with an available backup, but without a per-icon change receipt it cannot prove restoration of icons whose backup is missing. URLSession may still use temporary disk space until a remote download finishes. iOS 26.0 and physical icon, Dock, Island and MobileGestalt results remain to be verified on devices. No IPA was generated in this follow-up.
+
+The final integrated unsigned Release iOS build passed after localization and produced an arm64e executable. The full 285-verifier baseline from earlier in the day was not rerun after this follow-up; only the affected gates above were repeated.
