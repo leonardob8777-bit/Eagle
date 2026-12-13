@@ -144,3 +144,46 @@ nuevo verificador de dependencias y
 `git diff --check`. También compiló `Eagle` Debug para iOS genérico con
 `CODE_SIGNING_ALLOWED=NO`. Estas comprobaciones verifican el código y el
 enrutamiento simulado; no prueban la ejecución de un motor ni un efecto físico.
+
+## Segunda revisión de estabilidad y alcance
+
+Un segundo intento de `vfs_init()` podía conservar `g_ready`, el estado del
+namecache y direcciones del intento anterior. El adaptador Swift aceptaba
+`returnCode == 0 && vfs_isready()`; como `vfs_init()` puede devolver cero cuando
+no encuentra proceso, ese estado residual podía producir un falso listo. Ahora
+se limpia al comenzar cada inicialización bajo `EagleVFSOperationGate`. El
+verificador `verify_vfs_prepare_reset.py` ejecuta la función nativa extraída en
+una secuencia éxito → fallo y comprueba que se conserva la semántica existente
+de sobrescritura sin listado. El coordinador Swift también retira los estados
+`vfsready` y `sbxready` mientras repite cada etapa, antes de publicar un nuevo
+resultado. Pasaron el fixture de Prepare, la prueba VFS y el build iOS sin
+firma; no hay ejecución física de esta revisión.
+
+La comprobación del laboratorio privado A18 ya toma proceso, tarea y base viva
+del motor seleccionado. El alcance `.kernelStageOnly` permanece **bloqueado**
+por `EaglePrepareEngineRegistry`: permitirlo en el registro actual también
+abriría `mgr.run()` a otros llamadores sin impedir VFS/sandbox. Su activación
+requiere una ruta de ejecución aislada que se detenga tras verificar el kernel.
+Un fixture comprueba que el alcance limitado no entra a `ds_run` ni inicia
+sesión o registro de intento público. La vista privada compiló con
+`EAGLE_A18_PREPARE_LAB`, pero el laboratorio no fue ejecutado en hardware.
+
+La auditoría de `darksword.m` muestra riesgos que **no se corrigieron en esta
+rama**: los buscadores `pe_v1` y `pe_a18` contienen reintentos sin límite y
+devuelven `void` aun tras errores de asignación; `surface_mlock` registra como
+máximo 4096 referencias a IOSurface, mientras el camino A18 prepara muchas más
+entradas. La retención de esas superficies puede ser necesaria durante la
+adquisición de KRW. Liberarlas o limitar pasadas sin medir intentos exitosos,
+fallos y reinicios en los dispositivos afectados podría reducir compatibilidad.
+`ds_run()` reinicia su bandera de listo, pero conserva otras direcciones
+globales; se necesita una identidad de intento y verificación fresca antes de
+usar otro backend. Estos son hallazgos de código, no causas físicas confirmadas
+de un reinicio específico.
+
+Una selección nativa global tampoco sería segura: el coordinador instala el
+motor Swift antes de destruir la sesión RemoteCall anterior. El contrato nativo
+futuro debe mantener el backend anterior ligado a esa sesión hasta terminar su
+limpieza, y solo entonces publicar el nuevo intento. La comparación
+[Cyanide v1.31→v1.41](https://github.com/kolbicz/Cyanide/compare/v1.31.0...v1.41.0)
+no demuestra un arreglo A18 trasladable a Eagle; por ello no se copió código
+ni se modificó la selección comunitaria.
