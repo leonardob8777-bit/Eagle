@@ -31,6 +31,9 @@ struct EaglePrepareSubsystemCoordinator {
             completion?(false)
             return
         }
+        // A previous successful stage must not stay available while this
+        // attempt resets and probes the native VFS session.
+        host.vfsready = false
         engine.configureVFSCallbacks(log: { [weak host] message in
             DispatchQueue.main.async {
                 host?.vfsinitlog += "(vfs) " + message + "\n"
@@ -73,6 +76,7 @@ struct EaglePrepareSubsystemCoordinator {
             completion?(false)
             return
         }
+        host.sbxready = false
         EaglePrepareAttemptJournal.mark(
             attemptID,
             stage: .sandboxOpening,

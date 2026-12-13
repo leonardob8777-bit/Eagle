@@ -433,6 +433,7 @@ if blockedRoute {
         require(Events.shared.all.contains("write64") && Events.shared.all.contains("write32"), "Verified writes use engine")
         rejectUnpreparedStages()
         manager.hasOffsets = true
+        if scenario == "vfs-pending" { manager.vfsready = true }
         var vfsCompletion: Bool?
         var vfsCompletions = 0
         manager.vfsinit {
@@ -441,6 +442,7 @@ if blockedRoute {
         }
         if suspendVFS {
             require(stageEntered.wait(timeout: .now() + 2) == .success, "VFS worker did not reach checkpoint")
+            require(!manager.vfsready, "Pending VFS init must clear prior ready state")
             var rival: Bool?
             manager.vfsinit { rival = $0 }
             require(rival == false && manager.vfsrunning && vfsCompletion == nil,
@@ -498,12 +500,14 @@ if blockedRoute {
             require(manager.vfszeropage(at: "target", dumb: false), "First-page zero uses engine access")
             var sandboxCompletion: Bool?
             var sandboxCompletions = 0
+            if scenario == "sandbox-pending" { manager.sbxready = true }
             manager.sbxescape {
                 precondition(Thread.isMainThread)
                 sandboxCompletions += 1; sandboxCompletion = $0
             }
             if suspendSandbox {
                 require(stageEntered.wait(timeout: .now() + 2) == .success, "Sandbox worker did not reach checkpoint")
+                require(!manager.sbxready, "Pending sandbox open must clear prior ready state")
                 var rival: Bool?
                 manager.sbxescape { rival = $0 }
                 require(rival == false && manager.sbxrunning && sandboxCompletion == nil,
