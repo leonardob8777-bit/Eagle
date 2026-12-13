@@ -474,9 +474,9 @@ struct EagleAccessView: View {
     }
 
     private var hasVerifiedA18LabPrimitive: Bool {
-        ds_get_our_proc() != 0 &&
-            ds_get_our_task() != 0 &&
-            ds_get_kernel_base() != 0
+        mgr.currentProcessAddress() != 0 &&
+            mgr.currentTaskAddress() != 0 &&
+            mgr.currentKernelBase() != 0
     }
 
     private var isA18KernelStageLabRuntime: Bool {

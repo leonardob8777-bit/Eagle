@@ -72,6 +72,7 @@ final class Logger { func log(_ message: String) {}; func divider() {} }
 let globallogger = Logger()
 var kernelResult: Int32 = 0
 var primitiveReady = true
+var nativeKernelBase: UInt64 = 1
 var vfsResult: Int32 = 0
 var vfsReady = true
 var sandboxResult: Int32 = 0
@@ -94,7 +95,7 @@ func ds_run() -> Int32 {
 func ds_is_ready() -> Bool { primitiveReady }
 func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
-func ds_get_kernel_base() -> UInt64 { 1 }
+func ds_get_kernel_base() -> UInt64 { nativeKernelBase }
 func ds_get_kernel_slide() -> UInt64 { 1 }
 func ds_kread64(_ address: UInt64) -> UInt64 { Events.shared.append("read64"); return address + 1 }
 func ds_kread32(_ address: UInt64) -> UInt32 { Events.shared.append("read32"); return UInt32(address + 2) }
@@ -257,6 +258,9 @@ swift += block("func vfswrite(path:") + "\n"
 swift += block("func vfsoverwritefromlocalpath(target:") + "\n"
 swift += block("func vfszeropage(at ") + "\n"
 swift += block("func kread64(address:") + "\n"
+swift += block("func currentProcessAddress()") + "\n"
+swift += block("func currentTaskAddress()") + "\n"
+swift += block("func currentKernelBase()") + "\n"
 swift += block("func kwrite64(address:") + "\n"
 swift += block("func kread32(address:") + "\n"
 swift += block("func kwrite32(address:") + "\n}\n"
@@ -266,10 +270,16 @@ func require(_ value: @autoclosure () -> Bool, _ message: String) {
 }
 @MainActor func runScenario() {
 let scenario = CommandLine.arguments[1]
-let blockedRoute = ["unknown-engine", "kernel-stage", "no-route"].contains(scenario)
+let blockedRoute = ["unknown-engine", "kernel-stage", "lab-scope-rejected", "no-route"].contains(scenario)
 if scenario == "unknown-engine" { selectedEngineID = "unregistered" }
 if scenario == "kernel-stage" { selectedScope = .kernelStageOnly }
+if scenario == "lab-scope-rejected" {
+    executionRoute = .a18KernelStageLab
+    selectedScope = .kernelStageOnly
+}
 if scenario == "no-route" { routeAvailable = false }
+// This synthetic full-scope case checks journal ownership only. The real
+// private kernel-stage route is covered by lab-scope-rejected above.
 if scenario == "lab-journal" { executionRoute = .a18KernelStageLab }
 if scenario == "journal-unavailable" { journalAvailable = false }
 if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
@@ -295,6 +305,8 @@ manager.hasOffsets = true
 rejectUnpreparedStages()
 manager.hasOffsets = false
 require(manager.kread64(address: 10) == 0 && manager.kread32(address: 10) == 0, "Reads require Prepare")
+require(manager.currentProcessAddress() == 0 && manager.currentTaskAddress() == 0 &&
+        manager.currentKernelBase() == 0, "Kernel identities require verified Prepare")
 manager.kwrite64(address: 10, value: 20)
 manager.kwrite32(address: 10, value: 20)
 require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("write32"), "Writes require Prepare")
@@ -409,6 +421,12 @@ if blockedRoute {
     require(completion == expected && manager.dsready == expected && manager.dsfailed != expected, "Kernel result and primitive verification both matter")
     require(events.last == (expected ? "darkSwordReady" : "failed"), "Journal matches actual result")
     if expected {
+        require(manager.currentProcessAddress() == 1 && manager.currentTaskAddress() == 1 &&
+                manager.currentKernelBase() == 1, "Selected engine identities must be live")
+        nativeKernelBase = 3
+        require(manager.currentKernelBase() == 3 && manager.kernbase == 1,
+                "Kernel-base accessor must query the selected engine, not the published snapshot")
+        nativeKernelBase = 1
         require(manager.kread64(address: 10) == 11 && manager.kread32(address: 10) == 12, "Verified reads use engine")
         manager.kwrite64(address: 10, value: 20)
         manager.kwrite32(address: 10, value: 20)
@@ -526,5 +544,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True, timeout=55)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-vfs", "admission-sandbox", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "lab-scope-rejected", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-vfs", "admission-sandbox", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
         subprocess.run([str(binary), scenario], check=True, timeout=15)
