@@ -10,6 +10,8 @@ nonisolated struct EagleJITDiscoveredApp: Equatable, Sendable {
 }
 
 nonisolated enum EagleJITAppDiscovery {
+    private static let maximumInfoPlistBytes = 4 * 1024 * 1024
+
     static func scan(
         systemApplications: String = "/Applications",
         userApplications: String = "/var/containers/Bundle/Application",
@@ -47,7 +49,7 @@ nonisolated enum EagleJITAppDiscovery {
         var name = (path as NSString).lastPathComponent
         var bundle = "unknown"
         var candidates: [String] = []
-        if let info = NSDictionary(contentsOfFile: path + "/Info.plist") {
+        if let info = readInfoPlist(in: path) {
             if let displayName = info["CFBundleDisplayName"] as? String {
                 name = displayName
             } else if let bundleName = info["CFBundleName"] as? String {
@@ -67,6 +69,24 @@ nonisolated enum EagleJITAppDiscovery {
         return EagleJITDiscoveredApp(
             name: name, bundle: bundle, path: path, iconCandidatePaths: candidates
         )
+    }
+
+    /// An installed app can supply its own Info.plist. The shared regular-file
+    /// reader bounds input and rejects symlink swaps before plist parsing.
+    private static func readInfoPlist(in appPath: String) -> [String: Any]? {
+        let url = URL(fileURLWithPath: appPath, isDirectory: true)
+            .appendingPathComponent("Info.plist")
+        do {
+            let data = try EagleBoundedDownloadedData.read(
+                at: url, maximumBytes: maximumInfoPlistBytes
+            )
+            guard !data.isEmpty else { return nil }
+            return try PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil
+            ) as? [String: Any]
+        } catch {
+            return nil
+        }
     }
 }
 

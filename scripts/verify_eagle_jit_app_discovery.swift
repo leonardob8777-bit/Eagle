@@ -51,6 +51,42 @@ import Foundation
             userApplications: user.path
         ).map(\.name) == ["Beta"])
 
+        let bounded = root.appendingPathComponent("Bounded", isDirectory: true)
+        let huge = bounded.appendingPathComponent("Huge.app", isDirectory: true)
+        let linked = bounded.appendingPathComponent("Linked.app", isDirectory: true)
+        let binary = bounded.appendingPathComponent("Binary.app", isDirectory: true)
+        try makeApp(huge)
+        try makeApp(linked)
+        try makeApp(binary)
+        let oversized = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleDisplayName": "Should not be parsed",
+                "padding": String(repeating: "x", count: 4 * 1024 * 1024)
+            ], format: .binary, options: 0
+        )
+        precondition(oversized.count > 4 * 1024 * 1024)
+        try oversized.write(to: huge.appendingPathComponent("Info.plist"))
+        let external = root.appendingPathComponent("Outside.plist")
+        try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleDisplayName": "External"],
+            format: .xml, options: 0
+        ).write(to: external)
+        try fm.createSymbolicLink(
+            at: linked.appendingPathComponent("Info.plist"), withDestinationURL: external
+        )
+        try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleDisplayName": "Binary metadata",
+                "CFBundleIdentifier": "com.example.binary"
+            ], format: .binary, options: 0
+        ).write(to: binary.appendingPathComponent("Info.plist"))
+        let boundedEntries = EagleJITAppDiscovery.scan(
+            systemApplications: bounded.path,
+            userApplications: root.appendingPathComponent("missing").path
+        )
+        precondition(boundedEntries.map(\.name) == ["Binary metadata", "Huge.app", "Linked.app"])
+        precondition(boundedEntries.map(\.bundle) == ["com.example.binary", "unknown", "unknown"])
+
         var generation = EagleJITDiscoveryGeneration()
         let first = generation.begin()
         precondition(generation.accepts(first, sandboxReady: true))
@@ -58,6 +94,6 @@ import Foundation
         precondition(!generation.accepts(first, sandboxReady: true))
         precondition(!generation.accepts(newer, sandboxReady: false))
         precondition(generation.accepts(newer, sandboxReady: true))
-        print("PASS: JIT app discovery preserves names, order and icon candidates; stale scans are rejected")
+        print("PASS: JIT app discovery bounds plist input, preserves normal metadata and rejects stale scans")
     }
 }

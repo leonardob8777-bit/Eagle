@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-jit-discovery-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleServices/Apps/EagleJITAppDiscovery.swift")),
         str(root / "scripts/verify_eagle_jit_app_discovery.swift"),
         "-o", str(binary),
