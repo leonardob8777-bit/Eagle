@@ -12,6 +12,17 @@ def verify_source_changes(repo):
     path = app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")
     previous = subprocess.check_output(["git", "show", "586a55d:lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"], cwd=repo, text=True)
     current = (repo / path).read_text()
+    lock = "    private static let installLock = NSLock()\n"
+    gate = '''        // Every route below uses the same app-owned .Trash bridge. A second
+        // import must not remove that bridge while the first move is active.
+        guard installLock.try() else {
+            log("(wallpaper) PosterBoard import is already running")
+            throw AnimatedWallpaperError.installationFailed
+        }
+        defer { installLock.unlock() }
+'''
+    assert current.count(lock) == 1 and current.count(gate) == 1, "PosterBoard import lock changed"
+    current = current.replace(lock, "", 1).replace(gate, "", 1)
     # Project only current names for the frozen comparison. main() compiles the
     # real, unprojected writer, including its current private bridge method.
     for old, new, count in (

@@ -3,6 +3,7 @@ import Foundation
 import ObjectiveC
 
 nonisolated enum PosterBoardWriter {
+    private static let installLock = NSLock()
     static let collectionsExtension = EagleTendiesProvider.collections
     static let mercuryExtension = EagleTendiesProvider.mercury
     static let photosExtension = EagleTendiesProvider.photos
@@ -13,6 +14,13 @@ nonisolated enum PosterBoardWriter {
         extensionIdentifier: String = collectionsExtension,
         preserveDescriptorName: Bool = false
     ) throws -> PosterBoardInstallResult {
+        // Every route below uses the same app-owned .Trash bridge. A second
+        // import must not remove that bridge while the first move is active.
+        guard installLock.try() else {
+            log("(wallpaper) PosterBoard import is already running")
+            throw AnimatedWallpaperError.installationFailed
+        }
+        defer { installLock.unlock() }
         let fm = FileManager.default
         // With Eagle prepared, PosterBoard's container is read on the device (and its UUID saved).
         // Otherwise the saved UUID is used, as Coconut and Pocket Poster do: a write-only route that

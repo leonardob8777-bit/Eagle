@@ -1,5 +1,38 @@
+nonisolated final class FixtureInstallProbe: @unchecked Sendable {
+    static let shared = FixtureInstallProbe()
+    private let lock = NSLock()
+    private var shouldBlock = false
+    private var calls = 0
+    let entered = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+
+    func setBlocked(_ value: Bool) {
+        lock.lock()
+        shouldBlock = value
+        lock.unlock()
+    }
+
+    func discover() -> String? {
+        lock.lock()
+        calls += 1
+        let block = shouldBlock
+        lock.unlock()
+        if block {
+            entered.signal()
+            _ = release.wait(timeout: .now() + 5)
+        }
+        return nil
+    }
+
+    var callCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return calls
+    }
+}
+
 nonisolated enum EaglePosterBoardUUID {
-    static func discoverAndSave() -> String? { nil }
+    static func discoverAndSave() -> String? { FixtureInstallProbe.shared.discover() }
     static func supportsSavedUUID() -> Bool { false }
     static var saved: String? { nil }
 }
@@ -132,7 +165,36 @@ enum FixtureFailure: Error { case stop }
         precondition(imported == Data("descriptor".utf8))
         let afterMove = Set(try fm.contentsOfDirectory(atPath: documents.path))
         precondition(afterMove == before)
+
+        let probe = FixtureInstallProbe.shared
+        probe.setBlocked(true)
+        let firstFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                _ = try PosterBoardWriter.install(descriptor: source)
+                preconditionFailure("First import unexpectedly succeeded")
+            } catch AnimatedWallpaperError.posterBoardNotFound {
+                firstFinished.signal()
+            } catch {
+                preconditionFailure("Unexpected first import result: \(error)")
+            }
+        }
+        precondition(probe.entered.wait(timeout: .now() + 5) == .success)
+        do {
+            _ = try PosterBoardWriter.install(descriptor: source)
+            preconditionFailure("Concurrent import unexpectedly succeeded")
+        } catch AnimatedWallpaperError.installationFailed {}
+        precondition(probe.callCount == 1, "Concurrent import entered the shared bridge")
+        probe.release.signal()
+        precondition(firstFinished.wait(timeout: .now() + 5) == .success)
+        probe.setBlocked(false)
+        do {
+            _ = try PosterBoardWriter.install(descriptor: source)
+            preconditionFailure("Import without a container unexpectedly succeeded")
+        } catch AnimatedWallpaperError.posterBoardNotFound {}
+        precondition(probe.callCount == 2, "Install lock was not released after failure")
         print("PASS: refresh preserves XML and binary preferences, rejects unreadable or malformed entries, and creates genuinely missing preferences")
         print("PASS: import keeps its flat staging path, refuses collisions and cleans owned temporary copies on every tested exit")
+        print("PASS: concurrent PosterBoard imports cannot overlap the shared bridge, and failure releases the gate")
     }
 }
