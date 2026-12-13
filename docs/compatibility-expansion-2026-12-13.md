@@ -18,14 +18,26 @@ del ejecutor está en `EagleDockGalleryExecutor.swift`,
 `EagleIslandGalleryExecutor.swift` y `EagleSpringBoardEffectIdentity.swift`;
 el límite nativo está en `EagleSources/kexploit/pe/rc.m`. Una compilación o una
 vista previa en Simulator no demuestra aplicación ni restauración física.
+La opción separada de ocultar Island usa una preferencia del sistema y no debe
+confundirse con el renderer de Island Gallery; su resultado visual en iOS 26
+tampoco está verificado aquí.
+
+La auditoría de lectura encontró un riesgo distinto en iOS 17/18: la ruta
+nativa de Dock Restore elimina dos overlays y comprueba la salud del canal,
+pero retorna éxito sin releer que ambos tags hayan desaparecido. El ejecutor
+Swift sí exige PID estable y el resultado nativo exacto de Restore. Falta una
+prueba de lectura posterior de los dos overlays y una evaluación física antes
+de modificar esa operación nativa; no se afirma un fallo reproducido en un
+iPhone.
 
 ## Puertas para ampliar Dock e Island a iOS 26
 
 1. Registrar modelo exacto, versión y build de iOS, versión/build de Eagle y
    resultado de Prepare en un iPhone de prueba. Conservar diagnóstico y estado
    original antes de cualquier efecto.
-2. Investigar el host y el formato que expone SpringBoard en esa combinación.
-   Desarrollar la ruta de iOS 26 de forma aislada, con lectura del destino,
+2. Investigar el host y el formato que expone SpringBoard en esa combinación,
+   comenzando con una sonda de solo lectura. Desarrollar la ruta de iOS 26 de
+   forma aislada, con lectura del destino,
    respuesta inequívoca y restauración selectiva. Conservar la ruta 17/18.
 3. Probar una operación descartable por superficie: solicitud, respuesta del
    ejecutor, lectura posterior, efecto visible y restauración. Registrar cada
