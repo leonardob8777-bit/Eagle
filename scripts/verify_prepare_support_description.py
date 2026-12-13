@@ -35,13 +35,21 @@ check(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
       "iPhone18,1", "unavailable [device.mie.unsupported]")
 check(OperatingSystemVersion(majorVersion: 26, minorVersion: 2, patchVersion: 0),
       "iPhone17,1", "unavailable [ios26.after-26.0.1.unsupported]")
+precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 17, minorVersion: 0, patchVersion: 0)))
+precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2)))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 1)))
 #if EAGLE_A18_PREPARE_LAB
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 5, patchVersion: 0),
       "iPhone17,3", "kernel-stage-only [iphone17,3-ios18.5.kernel-stage-lab]", build: "22F76")
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 5, patchVersion: 0),
       "iPhone17,3", "unavailable [iphone17,3-ios18.5.field-restart]", build: "22F77")
 #endif
-print("PASS: exported Prepare labels match admission for iOS 16, 18, 26 and simulator")
+print("PASS: Prepare admission and independent Dock/Island renderer gates for iOS 16, 17, 18, 26 and simulator")
 '''
 
 with tempfile.TemporaryDirectory(prefix="eagle-prepare-description-") as directory:
@@ -54,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-description-") as directo
             "-strict-concurrency=complete", "-warnings-as-errors", *flags,
             str(ROOT / app_source_path("funcs/isunsupported.swift")),
             str(ROOT / app_source_path("EagleCore/Features/EaglePrepareSupportDescription.swift")),
+            str(ROOT / app_source_path("EagleCore/Features/EagleSpringBoardEffectIdentity.swift")),
             str(source), "-o", str(binary),
         ], check=True, timeout=60)
         subprocess.run([str(binary)], check=True, timeout=20)
@@ -62,6 +71,8 @@ snapshot = (ROOT / app_source_path("classes/EagleSupportSnapshot.swift")).read_t
 diagnostic = (ROOT / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
 center = (ROOT / app_source_path("views/new/EagleCompatibilityCenterView.swift")).read_text()
 assert "EaglePrepareSupportDescription.text(" in snapshot
+assert "EagleSpringBoardEffectIdentity.supportsRenderer(operatingSystem)" in snapshot
+assert '"Dock/Island renderer: \\(rendererStatus)"' in snapshot
 assert "EaglePrepareSupportDescription.text(support, simulator: isSimulator)" in diagnostic
 assert "case .possible:\n            return support.allowsPrepare" in center
 assert "support.allowsPrepare && !island.isSimulator" in center

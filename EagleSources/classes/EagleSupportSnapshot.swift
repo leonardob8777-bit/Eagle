@@ -65,6 +65,16 @@ enum EagleSupportSnapshot {
         let prepareSupport = EaglePrepareSupportDescription.text(
             support, simulator: island.isSimulator
         )
+        let rendererStatus: String
+        if island.isSimulator {
+            rendererStatus = "blocked [simulator]"
+        } else if !support.allowsPrepare {
+            rendererStatus = "blocked [Prepare admission]"
+        } else if !EagleSpringBoardEffectIdentity.supportsRenderer(operatingSystem) {
+            rendererStatus = "blocked [iOS renderer version]"
+        } else {
+            rendererStatus = "version admitted; live host and effect not checked"
+        }
 
         return [
             "Eagle Support Snapshot",
@@ -72,6 +82,7 @@ enum EagleSupportSnapshot {
             "Device: \(island.displayModel)",
             "iOS: \(systemVersion) (\(systemBuild))",
             "Prepare support: \(prepareSupport)",
+            "Dock/Island renderer: \(rendererStatus)",
             "Dynamic Island hardware: \(island.availability.rawValue)",
             "Feature channel: \(channel.rawValue)",
             "Interface language: \(language.rawValue)",
