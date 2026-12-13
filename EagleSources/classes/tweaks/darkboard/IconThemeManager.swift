@@ -517,11 +517,14 @@ final class IconThemeManager: ObservableObject {
 
     func refreshThemes() {
         createDirectoriesIfNeeded()
+        let pendingRecovery = EagleIconThemeDirectoryPublisher.recoverInterrupted(
+            in: rawThemesDir, fileManager: fm
+        )
         themes = EagleIconThemeCatalog.load(in: rawThemesDir, fileManager: fm).map {
             EagleIconTheme(name: $0.name, iconCount: $0.iconCount)
         }
         selectedThemeNames = EagleIconThemeCatalog.retainedSelection(
-            selectedThemeNames, availableNames: themes.map(\.name)
+            selectedThemeNames, availableNames: themes.map(\.name) + Array(pendingRecovery)
         )
         saveSelection()
     }

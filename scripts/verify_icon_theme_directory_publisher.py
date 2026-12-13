@@ -14,6 +14,12 @@ method = manager[start:end]
 assert method.index("let staging =") < method.index("for icon in sourceIcons")
 assert method.index("try data.write(to: destination") < method.index("EagleIconThemeDirectoryPublisher.publish(")
 assert "try? fm.removeItem(at: themeURL)" not in method
+refresh_start = manager.index("    func refreshThemes()")
+refresh_end = manager.index("    func refreshApps(", refresh_start)
+refresh = manager[refresh_start:refresh_end]
+assert refresh.index("EagleIconThemeDirectoryPublisher.recoverInterrupted(") < \
+    refresh.index("EagleIconThemeCatalog.load(")
+assert "themes.map(\\.name) + Array(pendingRecovery)" in refresh
 
 with tempfile.TemporaryDirectory(prefix="eagle-icon-theme-publisher-") as folder:
     binary = Path(folder) / "verify"
