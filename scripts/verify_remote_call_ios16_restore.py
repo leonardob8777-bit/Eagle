@@ -31,8 +31,10 @@ methods = "\n".join(
         "- (BOOL)rememberIOS16ExceptionActionsForThread:(uint64_t)thread",
         "- (BOOL)restoreIOS16ExceptionActions",
         "- (BOOL)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo",
+        "- (BOOL)installIOS16SharedDummyExceptionActionsForThread:(uint64_t)thread exceptionPort:(mach_port_t)exceptionPort exceptionMask:(uint32_t)exceptionMask",
     )
 )
+zone_writer = method(source, "static BOOL rc_ios16_write64_in_zone_block(uint64_t addr, uint64_t expected, uint64_t value)")
 setter = method(source, "- (BOOL)setExceptionPortOnThreadIOS16:(mach_port_t)exceptionPort forThread:(uint64_t)currThread useMigFilterBypass:(BOOL)useMigFilterBypass")
 assert setter.index("[self rememberIOS16ExceptionActionsForThread:currThread]") < setter.index("if (!threadresume(machThread))")
 assert setter.index("for (int i = 0; i < 10; i++)") < setter.rindex("if (ds_kread32(_dummyThreadAddr + off_thread_mutex_lck_mtx_data) != dummyOriginalMutex)")
@@ -45,8 +47,10 @@ harness = r'''
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #define RC_IOS16_OFF_THREAD_RO_EXC_ACTIONS 0x58
+#define RC_IOS16_ZONE_WRITE_LEN 0x20
 #define RC_IOS16_DEBUG_LOG(...) do { if (0) fprintf(stderr, __VA_ARGS__); } while (0)
 static const uint64_t off_thread_ctid = 0x20;
 static uint64_t own_actions_for_port(mach_port_t port) { return 0x10000000ULL + (uint64_t)port * 0x1000; }
@@ -59,9 +63,16 @@ typedef struct {
     uint64_t actions;
     bool valid;
 } FixtureThreadState;
-static FixtureThreadState threads[32];
-static int threadCount, writeCount;
+static FixtureThreadState threads[48];
+static int threadCount, writeCount, checked64Calls;
 static uint64_t failAddress;
+static int failChecked64AtCall;
+static bool failNextZoneRead;
+static bool changeBeforeZoneRead;
+static bool failDummySetter;
+static mach_port_t dummyMachForSetter;
+static uint64_t dummyTroForSetter;
+static int dummySetterCalls;
 
 static FixtureThreadState *by_thread(uint64_t thread) {
     for (int i = 0; i < threadCount; i++) if (threads[i].thread == thread) return &threads[i];
@@ -73,7 +84,7 @@ static FixtureThreadState *by_actions_addr(uint64_t address) {
     return NULL;
 }
 static FixtureThreadState *add_thread(uint64_t thread, uint64_t tro, uint32_t ctid, uint64_t actions) {
-    assert(threadCount < 32 && !by_thread(thread));
+    assert(threadCount < 48 && !by_thread(thread));
     FixtureThreadState *entry = &threads[threadCount++];
     *entry = (FixtureThreadState){thread, tro, ctid, actions, true};
     return entry;
@@ -91,20 +102,58 @@ static uint32_t ds_kread32(uint64_t address) {
         if (threads[i].thread + off_thread_ctid == address) return threads[i].ctid;
     return 0;
 }
-static uint64_t ds_kread64(uint64_t address) {
+static bool ds_kread64_checked(uint64_t address, uint64_t *out) {
+    checked64Calls++;
+    if (!out || checked64Calls == failChecked64AtCall) return false;
     FixtureThreadState *entry = by_actions_addr(address);
-    return entry ? entry->actions : 0;
+    if (!entry) return false;
+    *out = entry->actions;
+    return true;
+}
+static bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
+    if (failNextZoneRead) {
+        failNextZoneRead = false;
+        return false;
+    }
+    if (!out || size != RC_IOS16_ZONE_WRITE_LEN) return false;
+    FixtureThreadState *entry = by_actions_addr(address + 0x18);
+    if (!entry) return false;
+    if (changeBeforeZoneRead) {
+        changeBeforeZoneRead = false;
+        entry->actions = 0xDEAD;
+    }
+    uint8_t block[RC_IOS16_ZONE_WRITE_LEN] = {0};
+    memcpy(block + 0x18, &entry->actions, sizeof(entry->actions));
+    memcpy(out, block, sizeof(block));
+    return true;
+}
+static void ds_kwritezoneelement(uint64_t address, const void *buffer, uint64_t size) {
+    assert(size == RC_IOS16_ZONE_WRITE_LEN);
+    writeCount++;
+    if (address + 0x18 == failAddress) return;
+    FixtureThreadState *entry = by_actions_addr(address + 0x18);
+    assert(entry);
+    memcpy(&entry->actions, (const uint8_t *)buffer + 0x18, sizeof(entry->actions));
 }
 static bool rc_is_kernel_ptr(uint64_t value) { return value >= 0x1000; }
-// Fixture action-table addresses are synthetic; zero models a failed KRW read.
+static bool rc_kernel_ptr_matches(uint64_t actual, uint64_t expected) { return actual == expected; }
+// Fixture action-table addresses are synthetic; checked reads distinguish zero from failure.
 static bool rc_is_kernel_or_smr_ptr(uint64_t value) { return value != 0; }
-static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
-    writeCount++;
-    FixtureThreadState *entry = by_actions_addr(address);
-    if (!entry || address == failAddress) return NO;
-    entry->actions = value;
-    return ds_kread64(address) == value;
+static kern_return_t fixture_thread_set_exception_ports(mach_port_t thread, exception_mask_t mask,
+                                                        mach_port_t port, exception_behavior_t behavior,
+                                                        thread_state_flavor_t flavor) {
+    assert(thread == dummyMachForSetter && mask != 0 && port != MACH_PORT_NULL);
+    assert(behavior == (exception_behavior_t)(EXCEPTION_STATE | MACH_EXCEPTION_CODES) &&
+           flavor == ARM_THREAD_STATE64);
+    dummySetterCalls++;
+    if (failDummySetter) return KERN_FAILURE;
+    FixtureThreadState *dummy = by_actions_addr(dummyTroForSetter + RC_IOS16_OFF_THREAD_RO_EXC_ACTIONS);
+    assert(dummy);
+    dummy->actions = own_actions_for_port(port);
+    return KERN_SUCCESS;
 }
+#define thread_set_exception_ports fixture_thread_set_exception_ports
+''' + zone_writer + r'''
 
 @interface RemoteCall : NSObject {
 @public
@@ -113,11 +162,17 @@ static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
     int _ios16ExceptionActionsRestoreCount;
     uint64_t _taskAddr;
     mach_port_t _firstExceptionPort, _secondExceptionPort;
+    mach_port_t _dummyThreadMach;
+    uint64_t _dummyThreadTro;
+    bool _ios16DummyPortSetupAttempted;
     bool _sessionUnhealthy;
 }
 - (BOOL)rememberIOS16ExceptionActionsForThread:(uint64_t)thread;
 - (BOOL)restoreIOS16ExceptionActions;
 - (BOOL)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo;
+- (BOOL)installIOS16SharedDummyExceptionActionsForThread:(uint64_t)thread
+                                              exceptionPort:(mach_port_t)exceptionPort
+                                              exceptionMask:(uint32_t)exceptionMask;
 - (BOOL)verifyIOS16ExceptionActionsForThread:(uint64_t)thread
                                 exceptionPort:(mach_port_t)exceptionPort stage:(const char *)stage;
 - (void)recordRemoteCallError:(NSString *)message timeout:(BOOL)timeout sessionUnhealthy:(BOOL)unhealthy;
@@ -245,18 +300,150 @@ int main(void) {
 
         RemoteCall *zeroSession = new_session(19);
         FixtureThreadState *zero = add_thread(0x2001000, 0x3001000, 100, 0);
-        assert(![zeroSession rememberIOS16ExceptionActionsForThread:zero->thread]);
-        assert(zeroSession->_sessionUnhealthy && zeroSession->_ios16ExceptionActionsRestoreCount == 0);
+        assert([zeroSession rememberIOS16ExceptionActionsForThread:zero->thread]);
+        zero->actions = own_actions_for_port(19);
+        before = writeCount;
+        assert([zeroSession restoreIOS16ExceptionActions]);
+        assert(zero->actions == 0 && writeCount == before + 1);
+        assert(zeroSession->_ios16ExceptionActionsRestoreCount == 0);
+
+        RemoteCall *snapshotFailure = new_session(21);
+        FixtureThreadState *snapshot = add_thread(0x2003000, 0x3003000, 102, 0xAB);
+        uint64_t sentinel = 0xA5A5;
+        failChecked64AtCall = checked64Calls + 1;
+        assert(!ds_kread64_checked(snapshot->tro + RC_IOS16_OFF_THREAD_RO_EXC_ACTIONS, &sentinel));
+        assert(sentinel == 0xA5A5); // Checked read leaves its output untouched on failure.
+        uint8_t untouchedBlock[RC_IOS16_ZONE_WRITE_LEN];
+        memset(untouchedBlock, 0xA5, sizeof(untouchedBlock));
+        failNextZoneRead = true;
+        assert(!ds_kread_checked(snapshot->tro + 0x40, untouchedBlock, sizeof(untouchedBlock)));
+        for (unsigned i = 0; i < sizeof(untouchedBlock); i++) assert(untouchedBlock[i] == 0xA5);
+        failChecked64AtCall = checked64Calls + 1;
+        assert(![snapshotFailure rememberIOS16ExceptionActionsForThread:snapshot->thread]);
+        assert(snapshotFailure->_sessionUnhealthy && snapshotFailure->_ios16ExceptionActionsRestoreCount == 0);
+        assert(snapshot->actions == 0xAB);
+        failChecked64AtCall = 0;
 
         RemoteCall *readFailure = new_session(20);
         FixtureThreadState *failedRead = add_thread(0x2002000, 0x3002000, 101, 0x99);
         assert([readFailure rememberIOS16ExceptionActionsForThread:failedRead->thread]);
-        failedRead->actions = 0;
+        failedRead->actions = own_actions_for_port(20);
+        failChecked64AtCall = checked64Calls + 1;
         before = writeCount;
         assert(![readFailure restoreIOS16ExceptionActions]);
-        assert(writeCount == before && readFailure->_ios16ExceptionActionsRestoreCount == 1);
+        assert(writeCount == before && failedRead->actions == own_actions_for_port(20));
+        assert(readFailure->_ios16ExceptionActionsRestoreCount == 1);
+        failChecked64AtCall = 0;
+
+        RemoteCall *zoneFailure = new_session(22);
+        FixtureThreadState *zone = add_thread(0x2004000, 0x3004000, 103, 0xCD);
+        assert([zoneFailure rememberIOS16ExceptionActionsForThread:zone->thread]);
+        zone->actions = own_actions_for_port(22);
+        failNextZoneRead = true;
+        before = writeCount;
+        assert(![zoneFailure restoreIOS16ExceptionActions]);
+        assert(writeCount == before && zone->actions == own_actions_for_port(22));
+        assert(zoneFailure->_ios16ExceptionActionsRestoreCount == 1);
+
+        RemoteCall *changedBeforeWrite = new_session(24);
+        FixtureThreadState *raced = add_thread(0x2006000, 0x3006000, 105, 0xCF);
+        assert([changedBeforeWrite rememberIOS16ExceptionActionsForThread:raced->thread]);
+        raced->actions = own_actions_for_port(24);
+        changeBeforeZoneRead = true; // Ownership check sees our action; block read sees a new pointer.
+        before = writeCount;
+        assert(![changedBeforeWrite restoreIOS16ExceptionActions]);
+        assert(writeCount == before && raced->actions == 0xDEAD);
+        assert(changedBeforeWrite->_ios16ExceptionActionsRestoreCount == 1);
+
+        RemoteCall *readbackFailure = new_session(23);
+        FixtureThreadState *readback = add_thread(0x2005000, 0x3005000, 104, 0xCE);
+        assert([readbackFailure rememberIOS16ExceptionActionsForThread:readback->thread]);
+        readback->actions = own_actions_for_port(23);
+        failChecked64AtCall = checked64Calls + 2; // Current read succeeds; readback fails.
+        before = writeCount;
+        assert(![readbackFailure restoreIOS16ExceptionActions]);
+        assert(writeCount == before + 1 && readback->actions == 0xCE);
+        assert(readbackFailure->_ios16ExceptionActionsRestoreCount == 1);
+        failChecked64AtCall = 0;
+
+        FixtureThreadState *dummy = add_thread(0x2007000, 0x3007000, 106, 0xD0);
+        dummyMachForSetter = 57;
+        dummyTroForSetter = dummy->tro;
+
+        RemoteCall *sharedSuccess = new_session(25);
+        sharedSuccess->_dummyThreadMach = dummyMachForSetter;
+        sharedSuccess->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *shared = add_thread(0x2008000, 0x3008000, 107, 0xD1);
+        before = writeCount;
+        int settersBefore = dummySetterCalls;
+        assert([sharedSuccess installIOS16SharedDummyExceptionActionsForThread:shared->thread
+                                                                 exceptionPort:25 exceptionMask:1]);
+        assert(sharedSuccess->_ios16DummyPortSetupAttempted && dummySetterCalls == settersBefore + 1);
+        assert(shared->actions == own_actions_for_port(25) && writeCount == before + 1);
+        assert(sharedSuccess->_ios16ExceptionActionsRestoreCount == 1);
+        assert(sharedSuccess->_ios16ExceptionActionsRestore[0].actions == 0xD1);
+
+        RemoteCall *staleShared = new_session(26);
+        staleShared->_dummyThreadMach = dummyMachForSetter;
+        staleShared->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *staleTarget = add_thread(0x2009000, 0x3009000, 108, 0xD2);
+        assert([staleShared rememberIOS16ExceptionActionsForThread:staleTarget->thread]);
+        staleTarget->actions = 0xD3; // Existing receipt still holds 0xD2.
+        before = writeCount;
+        assert(![staleShared installIOS16SharedDummyExceptionActionsForThread:staleTarget->thread
+                                                                exceptionPort:26 exceptionMask:1]);
+        assert(staleTarget->actions == 0xD3 && writeCount == before);
+        assert(staleShared->_ios16ExceptionActionsRestoreCount == 1);
+
+        RemoteCall *changedShared = new_session(27);
+        changedShared->_dummyThreadMach = dummyMachForSetter;
+        changedShared->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *changedTarget = add_thread(0x200A000, 0x300A000, 109, 0xD4);
+        changeBeforeZoneRead = true;
+        before = writeCount;
+        assert(![changedShared installIOS16SharedDummyExceptionActionsForThread:changedTarget->thread
+                                                                  exceptionPort:27 exceptionMask:1]);
+        assert(changedTarget->actions == 0xDEAD && writeCount == before);
+        assert(changedShared->_ios16ExceptionActionsRestoreCount == 1);
+        assert(changedShared->_ios16ExceptionActionsRestore[0].actions == 0xD4);
+
+        RemoteCall *failedTargetRead = new_session(28);
+        failedTargetRead->_dummyThreadMach = dummyMachForSetter;
+        failedTargetRead->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *noTargetRead = add_thread(0x200B000, 0x300B000, 110, 0xD5);
+        failChecked64AtCall = checked64Calls + 1;
+        before = writeCount;
+        assert(![failedTargetRead installIOS16SharedDummyExceptionActionsForThread:noTargetRead->thread
+                                                                    exceptionPort:28 exceptionMask:1]);
+        assert(noTargetRead->actions == 0xD5 && writeCount == before);
+        assert(failedTargetRead->_ios16ExceptionActionsRestoreCount == 0);
+        failChecked64AtCall = 0;
+
+        RemoteCall *failedDummyRead = new_session(29);
+        failedDummyRead->_dummyThreadMach = dummyMachForSetter;
+        failedDummyRead->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *noDummyRead = add_thread(0x200C000, 0x300C000, 111, 0xD6);
+        failChecked64AtCall = checked64Calls + 2;
+        before = writeCount;
+        assert(![failedDummyRead installIOS16SharedDummyExceptionActionsForThread:noDummyRead->thread
+                                                                   exceptionPort:29 exceptionMask:1]);
+        assert(noDummyRead->actions == 0xD6 && writeCount == before);
+        assert(failedDummyRead->_ios16ExceptionActionsRestoreCount == 0);
+        failChecked64AtCall = 0;
+
+        RemoteCall *failedSetter = new_session(30);
+        failedSetter->_dummyThreadMach = dummyMachForSetter;
+        failedSetter->_dummyThreadTro = dummyTroForSetter;
+        FixtureThreadState *noSetter = add_thread(0x200D000, 0x300D000, 112, 0xD7);
+        failDummySetter = true;
+        before = writeCount;
+        assert(![failedSetter installIOS16SharedDummyExceptionActionsForThread:noSetter->thread
+                                                               exceptionPort:30 exceptionMask:1]);
+        assert(failedSetter->_ios16DummyPortSetupAttempted && noSetter->actions == 0xD7);
+        assert(writeCount == before && failedSetter->_ios16ExceptionActionsRestoreCount == 0);
+        failDummySetter = false;
     }
-    puts("PASS: iOS 16 receipts reject stale identity, unchanged and zero reads, and overflow");
+    puts("PASS: iOS 16 receipts and shared dummy fallback retain unsafe restores");
     return 0;
 }
 '''

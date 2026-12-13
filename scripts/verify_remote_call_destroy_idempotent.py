@@ -66,6 +66,7 @@ typedef struct {
 static Effects effects;
 static BOOL isIOS16 = YES;
 static uint64_t failAddress = 0;
+static int checked64Calls, failChecked64AtCall;
 static uint64_t writeAddresses[16];
 static uint64_t writeValues[16];
 typedef struct { uint64_t thread; uint64_t actions; uint32_t ctid; bool valid; } FixtureEntry;
@@ -90,7 +91,7 @@ static FixtureEntry *fixture_add_thread(uint64_t thread, uint64_t actions) {
 
 static bool rc_is_ios16(void) { return isIOS16; }
 static bool rc_is_kernel_ptr(uint64_t value) { return value >= 0x1000; }
-// The fixture uses small synthetic action-table addresses; zero is a failed read.
+// The fixture uses small synthetic action-table addresses; checked reads distinguish zero from failure.
 static bool rc_is_kernel_or_smr_ptr(uint64_t value) { return value != 0; }
 static uint64_t thread_get_t_tro(uint64_t thread) { return thread; }
 static bool rc_validate_thread_candidate(uint64_t thread, uint64_t task) {
@@ -105,6 +106,14 @@ static uint32_t ds_kread32(uint64_t address) {
 static uint64_t ds_kread64(uint64_t address) {
     FixtureEntry *entry = fixture_action_entry(address);
     return entry ? entry->actions : 0;
+}
+static bool ds_kread64_checked(uint64_t address, uint64_t *out) {
+    checked64Calls++;
+    if (!out || checked64Calls == failChecked64AtCall) return false;
+    FixtureEntry *entry = fixture_action_entry(address);
+    if (!entry) return false;
+    *out = entry->actions;
+    return true;
 }
 static int fixture_remote_call(const char *name) {
     assert(strcmp(name, "munmap") == 0 || strcmp(name, "pthread_exit") == 0);
@@ -121,13 +130,15 @@ static int fixture_thread_cancel(pthread_t thread) {
     effects.threadCancels++;
     return 0;
 }
-static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
+// Teardown fixture stubs the zone writer; the restore fixture extracts the real helper.
+static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t expected, uint64_t value) {
+    FixtureEntry *entry = fixture_action_entry(address);
+    assert(entry && entry->actions == expected);
     assert(effects.zoneWrites < 16);
     writeAddresses[effects.zoneWrites] = address;
     writeValues[effects.zoneWrites] = value;
     effects.zoneWrites++;
-    FixtureEntry *entry = fixture_action_entry(address);
-    if (!entry || address == failAddress) return NO;
+    if (address == failAddress) return NO;
     entry->actions = value;
     return ds_kread64(address) == value;
 }
@@ -451,25 +462,26 @@ int main(void) {
         unchanged = nil;
         assert_no_more_effects(afterUnchanged);
 
-        // Zero cannot be accepted as an original action pointer.
+        // A checked zero original is valid and may be restored with readback.
         RemoteCall *zero = [RemoteCall new];
         zero->_nativeLeaseRegistered = true;
         zero->_taskAddr = 0xA;
         zero->_firstExceptionPort = 45;
         zero->_secondExceptionPort = 46;
         FixtureEntry *zeroThread = fixture_add_thread(0x10000, 0);
-        assert(![zero rememberIOS16ExceptionActionsForThread:zeroThread->thread]);
-        assert(zero->_sessionUnhealthy && zero->_ios16ExceptionActionsRestoreCount == 0);
+        assert([zero rememberIOS16ExceptionActionsForThread:zeroThread->thread]);
+        zeroThread->actions = OWN_ACTIONS;
         Effects beforeZero = effects;
-        assert([zero destroyRemoteCall] == -1);
-        assert(effects.portDestructs == beforeZero.portDestructs &&
-               effects.leaseFailures == beforeZero.leaseFailures + 1);
+        assert([zero destroyRemoteCall] == 0);
+        assert(zeroThread->actions == 0 && zero->_ios16ExceptionActionsRestoreCount == 0);
+        assert(effects.portDestructs == beforeZero.portDestructs + 2 &&
+               effects.leaseFailures == beforeZero.leaseFailures);
         Effects afterZero = effects;
-        assert([zero destroyRemoteCall] == -1);
+        assert([zero destroyRemoteCall] == 0);
         zero = nil;
         assert_no_more_effects(afterZero);
 
-        // A zero readback after a nonzero receipt cannot report success.
+        // A checked current-read failure retains the receipt and exception ports.
         RemoteCall *failedRead = [RemoteCall new];
         failedRead->_nativeLeaseRegistered = true;
         failedRead->_taskAddr = 0xA;
@@ -477,25 +489,30 @@ int main(void) {
         failedRead->_secondExceptionPort = 48;
         FixtureEntry *readThread = fixture_add_thread(0x11000, 0xAC);
         assert([failedRead rememberIOS16ExceptionActionsForThread:readThread->thread]);
-        readThread->actions = 0;
+        readThread->actions = OWN_ACTIONS;
+        failChecked64AtCall = checked64Calls + 1;
         Effects beforeRead = effects;
         assert([failedRead destroyRemoteCall] == -1);
         assert(effects.zoneWrites == beforeRead.zoneWrites &&
                effects.portDestructs == beforeRead.portDestructs &&
                effects.leaseFailures == beforeRead.leaseFailures + 1);
         assert(failedRead->_ios16ExceptionActionsRestoreCount == 1);
+        assert(readThread->actions == OWN_ACTIONS);
         Effects afterRead = effects;
         assert([failedRead destroyRemoteCall] == -1);
         failedRead = nil;
         assert_no_more_effects(afterRead);
+        failChecked64AtCall = 0;
 
         isIOS16 = NO;
         RemoteCall *third = [RemoteCall new];
         third->_nativeLeaseRegistered = true;
         third->_dummyThread = pthread_self();
+        Effects beforeThird = effects;
         assert([third destroyRemoteCall] == 0);
-        assert(effects.threadCancels == 1);
-        assert(effects.leaseFinishes == 14 && effects.leaseFailures == 12);
+        assert(effects.threadCancels == beforeThird.threadCancels + 1);
+        assert(effects.leaseFinishes == beforeThird.leaseFinishes + 1 &&
+               effects.leaseFailures == beforeThird.leaseFailures);
         Effects afterCancel = effects;
         assert([third destroyRemoteCall] == 0);
         third = nil;

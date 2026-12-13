@@ -417,3 +417,47 @@ ocho exclusiones explícitas. Los tres fallos fueron el inventario de llamadas
 directas, la huella exacta del archivo nativo y el fixture de destrucción;
 repetidos sobre el estado final, pasaron **3/3**. No se presenta esa primera
 ejecución como una suite íntegra del último snapshot ni como prueba física.
+
+### Séptima revisión: lecturas KRW con resultado verificable
+
+La rama `experiment/eagle-checked-krw` agrega `ds_kread_checked` y
+`ds_kread64_checked` sin cambiar las firmas ni los resultados de las lecturas
+heredadas. La ruta nueva valida tamaño y dirección antes de bloquear, conserva
+el mismo mutex durante la selección del objetivo y la lectura, y devuelve
+`false` si falla un socket o la longitud recibida no coincide con la
+solicitada. Copia el resultado al llamador solo después de liberar el mutex;
+así distingue un cero leído correctamente de un fallo que antes también
+parecía cero. La ruta heredada ya no deja el mutex tomado al rechazar una
+lectura mayor de 32 bytes.
+
+El diario iOS 16 de RemoteCall usa la nueva ruta para capturar y comprobar
+el puntero de acciones y para leer el bloque completo antes de reescribirlo.
+La escritura exige que ese bloque aún contenga el puntero esperado; la ruta
+de respaldo del hilo dummy también exige lecturas confirmadas y que el valor
+coincida con el recibo. Esta comparación reduce una carrera entre lecturas,
+pero no convierte la escritura de zona en una operación atómica.
+La comprobación de propiedad de `EXC_GUARD` exige ahora objetos de puerto
+válidos: dos lecturas fallidas que devolvieran cero ya no pueden coincidir
+como si fueran el handler de Eagle.
+Un fallo de lectura impide la escritura o deja el recibo pendiente y conserva
+la cuarentena. Un puntero original cero puede registrarse solo si el socket
+confirmó la lectura. La longitud exacta exigida por la nueva API puede
+rechazar un dispositivo cuyo `getsockopt` informe otra longitud; aún falta
+medirlo en hardware. `g_ds_ready` solo indica estado y no sustituye la
+reserva nativa frente a operaciones concurrentes.
+
+Esta mejora protege una ruta concreta, pero sigue usando DarkSword y no
+demuestra salida del hilo remoto, restauración de los cinco tipos de
+excepción, compatibilidad con iOS 26 ni independencia del motor. No habilita
+un segundo backend ni se promueve a la versión comunitaria.
+El inventario de llamadas directas en `RemoteCall.m` aumenta de 154 a 155
+por la lectura comprobada adicional del respaldo del hilo dummy.
+
+La compilación Release sin firma para iOS `arm64e` terminó correctamente.
+La suite integrada pasó **311/311** comprobaciones sobre este snapshot; el
+runner registra otras ocho exclusiones que necesitan artefactos o un entorno
+especial. Los fixtures ejecutan las funciones nativas extraídas y cubren
+lecturas parciales, fallos de socket y bloqueo, cero válido, contención entre
+hilos, identidad del puerto, restauración y cuarentena. Ninguna de estas
+comprobaciones acredita una restauración en un iPhone físico ni habilita
+iOS 26 por sí sola.

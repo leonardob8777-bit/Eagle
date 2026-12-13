@@ -42,7 +42,7 @@ REVIEWED_SBX_PROBES = {
 # whole reviewed file frozen;
 # the extracted behavior fixtures below and the dedicated RemoteCall fixtures
 # exercise the name routing, string bound and iOS 16 restore paths.
-REVIEWED_REMOTE_CALL_SHA256 = "ebff007047848d9f0e0c2ba3ca964a38b3483e833569f3a05c32ab761616cd5e"
+REVIEWED_REMOTE_CALL_SHA256 = "b039b36fe8870a7d0b3b97c14418189b09ca01dde56406bc27f366d8af71e1a5"
 
 
 def verify_sources(root):

@@ -66,6 +66,65 @@ def verify_sources(root):
                 "    }\n"
             )
             reviewed = once(reviewed, allocation, allocation + guard)
+            # Preserve the entire historical native-file freeze. The checked
+            # read is an additive safety path; only its exact reviewed bodies
+            # and the legacy oversize mutex-order repair may differ.
+            oversize_before = (
+                "    pthread_mutex_lock(&krwLock);\n"
+                "    if (size > EARLY_KRW_LENGTH) { pe_log(\"error: size > EARLY_KRW_LENGTH\"); return; }\n"
+            )
+            oversize_after = (
+                "    if (size > EARLY_KRW_LENGTH) { pe_log(\"error: size > EARLY_KRW_LENGTH\"); return; }\n"
+                "    pthread_mutex_lock(&krwLock);\n"
+            )
+            reviewed = once(reviewed, oversize_before, oversize_after)
+            checked_internal = '''// This additive read path reports syscall and length failures without changing
+// the legacy DarkSword API. It owns the same mutex as early_kread so target
+// selection and the data read cannot cross another KRW operation.
+static bool early_kread_checked(uint64_t where, void *out, uint64_t size) {
+    if (!out || size == 0 || size > EARLY_KRW_LENGTH || !g_ds_ready ||
+        where > UINT64_MAX - (size - 1) ||
+        !ds_isvalid(where) || !ds_isvalid(where + size - 1)) return false;
+
+    uint8_t target[EARLY_KRW_LENGTH] = {0};
+    uint8_t scratch[EARLY_KRW_LENGTH] = {0};
+    memcpy(target, &where, sizeof(where));
+    bool complete = false;
+
+    if (pthread_mutex_lock(&krwLock) != 0) return false;
+    int selected = setsockopt(control_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                              target, (socklen_t)EARLY_KRW_LENGTH);
+    if (selected == 0) {
+        socklen_t read_length = (socklen_t)size;
+        int read_result = getsockopt(rw_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                                     scratch, &read_length);
+        if (read_result == 0 && read_length == (socklen_t)size) {
+            complete = true;
+        }
+    }
+    if (pthread_mutex_unlock(&krwLock) != 0) return false;
+    if (complete) memcpy(out, scratch, (size_t)size);
+    return complete;
+}
+
+'''
+            reviewed = once(reviewed, "static uint64_t early_kread64(uint64_t where) {",
+                            checked_internal + "static uint64_t early_kread64(uint64_t where) {")
+            checked_public = '''bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
+    return early_kread_checked(address, out, size);
+}
+
+bool ds_kread64_checked(uint64_t address, uint64_t *out) {
+    if (!out) return false;
+    uint64_t value = 0;
+    if (!early_kread_checked(address, &value, sizeof(value))) return false;
+    *out = value;
+    return true;
+}
+
+'''
+            reviewed = once(reviewed, "uint32_t ds_kread32(uint64_t address) {",
+                            checked_public + "uint32_t ds_kread32(uint64_t address) {")
         assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
