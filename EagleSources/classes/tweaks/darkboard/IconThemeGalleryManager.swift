@@ -70,7 +70,9 @@ final class IconThemeGalleryManager: ObservableObject {
         do {
             let baseURL = try await fetchServerBaseURL(forceRefresh: forceRefresh)
             let url = baseURL.appendingPathComponent("icon-themes.json")
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                URLRequest(url: url), maximumBytes: 8 * 1024 * 1024
+            )
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
                 throw NSError(domain: "IconThemeGallery", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not fetch the Cowabunga theme gallery."])
             }
@@ -125,6 +127,7 @@ final class IconThemeGalleryManager: ObservableObject {
 
         let remoteURL = try await absoluteURL(for: theme.url)
         let (temporaryURL, response) = try await session.download(from: remoteURL)
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw NSError(domain: "IconThemeGallery", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not download \(theme.name)."])
         }
@@ -161,7 +164,9 @@ final class IconThemeGalleryManager: ObservableObject {
         }
 
         let commitURL = URL(string: "https://api.github.com/repos/leminlimez/Cowabunga-explore-repo/commits/main")!
-        let (data, response) = try await session.data(from: commitURL)
+        let (data, response) = try await EagleBoundedDownloadedData.fetch(
+            URLRequest(url: commitURL), maximumBytes: 2 * 1024 * 1024
+        )
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw NSError(domain: "IconThemeGallery", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not reach the Cowabunga gallery repository."])
         }
