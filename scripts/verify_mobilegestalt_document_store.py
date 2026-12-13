@@ -29,6 +29,19 @@ test = r'''
 import Foundation
 extension String: @retroactive Error {}
 func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
+final class RefusingLinkFileManager: FileManager {
+    override func linkItem(at srcURL: URL, to dstURL: URL) throws {
+        throw CocoaError(.fileWriteUnknown)
+    }
+}
+final class CompetingLinkFileManager: FileManager {
+    let otherSnapshot: Data
+    init(otherSnapshot: Data) { self.otherSnapshot = otherSnapshot; super.init() }
+    override func linkItem(at srcURL: URL, to dstURL: URL) throws {
+        try otherSnapshot.write(to: dstURL, options: .withoutOverwriting)
+        throw CocoaError(.fileWriteFileExists)
+    }
+}
 @main struct Test {
     static func main() throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -42,6 +55,28 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let store = EagleMobileGestaltDocumentStore(currentURL: current, savedURL: saved)
         let loaded = try store.loadCurrent()
         require(loaded["CacheExtra"] is NSMutableDictionary, "Mutable CacheExtra container")
+        let failedSaved = root.appendingPathComponent("FailedSavedGestalt.plist")
+        let failing = EagleMobileGestaltDocumentStore(
+            currentURL: current, savedURL: failedSaved, fileManager: RefusingLinkFileManager()
+        )
+        do { _ = try failing.originalSnapshot(); fatalError("Failed snapshot publication accepted") }
+        catch { }
+        require(!FileManager.default.fileExists(atPath: failedSaved.path), "Failed publish exposed a backup")
+        require(try FileManager.default.contentsOfDirectory(atPath: root.path).allSatisfy {
+            !$0.hasPrefix(".eagle-gestalt-")
+        }, "Failed publish left a staging file")
+        let rivalSaved = root.appendingPathComponent("RivalSavedGestalt.plist")
+        let rivalBytes = try PropertyListSerialization.data(
+            fromPropertyList: ["CacheExtra": ["rival": true]], format: .binary, options: 0
+        )
+        let competing = EagleMobileGestaltDocumentStore(
+            currentURL: current, savedURL: rivalSaved,
+            fileManager: CompetingLinkFileManager(otherSnapshot: rivalBytes)
+        )
+        let winner = try competing.originalSnapshot()
+        require((winner["CacheExtra"] as? NSMutableDictionary)?["rival"] as? Bool == true,
+                "Concurrent complete backup takes priority")
+        require(try Data(contentsOf: rivalSaved) == rivalBytes, "Concurrent backup was overwritten")
         _ = try store.originalSnapshot()
         require(try Data(contentsOf: saved) == originalBytes, "First snapshot preserves exact bytes")
         let edited = NSMutableDictionary(dictionary: original)

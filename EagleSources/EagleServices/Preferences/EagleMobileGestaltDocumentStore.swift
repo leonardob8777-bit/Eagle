@@ -14,8 +14,23 @@ struct EagleMobileGestaltDocumentStore {
     func originalSnapshot() throws -> NSMutableDictionary {
         // Never replace a snapshot that may be the user's only original copy.
         if !fileManager.fileExists(atPath: savedURL.path) {
-            _ = try Self.loadMutableDictionary(from: currentURL)
-            try fileManager.copyItem(at: currentURL, to: savedURL)
+            let originalBytes = try Self.readBoundedData(from: currentURL)
+            _ = try Self.decodeMutableDictionary(originalBytes)
+            let directory = savedURL.deletingLastPathComponent()
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staging = directory.appendingPathComponent(".eagle-gestalt-" + UUID().uuidString)
+            defer { try? fileManager.removeItem(at: staging) }
+            try originalBytes.write(to: staging, options: .withoutOverwriting)
+            guard try Self.readBoundedData(from: staging) == originalBytes else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            do {
+                // A hard link publishes the complete copy without replacing a
+                // snapshot another caller may have created in the meantime.
+                try fileManager.linkItem(at: staging, to: savedURL)
+            } catch {
+                guard fileManager.fileExists(atPath: savedURL.path) else { throw error }
+            }
         }
         return try Self.loadMutableDictionary(from: savedURL)
     }
@@ -78,6 +93,10 @@ struct EagleMobileGestaltDocumentStore {
     }
 
     static func loadMutableDictionary(from url: URL) throws -> NSMutableDictionary {
+        try decodeMutableDictionary(readBoundedData(from: url))
+    }
+
+    private static func readBoundedData(from url: URL) throws -> Data {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard let size = (attributes[.size] as? NSNumber)?.int64Value,
               size > 0, size <= 16 * 1024 * 1024 else {
@@ -85,6 +104,10 @@ struct EagleMobileGestaltDocumentStore {
         }
         let data = try Data(contentsOf: url)
         guard data.count == Int(size) else { throw "MobileGestalt file read was incomplete." }
+        return data
+    }
+
+    private static func decodeMutableDictionary(_ data: Data) throws -> NSMutableDictionary {
         var format = PropertyListSerialization.PropertyListFormat.binary
         let plist = try PropertyListSerialization.propertyList(
             from: data,
