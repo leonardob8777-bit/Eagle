@@ -21,6 +21,11 @@ def main():
         # the complete loop, errors, counts and cache position are production.
         assert method.count("DispatchQueue.main.async") == 4
         assert method.count("UserDefaults.standard.set(") == 1
+        if name == "ReferenceHost":
+            # The old Void backup swallowed a failed copy. Model that behavior
+            # while the fixture's new throwing backup simulates the failure.
+            assert method.count("change.app.backUpPNGIcons()") == 1
+            method = method.replace("change.app.backUpPNGIcons()", "try? change.app.backUpPNGIcons()", 1)
         method = method.replace("DispatchQueue.", "FixtureQueues.")
         method = method.replace("UserDefaults.standard.", "FixtureDefaults.standard.")
         fixture += "\n@MainActor extension " + name + " {\n" + method + "\n}\n"

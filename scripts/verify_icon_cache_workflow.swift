@@ -5,6 +5,7 @@ nonisolated struct ChangeSpec {
     var theme: String?
     var changed = 1
     var setError = false
+    var backupError = false
     var restoreError = false
 }
 
@@ -15,6 +16,7 @@ nonisolated struct Scenario {
     var directoryError = false
     var expectedChanges = 0
     var expectedErrors: [String] = []
+    var expectedReferenceChanges: Int?
     var seedPending = true
 }
 
@@ -104,7 +106,13 @@ typealias EagleLocalization = LaraL10n
 @MainActor struct FixtureApp {
     let spec: ChangeSpec
     var name: String { spec.name }
-    func backUpPNGIcons() { Context.note("backup:" + name) }
+    func backUpPNGIcons() throws {
+        Context.note("backup:" + name)
+        if spec.backupError {
+            throw NSError(domain: "FixtureBackup", code: 11,
+                          userInfo: [NSLocalizedDescriptionKey: "backup \(name) failed"])
+        }
+    }
     func setPNGIcons(icon: EagleThemedIcon, shape: EagleIconShape) throws -> Int {
         precondition(shape.value == "fixture-shape" && icon.themeName == spec.theme)
         Context.note("set:\(name):\(icon.themeName)")
@@ -175,6 +183,10 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
                 ChangeSpec(name: "First", theme: "one", setError: true),
                 ChangeSpec(name: "Second", theme: "two", changed: 2),
             ], expectedChanges: 2, expectedErrors: ["set First failed"]),
+            Scenario(name: "backup-error-skips-writer", changes: [
+                ChangeSpec(name: "First", theme: "one", backupError: true),
+                ChangeSpec(name: "Second", theme: "two", changed: 2),
+            ], expectedChanges: 2, expectedErrors: ["backup First failed"], expectedReferenceChanges: 3),
             Scenario(name: "restore-error-continues", changes: [
                 ChangeSpec(name: "First", theme: nil, restoreError: true),
                 ChangeSpec(name: "Second", theme: "two", changed: 2),
@@ -216,19 +228,26 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
                 precondition(failure == Failure(domain: "FixtureNeeded", code: 10, message: "needed changes failed"))
             } else {
                 precondition(failure == nil && Context.requests == 1)
-                precondition(result?.fileChangeCount == scenario.expectedChanges && result?.errors == scenario.expectedErrors)
-                precondition(FixtureDefaults.standard.pending == (scenario.expectedChanges > 0))
+                let expectedChanges = reference
+                    ? scenario.expectedReferenceChanges ?? scenario.expectedChanges
+                    : scenario.expectedChanges
+                let expectedErrors = reference && scenario.expectedReferenceChanges != nil
+                    ? [] : scenario.expectedErrors
+                precondition(result?.fileChangeCount == expectedChanges && result?.errors == expectedErrors)
+                precondition(FixtureDefaults.standard.pending == (expectedChanges > 0))
                 let cacheIndex = Context.events.firstIndex(of: "worker:cache.request")!
                 precondition(Context.events[cacheIndex - 1] == "worker:enqueue.main",
                              "Cache progress stopped being enqueued before requesting invalidation")
                 precondition(Array(Context.events.suffix(4)) == [
-                    "worker:cache.request", "worker:pending:\(scenario.expectedChanges > 0)",
+                    "worker:cache.request", "worker:pending:\(expectedChanges > 0)",
                     "worker:enqueue.main", "worker:return",
                 ], "Cache request moved after preference update, defer or return")
                 let operations = Context.events.enumerated().filter {
                     $0.element.hasPrefix("worker:set:") || $0.element.hasPrefix("worker:restore:")
                 }
-                precondition(operations.count == scenario.changes.count)
+                let expectedOperations = reference ? scenario.changes.count :
+                    scenario.changes.filter { !$0.backupError }.count
+                precondition(operations.count == expectedOperations)
                 precondition(operations.allSatisfy { $0.offset < cacheIndex }, "Cache requested before applying every change")
                 precondition(!host.isApplying && host.applyProgress == -1 && host.applyMessage == "initial",
                              "Queued progress became immediate")
@@ -249,9 +268,17 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
         for scenario in cases {
             let expected = run(scenario, reference: true)
             let actual = run(scenario, reference: false)
-            precondition(actual == expected, "Cache/application workflow diverged: " + scenario.name)
+            if scenario.expectedReferenceChanges != nil {
+                precondition(actual != expected)
+                precondition(!actual.events.contains(where: { $0.hasPrefix("worker:set:First:") }),
+                             "A theme writer ran after its original backup failed")
+                precondition(expected.events.contains(where: { $0.hasPrefix("worker:set:First:") }),
+                             "The historical unchecked backup failure was not reproduced")
+            } else {
+                precondition(actual == expected, "Cache/application workflow diverged: " + scenario.name)
+            }
             events += actual.events.count
         }
-        print("PASS: \(cases.count) PNG/cache workflows / \(events) ordered events match 1b52ae5; cache request timing, errors, counts, preferences and queued progress preserved; requests and queues simulated")
+        print("PASS: \(cases.count) PNG/cache workflows / \(events) ordered events; failed backup skips theme writer, other routes preserve cache timing; requests and queues simulated")
     }
 }

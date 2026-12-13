@@ -27,20 +27,53 @@ nonisolated struct EagleIconBackupFiles {
         return nil
     }
 
-    func backup(names: [String], bundleURL: URL) {
+    /// Prepare every icon that the file writer may change. A failed or
+    /// incomplete backup stops the caller before it writes any icon for this
+    /// app. Existing current and legacy copies keep their original priority.
+    func backup(names: [String], bundleURL: URL) throws {
         let fm = FileManager.default
+        guard Self.isDirectory(at: directory) else {
+            throw Self.backupError(fileName: directory.lastPathComponent)
+        }
         for pngIconPath in names {
             let legacyURL = directory.appendingPathComponent(bundleIdentifier + "----" + pngIconPath)
             let newURL = backupURL(fileName: pngIconPath)
             let sourceURL = bundleURL.appendingPathComponent(pngIconPath)
 
-            guard fm.fileExists(atPath: sourceURL.path) else { continue }
-            if fm.fileExists(atPath: newURL.path) {
-                continue
-            } else if fm.fileExists(atPath: legacyURL.path) {
-                try? fm.moveItem(at: legacyURL, to: newURL)
-            } else {
-                try? fm.copyItem(at: sourceURL, to: newURL)
+            do {
+                guard let source = try Self.readRegularFile(
+                    at: sourceURL, allowMissing: true, allowEmpty: false
+                ) else { continue }
+                if Self.entryExists(at: newURL) {
+                    _ = try Self.readRegularFile(at: newURL, allowMissing: false, allowEmpty: false)
+                } else if Self.entryExists(at: legacyURL) {
+                    guard let legacy = try Self.readRegularFile(
+                        at: legacyURL, allowMissing: false, allowEmpty: false
+                    ) else { throw CocoaError(.fileReadCorruptFile) }
+                    try fm.moveItem(at: legacyURL, to: newURL)
+                    guard try Self.readRegularFile(
+                        at: newURL, allowMissing: false, allowEmpty: false
+                    ) == legacy else { throw CocoaError(.fileReadCorruptFile) }
+                } else {
+                    // The unique staging file is never selected by restore.
+                    // Publish only a complete copy, without replacing a copy
+                    // another attempt may have already created.
+                    let staging = directory.appendingPathComponent(".backup-" + UUID().uuidString)
+                    defer { try? fm.removeItem(at: staging) }
+                    try source.write(to: staging, options: .withoutOverwriting)
+                    guard try Self.readRegularFile(
+                        at: staging, allowMissing: false, allowEmpty: false
+                    ) == source else { throw CocoaError(.fileReadCorruptFile) }
+                    try Self.publishExclusively(staging, to: newURL)
+                    guard try Self.readRegularFile(
+                        at: newURL, allowMissing: false, allowEmpty: false
+                    ) == source,
+                    try Self.readRegularFile(
+                        at: sourceURL, allowMissing: false, allowEmpty: false
+                    ) == source else { throw CocoaError(.fileReadCorruptFile) }
+                }
+            } catch {
+                throw Self.backupError(fileName: pngIconPath, underlying: error)
             }
         }
     }
@@ -100,6 +133,29 @@ nonisolated struct EagleIconBackupFiles {
         var info = stat()
         return url.path.withCString { Darwin.lstat($0, &info) } == 0 &&
             info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+    }
+
+    private static func isDirectory(at url: URL) -> Bool {
+        var info = stat()
+        return url.path.withCString { Darwin.lstat($0, &info) } == 0 &&
+            info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+    }
+
+    private static func publishExclusively(_ source: URL, to destination: URL) throws {
+        let status = source.withUnsafeFileSystemRepresentation { from in
+            destination.withUnsafeFileSystemRepresentation { to in
+                renamex_np(from, to, UInt32(RENAME_EXCL))
+            }
+        }
+        guard status == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    }
+
+    private static func backupError(fileName: String, underlying: Error? = nil) -> NSError {
+        var info: [String: Any] = [
+            NSLocalizedDescriptionKey: "Could not save a verified original icon for \(fileName). No icons were changed for this app."
+        ]
+        if let underlying { info[NSUnderlyingErrorKey] = underlying }
+        return NSError(domain: "IconThemer", code: 18, userInfo: info)
     }
 
     private static func readRegularFile(

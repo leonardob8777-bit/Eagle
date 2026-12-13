@@ -25,8 +25,8 @@ def verify_icon_file_migration(root):
         "    func backedUpIconURL(": '''    func backedUpIconURL(fileName: String) -> URL? {
         iconBackups.backedUpURL(fileName: fileName)
     }''',
-        "    func backUpPNGIcons(": '''    func backUpPNGIcons() {
-        iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+        "    func backUpPNGIcons(": '''    func backUpPNGIcons() throws {
+        try iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
     }''',
         "    func restorePNGIcons(": '''    func restorePNGIcons() throws {
         try iconBackups.restore(names: pngIconPaths, bundleURL: bundleURL) { path, data in
@@ -38,11 +38,22 @@ def verify_icon_file_migration(root):
         method = declaration(previous, marker)
         assert expected.count(method) == 1
         expected = expected.replace(method, replacement, 1)
+    old_backup_call = "change.app.backUpPNGIcons()"
+    assert expected.count(old_backup_call) == 1
+    expected = expected.replace(old_backup_call, "try " + old_backup_call, 1)
     writer = "laramgr.shared.lara_overwritefile(target: iconURL.path, data: data)"
     assert expected.count(writer) == 1
     expected = expected.replace(writer, "EagleIconFileServices.live.write(path: iconURL.path, data: data)", 1)
     expected = expected_bounded_archive_copy(expected)
-    assert verify_icon_runtime_migration(root) == expected, \
+    prior_backup = '''    func backUpPNGIcons() {
+        iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+    }'''
+    checked_backup = '''    func backUpPNGIcons() throws {
+        try iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+    }'''
+    normalized = expected.replace(checked_backup, prior_backup, 1)
+    normalized = normalized.replace("try change.app.backUpPNGIcons()", "change.app.backUpPNGIcons()", 1)
+    assert verify_icon_runtime_migration(root) == normalized, \
         "Icon rendering, permissions, sessions, errors or behavior outside file composition changed"
 
     backup = (root / app_source_path("EagleAdapters/IconThemes/EagleIconBackupFiles.swift")).read_text()
@@ -55,18 +66,28 @@ def verify_icon_file_migration(root):
             ("func backupIconURL(", "func backupURL("),
             ("originalIconsDir", "directory"),
         )),
-        ("    func backUpPNGIcons(", "    func backup(", (
-            ("func backUpPNGIcons()", "func backup(names: [String], bundleURL: URL)"),
-            ("in pngIconPaths {", "in names {"),
-            ("originalIconsDir", "directory"),
-            ("backupIconURL(fileName:", "backupURL(fileName:"),
-        )),
     ):
         method = declaration(previous, old_marker)
         for old, new in changes:
             assert method.count(old) == 1, old
             method = method.replace(old, new, 1)
-        assert declaration(backup, new_marker) == method, "Backup or restore behavior changed: " + old_marker
+        assert declaration(backup, new_marker) == method, "Backup naming changed: " + old_marker
+
+    preflight = declaration(backup, "    func backup(")
+    assert "func backup(names: [String], bundleURL: URL) throws" in preflight
+    assert "guard Self.isDirectory(at: directory)" in preflight
+    assert "for pngIconPath in names" in preflight
+    assert 'bundleIdentifier + "----" + pngIconPath' in preflight
+    assert "let newURL = backupURL(fileName: pngIconPath)" in preflight
+    assert "bundleURL.appendingPathComponent(pngIconPath)" in preflight
+    assert "readRegularFile(" in preflight
+    assert "Self.entryExists(at: newURL)" in preflight
+    assert "Self.entryExists(at: legacyURL)" in preflight
+    assert "try fm.moveItem(at: legacyURL, to: newURL)" in preflight
+    assert "try source.write(to: staging, options: .withoutOverwriting)" in preflight
+    assert "try Self.publishExclusively(staging, to: newURL)" in preflight
+    assert "throw Self.backupError(fileName: pngIconPath, underlying: error)" in preflight
+    assert "try? fm.copyItem" not in preflight and "try? fm.moveItem" not in preflight
 
     # Lookup retains the same current-first, legacy-second paths. The safe
     # lstat check exposes even a broken symlink so restore rejects it instead

@@ -138,8 +138,8 @@ struct EagleThemedApp: Identifiable, Hashable {
         iconBackups.backedUpURL(fileName: fileName)
     }
 
-    func backUpPNGIcons() {
-        iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+    func backUpPNGIcons() throws {
+        try iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
     }
 
     func restorePNGIcons() throws {
@@ -858,7 +858,7 @@ final class IconThemeManager: ObservableObject {
 
                 do {
                     if let icon = change.icon {
-                        change.app.backUpPNGIcons()
+                        try change.app.backUpPNGIcons()
                         try? fm.createDirectory(at: processedThemesDir.appendingPathComponent(icon.themeName), withIntermediateDirectories: true, attributes: nil)
                         changedCount += try change.app.setPNGIcons(icon: icon, shape: chosenShape)
                     } else {

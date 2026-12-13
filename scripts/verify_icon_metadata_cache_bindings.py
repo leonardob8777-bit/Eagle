@@ -113,7 +113,18 @@ def verify_icon_metadata_cache_migration(root):
         assert expected.count(old) == 1, old
         expected = expected.replace(old, new, 1)
     expected = expected_bounded_archive_copy(expected)
-    assert (root / paths["caller"]).read_text() == expected, \
+    current = (root / paths["caller"]).read_text()
+    checked_backup = '''    func backUpPNGIcons() throws {
+        try iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+    }'''
+    historical_backup = '''    func backUpPNGIcons() {
+        iconBackups.backup(names: pngIconPaths, bundleURL: bundleURL)
+    }'''
+    assert current.count(checked_backup) == 1
+    assert current.count("try change.app.backUpPNGIcons()") == 1
+    current = current.replace(checked_backup, historical_backup, 1)
+    current = current.replace("try change.app.backUpPNGIcons()", "change.app.backUpPNGIcons()", 1)
+    assert current == expected, \
         "Unexpected caller change outside the verified cache, metadata, catalog and preference changes"
 
     getters = (

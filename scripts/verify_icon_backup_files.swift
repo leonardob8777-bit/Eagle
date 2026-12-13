@@ -131,13 +131,22 @@ nonisolated struct Outcome: Equatable {
             let backupPaths = names.map {
                 relative((reference ? old.backupIconURL(fileName: $0) : current.backupURL(fileName: $0)).path, in: layout)
             }
+            var failure: Failure?
             if backup {
                 if reference { old.backUpPNGIcons() }
-                else { current.backup(names: names, bundleURL: layout.bundleURL) }
+                else {
+                    do { try current.backup(names: names, bundleURL: layout.bundleURL) }
+                    catch {
+                        let error = error as NSError
+                        failure = Failure(
+                            domain: error.domain, code: error.code,
+                            message: error.localizedDescription.replacingOccurrences(of: layout.root.path, with: "<root>")
+                        )
+                    }
+                }
             }
             let afterLookup = names.map(lookup)
-            var failure: Failure?
-            if restore {
+            if restore && failure == nil {
                 do {
                     if reference { try old.restorePNGIcons() }
                     else { try current.restore(names: names, bundleURL: layout.bundleURL, write: writer) }
@@ -230,13 +239,15 @@ nonisolated struct Outcome: Equatable {
             try expectBytes(existing, at: layout.source(first))
             precondition(outcome.failure == nil)
         })
-        try exercise("copy-error-ignored", names: [first], backup: true, configure: { layout in
+        try exercise("backup-error-stops-apply", names: [first], backup: true, compareReference: false, configure: { layout in
             try fm.removeItem(at: layout.directory)
             try existing.write(to: layout.source(first))
         }, check: { layout, outcome in
             precondition(!fm.fileExists(atPath: layout.directory.path))
             try expectBytes(existing, at: layout.source(first))
-            precondition(outcome.afterLookup == ["<missing>"] && outcome.failure == nil && outcome.writes.isEmpty)
+            precondition(outcome.afterLookup == ["<missing>"] &&
+                         outcome.failure?.domain == "IconThemer" && outcome.failure?.code == 18 &&
+                         outcome.writes.isEmpty)
         })
         try exercise("read-error-before-write", names: [first], restore: true, compareReference: false, configure: { layout in
             try fm.createDirectory(at: layout.current(first), withIntermediateDirectories: false)
@@ -277,6 +288,32 @@ nonisolated struct Outcome: Equatable {
             precondition(outcome.beforeLookup == ["<missing>"] && outcome.afterLookup == ["<missing>"])
             precondition(outcome.writes.isEmpty && outcome.failure == nil)
         })
+
+        // A late failure while preparing one app must stop its entire theme
+        // write, even though earlier originals have already been saved.
+        let late = Layout(root: root.appendingPathComponent("late-backup-failure"))
+        try fm.createDirectory(at: late.directory, withIntermediateDirectories: true)
+        try fm.createDirectory(at: late.bundleURL, withIntermediateDirectories: true)
+        try existing.write(to: late.source(first))
+        let unrelatedLate = late.root.appendingPathComponent("unrelated")
+        try legacy.write(to: unrelatedLate)
+        try fm.createSymbolicLink(at: late.source(second), withDestinationURL: unrelatedLate)
+        let lateStore = EagleIconBackupFiles(
+            directory: late.directory, bundleIdentifier: late.bundleIdentifier, version: late.version
+        )
+        var themeWrites = 0
+        var lateFailure: NSError?
+        do {
+            try lateStore.backup(names: [first, second], bundleURL: late.bundleURL)
+            themeWrites += 1 // The caller's setPNGIcons must only run after full preflight.
+        } catch {
+            lateFailure = error as NSError
+        }
+        precondition(lateFailure?.domain == "IconThemer" && lateFailure?.code == 18 && themeWrites == 0)
+        try expectBytes(existing, at: late.current(first))
+        try expectBytes(existing, at: late.source(first))
+        try expectBytes(legacy, at: unrelatedLate)
+        cases += 1
 
         // These cases deliberately differ from the inherited implementation:
         // a reported writer success is insufficient without exact readback.
@@ -350,6 +387,6 @@ nonisolated struct Outcome: Equatable {
             try expectBytes(existing, at: unrelated)
             cases += 1
         }
-        print("PASS: \(cases) PNG backup/restore cases; inherited routes preserved, exact readback, rollback, and invalid-copy guards")
+        print("PASS: \(cases) PNG backup/restore cases; complete backup preflight, legacy route, exact readback and rollback")
     }
 }
