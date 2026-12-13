@@ -67,7 +67,7 @@ struct AnimatedWallpapersView: View {
     }
 
     @State private var pickerItem: PhotosPickerItem?
-    @State private var movieURL: URL?
+    @State private var movie: EagleWallpaperMovie?
     @State private var player: AVPlayer?
     @AppStorage("eagle.wallpapers.autoReverses")
     private var autoReverses = false
@@ -128,7 +128,7 @@ struct AnimatedWallpapersView: View {
                 intro
                 preview
 
-                if movieURL != nil {
+                if movie != nil {
                     options
                 }
 
@@ -140,7 +140,7 @@ struct AnimatedWallpapersView: View {
             .padding(.bottom, 40)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if movieURL != nil || !canInstall {
+            if movie != nil || !canInstall {
                 EagleApplyBar(ready: canInstall) {
                     installArea
                 }
@@ -229,7 +229,7 @@ struct AnimatedWallpapersView: View {
         .frame(maxWidth: .infinity)
         .shadow(color: .black.opacity(0.13), radius: 20, y: 10)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(movieURL == nil
+        .accessibilityLabel(movie == nil
             ? EagleLocalization.text(en: "Empty preview", es: "Vista previa vacía")
             : EagleLocalization.text(en: "Animated wallpaper preview", es: "Vista previa del fondo animado"))
     }
@@ -305,7 +305,7 @@ struct AnimatedWallpapersView: View {
     private var actionArea: some View {
         VStack(spacing: 12) {
             PhotosPicker(selection: $pickerItem, matching: .videos) {
-                Label(movieURL == nil
+                Label(movie == nil
                     ? EagleLocalization.text(en: "Choose video", es: "Elegir video")
                     : EagleLocalization.text(en: "Choose another video", es: "Elegir otro video"),
                     systemImage: "photo.on.rectangle")
@@ -340,9 +340,9 @@ struct AnimatedWallpapersView: View {
                 .transition(.opacity)
             }
 
-            if let movieURL {
+            if let movie {
                 Button {
-                    installer.install(video: movieURL, autoReverses: autoReverses)
+                    installer.install(movie: movie, autoReverses: autoReverses)
                 } label: {
                     HStack {
                         if installer.isWorking {
@@ -394,7 +394,7 @@ struct AnimatedWallpapersView: View {
 
                 await MainActor.run {
                     player?.pause()
-                    movieURL = movie.url
+                    self.movie = movie
                     player = AVPlayer(url: movie.url)
                     player?.isMuted = true
                     player?.play()

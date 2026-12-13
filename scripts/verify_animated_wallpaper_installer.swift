@@ -29,6 +29,9 @@ nonisolated struct FixtureBuild: Sendable {
     let workingRoot: URL
     let descriptorURL: URL
 }
+nonisolated struct EagleWallpaperMovie: Sendable {
+    let url: URL
+}
 nonisolated enum AnimatedWallpaperBuilder {
     static func recommendedPixelSize() -> CGSize { CGSize(width: 400, height: 800) }
     static func build(
@@ -64,7 +67,7 @@ nonisolated enum PosterBoardWriter {
 
 @main struct Checks {
     @MainActor static func main() async {
-        let video = URL(fileURLWithPath: "/fixture.mov")
+        let movie = EagleWallpaperMovie(url: URL(fileURLWithPath: "/fixture.mov"))
         var prepared = false
         var events: [String] = []
         let access = EagleWallpaperGalleryAccess(
@@ -74,15 +77,15 @@ nonisolated enum PosterBoardWriter {
             record: { events.append($0) }
         )
         let installer = EagleAnimatedWallpaperInstaller(access: access)
-        installer.install(video: video, autoReverses: true)
+        installer.install(movie: movie, autoReverses: true)
         precondition(!installer.isWorking && !installer.didInstall)
         precondition(FixtureWrites.shared.snapshot().isEmpty)
 
         prepared = true
-        installer.install(video: video, autoReverses: true)
+        installer.install(movie: movie, autoReverses: true)
         precondition(installer.isWorking)
         while !(await BuildGate.shared.entered) { await Task.yield() }
-        installer.install(video: video, autoReverses: true)
+        installer.install(movie: movie, autoReverses: true)
         installer.cancel()
         await BuildGate.shared.release()
         while installer.isWorking { await Task.yield() }
@@ -90,7 +93,7 @@ nonisolated enum PosterBoardWriter {
         precondition(FixtureWrites.shared.snapshot().isEmpty && events.isEmpty)
 
         await BuildGate.shared.reset()
-        installer.install(video: video, autoReverses: true)
+        installer.install(movie: movie, autoReverses: true)
         precondition(installer.isWorking && installer.resultMessage == nil)
         await BuildGate.shared.release()
         while !events.contains("picker") { await Task.yield() }
@@ -105,7 +108,7 @@ nonisolated enum PosterBoardWriter {
         prepared = false
         EaglePosterBoardUUID.allowsInstallWithoutPreparing = true
         events = []
-        installer.install(video: video, autoReverses: true)
+        installer.install(movie: movie, autoReverses: true)
         precondition(installer.isWorking)
         await BuildGate.shared.release()
         while !events.contains("picker") { await Task.yield() }

@@ -39,7 +39,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
         self.access = access
     }
 
-    func install(video: URL, autoReverses: Bool) {
+    func install(movie: EagleWallpaperMovie, autoReverses: Bool) {
         let prepared = access.isPrepared()
         guard !isWorking, prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else { return }
 
@@ -54,11 +54,11 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
         let screenSize = AnimatedWallpaperBuilder.recommendedPixelSize()
 
         let cancellation = cancellation
-        Task.detached(priority: .userInitiated) { [self, cancellation] in
+        Task.detached(priority: .userInitiated) { [self, cancellation, movie] in
             var buildRoot: URL?
             do {
                 let build = try await AnimatedWallpaperBuilder.build(
-                    video: video,
+                    video: movie.url,
                     autoReverses: autoReverses,
                     targetSize: screenSize,
                     isCancelled: { cancellation.isCancelled },

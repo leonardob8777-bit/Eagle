@@ -15,6 +15,15 @@ installer = repo / app_source_path("EagleServices/Wallpapers/EagleAnimatedWallpa
 expected = previous[start:end].replace(
     "final class AnimatedWallpaperInstaller:", "@MainActor\nfinal class EagleAnimatedWallpaperInstaller:", 1
 ).replace("LaraL10n", "EagleLocalization")
+expected = expected.replace(
+    "func install(video: URL, autoReverses: Bool)",
+    "func install(movie: EagleWallpaperMovie, autoReverses: Bool)", 1
+).replace(
+    "Task.detached(priority: .userInitiated) { [self, cancellation] in",
+    "Task.detached(priority: .userInitiated) { [self, cancellation, movie] in", 1
+).replace(
+    "video: video,", "video: movie.url,", 1
+)
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
 view = (repo / view_path).read_text()
 assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1
