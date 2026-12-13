@@ -37,8 +37,8 @@ def main():
     expected = once(expected, "    private init() {\n", "    private init() {\n        EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)\n")
     migration_cut = subprocess.check_output(["git", "show", f"856a8306:{icons_path}"], cwd=root, text=True)
     assert expected == migration_cut, "Historical icon preference migration changed"
-    reviewed = subprocess.check_output(["git", "show", f"18a6cdf3:{icons_path}"], cwd=root, text=True)
-    assert icons == reviewed, "Icon manager changed since reviewed import-safety baseline"
+    reviewed = subprocess.check_output(["git", "show", f"e2d3fece:{icons_path}"], cwd=root, text=True)
+    assert icons == reviewed, "Icon manager changed since reviewed backup preflight"
     assert 'private let pendingFixupKey = EagleUtilityPreferences.pendingIconFixupKey' in icons
     assert 'EagleUtilityPreferences.migratePendingIconFixup(defaults: .standard)' in icons
     helper = root / app_source_path("EagleAdapters/Preferences/EagleUtilityPreferences.swift")
