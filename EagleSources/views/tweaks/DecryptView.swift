@@ -314,8 +314,7 @@ struct DecryptView: View {
                 )
 
                 let mainBinary = destAppPath + "/" + app.executable
-                guard access.decrypt(app.bundlePath + "/" + app.executable,
-                                     pid: pid, to: mainBinary) == 0 else {
+                guard access.decryptStagedBinary(at: mainBinary, pid: pid) == 0 else {
                     throw DecryptExportError.mainBinary
                 }
 

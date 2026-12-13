@@ -17,6 +17,7 @@ for symbol in (
 assert "DecryptView(access: .legacy(manager: mgr))" in (
     root / app_source_path("views/tweaks/TweaksView.swift")
 ).read_text()
+assert "guard access.decryptStagedBinary(at: mainBinary, pid: pid) == 0" in view
 
 swift = r'''
 import Combine
@@ -150,17 +151,20 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(access.encryption(of: "/Apps/Demo.app/Frameworks/F") == -1)
         precondition(access.launch("com.example.demo") == 3)
         precondition(access.decrypt("/input", pid: 41, to: "/output") == 7)
+        let stagedBinary = staged.appendingPathComponent("Demo").path
+        precondition(access.decryptStagedBinary(at: stagedBinary, pid: 41) == 7)
         precondition(calls == [
             "callback", "log:saved", "pid:Demo", "app:/Apps/Demo.app:Demo",
             "binary:/Apps/Demo.app/Frameworks/F", "launch:com.example.demo",
             "decrypt:/input:41:/output",
+            "decrypt:" + stagedBinary + ":41:" + stagedBinary,
         ])
         let legacy = EagleAppDecryptAccess.legacy(manager: manager)
         precondition(legacy.objectWillChange === manager.objectWillChange)
         precondition(legacy.isSandboxReady && legacy.isEngineReady)
         legacy.record("legacy")
         precondition(manager.messages == ["legacy"])
-        print("PASS: app decrypt gate, bundle staging, exact temporary cleanup, view boundary and forwarding")
+        print("PASS: app decrypt gate, bundle staging, staged-main forwarding and temporary cleanup")
     }
 }
 '''

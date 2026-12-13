@@ -181,6 +181,12 @@ final class EagleAppDecryptAccess: ObservableObject {
         decryptBinary(binaryPath, pid, outputPath)
     }
 
+    /// The bundle has already been copied into Eagle's private work directory.
+    /// Read and replace that copy instead of reopening the installed app path.
+    func decryptStagedBinary(at path: String, pid: pid_t) -> Int32 {
+        decryptBinary(path, pid, path)
+    }
+
     static func legacy(manager: EagleAccessManager) -> EagleAppDecryptAccess {
         EagleAppDecryptAccess(
             objectWillChange: manager.objectWillChange,
