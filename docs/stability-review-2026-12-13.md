@@ -28,3 +28,15 @@ The general suite ran 285 verifiers (`build/release-95-checks/results.json`): 28
 The writer remains ZIP32-only and reads each input twice. App Decrypt's native binary decryption has separate memory behavior. Physical apply, restore, export contents and iOS 26.0 compatibility still require device evidence; no new IPA was generated.
 
 After these follow-up commits, the full unsigned Release iOS build passed and produced an arm64e `Eagle.app/Eagle` executable. The focused tests above were repeated against the integrated branch; the 285-verifier result belongs to the preceding baseline and was not rerun in full after this follow-up.
+
+## Follow-up: concurrent operations and Passcode downloads
+
+- PosterBoard descriptor imports now have one process-wide entry gate. A second import fails before either caller can reuse the shared `.Trash` bridge; a failed import releases the gate. The fixture blocks one import, rejects an overlapping attempt, then admits a later attempt.
+- Custom Media index operations now serialize across store instances. Concurrent saves previously could both report success while only one ID remained in the index. A fixture using two store instances and two 40 MiB videos now verifies both indexed IDs and files remain.
+- Passcode catalog refreshes have a generation check. A late result cannot replace a newer catalog or publish stale New Items observations. The out-of-order fixture passes.
+- App Decrypt forwards its verified staged main executable to the decrypt function, so the main binary is not reopened from the original installed bundle after staging. The staged-input fixture passes. The native decryption routine can still hold its own large buffers.
+- Live Passcode catalog, animated preview and package downloads now reach a temporary file before a bounded regular-file read. They reject symlinks, directories and oversized results before building in-memory `Data`. The catalog/preview cap is 1 MiB and the package cap is 50 MiB, matching the existing payload rules. URLSession may still consume temporary disk space while a remote response downloads.
+
+Focused PosterBoard, Custom Media, App Decrypt, Passcode refresh, payload and transport fixtures pass. These are local behavior checks; device-side apply, restoration, decryption export and iOS 26.0 results remain unverified in this follow-up. No IPA was generated.
+
+The integrated unsigned Release iOS build passed and produced an arm64e executable. The earlier 285-verifier result was not rerun in full after these changes.
