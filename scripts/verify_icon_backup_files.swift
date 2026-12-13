@@ -72,7 +72,6 @@ nonisolated struct Outcome: Equatable {
         let themed = Data("current themed bytes".utf8)
         let legacy = Data([0, 255, 7, 0, 33])
         let neighbor = Data("unrelated content stays intact".utf8)
-        let corrupt = Data("simulated successful writer with different bytes".utf8)
         var cases = 0
 
         func relative(_ path: String, in layout: Layout) -> String {
@@ -99,7 +98,7 @@ nonisolated struct Outcome: Equatable {
 
         func run(
             _ layout: Layout, names: [String], reference: Bool,
-            backup: Bool, restore: Bool, failAt: Int?, wrongBytes: Bool
+            backup: Bool, restore: Bool, failAt: Int?
         ) throws -> Outcome {
             let old = ReferenceBackups(
                 originalIconsDir: layout.directory, bundleIdentifier: layout.bundleIdentifier,
@@ -120,7 +119,7 @@ nonisolated struct Outcome: Equatable {
                 writes.append(Write(path: relative(path, in: layout), data: data))
                 if index == failAt { return (false, "simulated writer failure #\(index)") }
                 do {
-                    try (wrongBytes ? corrupt : data).write(to: url, options: .atomic)
+                    try data.write(to: url, options: .atomic)
                 } catch {
                     preconditionFailure("Scratch writer failed: \(error)")
                 }
@@ -158,7 +157,7 @@ nonisolated struct Outcome: Equatable {
 
         func exercise(
             _ title: String, names: [String], backup: Bool = false, restore: Bool = false,
-            failAt: Int? = nil, wrongBytes: Bool = false,
+            failAt: Int? = nil, compareReference: Bool = true,
             configure: (Layout) throws -> Void,
             check: (Layout, Outcome) throws -> Void
         ) throws {
@@ -173,14 +172,16 @@ nonisolated struct Outcome: Equatable {
                 try configure(layout)
                 let outcome = try run(
                     layout, names: names, reference: reference, backup: backup, restore: restore,
-                    failAt: failAt, wrongBytes: wrongBytes
+                    failAt: failAt
                 )
                 outcomes.append(outcome)
                 try expectBytes(neighbor, at: layout.root.appendingPathComponent("keep.txt"))
                 try expectBytes(neighbor, at: layout.bundleURL.appendingPathComponent("foreign.bin"))
                 if !reference { try check(layout, outcome) }
             }
-            precondition(outcomes[0] == outcomes[1], "Differential mismatch: " + title)
+            if compareReference {
+                precondition(outcomes[0] == outcomes[1], "Differential mismatch: " + title)
+            }
             cases += 1
         }
 
@@ -237,7 +238,7 @@ nonisolated struct Outcome: Equatable {
             try expectBytes(existing, at: layout.source(first))
             precondition(outcome.afterLookup == ["<missing>"] && outcome.failure == nil && outcome.writes.isEmpty)
         })
-        try exercise("read-error-before-write", names: [first], restore: true, configure: { layout in
+        try exercise("read-error-before-write", names: [first], restore: true, compareReference: false, configure: { layout in
             try fm.createDirectory(at: layout.current(first), withIntermediateDirectories: false)
             try themed.write(to: layout.source(first))
         }, check: { layout, outcome in
@@ -266,23 +267,89 @@ nonisolated struct Outcome: Equatable {
             try expectBytes(existing, at: layout.source(first))
             for name in [second, third] { try expectBytes(themed, at: layout.source(name)) }
         })
-        try exercise("empty-and-duplicate", names: [first, first, second], restore: true, configure: { layout in
-            try existing.write(to: layout.current(first))
-            try Data().write(to: layout.current(second))
-        }, check: { layout, outcome in
-            precondition(outcome.writes.map(\.data) == [existing, existing, Data()] && outcome.failure == nil)
-            try expectBytes(Data(), at: layout.source(second))
-        })
-        try exercise("restore-does-not-add-readback", names: [first], restore: true, wrongBytes: true, configure: { layout in
+        try exercise("duplicate", names: [first, first], restore: true, configure: { layout in
             try existing.write(to: layout.current(first))
         }, check: { layout, outcome in
-            precondition(outcome.failure == nil && outcome.writes.map(\.data) == [existing])
-            try expectBytes(corrupt, at: layout.source(first))
+            precondition(outcome.writes.map(\.data) == [existing, existing] && outcome.failure == nil)
+            try expectBytes(existing, at: layout.source(first))
         })
         try exercise("missing-backups", names: [missing], backup: true, restore: true, configure: { _ in }, check: { _, outcome in
             precondition(outcome.beforeLookup == ["<missing>"] && outcome.afterLookup == ["<missing>"])
             precondition(outcome.writes.isEmpty && outcome.failure == nil)
         })
-        print("PASS: \(cases) PNG backup/restore cases match 0f1d203; current/legacy priority, migration, Unicode, missing files, exact errors, write order and neighboring scratch content preserved")
+
+        // These cases deliberately differ from the inherited implementation:
+        // a reported writer success is insufficient without exact readback.
+        for mode in ["no-op", "partial-recovered", "partial-unrecovered"] {
+            let layout = Layout(root: root.appendingPathComponent("verified-" + mode))
+            try fm.createDirectory(at: layout.directory, withIntermediateDirectories: true)
+            try fm.createDirectory(at: layout.bundleURL, withIntermediateDirectories: true)
+            try existing.write(to: layout.current(first))
+            try themed.write(to: layout.source(first))
+            let current = EagleIconBackupFiles(
+                directory: layout.directory, bundleIdentifier: layout.bundleIdentifier, version: layout.version
+            )
+            var writes = 0
+            var failure: NSError?
+            do {
+                try current.restore(names: [first], bundleURL: layout.bundleURL) { path, data in
+                    precondition(path == layout.source(first).path)
+                    writes += 1
+                    if mode == "no-op" { return (true, "simulated no-op") }
+                    if writes == 1 {
+                        try! Data("partial".utf8).write(to: layout.source(first))
+                        return (true, "simulated short write")
+                    }
+                    if mode == "partial-unrecovered" { return (false, "rollback failed") }
+                    try! data.write(to: layout.source(first))
+                    return (true, "rollback completed")
+                }
+            } catch {
+                failure = error as NSError
+            }
+            precondition(failure?.domain == "IconThemer" && failure?.code == 2)
+            precondition(writes == (mode == "no-op" ? 1 : 2))
+            precondition(failure!.localizedDescription.contains(
+                mode == "partial-unrecovered" ? "recovery could not be verified" : "previous image is preserved"
+            ))
+            try expectBytes(mode == "partial-unrecovered" ? Data("partial".utf8) : themed,
+                            at: layout.source(first))
+            try expectBytes(existing, at: layout.current(first))
+            cases += 1
+        }
+
+        // Invalid copies must fail before calling the native writer. A
+        // symlink cannot substitute external data for an original backup.
+        for kind in ["empty", "oversized", "symlink"] {
+            let layout = Layout(root: root.appendingPathComponent("invalid-" + kind))
+            try fm.createDirectory(at: layout.directory, withIntermediateDirectories: true)
+            try fm.createDirectory(at: layout.bundleURL, withIntermediateDirectories: true)
+            try themed.write(to: layout.source(first))
+            let unrelated = layout.root.appendingPathComponent("unrelated")
+            try existing.write(to: unrelated)
+            switch kind {
+            case "empty": try Data().write(to: layout.current(first))
+            case "oversized": try Data(repeating: 1, count: 16 * 1024 * 1024 + 1).write(to: layout.current(first))
+            default: try fm.createSymbolicLink(at: layout.current(first), withDestinationURL: unrelated)
+            }
+            let current = EagleIconBackupFiles(
+                directory: layout.directory, bundleIdentifier: layout.bundleIdentifier, version: layout.version
+            )
+            var writes = 0
+            var failure: Error?
+            do {
+                try current.restore(names: [first], bundleURL: layout.bundleURL) { _, _ in
+                    writes += 1
+                    return (true, "unexpected write")
+                }
+            } catch {
+                failure = error
+            }
+            precondition(failure != nil && writes == 0)
+            try expectBytes(themed, at: layout.source(first))
+            try expectBytes(existing, at: unrelated)
+            cases += 1
+        }
+        print("PASS: \(cases) PNG backup/restore cases; inherited routes preserved, exact readback, rollback, and invalid-copy guards")
     }
 }

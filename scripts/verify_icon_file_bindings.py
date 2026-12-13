@@ -46,7 +46,7 @@ def verify_icon_file_migration(root):
         "Icon rendering, permissions, sessions, errors or behavior outside file composition changed"
 
     backup = (root / app_source_path("EagleAdapters/IconThemes/EagleIconBackupFiles.swift")).read_text()
-    assert [line for line in backup.splitlines() if line.startswith("import ")] == ["import Foundation"]
+    assert [line for line in backup.splitlines() if line.startswith("import ")] == ["import Foundation", "import Darwin"]
     assert all(name not in backup for name in (
         "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "RemoteCall", "vfs_", "apfs_", "UserDefaults", "changeOwner",
     )), "Backup storage gained an engine or presentation dependency"
@@ -55,26 +55,11 @@ def verify_icon_file_migration(root):
             ("func backupIconURL(", "func backupURL("),
             ("originalIconsDir", "directory"),
         )),
-        ("    func backedUpIconURL(", "    func backedUpURL(", (
-            ("func backedUpIconURL(", "func backedUpURL("),
-            ("backupIconURL(fileName:", "backupURL(fileName:"),
-            ("originalIconsDir", "directory"),
-        )),
         ("    func backUpPNGIcons(", "    func backup(", (
             ("func backUpPNGIcons()", "func backup(names: [String], bundleURL: URL)"),
             ("in pngIconPaths {", "in names {"),
             ("originalIconsDir", "directory"),
             ("backupIconURL(fileName:", "backupURL(fileName:"),
-        )),
-        ("    func restorePNGIcons(", "    func restore(", (
-            ("func restorePNGIcons() throws", """func restore(
-        names: [String],
-        bundleURL: URL,
-        write: (String, Data) -> (ok: Bool, message: String)
-    ) throws"""),
-            ("in pngIconPaths {", "in names {"),
-            ("backedUpIconURL(fileName:", "backedUpURL(fileName:"),
-            (writer, "write(iconURL.path, data)"),
         )),
     ):
         method = declaration(previous, old_marker)
@@ -82,6 +67,30 @@ def verify_icon_file_migration(root):
             assert method.count(old) == 1, old
             method = method.replace(old, new, 1)
         assert declaration(backup, new_marker) == method, "Backup or restore behavior changed: " + old_marker
+
+    # Lookup retains the same current-first, legacy-second paths. The safe
+    # lstat check exposes even a broken symlink so restore rejects it instead
+    # of silently falling back to a different backup.
+    lookup = declaration(backup, "    func backedUpURL(")
+    assert 'bundleIdentifier + "----" + fileName' in lookup
+    assert "let newURL = backupURL(fileName: fileName)" in lookup
+    assert lookup.index("Self.entryExists(at: newURL)") < lookup.index("Self.entryExists(at: oldURL)")
+    assert "return newURL" in lookup and "return oldURL" in lookup
+
+    # Restore keeps the inherited writer route while requiring exact readback
+    # and verified recovery. The real file cases run in verify_icon_backup_files.
+    restore = declaration(backup, "    func restore(")
+    assert "for iconName in names" in restore
+    assert "backedUpURL(fileName: iconName)" in restore
+    assert "bundleURL.appendingPathComponent(iconName)" in restore
+    assert "readRegularFile(" in restore and "allowMissing: false, allowEmpty: false" in restore
+    assert "let previous = try Self.readRegularFile(at: iconURL" in restore
+    assert "let result = write(iconURL.path, data)" in restore
+    assert "if result.ok && observedSafely && observed == data { continue }" in restore
+    assert "let rollback = write(iconURL.path, previous)" in restore
+    assert "recovered = rollback.ok &&" in restore
+    assert "Data(contentsOf:" not in restore
+    assert "O_NOFOLLOW" in backup and "maximumIconBytes = 16 * 1024 * 1024" in backup
 
     service = (root / app_source_path("EagleServices/Files/EagleIconFileServices.swift")).read_text()
     assert project_previous_manager_name(service) == '''import Foundation
@@ -101,4 +110,4 @@ enum EagleIconFileServices {
 
 if __name__ == "__main__":
     verify_icon_file_migration(Path(__file__).resolve().parents[1])
-    print("PASS: icon manager preserved outside backup/writer composition; backup names, restore errors and existing writer route unchanged")
+    print("PASS: icon manager and writer routing preserved; backup naming and verified restore guarded")
