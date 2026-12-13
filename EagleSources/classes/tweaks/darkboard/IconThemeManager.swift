@@ -1096,9 +1096,9 @@ final class IconThemeManager: ObservableObject {
             fixupFailed = true
             showFixupSheet = true
             fixupMessage = EagleLocalization.text(
-                en: "Could not scan installed apps. Original icon restoration is still pending: \(error.localizedDescription)",
-                es: "No se pudieron buscar las apps instaladas. La restauración de iconos sigue pendiente: \(error.localizedDescription)"
-            )
+                en: "Could not scan installed apps. Original icon restoration is still pending.",
+                es: "No se pudieron buscar las apps instaladas. La restauración de iconos sigue pendiente."
+            ) + " " + error.localizedDescription
             return
         }
 

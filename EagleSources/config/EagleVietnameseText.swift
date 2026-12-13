@@ -1561,5 +1561,14 @@ nonisolated enum EagleVietnameseText {
         "These classic SpringBoard recipes need files and a restore path verified for this iOS build. No system change is available here yet.": "Các kiểu SpringBoard cổ điển này cần tệp và đường khôi phục được xác minh cho bản dựng iOS này. Hiện chưa thể thay đổi hệ thống tại đây.",
         "Wallet layout not recognized": "Không nhận dạng được cấu trúc Wallet",
         "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "Nhập hình nền thất bại và Eagle không thể xác minh đã xóa mọi mục mới. Hãy kiểm tra Hình nền trước khi thử lại.",
+        "Initialize Eagle access before retrying icon restoration.": "Hãy chuẩn bị quyền truy cập Eagle trước khi thử khôi phục biểu tượng lần nữa.",
+        "Could not scan installed apps. Original icon restoration is still pending.": "Không thể quét các ứng dụng đã cài đặt. Việc khôi phục biểu tượng gốc vẫn đang chờ.",
+        "No apps with original icon backups were found. Restoration is still pending.": "Không tìm thấy ứng dụng có bản sao lưu biểu tượng gốc. Việc khôi phục vẫn đang chờ.",
+        "Restoring icons…": "Đang khôi phục biểu tượng…",
+        "Restoration still pending": "Việc khôi phục vẫn đang chờ",
+        "Restoration complete": "Khôi phục hoàn tất",
+        "Retry restoration": "Thử khôi phục lại",
+        "Retry original icon restoration": "Thử khôi phục biểu tượng gốc lại",
+        "Please wait": "Vui lòng chờ",
     ]
 }

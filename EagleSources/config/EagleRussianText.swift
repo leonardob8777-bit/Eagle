@@ -1552,5 +1552,14 @@ nonisolated enum EagleRussianText {
         "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.": "Этому исходному шрифту нужна подготовка iOS, прежде чем он сможет заменить системный. Текущий шрифт сохранён.",
         "Tint is not available for Dock Aura; the saved Dock profile was not sent.": "Оттенок недоступен для ауры Dock; сохранённый профиль Dock не отправлен.",
         "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "Импорт обоев не удался, и Eagle не смог проверить удаление всех новых элементов. Перед повторной попыткой проверьте раздел «Обои».",
+        "Initialize Eagle access before retrying icon restoration.": "Подготовьте доступ Eagle перед повторной попыткой восстановления значков.",
+        "Could not scan installed apps. Original icon restoration is still pending.": "Не удалось проверить установленные приложения. Восстановление исходных значков ещё не завершено.",
+        "No apps with original icon backups were found. Restoration is still pending.": "Не найдены приложения с резервными копиями исходных значков. Восстановление ещё не завершено.",
+        "Restoring icons…": "Восстановление значков…",
+        "Restoration still pending": "Восстановление ещё не завершено",
+        "Restoration complete": "Восстановление завершено",
+        "Retry restoration": "Повторить восстановление",
+        "Retry original icon restoration": "Повторить восстановление исходных значков",
+        "Please wait": "Подождите",
     ]
 }

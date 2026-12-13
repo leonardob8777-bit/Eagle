@@ -1574,5 +1574,14 @@ nonisolated enum EagleChineseText {
         "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.": "此上游字体需要先进行 iOS 准备才能替换系统字体。当前字体已保留。",
         "Tint is not available for Dock Aura; the saved Dock profile was not sent.": "程序坞光环不支持着色；已保存的程序坞配置未发送。",
         "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.": "壁纸导入失败，Eagle 无法验证所有新项目均已移除。重试前请检查“壁纸”。",
+        "Initialize Eagle access before retrying icon restoration.": "初始化 Eagle 访问权限后再重试恢复图标。",
+        "Could not scan installed apps. Original icon restoration is still pending.": "无法扫描已安装的应用。原始图标的恢复仍待完成。",
+        "No apps with original icon backups were found. Restoration is still pending.": "未找到带有原始图标备份的应用。恢复仍待完成。",
+        "Restoring icons…": "正在恢复图标…",
+        "Restoration still pending": "恢复仍待完成",
+        "Restoration complete": "恢复完成",
+        "Retry restoration": "重试恢复",
+        "Retry original icon restoration": "重试恢复原始图标",
+        "Please wait": "请稍候",
     ]
 }
