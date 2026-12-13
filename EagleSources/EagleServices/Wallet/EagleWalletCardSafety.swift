@@ -49,6 +49,23 @@ nonisolated enum EagleWalletCardArtworkDecoder {
         !data.isEmpty && data.count <= EagleWalletCardImportReader.maximumSize
     }
 
+    /// Wallet may already contain artwork larger than Eagle's write limit.
+    /// Preview it from the file at a bounded size without decoding a full
+    /// resolution UIImage or loading its compressed bytes into Data.
+    static func previewFile(_ url: URL, maximumDimension: Int = 640) -> CGImage? {
+        guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey
+              ]), values.isRegularFile == true, values.isSymbolicLink != true,
+              let size = values.fileSize, size > 0,
+              size <= maximumPhotoFileBytes,
+              let source = CGImageSourceCreateWithURL(
+                url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary
+              ) else { return nil }
+        return decode(source: source, maximumDimension: maximumDimension,
+                      maximumSourcePixels: maximumSourcePixels)
+    }
+
     /// PHPicker's file URL is valid only inside its completion handler. ImageIO
     /// downsamples from that URL; the original is never loaded into a Data.
     static func preparePhotoFile(_ url: URL) -> EagleWalletCardImportReader.Result {

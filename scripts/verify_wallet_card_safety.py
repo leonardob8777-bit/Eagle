@@ -22,6 +22,10 @@ def main() -> None:
     assert "ImagePicker(imageData: $pickedimgdata)" not in view
     assert "EagleWalletCardCachePath.path(for: card.dirpath)" in view
     assert 'replacingOccurrences(of: "pkpass", with: "cache")' not in view
+    preview = view.split("    private func previewimg(", 1)[1].split("    private func applyreplace(", 1)[0]
+    assert "EagleWalletCardArtworkDecoder.previewFile(" in preview
+    assert "EagleWalletCardArtworkDecoder.decode(" in preview
+    assert "UIImage(contentsOfFile:" not in preview and "UIImage(data:" not in preview
     apply = view.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
     assert apply.index("EagleWalletCardArtworkDecoder.decode(imgdata)") < apply.index("UIImage(cgImage: decoded)")
     assert apply.index("EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(data)") < apply.index("guard let previous =")
@@ -130,6 +134,13 @@ func require(_ condition: Bool, _ message: String) {
                 "Excessive source pixel count was accepted")
         let photoURL = root.appendingPathComponent("selected-photo.jpg")
         try jpeg.write(to: photoURL)
+        guard let preview = EagleWalletCardArtworkDecoder.previewFile(photoURL) else {
+            preconditionFailure("Existing Card artwork could not be previewed")
+        }
+        require(max(preview.width, preview.height) <= 640,
+                "Existing Card preview decoded above its display bound")
+        require(EagleWalletCardArtworkDecoder.decode(jpeg, maximumDimension: 640) != nil,
+                "VFS-backed Card image cannot use the bounded decoder")
         if case .loaded(let prepared) = EagleWalletCardArtworkDecoder.preparePhotoFile(photoURL) {
             require(EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(prepared),
                     "Photos picker prepared an oversized Card image")
@@ -148,6 +159,11 @@ func require(_ condition: Bool, _ message: String) {
                 "Fixture needs a valid photo above the Files import limit")
         let largeValidPhoto = root.appendingPathComponent("large-valid-photo.jpg")
         try largeValidJPEG.write(to: largeValidPhoto)
+        guard let largePreview = EagleWalletCardArtworkDecoder.previewFile(largeValidPhoto) else {
+            preconditionFailure("Existing Card artwork above 16 MiB lost its preview")
+        }
+        require(max(largePreview.width, largePreview.height) <= 640,
+                "Large existing Card artwork decoded at full resolution")
         if case .loaded(let prepared) = EagleWalletCardArtworkDecoder.preparePhotoFile(largeValidPhoto) {
             require(EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(prepared),
                     "Large Photos input did not produce bounded Card artwork")
@@ -174,6 +190,8 @@ func require(_ condition: Bool, _ message: String) {
         try FileManager.default.createSymbolicLink(at: symlinkPhoto, withDestinationURL: photoURL)
         if case .unreadable = EagleWalletCardArtworkDecoder.preparePhotoFile(symlinkPhoto) {
         } else { preconditionFailure("Photos file symlink was accepted") }
+        require(EagleWalletCardArtworkDecoder.previewFile(symlinkPhoto) == nil,
+                "Card preview followed a symlink")
         let largePhoto = root.appendingPathComponent("large-photo.jpg")
         try Data().write(to: largePhoto)
         let handle = try FileHandle(forWritingTo: largePhoto)
@@ -181,6 +199,8 @@ func require(_ condition: Bool, _ message: String) {
         try handle.close()
         if case .tooLarge = EagleWalletCardArtworkDecoder.preparePhotoFile(largePhoto) {
         } else { preconditionFailure("Photos input over 128 MiB was accepted") }
+        require(EagleWalletCardArtworkDecoder.previewFile(largePhoto) == nil,
+                "Oversized existing Card artwork entered the preview decoder")
         if case .unreadable = EagleWalletCardArtworkDecoder.preparePhotoFile(empty) {
         } else { preconditionFailure("Empty Photos input was accepted") }
         print("PASS: Card picker identity, large JPEG and detailed RGBA Photos, bounded output and exact cache deletion")

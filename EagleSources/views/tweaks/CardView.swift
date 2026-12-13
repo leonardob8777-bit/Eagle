@@ -556,8 +556,10 @@ struct CardView: View {
                let page = doc.page(at: 0) {
                 return page.thumbnail(of: CGSize(width: 640, height: 400), for: .cropBox)
             }
-        } else if let img = UIImage(contentsOfFile: card.imgpath) {
-            return img
+        } else if let image = EagleWalletCardArtworkDecoder.previewFile(
+            URL(fileURLWithPath: card.imgpath)
+        ) {
+            return UIImage(cgImage: image)
         }
 
         if let data = fileAccess.readVFS(path: card.imgpath, maximumSize: 8 * 1024 * 1024) {
@@ -566,8 +568,10 @@ struct CardView: View {
                    let page = doc.page(at: 0) {
                     return page.thumbnail(of: CGSize(width: 640, height: 400), for: .cropBox)
                 }
-            } else {
-                return UIImage(data: data)
+            } else if let image = EagleWalletCardArtworkDecoder.decode(
+                data, maximumDimension: 640
+            ) {
+                return UIImage(cgImage: image)
             }
         }
         return nil
