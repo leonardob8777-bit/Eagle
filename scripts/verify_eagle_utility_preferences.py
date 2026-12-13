@@ -27,6 +27,16 @@ def main():
                     "    @AppStorage private var token: String")
     marker = '    @State private var crashname: String = "SpringBoard"\n'
     expected = once(expected, marker, marker + "\n" + constructor + "\n")
+    expected = once(
+        expected,
+        'Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_proc()) : "N/A")',
+        'Text(access.currentProcessAddress.map { String(format: "0x%llx", $0) } ?? "N/A")',
+    )
+    expected = once(
+        expected,
+        'Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A")',
+        'Text(access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A")',
+    )
     assert tools == expected, "Tools changed outside the explicit preference binding"
 
     icons_path = app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")

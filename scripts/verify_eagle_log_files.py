@@ -28,7 +28,7 @@ def once(source, old, new):
 def verify_sources(root):
     # The preference and log-hardening changes followed the original log-path
     # cut. Check their current contracts, then freeze the complete native files
-    # at their last reviewed commits instead of projecting an obsolete diff.
+    # at their last reviewed commits plus an exact ds_run allocation guard.
     verify_engine_preference_sources(root)
     header = (root / HEADER).read_text()
     paths = (root / PATHS).read_text()
@@ -56,6 +56,16 @@ def verify_sources(root):
         reviewed = subprocess.check_output(
             ["git", "show", f"{NATIVE_BASELINES[filename]}:{path}"], cwd=root, text=True
         )
+        if filename == "darksword.m":
+            allocation = "    default_file_content = calloc(1, target_file_size);\n"
+            guard = (
+                "    if (!default_file_content) {\n"
+                "        pe_log(\"failed to allocate default file content\");\n"
+                "        ds_progresssafe(0.99);\n"
+                "        return -1;\n"
+                "    }\n"
+            )
+            reviewed = once(reviewed, allocation, allocation + guard)
         assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()

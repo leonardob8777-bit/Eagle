@@ -187,3 +187,53 @@ limpieza, y solo entonces publicar el nuevo intento. La comparación
 [Cyanide v1.31→v1.41](https://github.com/kolbicz/Cyanide/compare/v1.31.0...v1.41.0)
 no demuestra un arreglo A18 trasladable a Eagle; por ello no se copió código
 ni se modificó la selección comunitaria.
+
+## Tercera revisión: preparación conjunta y sondeos de sandbox
+
+La pantalla de diagnóstico llamaba a `vfsinit()` y `sbxescape()` uno detrás de
+otro sin esperar al worker de VFS. Su acción “Initialize System” ahora espera
+el resultado de VFS antes de iniciar sandbox, conserva la posibilidad de
+intentar sandbox cuando falla solo VFS y evita repetir una etapa que ya esté
+lista. Se bloquea también bajo depurador como las acciones individuales. La
+prueba `verify_eagle_hybrid_prepare_sequence.py` retrasa el callback y
+comprueba el orden, los fallos independientes y la reutilización de etapas.
+
+Dos sondeos de acceso en `pe/sbx.m` creaban archivos con nombres previsibles y
+`O_TRUNC` en `/var/mobile` y Preferences. Una entrada existente o un enlace
+simbólico podía recibir el truncamiento. La [guía de programación segura de
+Apple](https://developer.apple.com/library/archive/documentation/Security/Conceptual/SecureCodingGuide/Articles/RaceConditions.html)
+recomienda creación exclusiva y nombres aleatorios para estos casos. Ahora
+ambos sondeos usan nombre aleatorio, `O_EXCL|O_NOFOLLOW`, comprueban tipo y
+enlace del archivo, y exigen escritura completa y borrado/cierre exitosos.
+El probe inicial distingue tres resultados: acceso comprobado, denegación de
+permiso (`EACCES`/`EPERM`) y error inconcluso. Un fallo de recursos, colisión o
+limpieza **detiene el intento antes de mutar `ucred`**. El verificador nativo
+extrae el gate real y prueba archivos existentes, enlaces, errores y ausencia
+de mutación en esos casos. Esto no prueba aún los permisos en un iPhone real.
+
+`ds_run()` también comprueba ahora la asignación de su buffer inicial antes de
+escribirlo o entrar al exploit. Un fixture fuerza `calloc == NULL` y verifica
+el fallo temprano; el camino de asignación correcta sigue llamando y limpiando
+como antes.
+
+Sigue pendiente un riesgo diferente: tras comenzar `sbx_escape_impl`, los
+parches de extensiones y clases del kernel se aplican antes del sondeo final.
+Si ese sondeo falla, la función devuelve error sin revertir cada mutación. Una
+reversión segura necesita un recibo de valores originales, lectura posterior y
+prueba física; no se infiere del nuevo sondeo. También permanecen en laboratorio
+los límites de los bucles de DarkSword, los índices de sockets y las referencias
+IOSurface sin seguimiento. No se cambió el motor que seleccionan las versiones
+comunitarias ni se amplió la matriz de iOS.
+
+### Verificación integrada de esta ronda
+
+`verify_release_suite.py` pasó **300 de 304** verificadores en la primera
+ejecución; los cuatro restantes comparaban `darksword.m`, `EagleAccessManager`
+o `ToolsView` completos con referencias anteriores a los cambios revisados.
+Se actualizaron con sustituciones exactas o un diff comprobado por hash,
+conservando el resto de cada comparación, y el reintento pasó **4 de 4**.
+Resultado conjunto: **304 de 304 verificadores ejecutados**; el runner declara
+ocho exclusiones explícitas, incluidas pruebas que requieren artefactos o
+simulador específico. El build Debug iOS genérico
+sin firma también pasó. La suite no ejecuta Prepare ni comprueba efectos y
+restauración en un dispositivo físico.

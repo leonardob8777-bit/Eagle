@@ -73,15 +73,21 @@ def main():
         except AssertionError:
             continue
         raise AssertionError('Accepted status regression: ' + before)
-    # The manager has since gained reviewed safety changes. Freeze its latest
-    # reviewed source while the focused assertions above protect status-bar UI.
+    # Freeze the manager at the reviewed engine-boundary change. The exact diff
+    # from the previous safety baseline permits only its token/APFS binding,
+    # live kernel identity accessors and queued token ownership fix.
     manager_path = app_source_path('classes/EagleAccessManager.swift')
-    reference_manager = subprocess.check_output(['git', 'show', f'a9146bb5:{manager_path}'], cwd=ROOT)
+    reviewed_delta = subprocess.check_output([
+        'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
+    ], cwd=ROOT)
+    assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
+        'Reviewed manager engine-boundary delta changed'
+    reference_manager = subprocess.check_output(['git', 'show', f'e739e0cb:{manager_path}'], cwd=ROOT)
     current_manager = (ROOT / manager_path).read_bytes()
     assert current_manager == reference_manager
     assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
-    print('PASS: manager matches reviewed safety reference a9146bb5 and entitlement hash is preserved; these checks do not replace rendering tests')
+    print('PASS: manager matches reviewed engine-boundary reference e739e0cb and entitlement hash is preserved; these checks do not replace rendering tests')
 
 
 if __name__ == '__main__':
