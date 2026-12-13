@@ -8,8 +8,10 @@ enum EagleDockGalleryPackagePreparer {
         _ data: Data,
         theme: EagleDockGalleryTheme,
         destination: URL,
-        log: @escaping @Sendable (String) -> Void
+        log: @escaping @Sendable (String) -> Void,
+        cancellation: @MainActor () throws -> Void = checkCancellation
     ) throws -> URL {
+        try cancellation()
         let archive = try EagleDockGalleryPackageArchive(
             data: data,
             frameCount: theme.frameCount,
@@ -27,14 +29,20 @@ enum EagleDockGalleryPackagePreparer {
         )
         try EagleDockGalleryCacheCommit.commit(staging: staging, to: destination, fileManager: fm, cacheRoot: cacheRoot) {
             for entry in files {
+                try cancellation()
                 let frameData = try archive.extract(entry)
                 try EagleDockGalleryFrameImage.validate(frameData, theme: theme)
                 try EagleDockGalleryFrameWriter.write(frameData, framePath: entry.path, in: staging)
             }
+            try cancellation()
             guard EagleDockGalleryPackageCache.isValid(in: staging, theme: theme) else {
                 throw URLError(.cannotDecodeContentData)
             }
         }
         return destination
+    }
+
+    private static func checkCancellation() throws {
+        try Task.checkCancellation()
     }
 }

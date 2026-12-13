@@ -587,6 +587,56 @@ private func verifyCatalog(scenario: CatalogScenario, reference: Bool) async -> 
                            themes: store.themes, errorMessage: store.errorMessage)
 }
 
+@MainActor
+private func verifyCanceledPreparation(root: URL, oldFrame: Data) async throws {
+    let fm = FileManager.default
+    let directory = root.appendingPathComponent("cancelled-preparer", isDirectory: true)
+    let cache = directory.appendingPathComponent("EagleGallery/Dock", isDirectory: true)
+    let destination = cache.appendingPathComponent("fixture-v1", isDirectory: true)
+    try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+    try oldFrame.write(to: destination.appendingPathComponent("frame01.png"))
+    let package = try Data(contentsOf: root.appendingPathComponent("live.zip"))
+    let theme = fixtureTheme(scenario: .livePackage, data: package)
+    let trace = Trace()
+    let sentinel = NSError(domain: "CancelFixture", code: 93)
+    FixtureContext.configure(root: directory, scenario: .livePackage, package: package,
+                             theme: theme, sentinel: sentinel, trace: trace)
+
+    let canceled = Task { @MainActor in
+        try EagleDockGalleryPackagePreparer.prepare(
+            package, theme: theme, destination: destination, log: { _ in }
+        )
+    }
+    canceled.cancel()
+    do {
+        _ = try await canceled.value
+        preconditionFailure("Canceled preparation entered archive parsing")
+    } catch is CancellationError { }
+    precondition(trace.snapshot.isEmpty, "Canceled task touched the cache before its first check")
+
+    var checks = 0
+    do {
+        _ = try EagleDockGalleryPackagePreparer.prepare(
+            package, theme: theme, destination: destination, log: { _ in },
+            cancellation: {
+                checks += 1
+                if checks == 3 { throw CancellationError() }
+            }
+        )
+        preconditionFailure("Mid-frame cancellation published a theme")
+    } catch is CancellationError { }
+    precondition(checks == 3, "Cancellation did not interrupt after the first frame")
+    let retained = try Data(contentsOf: destination.appendingPathComponent("frame01.png"))
+    precondition(retained == oldFrame)
+    let cacheNames = try fm.contentsOfDirectory(atPath: cache.path)
+    precondition(cacheNames == ["fixture-v1"], "Cancellation left a staged or previous cache")
+    let events = trace.snapshot
+    precondition(events.filter { $0 == "remove.staging" }.count == 1 &&
+                 !events.contains { $0.hasPrefix("move.") },
+                 "Cancellation changed the old cache before publication")
+    print("PASS: canceled Dock preparation avoids parsing, interrupts frame work and preserves old cache")
+}
+
 @main
 private enum EagleDockStorePipelineContract {
     static func main() async throws {
@@ -637,5 +687,6 @@ private enum EagleDockStorePipelineContract {
             catalogCases += 1
         }
         print("PASS: \(catalogCases) public/unmodified owned Store catalog scenarios: cached/forced/in-flight guards, retained themes, recovery, exact published state order, lazy localization and both original locale messages; no network")
+        try await verifyCanceledPreparation(root: root, oldFrame: invalid)
     }
 }
