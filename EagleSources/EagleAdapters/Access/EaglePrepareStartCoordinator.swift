@@ -29,7 +29,11 @@ struct EaglePrepareStartCoordinator {
         host: any EaglePrepareStartHost,
         completion: ((Bool) -> Void)?
     ) {
-        guard !host.dsrunning, !host.fileopinprogress else {
+        // A previous VFS or sandbox worker still owns native state until its
+        // completion arrives. Resetting flags while it runs would let that
+        // stale result mark a new Prepare attempt ready.
+        guard !host.dsrunning, !host.vfsrunning, !host.sbxrunning,
+              !host.fileopinprogress else {
             completion?(false)
             return
         }

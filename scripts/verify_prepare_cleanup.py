@@ -289,6 +289,8 @@ if blockedRoute || scenario.hasPrefix("admission-") {
 switch scenario {
 case "admission-busy": manager.dsrunning = true
 case "admission-file": manager.fileopinprogress = true
+case "admission-vfs": manager.vfsrunning = true
+case "admission-sandbox": manager.sbxrunning = true
 case "admission-remote": manager.rcrunning = true
 case "admission-fresh": manager.remoteSessions.beginFreshSession()
 case "admission-native": require(manager.remoteSessions.beginExclusiveCall(label: "owner"), "Missing native reservation")
@@ -298,8 +300,8 @@ default: break
 if scenario == "state-reset" {
     manager.kaccessready = true; manager.kaccesserror = "old"; manager.testresult = "old"
     manager.vfsready = true; manager.vfsattempted = true; manager.vfsfailed = true
-    manager.vfsrunning = true; manager.vfsprogress = 0.8; manager.vfsinitlog = "keep VFS log"
-    manager.sbxready = true; manager.sbxattempted = true; manager.sbxfailed = true; manager.sbxrunning = true
+    manager.vfsprogress = 0.8; manager.vfsinitlog = "keep VFS log"
+    manager.sbxready = true; manager.sbxattempted = true; manager.sbxfailed = true
     manager.kernbase = 99; manager.kernslide = 99; manager.hasOffsets = true
     manager.rcready = true; manager.rcfailed = true; manager.rcLastError = "old"
     manager.dsready = true; manager.dsfailed = true; manager.dsprogress = 0.8; manager.log = "old"
@@ -326,6 +328,8 @@ if blockedRoute || scenario.hasPrefix("admission-") {
             "Rejected request must not detach or invalidate the session")
     require(!manager.dsattempted && !Events.shared.all.contains("armed") && !Events.shared.all.contains("ds_run"),
             "Rejected request must not record or enter Prepare")
+    if scenario == "admission-vfs" { require(manager.vfsrunning, "VFS worker state must remain active") }
+    if scenario == "admission-sandbox" { require(manager.sbxrunning, "Sandbox worker state must remain active") }
     require(remote.entered.wait(timeout: .now()) == .timedOut, "Rejected request must not start cleanup")
     if scenario == "admission-locked" { require(manager.rcLastError == "locked reason", "Lock diagnostic changed") }
     print("PASS: \(scenario)")
@@ -404,6 +408,15 @@ if blockedRoute {
             manager.vfsinit { rival = $0 }
             require(rival == false && manager.vfsrunning && vfsCompletion == nil,
                     "Concurrent VFS initialization must be rejected while the first is pending")
+            var restart: Bool?
+            let generation = manager.remoteSessions.generation
+            let beginCount = Events.shared.all.filter { $0.hasPrefix("journal-begin:") }.count
+            manager.run { restart = $0 }
+            require(restart == false && manager.vfsrunning && manager.dsready,
+                    "Prepare must reject while the prior VFS worker is pending")
+            require(manager.remoteSessions.generation == generation &&
+                    Events.shared.all.filter { $0.hasPrefix("journal-begin:") }.count == beginCount,
+                    "Rejected Prepare must not detach the session or start another journal")
             stageProceed.signal()
         }
         let vfsDeadline = Date().addingTimeInterval(3)
@@ -458,6 +471,15 @@ if blockedRoute {
                 manager.sbxescape { rival = $0 }
                 require(rival == false && manager.sbxrunning && sandboxCompletion == nil,
                         "Concurrent sandbox opening must be rejected while the first is pending")
+                var restart: Bool?
+                let generation = manager.remoteSessions.generation
+                let beginCount = Events.shared.all.filter { $0.hasPrefix("journal-begin:") }.count
+                manager.run { restart = $0 }
+                require(restart == false && manager.sbxrunning && manager.dsready,
+                        "Prepare must reject while the prior sandbox worker is pending")
+                require(manager.remoteSessions.generation == generation &&
+                        Events.shared.all.filter { $0.hasPrefix("journal-begin:") }.count == beginCount,
+                        "Rejected Prepare must not detach the session or start another journal")
                 if scenario == "sandbox-journal" { manager.prepareAttemptID = "replacement" }
                 stageProceed.signal()
             }
@@ -485,5 +507,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
     code.write_text(swift)
     binary = work / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True, timeout=55)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
+    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-vfs", "admission-sandbox", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
         subprocess.run([str(binary), scenario], check=True, timeout=15)
