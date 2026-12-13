@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare shared extraction to the pre-cut implementation on disposable files."""
+"""Keep valid archive behavior and reject partial extraction on disposable files."""
 from pathlib import Path
 import io
 import struct
@@ -173,4 +173,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     fixture("write-failure", buffer.getvalue())
     fixture("malformed", b"not a ZIP")
     subprocess.run([str(binary), *cases], check=True, timeout=20)
-print("PASS: passcode import and icon manager preserved outside verified archive and permission bindings")
+print("PASS: Icon archive caller uses shared bounded extraction")
