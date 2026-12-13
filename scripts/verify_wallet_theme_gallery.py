@@ -17,6 +17,7 @@ GALLERY = ROOT / "EagleSources/views/tweaks/CardThemeGalleryView.swift"
 TIMELINE = ROOT / "EagleSources/views/new/EagleAmbientTimeline.swift"
 STORE = ROOT / "EagleSources/EagleServices/Wallet/EagleCardThemeStore.swift"
 LIKES = ROOT / "EagleSources/EagleCore/Likes/EagleLikes.swift"
+LIKE_MUTATIONS = ROOT / "EagleSources/EagleCore/Likes/EagleLikeMutationCoordinator.swift"
 SPINNER = ROOT / "EagleSources/views/new/EagleMarkSpinner.swift"
 
 
@@ -98,7 +99,7 @@ struct EagleAccessView: View {
             "-default-isolation", "MainActor", "-sdk", sdk,
             "-target", "arm64-apple-ios16.0-simulator",
             str(ios_stub), str(CATALOG), str(SELECTION), str(GALLERY), str(TIMELINE),
-            str(STORE), str(LIKES), str(SPINNER),
+            str(STORE), str(LIKES), str(LIKE_MUTATIONS), str(SPINNER),
         )
 
         host_stub = temp / "HostStubs.swift"
