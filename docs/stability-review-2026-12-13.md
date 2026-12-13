@@ -60,3 +60,14 @@ The Passcode, wallpaper transport, project membership and wallpaper sharing simu
 These checks establish local rollback and resource behavior, not a successful system apply or restore on every device. Icon restore verifies each icon with an available backup, but without a per-icon change receipt it cannot prove restoration of icons whose backup is missing. URLSession may still use temporary disk space until a remote download finishes. iOS 26.0 and physical icon, Dock, Island and MobileGestalt results remain to be verified on devices. No IPA was generated in this follow-up.
 
 The final integrated unsigned Release iOS build passed after localization and produced an arm64e executable. The full 285-verifier baseline from earlier in the day was not rerun after this follow-up; only the affected gates above were repeated.
+
+## Follow-up: Dock download bounds and truthful Style recovery
+
+- Dock Gallery now uses the shared Core response reader for its 512 KiB catalog and 30 MiB package. The reader moved from Adapters to Core so Passcode, Island, Wallpaper, Icon, Styles and Dock use one implementation. A local HTTP fixture verifies exact-size success and rejection of oversized responses with and without an announced length. `URLSession` still downloads to temporary disk before the file-size check; the attempted per-task progress callback did not fire in the local async fixture, so early cancellation was not retained.
+- The Dock Store simulator fixture now recognizes the cache rollback introduced earlier: a failed replacement retains the old frames. It still checks the public and owned Store flows for unrelated differences. Catalog, package, membership and integrated Store fixtures pass.
+- Animated wallpaper builder drafts now carry a process-session identifier. A later session prunes only Eagle's old build directories, preserving current-session builds, the selected video, unrelated names and symbolic links. The builder simulator fixture passes.
+- Complete Styles now keeps failed wallpaper descriptor paths in its receipt and reports an incomplete restore when removal is denied. Undo and Guardian also use structured Dock/icon results; a failed, pending or skipped live result keeps the snapshot available for retry. Descriptor-removal, wallpaper-path, recovery storage/read and localization fixtures pass.
+
+These checks do not prove physical application or restoration on iOS 26.0 or other devices. No IPA was generated for this follow-up.
+
+The integrated unsigned Release iOS build passed after these changes and produced an arm64e executable. The earlier full 285-verifier baseline was not rerun; this follow-up ran the affected gates listed above.
