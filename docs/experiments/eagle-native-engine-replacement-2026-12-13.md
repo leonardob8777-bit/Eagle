@@ -234,6 +234,6 @@ Se actualizaron con sustituciones exactas o un diff comprobado por hash,
 conservando el resto de cada comparación, y el reintento pasó **4 de 4**.
 Resultado conjunto: **304 de 304 verificadores ejecutados**; el runner declara
 ocho exclusiones explícitas, incluidas pruebas que requieren artefactos o
-simulador específico. El build Debug iOS genérico
-sin firma también pasó. La suite no ejecuta Prepare ni comprueba efectos y
+simulador específico. Pasaron builds iOS genéricos sin firma: Debug y Release
+con `ARCHS=arm64e`. La suite no ejecuta Prepare ni comprueba efectos y
 restauración en un dispositivo físico.
