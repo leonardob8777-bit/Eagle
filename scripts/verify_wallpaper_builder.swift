@@ -6,6 +6,30 @@ import UIKit
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = root.appendingPathComponent("drafts")
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: false)
+        let oldPoster = drafts.appendingPathComponent("EaglePoster-" + UUID().uuidString)
+        let oldStill = drafts.appendingPathComponent(
+            "EagleStill-" + UUID().uuidString + "-" + UUID().uuidString
+        )
+        let protected = drafts.appendingPathComponent("EaglePoster-" + UUID().uuidString)
+        let current = EagleWallpaperBuildDrafts.newDirectory(in: drafts, kind: .poster)
+        let unrelated = drafts.appendingPathComponent("EaglePoster-not-a-build")
+        for directory in [oldPoster, oldStill, protected, current, unrelated] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        }
+        let selectedVideo = protected.appendingPathComponent("selected.mov")
+        try Data([1]).write(to: selectedVideo)
+        let outside = root.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: false)
+        let linked = drafts.appendingPathComponent("EagleStill-" + UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: outside)
+        precondition(EagleWallpaperBuildDrafts.pruneOrphans(in: drafts, preserving: selectedVideo) == 2)
+        precondition(!FileManager.default.fileExists(atPath: oldPoster.path) &&
+                     !FileManager.default.fileExists(atPath: oldStill.path))
+        for directory in [protected, current, unrelated, linked, outside] {
+            precondition(FileManager.default.fileExists(atPath: directory.path))
+        }
         let size = CGSize(width: 64, height: 96)
         let image = UIGraphicsImageRenderer(size: size).image { context in
             UIColor.red.setFill()
@@ -75,6 +99,6 @@ import UIKit
         } catch AnimatedWallpaperError.cancelled {}
         let after = try workDirectories()
         precondition(before == after)
-        print("PASS: real still/depth descriptor, synthetic video conversion, reverse flag and cancellation cleanup")
+        print("PASS: prior-session draft pruning, active source preservation, still/depth descriptor, video conversion and cancellation cleanup")
     }
 }

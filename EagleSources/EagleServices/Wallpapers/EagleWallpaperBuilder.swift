@@ -1,6 +1,75 @@
 import AVFoundation
+import Darwin
 import Foundation
 import UIKit
+
+/// Removes only completed names from older Eagle builder sessions. A current
+/// build or the selected video can remain live while another build starts.
+nonisolated enum EagleWallpaperBuildDrafts {
+    static let sessionID = UUID()
+
+    enum Kind {
+        case poster
+        case still
+
+        var prefix: String { self == .poster ? "EaglePoster-" : "EagleStill-" }
+    }
+
+    static func newDirectory(in directory: URL, kind: Kind) -> URL {
+        directory.appendingPathComponent(
+            "\(kind.prefix)\(sessionID.uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+    }
+
+    @discardableResult
+    static func pruneOrphans(
+        in directory: URL,
+        preserving source: URL? = nil,
+        currentSession: UUID = sessionID,
+        fileManager: FileManager = .default
+    ) -> Int {
+        var rootInfo = stat()
+        guard lstat(directory.path, &rootInfo) == 0,
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              let entries = try? fileManager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil
+              ) else { return 0 }
+
+        let sourcePath = source?.resolvingSymlinksInPath().standardizedFileURL.path
+        var removed = 0
+        for entry in entries {
+            let name = entry.lastPathComponent
+            let identifier: String
+            if name.hasPrefix(Kind.poster.prefix) {
+                identifier = String(name.dropFirst(Kind.poster.prefix.count))
+            } else if name.hasPrefix(Kind.still.prefix) {
+                identifier = String(name.dropFirst(Kind.still.prefix.count))
+            } else { continue }
+            guard isPreviousBuild(identifier, currentSession: currentSession) else { continue }
+            var entryInfo = stat()
+            guard lstat(entry.path, &entryInfo) == 0,
+                  (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { continue }
+            let entryPath = entry.resolvingSymlinksInPath().standardizedFileURL.path
+            if let sourcePath,
+               sourcePath == entryPath || sourcePath.hasPrefix(entryPath + "/") { continue }
+            do {
+                try fileManager.removeItem(at: entry)
+                removed += 1
+            } catch { continue }
+        }
+        return removed
+    }
+
+    private static func isPreviousBuild(_ identifier: String, currentSession: UUID) -> Bool {
+        // Earlier versions used EaglePoster-<UUID> and EagleStill-<UUID>.
+        if UUID(uuidString: identifier) != nil { return true }
+        let parts = identifier.split(separator: "-")
+        guard parts.count == 10,
+              let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
+              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return false }
+        return session != currentSession
+    }
+}
 
 nonisolated enum AnimatedWallpaperBuilder {
     static let maximumDuration = 12.0
@@ -28,7 +97,8 @@ nonisolated enum AnimatedWallpaperBuilder {
         progress: @escaping @Sendable (Double, String) -> Void
     ) async throws -> BuildResult {
         let fm = FileManager.default
-        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EaglePoster-\(UUID().uuidString)", isDirectory: true)
+        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory, preserving: video)
+        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .poster)
         let descriptorURL = workingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: descriptorURL, withIntermediateDirectories: true)
 
@@ -154,7 +224,8 @@ nonisolated enum AnimatedWallpaperBuilder {
         targetSize: CGSize
     ) throws -> BuildResult {
         let fm = FileManager.default
-        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EagleStill-\(UUID().uuidString)", isDirectory: true)
+        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory)
+        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .still)
         let descriptorURL = workingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: descriptorURL, withIntermediateDirectories: true)
 

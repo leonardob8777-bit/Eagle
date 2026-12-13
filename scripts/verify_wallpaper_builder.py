@@ -16,7 +16,22 @@ previous = subprocess.check_output(["git", "show", f"0d0aa49:{historic_view_path
 marker = "nonisolated enum AnimatedWallpaperBuilder"
 start = previous.index(marker)
 builder_path = app_source_path("EagleServices/Wallpapers/EagleWallpaperBuilder.swift")
-assert (repo / builder_path).read_text() == (
+builder = (repo / builder_path).read_text()
+helper_start = builder.index("/// Removes only completed names from older Eagle builder sessions.")
+helper_end = builder.index(marker)
+builder = builder[:helper_start] + builder[helper_end:]
+builder = builder.replace("import Darwin\n", "")
+builder = builder.replace(
+    "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory, preserving: video)\n"
+    "        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .poster)",
+    '        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EaglePoster-\\(UUID().uuidString)", isDirectory: true)',
+)
+builder = builder.replace(
+    "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory)\n"
+    "        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .still)",
+    '        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EagleStill-\\(UUID().uuidString)", isDirectory: true)',
+)
+assert builder == (
     "import AVFoundation\nimport Foundation\nimport UIKit\n\n"
     + previous[start:].replace("LaraL10n", "EagleLocalization")
 )
