@@ -41,6 +41,7 @@ final class DockGalleryExecutor {
     private let manager = EagleAccessManager.shared
     private let dockFlag: UInt32 = 1 << 5
     private let supportedFlags: UInt32 = 1 | (1 << 5)
+    private var operationGate = EagleGalleryOperationGate()
 
     private init() {}
 
@@ -59,9 +60,16 @@ final class DockGalleryExecutor {
                 es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
             )
         }
+        let preparedGeneration = operationGate.generation
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
+            guard !Task.isCancelled, operationGate.isCurrent(preparedGeneration) else {
+                return failure(
+                    en: "A newer Dock action replaced this media preparation. Apply it again if needed.",
+                    es: "Una acción posterior del Dock sustituyó esta preparación. Vuelve a aplicarla si hace falta."
+                )
+            }
             return await run(style: nil, remote: nil, directory: nil,
                              custom: package, customID: asset.id,
                              intensity: 0.72, restoring: false)
@@ -94,6 +102,16 @@ final class DockGalleryExecutor {
         intensity: Double = 0.72,
         restoring: Bool
     ) async -> DockGalleryApplyResult {
+        guard operationGate.begin() else {
+            return failure(
+                en: "A Dock update is already running. Please wait.",
+                es: "Ya hay una actualización del Dock en curso. Espera a que termine."
+            )
+        }
+        defer { operationGate.end() }
+        guard !Task.isCancelled else {
+            return failure(en: "The Dock action was canceled.", es: "Se canceló la acción del Dock.")
+        }
         let version = ProcessInfo.processInfo.operatingSystemVersion
         let position = restoring
             ? EagleGalleryPosition(x: 0, y: 0)

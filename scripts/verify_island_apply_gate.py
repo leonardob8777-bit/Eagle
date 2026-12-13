@@ -2,6 +2,7 @@
 """Exercise the real Island executor entry guards while fake work is suspended."""
 from pathlib import Path
 from island_gallery_boundary_test_support import ISLAND_EXECUTOR
+from verify_eagle_core_module_build import declaration
 import subprocess
 import tempfile
 
@@ -11,16 +12,18 @@ start = source.index("    private func run(")
 start = source.index(") async -> IslandGalleryApplyResult {", start)
 start = source.index("{", start) + 1
 guards = source[start:source.index("        let version =", start)]
+gate = declaration(source, "@MainActor\nstruct EagleGalleryOperationGate")
 
 swift = r'''
 import Foundation
+'''+gate+r'''
 @MainActor final class UIApplication {
     static let shared = UIApplication()
     enum State { case active, background }
     var applicationState = State.active
 }
 @MainActor final class Executor {
-    private var operationInProgress = false
+    private var operationGate = EagleGalleryOperationGate()
     var started = 0
     var completion: CheckedContinuation<Void, Never>?
     func failure(en: String, es: String) -> Bool { false }

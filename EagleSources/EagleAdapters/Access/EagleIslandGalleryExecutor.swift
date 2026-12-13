@@ -23,6 +23,29 @@ struct IslandGalleryApplyResult {
     let message: String
 }
 
+/// A prepared custom asset may finish after a later Restore or Apply. Keep
+/// that older preparation from starting another native transaction.
+@MainActor
+struct EagleGalleryOperationGate {
+    private(set) var generation: UInt64 = 0
+    private(set) var isRunning = false
+
+    func isCurrent(_ preparedGeneration: UInt64) -> Bool {
+        generation == preparedGeneration
+    }
+
+    mutating func begin() -> Bool {
+        guard !isRunning else { return false }
+        isRunning = true
+        generation &+= 1
+        return true
+    }
+
+    mutating func end() {
+        isRunning = false
+    }
+}
+
 /// Runs the same isolated, one-surface native transaction as Aura Studio.
 /// Gallery styles differ by native mode/asset, halo color and user-selected
 /// shadow strength; every style is installed and read back by one verifier.
@@ -33,7 +56,7 @@ final class IslandGalleryExecutor {
     private let manager = EagleAccessManager.shared
     private let islandFlag: UInt32 = 1
     private let supportedFlags: UInt32 = 1 | (1 << 5)
-    private var operationInProgress = false
+    private var operationGate = EagleGalleryOperationGate()
 
     private init() {}
 
@@ -61,9 +84,16 @@ final class IslandGalleryExecutor {
                 es: "Galería Island está verificada solo en iOS 17 y iOS 18."
             )
         }
+        let preparedGeneration = operationGate.generation
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
+            guard !Task.isCancelled, operationGate.isCurrent(preparedGeneration) else {
+                return failure(
+                    en: "A newer Island action replaced this media preparation. Apply it again if needed.",
+                    es: "Una acción posterior de Island sustituyó esta preparación. Vuelve a aplicarla si hace falta."
+                )
+            }
             return await run(style: .singularityLive, restoring: false,
                              custom: package, customID: asset.id)
         } catch {
@@ -88,12 +118,11 @@ final class IslandGalleryExecutor {
     ) async -> IslandGalleryApplyResult {
         // Views can disappear and be reopened while a package is downloading.
         // The singleton owns the lock across every suspension, not just the UI.
-        guard !operationInProgress else {
+        guard operationGate.begin() else {
             return failure(en: "An Island update is already running. Please wait.",
                            es: "Ya hay una actualización de Island en curso. Espera a que termine.")
         }
-        operationInProgress = true
-        defer { operationInProgress = false }
+        defer { operationGate.end() }
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active else {
             return failure(en: "Return to Eagle before applying a theme.",
                            es: "Vuelve a Eagle antes de aplicar un tema.")
