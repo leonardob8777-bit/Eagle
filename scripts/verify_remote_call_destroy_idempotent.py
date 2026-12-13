@@ -56,6 +56,8 @@ typedef struct {
     int threadRestores;
     int errorRecords;
     int zoneWrites;
+    int leaseFinishes;
+    int leaseFailures;
 } Effects;
 
 static Effects effects;
@@ -87,6 +89,11 @@ static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
     effects.zoneWrites++;
     return YES;
 }
+static void eagle_rc_lease_finish_session(void *identity, bool clean) {
+    assert(identity);
+    effects.leaseFinishes++;
+    if (!clean) effects.leaseFailures++;
+}
 
 #define RemoteArbCallWithTimeout(timeout, instance, function, ...) fixture_remote_call(#function)
 #define mach_port_destruct(task, port, srdelta, guard) fixture_port_destruct(port)
@@ -97,6 +104,8 @@ static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t value) {
     bool _destroyed;
     bool _destroying;
     int _destroyResult;
+    bool _nativeLeaseRegistered;
+    bool _firstPortSetupAttempted;
     bool _success;
     bool _sessionUnhealthy;
     bool _mainThreadHandlerInstalled;
@@ -154,6 +163,7 @@ int main(void) {
     @autoreleasepool {
         RemoteCall *first = [RemoteCall new];
         first->_success = true;
+        first->_nativeLeaseRegistered = true;
         first->_trojanMem = 0x4000;
         first->_creatingExtraThread = true;
         first->_trojanThreadAddr = 0x9000;
@@ -162,6 +172,7 @@ int main(void) {
         [first rememberIOS16ExceptionActionsForThreadRo:0x1000 originalActions:0xAA];
         assert([first destroyRemoteCall] == 0);
         assert(effects.remoteCalls == 2 && effects.portDestructs == 2);
+        assert(effects.leaseFinishes == 1 && effects.leaseFailures == 0);
         assert(effects.zoneWrites == 1 && writeAddresses[0] == 0x1058 && writeValues[0] == 0xAA);
 
         RemoteCall *second = [RemoteCall new];
@@ -175,12 +186,14 @@ int main(void) {
         assert_no_more_effects(afterSuccess);
 
         second->_sessionUnhealthy = true;
+        second->_nativeLeaseRegistered = true;
         second->_mainThreadHandlerInstalled = true;
         second->_originalThreadNeedsRestore = true;
         second->_firstExceptionPort = 21;
         second->_secondExceptionPort = 22;
         assert([second destroyRemoteCall] == -1);
         assert(effects.handlerRemovals == 1 && effects.threadRestores == 1);
+        assert(effects.leaseFinishes == 2 && effects.leaseFailures == 1);
         assert(effects.portDestructs == 2 && effects.zoneWrites == 2);
         assert(writeAddresses[1] == 0x2058 && writeValues[1] == 0xBB);
         Effects afterFailure = effects;
@@ -193,13 +206,50 @@ int main(void) {
 
         isIOS16 = NO;
         RemoteCall *third = [RemoteCall new];
+        third->_nativeLeaseRegistered = true;
         third->_dummyThread = pthread_self();
         assert([third destroyRemoteCall] == 0);
         assert(effects.threadCancels == 1);
+        assert(effects.leaseFinishes == 3 && effects.leaseFailures == 1);
         Effects afterCancel = effects;
         assert([third destroyRemoteCall] == 0);
         third = nil;
         assert_no_more_effects(afterCancel);
+
+        // Initialization can create a remote thread before _success is set.
+        // The transport cannot safely send pthread_exit in that state.
+        RemoteCall *partial = [RemoteCall new];
+        partial->_nativeLeaseRegistered = true;
+        partial->_creatingExtraThread = true;
+        partial->_trojanMem = 0x5000;
+        partial->_firstExceptionPort = 31;
+        partial->_secondExceptionPort = 32;
+        Effects beforePartial = effects;
+        assert([partial destroyRemoteCall] == -1);
+        assert(effects.remoteCalls == beforePartial.remoteCalls &&
+               effects.portDestructs == beforePartial.portDestructs);
+        assert(effects.errorRecords == beforePartial.errorRecords + 1 &&
+               effects.leaseFailures == beforePartial.leaseFailures + 1);
+        Effects afterPartial = effects;
+        assert([partial destroyRemoteCall] == -1);
+        partial = nil;
+        assert_no_more_effects(afterPartial);
+
+        // A failed initializer may have installed the first exception port
+        // without receiving or replying to the injected exception.
+        RemoteCall *pending = [RemoteCall new];
+        pending->_nativeLeaseRegistered = true;
+        pending->_firstPortSetupAttempted = true;
+        pending->_firstExceptionPort = 41;
+        pending->_secondExceptionPort = 42;
+        Effects beforePending = effects;
+        assert([pending destroyRemoteCall] == -1);
+        assert(effects.portDestructs == beforePending.portDestructs &&
+               effects.leaseFailures == beforePending.leaseFailures + 1);
+        Effects afterPending = effects;
+        assert([pending destroyRemoteCall] == -1);
+        pending = nil;
+        assert_no_more_effects(afterPending);
     }
     puts("PASS: production RemoteCall teardown is idempotent after success and failure");
     return 0;
