@@ -102,3 +102,43 @@ The integrated unsigned Release iOS build passed and produced an arm64e executab
 The integrated unsigned Release iOS build passed after these changes and produced an arm64e executable. The native Dock Restore path has a separate readback gap described in `docs/compatibility-expansion-2026-12-13.md`. It has not been changed in this integration branch. The iOS 26 renderer gates also remain unchanged. No IPA or physical effect test was performed.
 
 A separate `experiment/dock-restore-readback` worktree (`f7a3a4d3`) now has a red/green UIKit fixture and a minimal native readback candidate for that Restore gap. Its unsigned Release build passes. It remains unmerged pending physical measurement of the two extra remote reads and verification of a visible restored Dock. Neither this experiment nor the integration build establishes iOS 26 effect compatibility.
+
+## Follow-up: visual previews, native scan bounds and truthful recovery
+
+- Card previews now downsample existing image files through ImageIO before
+  creating a `UIImage`. The local preview accepts valid artwork above Card's
+  16 MiB write limit up to the existing 128 MiB photo-input limit, with a
+  640-pixel thumbnail and 100-million-source-pixel guard. The VFS fallback
+  also uses the bounded decoder. PDF previews retain their previous path.
+- Live Icons prepares each replacement image before clearing the previous
+  override. Missing theme entries still request the existing restore behavior;
+  missing or invalid replacement files preserve the prior icon. Shape/theme
+  loops stop after an unhealthy or timed-out remote session. Setter success is
+  still not a per-icon visual readback, and a remote image can remain retained
+  until SpringBoard exits if the channel fails during cleanup.
+- Home Icon Neon, App Name Color and Battery Aura now bound remote
+  `recursiveDescription` length checks inside SpringBoard with `strnlen` and
+  reject oversized descriptions before copying or parsing a partial tree.
+  Battery also rejects a truncated remote class name before deciding whether
+  it belongs to Eagle. The existing RemoteCall transport supports this ABI;
+  no Prepare or renderer admission gate changed.
+- Complete Styles Passcode Apply now uses Eagle's existing Passcode file access
+  port for write/readback and verifies every rollback destination. A failed or
+  no-op recovery reports an unverified state instead of saying the earlier
+  digits were restored. Original backups and inherited Lara paths remain.
+  New recovery and Island renderer messages were translated for Chinese,
+  Russian and Vietnamese.
+
+Focused Card, Live Icons, Home, Battery, Passcode, recovery and localization
+fixtures pass. The native fixtures use local simulated transport; they do not
+demonstrate visible results on iOS 26 or any other physical device. The
+combined unsigned Release iOS build passed and produced an arm64e executable.
+The full suite ran 299 verifiers: 298 passed initially. The only failure was
+`verify_eagle_bundled_overlay.py`, which pinned all of `rc.m` to an older
+commit although other native effects have separate reviewed fixtures. The
+verifier now checks its overlay function and image helper exactly without
+freezing unrelated code; its functional fixture and the failed-only retry
+passed. Thus all 299 ran successfully across the initial run and retry, with
+eight declared manual/artifact exclusions. Results are in
+`build/release-95-checks/results.json` and
+`build/release-95-rechecks/results.json`. No IPA was generated.

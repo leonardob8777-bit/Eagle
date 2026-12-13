@@ -1,5 +1,27 @@
 # Eagle independence progress — 2026-11-09
 
+## Estado de arquitectura revisado — 2026-12-13
+
+Eagle ya tiene Core, servicios, adaptadores, preferencias y diagnósticos
+propios para gran parte de la app. La ruta de Prepare todavía selecciona solo
+`EagleLegacyDarkSwordRoute`, que llama a `EagleDarkSwordPrepareEngine` y al
+`ds_run` nativo. Los efectos remotos siguen usando `RemoteCall` y `rc.m`.
+Esta es una dependencia funcional real; la separación no está terminada y
+no se debe reescribir el motor sin probar cada capacidad y su restauración.
+
+`CompletePasscodeStyleEngine` ahora reutiliza `EaglePasscodeFileAccess` para
+Apply y rollback y relee cada dígito recuperado. Esto elimina otro uso directo
+del gestor heredado en esa transacción y evita informar una restauración no
+verificada. Los nombres `lara.*`, las rutas de backup heredadas, el bundle ID,
+los logs históricos y los créditos se conservan donde protegen datos,
+actualizaciones y atribución. Su presencia nominal no equivale a una llamada
+activa al motor Lara. La ampliación de iOS 26 tiene puertas separadas de
+Prepare y renderer; véase
+[`compatibility-expansion-2026-12-13.md`](../compatibility-expansion-2026-12-13.md).
+
+Esta revisión se apoya en código, fixtures y una compilación sin firma. No
+acredita Prepare, efectos ni restauración física en iOS 26.
+
 ## Real app boundary and Styles cache refresh — 2026-12-01
 
 The active `Eagle` scheme is the production app and its wallpaper gallery calls

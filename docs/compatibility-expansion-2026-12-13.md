@@ -39,8 +39,8 @@ tampoco está verificado aquí.
 | Ocultar fondo del Dock | Rechazado por interfaz y controlador fuera de 17/18 | Archivos de material, formato y restauración |
 | Ocultar Island del sistema | Preferencia intentable tras Prepare; `HideDockIslandView` y el acceso duplicado de `GestaltView` comprueban la escritura y recuperan el estado anterior cuando pueden verificarlo | Efecto visible tras reinicio y restauración física en iOS 26 |
 | Passcode y Card | Rutas de archivos intentables tras acceso; incluyen backup, lectura posterior y rollback | Destino, formato, efecto visible y restauración física |
-| Home Icon Neon y App Name Color | Rutas remotas intentables tras Prepare, con validación de jerarquía y lectura parcial | Topología y resultado visual/restauración en iOS 26 |
-| Live Icons | Ruta nativa especial para iOS 26, con conteo de cambios, PID y transporte | Lectura posterior de cada icono y efecto/restauración física |
+| Home Icon Neon y App Name Color | Rutas remotas intentables tras Prepare, con validación de jerarquía, lectura parcial y límite de descripción remota | Topología y resultado visual/restauración en iOS 26 |
+| Live Icons | Ruta nativa especial para iOS 26, con conteo de cambios, PID y transporte; conserva el icono anterior si falla la preparación del reemplazo | Lectura posterior de cada icono y efecto/restauración física |
 
 La revisión encontró que `IslandAuraView` permitía llegar al antiguo
 `eagle_set_island_aura` con iOS 26. La rama nativa `iosMajor >= 18` habría
