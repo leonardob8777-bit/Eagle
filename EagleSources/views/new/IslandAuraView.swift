@@ -386,6 +386,14 @@ struct IslandAuraView: View {
             IslandAuraDiagnostics.log("rejected", "reason=already-applying")
             return
         }
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+            IslandAuraDiagnostics.log("rejected", "reason=unsupported-renderer ios=\(versionString) noMutation=1")
+            notice = IslandAuraNotice(message: EagleLocalization.text(
+                en: "Island Aura has no verified SpringBoard renderer for this iOS version. Nothing was changed.",
+                es: "Island Aura no tiene un motor de SpringBoard verificado para esta versión de iOS. No se cambió nada."
+            ))
+            return
+        }
         guard !isdebugged() else {
             IslandAuraDiagnostics.log("rejected", "reason=debugger-attached")
             notice = IslandAuraNotice(message: EagleLocalization.text(
@@ -516,6 +524,11 @@ struct IslandAuraView: View {
 
     private func message(for result: Int32) -> String {
         switch result {
+        case -5:
+            return EagleLocalization.text(
+                en: "Island Aura has no verified SpringBoard renderer for this iOS version. Nothing was changed.",
+                es: "Island Aura no tiene un motor de SpringBoard verificado para esta versión de iOS. No se cambió nada."
+            )
         case -2:
             return EagleLocalization.text(
                 en: "SpringBoard did not expose a Dynamic Island on this device. If it is enabled by a system tweak, open the Island once and try again.",
