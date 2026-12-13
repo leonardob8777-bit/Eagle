@@ -16,6 +16,33 @@ private enum WallpaperMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// A picker result may finish after a newer selection or after this screen exits.
+@MainActor
+struct EagleWallpaperSelectionGate {
+    private var generation: UInt64 = 0
+    private(set) var isVisible = false
+
+    mutating func appear() { isVisible = true }
+
+    mutating func disappear() {
+        isVisible = false
+        generation &+= 1
+    }
+
+    mutating func begin() -> UInt64 {
+        generation &+= 1
+        return generation
+    }
+
+    func accepts(_ selection: UInt64) -> Bool {
+        isVisible && generation == selection
+    }
+
+    func shouldPlay(createMode: Bool, currentTab: Bool, activeScene: Bool) -> Bool {
+        isVisible && createMode && currentTab && activeScene
+    }
+}
+
 /// The Gallery / Create switch: a compact capsule that hugs its two options instead of a full-width
 /// segmented control, with the chosen option sliding under the finger.
 private struct WallpaperModeTabs: View {
@@ -69,6 +96,8 @@ struct AnimatedWallpapersView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var movie: EagleWallpaperMovie?
     @State private var player: AVPlayer?
+    @State private var selectionGate = EagleWallpaperSelectionGate()
+    @State private var selectionTask: Task<Void, Never>?
     @AppStorage("eagle.wallpapers.autoReverses")
     private var autoReverses = false
     @State private var loadingSelection = false
@@ -94,18 +123,23 @@ struct AnimatedWallpapersView: View {
         .eagleScreenBackdrop()
         .navigationTitle(EagleLocalization.text(en: "Wallpapers", es: "Fondos"))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: mode) { selectedMode in
-            if selectedMode == .explore {
-                player?.pause()
-            } else {
-                player?.play()
-            }
+        .onAppear {
+            selectionGate.appear()
+            updatePlayback()
         }
+        .onChange(of: mode) { _ in updatePlayback() }
+        .onChange(of: tabIsCurrent) { _ in updatePlayback() }
+        .onChange(of: scenePhase) { _ in updatePlayback() }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             load(item)
         }
         .onDisappear {
+            selectionGate.disappear()
+            selectionTask?.cancel()
+            selectionTask = nil
+            loadingSelection = false
+            pickerItem = nil
             player?.pause()
         }
         .onChange(of: message) { value in
@@ -187,7 +221,7 @@ struct AnimatedWallpapersView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
                     .onAppear {
                         player.isMuted = true
-                        player.play()
+                        updatePlayback()
                     }
             } else {
                 VStack(spacing: 16) {
@@ -376,14 +410,30 @@ struct AnimatedWallpapersView: View {
         .padding(.top, 4)
     }
 
+    private func updatePlayback() {
+        if selectionGate.shouldPlay(
+            createMode: mode == .create,
+            currentTab: tabIsCurrent,
+            activeScene: scenePhase == .active
+        ) {
+            player?.play()
+        } else {
+            player?.pause()
+        }
+    }
+
     private func load(_ item: PhotosPickerItem) {
+        selectionTask?.cancel()
+        let selection = selectionGate.begin()
         loadingSelection = true
-        Task {
+        selectionTask = Task {
             do {
                 guard let movie = try await item.loadTransferable(type: EagleWallpaperMovie.self) else {
                     throw AnimatedWallpaperError.invalidVideo
                 }
+                guard !Task.isCancelled, selectionGate.accepts(selection) else { return }
                 let durationTime = try await AVURLAsset(url: movie.url).load(.duration)
+                guard !Task.isCancelled, selectionGate.accepts(selection) else { return }
                 let duration = CMTimeGetSeconds(durationTime)
                 guard duration.isFinite, duration > 0 else {
                     throw AnimatedWallpaperError.invalidVideo
@@ -392,21 +442,20 @@ struct AnimatedWallpapersView: View {
                     throw AnimatedWallpaperError.videoTooLong
                 }
 
-                await MainActor.run {
-                    player?.pause()
-                    self.movie = movie
-                    player = AVPlayer(url: movie.url)
-                    player?.isMuted = true
-                    player?.play()
-                    loadingSelection = false
-                    pickerItem = nil
-                }
+                player?.pause()
+                self.movie = movie
+                player = AVPlayer(url: movie.url)
+                player?.isMuted = true
+                loadingSelection = false
+                pickerItem = nil
+                selectionTask = nil
+                updatePlayback()
             } catch {
-                await MainActor.run {
-                    loadingSelection = false
-                    pickerItem = nil
-                    message = error.localizedDescription
-                }
+                guard !Task.isCancelled, selectionGate.accepts(selection) else { return }
+                loadingSelection = false
+                pickerItem = nil
+                selectionTask = nil
+                message = error.localizedDescription
             }
         }
     }
