@@ -1,7 +1,8 @@
 import Foundation
 
 /// Shared theme extraction with bounded input and expansion. Packages inside
-/// the limits keep the existing metadata filters and per-entry failure handling.
+/// the limits keep the existing metadata filters. Extraction errors stop the
+/// import so callers never publish a partially decoded theme.
 /// The ZIP reader retains its original attribution in EagleZIPArchive.swift.
 nonisolated enum EagleThemeArchiveExtractor {
     static let maximumArchiveBytes = 64 * 1024 * 1024
@@ -63,6 +64,7 @@ nonisolated enum EagleThemeArchiveExtractor {
                     try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
                 } catch {
                     log("mkdir fail: \(error.localizedDescription)")
+                    throw error
                 }
 
             } else {
@@ -74,7 +76,10 @@ nonisolated enum EagleThemeArchiveExtractor {
 
                     try extracted.write(to: outputURL)
                     log("wrote to file")
-                } catch { log("extract fail: \(entry.path) to \(error.localizedDescription)") }
+                } catch {
+                    log("extract fail: \(entry.path) to \(error.localizedDescription)")
+                    throw error
+                }
             }
         }
 

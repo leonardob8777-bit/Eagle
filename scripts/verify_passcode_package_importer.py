@@ -2,6 +2,7 @@
 """Exercise the passcode package importer using disposable ZIP themes."""
 from pathlib import Path
 import io
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -55,14 +56,16 @@ nonisolated enum EagleAppDiagnostics {
             let leftovers = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
             precondition(leftovers.isEmpty)
         }
-        do {
-            _ = try EaglePasscodePackageImporter.importImages(
-                from: root.appendingPathComponent("invalid.passthm"), temporaryDirectory: scratch
-            )
-            preconditionFailure("Invalid ZIP was accepted")
-        } catch {
-            let leftovers = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
-            precondition(leftovers.isEmpty)
+        for name in ["invalid.passthm", "corrupt.passthm"] {
+            do {
+                _ = try EaglePasscodePackageImporter.importImages(
+                    from: root.appendingPathComponent(name), temporaryDirectory: scratch
+                )
+                preconditionFailure("Invalid ZIP was accepted: " + name)
+            } catch {
+                let leftovers = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
+                precondition(leftovers.isEmpty)
+            }
         }
         print("PASS: stored/deflated passcode imports, invalid package and temporary cleanup")
     }
@@ -78,6 +81,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-package-") as directory:
             archive.writestr("digits/._2.png", b"metadata")
         (work / f"{name}.passthm").write_bytes(buffer.getvalue())
     (work / "invalid.passthm").write_bytes(b"not a ZIP")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("0.png", b"bad")
+        archive.writestr("1.png", b"good")
+    corrupt = bytearray(buffer.getvalue())
+    central = corrupt.index(b"PK\x01\x02")
+    struct.pack_into("<I", corrupt, central + 16, 0)
+    (work / "corrupt.passthm").write_bytes(corrupt)
     source = work / "Checks.swift"
     source.write_text(runner)
     binary = work / "verify"

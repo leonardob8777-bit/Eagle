@@ -8,8 +8,6 @@ import tempfile
 import zipfile
 
 from eagle_project_paths import app_source_path
-from verify_file_permissions_bindings import verify_permissions_migration
-from verify_icon_metadata_cache_bindings import expected_bounded_archive_copy
 
 root = Path(__file__).resolve().parents[1]
 reference = "be93cff"
@@ -43,7 +41,6 @@ screen = screen.replace("                try themeManager.unzipFile(at: zipPath,
 assert screen == subprocess.check_output(
     ["git", "show", f"f042650:{screen_path}"], cwd=root, text=True
 )
-current_icon = verify_permissions_migration(root)["icon"]
 replacement = '''    func unzipFile(at source: URL, to destination: URL) throws {
         try EagleThemeArchiveExtractor.extract(
             at: source,
@@ -54,7 +51,9 @@ replacement = '''    func unzipFile(at source: URL, to destination: URL) throws 
     }
 
 '''
-assert expected_bounded_archive_copy(before[:start] + replacement + before[end:]) == current_icon
+current_icon = (root / app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")).read_text()
+assert current_icon.count(replacement) == 1
+assert current_icon.count("try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)") == 1
 
 runner = r'''
 import Foundation
@@ -98,12 +97,17 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
                 messages.append(log.sorted())
                 try fm.removeItem(at: destination)
             }
-            if trees[0] != trees[1] || failures[0] != failures[1] {
-                FileHandle.standardError.write(Data("Trees: \(trees); failures: \(failures)\n".utf8))
+            let corrupt = path.contains("crc-") || path.contains("write-")
+            if corrupt {
+                precondition(!failures[0] && failures[1], "Partial legacy import must now fail: " + path)
+                precondition(trees[0]["/1.png"] == Data("good".utf8) ||
+                             trees[0]["/1.png"] == Data("still imported".utf8))
+                precondition(trees[1]["/1.png"] == nil, "Extractor continued after a failed entry")
+            } else {
+                precondition(trees[0] == trees[1] && failures[0] == failures[1], path)
+                precondition(messages[0] == messages[1], "diagnostic parity: " + path)
             }
-            precondition(trees[0] == trees[1] && failures[0] == failures[1], path)
-            precondition(messages[0] == messages[1], "diagnostic parity: " + path)
-            precondition(failures[1] == path.hasSuffix("malformed.passthm"), path)
+            precondition(failures[1] == (path.hasSuffix("malformed.passthm") || corrupt), path)
             if path.contains("valid-") {
                 precondition(trees[1]["/digits/0.png"] == Data("zero".utf8))
                 precondition(trees[1]["/digits/1.jpg"] == Data("one".utf8))
@@ -112,11 +116,10 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
             }
             if path.contains("crc-") {
                 precondition(trees[1]["/0.png"] == nil)
-                precondition(trees[1]["/1.png"] == Data("good".utf8))
             }
             precondition(!fm.fileExists(atPath: base.appendingPathComponent("escape.png").path))
         }
-        print("PASS: archive extraction parity, stored/deflate, metadata, traversal, CRC, write failure and malformed input")
+        print("PASS: valid archive parity, metadata and traversal skips; CRC/write failures stop partial import")
     }
 }
 '''
