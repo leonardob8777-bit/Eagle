@@ -71,3 +71,17 @@ The final integrated unsigned Release iOS build passed after localization and pr
 These checks do not prove physical application or restoration on iOS 26.0 or other devices. No IPA was generated for this follow-up.
 
 The integrated unsigned Release iOS build passed after these changes and produced an arm64e executable. The earlier full 285-verifier baseline was not rerun; this follow-up ran the affected gates listed above.
+
+## Follow-up: complete imports, verified Card writes, and ordered gallery actions
+
+- Wallpaper Gallery holds its installation gate until the settling interval ends and the system picker launches. A second tap cannot start another installation during that gap.
+- The shared theme archive extractor stops on CRC, decompression and destination-write failures. It no longer reports a partially extracted theme as a complete import; metadata and traversal entries are still skipped.
+- Card Styles Apply, Undo and Restore read back the target after each write. An uncertain write triggers a rollback attempt and retains the original backup. The first-copy backup service also recognizes a backup visible only through VFS, so it cannot overwrite that original merely because `FileManager` cannot see it.
+- Imported icon themes are built and checked in a separate directory before replacing an existing theme. Publication restores the old directory on failure, or retains its path for recovery if rollback itself fails. Names `.` and `..` and reserved internal prefixes normalize to `Imported Theme`; the publisher rejects those names in destination paths. Temporary and retained-backup directories stay out of the theme catalog. The native icon engine was not changed.
+- Public gallery likes now send changes for the same item in order. A late response or count refresh cannot overwrite a newer local tap; independent items remain concurrent. Historical-favorite backfill uses the same per-item order.
+
+Focused archive, Card backup, icon import/catalog, wallpaper overlap, like ordering, membership, localization and Card iOS 16 typecheck fixtures passed. The integrated unsigned Release iOS build passed with an arm64e executable. These checks do not establish an applied system effect or successful restoration on iOS 26.0 or another untested device. No IPA was generated in this follow-up.
+
+The general suite ran 295 verifiers (`build/release-95-checks/results.json`): 294 passed on the first run. The only failure was a utility-preferences source pin comparing the entire Icon manager with an older reviewed commit. That test now checks the migration initializer and preference key directly, while the import and recovery workflows retain their separate fixtures. Its retry passed (`build/release-95-rechecks/results.json`), yielding 295/295 across the initial run and focused retry. The suite began before the final icon-name guard; all affected Icon and membership verifiers were repeated afterward and passed. A second full unsigned Release build after that guard passed and produced an arm64e executable.
+
+A process termination between the two icon-theme directory moves could leave the old theme in the hidden backup directory. The publisher reports that path if a live rollback fails, but automatic recovery after termination is not implemented yet. Physical apply and restore remain separate checks for testers, especially on iOS 26.0.
