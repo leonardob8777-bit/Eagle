@@ -18,6 +18,7 @@ final class EaglePasscodeGalleryStore: ObservableObject {
 
     private let repoURLs = [defaultPasscodeRepoURL]
     private let transport: EaglePasscodeGalleryTransport
+    private var refreshGeneration: UInt64 = 0
 
     init(transport: EaglePasscodeGalleryTransport = .live) {
         self.transport = transport
@@ -67,6 +68,8 @@ final class EaglePasscodeGalleryStore: ObservableObject {
     }
 
     func refreshRepos(forceRefresh: Bool = false) async {
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
         let previous = Dictionary(uniqueKeysWithValues: repos.map { ($0.url, $0.data) })
         repos = repoURLs.map {
             PasscodeRepoState(url: $0, isLoading: true, error: nil, data: previous[$0] ?? nil)
@@ -83,6 +86,9 @@ final class EaglePasscodeGalleryStore: ObservableObject {
                 }
             }
             for await (url, result) in group {
+                // Ignore an older request after a newer refresh changed the
+                // displayed catalog, including New Items observations.
+                guard generation == refreshGeneration else { continue }
                 guard let idx = repos.firstIndex(where: { $0.url == url }) else { continue }
                 repos[idx].isLoading = false
                 switch result {

@@ -70,6 +70,21 @@ expected_store = expected_store[:package_start] + (
     "        )\n"
 ) + expected_store[package_end:]
 expected_store = expected_store.replace("import CryptoKit\n", "")
+# The catalog owner now rejects responses from an older overlapping refresh.
+for old, new in (
+    ("    private let transport: EaglePasscodeGalleryTransport\n",
+     "    private let transport: EaglePasscodeGalleryTransport\n    private var refreshGeneration: UInt64 = 0\n"),
+    ("    func refreshRepos(forceRefresh: Bool = false) async {\n",
+     "    func refreshRepos(forceRefresh: Bool = false) async {\n"
+     "        refreshGeneration &+= 1\n        let generation = refreshGeneration\n"),
+    ("            for await (url, result) in group {\n",
+     "            for await (url, result) in group {\n"
+     "                // Ignore an older request after a newer refresh changed the\n"
+     "                // displayed catalog, including New Items observations.\n"
+     "                guard generation == refreshGeneration else { continue }\n"),
+):
+    assert expected_store.count(old) == 1, old
+    expected_store = expected_store.replace(old, new, 1)
 assert expected_store == project_previous_project_banner((root / store_path).read_text())
 payload = (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")).read_text()
 assert "Data(SHA256.hash(data: data))" in payload
