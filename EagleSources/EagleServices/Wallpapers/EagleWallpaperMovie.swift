@@ -72,8 +72,8 @@ nonisolated struct EagleWallpaperMovie: Transferable, Sendable {
         guard sourceSize <= maximumBytes else { throw EagleWallpaperMovieError.tooLarge }
 
         try fm.createDirectory(at: draftsDirectory, withIntermediateDirectories: true)
-        prunePreviousSessionDrafts(in: draftsDirectory)
-        pruneLegacyDrafts(in: legacyDirectory)
+        prunePreviousSessionDrafts(in: draftsDirectory, preserving: source)
+        pruneLegacyDrafts(in: legacyDirectory, preserving: source)
 
         let destination = draftsDirectory.appendingPathComponent(
             "\(filePrefix)\(sessionID)-\(UUID().uuidString).mov"
@@ -93,11 +93,12 @@ nonisolated struct EagleWallpaperMovie: Transferable, Sendable {
         }
     }
 
-    private static func prunePreviousSessionDrafts(in directory: URL) {
+    private static func prunePreviousSessionDrafts(in directory: URL, preserving source: URL) {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isRegularFileKey]
         ) else { return }
         for entry in entries {
+            guard entry.resolvingSymlinksInPath().path != source.resolvingSymlinksInPath().path else { continue }
             let stem = entry.deletingPathExtension().lastPathComponent
             guard entry.pathExtension.lowercased() == "mov",
                   stem.hasPrefix(filePrefix) else { continue }
@@ -113,11 +114,12 @@ nonisolated struct EagleWallpaperMovie: Transferable, Sendable {
         }
     }
 
-    private static func pruneLegacyDrafts(in directory: URL) {
+    private static func pruneLegacyDrafts(in directory: URL, preserving source: URL) {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isRegularFileKey]
         ) else { return }
         for entry in entries where entry.pathExtension.lowercased() == "mov" {
+            guard entry.resolvingSymlinksInPath().path != source.resolvingSymlinksInPath().path else { continue }
             guard UUID(uuidString: entry.deletingPathExtension().lastPathComponent) != nil,
                   (try? entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
             try? FileManager.default.removeItem(at: entry)

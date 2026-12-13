@@ -62,6 +62,27 @@ import Foundation
         } catch EagleWallpaperMovieError.tooLarge {}
         let remaining = try fm.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)
         precondition(remaining.map(\.lastPathComponent) == [userCache.lastPathComponent])
-        print("PASS: bounded import, rejected files, previous-launch cleanup, retained lease and owned-file removal")
+
+        let cacheSource = drafts.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try Data([6, 7]).write(to: cacheSource)
+        do {
+            let imported = try EagleWallpaperMovie.importedCopy(
+                from: cacheSource, draftsDirectory: drafts, legacyDirectory: legacy
+            )
+            let copied = try Data(contentsOf: imported.url)
+            precondition(copied == Data([6, 7]) && fm.fileExists(atPath: cacheSource.path))
+        }
+        let legacySource = legacy.appendingPathComponent("\(UUID().uuidString).mov")
+        try Data([8, 9]).write(to: legacySource)
+        do {
+            let imported = try EagleWallpaperMovie.importedCopy(
+                from: legacySource, draftsDirectory: drafts, legacyDirectory: legacy
+            )
+            let copied = try Data(contentsOf: imported.url)
+            precondition(copied == Data([8, 9]) && fm.fileExists(atPath: legacySource.path))
+        }
+        print("PASS: bounded import, rejected files, preserved sources, previous-launch cleanup and owned-file removal")
     }
 }
