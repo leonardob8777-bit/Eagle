@@ -290,6 +290,7 @@ APP_SERVICE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleServices/Apps/EagleThreeAppAccess.swift",
     "EagleServices/Files/EagleDirtyZeroAccess.swift",
     "EagleServices/Apps/EagleAppDecryptAccess.swift",
+    "EagleServices/Apps/EagleJITAppDiscovery.swift",
     "EagleServices/SpringBoard/EagleSpringBoardCustomizerAccess.swift",
     "EagleServices/Files/EagleFileManagerAccess.swift",
     "EagleServices/Passcode/EaglePasscodeGalleryStore.swift",

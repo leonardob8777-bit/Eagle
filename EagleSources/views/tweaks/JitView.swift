@@ -20,7 +20,7 @@ struct JitView: View {
     @State private var query = ""
     @State private var allprocs: [proc] = []
     @State private var enablingbid: String? = nil
-    @State private var processLoadGeneration = 0
+    @State private var processLoadGeneration = EagleJITDiscoveryGeneration()
 
     private var filteredprocs: [proc] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,7 +112,7 @@ struct JitView: View {
             if mgr.sbxready {
                 loadprocs()
             } else {
-                processLoadGeneration += 1
+                _ = processLoadGeneration.begin()
                 allprocs.removeAll()
             }
         }
@@ -120,53 +120,32 @@ struct JitView: View {
             if ready {
                 loadprocs()
             } else {
-                processLoadGeneration += 1
+                _ = processLoadGeneration.begin()
                 allprocs.removeAll()
             }
         }
     }
 
     func loadprocs() {
-        processLoadGeneration += 1
-        let generation = processLoadGeneration
+        let generation = processLoadGeneration.begin()
         guard mgr.sbxready else {
             allprocs.removeAll()
             return
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            var apps: [proc] = []
-            let paths = ["/Applications", "/var/containers/Bundle/Application"]
-
-            for path in paths {
-                guard let items = try? FileManager.default.contentsOfDirectory(atPath: path) else { continue }
-
-                for item in items {
-                    let itempath = path + "/" + item
-                    var isdir: ObjCBool = false
-                    if FileManager.default.fileExists(atPath: itempath, isDirectory: &isdir), isdir.boolValue {
-                        if path == "/var/containers/Bundle/Application" {
-                            guard let uuiditems = try? FileManager.default.contentsOfDirectory(atPath: itempath) else { continue }
-
-                            for uuidItem in uuiditems {
-                                let appbundlepath = itempath + "/" + uuidItem
-                                if appbundlepath.hasSuffix(".app") {
-                                    addapp(atPath: appbundlepath, to: &apps)
-                                }
-                            }
-                        } else {
-                            if itempath.hasSuffix(".app") {
-                                addapp(atPath: itempath, to: &apps)
-                            }
-                        }
-                    }
-                }
+            let apps = EagleJITAppDiscovery.scan().map { app in
+                let icon = app.iconCandidatePaths.lazy.compactMap {
+                    UIImage(contentsOfFile: $0)
+                }.first
+                return proc(
+                    name: app.name, bundle: app.bundle, path: app.path,
+                    icon: icon ?? UIImage(named: "unknown")
+                )
             }
 
-            apps.sort { $0.name.lowercased() < $1.name.lowercased() }
-
             DispatchQueue.main.async {
-                guard mgr.sbxready, processLoadGeneration == generation else { return }
+                guard processLoadGeneration.accepts(generation, sandboxReady: mgr.sbxready) else { return }
                 allprocs = apps
             }
         }
@@ -218,44 +197,5 @@ struct JitView: View {
                 }
             }
         }
-    }
-        
-    func addapp(atPath apppath: String, to apps: inout [proc]) {
-        let infopath = apppath + "/Info.plist"
-        var name = (apppath as NSString).lastPathComponent
-        var bundle = "unknown"
-        var icon: UIImage? = nil
-        
-        if let info = NSDictionary(contentsOfFile: infopath) {
-            
-            if let displayname = info["CFBundleDisplayName"] as? String {
-                name = displayname
-            } else if let bundlename = info["CFBundleName"] as? String {
-                name = bundlename
-            }
-            
-            if let bid = info["CFBundleIdentifier"] as? String {
-                bundle = bid
-            }
-            
-            if let icons = info["CFBundleIcons"] as? [String: Any],
-               let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
-               let iconfiles = primary["CFBundleIconFiles"] as? [String],
-               let iconname = iconfiles.last {
-                
-                let iconpath = apppath + "/" + iconname
-                
-                if let image = UIImage(contentsOfFile: iconpath) {
-                    icon = image
-                } else if let image = UIImage(contentsOfFile: iconpath + "@2x.png") {
-                    icon = image
-                } else if let image = UIImage(contentsOfFile: iconpath + ".png") {
-                    icon = image
-                }
-            }
-        }
-        
-        let finalicon = icon ?? UIImage(named: "unknown")
-        apps.append(proc(name: name, bundle: bundle, path: apppath, icon: finalicon))
     }
 }
