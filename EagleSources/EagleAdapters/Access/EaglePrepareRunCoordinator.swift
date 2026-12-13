@@ -26,6 +26,7 @@ struct EaglePrepareRunCoordinator {
         engine: any EaglePrepareEngine,
         previousSession: RemoteCall?,
         attemptID: String?,
+        nativeLeaseToken: UInt64,
         store: EagleRemoteCallSessionStore,
         host: any EaglePrepareRunHost,
         completion: ((Bool) -> Void)?
@@ -46,6 +47,7 @@ struct EaglePrepareRunCoordinator {
                     detail: "cleaning previous remote session before DarkSword"
                 )
                 if remoteFactoryAdapter.destroy(previousSession) != 0 {
+                    eagle_rc_lease_abort_prepare(nativeLeaseToken)
                     let failedHandoff = EagleRemoteCallHandoff(previousSession)
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
@@ -68,9 +70,33 @@ struct EaglePrepareRunCoordinator {
                     return
                 }
             }
+            // A successful destroy may still leave another native owner or a
+            // quarantined session outside the Swift SpringBoard store.
+            guard eagle_rc_lease_old_closed(nativeLeaseToken) else {
+                eagle_rc_lease_abort_prepare(nativeLeaseToken)
+                EaglePrepareAttemptJournal.finish(
+                    attemptID,
+                    succeeded: false,
+                    detail: "native RemoteCall lease remained occupied before DarkSword"
+                )
+                DispatchQueue.main.async {
+                    guard let host else {
+                        completion?(false)
+                        return
+                    }
+                    host.dsrunning = false
+                    host.dsfailed = true
+                    host.quarantineRemoteCall(reason: "Native RemoteCall session remained active before Prepare")
+                    completion?(false)
+                }
+                return
+            }
             #endif
             DispatchQueue.main.async {
                 guard let host else {
+                    #if !DISABLE_REMOTECALL
+                    eagle_rc_lease_abort_prepare(nativeLeaseToken)
+                    #endif
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
@@ -84,6 +110,7 @@ struct EaglePrepareRunCoordinator {
                 // them. Keep the selected engine pending until cleanup ends.
                 activateAndEnter(
                     engine: engine, attemptID: attemptID,
+                    nativeLeaseToken: nativeLeaseToken,
                     host: host, completion: completion
                 )
             }
@@ -93,6 +120,7 @@ struct EaglePrepareRunCoordinator {
     private func activateAndEnter(
         engine: any EaglePrepareEngine,
         attemptID: String?,
+        nativeLeaseToken: UInt64,
         host: any EaglePrepareRunHost,
         completion: ((Bool) -> Void)?
     ) {
@@ -103,15 +131,45 @@ struct EaglePrepareRunCoordinator {
         )
 
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
+            #if !DISABLE_REMOTECALL
+            guard eagle_rc_lease_bind_worker(nativeLeaseToken) else {
+                eagle_rc_lease_abort_prepare(nativeLeaseToken)
+                EaglePrepareAttemptJournal.finish(
+                    attemptID,
+                    succeeded: false,
+                    detail: "native Prepare worker could not bind its lease"
+                )
+                DispatchQueue.main.async {
+                    guard let host else {
+                        completion?(false)
+                        return
+                    }
+                    host.dsrunning = false
+                    host.dsfailed = true
+                    host.quarantineRemoteCall(reason: "Native Prepare worker lost its lease")
+                    completion?(false)
+                }
+                return
+            }
+            #endif
             EaglePrepareAttemptJournal.mark(
                 attemptID,
                 stage: .darkSwordRunning,
                 detail: "native exploit entered"
             )
             let result = engine.enterNative()
+            // Verify the primitive while the native worker still owns Prepare.
+            // A new RemoteCall cannot begin between entry and verification.
+            let nativeResult = engine.verifyNativeEntry(returnCode: result)
+            #if !DISABLE_REMOTECALL
+            eagle_rc_lease_unbind_worker(nativeLeaseToken)
+            #endif
 
             DispatchQueue.main.async {
                 guard let host else {
+                    #if !DISABLE_REMOTECALL
+                    _ = eagle_rc_lease_finish_prepare(nativeLeaseToken)
+                    #endif
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
@@ -120,8 +178,25 @@ struct EaglePrepareRunCoordinator {
                     completion?(false)
                     return
                 }
+                #if !DISABLE_REMOTECALL
+                // Close the gate in the same main-actor callback that publishes
+                // the result. No observer sees tentative readiness if closure
+                // fails, and this callback cannot be interleaved by UI work.
+                guard eagle_rc_lease_finish_prepare(nativeLeaseToken) else {
+                    host.dsrunning = false
+                    host.dsfailed = true
+                    host.dsprogress = 1.0
+                    host.quarantineRemoteCall(reason: "Native Prepare lease remained occupied after entry")
+                    EaglePrepareAttemptJournal.finish(
+                        attemptID,
+                        succeeded: false,
+                        detail: "native Prepare lease could not be closed after entry"
+                    )
+                    completion?(false)
+                    return
+                }
+                #endif
                 host.dsrunning = false
-                let nativeResult = engine.verifyNativeEntry(returnCode: result)
                 let success = nativeResult.primitiveVerified
                 if success {
                     host.dsready = true

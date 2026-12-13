@@ -285,3 +285,80 @@ comprobación de nombres nativos conserva ahora un hash exacto del
 «solo cambiar nombres» ya no describía el archivo después de correcciones
 anteriores. Ninguna de estas pruebas demuestra aplicación, restauración o
 ausencia de reinicios en un dispositivo físico, especialmente en iOS 26.
+
+## Quinta revisión: reserva nativa de RemoteCall
+
+La rama aislada `experiment/eagle-native-lease` parte de `3021f29a`. El módulo
+Eagle `EagleNativeRemoteLease.h/.c` registra cada sesión `RemoteCall` antes de
+su primera operación sobre DarkSword. Prepare adquiere una reserva no
+bloqueante antes de retirar la sesión anterior o cambiar sus indicadores.
+Solo admite esa sesión conocida; verifica su cierre antes de entrar a
+`ds_run()`. Un mutex breve protege el registro y la admisión, sin esperar bajo
+el mutex ni bloquear el hilo principal mientras se desmonta una sesión.
+
+DarkSword llama sincrónicamente a `transfer_krw_to_launchd()` dentro de
+`ds_run()`. Esa transferencia crea una sesión `RemoteCall`; prohibir todos los
+constructores durante Prepare habría roto una función existente. La reserva
+autoriza exactamente una construcción interna en el worker del intento,
+después del cierre de la sesión antigua. Prepare mantiene su puerta hasta
+verificar la primitiva y la cierra en el mismo callback del hilo principal que
+publica el estado. Si el desmontaje informa un estado inseguro o el intento deja recursos registrados,
+la admisión nativa queda cerrada hasta reiniciar Eagle. Si la limpieza de un
+inicializador fallido no es segura, el objeto se conserva en cuarentena aunque
+el llamador solo reciba `nil`. Lecturas, escrituras y llamadas
+remotas rechazan un objeto ya destruido y se sincronizan con su desmontaje.
+
+OTA y Screen Time adquieren la misma reserva de operación antes de tocar
+preferencias o procesos. Si Prepare está activo, devuelven fallo sin comenzar
+la mutación. Cada ruta libera su reserva al terminar o al lanzar una excepción.
+La interfaz sigue haciendo lectura posterior para mostrar posibles cambios
+parciales de una operación que sí llegó a comenzar.
+
+El módulo cubre **sesiones RemoteCall y las operaciones inscritas**, no todo
+trabajo KRW/VFS. `fetchkcache`, descifrado y otros consumidores nativos
+requieren una admisión propia antes de poder declarar exclusividad general.
+Además, `krw_sockets_leak_forever()` conserva primitivas globales después de
+Prepare; un registro vacío de sesiones no permite sustituir con seguridad el
+backend. La ruta comunitaria sigue usando DarkSword y no se abrió otro motor
+ni se amplió la matriz de compatibilidad.
+
+Pasaron 38 escenarios del fixture de Prepare, incluidos rechazo previo a
+mutación, permiso de persistencia interna y fallos de cada fase; la prueba C
+ejecuta la reserva real con dos hilos y 200 carreras de admisión. Pasaron
+también los wrappers reales de OTA/Screen Time con efectos simulados, las
+50 matrices de Prepare y builds iOS Debug y Release `arm64e` sin firma.
+Estas pruebas acreditan orden y compilación, no aplicación física, ausencia
+de reinicios ni funcionamiento de iOS 26 en los modelos de la comunidad.
+La suite integrada ejecutó **309/309 verificadores**, con ocho exclusiones
+declaradas. Se inició antes de las dos mitigaciones finales de inicialización
+parcial; después de ellas se repitieron las pruebas focalizadas de Prepare,
+RemoteCall, reserva, OTA/Screen Time y el build Release. El resultado de la
+suite no se presenta como una ejecución integral del último snapshot.
+
+### Puertas pendientes para promover esta reserva
+
+Una auditoría adversarial encontró rutas donde `destroyRemoteCall` puede
+informar éxito sin demostrar que desapareció toda referencia remota a sus
+puertos. En esta rama se mitigaron dos fallos de inicialización parcial:
+un hilo extra creado antes de `_success` y un intento de instalar el primer
+puerto de excepción ahora obligan a cuarentena si no hubo sesión inicializada.
+El fixture del método nativo real reproduce ambos casos y comprueba que los
+puertos no se destruyen ni la reserva se libera como limpia.
+
+Persisten problemas de la implementación iOS 16: el registro de restauración
+admite 16 entradas mientras el barrido puede examinar más candidatos; al
+llenarse solo registra un mensaje. Una acción original puede capturarse
+después de reanudar el helper. La restauración borra entradas aunque falle
+una escritura y no verifica lectura posterior. Un timeout de excepción puede
+dejar un mensaje pendiente. En la ruta general tampoco hay recibos de todas
+las acciones de excepción instaladas en candidatos; responder al primer
+mensaje o solicitar `pthread_exit` no demuestra que cada handler se retiró.
+Corregirlo requiere registrar el estado previo de cada hilo, restaurarlo y
+verificarlo antes de considerar limpia una sesión, con pruebas físicas de
+fallo y reintento. **La reserva permanece experimental y no habilita aún un
+segundo motor ni una promoción comunitaria.**
+
+Mientras la reserva esté contaminada, OTA y Screen Time también rechazan
+acciones de restauración hasta reabrir Eagle. Esto evita otra operación
+nativa sobre estado incierto, pero exige un mensaje claro y prueba de
+restauración posterior en dispositivo antes de promover el cambio.

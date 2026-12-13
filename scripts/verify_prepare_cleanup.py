@@ -91,12 +91,24 @@ var nativeSandboxLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
 func ds_run() -> Int32 {
     precondition(!Thread.isMainThread, "Native entry must stay on its worker")
     Events.shared.append("ds_run")
+    #if !DISABLE_REMOTECALL
+    let internalSession = RemoteCall()
+    precondition(nativeLease.register(internalSession), "Prepare worker must permit internal persistence")
+    nativeLease.closed(internalSession, result: 0)
+    #endif
     if suspendKernel { nativeEntered.signal(); nativeProceed.wait() }
     "native callback".withCString { nativeLogCallback?($0) }
     nativeProgressCallback?(0.5)
     return kernelResult
 }
-func ds_is_ready() -> Bool { primitiveReady }
+func ds_is_ready() -> Bool {
+    precondition(!Thread.isMainThread, "Primitive verification must remain on the native worker")
+    #if !DISABLE_REMOTECALL
+    precondition(nativeLease.isBound, "Primitive verification must retain the native lease")
+    #endif
+    Events.shared.append("verify.native")
+    return primitiveReady
+}
 func ds_get_our_proc() -> UInt64 { 1 }
 func ds_get_our_task() -> UInt64 { 1 }
 func ds_get_kernel_base() -> UInt64 { nativeKernelBase }
@@ -193,9 +205,134 @@ final class RemoteCall {
         precondition(!Events.shared.all.contains("engine.install"), "Cleanup must retain the old engine")
         precondition(!Events.shared.all.contains("configure.log"), "Cleanup must retain old callbacks")
         Events.shared.append("destroy.selected-old")
+        nativeLease.closed(self, result: result)
         Events.shared.append("destroy.end"); return result
     }
 }
+final class NativeLease {
+    private let lock = NSLock()
+    private var active: Set<UInt> = []
+    private var token: UInt64 = 0
+    private var nextToken: UInt64 = 1
+    private var phase = "idle"
+    private var bound = false
+    private var poisoned = false
+    var forceOldClosedFailure = false
+    var forceBindFailure = false
+    var forceFinishFailure = false
+
+    private func identity(_ session: RemoteCall) -> UInt {
+        UInt(bitPattern: Unmanaged.passUnretained(session).toOpaque())
+    }
+    func register(_ session: RemoteCall) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !poisoned && (token == 0 || (phase == "running" && bound && !Thread.isMainThread)) else {
+            Events.shared.append("lease.construct.denied")
+            return false
+        }
+        active.insert(identity(session))
+        Events.shared.append(token == 0 ? "lease.construct" : "lease.internal.construct")
+        return true
+    }
+    func addForeignSession() {
+        lock.lock(); defer { lock.unlock() }
+        active.insert(0xF00)
+    }
+    func closed(_ session: RemoteCall, result: Int32) {
+        lock.lock(); defer { lock.unlock() }
+        if result == 0 {
+            active.remove(identity(session))
+        } else {
+            poisoned = true
+        }
+        Events.shared.append(result == 0 ? "lease.session.closed" : "lease.session.poisoned")
+    }
+    func tryPrepare(_ expected: UnsafeMutableRawPointer?) -> UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        let expectedIdentity = expected.map { UInt(bitPattern: $0) }
+        let allowed = expectedIdentity.map { active == Set([$0]) } ?? active.isEmpty
+        guard token == 0 && !poisoned && allowed else {
+            Events.shared.append("lease.prepare.denied")
+            return 0
+        }
+        token = nextToken
+        nextToken += 1
+        phase = "cleanup"
+        Events.shared.append("lease.prepare.begin")
+        return token
+    }
+    func oldClosed(_ candidate: UInt64) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard candidate == token && token != 0 && phase == "cleanup" && active.isEmpty &&
+              !forceOldClosedFailure && !poisoned else {
+            poisoned = true
+            Events.shared.append("lease.old.closed.failed")
+            return false
+        }
+        phase = "ready"
+        Events.shared.append("lease.old.closed")
+        return true
+    }
+    func bind(_ candidate: UInt64) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard candidate == token && token != 0 && phase == "ready" &&
+              !forceBindFailure && !poisoned && !Thread.isMainThread else {
+            poisoned = true
+            Events.shared.append("lease.bind.failed")
+            return false
+        }
+        phase = "running"
+        bound = true
+        Events.shared.append("lease.bind")
+        return true
+    }
+    func unbind(_ candidate: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        precondition(candidate == token && phase == "running" && bound)
+        bound = false
+        Events.shared.append("lease.unbind")
+    }
+    func finish(_ candidate: UInt64) -> Bool {
+        precondition(Thread.isMainThread, "Lease must close with Prepare state on the main thread")
+        lock.lock(); defer { lock.unlock() }
+        let allowed = candidate == token && token != 0 && phase == "running" &&
+            !bound && active.isEmpty && !forceFinishFailure && !poisoned
+        if !allowed { poisoned = true }
+        token = 0
+        phase = "idle"
+        Events.shared.append(allowed ? "lease.finish" : "lease.finish.failed")
+        return allowed
+    }
+    func abort(_ candidate: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        precondition(candidate == token && token != 0)
+        token = 0
+        phase = "idle"
+        bound = false
+        Events.shared.append("lease.abort")
+    }
+    var canConstruct: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !poisoned && token == 0
+    }
+    var isPoisoned: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return poisoned
+    }
+    var isBound: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return bound
+    }
+}
+let nativeLease = NativeLease()
+func eagle_rc_lease_try_prepare(_ expected: UnsafeMutableRawPointer?) -> UInt64 {
+    nativeLease.tryPrepare(expected)
+}
+func eagle_rc_lease_old_closed(_ token: UInt64) -> Bool { nativeLease.oldClosed(token) }
+func eagle_rc_lease_bind_worker(_ token: UInt64) -> Bool { nativeLease.bind(token) }
+func eagle_rc_lease_unbind_worker(_ token: UInt64) { nativeLease.unbind(token) }
+func eagle_rc_lease_finish_prepare(_ token: UInt64) -> Bool { nativeLease.finish(token) }
+func eagle_rc_lease_abort_prepare(_ token: UInt64) { nativeLease.abort(token) }
 struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
 }
@@ -215,7 +352,8 @@ final class EagleAccessManager {
             safetyLocked: rcSafetyLocked
         )
     }
-    var dsready = false, dsfailed = false, dsattempted = false
+    var dsready = false { didSet { Events.shared.append("dsready:\(dsready)") } }
+    var dsfailed = false, dsattempted = false
     var kaccessready = false
     var kaccesserror: String?, testresult: String?
     var hasOffsets = false
@@ -233,7 +371,10 @@ final class EagleAccessManager {
     var log = ""
     var sbProc: RemoteCall? {
         get { remoteSessions.session }
-        set { remoteSessions.replaceSession(newValue) }
+        set {
+            if let newValue { precondition(nativeLease.register(newValue)) }
+            remoteSessions.replaceSession(newValue)
+        }
     }
     nonisolated func enqueueDSLog(_ message: String) { Events.shared.append("log:\(message)") }
     nonisolated func enqueueDSProgress(_ progress: Double) { Events.shared.append("progress:\(progress)") }
@@ -338,6 +479,10 @@ if scenario.hasPrefix("host-disappeared-") {
     require(completion == false && completions == 1, "Disappeared host must complete failure once")
     let events = Events.shared.all
     require(events.last == "failed", "Disappeared host must finish its attempt journal")
+    require(events.filter { $0 == "lease.prepare.begin" }.count == 1,
+            "Disappeared host must have one native reservation")
+    require(events.filter { $0 == "lease.abort" || $0 == "lease.finish" }.count == 1,
+            "Disappeared host must close its native reservation once")
     if !nativePending {
         require(!events.contains("engine.install") && !events.contains("configure.log") &&
                 !events.contains("ds_run"), "Disappeared host must not activate a new engine")
@@ -373,10 +518,18 @@ require(!Events.shared.all.contains("write64") && !Events.shared.all.contains("w
 var completion: Bool?
 let remote = RemoteCall()
 if scenario != "no-session" { manager.sbProc = remote }
-if blockedRoute || scenario.hasPrefix("admission-") {
+if blockedRoute || scenario.hasPrefix("admission-") || scenario == "lease-reject" {
     manager.kaccessready = true; manager.log = "keep log"
     manager.prepareAttemptID = "previous"
 }
+if scenario == "lease-reject" {
+    nativeLease.addForeignSession()
+    manager.dsready = true; manager.rcready = true; manager.dsprogress = 0.4
+    manager.rcLastError = "old"
+}
+if scenario == "lease-old-close-failure" { nativeLease.forceOldClosedFailure = true }
+if scenario == "lease-bind-failure" { nativeLease.forceBindFailure = true }
+if scenario == "lease-finish-failure" { nativeLease.forceFinishFailure = true }
 switch scenario {
 case "admission-busy": manager.dsrunning = true
 case "admission-file": manager.fileopinprogress = true
@@ -411,7 +564,7 @@ manager.run {
     completions += 1
     completion = $0
 }
-if blockedRoute || scenario.hasPrefix("admission-") {
+if blockedRoute || scenario.hasPrefix("admission-") || scenario == "lease-reject" {
     require(completion == false && completions == 1, "Rejected request must complete synchronously once")
     require(manager.kaccessready && manager.log == "keep log" && manager.prepareAttemptID == "previous",
             "Rejected request must not reset state or replace the attempt")
@@ -423,6 +576,15 @@ if blockedRoute || scenario.hasPrefix("admission-") {
     if scenario == "admission-sandbox" { require(manager.sbxrunning, "Sandbox worker state must remain active") }
     require(remote.entered.wait(timeout: .now()) == .timedOut, "Rejected request must not start cleanup")
     if scenario == "admission-locked" { require(manager.rcLastError == "locked reason", "Lock diagnostic changed") }
+    if scenario == "lease-reject" {
+        require(manager.dsready && manager.rcready && manager.dsprogress == 0.4,
+                "Native lease rejection must preserve readiness and progress")
+        require(manager.rcLastError?.contains("Native RemoteCall work") == true,
+                "Native lease rejection needs a clear diagnostic")
+        require(Events.shared.all.contains("lease.prepare.denied") &&
+                !Events.shared.all.contains("lease.prepare.begin"),
+                "Native lease rejection must occur before changing attempt state")
+    }
     print("PASS: \(scenario)")
     return
 }
@@ -437,6 +599,9 @@ if scenario == "state-reset" {
 if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
     require(manager.dsrunning && !manager.dsready, "Prepare must stay pending with readiness cleared during cleanup")
+    require(Events.shared.all.contains("lease.prepare.begin") && !nativeLease.canConstruct,
+            "Native reservation must reject a new RemoteCall during cleanup")
+    require(!nativeLease.register(RemoteCall()), "Late RemoteCall construction must be rejected")
     require(!Events.shared.all.contains("engine.install") &&
             !Events.shared.all.contains("configure.log") &&
             !Events.shared.all.contains("configure.progress"),
@@ -469,6 +634,11 @@ require(events.contains("journal-begin:stableLegacy:iPhone17,3:\(expectedBuild?.
 if scenario == "state-reset" { manager.hasOffsets = false }
 require(!events.contains("journal-owner:replacement"), "Completion must not write another attempt's journal")
 if scenario == "journal-ownership" { manager.prepareAttemptID = "attempt" }
+#if !DISABLE_REMOTECALL
+require(events.filter { $0 == "lease.prepare.begin" }.count == 1 &&
+        events.firstIndex(of: "lease.prepare.begin")! < events.firstIndex(where: { $0.hasPrefix("journal-begin:") || $0 == "destroy.begin" })!,
+        "Native reservation must precede journal and remote teardown")
+#endif
 if blockedRoute {
     require(completion == false && !events.contains("ds_run") && !events.contains("armed") &&
             !events.contains("engine.install") && !events.contains("configure.log"),
@@ -480,9 +650,48 @@ if blockedRoute {
     require(events.contains("destroy.selected-old") && !events.contains("engine.install") &&
             !events.contains("configure.log") && !events.contains("configure.progress") &&
             !events.contains("ds_run"), "Failed cleanup never activates or enters the new engine")
+    require(events.filter { $0 == "lease.abort" }.count == 1 && nativeLease.isPoisoned &&
+            !nativeLease.canConstruct, "Failed cleanup must poison and abort the native reservation once")
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
+} else if ["lease-old-close-failure", "lease-bind-failure", "lease-finish-failure"].contains(scenario) {
+    require(completion == false && !manager.dsready && manager.dsfailed && manager.rcSafetyLocked,
+            "Native lease failure must not publish readiness")
+    require(nativeLease.isPoisoned && !nativeLease.canConstruct,
+            "Native lease failure must block later RemoteCall work")
+    if scenario == "lease-old-close-failure" {
+        require(events.contains("lease.old.closed.failed") && events.filter { $0 == "lease.abort" }.count == 1 &&
+                !events.contains("engine.install") && !events.contains("ds_run"),
+                "Old-session close failure must abort before engine activation")
+    } else if scenario == "lease-bind-failure" {
+        require(events.contains("lease.bind.failed") && events.filter { $0 == "lease.abort" }.count == 1 &&
+                events.contains("engine.install") && !events.contains("ds_run"),
+                "Worker binding failure must abort before native entry")
+    } else {
+        require(events.contains("lease.finish.failed") && events.filter { $0 == "ds_run" }.count == 1 &&
+                !events.contains("darkSwordReady") && !events.contains("dsready:true"),
+                "Final lease failure must reject readiness before publishing success")
+    }
+    require(events.last == "failed", "Native lease failure must finish the attempt journal as failed")
 } else {
     require(events.filter { $0 == "ds_run" }.count == 1, "Exactly one kernel call")
+    #if !DISABLE_REMOTECALL
+    require(nativeLease.canConstruct && !nativeLease.isPoisoned &&
+            events.filter { $0 == "lease.finish" }.count == 1 &&
+            !events.contains("lease.abort"),
+            "Successful native entry must close its lease exactly once")
+    require(events.contains("lease.internal.construct") && events.contains("lease.session.closed"),
+            "Prepare worker must permit and close its internal persistence session")
+    require(events.firstIndex(of: "lease.old.closed")! < events.firstIndex(of: "engine.install")! &&
+            events.firstIndex(of: "lease.bind")! < events.firstIndex(of: "ds_run")! &&
+            events.firstIndex(of: "ds_run")! < events.firstIndex(of: "lease.unbind")! &&
+            events.firstIndex(of: "lease.unbind")! < events.firstIndex(of: "lease.finish")!,
+            "Native lease must cover entry and primitive verification")
+    if scenario != "kernel-failure" {
+        require(events.firstIndex(of: "ds_run")! < events.firstIndex(of: "verify.native")! &&
+                events.firstIndex(of: "verify.native")! < events.firstIndex(of: "lease.unbind")!,
+                "Primitive verification must occur inside the native lease")
+    }
+    #endif
     require(events.filter { $0 == "engine.install" }.count == 1 &&
             events.filter { $0 == "configure.log" }.count == 1 &&
             events.filter { $0 == "configure.progress" }.count == 1,
@@ -500,6 +709,12 @@ if blockedRoute {
                 "Old-session cleanup must finish before engine activation")
     }
     let expected = scenario != "kernel-failure" && scenario != "invalid-primitive"
+    #if !DISABLE_REMOTECALL
+    if expected {
+        require(events.firstIndex(of: "lease.finish")! < events.lastIndex(of: "dsready:true")!,
+                "Prepare must close its native gate before publishing readiness")
+    }
+    #endif
     require(completion == expected && manager.dsready == expected && manager.dsfailed != expected, "Kernel result and primitive verification both matter")
     require(events.last == (expected ? "darkSwordReady" : "failed"), "Journal matches actual result")
     if expected {
@@ -646,6 +861,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
         "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal",
         "journal-unavailable", "host-disappeared-cleanup",
         "host-disappeared-failed-cleanup", "host-disappeared-native",
+        "lease-reject", "lease-old-close-failure", "lease-bind-failure",
+        "lease-finish-failure",
     ])
     for scenario in scenarios:
         subprocess.run([str(binary), scenario], check=True, timeout=15)

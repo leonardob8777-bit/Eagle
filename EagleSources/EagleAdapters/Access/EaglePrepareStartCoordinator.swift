@@ -54,6 +54,21 @@ struct EaglePrepareStartCoordinator {
             return
         }
 
+        #if !DISABLE_REMOTECALL
+        // The native registry sees RemoteCall sessions that are not in the
+        // SpringBoard store (OTA, Screen Time and daemon workers). Reserve
+        // Prepare before resetting readiness or detaching the old session.
+        let previousIdentity = store.session.map { Unmanaged.passUnretained($0).toOpaque() }
+        let nativeLeaseToken = eagle_rc_lease_try_prepare(previousIdentity)
+        guard nativeLeaseToken != 0 else {
+            host.rcLastError = "Native RemoteCall work is active or unsafe; finish it or reopen Eagle before Prepare"
+            completion?(false)
+            return
+        }
+        #else
+        let nativeLeaseToken: UInt64 = 0
+        #endif
+
         resetSubsystemState(host: host)
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteState(store: store, host: host)
@@ -88,7 +103,8 @@ struct EaglePrepareStartCoordinator {
 
         EaglePrepareRunCoordinator().start(
             engine: engine, previousSession: previousRemoteCallSession,
-            attemptID: attemptID, store: store, host: host,
+            attemptID: attemptID, nativeLeaseToken: nativeLeaseToken,
+            store: store, host: host,
             completion: completion
         )
     }
