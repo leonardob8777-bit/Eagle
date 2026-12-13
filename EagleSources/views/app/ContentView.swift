@@ -124,11 +124,8 @@ struct ContentView: View {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Initialize System", action: {
-                            mgr.vfsinit()
-                            mgr.sbxescape()
-                        })
-                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
+                        Button("Initialize System", action: initializeHybridSystem)
+                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready) || isdebugged())
                     }
                 }
                 
@@ -180,6 +177,23 @@ struct ContentView: View {
             if isdebugged() {
                 Text("Not available while a debugger is attached.")
             }
+        }
+    }
+
+    private func initializeHybridSystem() {
+        let manager = mgr
+        guard !isdebugged(), manager.dsready, manager.hasOffsets,
+              !manager.vfsrunning, !manager.sbxrunning else { return }
+        if manager.vfsready {
+            if !manager.sbxready { manager.sbxescape() }
+            return
+        }
+        // The stages share native kernel state. Finish VFS before opening the
+        // sandbox, while still attempting sandbox if VFS itself fails.
+        manager.vfsinit { _ in
+            guard manager.dsready, manager.hasOffsets,
+                  !manager.vfsrunning, !manager.sbxrunning else { return }
+            if !manager.sbxready { manager.sbxescape() }
         }
     }
     
