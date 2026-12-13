@@ -11,6 +11,29 @@ enum CustomFrameChecks {
         )
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: temp) }
+        let drafts = temp.appendingPathComponent("drafts", isDirectory: true)
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: false)
+        let activeDraft = EagleCustomMediaFrameDrafts.newDirectory(in: drafts)
+        let oldDraft = drafts.appendingPathComponent(
+            "EagleCustomFrames-\(UUID().uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+        let legacyDraft = drafts.appendingPathComponent(
+            "EagleCustomFrames-\(UUID().uuidString)", isDirectory: true
+        )
+        let unrelated = drafts.appendingPathComponent("OtherFrames-\(UUID().uuidString)")
+        let malformed = drafts.appendingPathComponent("EagleCustomFrames-not-a-uuid")
+        for directory in [activeDraft, oldDraft, legacyDraft, unrelated, malformed] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        }
+        let linkedDraft = drafts.appendingPathComponent("EagleCustomFrames-\(UUID().uuidString)")
+        try FileManager.default.createSymbolicLink(at: linkedDraft, withDestinationURL: unrelated)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 2)
+        precondition(!FileManager.default.fileExists(atPath: oldDraft.path))
+        precondition(!FileManager.default.fileExists(atPath: legacyDraft.path))
+        for kept in [activeDraft, unrelated, malformed, linkedDraft] {
+            precondition(FileManager.default.fileExists(atPath: kept.path))
+        }
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
         let source = temp.appendingPathComponent("source.png")
         try makeSource().write(to: source)
 
@@ -99,7 +122,7 @@ enum CustomFrameChecks {
             let fourthMovieFrame = try Data(contentsOf: moviePackage.directory.appendingPathComponent("frame04.png"))
             precondition(firstMovieFrame != fourthMovieFrame, "Video frames should differ")
         }
-        print("PASS: Dock opacity, Island mask, bounded large-GIF still decode, dimensions and 1/17 frames")
+        print("PASS: exact frame-draft cleanup, Dock opacity, Island mask, bounded GIF decode and 1/17 frames")
     }
 
     static func makeSource() -> Data {

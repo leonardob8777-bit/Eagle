@@ -94,6 +94,36 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         let stillUntouched = try Data(contentsOf: sentinel)
         precondition(stillUntouched == Data([9, 8, 7]))
 
+        let exports = work.appendingPathComponent("Decrypted")
+        try fileManager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let activeWork = EagleDecryptTemporaryExport.workDirectory(in: exports)
+        let activeArchive = EagleDecryptTemporaryExport.stagedIPA(in: exports)
+        let oldSession = UUID()
+        let oldWork = exports.appendingPathComponent(
+            ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
+        let oldArchive = exports.appendingPathComponent(
+            ".export_\(oldSession.uuidString)-\(UUID().uuidString).ipa")
+        let legacyWork = exports.appendingPathComponent(".tmp_\(UUID().uuidString)")
+        let legacyArchive = exports.appendingPathComponent(".export_\(UUID().uuidString).ipa")
+        let ambiguousWork = exports.appendingPathComponent(".tmp_com.example.app")
+        for directory in [activeWork, oldWork, legacyWork, ambiguousWork] {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let finished = exports.appendingPathComponent("Demo.ipa")
+        for file in [activeArchive, oldArchive, legacyArchive, finished] {
+            try Data([7]).write(to: file)
+        }
+        let linkedWork = exports.appendingPathComponent(".tmp_\(UUID().uuidString)")
+        try fileManager.createSymbolicLink(at: linkedWork, withDestinationURL: outside)
+        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: exports) == 4)
+        for removed in [oldWork, oldArchive, legacyWork, legacyArchive] {
+            precondition(!fileManager.fileExists(atPath: removed.path))
+        }
+        for kept in [activeWork, activeArchive, ambiguousWork, finished, linkedWork] {
+            precondition(fileManager.fileExists(atPath: kept.path))
+        }
+        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: exports) == 0)
+
         let manager = EagleAccessManager()
         var calls: [String] = []
         let access = EagleAppDecryptAccess(
@@ -130,7 +160,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(legacy.isSandboxReady && legacy.isEngineReady)
         legacy.record("legacy")
         precondition(manager.messages == ["legacy"])
-        print("PASS: app decrypt gate, complete bundle staging, view boundary and forwarding")
+        print("PASS: app decrypt gate, bundle staging, exact temporary cleanup, view boundary and forwarding")
     }
 }
 '''

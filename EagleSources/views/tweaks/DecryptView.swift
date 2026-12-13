@@ -285,11 +285,12 @@ struct DecryptView: View {
         let cleanedName = app.name.components(separatedBy: allowedName.inverted).joined()
         let ipaBaseName = String((cleanedName.isEmpty ? "App" : cleanedName).prefix(80))
         let exportDir = documentspath + "/Decrypted"
-        let workDir = exportDir + "/.tmp_" + UUID().uuidString
+        let exportURL = URL(fileURLWithPath: exportDir, isDirectory: true)
+        let workDir = EagleDecryptTemporaryExport.workDirectory(in: exportURL).path
         let destAppPath = workDir + "/" + appName
         let payloadDir = workDir + "/Payload"
         let payloadAppPath = payloadDir + "/" + appName
-        let stagedIPA = exportDir + "/.export_" + UUID().uuidString + ".ipa"
+        let stagedIPA = EagleDecryptTemporaryExport.stagedIPA(in: exportURL).path
 
         access.record("(decrypt) decrypting \(app.bundleID)...")
 
@@ -305,6 +306,7 @@ struct DecryptView: View {
                     throw DecryptExportError.invalidExecutable
                 }
                 try fm.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
+                EagleDecryptTemporaryExport.pruneOrphans(in: exportURL, fileManager: fm)
                 try fm.createDirectory(atPath: payloadDir, withIntermediateDirectories: true)
                 try EagleDecryptBundleStaging.copyBundle(
                     from: URL(fileURLWithPath: app.bundlePath, isDirectory: true),

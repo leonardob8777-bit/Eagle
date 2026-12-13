@@ -18,6 +18,69 @@ struct EagleDecryptResumeGate {
     }
 }
 
+/// Owns only Eagle's temporary export names. Finished IPA files are never candidates.
+nonisolated enum EagleDecryptTemporaryExport {
+    static let sessionID = UUID()
+
+    static func workDirectory(in directory: URL) -> URL {
+        directory.appendingPathComponent(
+            ".tmp_\(sessionID.uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+    }
+
+    static func stagedIPA(in directory: URL) -> URL {
+        directory.appendingPathComponent(
+            ".export_\(sessionID.uuidString)-\(UUID().uuidString).ipa"
+        )
+    }
+
+    @discardableResult
+    static func pruneOrphans(
+        in directory: URL,
+        currentSession: UUID = sessionID,
+        fileManager: FileManager = .default
+    ) -> Int {
+        var rootInfo = stat()
+        guard lstat(directory.path, &rootInfo) == 0,
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              let entries = try? fileManager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil
+              ) else { return 0 }
+        var removed = 0
+        for entry in entries {
+            let name = entry.lastPathComponent
+            let identifier: String
+            let expectedType: mode_t
+            if name.hasPrefix(".tmp_") {
+                identifier = String(name.dropFirst(".tmp_".count))
+                expectedType = mode_t(S_IFDIR)
+            } else if name.hasPrefix(".export_"), name.hasSuffix(".ipa") {
+                identifier = String(name.dropFirst(".export_".count).dropLast(".ipa".count))
+                expectedType = mode_t(S_IFREG)
+            } else { continue }
+            guard isPreviousAttempt(identifier, currentSession: currentSession) else { continue }
+            var entryInfo = stat()
+            guard lstat(entry.path, &entryInfo) == 0,
+                  (entryInfo.st_mode & mode_t(S_IFMT)) == expectedType else { continue }
+            do {
+                try fileManager.removeItem(at: entry)
+                removed += 1
+            } catch { continue }
+        }
+        return removed
+    }
+
+    private static func isPreviousAttempt(_ identifier: String, currentSession: UUID) -> Bool {
+        // Pre-session builds wrote .tmp_<UUID> and .export_<UUID>.ipa.
+        if UUID(uuidString: identifier) != nil { return true }
+        let parts = identifier.split(separator: "-")
+        guard parts.count == 10,
+              let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
+              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return false }
+        return session != currentSession
+    }
+}
+
 /// Copies the entire source bundle before any binary is modified or archived.
 enum EagleDecryptBundleStaging {
     private enum StagingError: LocalizedError {

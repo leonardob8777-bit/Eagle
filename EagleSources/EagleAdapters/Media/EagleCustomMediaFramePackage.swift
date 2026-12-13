@@ -7,6 +7,58 @@ import UniformTypeIdentifiers
 import UIKit
 #endif
 
+/// Names render work by process session so a new launch can remove only its
+/// own abandoned frame directories without touching an active render.
+nonisolated enum EagleCustomMediaFrameDrafts {
+    static let sessionID = UUID()
+    private static let prefix = "EagleCustomFrames-"
+
+    static func newDirectory(in temporaryDirectory: URL) -> URL {
+        temporaryDirectory.appendingPathComponent(
+            "\(prefix)\(sessionID.uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+    }
+
+    @discardableResult
+    static func pruneOrphans(
+        in temporaryDirectory: URL,
+        currentSession: UUID = sessionID,
+        fileManager: FileManager = .default
+    ) -> Int {
+        var rootInfo = stat()
+        guard lstat(temporaryDirectory.path, &rootInfo) == 0,
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              let entries = try? fileManager.contentsOfDirectory(
+                at: temporaryDirectory, includingPropertiesForKeys: nil
+              ) else { return 0 }
+        var removed = 0
+        for entry in entries {
+            let name = entry.lastPathComponent
+            guard name.hasPrefix(prefix),
+                  isPreviousPackage(String(name.dropFirst(prefix.count)),
+                                    currentSession: currentSession) else { continue }
+            var entryInfo = stat()
+            guard lstat(entry.path, &entryInfo) == 0,
+                  (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { continue }
+            do {
+                try fileManager.removeItem(at: entry)
+                removed += 1
+            } catch { continue }
+        }
+        return removed
+    }
+
+    private static func isPreviousPackage(_ identifier: String, currentSession: UUID) -> Bool {
+        // Earlier builds created EagleCustomFrames-<UUID>.
+        if UUID(uuidString: identifier) != nil { return true }
+        let parts = identifier.split(separator: "-")
+        guard parts.count == 10,
+              let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
+              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return false }
+        return session != currentSession
+    }
+}
+
 /// A short-lived, validated frame directory for the existing Island/Dock
 /// native renderers. SpringBoard receives PNG pixels, never a user video URL.
 nonisolated final class EagleCustomMediaFramePackage: @unchecked Sendable {
@@ -122,9 +174,8 @@ nonisolated enum EagleCustomMediaFrameRenderer {
     ) throws -> EagleCustomMediaFramePackage {
         try Task.checkCancellation()
         let fm = FileManager.default
-        let directory = fm.temporaryDirectory.appendingPathComponent(
-            "EagleCustomFrames-\(UUID().uuidString)", isDirectory: true
-        )
+        EagleCustomMediaFrameDrafts.pruneOrphans(in: fm.temporaryDirectory, fileManager: fm)
+        let directory = EagleCustomMediaFrameDrafts.newDirectory(in: fm.temporaryDirectory)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false,
                                attributes: [.posixPermissions: 0o700])
         do {
