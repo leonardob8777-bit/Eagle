@@ -24,6 +24,67 @@ nonisolated final class EagleCustomMediaTemporaryFile: @unchecked Sendable {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
+/// Only completed imports from this process remain live. Previous-process
+/// picker copies can be removed on the next import without touching them.
+nonisolated enum EagleCustomMediaImportDrafts {
+    static let sessionID = UUID()
+    private static let prefix = "EagleMedia-"
+    private static let extensions: Set<String> = ["mov", "mp4", "m4v"]
+
+    static func destination(in temporaryDirectory: URL, format: EagleCustomMediaFormat) -> URL {
+        temporaryDirectory.appendingPathComponent(
+            "\(prefix)\(sessionID.uuidString)-\(UUID().uuidString)"
+        ).appendingPathExtension(format.fileExtension)
+    }
+
+    @discardableResult
+    static func pruneOrphans(
+        in temporaryDirectory: URL,
+        excluding source: URL? = nil,
+        currentSession: UUID = sessionID,
+        fileManager: FileManager = .default
+    ) -> Int {
+        var rootInfo = stat()
+        guard lstat(temporaryDirectory.path, &rootInfo) == 0,
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              let entries = try? fileManager.contentsOfDirectory(
+                at: temporaryDirectory, includingPropertiesForKeys: nil
+              ) else { return 0 }
+        var sourceInfo = stat()
+        let sourceExists = source.map { lstat($0.path, &sourceInfo) == 0 } ?? false
+        var removed = 0
+        for entry in entries {
+            let stem = entry.deletingPathExtension().lastPathComponent
+            guard extensions.contains(entry.pathExtension.lowercased()),
+                  stem.hasPrefix(prefix),
+                  isPreviousImport(String(stem.dropFirst(prefix.count)),
+                                   currentSession: currentSession) else { continue }
+            var entryInfo = stat()
+            guard lstat(entry.path, &entryInfo) == 0,
+                  (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else { continue }
+            // PhotosPicker can hand back an old-looking name in the same tmp
+            // directory. Compare file identity, not /var versus /private paths.
+            if sourceExists, entryInfo.st_dev == sourceInfo.st_dev,
+               entryInfo.st_ino == sourceInfo.st_ino { continue }
+            do {
+                try fileManager.removeItem(at: entry)
+                removed += 1
+            } catch { continue }
+        }
+        return removed
+    }
+
+    private static func isPreviousImport(_ identifier: String, currentSession: UUID) -> Bool {
+        // Previous builds created EagleMedia-<UUID>.<movie extension>.
+        if UUID(uuidString: identifier) != nil { return true }
+        let parts = identifier.split(separator: "-")
+        guard parts.count == 10,
+              let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
+              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return false }
+        return session != currentSession
+    }
+}
+
 private nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
     let prepared: EagleCustomMediaPrepared
 
@@ -141,9 +202,13 @@ private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @un
         case "m4v": format = .m4v
         default: format = .mov
         }
-        let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("EagleMedia-\(UUID().uuidString)")
-            .appendingPathExtension(format.fileExtension)
+        let fm = FileManager.default
+        EagleCustomMediaImportDrafts.pruneOrphans(
+            in: fm.temporaryDirectory, excluding: source, fileManager: fm
+        )
+        let destination = EagleCustomMediaImportDrafts.destination(
+            in: fm.temporaryDirectory, format: format
+        )
         do {
             try FileManager.default.copyItem(at: source, to: destination)
             try Task.checkCancellation()

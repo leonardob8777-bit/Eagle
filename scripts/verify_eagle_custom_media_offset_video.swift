@@ -33,6 +33,34 @@ enum OffsetVideoChecks {
         )
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = root.appendingPathComponent("import-drafts", isDirectory: true)
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: false)
+        let pickerSource = drafts.appendingPathComponent("EagleMedia-\(UUID().uuidString).mov")
+        let legacy = drafts.appendingPathComponent("EagleMedia-\(UUID().uuidString).m4v")
+        let oldSession = drafts.appendingPathComponent(
+            "EagleMedia-\(UUID().uuidString)-\(UUID().uuidString).mp4"
+        )
+        let active = EagleCustomMediaImportDrafts.destination(in: drafts, format: .mov)
+        let unrelated = drafts.appendingPathComponent("my-video.mov")
+        let malformed = drafts.appendingPathComponent("EagleMedia-not-a-uuid.mov")
+        let wrongExtension = drafts.appendingPathComponent("EagleMedia-\(UUID().uuidString).png")
+        for file in [pickerSource, legacy, oldSession, active, unrelated, malformed, wrongExtension] {
+            try Data([1]).write(to: file)
+        }
+        let linked = drafts.appendingPathComponent("EagleMedia-\(UUID().uuidString).mov")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: unrelated)
+        var activeLease: EagleCustomMediaTemporaryFile? = EagleCustomMediaTemporaryFile(active)
+        precondition(activeLease?.url == active)
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(in: drafts, excluding: pickerSource) == 2)
+        for removed in [legacy, oldSession] {
+            precondition(!FileManager.default.fileExists(atPath: removed.path))
+        }
+        for kept in [pickerSource, active, unrelated, malformed, wrongExtension, linked] {
+            precondition(FileManager.default.fileExists(atPath: kept.path))
+        }
+        activeLease = nil
+        precondition(!FileManager.default.fileExists(atPath: active.path))
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(in: drafts, excluding: pickerSource) == 0)
         let source = root.appendingPathComponent("leading-gap.mov")
         try await makeVideo(at: source)
 
@@ -74,7 +102,7 @@ enum OffsetVideoChecks {
             fatalError("Frame package did not contain a usable PNG")
         }
         precondition(frame.width == 1146 && frame.height == 318)
-        print("PASS: bounded video metadata, delayed thumbnail and 17 rendered Dock frames")
+        print("PASS: exact import-draft cleanup, bounded video metadata and 17 rendered Dock frames")
     }
 
     private static func expectInvalidDimensions(
