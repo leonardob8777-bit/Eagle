@@ -21,6 +21,20 @@ enum DecryptStatus {
     case encrypted, unencrypted, unknown
 }
 
+private enum DecryptExportError: LocalizedError {
+    case invalidExecutable
+    case mainBinary
+    case framework(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidExecutable: "App executable path is invalid."
+        case .mainBinary: "Failed to decrypt the main binary."
+        case .framework(let name): "Could not verify or decrypt framework \(name)."
+        }
+    }
+}
+
 struct DecryptView: View {
     @ObservedObject var access: EagleAppDecryptAccess
     @State private var query = ""
@@ -28,8 +42,11 @@ struct DecryptView: View {
     @State private var decryptingbid: String? = nil
     @State private var errormsg: String? = nil
     @State private var pendingdecrypt: DecryptApp? = nil
+    @State private var resumeGate = EagleDecryptResumeGate()
+    @State private var scanGeneration = UUID()
+    @State private var appsLoading = false
 
-    private let documentspath = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first ?? ""
+    private let documentspath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
 
     private var filteredapps: [DecryptApp] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,7 +83,7 @@ struct DecryptView: View {
 
                 Section {
                     if filteredapps.isEmpty {
-                        Text(query.isEmpty ? "Loading..." : "No matches.")
+                        Text(query.isEmpty ? (appsLoading ? "Loading..." : "No apps found.") : "No matches.")
                             .foregroundColor(.secondary)
                     } else {
                         ForEach(filteredapps) { app in
@@ -86,30 +103,35 @@ struct DecryptView: View {
             if access.isSandboxReady { loadApps() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            if let app = pendingdecrypt {
-                pendingdecrypt = nil
-                let pid = access.pid(for: app.executable)
-                if pid > 0 {
-                    doDecrypt(app, pid: pid)
-                } else {
-                    errormsg = "App is not running, try again."
-                    decryptingbid = nil
-                }
-            }
+            DispatchQueue.main.async { self.resumePendingDecrypt() }
         }
         .onChange(of: access.isSandboxReady) { ready in
-            if ready { loadApps() } else { apps.removeAll() }
+            if ready { loadApps() }
+            else {
+                scanGeneration = UUID()
+                appsLoading = false
+                apps.removeAll()
+            }
         }
     }
 
     func loadApps() {
         guard access.isSandboxReady else { return }
+        let generation = UUID()
+        scanGeneration = generation
+        appsLoading = true
+        errormsg = nil
         DispatchQueue.global(qos: .userInitiated).async {
             var results: [DecryptApp] = []
             let bundleFolder = "/private/var/containers/Bundle/Application"
 
             guard let bundles = try? FileManager.default.contentsOfDirectory(atPath: bundleFolder) else {
-                DispatchQueue.main.async { apps.removeAll() }
+                DispatchQueue.main.async {
+                    guard scanGeneration == generation, access.isSandboxReady else { return }
+                    appsLoading = false
+                    apps.removeAll()
+                    errormsg = "Could not read installed apps. Check sandbox access and retry."
+                }
                 return
             }
 
@@ -123,7 +145,8 @@ struct DecryptView: View {
                     guard let info = NSDictionary(contentsOfFile: infoPath) else { continue }
 
                     let executable = info["CFBundleExecutable"] as? String ?? ""
-                    if executable.isEmpty { continue }
+                    if executable.isEmpty || executable == "." || executable == ".." ||
+                       executable.contains("/") || executable.contains("\\") { continue }
                     let bundleid = info["CFBundleIdentifier"] as? String ?? ""
                     let name = (info["CFBundleDisplayName"] as? String) ??
                                (info["CFBundleName"] as? String) ??
@@ -157,7 +180,11 @@ struct DecryptView: View {
             }
 
             results.sort { $0.name.lowercased() < $1.name.lowercased() }
-            DispatchQueue.main.async { apps = results }
+            DispatchQueue.main.async {
+                guard scanGeneration == generation, access.isSandboxReady else { return }
+                appsLoading = false
+                apps = results
+            }
         }
     }
 
@@ -188,6 +215,11 @@ struct DecryptView: View {
     }
 
     func runDecrypt(_ app: DecryptApp) {
+        guard decryptingbid == nil && pendingdecrypt == nil else { return }
+        guard access.isEngineReady, access.isSandboxReady else {
+            errormsg = "Preparation is no longer ready. Prepare Eagle and retry."
+            return
+        }
         errormsg = nil
         decryptingbid = app.bundleID
 
@@ -196,6 +228,7 @@ struct DecryptView: View {
             doDecrypt(app, pid: pid)
         } else {
             pendingdecrypt = app
+            let attempt = resumeGate.begin()
 
             var bgTask: UIBackgroundTaskIdentifier = .invalid
             bgTask = UIApplication.shared.beginBackgroundTask(withName: "AutoResumeDecrypt") {
@@ -206,6 +239,7 @@ struct DecryptView: View {
             guard ret == 0 else {
                 UIApplication.shared.endBackgroundTask(bgTask)
                 pendingdecrypt = nil
+                _ = resumeGate.consume(expected: attempt)
                 decryptingbid = nil
                 errormsg = "Could not launch app. Open it manually."
                 return
@@ -217,130 +251,121 @@ struct DecryptView: View {
                 }
                 usleep(500000)
 
-                if self.pendingdecrypt != nil {
-                    self.pendingdecrypt = nil
-                    let foundPid = access.pid(for: app.executable)
-                    if foundPid > 0 {
-                        DispatchQueue.main.async {
-                            self.doDecrypt(app, pid: foundPid)
-                        }
-                    } else {
-                        DispatchQueue.main.async {
-                            self.decryptingbid = nil
-                            self.errormsg = "Process not found after launch. Try manually."
-                        }
-                    }
-                }
-
                 DispatchQueue.main.async {
+                    self.resumePendingDecrypt(expected: attempt, final: true)
                     UIApplication.shared.endBackgroundTask(bgTask)
                 }
             }
         }
     }
 
+    /// Called on the UI thread by either resumption path. The gate is consumed
+    /// before starting the worker, so a second callback cannot start it again.
+    func resumePendingDecrypt(expected: UUID? = nil, final: Bool = false) {
+        guard let app = pendingdecrypt,
+              let active = resumeGate.attempt,
+              expected == nil || expected == active else { return }
+        let pid = access.pid(for: app.executable)
+        guard pid > 0 else {
+            if final, resumeGate.consume(expected: active) {
+                pendingdecrypt = nil
+                decryptingbid = nil
+                errormsg = "Process not found after launch. Try manually."
+            }
+            return
+        }
+        guard resumeGate.consume(expected: active) else { return }
+        pendingdecrypt = nil
+        doDecrypt(app, pid: pid)
+    }
+
     func doDecrypt(_ app: DecryptApp, pid: pid_t) {
         let appName = (app.bundlePath as NSString).lastPathComponent
-        let ipaName = app.name
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "\t", with: "")
-            .appending(".ipa")
-        let workDir = documentspath + "/Decrypted/.tmp_" + app.bundleID
+        let allowedName = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let cleanedName = app.name.components(separatedBy: allowedName.inverted).joined()
+        let ipaBaseName = String((cleanedName.isEmpty ? "App" : cleanedName).prefix(80))
+        let exportDir = documentspath + "/Decrypted"
+        let workDir = exportDir + "/.tmp_" + UUID().uuidString
         let destAppPath = workDir + "/" + appName
         let payloadDir = workDir + "/Payload"
         let payloadAppPath = payloadDir + "/" + appName
-        let ipaPath = documentspath + "/Decrypted/" + ipaName
+        let stagedIPA = exportDir + "/.export_" + UUID().uuidString + ".ipa"
 
         access.record("(decrypt) decrypting \(app.bundleID)...")
 
         DispatchQueue.global(qos: .userInitiated).async {
             let fm = FileManager.default
-
-            try? fm.removeItem(atPath: workDir)
-            try? fm.createDirectory(atPath: payloadDir, withIntermediateDirectories: true)
-
-            guard let enumerator = fm.enumerator(atPath: app.bundlePath) else {
-                DispatchQueue.main.async {
-                    decryptingbid = nil
-                    errormsg = "Failed to enumerate bundle for copy"
-                    access.record("(decrypt) cannot enumerate \(app.bundlePath)")
-                }
-                return
+            defer {
+                try? fm.removeItem(atPath: workDir)
+                try? fm.removeItem(atPath: stagedIPA)
             }
-
-            for case let subpath as String in enumerator {
-                let src = (app.bundlePath as NSString).appendingPathComponent(subpath)
-                let dst = (destAppPath as NSString).appendingPathComponent(subpath)
-                var isDir: ObjCBool = false
-                guard fm.fileExists(atPath: src, isDirectory: &isDir) else { continue }
-                if isDir.boolValue {
-                    try? fm.createDirectory(atPath: dst, withIntermediateDirectories: true)
-                } else {
-                    try? fm.copyItem(atPath: src, toPath: dst)
+            do {
+                guard !app.executable.isEmpty, app.executable != ".", app.executable != "..",
+                      !app.executable.contains("/"), !app.executable.contains("\\") else {
+                    throw DecryptExportError.invalidExecutable
                 }
-            }
+                try fm.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
+                try fm.createDirectory(atPath: payloadDir, withIntermediateDirectories: true)
+                try EagleDecryptBundleStaging.copyBundle(
+                    from: URL(fileURLWithPath: app.bundlePath, isDirectory: true),
+                    to: URL(fileURLWithPath: destAppPath, isDirectory: true), fileManager: fm
+                )
 
-            let mainBinary = destAppPath + "/" + app.executable
-            let mainRet = access.decrypt(app.bundlePath + "/" + app.executable, pid: pid, to: mainBinary)
-            guard mainRet == 0 else {
-                DispatchQueue.main.async {
-                    decryptingbid = nil
-                    errormsg = "Failed to decrypt main binary"
-                    access.record("(decrypt) main binary decrypt failed")
+                let mainBinary = destAppPath + "/" + app.executable
+                guard access.decrypt(app.bundlePath + "/" + app.executable,
+                                     pid: pid, to: mainBinary) == 0 else {
+                    throw DecryptExportError.mainBinary
                 }
-                return
-            }
 
-            let srcFrameworks = app.bundlePath + "/Frameworks"
-            var srcFwSt = stat()
-            if stat(srcFrameworks, &srcFwSt) == 0 {
-                let frameworksPath = destAppPath + "/Frameworks"
-                let frameworks = (try? fm.contentsOfDirectory(atPath: frameworksPath)) ?? []
-                for fw in frameworks where fw.hasSuffix(".framework") {
-                    let fwName = (fw as NSString).deletingPathExtension
-                    let fwBinary = frameworksPath + "/" + fw + "/" + fwName
-                    if !fm.fileExists(atPath: fwBinary) { continue }
-                    if access.encryption(of: fwBinary) > 0 {
-                        let fwRet = access.decrypt(fwBinary, pid: pid, to: fwBinary)
-                        if fwRet != 0 {
-                            access.record("(decrypt) framework \(fwName) decrypt failed")
+                let srcFrameworks = app.bundlePath + "/Frameworks"
+                var srcFwSt = stat()
+                if stat(srcFrameworks, &srcFwSt) == 0 {
+                    let frameworksPath = destAppPath + "/Frameworks"
+                    let frameworks = try fm.contentsOfDirectory(atPath: frameworksPath)
+                    for fw in frameworks where fw.hasSuffix(".framework") {
+                        let fwName = (fw as NSString).deletingPathExtension
+                        let fwPath = frameworksPath + "/" + fw
+                        let plist = NSDictionary(contentsOfFile: fwPath + "/Info.plist")
+                        let executable = plist?["CFBundleExecutable"] as? String ?? fwName
+                        guard !executable.isEmpty, executable != ".", executable != "..",
+                              !executable.contains("/"), !executable.contains("\\") else {
+                            throw DecryptExportError.framework(fwName)
+                        }
+                        let fwBinary = fwPath + "/" + executable
+                        guard fm.fileExists(atPath: fwBinary) else {
+                            if plist?["CFBundleExecutable"] != nil { throw DecryptExportError.framework(fwName) }
+                            continue
+                        }
+                        let status = access.encryption(of: fwBinary)
+                        guard status >= 0 else { throw DecryptExportError.framework(fwName) }
+                        if status > 0, access.decrypt(fwBinary, pid: pid, to: fwBinary) != 0 {
+                            throw DecryptExportError.framework(fwName)
                         }
                     }
                 }
-            }
 
-            do {
                 try fm.moveItem(atPath: destAppPath, toPath: payloadAppPath)
-            } catch {
-                DispatchQueue.main.async {
-                    decryptingbid = nil
-                    errormsg = "Failed to move app bundle: \(error.localizedDescription)"
-                    access.record("(decrypt) move failed: \(error.localizedDescription)")
-                }
-                return
-            }
-
-            do {
                 try createZipArchive(
                     fromDirectory: URL(fileURLWithPath: workDir, isDirectory: true),
-                    to: URL(fileURLWithPath: ipaPath)
+                    to: URL(fileURLWithPath: stagedIPA)
                 )
+                var ipaPath = exportDir + "/" + ipaBaseName + ".ipa"
+                if fm.fileExists(atPath: ipaPath) {
+                    ipaPath = exportDir + "/" + ipaBaseName + "-" + UUID().uuidString + ".ipa"
+                }
+                try fm.moveItem(atPath: stagedIPA, toPath: ipaPath)
+                DispatchQueue.main.async {
+                    decryptingbid = nil
+                    access.record("(decrypt) ipa saved to \(ipaPath)")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        presentShareSheet(with: URL(fileURLWithPath: ipaPath))
+                    }
+                }
             } catch {
                 DispatchQueue.main.async {
                     decryptingbid = nil
-                    errormsg = "Failed to create ipa: \(error.localizedDescription)"
-                    access.record("(decrypt) zip failed: \(error.localizedDescription)")
-                }
-                return
-            }
-
-            try? fm.removeItem(atPath: workDir)
-
-            DispatchQueue.main.async {
-                decryptingbid = nil
-                access.record("(decrypt) ipa saved to \(ipaPath)")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    presentShareSheet(with: URL(fileURLWithPath: ipaPath))
+                    errormsg = "Export failed: \(error.localizedDescription)"
+                    access.record("(decrypt) export failed: \(error.localizedDescription)")
                 }
             }
         }

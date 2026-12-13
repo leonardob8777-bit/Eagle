@@ -38,7 +38,62 @@ func launch_app(_ bundleID: String) -> Int32 { 0 }
 func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32 { 0 }
 
 @main struct Checks {
-    static func main() {
+    static func main() throws {
+        var gate = EagleDecryptResumeGate()
+        let firstAttempt = gate.begin()
+        precondition(!gate.consume(expected: UUID()))
+        precondition(gate.consume(expected: firstAttempt))
+        precondition(!gate.consume(expected: firstAttempt))
+        let secondAttempt = gate.begin()
+        precondition(!gate.consume(expected: firstAttempt))
+        precondition(gate.consume(expected: secondAttempt))
+
+        let fileManager = FileManager.default
+        let work = fileManager.temporaryDirectory.appendingPathComponent("eagle-decrypt-staging-" + UUID().uuidString)
+        defer { try? fileManager.removeItem(at: work) }
+        let source = work.appendingPathComponent("Source.app")
+        let nested = source.appendingPathComponent("Frameworks/Demo.framework")
+        try fileManager.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: source.appendingPathComponent("Demo"))
+        try Data([4, 5]).write(to: nested.appendingPathComponent("Demo"))
+        let staged = work.appendingPathComponent("Staged.app")
+        try EagleDecryptBundleStaging.copyBundle(from: source, to: staged)
+        let mainCopy = try Data(contentsOf: staged.appendingPathComponent("Demo"))
+        let frameworkCopy = try Data(contentsOf: staged.appendingPathComponent("Frameworks/Demo.framework/Demo"))
+        precondition(mainCopy == Data([1, 2, 3]))
+        precondition(frameworkCopy == Data([4, 5]))
+        do {
+            try EagleDecryptBundleStaging.copyBundle(from: work.appendingPathComponent("Absent.app"),
+                                                     to: work.appendingPathComponent("Incomplete.app"))
+            preconditionFailure("missing source was accepted")
+        } catch {}
+        let outside = work.appendingPathComponent("Outside")
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        let sentinel = outside.appendingPathComponent("Sentinel")
+        try Data([9, 8, 7]).write(to: sentinel)
+        let linked = work.appendingPathComponent("Linked.app")
+        try fileManager.createDirectory(at: linked, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: linked.appendingPathComponent("Frameworks"),
+                                           withDestinationURL: outside)
+        do {
+            try EagleDecryptBundleStaging.copyBundle(from: linked,
+                                                     to: work.appendingPathComponent("LinkedStaged.app"))
+            preconditionFailure("symlink to outside staging was accepted")
+        } catch {}
+        let untouched = try Data(contentsOf: sentinel)
+        precondition(untouched == Data([9, 8, 7]))
+        let linkedBinary = work.appendingPathComponent("LinkedBinary.app")
+        try fileManager.createDirectory(at: linkedBinary, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: linkedBinary.appendingPathComponent("Demo"),
+                                           withDestinationURL: sentinel)
+        do {
+            try EagleDecryptBundleStaging.copyBundle(from: linkedBinary,
+                                                     to: work.appendingPathComponent("LinkedBinaryStaged.app"))
+            preconditionFailure("linked main binary was accepted")
+        } catch {}
+        let stillUntouched = try Data(contentsOf: sentinel)
+        precondition(stillUntouched == Data([9, 8, 7]))
+
         let manager = EagleAccessManager()
         var calls: [String] = []
         let access = EagleAppDecryptAccess(
@@ -75,7 +130,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(legacy.isSandboxReady && legacy.isEngineReady)
         legacy.record("legacy")
         precondition(manager.messages == ["legacy"])
-        print("PASS: app decrypt view boundary, readiness, results and exact forwarding")
+        print("PASS: app decrypt gate, complete bundle staging, view boundary and forwarding")
     }
 }
 '''

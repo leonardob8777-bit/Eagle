@@ -1,6 +1,71 @@
 import Combine
 import Foundation
 
+/// Ensures the foreground notification and the launch timer resume one attempt once.
+struct EagleDecryptResumeGate {
+    private(set) var attempt: UUID?
+
+    mutating func begin() -> UUID {
+        let value = UUID()
+        attempt = value
+        return value
+    }
+
+    mutating func consume(expected: UUID? = nil) -> Bool {
+        guard let active = attempt, expected == nil || expected == active else { return false }
+        attempt = nil
+        return true
+    }
+}
+
+/// Copies the entire source bundle before any binary is modified or archived.
+enum EagleDecryptBundleStaging {
+    private enum StagingError: LocalizedError {
+        case unsupportedEntry
+
+        var errorDescription: String? {
+            "The app bundle contains a link or special file that cannot be exported safely."
+        }
+    }
+
+    static func copyBundle(from source: URL, to destination: URL,
+                           fileManager: FileManager = .default) throws {
+        var rootInfo = stat()
+        guard lstat(source.path, &rootInfo) == 0,
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            throw StagingError.unsupportedEntry
+        }
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        guard let sourcePath = source.path.withCString({ path -> String? in
+            guard let resolved = realpath(path, nil) else { return nil }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }) else { throw CocoaError(.fileReadUnknown) }
+        var enumerationError: Error?
+        guard let enumerator = fileManager.enumerator(
+            at: source, includingPropertiesForKeys: nil,
+            errorHandler: { _, error in enumerationError = error; return false }
+        ) else { throw CocoaError(.fileReadUnknown) }
+        for case let item as URL in enumerator {
+            guard item.path.hasPrefix(sourcePath + "/") else { throw CocoaError(.fileReadUnknown) }
+            let relative = String(item.path.dropFirst(sourcePath.count + 1))
+            let target = destination.appendingPathComponent(relative)
+            var info = stat()
+            guard lstat(item.path, &info) == 0 else { throw CocoaError(.fileReadUnknown) }
+            if (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) {
+                try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+            } else if (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) {
+                try fileManager.createDirectory(at: target.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+                try fileManager.copyItem(at: item, to: target)
+            } else {
+                throw StagingError.unsupportedEntry
+            }
+        }
+        if let enumerationError { throw enumerationError }
+    }
+}
+
 /// Current preparation state and native app-decrypt operations used by the view.
 final class EagleAppDecryptAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
