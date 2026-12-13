@@ -24,14 +24,29 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
 enum CompleteStyleEngineError: Error {
     case undoPreparationFailed(String), undoWriteFailed(String), passcodeUnavailable
     case passcodeVerificationFailed, passcodeTargetsIncomplete, incompletePasscode
-    case passcodeWriteFailed(String), passcodeOriginalBackupFailed
+    case passcodeWriteFailed(String), passcodeOriginalBackupFailed, passcodeRecoveryUnverified
 }
 struct CompleteStyleFileSnapshot { let path: String; let data: Data }
+struct EaglePasscodeWriteResult { let ok: Bool; let message: String }
+struct EaglePasscodeFileAccess {
+    let read: (String, Int) -> Data?
+    let write: (String, Data) -> EaglePasscodeWriteResult
+    static let live = EaglePasscodeFileAccess(
+        read: { path, _ in EagleAccessManager.shared.files[path] },
+        write: { path, data in
+            let result = EagleAccessManager.shared.overwriteFile(target: path, data: data)
+            return EaglePasscodeWriteResult(ok: result.ok, message: result.message)
+        }
+    )
+}
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var files: [String: Data] = [:]
+    var originals: [String: Data] = [:]
     var failOnce: String?
     var dropWrites = false
+    var dropRecoveryFor: String?
+    var corruptRecoveryFor: String?
     var writes = 0
     func logmsg(_ message: String) {}
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
@@ -40,6 +55,13 @@ final class EagleAccessManager {
             failOnce = nil
             files[target] = Data("partial overwrite".utf8)
             return (false, "injected partial failure")
+        }
+        if data == originals[target] && dropRecoveryFor == target {
+            return (true, "accepted without recovery")
+        }
+        if data == originals[target] && corruptRecoveryFor == target {
+            files[target] = Data("partial recovery".utf8)
+            return (true, "accepted partial recovery")
         }
         if !dropWrites { files[target] = data }
         return (true, "ok")
@@ -61,6 +83,16 @@ swift += r'''
 func mustThrow(_ action: () throws -> Void) {
     do { try action(); fatalError("Expected failure") } catch {}
 }
+func expectRecoveryUnverified(_ action: () throws -> Void) {
+    do {
+        try action()
+        fatalError("Expected unverified recovery")
+    } catch CompleteStyleEngineError.passcodeRecoveryUnverified {
+        return
+    } catch {
+        fatalError("Wrong recovery error: \(error)")
+    }
+}
 let native = EagleAccessManager.shared
 var original: [String: Data] = [:]
 var images: [String: Data] = [:]
@@ -72,6 +104,7 @@ for digit in 0...9 {
 }
 let snapshots = original.map { CompleteStyleFileSnapshot(path: $0.key, data: $0.value) }
 native.files = original
+native.originals = original
 if let scenario = CommandLine.arguments.dropFirst().first {
     let path = Engine.targets["5"]!.first!
     let emptyOriginal = snapshots.map { CompleteStyleFileSnapshot(path: $0.path, data: $0.path == path ? Data() : $0.data) }
@@ -105,6 +138,25 @@ for digit in 0...9 {
     mustThrow { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
     precondition(native.files == original, "Partial write escaped rollback at \(digit)")
 }
+// A writer may accept the recovery write without changing any bytes, or may
+// write only part of the original. Neither may be reported as restored.
+let failedPath = Engine.targets["5"]!.first!
+native.files = original
+native.failOnce = failedPath
+native.dropRecoveryFor = failedPath
+expectRecoveryUnverified { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
+precondition(native.files[failedPath] != original[failedPath], "No-op recovery fixture did not exercise the mismatch")
+precondition(native.files.filter { $0.key != failedPath } == original.filter { $0.key != failedPath },
+             "Other attempted digits were not recovered after one rollback failure")
+native.dropRecoveryFor = nil
+native.files = original
+native.failOnce = failedPath
+native.corruptRecoveryFor = failedPath
+expectRecoveryUnverified { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
+precondition(native.files[failedPath] == Data("partial recovery".utf8),
+             "Partial recovery fixture did not exercise the mismatch")
+native.corruptRecoveryFor = nil
+native.files = original
 let missingPath = Engine.targets["5"]!.first!
 mustThrow { _ = try Engine.apply(images: images, rollbackFiles: snapshots.filter { $0.path != missingPath }) }
 precondition(native.files == original)
@@ -117,7 +169,7 @@ mustThrow { _ = try Engine.restoreSnapshot(snapshots) }
 native.dropWrites = false
 _ = try Engine.restoreSnapshot(snapshots)
 precondition(native.files == original)
-print("PASS: Collections applies all digits; partial failures at each digit roll back; missing originals stop writes; Restore rejects silent failures")
+print("PASS: Collections applies all digits; successful rollback verified; no-op/partial recovery reported unverified; missing originals stop writes; Restore rejects silent failures")
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-transaction-") as directory:
     directory = Path(directory)

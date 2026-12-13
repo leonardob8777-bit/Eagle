@@ -30,6 +30,7 @@ private enum CompleteStyleEngineError: LocalizedError {
     case passcodeUnavailable
     case passcodeWriteFailed(String)
     case passcodeVerificationFailed
+    case passcodeRecoveryUnverified
     case passcodeOriginalBackupFailed
     case cardUnavailable
     case cardImageFailed
@@ -54,7 +55,9 @@ private enum CompleteStyleEngineError: LocalizedError {
         case .passcodeWriteFailed(let message):
             return EagleLocalization.text(en: "A passcode digit could not be written: \(message)", es: "No se pudo escribir un número del código: \(message)")
         case .passcodeVerificationFailed:
-            return EagleLocalization.text(en: "A passcode digit did not match after writing, so Eagle restored the previous digits.", es: "Un número del código no coincidió después de escribirlo, así que Eagle restauró los números anteriores.")
+            return EagleLocalization.text(en: "A passcode digit did not match after writing. Eagle could not verify that change.", es: "Un número del código no coincidió después de escribirlo. Eagle no pudo verificar ese cambio.")
+        case .passcodeRecoveryUnverified:
+            return EagleLocalization.text(en: "Eagle could not verify that all previous passcode digits were restored. Check Restore Original before applying another theme.", es: "Eagle no pudo verificar que se restauraran todos los números anteriores del código. Comprueba Restaurar original antes de aplicar otro tema.")
         case .passcodeOriginalBackupFailed:
             return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
         case .cardUnavailable:
@@ -1530,8 +1533,10 @@ enum CompletePasscodeStyleEngine {
 
     static func apply(
         images: [String: Data],
-        rollbackFiles: [CompleteStyleFileSnapshot]
+        rollbackFiles: [CompleteStyleFileSnapshot],
+        fileAccess suppliedAccess: EaglePasscodeFileAccess? = nil
     ) throws -> Int {
+        let fileAccess = suppliedAccess ?? .live
         guard let basePath = basePath() else { throw CompleteStyleEngineError.passcodeUnavailable }
         let targets = targetPaths(in: basePath)
         guard hasAllDigits(targets) else { throw CompleteStyleEngineError.passcodeTargetsIncomplete }
@@ -1566,23 +1571,27 @@ enum CompletePasscodeStyleEngine {
                         throw CompleteStyleEngineError.passcodeOriginalBackupFailed
                     }
                     writtenPaths.append(path)
-                    let result = EagleAccessManager.shared.overwriteFile(target: path, data: image)
+                    let result = fileAccess.write(path, image)
                     guard result.ok else {
                         throw CompleteStyleEngineError.passcodeWriteFailed(result.message)
                     }
-                    guard read(path, maximumSize: 8 * 1024 * 1024) == image else {
+                    guard fileAccess.read(path, 8 * 1024 * 1024) == image else {
                         throw CompleteStyleEngineError.passcodeVerificationFailed
                     }
                     applied += 1
                 }
             }
         } catch {
-            rollback(writtenPaths, using: rollbackByPath)
+            guard rollback(writtenPaths, using: rollbackByPath, fileAccess: fileAccess) else {
+                throw CompleteStyleEngineError.passcodeRecoveryUnverified
+            }
             throw error
         }
 
         guard applied >= 10 else {
-            rollback(writtenPaths, using: rollbackByPath)
+            guard rollback(writtenPaths, using: rollbackByPath, fileAccess: fileAccess) else {
+                throw CompleteStyleEngineError.passcodeRecoveryUnverified
+            }
             throw CompleteStyleEngineError.passcodeTargetsIncomplete
         }
         return applied
@@ -1654,14 +1663,26 @@ enum CompletePasscodeStyleEngine {
         return files
     }
 
-    private static func rollback(_ paths: [String], using originals: [String: Data]) {
+    private static func rollback(
+        _ paths: [String],
+        using originals: [String: Data],
+        fileAccess: EaglePasscodeFileAccess
+    ) -> Bool {
+        var recovered = true
         for path in paths.reversed() {
-            guard let original = originals[path] else { continue }
-            let result = EagleAccessManager.shared.overwriteFile(target: path, data: original)
-            if !result.ok {
-                EagleAccessManager.shared.logmsg("(styles) passcode rollback failed: \(path) · \(result.message)")
+            guard let original = originals[path] else {
+                recovered = false
+                EagleAccessManager.shared.logmsg("(styles) passcode rollback missing original: \(path)")
+                continue
+            }
+            let result = fileAccess.write(path, original)
+            let restored = fileAccess.read(path, 8 * 1024 * 1024) == original
+            if !result.ok || !restored {
+                recovered = false
+                EagleAccessManager.shared.logmsg("(styles) passcode rollback unverified: \(path) · \(result.message)")
             }
         }
+        return recovered
     }
 
     private static func read(_ path: String, maximumSize: Int) -> Data? {
