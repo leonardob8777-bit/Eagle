@@ -30,8 +30,8 @@ view = (repo / view_path).read_text()
 assert "enum AnimatedWallpaperBuilder" not in view and "enum AnimatedWallpaperError" not in view
 assert "AnimatedWallpaperBuilder.maximumDuration" in view
 
-def run(*args):
-    return subprocess.check_output(list(args), text=True, timeout=60).strip()
+def run(*args, timeout=60):
+    return subprocess.check_output(list(args), text=True, timeout=timeout).strip()
 
 runtimes = json.loads(run("xcrun", "simctl", "list", "runtimes", "-j"))["runtimes"]
 runtime = next(r for r in runtimes if r["isAvailable"] and r["name"].startswith("iOS ")
@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory
     device = run("xcrun", "simctl", "create", f"Eagle-Builder-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
     try:
         run("xcrun", "simctl", "boot", device)
-        run("xcrun", "simctl", "bootstatus", device, "-b")
+        run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
         print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
     finally:
         subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
