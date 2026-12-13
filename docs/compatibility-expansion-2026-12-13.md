@@ -25,10 +25,18 @@ tampoco está verificado aquí.
 La auditoría de lectura encontró un riesgo distinto en iOS 17/18: la ruta
 nativa de Dock Restore elimina dos overlays y comprueba la salud del canal,
 pero retorna éxito sin releer que ambos tags hayan desaparecido. El ejecutor
-Swift sí exige PID estable y el resultado nativo exacto de Restore. Falta una
-prueba de lectura posterior de los dos overlays y una evaluación física antes
-de modificar esa operación nativa; no se afirma un fallo reproducido en un
-iPhone.
+Swift sí exige PID estable y el resultado nativo exacto de Restore. Este riesgo
+sigue presente en la rama de integración; no se afirma un fallo reproducido en
+un iPhone.
+
+La rama aislada `experiment/dock-restore-readback` (`f7a3a4d3`) reproduce en
+UIKit un falso éxito cuando la eliminación es no-op con el canal sano. Su
+cambio nativo exige que ambos tags estén ausentes y el fixture pasa con
+restauración normal, repetida, residuos individuales y lectura fallida. La
+compilación Release sin firma produce un ejecutable arm64e. No está integrado:
+añade dos lecturas remotas que pueden agotar el presupuesto o fallar por el
+host, y necesita medir Restore en un iPhone real antes de afectar la ruta
+estable. No amplía iOS 26.
 
 ## Puertas para ampliar Dock e Island a iOS 26
 
