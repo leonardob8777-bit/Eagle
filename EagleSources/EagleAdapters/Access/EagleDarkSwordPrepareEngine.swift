@@ -251,4 +251,12 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     func currentKernelBase() -> UInt64 {
         ds_get_kernel_base()
     }
+
+    func currentProcessAddress() -> UInt64 {
+        ds_get_our_proc()
+    }
+
+    func currentTaskAddress() -> UInt64 {
+        ds_get_our_task()
+    }
 }

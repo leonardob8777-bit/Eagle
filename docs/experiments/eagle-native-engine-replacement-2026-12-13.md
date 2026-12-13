@@ -1,0 +1,135 @@
+# Sustitución del motor nativo de Eagle: evaluación y puertas de promoción
+
+Fecha: 2026-12-13. Base de trabajo: `d98adf11` (`integration/eagle-general-visual`).
+Esta evaluación se desarrolla en `experiment/eagle-native-engine-boundary`; las
+ramas originales y el motor que utiliza la comunidad permanecen disponibles.
+Los resultados de repositorios externos son una inspección de fuentes públicas,
+no una ejecución de esos motores en Eagle ni una opinión legal definitiva.
+
+**Decisión actual:** conservar la integración DarkSword de Eagle como ruta
+general, reducir su acoplamiento y usar Cyanide como primera referencia de
+mejoras concretas. No promover un reemplazo hasta disponer de procedencia
+verificable y resultados físicos superiores por dispositivo y build.
+
+## Qué significa independencia en este proyecto
+
+DarkSword es una técnica y una familia de implementaciones; no es una invención
+exclusiva de Lara. Eagle puede mantener su propio contrato, integración,
+diagnósticos, selección por dispositivo y restauración sin atribuirse la autoría
+de la técnica ni borrar la procedencia del código que conserve. La independencia
+de la aplicación es mayor que la del motor nativo: la [auditoría anterior](eagle-next-architecture-audit.md)
+registra la comparación entre ramas y las
+funciones conservadas.
+
+Hoy `EaglePrepareEngine` define Prepare, primitivas, VFS y sandbox, pero
+`EaglePrepareEngineRegistry` solo registra `EagleDarkSwordPrepareEngine`.
+`EagleAccessManager` instala ese motor y conserva implementaciones DarkSword
+fijas para tokens y APFS. `RemoteCall.m`, `pe/vfs.m`, `pe/sbx.m`, `pe/apfs.m`,
+`utils.m` y otras unidades nativas llaman a `ds_*` directamente. También hay
+usos directos en `fetchkcache.swift`, `EagleAccessView.swift` y `ToolsView.swift`
+en la base auditada. Cambiar solo `ds_run()` o el nombre del motor dejaría a los
+consumidores usando el estado anterior y podría anunciar Prepare como listo
+antes de que sus servicios funcionen.
+
+## Alternativas públicas examinadas
+
+| Proyecto | Cobertura y procedencia observadas | Decisión de integración |
+| --- | --- | --- |
+| [opa334/darksword-kexploit](https://github.com/opa334/darksword-kexploit) | Reimplementación de entrada DarkSword; el README reconoce la procedencia de la cadena. No se encontró licencia en el repositorio. | Referencia de comportamiento; no copiar código sin aclarar derechos. No cubre por sí solo todos los servicios de Eagle. |
+| [wh1te4ever/darksword-kexploit-fun](https://github.com/wh1te4ever/darksword-kexploit-fun) | Añade componentes como RemoteCall y escape del sandbox; no se encontró licencia. | No incorporar archivos solo porque el repositorio es público. |
+| [Cyanide](https://github.com/kolbicz/Cyanide) | Incluye entrada, vnode/VFS, sandbox, RemoteCall y persistencia. Su [README](https://github.com/kolbicz/Cyanide/blob/main/README.md) identifica las ramas anteriores y aportes de Lara; la raíz declara [AGPL-3.0](https://github.com/kolbicz/Cyanide/blob/main/LICENSE). | Mejor candidato funcional para estudiar cambios concretos. Su licencia de raíz no aclara por sí sola los derechos de cada archivo heredado. No se ha demostrado una mejora de estabilidad dentro de Eagle. |
+| [Dopamine 3.x](https://github.com/opa334/Dopamine) | Declara [MIT](https://github.com/opa334/Dopamine/blob/3.x/LICENSE.md) en la raíz e incluye una versión de DarkSword y una adaptación de ClearSword; esta última no publica licencia en su repositorio original. Su flujo de *jailbreak* no es el Prepare completo de Eagle. | Comparar la capa kernel y sus pruebas, sin importar una arquitectura de *jailbreak* ni presumir que la licencia raíz cubre todo código anterior. |
+| [W0lfSword](https://github.com/kaffeindecaf/W0lfSword) | [MIT](https://github.com/kaffeindecaf/W0lfSword/blob/main/LICENSE) para los aportes propios, con reserva explícita de licencias de terceros en el [README](https://github.com/kaffeindecaf/W0lfSword/blob/main/README.md). RemoteCall y vnode conservan encabezados de `darksword-kexploit-fun`. | No tratarlo como sustituto completo de licencia MIT. Evaluar aportes propios y su procedencia archivo por archivo. |
+| [ClearSword](https://github.com/TheRealClarity/ClearSword) | Port próximo a la cadena original; no se encontró licencia. | Referencia de estudio, sin incorporación directa. |
+
+La actividad de un repositorio no equivale a una tasa de éxito. En sus
+[notas de v1.31.0](https://github.com/kolbicz/Cyanide/releases/tag/v1.31.0),
+Cyanide describió aproximadamente un reinicio por cada dos intentos en A18/M4.
+[v1.41.0](https://github.com/kolbicz/Cyanide/releases/tag/v1.41.0) incorpora
+cambios posteriores, pero no publica una medición comparable. Los informes
+[#25](https://github.com/kolbicz/Cyanide/issues/25),
+[#26](https://github.com/kolbicz/Cyanide/issues/26) y
+[#27](https://github.com/kolbicz/Cyanide/issues/27) incluyen respectivamente
+un Prepare logrado en iPad M4, un reinicio en Process Viewer y temas aplicados
+con regresión al bloquear en iPhone 16 Pro con iOS 26.0. Son reportes externos,
+no pruebas de Eagle ni reproducciones nuestras. No se puede concluir que
+Cyanide sea más estable para los usuarios de Eagle.
+Su `persistence.m` se presenta como persistencia KRW de estilo Lara, otra razón
+para no llamar independiente a un intercambio directo del repositorio.
+
+La [guía de licencias de GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+aclara por qué la visibilidad pública y la posibilidad de hacer fork no
+conceden por sí solas derechos de redistribución. Eagle seguirá conservando las
+atribuciones y las obligaciones AGPL del código derivado que permanezca, aunque
+se reemplace la ejecución del motor. Véanse el `README.md` y `LICENSE` locales.
+
+## Contrato que debe cubrir el reemplazo
+
+1. Entrada nativa y prueba de primitivas en el mismo intento: código de retorno,
+   `proc`/`task` propios, base y slide del kernel, lecturas acotadas y escrituras
+   con comprobación. Un resultado de `ds_run()` equivalente no basta.
+2. Datos de compatibilidad ligados a modelo y build exactos. No reutilizar
+   offsets de otra compilación ni declarar VFS/sandbox listos sin comprobarlos.
+3. VFS, vnode/APFS, tokens de sandbox, RemoteCall y captura de kernelcache deben
+   consumir el backend seleccionado. Los helpers específicos de DarkSword,
+   incluidos los de punteros PAC/SMR y socket, deben tener un contrato propio o
+   quedar confinados al adaptador heredado.
+4. Mantener el cierre serializado de la sesión remota, la cuarentena tras
+   timeout o limpieza fallida y una sola entrada nativa por intento. No lanzar
+   automáticamente un segundo exploit después de un fallo del primero.
+5. Mantener bundle ID, almacenamiento, preferencias, respaldos y restauración
+   selectiva. La selección de motor no debe perder personalizaciones existentes.
+
+La admisión de Prepare en iOS 26.0/26.0.1 para hardware elegible es solamente
+permiso para intentar acceso. [La auditoría de iOS 26](eagle-next-architecture-audit.md#la-diferencia-real-de-ios-260)
+explica por qué
+los efectos de Island/Dock y su restauración necesitan pruebas separadas; cambiar
+el motor no resuelve por sí solo el renderizador de esas versiones.
+[Apple documenta correcciones de seguridad en iOS 26.1](https://support.apple.com/en-us/125632),
+de modo que tampoco se debe extender automáticamente la ventana de Prepare por
+adoptar otra implementación.
+
+## Orden de trabajo y evidencia exigida
+
+1. Inventariar y reducir llamadas directas a `ds_*` fuera del adaptador. La base
+   `d98adf11` tenía 374 referencias de llamada en 16 archivos fuera del motor;
+   `scripts/verify_eagle_engine_native_boundary.py` impide que aumenten sin
+   revisión. Este recuento es una medida de acoplamiento, no de seguridad.
+   Añadir un backend nativo de Eagle con contrato estable y un adaptador DarkSword que
+   conserve el comportamiento actual. Migrar cada consumidor con verificadores
+   de regresión útiles antes de registrar otro candidato.
+2. Seleccionar mejoras concretas de una alternativa solo si su procedencia y
+   permiso de distribución son claros. Registrar archivo, titular, licencia,
+   modificación y prueba correspondiente. El contrato de Eagle debe poder
+   rechazar un backend incompleto antes de tocar VFS o RemoteCall.
+3. Probar el candidato en una ruta de laboratorio cerrada por modelo, versión y
+   build exactos. Mantener la ruta comunitaria existente como opción separada;
+   no cambiar la selección general a partir de un README o un build exitoso.
+4. Por cada tupla física, registrar Prepare, offsets, VFS, sandbox, RemoteCall,
+   aplicación, lectura del destino y restauración para cada efecto. Registrar
+   reinicios, panics, consumo de memoria, batería y fallos repetidos. Promover
+   solo los efectos comprobados; una vista previa y un retorno `0` no bastan.
+
+**Estado de esta rama:** evaluación y reducción progresiva de dependencias.
+Ningún motor alternativo ha sido incorporado, ejecutado o validado en un iPhone
+por este trabajo. La sustitución completa y la compatibilidad física siguen
+pendientes de procedencia verificable y pruebas en los dispositivos de la
+comunidad.
+
+## Cambio y comprobación de esta iteración
+
+`ToolsView` mostraba `ourproc` y `ourtask` con llamadas directas a DarkSword.
+Ahora usa `EagleKernelPrimitiveAccess` a través de `EagleAccessManager`, que
+solo entrega direcciones si Prepare está listo. DarkSword sigue suministrando
+los mismos valores y el cero se representa como `N/A`. El inventario de llamadas
+directas fuera del adaptador pasó de **374 en 16 archivos a 372 en 15**. Las
+lecturas de archivos de `FileView` ya usan una captura del motor seleccionado;
+sus antiguas closures de lectura en `EagleFileContentServices.live` no se
+ejecutan en el flujo actual, por lo que no se alteraron solo para reducir el
+recuento.
+
+Pasaron `verify_tools_access.py`, `verify_prepare_cleanup.py`, las 50 matrices
+de `verify_prepare_matrices.sh`, el nuevo verificador de dependencias y
+`git diff --check`. También compiló `Eagle` Debug para iOS genérico con
+`CODE_SIGNING_ALLOWED=NO`. Estas comprobaciones verifican el código y el
+enrutamiento simulado; no prueban la ejecución de un motor ni un efecto físico.

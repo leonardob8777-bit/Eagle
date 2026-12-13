@@ -99,7 +99,7 @@ struct ToolsView: View {
                 HStack {
                     Text("ourproc: ")
                     Spacer()
-                    Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_proc()) : "N/A")
+                    Text(access.currentProcessAddress.map { String(format: "0x%llx", $0) } ?? "N/A")
                         .foregroundColor(.secondary)
                         .monospaced()
                 }
@@ -107,7 +107,7 @@ struct ToolsView: View {
                 HStack {
                     Text("ourtask: ")
                     Spacer()
-                    Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A")
+                    Text(access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A")
                         .foregroundColor(.secondary)
                         .monospaced()
                 }

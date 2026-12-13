@@ -1,0 +1,18 @@
+{
+  "EagleSources/funcs/fetchkcache.swift": 3,
+  "EagleSources/kexploit/TaskRop/RemoteCall.m": 143,
+  "EagleSources/kexploit/TaskRop/thread.m": 16,
+  "EagleSources/kexploit/TaskRop/vm.m": 12,
+  "EagleSources/kexploit/decrypt.m": 5,
+  "EagleSources/kexploit/ota.m": 1,
+  "EagleSources/kexploit/pe/apfs.m": 13,
+  "EagleSources/kexploit/pe/rc.m": 1,
+  "EagleSources/kexploit/pe/sbx.m": 53,
+  "EagleSources/kexploit/pe/vfs.m": 40,
+  "EagleSources/kexploit/pe/vnode.m": 22,
+  "EagleSources/kexploit/persistence.m": 3,
+  "EagleSources/kexploit/screentime.m": 2,
+  "EagleSources/kexploit/utils.m": 55,
+  "EagleSources/views/new/EagleAccessView.swift": 3,
+  "EagleSources/views/tweaks/ToolsView.swift": 2
+}

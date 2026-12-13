@@ -10,7 +10,14 @@ root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/ToolsView.swift")
 current = (root / path).read_text()
 reviewed = subprocess.check_output(["git", "show", f"856a8306:{path}"], cwd=root, text=True)
-assert current == reviewed, "Tools changed since the reviewed preference migration"
+expected = reviewed.replace(
+    'access.isEngineReady ? String(format: "0x%llx", ds_get_our_proc()) : "N/A"',
+    'access.currentProcessAddress.map { String(format: "0x%llx", $0) } ?? "N/A"',
+).replace(
+    'access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A"',
+    'access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A"',
+)
+assert current == expected, "Tools changed outside the reviewed engine-address binding"
 for binding in (
     "@ObservedObject var access: EagleToolsAccess",
     "access.isEngineReady", "access.isSandboxReady", "access.requestRespring()",
@@ -36,6 +43,12 @@ final class EagleAccessManager: ObservableObject {
     var pocketResult = false
     var tokenResult: String?
     var requests: [(String, String)] = []
+    var procAddress: UInt64 = 0
+    var taskAddress: UInt64 = 0
+    var processReads = 0
+    var taskReads = 0
+    func currentProcessAddress() -> UInt64 { processReads += 1; return procAddress }
+    func currentTaskAddress() -> UInt64 { taskReads += 1; return taskAddress }
     func respring() { restarts += 1 }
     func PPHelper() -> Bool { pocketResult }
     func sbxissuetoken(extClass: String, path: String) -> String? {
@@ -51,9 +64,25 @@ final class EagleAccessManager: ObservableObject {
         let access = EagleToolsAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isEngineReady && !access.isSandboxReady)
+        precondition(access.currentProcessAddress == nil && access.currentTaskAddress == nil)
+        precondition(manager.processReads == 0 && manager.taskReads == 0)
         manager.dsready = true
         manager.sbxready = true
         precondition(access.isEngineReady && access.isSandboxReady)
+        manager.procAddress = 0x1234
+        manager.taskAddress = 0x5678
+        other.procAddress = 0xaaaa
+        other.taskAddress = 0xbbbb
+        precondition(access.currentProcessAddress == 0x1234 && access.currentTaskAddress == 0x5678)
+        precondition(other.processReads == 0 && other.taskReads == 0)
+        manager.procAddress = 0
+        precondition(access.currentProcessAddress == nil)
+        manager.dsready = false
+        let processReads = manager.processReads
+        let taskReads = manager.taskReads
+        precondition(access.currentProcessAddress == nil && access.currentTaskAddress == nil)
+        precondition(manager.processReads == processReads && manager.taskReads == taskReads)
+        manager.dsready = true
         precondition(!access.preparePocketPosterHashes())
         manager.pocketResult = true
         precondition(access.preparePocketPosterHashes())
@@ -66,7 +95,7 @@ final class EagleAccessManager: ObservableObject {
         access.requestRespring()
         precondition(manager.restarts == 1)
         precondition(other.restarts == 0 && other.requests.isEmpty)
-        print("PASS: Tools readiness, observation, Pocket Poster, token and respring forwarding")
+        print("PASS: Tools engine-scoped addresses, readiness, observation, Pocket Poster, token and respring forwarding")
     }
 }
 '''

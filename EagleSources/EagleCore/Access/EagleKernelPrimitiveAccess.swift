@@ -8,4 +8,6 @@ nonisolated protocol EagleKernelPrimitiveAccess: Sendable {
     func write64(address: UInt64, value: UInt64)
     func write32(address: UInt64, value: UInt32)
     func currentKernelBase() -> UInt64
+    func currentProcessAddress() -> UInt64
+    func currentTaskAddress() -> UInt64
 }

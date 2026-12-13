@@ -240,6 +240,16 @@ final class EagleAccessManager: ObservableObject {
         guard dsready else { return 0 }
         return prepareEngine.read64(address: address)
     }
+
+    func currentProcessAddress() -> UInt64 {
+        guard dsready else { return 0 }
+        return prepareEngine.currentProcessAddress()
+    }
+
+    func currentTaskAddress() -> UInt64 {
+        guard dsready else { return 0 }
+        return prepareEngine.currentTaskAddress()
+    }
     
     func kwrite64(address: UInt64, value: UInt64) {
         guard dsready else { return }

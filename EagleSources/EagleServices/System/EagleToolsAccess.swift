@@ -6,17 +6,31 @@ final class EagleToolsAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
     private let engineReady: () -> Bool
     private let sandboxReady: () -> Bool
+    private let processAddress: () -> UInt64
+    private let taskAddress: () -> UInt64
     private let respring: () -> Void
     private let installPocketPosterHashes: () -> Bool
     private let issueSandboxToken: (String, String) -> String?
 
     var isEngineReady: Bool { engineReady() }
     var isSandboxReady: Bool { sandboxReady() }
+    var currentProcessAddress: UInt64? {
+        guard engineReady() else { return nil }
+        let address = processAddress()
+        return address == 0 ? nil : address
+    }
+    var currentTaskAddress: UInt64? {
+        guard engineReady() else { return nil }
+        let address = taskAddress()
+        return address == 0 ? nil : address
+    }
 
     init(
         objectWillChange: ObservableObjectPublisher,
         engineReady: @escaping () -> Bool,
         sandboxReady: @escaping () -> Bool,
+        processAddress: @escaping () -> UInt64,
+        taskAddress: @escaping () -> UInt64,
         respring: @escaping () -> Void,
         installPocketPosterHashes: @escaping () -> Bool,
         issueSandboxToken: @escaping (String, String) -> String?
@@ -24,6 +38,8 @@ final class EagleToolsAccess: ObservableObject {
         self.objectWillChange = objectWillChange
         self.engineReady = engineReady
         self.sandboxReady = sandboxReady
+        self.processAddress = processAddress
+        self.taskAddress = taskAddress
         self.respring = respring
         self.installPocketPosterHashes = installPocketPosterHashes
         self.issueSandboxToken = issueSandboxToken
@@ -40,6 +56,8 @@ final class EagleToolsAccess: ObservableObject {
             objectWillChange: manager.objectWillChange,
             engineReady: { manager.dsready },
             sandboxReady: { manager.sbxready },
+            processAddress: { manager.currentProcessAddress() },
+            taskAddress: { manager.currentTaskAddress() },
             respring: { manager.respring() },
             installPocketPosterHashes: { manager.PPHelper() },
             issueSandboxToken: { manager.sbxissuetoken(extClass: $0, path: $1) }
