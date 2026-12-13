@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check operational names with exact source boundaries and scratch-only probes.
+"""Check native names and sandbox probes with exact source boundaries.
 
-Only two file helpers and one routing helper are extracted. Token issuance,
+Only file probes and one routing helper are extracted. Token issuance,
 kernel access, RemoteCall execution and actual bootstrap IPC are never linked.
 """
 from pathlib import Path
+from hashlib import sha256
 import subprocess
 import tempfile
 
@@ -26,6 +27,16 @@ REPLACEMENTS = {
     ),
 }
 
+REVIEWED_SBX_PROBES = {
+    "enum": "7640d04f062d9b1d93e23204cb3c27b209aa76a5333037228e5a2d6cb1999f18",
+    "probe": "5bd887d8d957d3ddf1273168f896187cd33df640d0a3745a08d5125871ed8e66",
+    "mobile": "6bd965947d398d44349a74b42a8947912d23e216c7310d10e5fad64de8cf96b1",
+    "root": "3e7f2aedc641bd8eb8929a4f5720bf5b969d35c695721f1e132d7797364de0e7",
+    "escape_prefix": "6b6cd87bdecdfce72902a0945c40206cda91cd11dc78e0a3447d33ab1daf22f5",
+}
+# These exact reviewed functions may differ from the historical name-only
+# reference. The native scratch fixture below exercises their behavior too.
+
 
 def verify_sources(root):
     sources = {}
@@ -35,6 +46,37 @@ def verify_sources(root):
             assert expected.count(old) == count, f"Native name reference changed: {old}"
             expected = expected.replace(old, new)
         actual = (root / path).read_text()
+        if path.endswith("/pe/sbx.m"):
+            enum_start = actual.index("typedef enum {\n    SBX_PROBE_ERROR")
+            enum_end = actual.index("} sbx_probe_result_t;", enum_start) + len("} sbx_probe_result_t;")
+            escape_start = actual.index("static int sbx_escape_impl(uint64_t self_proc) {")
+            escape_end = actual.index("    if (ios16_system()) {", escape_start)
+            reviewed = {
+                "enum": actual[enum_start:enum_end],
+                "probe": declaration(actual, "static sbx_probe_result_t sbx_probe_file_access("),
+                "mobile": declaration(actual, "static sbx_probe_result_t sbx_has_existing_mobile_access(void) {"),
+                "root": declaration(actual, "static bool ios16_test_root_access(void) {"),
+                "escape_prefix": actual[escape_start:escape_end],
+            }
+            for label, digest in REVIEWED_SBX_PROBES.items():
+                assert sha256(reviewed[label].encode()).hexdigest() == digest, \
+                    f"Sandbox access probe changed outside the reviewed exclusive-file fix: {label}"
+            old_existing = declaration(expected, "static bool sbx_has_existing_mobile_access(void) {")
+            old_root = declaration(expected, "static bool ios16_test_root_access(void) {")
+            old_escape_start = expected.index("static int sbx_escape_impl(uint64_t self_proc) {")
+            old_escape_end = expected.index("    if (ios16_system()) {", old_escape_start)
+            old_escape_prefix = expected[old_escape_start:old_escape_end]
+            expected = expected.replace(
+                "/// TrollStore preserves Eagle's platform/no-sandbox entitlements.",
+                reviewed["enum"] + "\n\n" + reviewed["probe"] + "\n\n" +
+                "/// TrollStore preserves Eagle's platform/no-sandbox entitlements.", 1,
+            )
+            expected = expected.replace(old_existing, reviewed["mobile"], 1)
+            expected = expected.replace(old_escape_prefix, reviewed["escape_prefix"], 1)
+            old_final = "if (sbx_has_existing_mobile_access()) {"
+            assert expected.count(old_final) == 1
+            expected = expected.replace(old_final, "if (sbx_has_existing_mobile_access() == SBX_PROBE_VERIFIED) {", 1)
+            expected = expected.replace(old_root, reviewed["root"], 1)
         if path.endswith("/TaskRop/RemoteCall.m"):
             marker = "- (NSString *)string {"
             original_getter = declaration(expected, marker)
@@ -64,7 +106,16 @@ def main():
     sources = verify_sources(root)
     sbx = sources[app_source_path("kexploit/pe/sbx.m")]
     remote = sources[app_source_path("kexploit/TaskRop/RemoteCall.m")]
+    escape_start = sbx.index("static int sbx_escape_impl(uint64_t self_proc) {")
+    escape_end = sbx.index("    if (ios16_system()) {", escape_start)
+    probe_gate = sbx[escape_start:escape_end].replace(
+        "sbx_escape_impl", "fixture_sbx_escape_prefix", 1
+    ) + "    (void)self_proc;\n    return 7;\n}"
     helpers = "\n\n".join((
+        sbx[sbx.index("typedef enum {\n    SBX_PROBE_ERROR"):sbx.index("} sbx_probe_result_t;") + len("} sbx_probe_result_t;")],
+        declaration(sbx, "static sbx_probe_result_t sbx_probe_file_access("),
+        declaration(sbx, "static sbx_probe_result_t sbx_has_existing_mobile_access(void) {"),
+        probe_gate,
         declaration(sbx, "static int64_t ios16_seed_probe(void) {"),
         declaration(sbx, "static bool ios16_test_root_access(void) {"),
         declaration(remote, "static void rc_ios16_poke_first_exception_target("),
@@ -86,7 +137,7 @@ def main():
         scratch = work / "files"
         scratch.mkdir()
         subprocess.run([str(executable), str(scratch)], check=True, timeout=30)
-    print("PASS: exact native source name-only boundary; isolated file probes and simulated IPC routing; no engine or device")
+    print("PASS: exact native source boundary; exclusive file probes and simulated IPC routing; no engine or device")
 
 
 if __name__ == "__main__":

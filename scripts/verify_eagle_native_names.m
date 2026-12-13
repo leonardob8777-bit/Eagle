@@ -1,8 +1,10 @@
 #import <Foundation/Foundation.h>
 #include <assert.h>
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <mach/mach.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -10,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static NSString *fixtureRoot;
@@ -22,7 +25,11 @@ static int fixtureClosed;
 static int fixtureUnlinked;
 static char fixtureMarker[64];
 static size_t fixtureMarkerSize;
-static const char *fixtureProductionPath = "/private/var/mobile/Library/Preferences/eagle-sbx-access.txt";
+static bool fixtureExpectMobile;
+static char fixtureProductionPath[PATH_MAX];
+static NSString *fixtureCurrentPath;
+static NSString *fixtureExistingTarget;
+static void sbx_log(const char *format, ...) { (void)format; }
 
 static NSArray<NSString *> *fixture_search_paths(NSSearchPathDirectory directory, NSSearchPathDomainMask domains, BOOL expand) {
     (void)directory; (void)domains; (void)expand;
@@ -33,34 +40,60 @@ static int64_t ios16_seed_path(NSString *path) {
     fixtureSeedPath = [path copy];
     return fixtureSeedResult;
 }
-static NSString *fixtureAccessPath(void) { return [fixtureRoot stringByAppendingPathComponent:@"eagle-sbx-access.txt"]; }
+static NSString *fixtureAccessPath(void) { return fixtureCurrentPath; }
 static DIR *fixture_opendir(const char *path) {
     assert(strcmp(path, fixtureRoot.fileSystemRepresentation) == 0);
     return fixtureMode == 1 ? NULL : opendir(path);
 }
 static int fixture_open(const char *path, int flags, ...) {
-    assert(strcmp(path, fixtureProductionPath) == 0);
-    assert(flags == (O_WRONLY | O_CREAT | O_TRUNC));
+    const char *prefix = fixtureExpectMobile
+        ? "/var/mobile/.eagle-sandbox-probe-"
+        : "/private/var/mobile/Library/Preferences/.eagle-sbx-access-";
+    assert(strncmp(path, prefix, strlen(prefix)) == 0);
+    const char *suffix = strrchr(path, '-');
+    assert(suffix && strlen(++suffix) == 32);
+    for (const char *digit = suffix; *digit; digit++) assert(isxdigit(*digit));
+    assert(flags == (O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC));
     va_list arguments;
     va_start(arguments, flags);
     mode_t mode = (mode_t)va_arg(arguments, int);
     va_end(arguments);
     assert(mode == 0600);
     fixtureOpened++;
-    if (fixtureMode == 2) { errno = EACCES; return -1; }
-    return open(fixtureAccessPath().fileSystemRepresentation, flags, mode);
+    if (fixtureMode == 2 || fixtureMode == 8 || fixtureMode == 9) {
+        errno = fixtureMode == 8 ? ENOSPC : (fixtureMode == 9 ? EPERM : EACCES);
+        return -1;
+    }
+    snprintf(fixtureProductionPath, sizeof(fixtureProductionPath), "%s", path);
+    fixtureCurrentPath = [fixtureRoot stringByAppendingPathComponent:
+                          [NSString stringWithUTF8String:strrchr(path, '/') + 1]];
+    if (fixtureMode == 5) {
+        assert([@"existing file" writeToFile:fixtureCurrentPath atomically:YES
+                                   encoding:NSUTF8StringEncoding error:nil]);
+    } else if (fixtureMode == 6) {
+        assert(symlink(fixtureExistingTarget.fileSystemRepresentation,
+                       fixtureCurrentPath.fileSystemRepresentation) == 0);
+    }
+    return open(fixtureCurrentPath.fileSystemRepresentation, flags, mode);
 }
 static ssize_t fixture_write(int fd, const void *bytes, size_t length) {
     assert(length < sizeof(fixtureMarker));
     memcpy(fixtureMarker, bytes, length); fixtureMarker[length] = '\0'; fixtureMarkerSize = length;
-    return write(fd, bytes, fixtureMode == 3 ? length - 1 : length);
+    if (fixtureMode == 3) return 0;
+    return write(fd, bytes, length);
 }
-static int fixture_close(int fd) { fixtureClosed++; return close(fd); }
+static int fixture_close(int fd) {
+    fixtureClosed++;
+    int result = close(fd);
+    if (fixtureMode == 7) { errno = EIO; return -1; }
+    return result;
+}
 static int fixture_unlink(const char *path) {
     assert(strcmp(path, fixtureProductionPath) == 0);
+    assert(fixtureClosed == 0 && "probe path must be removed while descriptor is open");
     fixtureUnlinked++;
     if (fixtureMode == 4) { errno = EACCES; return -1; }
-    return unlink(fixtureAccessPath().fileSystemRepresentation);
+    return unlink(fixtureCurrentPath.fileSystemRepresentation);
 }
 
 static mach_port_t fixture_bootstrap_port = 123;
@@ -146,23 +179,80 @@ static void testAccessProbe(void) {
     NSString *legacy = [fixtureRoot stringByAppendingPathComponent:@"lara-sbx-access.txt"];
     NSData *old = [@"old access evidence" dataUsingEncoding:NSUTF8StringEncoding];
     assert([old writeToFile:legacy atomically:YES]);
-    for (fixtureMode = 0; fixtureMode < 5; fixtureMode++) {
+    fixtureExistingTarget = [fixtureRoot stringByAppendingPathComponent:@"existing-target"];
+    assert([@"target unchanged" writeToFile:fixtureExistingTarget atomically:YES
+                                 encoding:NSUTF8StringEncoding error:nil]);
+    fixtureExpectMobile = false;
+    for (fixtureMode = 0; fixtureMode < 8; fixtureMode++) {
         fixtureOpened = 0; fixtureClosed = 0; fixtureUnlinked = 0; fixtureMarkerSize = 0;
+        fixtureCurrentPath = nil;
+        fixtureProductionPath[0] = '\0';
         bool result = ios16_test_root_access();
         assert(result == (fixtureMode == 0));
+        if (fixtureMode == 2 || fixtureMode == 4) assert(errno == EACCES);
+        if (fixtureMode == 3 || fixtureMode == 7) assert(errno == EIO);
+        if (fixtureMode == 5 || fixtureMode == 6) assert(errno == EEXIST);
         assert(fixtureOpened == 1);
-        assert(fixtureClosed == (fixtureMode == 2 ? 0 : 1));
-        assert(fixtureUnlinked == (fixtureMode == 2 ? 0 : 1));
-        if (fixtureMode != 2) {
+        bool created = fixtureMode != 2 && fixtureMode != 5 && fixtureMode != 6;
+        assert(fixtureClosed == (created ? 1 : 0));
+        assert(fixtureUnlinked == (created ? 1 : 0));
+        if (created) {
             assert(strcmp(fixtureMarker, "eagle-sbx-test\n") == 0);
             assert(fixtureMarkerSize == strlen("eagle-sbx-test\n"));
         }
-        BOOL remains = [[NSFileManager defaultManager] fileExistsAtPath:fixtureAccessPath()];
-        assert(remains == (fixtureMode == 4));
+        BOOL remains = fixtureAccessPath() &&
+            [[NSFileManager defaultManager] fileExistsAtPath:fixtureAccessPath()];
+        assert(remains == (fixtureMode == 4 || fixtureMode == 5 || fixtureMode == 6));
+        if (fixtureMode == 5) {
+            assert([[[NSString alloc] initWithContentsOfFile:fixtureAccessPath()
+                            encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"existing file"]);
+        }
+        if (fixtureMode == 6) {
+            assert([[[NSString alloc] initWithContentsOfFile:fixtureExistingTarget
+                            encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"target unchanged"]);
+        }
         if (remains) assert(unlink(fixtureAccessPath().fileSystemRepresentation) == 0);
         assert([[NSData dataWithContentsOfFile:legacy] isEqualToData:old]);
     }
-    puts("PASS: actual access file probe succeeds and cleans up; directory/open/short-write/unlink failures preserve return behavior and legacy files");
+    fixtureExpectMobile = true;
+    for (int mode = 0; mode <= 7; mode += mode == 0 ? 5 : 1) {
+        fixtureMode = mode;
+        fixtureOpened = 0; fixtureClosed = 0; fixtureUnlinked = 0;
+        fixtureCurrentPath = nil;
+        sbx_probe_result_t result = sbx_has_existing_mobile_access();
+        assert(result == (mode == 0 ? SBX_PROBE_VERIFIED : SBX_PROBE_ERROR));
+        assert(fixtureOpened == 1);
+        assert(fixtureClosed == (mode == 0 || mode == 7 ? 1 : 0));
+        assert(fixtureUnlinked == (mode == 0 || mode == 7 ? 1 : 0));
+        if (mode == 5) {
+            assert([[[NSString alloc] initWithContentsOfFile:fixtureAccessPath()
+                            encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"existing file"]);
+        }
+        if (mode == 6) {
+            assert([[[NSString alloc] initWithContentsOfFile:fixtureExistingTarget
+                            encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"target unchanged"]);
+        }
+        if (mode == 5 || mode == 6) assert(unlink(fixtureAccessPath().fileSystemRepresentation) == 0);
+    }
+    puts("PASS: exclusive sandbox probes preserve existing files and symlink targets; failures do not report access");
+}
+
+static void testProbeGate(void) {
+    const int modes[] = {0, 2, 4, 5, 6, 7, 8, 9};
+    fixtureExpectMobile = true;
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        fixtureMode = modes[i];
+        fixtureOpened = 0; fixtureClosed = 0; fixtureUnlinked = 0;
+        fixtureCurrentPath = nil;
+        int result = fixture_sbx_escape_prefix(0);
+        int expected = fixtureMode == 0 ? 0 :
+            (fixtureMode == 2 || fixtureMode == 9 ? 7 : -1);
+        assert(result == expected);
+        if (fixtureMode == 4 || fixtureMode == 5 || fixtureMode == 6) {
+            assert(unlink(fixtureAccessPath().fileSystemRepresentation) == 0);
+        }
+    }
+    puts("PASS: actual escape gate proceeds only after permission denial; cleanup and resource errors abort before kernel mutation");
 }
 
 static void testLookupRouting(void) {
@@ -193,6 +283,7 @@ int main(int argc, const char *argv[]) {
         assert(fixtureRoot.length && [[NSFileManager defaultManager] fileExistsAtPath:fixtureRoot]);
         testSeedProbe();
         testAccessProbe();
+        testProbeGate();
         testLookupRouting();
     }
     return 0;
