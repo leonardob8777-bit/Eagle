@@ -40,3 +40,10 @@ After these follow-up commits, the full unsigned Release iOS build passed and pr
 Focused PosterBoard, Custom Media, App Decrypt, Passcode refresh, payload and transport fixtures pass. These are local behavior checks; device-side apply, restoration, decryption export and iOS 26.0 results remain unverified in this follow-up. No IPA was generated.
 
 The integrated unsigned Release iOS build passed and produced an arm64e executable. The earlier 285-verifier result was not rerun in full after these changes.
+
+## Follow-up: shared download bounds and wallpaper image size
+
+- The bounded temporary-file reader is now shared by Passcode, Wallpaper Gallery and wallpaper sharing. Remote wallpaper catalogs are capped at 1 MiB, downloadable `.tendies` packages at 120 MiB, and shared PNG previews at 20 MiB before an in-memory `Data` is made. Existing catalog, hash and HTTP validation still runs afterward. URLSession can consume temporary disk space while a response downloads.
+- Wallpaper sharing reads PNG IHDR dimensions before UIKit decoding and composition. It rejects zero dimensions, either side over 8192 pixels, or over 12 million pixels total. This guards the image renderer against a small compressed file declaring an excessive canvas; it applies to gallery sharing, not user Custom Media imports.
+
+The Passcode, wallpaper transport, project membership and wallpaper sharing simulator fixtures pass. The integrated unsigned Release iOS build passed after this shared-reader refactor and produced an arm64e executable. No device effect or IPA is claimed here.

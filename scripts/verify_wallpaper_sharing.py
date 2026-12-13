@@ -10,6 +10,9 @@ import uuid
 from eagle_project_paths import app_source_path
 
 repo = Path(__file__).resolve().parents[1]
+share_source = (repo / app_source_path("EagleServices/Wallpapers/EagleWallpaperShareService.swift")).read_text()
+assert "EagleBoundedDownloadedData.fetch" in share_source
+assert "URLSession.shared.data(" not in share_source
 def run(*args, timeout=60):
     return subprocess.check_output(list(args), text=True, timeout=timeout).strip()
 
@@ -22,6 +25,7 @@ sources = [
     app_source_path("EagleCore/Localization/EagleLocalization.swift"),
     app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
     app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
+    app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift"),
     app_source_path("EagleServices/Wallpapers/EagleWallpaperShareService.swift"),
     "scripts/verify_wallpaper_sharing.swift",
 ]

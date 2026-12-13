@@ -9,12 +9,12 @@ import Foundation
 
         let small = root.appendingPathComponent("catalog.json")
         try Data([1, 2, 3]).write(to: small)
-        let bytes = try EaglePasscodeGalleryTransport.readBoundedData(at: small, maximumBytes: 3)
+        let bytes = try EagleBoundedDownloadedData.read(at: small, maximumBytes: 3)
         precondition(bytes == Data([1, 2, 3]))
 
         func rejects(_ url: URL, limit: Int) {
             var failed = false
-            do { _ = try EaglePasscodeGalleryTransport.readBoundedData(at: url, maximumBytes: limit) }
+            do { _ = try EagleBoundedDownloadedData.read(at: url, maximumBytes: limit) }
             catch { failed = true }
             precondition(failed, "Accepted an invalid or oversized response")
         }

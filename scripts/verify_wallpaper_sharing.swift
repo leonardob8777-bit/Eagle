@@ -17,6 +17,10 @@ import UIKit
         let background = png(.red, size: size)
         let foreground = png(.green, size: size)
         let wrongSize = png(.green, size: CGSize(width: 2, height: 3))
+        precondition(EagleWallpaperShareService.hasSafePNGDimensions(background))
+        var oversizedDimensions = background
+        oversizedDimensions.replaceSubrange(16..<24, with: [0, 0, 16, 0, 0, 0, 16, 0])
+        precondition(!EagleWallpaperShareService.hasSafePNGDimensions(oversizedDimensions))
         func wallpaper(foregroundData: Data? = nil, hash: String? = nil) throws -> EagleWallpaper {
             var entry: [String: Any] = [
                 "id": "share-test", "name": "Test", "url": "test.tendies",

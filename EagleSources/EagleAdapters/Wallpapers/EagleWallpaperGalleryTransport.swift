@@ -11,7 +11,11 @@ nonisolated struct EagleWallpaperGalleryTransport {
             Bundle.main.url(forResource: "catalog", withExtension: "json",
                             subdirectory: "EaglePrivateWallpapers")
         },
-        requestData: { try await URLSession.shared.data(for: $0) }
+        requestData: { request in
+            let limit = request.url == EagleWallpaperCatalogLocation.catalogURL
+                ? 1024 * 1024 : EagleTendiesPackage.maximumCompressedSize
+            return try await EagleBoundedDownloadedData.fetch(request, maximumBytes: limit)
+        }
     )
 
     func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] {
