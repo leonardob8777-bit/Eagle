@@ -58,17 +58,19 @@ nonisolated struct InstallResult: Sendable {
 }
 nonisolated enum TendiesInstaller {
     static func install(data: Data, engine: Engine) throws -> InstallResult {
-        fatalError("Unexpected native install in fixture")
+        InstallResult(installedCount: 1, existingCount: 0)
     }
 }
 nonisolated func devicemachine() -> String { "fixture" }
 nonisolated func eagleSystemBuild() -> String? { "fixture" }
 @MainActor enum EagleWallpaperGalleryTransport {
     static var live: Self { .fixture }
+    static var downloads: [String] = []
     case fixture
     func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] { [] }
     func download(_ wallpaper: EagleWallpaper) async throws -> Data {
-        fatalError("Unexpected network in fixture")
+        Self.downloads.append(wallpaper.id)
+        return Data([1, 2, 3])
     }
 }
 @MainActor final class EagleNewItems {
@@ -78,7 +80,7 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
 }
 
 @main struct Checks {
-    @MainActor static func main() {
+    @MainActor static func main() async throws {
         let manager = EagleAccessManager()
         let access = EagleWallpaperGalleryAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
@@ -113,7 +115,27 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
             "(wallpaper) PosterBoard launch success=true",
         ])
         precondition(!EagleAccessManager.shared.sbxready)
-        print("PASS: live readiness, refresh results, exact picker launch, diagnostics and store failure/clear state")
+        func wallpaper(_ id: String) throws -> EagleWallpaper {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": id, "name": id, "url": "test.tendies", "preview": "preview.png",
+                "sha256": String(repeating: "a", count: 64), "byteCount": 3,
+                "minimumIOSMajor": 1,
+            ])
+            return try JSONDecoder().decode(EagleWallpaper.self, from: data)
+        }
+        EaglePosterBoardAccesses.installReady = true
+        let first = try wallpaper("first")
+        let second = try wallpaper("second")
+        let installation = Task { await store.install(first) }
+        for _ in 0..<200 where !store.didInstall { await Task.yield() }
+        precondition(store.didInstall && store.installingID == first.id)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        precondition(store.installingID == first.id, "Install gate released during picker-settle delay")
+        await store.install(second)
+        precondition(EagleWallpaperGalleryTransport.downloads == ["first"], "Second install started during settle")
+        await installation.value
+        precondition(store.installingID == nil && launched.last == "com.apple.PosterBoard")
+        print("PASS: live readiness, picker failure/clear state, and installation gate through picker-settle delay")
     }
 }
 """

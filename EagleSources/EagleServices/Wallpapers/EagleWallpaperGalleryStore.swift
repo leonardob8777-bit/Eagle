@@ -69,6 +69,7 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         }
 
         installingID = wallpaper.id
+        defer { installingID = nil }
         resultMessage = nil
         didInstall = false
         access.record("(wallpaper) engine=\(engine.identifier), machine=\(devicemachine()), iOS=\(ProcessInfo.processInfo.operatingSystemVersionString), build=\(eagleSystemBuild() ?? "unknown")")
@@ -116,7 +117,6 @@ final class EagleWallpaperGalleryStore: ObservableObject {
             didInstall = false
             resultMessage = error.localizedDescription
         }
-        installingID = nil
         // Read now: the screen shows and clears the result while this waits.
         if didInstall {
             // Like Coconut: let the move settle, then open the wallpaper gallery.
