@@ -10,7 +10,7 @@ struct EagleDockGalleryCatalogLoader {
     private let fetch: Fetch
 
     nonisolated init(fetch: @escaping Fetch = { request in
-        try await URLSession.shared.data(for: request)
+        try await EagleBoundedDownloadedData.fetch(request, maximumBytes: 512 * 1024)
     }) {
         self.fetch = fetch
     }

@@ -183,6 +183,7 @@ nonisolated private final class FixtureFileManager: FileManager, @unchecked Send
 
     private func label(_ url: URL) -> String {
         if url.lastPathComponent == "fixture-v1" { return "destination" }
+        if url.lastPathComponent.hasPrefix(".fixture-v1-previous-") { return "previous" }
         if url.lastPathComponent.hasPrefix(".fixture-") { return "staging" }
         if url.lastPathComponent == "Dock" { return "cache" }
         preconditionFailure("Unexpected package path")
@@ -237,9 +238,13 @@ nonisolated private final class FixtureFileManager: FileManager, @unchecked Send
         MainActor.preconditionIsolated()
         check(source)
         check(destination)
-        precondition(label(source) == "staging" && label(destination) == "destination")
-        trace.record("move.staging.destination")
-        if scenario == .destinationMoveFailure { throw sentinel }
+        let operation = "move.\(label(source)).\(label(destination))"
+        precondition(["move.staging.destination", "move.destination.previous", "move.previous.destination"].contains(operation))
+        trace.record(operation)
+        if (operation == "move.staging.destination" && scenario == .destinationMoveFailure) ||
+            (operation == "move.destination.previous" && scenario == .destinationRemovalFailure) {
+            throw sentinel
+        }
         try super.moveItem(at: source, to: destination)
     }
 }
@@ -433,7 +438,8 @@ private func verify(root: URL, scenario: Scenario, reference: Bool,
         precondition(Array(trace.snapshot.dropFirst(before.count)) == ["cacheURL", "mkdir.cache"],
                      "Valid cache was downloaded, staged or replaced again")
         precondition(stateTrace.snapshot == stateBefore, "Cache hit unnecessarily published download state")
-    } else if scenario == .destinationRemovalFailure || scenario == .cleanupFailure || scenario == .liveLateDecodeFailure {
+    } else if scenario == .destinationRemovalFailure || scenario == .cleanupFailure ||
+              scenario == .liveLateDecodeFailure || (!reference && scenario == .destinationMoveFailure) {
         precondition(frameBytes == Array(repeating: invalid, count: theme.frameCount), "Failure changed retained old cache")
     } else {
         precondition(frameBytes == nil && destinationFile == nil, "Failed flow produced a destination")
@@ -599,7 +605,27 @@ private enum EagleDockStorePipelineContract {
         for scenario in Scenario.allCases {
             let original = try await verify(root: root, scenario: scenario, reference: true, png: png, live: live, invalid: invalid)
             let actual = try await verify(root: root, scenario: scenario, reference: false, png: png, live: live, invalid: invalid)
-            precondition(original == actual, "Public/Core integrated flow differs for \(scenario.rawValue)")
+            if [.replaceInvalidCache, .destinationIsFile, .destinationRemovalFailure,
+                .destinationMoveFailure].contains(scenario) {
+                let normalized = actual.events.filter {
+                    !["exists.previous", "remove.previous", "move.previous.destination"].contains($0)
+                }.map { $0 == "move.destination.previous" ? "remove.destination" : $0 }
+                precondition(original.events == normalized && original.stateChanges == actual.stateChanges &&
+                             original.destinationFile == actual.destinationFile &&
+                             original.stagingCount == actual.stagingCount &&
+                             original.errorDomain == actual.errorDomain && original.errorCode == actual.errorCode &&
+                             original.errorDescription == actual.errorDescription,
+                             "Dock cache replacement changed an unrelated public contract")
+                if scenario == .destinationMoveFailure {
+                    precondition(original.frameBytes == nil && actual.frameBytes == [invalid],
+                                 "A failed replacement did not preserve the previous cache")
+                    precondition(actual.events.contains("move.previous.destination"))
+                } else {
+                    precondition(original.frameBytes == actual.frameBytes)
+                }
+            } else {
+                precondition(original == actual, "Public/Core integrated flow differs for \(scenario.rawValue)")
+            }
             cases += 1
         }
         print("PASS: \(cases) integrated public/production Store scenarios with real UIKit/ZIP/cache files, exact results/operation traces/errors/state reset and second-use cache hits; no network or native engine")

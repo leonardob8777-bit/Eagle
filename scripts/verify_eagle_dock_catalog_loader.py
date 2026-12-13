@@ -49,6 +49,8 @@ loader = core / "EagleDockGalleryCatalogLoader.swift"
 production = loader.read_text()
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "DispatchQueue"])
+assert "EagleBoundedDownloadedData.fetch(request, maximumBytes: 512 * 1024)" in production
+assert "URLSession.shared.data(for: request)" not in production
 assert url_line in production, "Catalog endpoint changed"
 method = declaration(production, "func load(force: Bool = false)")
 body = textwrap.dedent(method[method.index("{") + 1:-1]).strip()
@@ -71,6 +73,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-dock-catalog-loader-") as directo
     binary = work / "verify"
     subprocess.run([
         "swiftc", *flags, "-parse-as-library",
+        str(repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         *[str(core / name) for name in ["EagleDockGalleryTheme.swift", "EagleDockGalleryCatalog.swift", "EagleDockGalleryCatalogResponse.swift", "EagleDockGalleryCatalogLoader.swift"]],
         str(public), str(repo / "scripts/verify_eagle_dock_catalog_loader.swift"), "-o", str(binary)
     ], check=True)

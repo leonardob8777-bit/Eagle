@@ -29,7 +29,7 @@ assert [line for line in production.splitlines() if line.startswith("import ")] 
 assert "@MainActor\nstruct EagleDockGalleryPackageDownloader {" in production
 assert "typealias Fetch = @MainActor @Sendable (URLRequest) async throws -> (Data, URLResponse)" in production
 initializer = '''    nonisolated init(fetch: @escaping Fetch = { request in
-        try await URLSession.shared.data(for: request)
+        try await EagleBoundedDownloadedData.fetch(request, maximumBytes: 30 * 1024 * 1024)
     }) {
         self.fetch = fetch
     }'''
@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-dock-package-downloader-") as dir
     binary = work / "verify"
     subprocess.run([
         "swiftc", *flags, "-parse-as-library",
+        str(repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         *[str(core / name) for name in [
             "EagleDockGalleryTheme.swift", "EagleDockGalleryPackageValidation.swift",
             "EagleDockGalleryPackageDownloader.swift"

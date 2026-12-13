@@ -6,6 +6,7 @@ from verify_eagle_core_project_membership import APP_CORE_RELATIVE_PATHS, APP_AD
 def store_sources(repo, *, localized=False):
     core = [
         app_source_path("EagleCore/Archives/EagleZIPArchive.swift"),
+        app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
         *(app_source_path(f"EagleCore/DockGallery/{name}.swift") for name in (
             "EagleDockGalleryTheme", "EagleDockGalleryCatalog", "EagleDockGalleryCatalogLoader",
             "EagleDockGalleryCatalogResponse", "EagleDockGalleryPackageDownloader",
