@@ -131,6 +131,12 @@ final class IconThemeGalleryManager: ObservableObject {
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw NSError(domain: "IconThemeGallery", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not download \(theme.name)."])
         }
+        let attributes = try temporaryURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard attributes.isRegularFile == true,
+              let size = attributes.fileSize, size > 0,
+              size <= EagleThemeArchiveExtractor.maximumArchiveBytes else {
+            throw NSError(domain: "IconThemeGallery", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not download \(theme.name)."])
+        }
 
         let fileExtension = remoteURL.pathExtension.isEmpty ? "zip" : remoteURL.pathExtension
         let importURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(fileExtension)
