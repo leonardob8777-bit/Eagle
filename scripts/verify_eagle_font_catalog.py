@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from eagle_font_catalog_deltas import project_catalog_store, project_catalog_view, once
+from eagle_font_catalog_deltas import assert_catalog_store_boundary, project_catalog_store, project_catalog_view, once
 from verify_eagle_core_module_build import declaration
 
 
@@ -16,9 +16,10 @@ def main():
     view_path = app_source_path("views/tweaks/FontPicker.swift")
     store = (root / store_path).read_text()
     view = (root / view_path).read_text()
-    for path, current, projection in ((store_path, store, project_catalog_store), (view_path, view, project_catalog_view)):
-        previous = subprocess.check_output(["git", "show", f"8c5b54a:{path}"], cwd=root, text=True)
-        assert projection(previous) == current, "Font behavior changed outside the authorized catalog/validation boundary: " + path
+    previous_store = subprocess.check_output(["git", "show", f"8c5b54a:{store_path}"], cwd=root, text=True)
+    assert_catalog_store_boundary(store, project_catalog_store(previous_store))
+    previous_view = subprocess.check_output(["git", "show", f"8c5b54a:{view_path}"], cwd=root, text=True)
+    assert project_catalog_view(previous_view) == view, "Font screen changed outside the catalog/validation boundary"
     settings_path = app_source_path("EagleCore/Fonts/EagleFontRepositorySettings.swift")
     previous = subprocess.check_output(["git", "show", f"8c5b54a:{settings_path}"], cwd=root, text=True)
     expected = once(previous, 'struct EagleFontRepositorySettings {', 'struct EagleFontRepositorySettings {\n    nonisolated static let bundledURL = "eagle-fonts://bundled"\n')

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from eagle_font_catalog_deltas import project_catalog_view, project_catalog_store
+from eagle_font_catalog_deltas import assert_catalog_store_boundary, project_catalog_view, project_catalog_store
 
 
 def main():
@@ -17,7 +17,7 @@ def main():
     assert current == project_catalog_view(previous), "Font screen changed outside the guide and validation guards"
     store_path = app_source_path("EagleServices/Fonts/EagleFontRepositoryStore.swift")
     frozen = subprocess.check_output(["git", "show", f"8c5b54a:{store_path}"], cwd=root, text=True)
-    assert (root / store_path).read_text() == project_catalog_store(frozen), "Font store changed outside the catalog and validation contract"
+    assert_catalog_store_boundary((root / store_path).read_text(), project_catalog_store(frozen))
 
     guide_path = root / app_source_path("other/EagleFontRepositoryGuide.txt")
     guide = guide_path.read_text()
@@ -65,7 +65,7 @@ def main():
             str(source), "-o", str(executable),
         ], check=True, timeout=90)
         subprocess.run([str(executable), str(catalog)], check=True, timeout=30)
-    print("PASS: exact guide/guard/store source boundaries; prior native write operations and cache paths preserved")
+    print("PASS: guide, font catalog/cache/validation boundaries and decoder; prior native writes preserved")
 
 
 if __name__ == "__main__":

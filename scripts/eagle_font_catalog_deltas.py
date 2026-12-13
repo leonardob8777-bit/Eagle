@@ -74,3 +74,19 @@ def project_catalog_store(source):
     }
 ''')
     return project_catalog_downloads(source)
+
+
+def assert_catalog_store_boundary(current, projected):
+    """Keep catalog/model/cache policy exact around the async stability changes."""
+    property_anchor = '    private var pendingdownload: Set<String> = []\n'
+    decode_anchor = '    private func fetchrepo('
+    assert current.count(property_anchor) == projected.count(property_anchor) == 1
+    assert current[:current.index(property_anchor) + len(property_anchor)] == \
+        projected[:projected.index(property_anchor) + len(property_anchor)], \
+        'Font catalog model, cache paths or validation policy changed'
+    assert current.count(decode_anchor) == projected.count(decode_anchor) == 1
+    assert current[current.index(decode_anchor):] == projected[projected.index(decode_anchor):], \
+        'Font repository decoder or fetch changed'
+    assert 'guard generation == refreshGeneration else { continue }' in current
+    assert 'activeDownloadPaths.insert(destination)' in current
+    assert 'downloadURLCounts[url, default: 0] += 1' in current

@@ -86,10 +86,34 @@ expected_downloads = expected_downloads.replace(
     'let (repodata, _) = try await URLSession.shared.data(from: repourl)',
     'let repodata = try await transport.fetch(repourl)'
 )
-assert font_store(expected_downloads) == service[service.index(download_start):], \
-    'Repository download and decoding behavior changed'
+expected_downloads = font_store(expected_downloads)
+actual_downloads = service[service.index(download_start):]
+ensure_start = '    func ensurerepofontsdownloaded('
+decode_start = '    private func fetchrepo('
+assert expected_downloads[:expected_downloads.index(ensure_start)] == \
+    actual_downloads[:actual_downloads.index(ensure_start)], 'Bulk font enumeration changed'
+assert expected_downloads[expected_downloads.index(decode_start):] == \
+    actual_downloads[actual_downloads.index(decode_start):], 'Repository decoding changed'
+# Download admission and stale-response handling intentionally changed. Keep
+# the source boundary focused on their contracts; the controlled concurrency
+# fixture exercises the actual order of competing requests.
+assert service.count('transport.download(remoteurl)') == 2
+assert service.count('try transport.validateFile(tempurl, remoteurl)') == 2
+assert service.count('beginDownload(') == 3  # Two callers and the shared gate.
+assert service.count('defer { endDownload(') == 2
+assert '!activeDownloadPaths.contains(destination)' in service
+assert 'activeDownloadPaths.insert(destination)' in service
+assert 'activeDownloadPaths.remove(destination)' in service
+assert 'guard generation == refreshGeneration else { continue }' in service
+assert 'refreshGeneration &+= 1' in service
+assert 'if let generation, generation != refreshGeneration { return }' in service
+assert 'await dlfont(font, repo: repo)' in service
+for helper in ('downloadFont', 'downloadEmoji'):
+    body = service.split(f'private func {helper}(', 1)[1].split('\n    }', 1)[0]
+    assert body.index('try transport.validateFile(tempurl, remoteurl)') < \
+        body.index('try fm.moveItem(at: tempurl, to: localurl)')
 assert all(name not in service for name in ('laramgr', 'EagleAccessManager', 'DarkSword', 'RemoteCall', 'SwiftUI'))
-print('PASS: repository screen and service match the reference outside relocation and naming', flush=True)
+print('PASS: repository screen, enumeration and decoding parity; guarded download contract', flush=True)
 
 swift = r'''
 import Foundation

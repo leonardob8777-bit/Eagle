@@ -100,6 +100,9 @@ final class EagleFontRepositoryStore: ObservableObject {
     private let transport: EagleFontRepositoryTransport
     private var repourls: [String]
     private var pendingdownload: Set<String> = []
+    private var refreshGeneration = 0
+    private var activeDownloadPaths: Set<String> = []
+    private var downloadURLCounts: [String: Int] = [:]
 
     var defaultRepoURL: String { settings.defaultURL }
 
@@ -128,6 +131,8 @@ final class EagleFontRepositoryStore: ObservableObject {
 
     @MainActor
     func refreshrepos() async {
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
         let urls = repourls
         repos = urls.map { EagleFontRepoState(url: $0, isloading: true, error: nil, data: nil) }
 
@@ -144,6 +149,8 @@ final class EagleFontRepositoryStore: ObservableObject {
             }
 
             for await (url, result) in group {
+                // A newer refresh may have finished while this request was in flight.
+                guard generation == refreshGeneration else { continue }
                 if let idx = repos.firstIndex(where: { $0.url == url }) {
                     repos[idx].isloading = false
                     switch result {
@@ -151,11 +158,11 @@ final class EagleFontRepositoryStore: ObservableObject {
                         repos[idx].data = repodata
                         repos[idx].error = nil
                         let repo = repodata
-                        Task {
-                            await self.ensurerepofontsdownloaded(repo)
-                            _ = await MainActor.run {
-                                self.pendingdownload.remove(url)
-                            }
+                        Task { @MainActor in
+                            guard generation == self.refreshGeneration else { return }
+                            await self.ensurerepofontsdownloaded(repo, generation: generation)
+                            guard generation == self.refreshGeneration else { return }
+                            self.pendingdownload.remove(url)
                         }
                     case .failure(let error):
                         repos[idx].data = nil
@@ -181,6 +188,9 @@ final class EagleFontRepositoryStore: ObservableObject {
         if repourls.isEmpty {
             repourls = [settings.defaultURL]
         }
+        // Invalidate in-flight catalog responses immediately; the replacement
+        // refresh is scheduled below and may not start until the next turn.
+        refreshGeneration &+= 1
         settings.save(repourls, to: defaults)
         Task { @MainActor in
             await refreshrepos()
@@ -195,8 +205,9 @@ final class EagleFontRepositoryStore: ObservableObject {
         }
     }
 
-    func ensurerepofontsdownloaded(_ repo: EagleFontRepoData) async {
+    func ensurerepofontsdownloaded(_ repo: EagleFontRepoData, generation: Int? = nil) async {
         for font in repo.fonts {
+            if let generation, generation != refreshGeneration { return }
             guard let localurl = localfonturl(repo: repo, font: font) else { continue }
             if isValidFont(at: localurl, for: font) { continue }
             await dlfont(font, repo: repo)
@@ -204,12 +215,68 @@ final class EagleFontRepositoryStore: ObservableObject {
     }
 
     func dlfont(_ font: EagleFontRepoAsset, repo: EagleFontRepoData) async {
-        _ = await MainActor.run { downloading.insert(font.url) }
-        defer { Task { @MainActor in downloading.remove(font.url) } }
+        guard let destination = localfonturl(repo: repo, font: font)?.standardizedFileURL.path,
+              beginDownload(font.url, destination: destination) else { return }
+        defer { endDownload(font.url, destination: destination) }
+        await downloadFont(font, repo: repo)
+    }
 
+    @MainActor
+    private func beginDownload(_ url: String, destination: String) -> Bool {
+        guard !activeDownloadPaths.contains(destination) else { return false }
+        activeDownloadPaths.insert(destination)
+        downloadURLCounts[url, default: 0] += 1
+        downloading.insert(url)
+        return true
+    }
+
+    @MainActor
+    private func endDownload(_ url: String, destination: String) {
+        _ = activeDownloadPaths.remove(destination)
+        let remaining = (downloadURLCounts[url] ?? 1) - 1
+        if remaining > 0 {
+            downloadURLCounts[url] = remaining
+        } else {
+            _ = downloadURLCounts.removeValue(forKey: url)
+            _ = downloading.remove(url)
+        }
+    }
+
+    @MainActor
+    private func repositoriesContaining(_ assetURL: String, name: String, emoji: Bool) -> Set<String> {
+        Set(repos.compactMap { state in
+            guard let data = state.data, data.name == name,
+                  (emoji ? data.emojis : data.fonts).contains(where: { $0.url == assetURL }) else {
+                return nil
+            }
+            return state.url
+        })
+    }
+
+    @MainActor
+    private func recordDownloadFailure(
+        _ error: Error,
+        in originalRepositories: Set<String>,
+        assetURL: String,
+        name: String,
+        emoji: Bool
+    ) {
+        for index in repos.indices {
+            let state = repos[index]
+            guard originalRepositories.contains(state.url),
+                  let data = state.data, data.name == name,
+                  (emoji ? data.emojis : data.fonts).contains(where: { $0.url == assetURL }) else {
+                continue
+            }
+            repos[index].error = error.localizedDescription
+        }
+    }
+
+    private func downloadFont(_ font: EagleFontRepoAsset, repo: EagleFontRepoData) async {
         guard let remoteurl = URL(string: font.url) else { return }
         guard let localurl = localfonturl(repo: repo, font: font) else { return }
         if isValidFont(at: localurl, for: font) { return }
+        let originalRepositories = repositoriesContaining(font.url, name: repo.name, emoji: false)
 
         do {
             let tempurl = try await transport.download(remoteurl)
@@ -223,20 +290,24 @@ final class EagleFontRepositoryStore: ObservableObject {
             try fm.moveItem(at: tempurl, to: localurl)
         } catch {
             await MainActor.run {
-                if let idx = repos.firstIndex(where: { $0.data?.name == repo.name }) {
-                    repos[idx].error = error.localizedDescription
-                }
+                recordDownloadFailure(error, in: originalRepositories,
+                                      assetURL: font.url, name: repo.name, emoji: false)
             }
         }
     }
 
     func dlemoji(_ emoji: EagleFontRepoAsset, repo: EagleFontRepoData) async {
-        _ = await MainActor.run { downloading.insert(emoji.url) }
-        defer { Task { @MainActor in downloading.remove(emoji.url) } }
+        guard let destination = localemojiurl(repo: repo, emoji: emoji)?.standardizedFileURL.path,
+              beginDownload(emoji.url, destination: destination) else { return }
+        defer { endDownload(emoji.url, destination: destination) }
+        await downloadEmoji(emoji, repo: repo)
+    }
 
+    private func downloadEmoji(_ emoji: EagleFontRepoAsset, repo: EagleFontRepoData) async {
         guard let remoteurl = URL(string: emoji.url) else { return }
         guard let localurl = localemojiurl(repo: repo, emoji: emoji) else { return }
         if isValidFont(at: localurl, for: emoji) { return }
+        let originalRepositories = repositoriesContaining(emoji.url, name: repo.name, emoji: true)
 
         do {
             let tempurl = try await transport.download(remoteurl)
@@ -250,9 +321,8 @@ final class EagleFontRepositoryStore: ObservableObject {
             try fm.moveItem(at: tempurl, to: localurl)
         } catch {
             await MainActor.run {
-                if let idx = repos.firstIndex(where: { $0.data?.name == repo.name }) {
-                    repos[idx].error = error.localizedDescription
-                }
+                recordDownloadFailure(error, in: originalRepositories,
+                                      assetURL: emoji.url, name: repo.name, emoji: true)
             }
         }
     }
