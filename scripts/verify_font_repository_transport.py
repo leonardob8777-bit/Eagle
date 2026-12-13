@@ -17,8 +17,9 @@ assert project_previous_project_banner((root / view_path).read_text()) == font_v
 store = (root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')).read_text()
 transport = (root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')).read_text()
 assert 'URLSession.shared' not in store
-assert transport.count('URLSession.shared.data(from: url)') == 1
-assert transport.count('URLSession.shared.download(from: url)') == 1
+assert 'URLSession.shared.data(from: url)' not in transport
+assert transport.count('URLSession.shared.download(from: url)') == 2
+assert 'readBoundedData(at: file, maximumBytes: maximumCatalogBytes)' in transport
 assert store.count('transport.download(remoteurl)') == 2
 assert store.count('transport.fetch(repourl)') == 1
 

@@ -1,8 +1,12 @@
 import Foundation
 import CoreText
+import Darwin
 
 /// Replaceable network calls for the existing font repository store.
 nonisolated struct EagleFontRepositoryTransport {
+    static let maximumFontBytes = 64 * 1024 * 1024
+    static let maximumCatalogBytes = 2 * 1024 * 1024
+
     let catalogData: @Sendable (URL) async throws -> Data
     let downloadedFile: @Sendable (URL) async throws -> URL
     let validateFile: @Sendable (URL, URL) throws -> Void
@@ -30,9 +34,10 @@ nonisolated struct EagleFontRepositoryTransport {
             if url.absoluteString == EagleFontRepositorySettings.bundledURL {
                 return try EagleBundledFontCatalog.data(bundle: bundle, documentsDirectory: documentsDirectory)
             }
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let (file, response) = try await URLSession.shared.download(from: url)
+            defer { try? FileManager.default.removeItem(at: file) }
             try requireSuccess(response)
-            return data
+            return try readBoundedData(at: file, maximumBytes: maximumCatalogBytes)
         },
         downloadedFile: { url in
             if url.scheme == "eagle-font-cache" {
@@ -69,11 +74,48 @@ nonisolated struct EagleFontRepositoryTransport {
     }
 
     static func validateFont(at url: URL) throws {
-        let data = try Data(contentsOf: url)
+        let data = try readBoundedData(at: url, maximumBytes: maximumFontBytes)
         let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData)
         guard CFArrayGetCount(descriptors) > 0 else {
             throw URLError(.cannotDecodeContentData)
         }
+    }
+
+    /// Read only a regular file through the opened descriptor. This bounds
+    /// memory before CoreText or JSON parsing and rejects symlink swaps.
+    static func readBoundedData(at url: URL, maximumBytes: Int) throws -> Data {
+        guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
+        defer { close(descriptor) }
+
+        var fileInfo = stat()
+        guard fstat(descriptor, &fileInfo) == 0,
+              (fileInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              fileInfo.st_size > 0 else { throw URLError(.cannotDecodeContentData) }
+        guard fileInfo.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+
+        let expected = Int(fileInfo.st_size)
+        var contents = Data()
+        contents.reserveCapacity(expected)
+        var buffer = [UInt8](repeating: 0, count: min(expected, 64 * 1024))
+        while contents.count < expected {
+            let remaining = min(buffer.count, expected - contents.count)
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, remaining)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw CocoaError(.fileReadUnknown)
+            }
+            guard count > 0 else { throw URLError(.cannotDecodeContentData) }
+            contents.append(contentsOf: buffer.prefix(count))
+        }
+        var extra: UInt8 = 0
+        let extraCount = Darwin.read(descriptor, &extra, 1)
+        guard extraCount == 0, fstat(descriptor, &fileInfo) == 0,
+              fileInfo.st_size == expected else { throw URLError(.dataLengthExceedsMaximum) }
+        return contents
     }
 
     static func isFont(at url: URL) -> Bool {

@@ -63,7 +63,9 @@ nonisolated enum EagleBundledFontCatalog {
         guard let expected = entry["sha256"] as? String, expected.count == 64 else {
             throw URLError(.cannotDecodeContentData)
         }
-        let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
+        let bytes = try EagleFontRepositoryTransport.readBoundedData(
+            at: file, maximumBytes: EagleFontRepositoryTransport.maximumFontBytes
+        )
         let actual = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         guard actual == expected else { throw URLError(.cannotDecodeContentData) }
     }
@@ -78,7 +80,9 @@ nonisolated enum EagleBundledFontCatalog {
         guard let url = bundle.url(forResource: resourceName, withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let bytes = try Data(contentsOf: url)
+        let bytes = try EagleFontRepositoryTransport.readBoundedData(
+            at: url, maximumBytes: EagleFontRepositoryTransport.maximumCatalogBytes
+        )
         guard let catalog = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
               catalog["repo_name"] as? String == "Eagle Fonts",
               let author = catalog["repo_author"] as? String, !author.isEmpty,
