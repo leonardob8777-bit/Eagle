@@ -14,6 +14,17 @@ Branch: `integration/eagle-general-visual`.
 
 The focused fixtures cover delayed Custom Media Apply followed by Restore, wallpaper draft rejection/replacement/lease cleanup, Decrypt resume gating and bundle copy including external symbolic links, and oversized/symlink font inputs. An unsigned Release iOS build checks project integration. These checks do not prove a visible SpringBoard effect, a completed App Decrypt export on a device, or compatibility on every iOS version and model. Physical tests must check apply, restore, export contents and the resulting system state separately.
 
-The archive writer still holds bundle contents in memory while constructing an IPA; large App Decrypt exports need a separate streaming-archive improvement. No test IPA was generated in this review.
+The archive writer's former whole-bundle memory use was addressed in the follow-up below. No test IPA was generated in this review.
 
 The general suite ran 285 verifiers (`build/release-95-checks/results.json`): 283 passed initially. The utility-preferences verifier still pinned the pre-backup Icon manager; its reviewed reference was advanced to `e2d3fece` without changing Icon manager. The Vietnamese verifier found five new English messages without translations; Chinese, Russian and Vietnamese entries were added. Both passed on the focused retry (`build/release-95-rechecks/results.json`), giving 285/285 after fixes. The runner lists eight manual or artifact-specific exclusions.
+
+## Follow-up: archive, selection, and temporary storage
+
+- The shared ZIP writer now streams stored file content in 64 KiB blocks, verifies CRC and size on a second pass, checks ZIP32 limits before output, and publishes through a temporary file and atomic rename. It rejects symbolic links, special files, incomplete enumeration, and unsupported compression methods. The public ZIP reader was left unchanged.
+- A 128 MiB stored archive peaked at about 4.3 MiB resident memory in the host fixture; Python `zipfile` read the complete payload and a UTF-8 filename. Archive-boundary, failed-read, Dock inventory, Passcode import, theme extraction, icon import and ZIP stability fixtures passed.
+- Wallpaper selection results now carry a generation. A late picker result cannot replace a newer selection or start preview playback after the screen exits. Playback requires the Create mode, current tab and active scene. Draft pruning preserves the selected source even when it sits in a draft directory.
+- App Decrypt export, Custom Media frames and Custom Media picker copies use process-session names. Each workflow removes only its exact old temporary names on the next use, retaining current-session work and unrelated files. Completed IPA files are excluded.
+
+The writer remains ZIP32-only and reads each input twice. App Decrypt's native binary decryption has separate memory behavior. Physical apply, restore, export contents and iOS 26.0 compatibility still require device evidence; no new IPA was generated.
+
+After these follow-up commits, the full unsigned Release iOS build passed and produced an arm64e `Eagle.app/Eagle` executable. The focused tests above were repeated against the integrated branch; the 285-verifier result belongs to the preceding baseline and was not rerun in full after this follow-up.
