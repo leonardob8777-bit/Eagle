@@ -36,6 +36,7 @@ final class EagleLikes: ObservableObject {
     /// move when this iPhone taps a heart, so the grid does not rearrange under the finger.
     @Published private(set) var ranking: [Kind: [String: Int]] = [:]
     private var lastRefresh: [Kind: Date] = [:]
+    private let mutations = EagleLikeMutationCoordinator()
 
     /// This iPhone's anonymous ID, created once.
     static var deviceID: String {
@@ -74,9 +75,14 @@ final class EagleLikes: ObservableObject {
         struct Response: Decodable { let counts: [String: Int] }
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 512 * 1024 else { return }
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 512 * 1024 else {
+                lastRefresh[kind] = nil
+                return
+            }
             let received = try JSONDecoder().decode(Response.self, from: data).counts
-            counts[kind] = received
+            counts[kind] = mutations.preservingPending(
+                kind: kind.rawValue, fetched: received, visible: counts[kind] ?? [:]
+            )
             ranking[kind] = received
         } catch {
             lastRefresh[kind] = nil
@@ -86,16 +92,18 @@ final class EagleLikes: ObservableObject {
     /// Records a like (or removes it). The count moves at once and is then corrected by the server.
     func setLiked(_ kind: Kind, _ id: String, liked: Bool) {
         let key = Self.itemKey(id)
-        let previous = counts[kind]?[key] ?? 0
-        counts[kind, default: [:]][key] = max(0, previous + (liked ? 1 : -1))
-
-        Task {
-            if let confirmed = await send(kind, key, liked: liked) {
-                counts[kind, default: [:]][key] = confirmed
-            } else {
-                counts[kind, default: [:]][key] = previous
+        counts[kind, default: [:]][key] = mutations.setLiked(
+            kind: kind.rawValue,
+            item: key,
+            liked: liked,
+            currentCount: counts[kind]?[key] ?? 0,
+            send: { [weak self] desired in
+                await self?.send(kind, key, liked: desired)
+            },
+            show: { [weak self] confirmed in
+                self?.counts[kind, default: [:]][key] = confirmed
             }
-        }
+        )
     }
 
     private func send(_ kind: Kind, _ key: String, liked: Bool) async -> Int? {
@@ -162,7 +170,14 @@ final class EagleLikes: ObservableObject {
 
         var allSent = true
         for id in favorites.sorted().prefix(Self.backfillLimit) {
-            if await send(kind, Self.itemKey(id), liked: true) == nil {
+            let key = Self.itemKey(id)
+            let sent = await mutations.backfill(
+                kind: kind.rawValue,
+                item: key,
+                currentCount: counts[kind]?[key] ?? 0,
+                send: { [weak self] in await self?.send(kind, key, liked: true) }
+            )
+            if !sent {
                 allSent = false
                 break
             }
