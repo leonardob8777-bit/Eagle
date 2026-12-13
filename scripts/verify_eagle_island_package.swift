@@ -73,6 +73,14 @@ nonisolated struct Result: Equatable {
         if scenario == "manifest-limit" { responseData.append(Data(repeating: 32, count: 32 * 1024 - responseData.count)) }
         if scenario == "manifest-oversize" { responseData.append(Data(repeating: 32, count: 32 * 1024 + 1 - responseData.count)) }
         if ["offline", "http-manifest", "nonhttp-manifest", "manifest-oversize"].contains(scenario) { try fixtureManifest.write(to: saved) }
+        if scenario == "cache-oversize" {
+            var oversized = fixtureManifest
+            oversized.append(Data(repeating: 32, count: 32 * 1024 + 1 - oversized.count))
+            try oversized.write(to: saved)
+        }
+        if scenario == "cache-symlink" {
+            try fm.createSymbolicLink(at: saved, withDestinationURL: fixture.appendingPathComponent("manifest.json"))
+        }
         if scenario == "bad-cache" { try Data("bad".utf8).write(to: saved) }
         if scenario == "save-fails" { try fm.createDirectory(at: saved, withIntermediateDirectories: false) }
         if ["cache-hit", "cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace", "move-fails"].contains(scenario) {
@@ -93,7 +101,7 @@ nonisolated struct Result: Equatable {
             events.append("fetch")
             precondition(request.timeoutInterval == 20 && request.cachePolicy == .useProtocolCachePolicy)
             precondition(request.url!.lastPathComponent == "island-live-v1.json")
-            if ["offline", "no-cache", "bad-cache"].contains(scenario) { throw URLError(.notConnectedToInternet) }
+            if ["offline", "no-cache", "bad-cache", "cache-oversize", "cache-symlink"].contains(scenario) { throw URLError(.notConnectedToInternet) }
             if scenario == "cancel-manifest" { throw CancellationError() }
             if scenario == "nonhttp-manifest" { return (manifestResponse, URLResponse(url: request.url!, mimeType: nil, expectedContentLength: manifestResponse.count, textEncodingName: nil)) }
             return (manifestResponse, HTTPURLResponse(url: request.url!, statusCode: scenario == "http-manifest" ? 500 : 200, httpVersion: nil, headerFields: nil)!)
@@ -152,6 +160,9 @@ nonisolated struct Result: Equatable {
             precondition((try? Data(contentsOf: destination.appendingPathComponent("frame01.png"))) == oldDestination)
         }
         if scenario == "cancel-download" { precondition(value.hasPrefix("error:") && !events.snapshot.contains("mkdir.stage")) }
+        if ["cache-oversize", "cache-symlink"].contains(scenario) {
+            precondition(value.hasPrefix("error:") && !events.snapshot.contains("download"))
+        }
         if scenario == "save-fails" {
             precondition(value.hasPrefix("error:") && fm.fileExists(atPath: destination.appendingPathComponent("frame17.png").path))
         }
@@ -180,7 +191,7 @@ nonisolated struct Result: Equatable {
             for scenario in scenarios { try await check("valid", scenario, supplied) }
             for variant in variants.dropFirst() { try await check(variant, "normal", supplied) }
         }
-        for scenario in ["offline", "no-cache", "bad-cache", "http-manifest", "nonhttp-manifest", "manifest-limit", "manifest-oversize", "malformed", "wrong-id", "cancel-manifest"] {
+        for scenario in ["offline", "no-cache", "bad-cache", "cache-oversize", "cache-symlink", "http-manifest", "nonhttp-manifest", "manifest-limit", "manifest-oversize", "malformed", "wrong-id", "cancel-manifest"] {
             try await check("valid", scenario, false)
         }
         print("PASS: \(cases) public/owned package scenarios with actual UIKit, CryptoKit, ZIP and temporary filesystem")

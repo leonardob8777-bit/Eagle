@@ -24,7 +24,7 @@ HEADER = '''static func prepare(
         theme: EagleIslandGalleryTheme? = nil,
         fileManager: @escaping @Sendable () -> FileManager = { .default },
         fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
-            try await URLSession.shared.data(for: $0)
+            try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)
         },
         downloadPackage: @escaping @Sendable (URLRequest) async throws -> (URL, URLResponse) = {
             try await URLSession.shared.download(for: $0)
@@ -61,6 +61,8 @@ def injected_block():
         ("let fm = FileManager.default", "let fm = fileManager()"),
         ("URLSession.shared.data(for: request)", "fetch(request)"),
         ("URLSession.shared.download(for: request)", "downloadPackage(request)"),
+        ("manifestData = try Data(contentsOf: savedManifest)",
+         "manifestData = try EagleIslandGalleryCatalogLoader.readCachedCatalog(\n                    at: savedManifest, maximumBytes: 32 * 1024\n                )"),
         ("ZipArchive(data: data)", "ZipArchive(data: data, log: log)"),
     ):
         value = replace_once(value, old, new)
@@ -84,6 +86,8 @@ def verify_sources(repo):
         (1, "request.timeoutInterval = 20", "request.timeoutInterval = 25"),
         (1, "request.timeoutInterval = 90", "request.timeoutInterval = 20"),
         (1, "data.count <= 32 * 1024", "data.count < 32 * 1024"),
+        (1, "EagleBoundedDownloadedData.fetch", "URLSession.shared.data"),
+        (1, "EagleIslandGalleryCatalogLoader.readCachedCatalog", "Data(contentsOf: savedManifest)"),
         (1, "manifest.id == themeID", "true"),
         (1, "size == manifest.byteCount", "size != nil"),
         (1, "digest(data) == manifest.sha256", "true"),
@@ -163,7 +167,10 @@ def main():
         subprocess.run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
                         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
                         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
-                        str(repo / MODEL), str(repo / ARCHIVE), str(repo / PACKAGE), str(source),
+                        str(repo / MODEL), str(repo / ARCHIVE),
+                        str(repo / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift")),
+                        str(repo / app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift")),
+                        str(repo / PACKAGE), str(source),
                         str(repo / "scripts/verify_eagle_island_package.swift"), "-o", str(binary)], check=True, timeout=55)
         print("PASS: actual owned/public package pipeline compiles with UIKit, CryptoKit and owned ZIP implementation", flush=True)
         device = None

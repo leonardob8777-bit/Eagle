@@ -21,7 +21,7 @@ HEADER = '''static func loadCatalog(
         force: Bool = false,
         fileManager: FileManager = .default,
         fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
-            try await URLSession.shared.data(for: $0)
+            try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 2 * 1024 * 1024)
         }
     ) async throws -> [EagleIslandGalleryTheme]'''
 PREFIX = '''import Darwin
@@ -75,7 +75,7 @@ def verify_sources(repo):
         (0, "loadCatalog(force: force)", "loadCatalog(force: false)"),
         (0, "import UIKit", "import UIKit\n// unrelated"),
         (1, "fileManager: FileManager = .default", "fileManager: FileManager = FileManager()"),
-        (1, "URLSession.shared.data", "URLSession.shared.download"),
+        (1, "EagleBoundedDownloadedData.fetch", "URLSession.shared.data"),
         (1, "create: true", "create: false"),
         (1, '"EagleGallery/Island"', '"EagleGallery/Dock"'),
         (1, 'root.appendingPathComponent("island-gallery-v1.json")', 'root.appendingPathComponent("new.json")'),
@@ -114,7 +114,9 @@ def main():
         source.write_text(fixture)
         subprocess.run(["xcrun", "--sdk", "macosx", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
                         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-                        str(repo / MODEL), str(repo / LOADER), str(source), "-o", str(binary)], check=True, timeout=55)
+                        str(repo / MODEL),
+                        str(repo / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift")),
+                        str(repo / LOADER), str(source), "-o", str(binary)], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=55)
 
 

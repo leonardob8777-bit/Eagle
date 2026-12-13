@@ -8,7 +8,7 @@ nonisolated enum EagleIslandGalleryCatalogLoader {
         force: Bool = false,
         fileManager: FileManager = .default,
         fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
-            try await URLSession.shared.data(for: $0)
+            try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 2 * 1024 * 1024)
         }
     ) async throws -> [EagleIslandGalleryTheme] {
         let fm = fileManager

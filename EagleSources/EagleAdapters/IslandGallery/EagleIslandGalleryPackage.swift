@@ -9,7 +9,7 @@ nonisolated enum EagleIslandGalleryPackage {
         theme: EagleIslandGalleryTheme? = nil,
         fileManager: @escaping @Sendable () -> FileManager = { .default },
         fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
-            try await URLSession.shared.data(for: $0)
+            try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)
         },
         downloadPackage: @escaping @Sendable (URLRequest) async throws -> (URL, URLResponse) = {
             try await URLSession.shared.download(for: $0)
@@ -41,7 +41,9 @@ nonisolated enum EagleIslandGalleryPackage {
                 }
                 manifestData = data
             } catch {
-                manifestData = try Data(contentsOf: savedManifest)
+                manifestData = try EagleIslandGalleryCatalogLoader.readCachedCatalog(
+                    at: savedManifest, maximumBytes: 32 * 1024
+                )
             } }
             let manifest = try JSONDecoder().decode(EagleIslandGalleryManifest.self, from: manifestData)
             try Task.checkCancellation()
