@@ -13,6 +13,13 @@ No amplía ninguna matriz ni declara compatibilidad nueva.
 | Renderer nativo de Dock/Island | `eagle_set_aura_studio` admite iOS 17/18 y verifica su host | `eagle_set_aura_studio` devuelve `-5` antes de tocar SpringBoard |
 | Estado guardado de efectos | Válido solo para el mismo PID de SpringBoard y release admitida | `EagleSpringBoardEffectIdentity` no presenta un efecto antiguo como vigente |
 
+El **Resumen de soporte** exporta ahora la admisión de Prepare y la puerta local
+del renderer en líneas distintas. Se genera con datos locales; no ejecuta
+Prepare, `RemoteCall` ni una operación de efecto. En iOS 26 admitido para
+Prepare, informa `blocked [iOS renderer version]` y no afirma que Prepare haya
+terminado correctamente. Véase
+[`experiments/ios26-renderer-diagnostic-2026-12-13.md`](experiments/ios26-renderer-diagnostic-2026-12-13.md).
+
 La matriz de Prepare está en `EagleSources/funcs/isunsupported.swift`. El límite
 del ejecutor está en `EagleDockGalleryExecutor.swift`,
 `EagleIslandGalleryExecutor.swift` y `EagleSpringBoardEffectIdentity.swift`;
@@ -21,6 +28,29 @@ vista previa en Simulator no demuestra aplicación ni restauración física.
 La opción separada de ocultar Island usa una preferencia del sistema y no debe
 confundirse con el renderer de Island Gallery; su resultado visual en iOS 26
 tampoco está verificado aquí.
+
+## Superficies adicionales revisadas
+
+| Función | Puerta actual en iOS 26.0/26.0.1 elegible | Evidencia pendiente |
+| --- | --- | --- |
+| Island Aura heredado | Rechazado antes de iniciar una sesión remota; el nativo devuelve `-5` fuera de iOS 17/18 | Renderer propio y aplicación/restauración física |
+| Battery Aura | Rechazado por interfaz y nativo | Host y efecto físico |
+| Custom Media y Scenes de Dock/Island | Importación y vista previa locales disponibles; Apply/Restore requieren renderer 17/18 | Efecto físico y restauración |
+| Ocultar fondo del Dock | Rechazado por interfaz y controlador fuera de 17/18 | Archivos de material, formato y restauración |
+| Ocultar Island del sistema | Preferencia intentable tras Prepare; `HideDockIslandView` usa lectura posterior y rollback | Efecto visible tras reinicio y restauración; el acceso duplicado de `GestaltView` no tiene la misma verificación |
+| Passcode y Card | Rutas de archivos intentables tras acceso; incluyen backup, lectura posterior y rollback | Destino, formato, efecto visible y restauración física |
+| Home Icon Neon y App Name Color | Rutas remotas intentables tras Prepare, con validación de jerarquía y lectura parcial | Topología y resultado visual/restauración en iOS 26 |
+| Live Icons | Ruta nativa especial para iOS 26, con conteo de cambios, PID y transporte | Lectura posterior de cada icono y efecto/restauración física |
+
+La revisión encontró que `IslandAuraView` permitía llegar al antiguo
+`eagle_set_island_aura` con iOS 26. La rama nativa `iosMajor >= 18` habría
+tratado iOS 26 como iOS 18. Se corrigió con una comprobación antes de `rcinit`
+en la interfaz y otra antes de iniciar la operación nativa. Las rutas 17/18
+siguen pasando por el mismo código. Esta corrección no amplía el renderer.
+
+Apple describe cambios visuales de iOS 26, incluidos Dock e iconos Liquid
+Glass, pero no publica la estructura privada de SpringBoard que Eagle usa
+para aplicar un tema. Véase [el anuncio del diseño de iOS 26 de Apple](https://www.apple.com/newsroom/2025/06/apple-introduces-a-delightful-and-elegant-new-software-design/).
 
 La auditoría de lectura encontró un riesgo distinto en iOS 17/18: la ruta
 nativa de Dock Restore elimina dos overlays y comprueba la salud del canal,
