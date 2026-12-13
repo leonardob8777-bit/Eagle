@@ -25,7 +25,7 @@ sources = [
     app_source_path("EagleCore/Localization/EagleLocalization.swift"),
     app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
     app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
-    app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift"),
+    app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
     app_source_path("EagleServices/Wallpapers/EagleWallpaperShareService.swift"),
     "scripts/verify_wallpaper_sharing.swift",
 ]

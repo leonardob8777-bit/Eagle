@@ -17,7 +17,7 @@ sources = [
     *(core / f"Wallpapers/{name}.swift" for name in (
         "EagleWallpaper", "EagleWallpaperCatalog", "EagleWallpaperError", "EagleTendiesPackage",
     )),
-    repo / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift"),
+    repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
     repo / app_source_path("EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift"),
     repo / "scripts/verify_wallpaper_gallery_transport.swift",
 ]

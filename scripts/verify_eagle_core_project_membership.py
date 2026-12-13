@@ -22,6 +22,7 @@ from eagle_project_paths import APP_SOURCE_DIRECTORY, app_source_path
 APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/Media/EagleCustomMediaModels.swift",
     "EagleCore/Media/EagleCustomMediaDiskStore.swift",
+    "EagleCore/Networking/EagleBoundedDownloadedData.swift",
     "EagleCore/Wallpapers/EagleWallpaperCollection.swift",
     "EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift",
     "EagleCore/PosterBoard/EaglePosterBoardAccess.swift",
@@ -246,7 +247,6 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift",
     "EagleAdapters/Fonts/EagleFontRepositoryTransport.swift",
     "EagleAdapters/Fonts/EagleBundledFontCatalog.swift",
-    "EagleAdapters/Network/EagleBoundedDownloadedData.swift",
     "EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift",
     "EagleAdapters/Wallpapers/EagleWallpaperGalleryTransport.swift",
     "EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",

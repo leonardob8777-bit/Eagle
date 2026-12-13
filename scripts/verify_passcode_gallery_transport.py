@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-") as director
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryModels.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")),
-        str(root / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift")),
         str(root / store_path), str(source), "-o", str(binary),
     ], check=True)

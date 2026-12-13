@@ -168,7 +168,7 @@ def main():
                         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
                         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
                         str(repo / MODEL), str(repo / ARCHIVE),
-                        str(repo / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift")),
+                        str(repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
                         str(repo / app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift")),
                         str(repo / PACKAGE), str(source),
                         str(repo / "scripts/verify_eagle_island_package.swift"), "-o", str(binary)], check=True, timeout=55)

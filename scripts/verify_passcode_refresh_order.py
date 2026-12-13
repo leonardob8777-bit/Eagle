@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-refresh-order-") as fold
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryModels.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryCatalog.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")),
-        str(root / app_source_path("EagleAdapters/Network/EagleBoundedDownloadedData.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleAdapters/Passcode/EaglePasscodeGalleryTransport.swift")),
         str(root / app_source_path("EagleServices/Passcode/EaglePasscodeGalleryStore.swift")),
         str(root / "scripts/verify_passcode_refresh_order.swift"),
