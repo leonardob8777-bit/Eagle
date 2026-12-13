@@ -691,11 +691,18 @@ struct GestaltView: View {
                 nuggetValues[key] ?? false
             },
             set: { enabled in
-                let result = access.setPreference(
-                    path: path,
-                    key: (key, enabled ? true : nil),
-                    force: enabled
-                )
+                let result: EagleMobileGestaltAccess.WriteResult
+                if key == "SBSuppressDynamicIslandCompletely" {
+                    result = access.setVerifiedIslandSuppression(
+                        path: path, enabled: enabled
+                    )
+                } else {
+                    result = access.setPreference(
+                        path: path,
+                        key: (key, enabled ? true : nil),
+                        force: enabled
+                    )
+                }
 
                 if result.ok {
                     nuggetValues[key] = enabled
@@ -748,11 +755,18 @@ struct GestaltView: View {
 
         var failures: [String] = []
         for (key, path) in tweaks {
-            let result = access.setPreference(
-                path: path,
-                key: (key, nil),
-                force: false
-            )
+            let result: EagleMobileGestaltAccess.WriteResult
+            if key == "SBSuppressDynamicIslandCompletely" {
+                result = access.setVerifiedIslandSuppression(
+                    path: path, enabled: false
+                )
+            } else {
+                result = access.setPreference(
+                    path: path,
+                    key: (key, nil),
+                    force: false
+                )
+            }
             if !result.ok { failures.append("\(key): \(result.message)") }
         }
 

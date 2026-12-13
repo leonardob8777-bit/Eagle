@@ -19,9 +19,11 @@ assert "Reset incomplete" in view
 assert "if !result.ok { failures.append(" in view
 binding = view[view.index("private func nuggetbinding(") : view.index("private func resetnugget()")]
 assert "force: enabled" in binding
-assert binding.index("let result = access.setPreference(") < binding.index("if result.ok {") < binding.index("nuggetValues[key] = enabled")
+assert binding.index('if key == "SBSuppressDynamicIslandCompletely"') < binding.index("access.setVerifiedIslandSuppression(")
+assert binding.index("access.setPreference(") < binding.index("if result.ok {") < binding.index("nuggetValues[key] = enabled")
 reset = view[view.index("private func resetnugget()") :]
 assert "force: false" in reset and "force: true" not in reset
+assert "access.setVerifiedIslandSuppression(" in reset
 assert "access.writeCache(path: mgCurrentPath" not in view
 assert "EagleVerifiedFileTransaction.run(" in access
 assert 'GestaltView(access: .legacy(manager: mgr))' in host
@@ -36,10 +38,15 @@ import Foundation
     var result = (ok: true, message: "recorded")
     var writeToDisk = false
     var partialNext = false
+    var dropRecoveryAfterPartial = false
     func overwriteFile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
         writes.append((target, data, fallback_vfs))
         if writeToDisk && result.ok {
             let bytes = partialNext ? Data("part".utf8) : data
+            if partialNext && dropRecoveryAfterPartial {
+                writeToDisk = false
+                dropRecoveryAfterPartial = false
+            }
             partialNext = false
             try? bytes.write(to: URL(fileURLWithPath: target))
         }
@@ -117,6 +124,60 @@ func require(_ condition: Bool, _ message: String) {
         require(restored == .applied, "Verified cache restoration")
         require(try Data(contentsOf: local) == originalBytes, "Fake writes must not modify fixture")
         require(!FileManager.default.fileExists(atPath: missing.path), "No real system writes")
+        let islandKey = "SBSuppressDynamicIslandCompletely"
+        let islandEnabled = access.setVerifiedIslandSuppression(path: local.path, enabled: true)
+        require(islandEnabled.ok, "Island preference must be read back")
+        let applied = try PropertyListSerialization.propertyList(from: Data(contentsOf: local), options: [], format: nil) as! [String: Any]
+        require((applied[islandKey] as? Bool) == true && applied["keep"] != nil,
+                "Island write must preserve unrelated preferences")
+        let islandDisabled = access.setVerifiedIslandSuppression(path: local.path, enabled: false)
+        let bytesAfterDisable = try Data(contentsOf: local)
+        let resetPlist = try PropertyListSerialization.propertyList(from: bytesAfterDisable, options: [], format: nil) as! [String: Any]
+        require(islandDisabled.ok && resetPlist[islandKey] == nil && resetPlist["keep"] != nil &&
+                (resetPlist["nested"] as? [String: Int]) == ["integer": 7],
+                "Island reset must remove only its key and preserve unrelated values")
+
+        manager.writeToDisk = false
+        let acceptedNoOp = access.setVerifiedIslandSuppression(path: local.path, enabled: true)
+        let bytesAfterNoOp = try Data(contentsOf: local)
+        require(!acceptedNoOp.ok && bytesAfterNoOp == bytesAfterDisable,
+                "Accepted but ineffective write must not report success")
+        manager.writeToDisk = true
+        manager.partialNext = true
+        let partialIsland = access.setVerifiedIslandSuppression(path: local.path, enabled: true)
+        let bytesAfterRecovery = try Data(contentsOf: local)
+        require(!partialIsland.ok && partialIsland.message.contains("restored") &&
+                bytesAfterRecovery == bytesAfterDisable,
+                "Partial Island write must restore exact original plist bytes")
+
+        manager.partialNext = true
+        manager.dropRecoveryAfterPartial = true
+        let lostRecovery = access.setVerifiedIslandSuppression(path: local.path, enabled: true)
+        require(!lostRecovery.ok && lostRecovery.message.contains("could not be verified"),
+                "Failed rollback must be reported as unverified")
+        try bytesAfterDisable.write(to: local)
+        manager.writeToDisk = true
+
+        let malformedURL = folder.appendingPathComponent("malformed.plist")
+        let malformed = try PropertyListSerialization.data(
+            fromPropertyList: [islandKey: 1], format: .binary, options: 0)
+        try malformed.write(to: malformedURL)
+        let writesBeforeMalformed = manager.writes.count
+        require(!access.setVerifiedIslandSuppression(path: malformedURL.path, enabled: true).ok &&
+                manager.writes.count == writesBeforeMalformed,
+                "Non-Boolean Island value must fail before writing")
+
+        let writesBeforeMissing = manager.writes.count
+        require(access.setVerifiedIslandSuppression(path: missing.path, enabled: false).ok &&
+                manager.writes.count == writesBeforeMissing,
+                "Reset of absent Island domain must be a no-op")
+        manager.writeToDisk = false
+        require(!access.setVerifiedIslandSuppression(path: missing.path, enabled: true).ok &&
+                !FileManager.default.fileExists(atPath: missing.path),
+                "Accepted but absent new domain must not report success")
+        manager.writeToDisk = true
+        require(access.setVerifiedIslandSuppression(path: missing.path, enabled: true).ok,
+                "New Island domain remains creatable with exact readback")
         print("PASS: injected manager, cache/fallback separation, preference preservation/removal/force, failure forwarding and explicit-only respring")
     }
 }
