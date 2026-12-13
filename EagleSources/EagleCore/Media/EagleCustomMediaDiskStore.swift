@@ -5,6 +5,9 @@ import Darwin
 /// after the media and thumbnail are complete. A failed import leaves the
 /// previous index and every previous asset intact.
 nonisolated struct EagleCustomMediaDiskStore: Sendable {
+    // The index and asset files form one transaction. Every store instance in
+    // this process must serialize reads, writes and orphan reclamation.
+    private static let operationLock = NSRecursiveLock()
     let root: URL
 
     init(root: URL = EagleCustomMediaPolicy.defaultRoot) {
@@ -39,6 +42,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
     }
 
     func load() throws -> [EagleCustomMediaAsset] {
+        Self.operationLock.lock()
+        defer { Self.operationLock.unlock() }
         let fm = FileManager.default
         try ensureDirectories(fm)
         guard let size = try regularFileSizeIfPresent(indexURL) else { return [] }
@@ -79,6 +84,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         now: Date = Date(), minimumAge: TimeInterval = 60 * 60,
         maximumScannedEntries: Int = 256, maximumRemovals: Int = 32
     ) throws -> (removed: Int, scanned: Int) {
+        Self.operationLock.lock()
+        defer { Self.operationLock.unlock() }
         guard minimumAge >= 0, maximumScannedEntries > 0, maximumRemovals > 0,
               try regularFileSizeIfPresent(indexURL) != nil else {
             return (0, 0)
@@ -155,6 +162,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         format: EagleCustomMediaFormat, pixelWidth: Int, pixelHeight: Int,
         duration: Double?, for surface: EagleCustomMediaSurface
     ) throws -> EagleCustomMediaAsset {
+        Self.operationLock.lock()
+        defer { Self.operationLock.unlock() }
         try Task.checkCancellation()
         let fm = FileManager.default
         try ensureDirectories(fm)
@@ -219,6 +228,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
     }
 
     func updateEdit(id: UUID, edit: EagleCustomMediaEdit) throws -> [EagleCustomMediaAsset] {
+        Self.operationLock.lock()
+        defer { Self.operationLock.unlock() }
         guard edit.isValid else { throw EagleCustomMediaError.invalidEdit }
         var assets = try load()
         guard let index = assets.firstIndex(where: { $0.id == id }) else {
@@ -230,6 +241,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
     }
 
     func delete(id: UUID) throws -> [EagleCustomMediaAsset] {
+        Self.operationLock.lock()
+        defer { Self.operationLock.unlock() }
         let assets = try load()
         guard let asset = assets.first(where: { $0.id == id }) else {
             throw EagleCustomMediaError.assetMissing
