@@ -243,12 +243,9 @@ enum EagleCustomMediaImport {
             throw EagleCustomMediaError.invalidVideo
         }
         let (sizeValue, transform) = try await track.load(.naturalSize, .preferredTransform)
-        let bounds = CGRect(origin: .zero, size: sizeValue).applying(transform).standardized
-        let width = Int(bounds.width.rounded())
-        let height = Int(bounds.height.rounded())
-        guard EagleCustomMediaPolicy.validDimensions(width: width, height: height, source: false) else {
-            throw EagleCustomMediaError.invalidDimensions
-        }
+        let (width, height) = try validatedVideoDimensions(
+            naturalSize: sizeValue, preferredTransform: transform
+        )
         try Task.checkCancellation()
         let firstFrameSecond = await EagleCustomMediaVideoTimeline.firstFrameSecond(
             for: track, duration: duration.seconds
@@ -268,5 +265,36 @@ enum EagleCustomMediaImport {
         return .init(format: format, pixelWidth: width, pixelHeight: height,
                      duration: duration.seconds, thumbnail: thumbnail, data: nil,
                      temporaryFile: file)
+    }
+
+    /// Media metadata is untrusted. Converting NaN, infinity or an out-of-range
+    /// CGFloat to Int traps before `validDimensions` can reject it.
+    nonisolated static func validatedVideoDimensions(
+        naturalSize: CGSize, preferredTransform: CGAffineTransform
+    ) throws -> (Int, Int) {
+        let limit = CGFloat(EagleCustomMediaPolicy.maxSavedDimension)
+        guard naturalSize.width.isFinite, naturalSize.height.isFinite,
+              naturalSize.width > 0, naturalSize.height > 0,
+              naturalSize.width <= limit, naturalSize.height <= limit,
+              preferredTransform.a.isFinite, preferredTransform.b.isFinite,
+              preferredTransform.c.isFinite, preferredTransform.d.isFinite,
+              preferredTransform.tx.isFinite, preferredTransform.ty.isFinite else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+        let bounds = CGRect(origin: .zero, size: naturalSize)
+            .applying(preferredTransform).standardized
+        guard bounds.width.isFinite, bounds.height.isFinite,
+              bounds.width > 0, bounds.height > 0,
+              bounds.width <= limit, bounds.height <= limit else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+        let width = Int(bounds.width.rounded())
+        let height = Int(bounds.height.rounded())
+        guard EagleCustomMediaPolicy.validDimensions(
+            width: width, height: height, source: false
+        ) else {
+            throw EagleCustomMediaError.invalidDimensions
+        }
+        return (width, height)
     }
 }

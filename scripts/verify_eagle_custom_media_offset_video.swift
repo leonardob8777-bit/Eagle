@@ -6,6 +6,28 @@ import ImageIO
 @main
 enum OffsetVideoChecks {
     static func main() async throws {
+        let rotated = try EagleCustomMediaImport.validatedVideoDimensions(
+            naturalSize: CGSize(width: 160, height: 90),
+            preferredTransform: CGAffineTransform(rotationAngle: .pi / 2)
+        )
+        precondition(rotated == (90, 160))
+        for size in [
+            CGSize(width: CGFloat.nan, height: 90),
+            CGSize(width: CGFloat.infinity, height: 90),
+            CGSize(width: 4_097, height: 90),
+            CGSize(width: 0, height: 90)
+        ] {
+            try expectInvalidDimensions(size: size, transform: .identity)
+        }
+        try expectInvalidDimensions(
+            size: CGSize(width: 160, height: 90),
+            transform: CGAffineTransform(a: .infinity, b: 0, c: 0, d: 1, tx: 0, ty: 0)
+        )
+        try expectInvalidDimensions(
+            size: CGSize(width: 160, height: 90),
+            transform: CGAffineTransform(scaleX: 100, y: 100)
+        )
+
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "eagle-offset-video-check-\(UUID().uuidString)", isDirectory: true
         )
@@ -52,7 +74,20 @@ enum OffsetVideoChecks {
             fatalError("Frame package did not contain a usable PNG")
         }
         precondition(frame.width == 1146 && frame.height == 318)
-        print("PASS: delayed video thumbnail and 17 rendered Dock frames")
+        print("PASS: bounded video metadata, delayed thumbnail and 17 rendered Dock frames")
+    }
+
+    private static func expectInvalidDimensions(
+        size: CGSize, transform: CGAffineTransform
+    ) throws {
+        do {
+            _ = try EagleCustomMediaImport.validatedVideoDimensions(
+                naturalSize: size, preferredTransform: transform
+            )
+            preconditionFailure("Invalid video metadata was accepted")
+        } catch let error as EagleCustomMediaError {
+            precondition(error == .invalidDimensions)
+        }
     }
 
     private static func makeVideo(at url: URL) async throws {
