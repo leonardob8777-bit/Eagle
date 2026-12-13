@@ -62,9 +62,9 @@ enum EagleSupportSnapshot {
         let support = eagleSupportAssessment()
         let channel = EagleFeaturePolicy.persistedChannel(defaults: defaults)
         let language = EagleLanguage.resolve(defaults: defaults)
-        let prepareSupport = island.isSimulator
-            ? "unavailable [simulator]"
-            : "\(support.status.rawValue) [\(support.reason.rawValue)]"
+        let prepareSupport = EaglePrepareSupportDescription.text(
+            support, simulator: island.isSimulator
+        )
 
         return [
             "Eagle Support Snapshot",

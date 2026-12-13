@@ -274,11 +274,19 @@ final class EaglePrepareDiagnostics: ObservableObject {
         App: Eagle \(version) (\(build))
         Device: \(machine)
         iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(systemBuild))
-        Prepare support: \(support.status.rawValue) [\(support.reason.rawValue)]
+        Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))
         Launch context: \(launchContext)
         Locale: \(locale)
         Generated: \(ISO8601DateFormatter().string(from: Date()))
         """
+    }
+
+    private static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
     }
 
     nonisolated private static func sysctlString(_ name: String) -> String? {

@@ -298,6 +298,26 @@ def project_safe_report_paths(previous):
     return once(previous, old_method, new_method)
 
 
+def project_prepare_admission_label(previous):
+    """Keep the report's Prepare label aligned with the admission gate."""
+    expected = once(
+        previous,
+        r'Prepare support: \(support.status.rawValue) [\(support.reason.rawValue)]',
+        r'Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))',
+    )
+    simulator_helper = '''    private static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+'''
+    return once(expected, "    nonisolated private static func sysctlString(",
+                simulator_helper + "    nonisolated private static func sysctlString(")
+
+
 def verify_sources(repo):
     public = public_source(repo, PUBLIC_LOGGER_PATH)
     owned = (repo / OWNED_PATH).read_text()
@@ -322,6 +342,7 @@ def verify_sources(repo):
     expected_diagnostics = project_safe_report_paths(
         project_prepare_report_refresh(project_diagnostic_paths(diagnostics))
     )
+    expected_diagnostics = project_prepare_admission_label(expected_diagnostics)
     current_diagnostics = (repo / path).read_text()
     writer = declaration(current_diagnostics, "    nonisolated private static func writeReport(")
     pruning = declaration(current_diagnostics, "    nonisolated private static func pruneReports(")

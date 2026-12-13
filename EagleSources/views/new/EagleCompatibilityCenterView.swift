@@ -19,18 +19,23 @@ struct EagleCompatibilityCenterView: View {
         .current
     }
 
+    private var prepareAllowedOnDevice: Bool {
+        support.allowsPrepare && !island.isSimulator
+    }
+
     private var featureAvailability: EagleCompatibilityFeatures {
-        let experimentalWallpapers = EagleWallpaperGalleryAccess.showsExperimentalInstallation
+        let simulator = island.isSimulator
+        let experimentalWallpapers = !simulator && EagleWallpaperGalleryAccess.showsExperimentalInstallation
         return EagleCompatibilityFeatures(
-            prepareAllowed: support.allowsPrepare,
-            effectsReady: accessManager.dsready,
+            prepareAllowed: prepareAllowedOnDevice,
+            effectsReady: !simulator && accessManager.dsready,
             effectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
                 ProcessInfo.processInfo.operatingSystemVersion
             ),
-            sandboxReady: accessManager.sbxready,
+            sandboxReady: !simulator && accessManager.sbxready,
             canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
             experimentalWallpapers: experimentalWallpapers,
-            canAttemptWallpaperInstallation: !experimentalWallpapers &&
+            canAttemptWallpaperInstallation: !simulator && !experimentalWallpapers &&
                 EagleWallpaperGalleryAccess.live.canAttemptInstallation()
         )
     }
@@ -320,23 +325,29 @@ struct EagleCompatibilityCenterView: View {
     }
 
     private var supportTitle: String {
+        if island.isSimulator {
+            return EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
+        }
         switch support.status {
         case .supported:
             return EagleLocalization.text(en: "Supported", es: "Compatible")
         case .testedNeedsMoreTesting:
             return EagleLocalization.text(en: "Limited testing", es: "Pruebas limitadas")
         case .possible:
-            return EagleLocalization.text(en: "Laboratory", es: "Laboratorio")
+            return support.allowsPrepare
+                ? EagleLocalization.text(en: "Laboratory", es: "Laboratorio")
+                : EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
         case .unsupported:
             return EagleLocalization.text(en: "Unsupported", es: "No compatible")
         }
     }
 
     private var supportIcon: String {
-        support.allowsPrepare ? "checkmark.shield.fill" : "xmark.shield.fill"
+        prepareAllowedOnDevice ? "checkmark.shield.fill" : "xmark.shield.fill"
     }
 
     private var supportColor: Color {
+        if !prepareAllowedOnDevice { return .red }
         switch support.status {
         case .supported: return .green
         case .testedNeedsMoreTesting, .possible: return .orange
