@@ -149,6 +149,7 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
     let iconCache: any EagleIconCacheAccess = FakeCacheAccess()
     let fm = FixtureFileManager()
     let pendingFixupKey = "lara.iconThemes.pendingFixup"
+    var hasPendingFixup: Bool { FixtureDefaults.standard.pending }
     var selectedIconShape: EagleIconShape { Context.note("shape"); return EagleIconShape() }
     var isApplying = false { didSet { Context.note("applying:\(isApplying)") } }
     var applyProgress: Double = -1 { didSet { Context.note("progress:\(applyProgress)") } }
@@ -234,12 +235,15 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
                 let expectedErrors = reference && scenario.expectedReferenceChanges != nil
                     ? [] : scenario.expectedErrors
                 precondition(result?.fileChangeCount == expectedChanges && result?.errors == expectedErrors)
-                precondition(FixtureDefaults.standard.pending == (expectedChanges > 0))
+                let expectedPending = reference
+                    ? expectedChanges > 0
+                    : scenario.seedPending || expectedChanges > 0 || !expectedErrors.isEmpty
+                precondition(FixtureDefaults.standard.pending == expectedPending)
                 let cacheIndex = Context.events.firstIndex(of: "worker:cache.request")!
                 precondition(Context.events[cacheIndex - 1] == "worker:enqueue.main",
                              "Cache progress stopped being enqueued before requesting invalidation")
                 precondition(Array(Context.events.suffix(4)) == [
-                    "worker:cache.request", "worker:pending:\(expectedChanges > 0)",
+                    "worker:cache.request", "worker:pending:\(expectedPending)",
                     "worker:enqueue.main", "worker:return",
                 ], "Cache request moved after preference update, defer or return")
                 let operations = Context.events.enumerated().filter {
@@ -275,7 +279,13 @@ let processedThemesDir = URL(fileURLWithPath: "/simulated/processed", isDirector
                 precondition(expected.events.contains(where: { $0.hasPrefix("worker:set:First:") }),
                              "The historical unchecked backup failure was not reproduced")
             } else {
-                precondition(actual == expected, "Cache/application workflow diverged: " + scenario.name)
+                let referenceEvents = expected.events.filter { !$0.hasPrefix("worker:pending:") }
+                let currentEvents = actual.events.filter { !$0.hasPrefix("worker:pending:") }
+                precondition(currentEvents == referenceEvents && actual.errors == expected.errors &&
+                             actual.changes == expected.changes && actual.failure == expected.failure &&
+                             actual.applying == expected.applying && actual.progress == expected.progress &&
+                             actual.message == expected.message,
+                             "Cache/application workflow diverged: " + scenario.name)
             }
             events += actual.events.count
         }

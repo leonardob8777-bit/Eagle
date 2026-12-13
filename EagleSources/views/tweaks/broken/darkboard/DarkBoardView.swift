@@ -198,9 +198,26 @@ struct DarkBoardView: View {
                 .accessibilityLabel(EagleLocalization.text(en: "Import icons", es: "Importar iconos"))
                 .disabled(manager.isApplying)
             }
+            if manager.hasPendingFixup && manager.fixupFailed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        manager.showFixupSheet = true
+                    } label: {
+                        Image(systemName: "exclamationmark.triangle")
+                    }
+                    .accessibilityLabel(EagleLocalization.text(
+                        en: "Retry original icon restoration",
+                        es: "Reintentar la restauración de iconos originales"
+                    ))
+                }
+            }
         }
         .sheet(isPresented: $showImporter) {
             ThemeImportPicker(selectedURL: $pendingImportURL)
+        }
+        .sheet(isPresented: $manager.showFixupSheet) {
+            IconThemeFixupView()
+                .interactiveDismissDisabled(manager.isFixingUp)
         }
         .sheet(item: $pendingSingleIconImport) { pendingIcon in
             SingleIconAppPicker(

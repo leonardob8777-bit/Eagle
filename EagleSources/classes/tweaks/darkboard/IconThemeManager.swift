@@ -391,6 +391,7 @@ final class IconThemeManager: ObservableObject {
     @Published var isFixingUp = false
     @Published var fixupProgress: Double = 0
     @Published var fixupMessage = ""
+    @Published var fixupFailed = false
     @Published var showFixupSheet = false
     @Published var selectedIconShape: EagleIconShape {
         didSet {
@@ -525,15 +526,24 @@ final class IconThemeManager: ObservableObject {
         saveSelection()
     }
 
-    func refreshApps() throws {
+    func refreshApps(requireCompleteScan: Bool = false) throws {
         let systemApplicationsURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         let userApplicationsURL = URL(fileURLWithPath: "/var/containers/Bundle/Application", isDirectory: true)
         var dotAppDirs: [URL] = []
 
-        dotAppDirs += (try? fm.contentsOfDirectory(at: systemApplicationsURL, includingPropertiesForKeys: nil)) ?? []
-        let userAppsDir = (try? fm.contentsOfDirectory(at: userApplicationsURL, includingPropertiesForKeys: nil)) ?? []
+        func list(_ directory: URL) throws -> [URL] {
+            do { return try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) }
+            catch {
+                if requireCompleteScan { throw error }
+                return []
+            }
+        }
+        dotAppDirs += try list(systemApplicationsURL)
+        let userAppsDir = try list(userApplicationsURL)
         for folder in userAppsDir {
-            let contents = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            var isDirectory = ObjCBool(false)
+            guard fm.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            let contents = try list(folder)
             if let dotApp = contents.first(where: { $0.pathExtension.lowercased() == "app" }) {
                 dotAppDirs.append(dotApp)
             }
@@ -879,7 +889,10 @@ final class IconThemeManager: ObservableObject {
         }
         iconCache.requestInvalidation()
 
-        UserDefaults.standard.set(changedCount > 0, forKey: pendingFixupKey)
+        // A partial writer can throw before its changed-file count is returned.
+        // Keep any earlier recovery receipt until fixup verifies restoration.
+        UserDefaults.standard.set(hasPendingFixup || changedCount > 0 || !errors.isEmpty,
+                                  forKey: pendingFixupKey)
         return EagleIconApplyResult(errors: errors, fileChangeCount: changedCount)
     }
 
@@ -1062,17 +1075,48 @@ final class IconThemeManager: ObservableObject {
     }
 
     func startPendingFixupIfPossible() {
-        guard hasPendingFixup, !isFixingUp, runtime.isSandboxReady else { return }
+        guard hasPendingFixup, !isFixingUp, !fixupFailed, runtime.isSandboxReady else { return }
         showFixupSheet = true
         startPendingFixup()
     }
 
     func startPendingFixup() {
         guard hasPendingFixup, !isFixingUp else { return }
-        if installedApps.isEmpty {
-            try? refreshApps()
+        guard runtime.isSandboxReady else {
+            fixupFailed = true
+            showFixupSheet = true
+            fixupMessage = EagleLocalization.text(
+                en: "Initialize Eagle access before retrying icon restoration.",
+                es: "Prepara el acceso de Eagle antes de reintentar la restauración de iconos."
+            )
+            return
+        }
+        do { try refreshApps(requireCompleteScan: true) }
+        catch {
+            fixupFailed = true
+            showFixupSheet = true
+            fixupMessage = EagleLocalization.text(
+                en: "Could not scan installed apps. Original icon restoration is still pending: \(error.localizedDescription)",
+                es: "No se pudieron buscar las apps instaladas. La restauración de iconos sigue pendiente: \(error.localizedDescription)"
+            )
+            return
         }
 
+        let apps = installedApps.filter { app in
+            !app.hiddenFromSpringboard && !app.pngIconPaths.isEmpty &&
+                app.pngIconPaths.contains { app.backedUpIconURL(fileName: $0) != nil }
+        }
+        guard !apps.isEmpty else {
+            fixupFailed = true
+            showFixupSheet = true
+            fixupMessage = EagleLocalization.text(
+                en: "No apps with original icon backups were found. Restoration is still pending.",
+                es: "No se encontraron apps con copias de iconos originales. La restauración sigue pendiente."
+            )
+            return
+        }
+
+        fixupFailed = false
         isFixingUp = true
         fixupProgress = 0
         fixupMessage = EagleLocalization.text(
@@ -1080,7 +1124,6 @@ final class IconThemeManager: ObservableObject {
             es: "Restaurando los iconos originales…"
         )
 
-        let apps = installedApps.filter { !$0.hiddenFromSpringboard && !$0.pngIconPaths.isEmpty }
         let appCount = max(Double(apps.count), 1.0)
 
         DispatchQueue.global(qos: .userInitiated).async {
@@ -1109,7 +1152,10 @@ final class IconThemeManager: ObservableObject {
                     )
                     : errors.joined(separator: "\n\n")
                 self.isFixingUp = false
-                UserDefaults.standard.set(false, forKey: self.pendingFixupKey)
+                self.fixupFailed = !errors.isEmpty
+                if errors.isEmpty {
+                    UserDefaults.standard.set(false, forKey: self.pendingFixupKey)
+                }
             }
         }
     }
@@ -1305,11 +1351,15 @@ struct IconThemeFixupView: View {
         NavigationStack {
             VStack(spacing: 20) {
                 Spacer()
-                Image(systemName: manager.isFixingUp ? "gear" : "checkmark.seal")
+                Image(systemName: manager.isFixingUp ? "gear" : manager.fixupFailed ? "exclamationmark.triangle" : "checkmark.seal")
                     .font(.system(size: 64))
-                    .foregroundStyle(manager.isFixingUp ? .orange : .green)
+                    .foregroundStyle(manager.isFixingUp || manager.fixupFailed ? .orange : .green)
 
-                Text(manager.isFixingUp ? "Fixing apps..." : "Fixup complete")
+                Text(manager.isFixingUp
+                     ? EagleLocalization.text(en: "Restoring icons…", es: "Restaurando iconos…")
+                     : manager.fixupFailed
+                         ? EagleLocalization.text(en: "Restoration still pending", es: "La restauración sigue pendiente")
+                         : EagleLocalization.text(en: "Restoration complete", es: "Restauración completada"))
                     .font(.title2.bold())
 
                 Text(manager.fixupMessage.isEmpty ? "Reopen Eagle after respring and initialize SBX so icon backups can be restored." : manager.fixupMessage)
@@ -1322,7 +1372,15 @@ struct IconThemeFixupView: View {
 
                 Spacer()
 
-                Button(manager.isFixingUp ? "Please wait" : "Close") {
+                if manager.fixupFailed && !manager.isFixingUp {
+                    Button(EagleLocalization.text(en: "Retry restoration", es: "Reintentar restauración")) {
+                        manager.startPendingFixup()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Button(manager.isFixingUp
+                       ? EagleLocalization.text(en: "Please wait", es: "Espera")
+                       : EagleLocalization.text(en: "Close", es: "Cerrar")) {
                     manager.dismissFixupSheet()
                 }
                 .buttonStyle(.borderedProminent)
