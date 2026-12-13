@@ -9,6 +9,9 @@ protocol EaglePrepareRunHost: AnyObject, Sendable {
     var kernbase: UInt64 { get set }
     var kernslide: UInt64 { get set }
     func logmsg(_ message: String)
+    func installPrepareEngine(_ engine: any EaglePrepareEngine)
+    nonisolated func enqueueDSLog(_ message: String)
+    nonisolated func enqueueDSProgress(_ progress: Double)
     #if !DISABLE_REMOTECALL
     func quarantineRemoteCall(reason: String)
     #endif
@@ -53,7 +56,10 @@ struct EaglePrepareRunCoordinator {
                         if let previousSession = failedHandoff.take() {
                             store.retainQuarantinedSession(previousSession)
                         }
-                        guard let host else { return }
+                        guard let host else {
+                            completion?(false)
+                            return
+                        }
                         host.dsrunning = false
                         host.dsfailed = true
                         host.quarantineRemoteCall(reason: "Previous remote session could not be cleaned up before Prepare")
@@ -63,6 +69,40 @@ struct EaglePrepareRunCoordinator {
                 }
             }
             #endif
+            DispatchQueue.main.async {
+                guard let host else {
+                    EaglePrepareAttemptJournal.finish(
+                        attemptID,
+                        succeeded: false,
+                        detail: "Prepare host disappeared before native activation"
+                    )
+                    completion?(false)
+                    return
+                }
+                // A future native backend must not replace the old session's
+                // primitives or callbacks while RemoteCall teardown still owns
+                // them. Keep the selected engine pending until cleanup ends.
+                activateAndEnter(
+                    engine: engine, attemptID: attemptID,
+                    host: host, completion: completion
+                )
+            }
+        }
+    }
+
+    private func activateAndEnter(
+        engine: any EaglePrepareEngine,
+        attemptID: String?,
+        host: any EaglePrepareRunHost,
+        completion: ((Bool) -> Void)?
+    ) {
+        host.installPrepareEngine(engine)
+        engine.configureCallbacks(
+            log: { [weak host] message in host?.enqueueDSLog(message) },
+            progress: { [weak host] progress in host?.enqueueDSProgress(progress) }
+        )
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak host] in
             EaglePrepareAttemptJournal.mark(
                 attemptID,
                 stage: .darkSwordRunning,
@@ -71,7 +111,15 @@ struct EaglePrepareRunCoordinator {
             let result = engine.enterNative()
 
             DispatchQueue.main.async {
-                guard let host else { return }
+                guard let host else {
+                    EaglePrepareAttemptJournal.finish(
+                        attemptID,
+                        succeeded: false,
+                        detail: "Prepare host disappeared after native entry"
+                    )
+                    completion?(false)
+                    return
+                }
                 host.dsrunning = false
                 let nativeResult = engine.verifyNativeEntry(returnCode: result)
                 let success = nativeResult.primitiveVerified

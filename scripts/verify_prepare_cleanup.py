@@ -73,6 +73,9 @@ let globallogger = Logger()
 var kernelResult: Int32 = 0
 var primitiveReady = true
 var nativeKernelBase: UInt64 = 1
+var suspendKernel = false
+let nativeEntered = DispatchSemaphore(value: 0)
+let nativeProceed = DispatchSemaphore(value: 0)
 var vfsResult: Int32 = 0
 var vfsReady = true
 var sandboxResult: Int32 = 0
@@ -88,6 +91,7 @@ var nativeSandboxLogCallback: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
 func ds_run() -> Int32 {
     precondition(!Thread.isMainThread, "Native entry must stay on its worker")
     Events.shared.append("ds_run")
+    if suspendKernel { nativeEntered.signal(); nativeProceed.wait() }
     "native callback".withCString { nativeLogCallback?($0) }
     nativeProgressCallback?(0.5)
     return kernelResult
@@ -157,8 +161,16 @@ func sbx_escape(_ proc: UInt64) -> Int32 {
 func vfs_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) { nativeVFSLogCallback = callback }
 func vfs_setprogresscallback(_ callback: @escaping (Double) -> Void) { nativeVFSProgressCallback = callback }
 func sbx_setlogcallback(_ callback: @convention(c) (UnsafePointer<CChar>?) -> Void) { nativeSandboxLogCallback = callback }
-func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) { nativeLogCallback = callback }
-func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) { nativeProgressCallback = callback }
+func ds_set_log_callback(_ callback: @escaping (UnsafePointer<CChar>?) -> Void) {
+    precondition(Thread.isMainThread, "Native callbacks must be configured on the main thread")
+    Events.shared.append("configure.log")
+    nativeLogCallback = callback
+}
+func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) {
+    precondition(Thread.isMainThread, "Native callbacks must be configured on the main thread")
+    Events.shared.append("configure.progress")
+    nativeProgressCallback = callback
+}
 struct EagleDarkSwordSandboxTokens: EagleSandboxTokenAccess {
     func tokenAddress(pid: Int32) -> UInt64? { 0x11 }
     func copyToken(pid: Int32) -> String? { "legacy-token" }
@@ -178,6 +190,9 @@ final class RemoteCall {
     func destroy() -> Int32 {
         precondition(!Thread.isMainThread, "Old-session cleanup must stay on its worker")
         Events.shared.append("destroy.begin"); entered.signal(); proceed.wait()
+        precondition(!Events.shared.all.contains("engine.install"), "Cleanup must retain the old engine")
+        precondition(!Events.shared.all.contains("configure.log"), "Cleanup must retain old callbacks")
+        Events.shared.append("destroy.selected-old")
         Events.shared.append("destroy.end"); return result
     }
 }
@@ -246,7 +261,13 @@ engine_sources = "\n".join(
     )
 )
 swift = swift.replace("final class EagleAccessManager {", engine_sources + "\n@MainActor\nfinal class EagleAccessManager: EaglePrepareStartHost {")
-swift += block("func installPrepareEngine(") + "\n"
+install_engine = block("func installPrepareEngine(")
+assert install_engine.count("prepareEngine = engine") == 1
+swift += install_engine.replace(
+    "prepareEngine = engine",
+    'precondition(Thread.isMainThread, "Engine installation must run on the main thread"); '
+    'Events.shared.append("engine.install"); prepareEngine = engine',
+) + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
 swift += block("func run(completion:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
@@ -285,6 +306,45 @@ if scenario == "journal-unavailable" { journalAvailable = false }
 if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
 if scenario == "build-empty" { systemBuildInput = " \n " }
 if scenario == "build-nil" { systemBuildInput = nil }
+if scenario.hasPrefix("host-disappeared-") {
+    var transient: EagleAccessManager? = EagleAccessManager()
+    let remote = RemoteCall()
+    let nativePending = scenario == "host-disappeared-native"
+    if nativePending { suspendKernel = true } else { transient!.sbProc = remote }
+    if scenario == "host-disappeared-failed-cleanup" { remote.result = -1 }
+    var completions = 0
+    var completion: Bool?
+    transient!.run { result in
+        precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
+        completions += 1
+        completion = result
+    }
+    if nativePending {
+        let nativeDeadline = Date().addingTimeInterval(2)
+        while nativeEntered.wait(timeout: .now()) != .success && Date() < nativeDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        require(Events.shared.all.contains("ds_run"), "Native entry must start")
+    } else {
+        require(remote.entered.wait(timeout: .now() + 2) == .success, "Cleanup must start")
+    }
+    weak var releasedHost: EagleAccessManager?
+    releasedHost = transient
+    transient = nil
+    require(releasedHost == nil, "Coordinator must not retain a disappeared host")
+    if nativePending { nativeProceed.signal() } else { remote.proceed.signal() }
+    let deadline = Date().addingTimeInterval(3)
+    while completion == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+    require(completion == false && completions == 1, "Disappeared host must complete failure once")
+    let events = Events.shared.all
+    require(events.last == "failed", "Disappeared host must finish its attempt journal")
+    if !nativePending {
+        require(!events.contains("engine.install") && !events.contains("configure.log") &&
+                !events.contains("ds_run"), "Disappeared host must not activate a new engine")
+    }
+    print("PASS: \(scenario)")
+    return
+}
 let manager = EagleAccessManager.shared
 let legacyComponents = EagleDarkSwordPrepareEngine()
 require(legacyComponents.sandboxTokens.tokenAddress(pid: 1) == 0x11 &&
@@ -376,6 +436,11 @@ if scenario == "state-reset" {
 }
 if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
+    require(manager.dsrunning && !manager.dsready, "Prepare must stay pending with readiness cleared during cleanup")
+    require(!Events.shared.all.contains("engine.install") &&
+            !Events.shared.all.contains("configure.log") &&
+            !Events.shared.all.contains("configure.progress"),
+            "Engine and native callbacks must stay unchanged during cleanup")
     require(!Events.shared.all.contains("ds_run"), "Kernel entry must wait for cleanup")
     if scenario == "pending" {
         require(!Events.shared.all.contains("darkSwordRunning"), "Journal cannot claim DarkSword ran during pending cleanup")
@@ -405,18 +470,35 @@ if scenario == "state-reset" { manager.hasOffsets = false }
 require(!events.contains("journal-owner:replacement"), "Completion must not write another attempt's journal")
 if scenario == "journal-ownership" { manager.prepareAttemptID = "attempt" }
 if blockedRoute {
-    require(completion == false && !events.contains("ds_run") && !events.contains("armed"), "Unregistered or limited route entered Prepare")
+    require(completion == false && !events.contains("ds_run") && !events.contains("armed") &&
+            !events.contains("engine.install") && !events.contains("configure.log"),
+            "Unregistered or limited route entered Prepare")
 } else if scenario == "cleanup-failure" {
-    require(completion == false && manager.rcSafetyLocked && manager.sbProc == nil, "Failed cleanup remains hidden")
+    require(completion == false && !manager.dsready && manager.rcSafetyLocked && manager.sbProc == nil,
+            "Failed cleanup remains hidden")
     require(manager.remoteSessions.quarantinedSessions.contains(where: { $0 === remote }), "Failed cleanup remains retained")
-    require(!events.contains("ds_run"), "Failed cleanup never enters DarkSword")
+    require(events.contains("destroy.selected-old") && !events.contains("engine.install") &&
+            !events.contains("configure.log") && !events.contains("configure.progress") &&
+            !events.contains("ds_run"), "Failed cleanup never activates or enters the new engine")
     require(events.last == "failed" && !events.contains("darkSwordRunning"), "Failed cleanup must finish its journal without claiming kernel entry")
 } else {
     require(events.filter { $0 == "ds_run" }.count == 1, "Exactly one kernel call")
+    require(events.filter { $0 == "engine.install" }.count == 1 &&
+            events.filter { $0 == "configure.log" }.count == 1 &&
+            events.filter { $0 == "configure.progress" }.count == 1,
+            "Engine and native callbacks must be installed exactly once")
     require(events.contains("log:(ds) native callback"), "Native log callback reaches Eagle")
     require(events.contains("progress:0.5"), "Native progress callback reaches Eagle")
-    require(events.firstIndex(of: "darkSwordRunning")! < events.firstIndex(of: "ds_run")!, "Checkpoint immediately precedes kernel entry")
-    if scenario != "no-session" { require(events.firstIndex(of: "destroy.end")! < events.firstIndex(of: "ds_run")!, "Cleanup ordering preserved") }
+    require(events.firstIndex(of: "engine.install")! < events.firstIndex(of: "configure.log")! &&
+            events.firstIndex(of: "configure.log")! < events.firstIndex(of: "configure.progress")! &&
+            events.firstIndex(of: "configure.progress")! < events.firstIndex(of: "darkSwordRunning")! &&
+            events.firstIndex(of: "darkSwordRunning")! < events.firstIndex(of: "ds_run")!,
+            "Install, callback registration, journal, and native entry must remain ordered")
+    if scenario != "no-session" {
+        require(events.firstIndex(of: "destroy.selected-old")! < events.firstIndex(of: "destroy.end")! &&
+                events.firstIndex(of: "destroy.end")! < events.firstIndex(of: "engine.install")!,
+                "Old-session cleanup must finish before engine activation")
+    }
     let expected = scenario != "kernel-failure" && scenario != "invalid-primitive"
     require(completion == expected && manager.dsready == expected && manager.dsfailed != expected, "Kernel result and primitive verification both matter")
     require(events.last == (expected ? "darkSwordReady" : "failed"), "Journal matches actual result")
@@ -542,11 +624,28 @@ print("PASS: \(scenario)")
 }
 MainActor.assumeIsolated { runScenario() }
 '''
+disable_remote_call = "--disable-remotecall" in sys.argv[1:]
+if disable_remote_call and len(sys.argv) > 2:
+    raise SystemExit("--disable-remotecall only supports the no-session fixture")
 with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as directory:
     work = Path(directory)
     code = work / "main.swift"
     code.write_text(swift)
     binary = work / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True, timeout=55)
-    for scenario in sys.argv[1:] or ["no-session", "success", "pending", "cleanup-failure", "kernel-failure", "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure", "unknown-engine", "kernel-stage", "lab-scope-rejected", "journal-ownership", "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route", "admission-busy", "admission-file", "admission-vfs", "admission-sandbox", "admission-remote", "admission-fresh", "admission-native", "admission-locked", "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal", "journal-unavailable"]:
+    compile_args = ["xcrun", "swiftc", "-swift-version", "5"]
+    if disable_remote_call:
+        compile_args.extend(["-D", "DISABLE_REMOTECALL"])
+    subprocess.run(compile_args + [str(code), "-o", str(binary)], check=True, timeout=55)
+    scenarios = (["no-session"] if disable_remote_call else sys.argv[1:] or [
+        "no-session", "success", "pending", "cleanup-failure", "kernel-failure",
+        "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure",
+        "unknown-engine", "kernel-stage", "lab-scope-rejected", "journal-ownership",
+        "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route",
+        "admission-busy", "admission-file", "admission-vfs", "admission-sandbox",
+        "admission-remote", "admission-fresh", "admission-native", "admission-locked",
+        "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal",
+        "journal-unavailable", "host-disappeared-cleanup",
+        "host-disappeared-failed-cleanup", "host-disappeared-native",
+    ])
+    for scenario in scenarios:
         subprocess.run([str(binary), scenario], check=True, timeout=15)

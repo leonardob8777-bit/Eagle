@@ -12,13 +12,10 @@ protocol EaglePrepareStartHost: EaglePrepareRunHost, EaglePrepareSubsystemHost {
     var kaccesserror: String? { get set }
     var testresult: String? { get set }
     var log: String { get set }
-    func installPrepareEngine(_ engine: any EaglePrepareEngine)
     func installPrepareAttempt(_ attemptID: String?)
-    nonisolated func enqueueDSLog(_ message: String)
-    nonisolated func enqueueDSProgress(_ progress: Double)
 }
 
-/// Admits and configures one Prepare attempt before handing it to the execution
+/// Admits and stages one Prepare attempt before handing it to the execution
 /// coordinator. Compatibility selection and the private lab journal policy are
 /// preserved; a rejected request never resets state or starts a new journal.
 @MainActor
@@ -57,7 +54,6 @@ struct EaglePrepareStartCoordinator {
             return
         }
 
-        host.installPrepareEngine(engine)
         resetSubsystemState(host: host)
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteState(store: store, host: host)
@@ -90,10 +86,6 @@ struct EaglePrepareStartCoordinator {
         host.dsprogress = 0.0
         host.log = ""
 
-        engine.configureCallbacks(
-            log: { [weak host] message in host?.enqueueDSLog(message) },
-            progress: { [weak host] progress in host?.enqueueDSProgress(progress) }
-        )
         EaglePrepareRunCoordinator().start(
             engine: engine, previousSession: previousRemoteCallSession,
             attemptID: attemptID, store: store, host: host,
