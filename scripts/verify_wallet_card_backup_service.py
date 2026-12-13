@@ -30,6 +30,20 @@ assert "No changes were made." in image_apply and "No changes were made." in jso
 assert image_apply.index("fileAccess.writePreferLocal(") < image_apply.index("observed == data")
 assert image_apply.index("observed == data") < image_apply.index("themeSelection.markApplied(")
 assert "CardThemeGalleryView(" in current and "onRestoreOriginal:" in current
+styles = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
+card_engine = styles.split("enum CompleteCardStyleEngine {", 1)[1].split("enum CompleteWallpaperStyleEngine {", 1)[0]
+card_apply = card_engine.split("    static func apply(imageData: Data) throws {", 1)[1].split("    static func restoreOriginal()", 1)[0]
+card_restore = card_engine.split("    static func restoreOriginal() throws -> Bool {", 1)[1].split("    private static func firstCard()", 1)[0]
+card_undo = card_engine.split("    static func restoreSnapshot(", 1)[1].split("    static func previewImage(", 1)[0]
+card_writer = card_engine.split("    private static func verifiedWrite(", 1)[1].split("    private static func clearCache(", 1)[0]
+assert card_apply.index("backupService.saveIfMissing(") < card_apply.index("backupService.readVerifiedBackup(") < card_apply.index("try verifiedWrite(imageData") < card_apply.index("clearCache(for: card)")
+assert card_restore.index("readVerifiedBackup(") < card_restore.index("try verifiedWrite(data") < card_restore.index("clearCache(for: card)")
+assert "files.vfsFileSize(backup) >= 0" in card_restore
+assert card_undo.index("try verifiedWrite(file.data") < card_undo.index("clearCache(for:")
+assert "EagleVerifiedFileTransaction.run(" in card_writer
+assert "manager.overwriteFile(target: path, data: $0).ok" in card_writer
+assert "files.readCompletePreferLocal(path: path" in card_writer
+assert card_writer.index("EagleVerifiedFileTransaction.run(") < card_writer.index("guard outcome == .applied || outcome == .alreadyDesired")
 print("PASS: Wallet backup and readback gate precede success and gallery state", flush=True)
 
 swift = r'''
@@ -38,9 +52,10 @@ import Foundation
     var vfsready = false
     var reads: [(String, Int)] = []
     var writes: [(String, Data)] = []
+    var sizes: [String: Int64] = [:]
     var readResult: Data? = Data([8, 9])
     var writeResult = false
-    func vfssize(path: String) -> Int64 { readResult.map { Int64($0.count) } ?? -1 }
+    func vfssize(path: String) -> Int64 { sizes[path] ?? -1 }
     func vfsread(path: String, maxSize: Int) -> Data? {
         reads.append((path, maxSize))
         return readResult
@@ -83,12 +98,32 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(unreadable == .failed, "Unreadable source fails backup")
         require(!FileManager.default.fileExists(atPath: missingBackup.path), "Missing source creates no backup")
         manager.vfsready = true
+        manager.sizes[missing.path] = 2
         let fromVFS = service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
         require(fromVFS == .created, "VFS source can create backup")
         require(manager.reads.count == 1 && manager.reads[0].0 == missing.path && manager.reads[0].1 == 512 * 1024,
                 "VFS source path and limit forwarded")
         let vfsBackup = try Data(contentsOf: missingBackup)
         require(vfsBackup == Data([8, 9]), "VFS source can be backed up locally")
+        let hiddenBackup = root.appendingPathComponent("native-only.backup")
+        var hiddenWrites = 0
+        let hiddenFiles = EagleWalletCardFileAccess(
+            vfsReady: { true },
+            vfsRead: { path, _ in path == hiddenBackup.path ? original : nil },
+            vfsWrite: { _, _ in hiddenWrites += 1; return true },
+            vfsFileSize: { path in path == hiddenBackup.path ? Int64(original.count) : -1 }
+        )
+        let hiddenService = EagleWalletCardBackupService(files: hiddenFiles, defaults: defaults)
+        require(!FileManager.default.fileExists(atPath: hiddenBackup.path), "Native-only fixture is absent locally")
+        require(hiddenService.saveIfMissing(source: source.path, backup: hiddenBackup.path, maximumSize: 4096) == .existing,
+                "VFS-visible original is recognized despite local invisibility")
+        require(hiddenWrites == 0, "Existing native-only original is never overwritten")
+        var shortFiles = hiddenFiles
+        shortFiles.vfsFileSize = { path in path == hiddenBackup.path ? Int64(original.count + 1) : -1 }
+        let shortService = EagleWalletCardBackupService(files: shortFiles, defaults: defaults)
+        require(shortService.saveIfMissing(source: source.path, backup: hiddenBackup.path, maximumSize: 4096) == .failed,
+                "Incomplete native-only backup stops the edit")
+        require(hiddenWrites == 0, "Incomplete native-only backup is preserved untouched")
         let deniedBackup = root.appendingPathComponent("absent-parent/card.png.backup")
         let denied = service.saveIfMissing(source: source.path, backup: deniedBackup.path, maximumSize: 16 * 1024 * 1024)
         require(denied == .failed, "Failed local and VFS write fails backup")
@@ -111,6 +146,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(service.saveIfMissing(source: source.path, backup: emptyBackup.path, maximumSize: 4096) == .failed,
                 "Empty existing backup blocks edits")
         manager.readResult = Data([8])
+        manager.sizes[missing.path] = 10
         var incomplete = files
         incomplete.vfsFileSize = { _ in 10 }
         require(incomplete.readCompletePreferLocal(path: missing.path, maximumSize: 4096) == nil,

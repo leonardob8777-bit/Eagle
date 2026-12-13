@@ -1704,8 +1704,7 @@ enum CompleteCardStyleEngine {
     }
 
     static func restoreSnapshot(_ file: CompleteStyleFileSnapshot) throws {
-        let result = EagleAccessManager.shared.overwriteFile(target: file.path, data: file.data)
-        guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
+        try verifiedWrite(file.data, to: file.path)
         clearCache(for: CardTarget(
             imagePath: file.path,
             directoryPath: URL(fileURLWithPath: file.path).deletingLastPathComponent().path
@@ -1739,25 +1738,29 @@ enum CompleteCardStyleEngine {
         }
 
         let backup = card.imagePath + ".backup"
-        if !FileManager.default.fileExists(atPath: backup) {
-            guard let original = read(card.imagePath, maximumSize: 20 * 1024 * 1024),
-                  write(backup, data: original),
-                  FileManager.default.fileExists(atPath: backup) else {
-                throw CompleteStyleEngineError.cardBackupFailed
-            }
+        let backupService = EagleWalletCardBackupService(files: cardFiles)
+        guard backupService.saveIfMissing(
+            source: card.imagePath, backup: backup, maximumSize: 20 * 1024 * 1024
+        ) != .failed,
+            let backupData = backupService.readVerifiedBackup(path: backup, maximumSize: 20 * 1024 * 1024),
+            UIImage(data: backupData) != nil else {
+            throw CompleteStyleEngineError.cardBackupFailed
         }
 
-        let result = EagleAccessManager.shared.overwriteFile(target: card.imagePath, data: imageData)
-        guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
+        try verifiedWrite(imageData, to: card.imagePath)
         clearCache(for: card)
     }
 
     static func restoreOriginal() throws -> Bool {
         guard let card = firstCard() else { return false }
         let backup = card.imagePath + ".backup"
-        guard let data = read(backup, maximumSize: 20 * 1024 * 1024) else { return false }
-        let result = EagleAccessManager.shared.overwriteFile(target: card.imagePath, data: data)
-        guard result.ok else { throw CompleteStyleEngineError.cardWriteFailed(result.message) }
+        let files = cardFiles
+        guard FileManager.default.fileExists(atPath: backup) ||
+            (files.vfsReady() && files.vfsFileSize(backup) >= 0) else { return false }
+        guard let data = EagleWalletCardBackupService(files: files).readVerifiedBackup(
+            path: backup, maximumSize: 20 * 1024 * 1024
+        ), UIImage(data: data) != nil else { throw CompleteStyleEngineError.cardBackupFailed }
+        try verifiedWrite(data, to: card.imagePath)
         clearCache(for: card)
         return true
     }
@@ -1920,25 +1923,47 @@ enum CompleteCardStyleEngine {
         }
     }
 
-    private static func read(_ path: String, maximumSize: Int) -> Data? {
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
-            return data.count <= maximumSize ? data : nil
-        }
-        return EagleAccessManager.shared.vfsready
-            ? EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize)
-            : nil
+    private static var cardFiles: EagleWalletCardFileAccess {
+        let manager = EagleAccessManager.shared
+        return EagleWalletCardFileAccess(
+            vfsReady: { manager.sbxready || manager.vfsready },
+            vfsRead: { path, maximumSize in
+                manager.vfsread(path: path, maxSize: maximumSize)
+            },
+            vfsWrite: { path, data in
+                manager.overwriteFile(target: path, data: data).ok
+            },
+            vfsFileSize: { manager.vfssize(path: $0) }
+        )
     }
 
-    private static func write(_ path: String, data: Data) -> Bool {
-        do {
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-            return true
-        } catch {
-            // Files outside the app container need Eagle's privileged writer.
-        }
+    private static func read(_ path: String, maximumSize: Int) -> Data? {
+        cardFiles.readCompletePreferLocal(path: path, maximumSize: maximumSize)
+    }
 
-        let result = EagleAccessManager.shared.overwriteFile(target: path, data: data)
-        return result.ok
+    private static func verifiedWrite(_ desired: Data, to path: String) throws {
+        let maximumSize = 20 * 1024 * 1024
+        guard !desired.isEmpty, desired.count <= maximumSize,
+              let previous = read(path, maximumSize: maximumSize) else {
+            throw CompleteStyleEngineError.cardWriteFailed(EagleLocalization.text(
+                en: "The current card design could not be read. No changes were made.",
+                es: "No se pudo leer el diseño actual de la tarjeta. No se realizó ningún cambio."
+            ))
+        }
+        let files = cardFiles
+        let manager = EagleAccessManager.shared
+        let outcome = EagleVerifiedFileTransaction.run(
+            previous: previous,
+            desired: desired,
+            write: { manager.overwriteFile(target: path, data: $0).ok },
+            read: { files.readCompletePreferLocal(path: path, maximumSize: maximumSize) }
+        )
+        guard outcome == .applied || outcome == .alreadyDesired else {
+            throw CompleteStyleEngineError.cardWriteFailed(EagleLocalization.text(
+                en: "The card write could not be verified. The original backup is kept.",
+                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia original."
+            ))
+        }
     }
 
     private static func clearCache(for card: CardTarget) {

@@ -35,7 +35,10 @@ struct EagleWalletCardBackupService {
     }
 
     func saveIfMissing(source: String, backup: String, maximumSize: Int) -> EagleWalletCardBackupResult {
-        if fileManager.fileExists(atPath: backup) {
+        // A protected backup may be invisible to FileManager while still
+        // existing in VFS. Never treat that original as a missing destination.
+        if fileManager.fileExists(atPath: backup) ||
+            (files.vfsReady() && files.vfsFileSize(backup) >= 0) {
             return readVerifiedBackup(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
         }
         guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize) else { return .failed }
