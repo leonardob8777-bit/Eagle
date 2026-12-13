@@ -41,6 +41,38 @@ Un Simulator iOS 26.5 local mostró un proceso SpringBoard mediante
 `launchctl list`. Eso solo confirma que el simulador tiene ese proceso. No
 identifica su host Dock/Island ni valida un iPhone 16 Pro con iOS 26.0.
 
+### Inspección offline de símbolos del Simulator
+
+El runtime local iOS 26.5, build `23F77`, permite leer sus binarios sin iniciar
+el motor. `nm` mostró `SBIconController` y `SBSystemApertureWindow` en
+`SpringBoard.framework`, y `SBHIconManager`, `SBDockView`,
+`SBRootFolderController` y `SBRootFolderView` en `SpringBoardHome.framework`.
+En este último aparecen `SBHIconManager.rootFolderController`,
+`SBHIconManager.dockListView`, `SBRootFolderController.dockListView`,
+`SBRootFolderView.dockView` y `SBDockView.dockListView`.
+
+La ruta actual de Eagle prueba `dockView` en manager, controller y
+rootFolderController antes de `dockListView` en esas instancias. Los símbolos
+del Simulator 26.5 no muestran esos tres primeros métodos. Esto **sugiere**
+una diferencia de topología; no prueba que un método esté ausente en ejecución,
+ni que `dockListView` sea un contenedor visual correcto para el fondo del Dock.
+La clase `SBSystemApertureWindow` también existe, pero su símbolo no demuestra
+que aparezca en la lista de ventanas o tenga la geometría esperada. Por tanto,
+no se amplió ninguna puerta de efectos.
+
+Inspección reproducible en este Mac, solo lectura de archivos:
+
+```sh
+IOS26_RUNTIME_ROOT='/Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+nm -gj "$IOS26_RUNTIME_ROOT/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard" | rg 'OBJC_CLASS_\$_(SBIconController|SBSystemApertureWindow)'
+nm -gj "$IOS26_RUNTIME_ROOT/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome" | rg 'OBJC_CLASS_\$_(SBHIconManager|SBDockView|SBRootFolderController|SBRootFolderView)'
+nm -a "$IOS26_RUNTIME_ROOT/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome" | rg ' [+-]\[[^]]+ (dockView|dockListView|rootFolderController|iconManager)\]'
+```
+
+`SpringBoard.app` enlaza `SpringBoard.framework`, que a su vez enlaza
+`SpringBoardHome.framework` en ese runtime. Los binarios del Simulator 26.5 no
+son evidencia de una build 26.0 en un iPhone real.
+
 ## Evidencia pendiente para ampliar la puerta
 
 1. Obtener el resumen de soporte del iPhone de prueba con modelo y build iOS
