@@ -304,7 +304,7 @@ rechazaron sin escribir en ese laboratorio. La ruta de producción no cambió:
 siguen faltando el dueño de sesión y los recibos de las inyecciones, limpiezas
 y CPU iOS 16. El laboratorio no demuestra el layout real de un iPhone.
 
-## Ronda integrada del 14 de diciembre: medios y fallos tempranos
+## Ronda integrada del 14 de diciembre: medios, fallos tempranos y diagnóstico
 
 `b5121370` reutilizó el copiador acotado de Eagle para los videos elegidos en
 PhotosPicker. La copia se limita al tamaño validado y a 120 MiB, no sigue
@@ -325,6 +325,13 @@ cuerpos reales, pero no acreditan offsets incorrectos no nulos ni restauración
 de un handler. Una revisión independiente no encontró regresiones bloqueantes
 en estos cortes.
 
+`311ebb80` y `0b044c9c` [serializaron la captura y la salida del logger](eagle-logger-output-lock-2026-12-14.md).
+Dos cierres simultáneos no pueden cerrar el pipe de una captura nueva. El
+logger duplica el descriptor original antes de emitir y escribe fuera del
+bloqueo del archivo, así que un pipe lleno no detiene cierre ni recaptura.
+El fixture real cubre esos dos casos, un callback pendiente y la persistencia
+síncrona al archivo. La revisión independiente aprobó el corte estrecho.
+
 En el código final, `verify_release_suite.py` pasó **352/352** con ocho
 exclusiones declaradas. Compilaron las variantes Release iOS sin firma normal
 y privada `EAGLE_A18_PREPARE_LAB`; ambos ejecutables son Mach-O `arm64e`,
@@ -332,10 +339,11 @@ incluyen `libxpf` y no incluyen `libgrabkernel2`. La matriz de Prepare pasó
 **50/50**. No se creó IPA ni se ejecutaron Prepare, Apply o Restore en iPhone.
 La caracterización de cierre PAC permanece en la rama aislada
 `experiment/eagle-pac-cleanup-receipt-2026-12-14` (`2c32a799`): un cierre
-incierto aún puede devolverse como firma válida. Tampoco se corrigió la
-concurrencia del logger de kernelcache: la captura corre en segundo plano y
-Xcode advierte llamadas al actor principal; el descriptor de salida requiere
-serialización con su ciclo de vida antes de mover esa ruta.
+incierto aún puede devolverse como firma válida. La corrección del descriptor
+no resuelve el aislamiento de actor: la captura de kernelcache corre en
+segundo plano y Xcode advierte llamadas al logger del actor principal. Mover
+esas llamadas sin perder la escritura inmediata exige separar un sink de
+archivo seguro de la presentación UI.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
@@ -344,7 +352,7 @@ serialización con su ciclo de vida antes de mover esa ruta.
 | PAC/RemoteCall | Conectar a Mach los recibos aislados de hilo/puerto/pila y opciones de thread con parada y vida verificables; firma completa antes de publicar PC/LR, recuperación o cuarentena en ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos en `experiment/eagle-pac-state-transaction` aún no están conectados y la escritura nativa modifica bloques de 32 bytes. |
 | `EXC_GUARD` | Recibo por hilo y CPU, escrituras y restauración con lectura posterior, resultado incierto propagado por inyección y limpieza, incluido iOS 16. | Las funciones actuales no verifican todas las escrituras y limpiezas. |
 | Captura de kernelcache | Adquirir y liberar ambos vnodes con semántica verificada por build; una transacción que abarque redirect, copia, restauración, publicación, XPF y backup. | Un puntero de vnode sin referencia puede reciclarse; un `Bool` de escritura no demuestra reversión. |
-| Diagnóstico de Prepare | Serializar el logger y su descriptor de salida durante captura, cierre y reinicio; separar el acceso a boot manifest de la UI del actor principal. | La captura corre fuera del actor principal y los avisos de Xcode reflejan una carrera posible con el cierre del diagnóstico. |
+| Diagnóstico de Prepare | Separar un sink síncrono de archivo de la presentación UI del actor principal y migrar captura y boot manifest a ese puente. | La captura corre fuera del actor principal; los avisos de Xcode persisten aunque el cierre del descriptor ya esté serializado. |
 | Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 378 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
 | Renderer iOS 26 | Definir host, geometría, formato y Restore por superficie y build. Mantener una ruta de laboratorio con PID, sesión, lectura posterior y cuarentena. | La inspección offline de iOS 26.5 no identifica el host de un iPhone con 26.0; la sonda previa usa inyección de hilo y no es pasiva. |
 
