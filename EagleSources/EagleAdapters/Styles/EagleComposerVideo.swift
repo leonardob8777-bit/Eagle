@@ -2,7 +2,6 @@ import AVFoundation
 import CoreTransferable
 import Darwin
 import Foundation
-import os
 import UIKit
 import UniformTypeIdentifiers
 
@@ -166,57 +165,78 @@ nonisolated struct EagleComposerMovie: Transferable, Sendable {
 }
 
 nonisolated enum EagleComposerVideo {
-    private struct FrameBatch: Sendable {
-        var remaining: Int
-        var candidates: [UIImage] = []
-        var error: (any Error)?
+    private struct CandidateFrame: @unchecked Sendable {
+        let image: CGImage
+    }
+
+    private final class GeneratorCancellation: @unchecked Sendable {
+        let generator: AVAssetImageGenerator
+        init(_ generator: AVAssetImageGenerator) { self.generator = generator }
+        func cancel() { generator.cancelAllCGImageGeneration() }
     }
 
     static func bestFrame(from url: URL) async throws -> UIImage {
+        try Task.checkCancellation()
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration)
+        try Task.checkCancellation()
         guard duration.seconds.isFinite, duration.seconds > 0 else {
             throw EagleComposerError.videoFrameFailed
         }
 
         let fractions: [Double] = [0.08, 0.20, 0.34, 0.50, 0.66, 0.80, 0.92]
-        let times = fractions.map {
-            NSValue(time: CMTime(
+        let ticks = Set(fractions.map {
+            CMTime(
                 seconds: min(max(0, duration.seconds * $0), max(0, duration.seconds - 0.001)),
                 preferredTimescale: 600
-            ))
-        }
+            ).value
+        })
+        let times = ticks.sorted().map { NSValue(time: CMTime(value: $0, timescale: 600)) }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 1600, height: 1600)
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
 
-        return try await withCheckedThrowingContinuation { continuation in
-            let batch = OSAllocatedUnfairLock(initialState: FrameBatch(remaining: times.count))
-            generator.generateCGImagesAsynchronously(forTimes: times) {
-                _, image, _, result, error in
-                let completed = batch.withLock { state -> FrameBatch? in
-                    if result == .succeeded, let image {
-                        state.candidates.append(UIImage(cgImage: image).composerNormalized)
-                    } else {
-                        state.error = error ?? state.error
-                    }
-                    state.remaining -= 1
-                    return state.remaining == 0 ? state : nil
-                }
-
-                if let completed {
-                    let ranked = completed.candidates.map {
-                        (image: $0, score: EagleComposerFocusAnalyzer.videoFrameScore($0))
-                    }
-                    if let best = ranked.max(by: { $0.score < $1.score }) {
-                        continuation.resume(returning: best.image)
-                    } else {
-                        continuation.resume(throwing: completed.error ?? EagleComposerError.videoFrameFailed)
+        let cancellation = GeneratorCancellation(generator)
+        let batch = EagleComposerFrameBatch<CandidateFrame>(
+            expectedKeys: ticks,
+            fallbackError: EagleComposerError.videoFrameFailed,
+            cancelGeneration: { cancellation.cancel() }
+        )
+        let frames = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                batch.start(continuation) {
+                    generator.generateCGImagesAsynchronously(forTimes: times) { [weak batch]
+                        requested, image, _, result, error in
+                        let key = CMTimeConvertScale(
+                            requested, timescale: 600, method: .roundHalfAwayFromZero
+                        ).value
+                        batch?.receive(
+                            key: key,
+                            frame: result == .succeeded ? image.map(CandidateFrame.init) : nil,
+                            error: error
+                        )
                     }
                 }
             }
+        } onCancel: {
+            batch.cancel()
         }
+        try Task.checkCancellation()
+        var best: (image: UIImage, score: Double)?
+        for frame in frames {
+            try Task.checkCancellation()
+            let image = UIImage(cgImage: frame.image).composerNormalized
+            let score = EagleComposerFocusAnalyzer.videoFrameScore(image)
+            if let current = best {
+                if score > current.score { best = (image, score) }
+            } else {
+                best = (image, score)
+            }
+        }
+        guard let best else { throw EagleComposerError.videoFrameFailed }
+        try Task.checkCancellation()
+        return best.image
     }
 }

@@ -77,6 +77,7 @@ extension UIImage {
             "-warnings-as-errors", "-typecheck", "-target", "arm64-apple-ios16.0",
             "-sdk", sdk,
             str(ROOT / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+            str(ROOT / app_source_path("EagleAdapters/Styles/EagleComposerFrameBatch.swift")),
             str(ROOT / app_source_path("EagleAdapters/Styles/EagleComposerVideo.swift")),
             str(ROOT / app_source_path("EagleAdapters/Styles/EagleComposerMediaImport.swift")),
             str(stub),
