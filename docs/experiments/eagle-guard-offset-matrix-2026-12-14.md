@@ -7,11 +7,12 @@ Rama aislada `experiment/eagle-guard-offset-matrix-2026-12-14`, derivada de
 ## Hallazgo reproducido
 
 `scripts/verify_guard_exception_offset_matrix.py` extrae de `offsets_init()`
-las **70 asignaciones reales** a los cuatro offsets de excepción y conserva
+las **115 asignaciones reales** a los cuatro offsets de excepción y `thread.ast`, y conserva
 sus condiciones `if`. Compila el fragmento como C y lo ejecuta para 16
 versiones de iOS y ocho perfiles de familia CPU. El verificador exige que
 la extracción cubra todas las asignaciones y que `thread.m` siga usando los
-campos analizados. La matriz es sintética: una combinación en ella no equivale
+campos analizados. El offset AST alimenta también el fixture de recibos con
+las distancias de los campos del código activo. La matriz es sintética: una combinación en ella no equivale
 a soporte real de modelo, build o efecto.
 
 | Versión | Familia | `code` | `os_reason` | `exception_type` | Geometría |

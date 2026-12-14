@@ -24,11 +24,25 @@ TARGETS = (
     "off_thread_mach_exc_info_code",
     "off_thread_mach_exc_info_os_reason",
     "off_thread_mach_exc_info_exception_type",
+    "off_thread_ast",
 )
 TARGET_RE = re.compile(r"^\s*(" + "|".join(TARGETS) + r")\s*=\s*[^;]+;\s*$")
 IF_RE = re.compile(r"^\s*if\s*\((.*)\)\s*\{\s*$")
 FLAG_RE = re.compile(r"(?:bool\s+isA\w+|gIsA18Above)\s*=.*?;", re.S)
 CPU_RE = re.compile(r"CPUFAMILY_ARM_[A-Z0-9_]+")
+SAMPLES = {
+    "A10": "CPUFAMILY_ARM_HURRICANE",
+    "A12/baseline": None,
+    "A13": "CPUFAMILY_ARM_LIGHTNING_THUNDER",
+    "A14/M1": "CPUFAMILY_ARM_FIRESTORM_ICESTORM",
+    "A15": "CPUFAMILY_ARM_BLIZZARD_AVALANCHE",
+    "A16": "CPUFAMILY_ARM_EVEREST_SAWTOOTH",
+    "A17": "CPUFAMILY_ARM_COLL",
+    "A18": "CPUFAMILY_ARM_TUPAI",
+}
+VERSIONS = ("16.0.0", "17.0.0", "17.1.0", "17.4.0", "18.0.0", "18.1.0",
+            "18.3.0", "18.4.0", "18.4.1", "18.5.0", "18.5.1", "18.6.0",
+            "18.6.2", "18.7.1", "26.0.0", "26.0.1")
 
 
 @dataclass
@@ -144,7 +158,7 @@ def build_harness(source: str) -> tuple[str, int]:
         "  bool isIOS16 = SYSTEM_VERSION_LESS_THAN(\"17.0\");",
         "  (void)isA16Above; (void)isIOS16;",
         *[line.replace('@"', '"') for line in assignments],
-        "  printf(\"%u %u %u %u\\n\", " + ", ".join(TARGETS) + ");",
+        "  printf(\"" + " ".join(["%u"] * len(TARGETS)) + "\\n\", " + ", ".join(TARGETS) + ");",
         "  return 0;",
         "}",
     ])
@@ -168,19 +182,6 @@ def main() -> int:
     harness, count = build_harness(source)
     cpu_names = sorted(set(CPU_RE.findall(harness)))
     cpu_ids = {name: str(index) for index, name in enumerate(cpu_names, 1)}
-    samples = {
-        "A10": "CPUFAMILY_ARM_HURRICANE",
-        "A12/baseline": None,
-        "A13": "CPUFAMILY_ARM_LIGHTNING_THUNDER",
-        "A14/M1": "CPUFAMILY_ARM_FIRESTORM_ICESTORM",
-        "A15": "CPUFAMILY_ARM_BLIZZARD_AVALANCHE",
-        "A16": "CPUFAMILY_ARM_EVEREST_SAWTOOTH",
-        "A17": "CPUFAMILY_ARM_COLL",
-        "A18": "CPUFAMILY_ARM_TUPAI",
-    }
-    versions = ("16.0.0", "17.0.0", "17.1.0", "17.4.0", "18.0.0", "18.1.0",
-                "18.3.0", "18.4.0", "18.4.1", "18.5.0", "18.5.1", "18.6.0",
-                "18.6.2", "18.7.1", "26.0.0", "26.0.1")
     anomalies = []
     with tempfile.TemporaryDirectory(prefix="eagle-guard-offsets-") as temp:
         c_file = Path(temp) / "matrix.c"
@@ -189,16 +190,16 @@ def main() -> int:
         subprocess.run(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-variable",
                         str(c_file), "-o", str(binary)], check=True)
         print(f"Compiled {count} actual exception offset assignments from {OFFSETS.relative_to(ROOT)}")
-        print("version  family        legacy       code   reason type   geometry")
-        for version in versions:
-            for family, cpu_name in samples.items():
+        print("version  family        legacy       code   reason type  ast    geometry")
+        for version in VERSIONS:
+            for family, cpu_name in SAMPLES.items():
                 cpu_id = cpu_ids[cpu_name] if cpu_name else "999"
                 result = subprocess.run([str(binary), version, cpu_id], check=True, capture_output=True, text=True)
-                legacy, code, reason, kind = map(int, result.stdout.split())
+                legacy, code, reason, kind, ast = map(int, result.stdout.split())
                 modern = tuple(map(int, version.split('.'))) >= (18, 4, 0)
                 aligned = code % 8 == 0 and reason == code - 8 and kind == code - 4
                 state = "ok" if not modern or aligned else "MISMATCH"
-                print(f"{version:<8} {family:<13} 0x{legacy:08x} 0x{code:03x} 0x{reason:03x} 0x{kind:03x}  {state}")
+                print(f"{version:<8} {family:<13} 0x{legacy:08x} 0x{code:03x} 0x{reason:03x} 0x{kind:03x} 0x{ast:03x}  {state}")
                 if modern and not aligned:
                     anomalies.append((version, family, code, reason, kind))
                 if not modern and legacy == 0:

@@ -1,9 +1,10 @@
 #include "../EagleSources/kexploit/TaskRop/EagleGuardReceiptCandidate.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define BYTE_BASE UINT64_C(0x100)
-#define BYTE_COUNT 0x200
+#define BYTE_COUNT 0x1000
 
 typedef struct {
     EGPlan plan;
@@ -353,7 +354,96 @@ static void test_span_overflow(void) {
     }
 }
 
-int main(void) {
+// Exercise the same offsets selected by offsets_init(), supplied by the
+// compiled source-path matrix. The byte array models real field distances
+// and overlapping 32-byte DarkSword spans, not a toy compact layout.
+static void test_source_layout(bool modern, uint32_t legacy, uint32_t code,
+                               uint32_t reason, uint32_t type, uint32_t ast,
+                               bool use_cpu) {
+    ByteMock mock = {0};
+    mock.plan.thread = BYTE_BASE;
+    mock.plan.tro = UINT64_C(0x5000);
+    mock.plan.ctid = 43;
+    mock.plan.cpu_data = use_cpu ? UINT64_C(0x800) : 0;
+    mock.plan.modern_layout = modern;
+    mock.plan.guard_code = UINT64_C(0x1234567890abcdef);
+    EGLayoutOffsets layout = {
+        .modern_layout = modern,
+        .code_offset = modern ? code : legacy,
+        .reason_offset = modern ? reason : 0,
+        .type_offset = modern ? type : 0,
+        .ast_offset = ast,
+        .pending_ast_offset = use_cpu ? 0x4c : 0
+    };
+    mock.plan.code_address = mock.plan.thread + layout.code_offset;
+    mock.plan.reason_address = modern ? mock.plan.thread + reason : 0;
+    mock.plan.type_address = modern ? mock.plan.thread + type : 0;
+    mock.plan.ast_address = mock.plan.thread + ast;
+    mock.plan.pending_ast_address = use_cpu ? mock.plan.cpu_data + 0x4c : 0;
+    for (size_t i = 0; i < sizeof(mock.bytes); i++) {
+        mock.bytes[i] = (uint8_t)(i ^ 0x5a);
+    }
+    if (modern) {
+        assert(byte_range(mock.plan.reason_address, EG_WRITE_SPAN_SIZE));
+        assert(byte_range(mock.plan.type_address, EG_WRITE_SPAN_SIZE));
+        put32(&mock, mock.plan.reason_address, 5);
+        put32(&mock, mock.plan.type_address, 7);
+    }
+    assert(byte_range(mock.plan.code_address, EG_WRITE_SPAN_SIZE));
+    assert(byte_range(mock.plan.ast_address, EG_WRITE_SPAN_SIZE));
+    put64(&mock, mock.plan.code_address, 0);
+    put32(&mock, mock.plan.ast_address, 0x40);
+    if (use_cpu) put32(&mock, mock.plan.pending_ast_address, 0x80);
+
+    EGPlan built = {0};
+    bool expected_valid = !modern ||
+        (code >= 8 && reason == code - 8 && type == code - 4);
+    bool accepted = eg_build_plan(&built, &layout, mock.plan.thread,
+                                  mock.plan.cpu_data, mock.plan.guard_code,
+                                  &byte_ops, &mock);
+    assert(accepted == expected_valid);
+    if (!accepted) {
+        assert(mock.writes == 0);
+        EGReceipt rejected = {0};
+        assert(eg_capture(&rejected, &mock.plan, &byte_ops, &mock) == EG_REJECTED_CLEAN);
+        assert(mock.writes == 0);
+        return;
+    }
+
+    uint8_t original[BYTE_COUNT];
+    memcpy(original, mock.bytes, sizeof(original));
+    EGReceipt receipt = {0};
+    assert(eg_capture(&receipt, &built, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_APPLY_VERIFIED);
+    assert(eg_restore(&receipt, &byte_ops, &mock) == EG_RESTORE_VERIFIED);
+    assert(memcmp(original, mock.bytes, sizeof(original)) == 0);
+
+    // A failed 32-byte transport after a partial mutation must never be
+    // promoted to a clean restoration merely because the field looks valid.
+    mock = (ByteMock){0};
+    mock.plan = built;
+    memcpy(mock.bytes, original, sizeof(original));
+    mock.fail_write_at = 1;
+    mock.partial_mode = 1;
+    memset(&receipt, 0, sizeof(receipt));
+    assert(eg_capture(&receipt, &built, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_UNCERTAIN);
+    assert(eg_restore(&receipt, &byte_ops, &mock) == EG_UNCERTAIN);
+    assert(receipt.state == EG_UNCERTAIN_RETAINED);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 8) {
+        test_source_layout(strtoul(argv[1], NULL, 0) != 0,
+                           (uint32_t)strtoul(argv[2], NULL, 0),
+                           (uint32_t)strtoul(argv[3], NULL, 0),
+                           (uint32_t)strtoul(argv[4], NULL, 0),
+                           (uint32_t)strtoul(argv[5], NULL, 0),
+                           (uint32_t)strtoul(argv[6], NULL, 0),
+                           strtoul(argv[7], NULL, 0) != 0);
+        return 0;
+    }
+    assert(argc == 1);
     test_modern_overlap();
     test_plan_constructor_rejections();
     test_legacy_constructor();
