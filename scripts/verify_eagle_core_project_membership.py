@@ -170,6 +170,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/Files/EagleFileMetadata.swift",
     "EagleAdapters/Files/EagleFilePreviewResources.swift",
     "EagleAdapters/Files/EagleFilePreviewLoader.swift",
+    "EagleAdapters/Files/EagleFileImagePreviewDecoder.swift",
     "EagleAdapters/Files/EagleFileReader.swift",
     "EagleAdapters/Files/EagleFileContentAccess.swift",
     "EagleAdapters/Files/EagleFilePaths.swift",

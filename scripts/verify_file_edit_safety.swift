@@ -4,6 +4,10 @@ nonisolated struct UIImage {
     init?(data: Data) { return nil }
 }
 
+nonisolated enum EagleFileImagePreviewDecoder {
+    static func decode(_ data: Data) -> UIImage? { UIImage(data: data) }
+}
+
 @main struct Checks {
     static func main() throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])

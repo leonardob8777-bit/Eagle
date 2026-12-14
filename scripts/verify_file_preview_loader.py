@@ -56,6 +56,12 @@ import UniformTypeIdentifiers
     adapter_path = app_source_path("EagleAdapters/Files/EagleFilePreviewLoader.swift")
     adapter = (root / adapter_path).read_text()
     assert verify_edit_safety(root)[adapter_path] == expected_adapter, "Preview selection, limits or model changed during extraction"
+    before_downsampling = subprocess.check_output(
+        ["git", "show", f"75e32de9:{adapter_path}"], cwd=root, text=True
+    )
+    assert adapter == before_downsampling.replace(
+        "UIImage(data: data)", "EagleFileImagePreviewDecoder.decode(data)"
+    ), "Only the bounded image decoder may differ from the verified preview"
     assert all(symbol not in adapter for symbol in ("santander", "laramgr", "EagleAccessManager", "vfs_", "RemoteCall", "DarkSword"))
     expected_view = view.replace(preview + "\n\n", "", 1).replace("\n" + loaded + "\n", "\n", 1)
     expected_view = expected_view.replace("santanderpreview", "EagleFilePreview").rstrip() + "\n"

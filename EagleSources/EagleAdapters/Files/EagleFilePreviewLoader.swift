@@ -30,7 +30,7 @@ nonisolated enum EagleFilePreviewLoader {
     ) -> EagleLoadedFile {
         if isImage(item) {
             if let data = readData(item.path, 8 * 1024 * 1024),
-               let img = UIImage(data: data) {
+               let img = EagleFileImagePreviewDecoder.decode(data) {
                 return EagleLoadedFile(preview: .image(img), text: "", editable: false)
             }
         }

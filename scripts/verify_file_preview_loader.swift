@@ -10,6 +10,10 @@ nonisolated struct UIImage {
     }
 }
 
+nonisolated enum EagleFileImagePreviewDecoder {
+    static func decode(_ data: Data) -> UIImage? { UIImage(data: data) }
+}
+
 typealias santanderitem = EagleFileItem
 typealias santanderloadedfile = EagleLoadedFile
 

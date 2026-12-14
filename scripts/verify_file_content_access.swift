@@ -9,6 +9,10 @@ nonisolated struct UIImage {
     }
 }
 
+nonisolated enum EagleFileImagePreviewDecoder {
+    static func decode(_ data: Data) -> UIImage? { UIImage(data: data) }
+}
+
 nonisolated final class SyntheticLargeEngine: EagleVFSReadAccess, @unchecked Sendable {
     let size: Int64 = 128 * 1024 * 1024
     private let lock = NSLock()
