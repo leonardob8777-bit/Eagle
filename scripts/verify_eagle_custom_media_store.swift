@@ -199,6 +199,47 @@ enum MediaStoreChecks {
         precondition(secondCleanup.removed == 1 && secondCleanup.scanned <= 256)
         let finalIDs = try store.load().map(\.id)
         precondition(finalIDs == [second.id])
+
+        // Orphan pruning must unlink only a single, still-owned direct file.
+        // It must never recurse into an occupied package name or remove a
+        // hardlink whose other name is outside the media library.
+        let pruningRoot = root.appendingPathComponent("pruning-safety", isDirectory: true)
+        let pruningStore = EagleCustomMediaDiskStore(root: pruningRoot)
+        let live = try pruningStore.save(
+            data: Data([1, 2, 3]), temporaryFile: nil, thumbnail: thumbnail,
+            format: .png, pixelWidth: 10, pixelHeight: 10,
+            duration: nil, for: .dock
+        )
+        let pruningAssets = pruningRoot.appendingPathComponent("Assets", isDirectory: true)
+        let foreign = root.appendingPathComponent("foreign.png")
+        let linkedOrphan = pruningAssets.appendingPathComponent("\(UUID().uuidString).png")
+        try Data([5]).write(to: foreign)
+        precondition(Darwin.link(foreign.path, linkedOrphan.path) == 0)
+        let occupiedPackage = pruningAssets.appendingPathComponent(".import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: occupiedPackage, withIntermediateDirectories: false)
+        let sentinel = occupiedPackage.appendingPathComponent("keep")
+        try Data([6]).write(to: sentinel)
+        let directOrphan = pruningAssets.appendingPathComponent("\(UUID().uuidString).png")
+        try Data([7]).write(to: directOrphan)
+        for url in [foreign, occupiedPackage, directOrphan] {
+            try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: url.path)
+        }
+        let safePruning = try pruningStore.reclaimUnreferencedMedia(now: futureNow)
+        precondition(safePruning.removed == 1 && safePruning.scanned <= 256)
+        precondition(!FileManager.default.fileExists(atPath: directOrphan.path))
+        precondition([foreign, linkedOrphan, sentinel, pruningStore.mediaURL(for: live)].allSatisfy {
+            FileManager.default.fileExists(atPath: $0.path)
+        })
+
+        let replacedName = pruningAssets.appendingPathComponent("\(UUID().uuidString).png")
+        try Data([8]).write(to: replacedName)
+        let ownedName = EagleOwnedFileIdentity(regularFileAt: replacedName)!
+        try FileManager.default.removeItem(at: replacedName)
+        try FileManager.default.createDirectory(at: replacedName, withIntermediateDirectories: false)
+        let replacementSentinel = replacedName.appendingPathComponent("keep")
+        try Data([9]).write(to: replacementSentinel)
+        precondition(!ownedName.removeIfOwned(at: replacedName))
+        precondition(FileManager.default.fileExists(atPath: replacementSentinel.path))
         print("PASS: custom media persistence, stale authorization, symlinks, selective deletion and bounded orphan cleanup")
     }
 }

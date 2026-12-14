@@ -118,7 +118,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
                 var info = stat()
                 let metadata = url.path.withCString { Darwin.lstat($0, &info) }
                 guard metadata == 0,
-                      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { continue }
+                      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                      info.st_nlink == 1 else { continue }
                 // FileManager.copyItem preserves a source's old modification
                 // date. The inode change time stays recent for a new copy,
                 // so an in-flight import must pass both age checks.
@@ -127,11 +128,11 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
                 let changed = TimeInterval(info.st_ctimespec.tv_sec) +
                     TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000
                 guard max(modified, changed) <= deadline.timeIntervalSince1970 else { continue }
-                do {
-                    try fm.removeItem(at: url)
+                // Never use recursive FileManager removal for a name that an
+                // external writer could replace after the age/identity check.
+                // unlink() cannot traverse a substituted directory.
+                if EagleOwnedFileIdentity(info).removeIfOwned(at: url) {
                     removed += 1
-                } catch {
-                    // A failed unlink remains an orphan for a later attempt.
                 }
             }
             if scanned >= maximumScannedEntries || removed >= maximumRemovals { break }

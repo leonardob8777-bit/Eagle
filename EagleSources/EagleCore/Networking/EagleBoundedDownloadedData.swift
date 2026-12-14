@@ -21,12 +21,15 @@ nonisolated struct EagleOwnedFileIdentity: Sendable, Equatable {
         inode = info.st_ino
     }
 
-    func removeIfOwned(at url: URL) {
+    @discardableResult
+    func removeIfOwned(at url: URL) -> Bool {
         var current = stat()
         guard Darwin.lstat(url.path, &current) == 0,
+              (current.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              current.st_nlink == 1,
               current.st_dev == device,
-              current.st_ino == inode else { return }
-        _ = Darwin.unlink(url.path)
+              current.st_ino == inode else { return false }
+        return Darwin.unlink(url.path) == 0
     }
 }
 
