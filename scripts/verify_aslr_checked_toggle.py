@@ -22,6 +22,7 @@ assert "if toggleaslr() == 0" in view
 assert '?? "unknown"' in view and "ASLR change could not be verified" in view
 
 functions = "\n\n".join((
+    declaration(source, "static bool aslr_validated_pflag_offset(uint32_t *offset) {"),
     declaration(source, "bool getaslrstate(void) {"),
     declaration(source, "int toggleaslr(void) {"),
 ))
@@ -36,6 +37,9 @@ fixture = r'''
 #define P_DISABLE_ASLR 0x00001000U
 static const uint64_t launchdAddress = 0x10000;
 uint32_t off_proc_p_flag;
+static const char *systemVersion;
+static bool versionFault;
+static int versionCalls;
 
 typedef enum {
     FaultNone,
@@ -54,6 +58,18 @@ static Fault fault;
 static int lookupCalls, readCalls, writeCalls;
 
 static bool ds_is_ready(void) { return ready; }
+static int sysctlbyname(const char *name, void *oldp, size_t *oldlenp,
+                        void *newp, size_t newlen) {
+    assert(strcmp(name, "kern.osproductversion") == 0);
+    assert(newp == NULL && newlen == 0);
+    versionCalls++;
+    if (versionFault) return -1;
+    size_t size = strlen(systemVersion) + 1;
+    if (!oldp || !oldlenp || *oldlenp < size) return -1;
+    memcpy(oldp, systemVersion, size);
+    *oldlenp = size;
+    return 0;
+}
 static uint64_t procbypid(int pid) {
     assert(pid == 1);
     lookupCalls++;
@@ -86,6 +102,9 @@ static bool ds_kwrite32_checked_compare(uint64_t address, uint32_t expected,
 static void reset(uint32_t flags) {
     ready = true;
     off_proc_p_flag = 0x454;
+    systemVersion = "18.6.2";
+    versionFault = false;
+    versionCalls = 0;
     processAddress = launchdAddress;
     kernelFlags = flags;
     fault = FaultNone;
@@ -94,14 +113,25 @@ static void reset(uint32_t flags) {
 }
 
 static void check_offsets(void) {
-    // Both values assigned by offsets.m must address the chosen proc field.
+    // Exercise the iOS 16 pre-16.4 path and the current-version path.
     reset(0);
+    systemVersion = "16.3.1";
     off_proc_p_flag = 0x25c;
     assert(getaslrstate() && aslrstate && readCalls == 1);
     assert(toggleaslr() == 0 && !aslrstate);
     assert(kernelFlags == P_DISABLE_ASLR && readCalls == 3 && writeCalls == 1);
 
-    const uint32_t invalid[] = {0, 0xfc, 0x25d, 0x804};
+    const char *validVersions[] = {"16.4", "17.7", "18.6.2", "26.0", "26.0.1"};
+    for (size_t i = 0; i < sizeof(validVersions) / sizeof(validVersions[0]); ++i) {
+        reset(0);
+        systemVersion = validVersions[i];
+        assert(getaslrstate() && aslrstate);
+        assert(toggleaslr() == 0 && !aslrstate);
+        assert(readCalls == 3 && writeCalls == 1);
+    }
+
+    // An aligned, in-range override must never reach launchd's proc.
+    const uint32_t invalid[] = {0, 0xfc, 0x25d, 0x804, 0x458, 0x25c};
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
         reset(0);
         off_proc_p_flag = invalid[i];
@@ -110,6 +140,27 @@ static void check_offsets(void) {
         assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
         assert(kernelFlags == 0);
     }
+
+    reset(0);
+    systemVersion = "16.3.1";
+    off_proc_p_flag = 0x454;
+    assert(!getaslrstate() && toggleaslr() == -1);
+    assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
+
+    reset(0);
+    systemVersion = "26.1";
+    assert(!getaslrstate() && toggleaslr() == -1);
+    assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
+
+    reset(0);
+    systemVersion = "18.6.invalid";
+    assert(!getaslrstate() && toggleaslr() == -1);
+    assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
+
+    reset(0);
+    versionFault = true;
+    assert(!getaslrstate() && toggleaslr() == -1);
+    assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
 }
 
 static void check_read_failures(void) {

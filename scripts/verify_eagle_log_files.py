@@ -58,15 +58,20 @@ def verify_sources(root):
             ["git", "show", f"{NATIVE_BASELINES[filename]}:{path}"], cwd=root, text=True
         )
         if filename == "utils.m":
-            # Preserve the whole historical file. Only the two reviewed ASLR
-            # functions and their now-unused fixed-offset constant may differ.
-            # The complete replacement bodies remain hash-pinned.
+            # Preserve the whole historical file. Only the reviewed ASLR helper,
+            # two functions, and their now-unused fixed-offset constant may
+            # differ. Every replacement body remains hash-pinned.
             reviewed = once(reviewed, "static const uint32_t PROC_PFLAG_OFFSET = 0x454;\n", "")
+            offset_helper = declaration(current, "static bool aslr_validated_pflag_offset(uint32_t *offset) {")
+            assert sha256(offset_helper.encode()).hexdigest() == (
+                "b1a3cec8eca65bfd6b720ea3c0b3782bdad2b3307d4e218543ff20f30789b02f"
+            )
+            reviewed = once(reviewed, "bool aslrstate;\n", "bool aslrstate;\n\n" + offset_helper + "\n")
             for old_signature, new_signature, digest in (
                 ("void getaslrstate(void) {", "bool getaslrstate(void) {",
-                 "de5a8c012b4a5466d9bc24cb62bc00d7da1b64cb56a9d3c33a19bf8bdd7c0ce8"),
+                 "9bf04f5f07973d5f599bca2d82e2c4c42997fb3096552322e62e01938dfa8dba"),
                 ("int toggleaslr(void) {", "int toggleaslr(void) {",
-                 "8457e45ed57cc90d927fcab44991706f16899c2aa91a3f48eea48e4ad17b938b"),
+                 "48a3e1dd44f0afba3a821d48b7782cf355c794742332dbcb41e30c66863ffaa4"),
             ):
                 new_body = declaration(current, new_signature)
                 assert sha256(new_body.encode()).hexdigest() == digest, new_signature
