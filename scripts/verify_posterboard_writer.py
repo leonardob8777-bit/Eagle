@@ -62,6 +62,11 @@ extension PosterBoardWriter {
             if let priorLanguages { defaults.set(priorLanguages, forKey: "AppleLanguages") }
             else { defaults.removeObject(forKey: "AppleLanguages") }
         }
+        guard let settingsClass = NSClassFromString("IPSettingsUtilities") as? NSObject.Type else {
+            fatalError("The missing-selector fixture class is not registered")
+        }
+        precondition(!settingsClass.responds(to: NSSelectorFromString("setLanguage:")))
+        precondition(defaults.stringArray(forKey: "AppleLanguages") == ["en"])
         precondition(!PosterBoardWriter.refreshCollections(),
                      "An unavailable private language selector must not be invoked")
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
