@@ -9,8 +9,15 @@ cerrar y poner en `-1` ese mismo descriptor. Si el sistema reciclaba el número
 de descriptor entre ambas operaciones, una línea podía ir a otra salida.
 Un `captureLock` nuevo serializa el ciclo completo de `capture` y
 `stopcapture`, incluso el setter del handler y el cierre del pipe. El
-`fileLock` recursivo existente cubre la transición de descriptores y el
-`write` de `emit`; el orden siempre es `captureLock` antes de `fileLock`.
+`fileLock` recursivo existente cubre la transición de descriptores y la
+duplicación del `ogstdout` usado por `emit`; el orden siempre es
+`captureLock` antes de `fileLock`. `emit` escribe al duplicado fuera del lock,
+de modo que un pipe original lleno no detiene `stopcapture` ni la siguiente
+captura, y el descriptor no puede ser reciclado hacia otra salida. Un
+`outputWriteLock` separado serializa emisores para que un pipe bloqueado no
+acumule duplicados de descriptor. Solo `emit` toma ese lock, siempre antes de
+`fileLock`; capture/stop no lo toman. `log()` todavía puede esperar su propia
+escritura a la consola, como antes.
 Dos llamadas a `stopcapture` no pueden retener un pipe viejo mientras una
 nueva captura publica otro. `log()` conserva su
 escritura síncrona al archivo bajo ese mismo lock. `stopcapture` desactiva el
@@ -22,7 +29,10 @@ del logger histórico salvo el corte contado, ejecuta la implementación Swift
 real y añade doce ciclos de capture/stop con logs concurrentes. Un segundo
 fixture sostiene `captureLock` mientras dos `stopcapture` y un `capture`
 compiten desde workers; ninguno puede cruzar la puerta ni sustituir el pipe
-activo hasta soltarla. Comprueba que
+activo hasta soltarla. Otro caso llena el pipe original, bloquea un `emit`,
+escribe otra línea al pipe capturado para dejar su callback esperando el lock
+de salida, cierra y reabre la captura, y verifica que el mensaje acaba solo
+en el pipe original al drenarlo. Comprueba que
 stdout/stderr siguen abiertos, que un `log()` concluido ya está en el archivo
 y que una ruta de log symlink no altera su destino bajo actividad concurrente.
 Pasaron además los verificadores de archivos de log, historial, escritor

@@ -391,6 +391,100 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         print("PASS: two competing stops and recapture cannot cross the locked lifecycle or close the next pipe")
     }
 
+    static func blockedOriginalOutput(_ root: URL) throws {
+        var first = [Int32](repeating: -1, count: 2)
+        var second = [Int32](repeating: -1, count: 2)
+        precondition(Darwin.pipe(&first) == 0 && Darwin.pipe(&second) == 0)
+        let savedStdout = Darwin.dup(STDOUT_FILENO)
+        precondition(savedStdout >= 0)
+        defer {
+            _ = Darwin.dup2(savedStdout, STDOUT_FILENO)
+            _ = Darwin.close(savedStdout)
+            for fd in first + second where fd >= 0 { _ = Darwin.close(fd) }
+        }
+
+        // Fill the original output pipe so emit must wait for its reader.
+        let flags = Darwin.fcntl(first[1], F_GETFL)
+        precondition(flags >= 0 && Darwin.fcntl(first[1], F_SETFL, flags | O_NONBLOCK) == 0)
+        let filler = [UInt8](repeating: 0x46, count: 4_096)
+        while true {
+            let written = filler.withUnsafeBytes { Darwin.write(first[1], $0.baseAddress, $0.count) }
+            if written > 0 { continue }
+            precondition(written == -1 && errno == EAGAIN, "Could not fill the original output pipe")
+            break
+        }
+        precondition(Darwin.fcntl(first[1], F_SETFL, flags) == 0)
+        precondition(Darwin.dup2(first[1], STDOUT_FILENO) == STDOUT_FILENO)
+        _ = Darwin.close(first[1])
+        first[1] = -1
+
+        let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: root)
+        logger.capture()
+        let emitter = DispatchGroup()
+        emitter.enter()
+        DispatchQueue.global().async {
+            logger.log("blocked original output")
+            emitter.leave()
+        }
+        let recordDeadline = Date().addingTimeInterval(2)
+        while true {
+            if let contents = try? text(root), contents.contains("blocked original output\n") { break }
+            precondition(Date() < recordDeadline, "Background log never wrote the file")
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        precondition(emitter.wait(timeout: .now() + .milliseconds(50)) == .timedOut,
+                     "Fixture did not block the original stdout write")
+
+        // Make the captured pipe's callback wait behind that blocked emit.
+        // stopcapture must neither hold fileLock nor wait indefinitely for it.
+        writePipe("callback behind blocked emit\n", descriptor: STDOUT_FILENO)
+        let callbackDeadline = Date().addingTimeInterval(2)
+        while true {
+            if let contents = try? text(root), contents.contains("callback behind blocked emit\n") { break }
+            precondition(Date() < callbackDeadline, "Captured callback never reached the file log")
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+
+        let stopped = DispatchGroup()
+        stopped.enter()
+        DispatchQueue.global().async { logger.stopcapture(); stopped.leave() }
+        precondition(stopped.wait(timeout: .now() + .seconds(1)) == .success,
+                     "Capture stop waited for a blocked console write")
+        precondition(Darwin.dup2(second[1], STDOUT_FILENO) == STDOUT_FILENO)
+        _ = Darwin.close(second[1])
+        second[1] = -1
+        let recaptured = DispatchGroup()
+        recaptured.enter()
+        DispatchQueue.global().async { logger.capture(); recaptured.leave() }
+        precondition(recaptured.wait(timeout: .now() + .seconds(1)) == .success,
+                     "New capture waited for an old blocked console write")
+        logger.stopcapture()
+        precondition(Darwin.dup2(savedStdout, STDOUT_FILENO) == STDOUT_FILENO)
+
+        // The old emit owns the first pipe, even after stop and a new capture.
+        var received = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        let readFlags = Darwin.fcntl(first[0], F_GETFL)
+        precondition(readFlags >= 0 && Darwin.fcntl(first[0], F_SETFL, readFlags | O_NONBLOCK) == 0)
+        let drainDeadline = Date().addingTimeInterval(2)
+        while Date() < drainDeadline {
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(first[0], $0.baseAddress, $0.count) }
+            if count > 0 { received.append(contentsOf: buffer.prefix(count)); continue }
+            if count == 0 { break }
+            precondition(errno == EAGAIN || errno == EINTR, "Original pipe read failed")
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        precondition(emitter.wait(timeout: .now() + .seconds(1)) == .success,
+                     "Blocked emit did not complete after its original pipe drained")
+        precondition(received.range(of: Data("blocked original output\n".utf8)) != nil,
+                     "Old emit wrote to a recycled descriptor")
+        var secondByte: UInt8 = 0
+        precondition(Darwin.read(second[0], &secondByte, 1) == 0,
+                     "Old emit leaked into the new capture's output pipe")
+        precondition(fcntl(STDOUT_FILENO, F_GETFD) != -1 && fcntl(STDERR_FILENO, F_GETFD) != -1)
+        print("PASS: blocked original stdout cannot hold stop/recapture, and emit stays on its original pipe")
+    }
+
     static func main() async throws {
         let mode = CommandLine.arguments[1]
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
@@ -406,6 +500,7 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         case "public-capture": try await capture(root, publicReference: true)
         case "concurrent-output": try await concurrentOutput(root)
         case "competing-lifecycle": try competingStopAndRecapture(root)
+        case "blocked-original-output": try blockedOriginalOutput(root)
         default: preconditionFailure("Unknown fixture mode")
         }
     }

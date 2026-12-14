@@ -49,6 +49,10 @@ class EagleDiagnosticLogger: ObservableObject {
     // capture/stop may be requested on different queues by old callers.
     // Hold this across pipe teardown, always before fileLock.
     private let captureLock = NSLock()
+    // Only one console write may retain a duplicated destination at a time.
+    // Capture/stop never acquire this lock, so console backpressure cannot
+    // block their descriptor transition.
+    private let outputWriteLock = NSLock()
     private var ogstdout: Int32 = -1
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
@@ -314,12 +318,18 @@ class EagleDiagnosticLogger: ObservableObject {
 
     private func emit(_ message: String) {
         if shouldignore(message) { return }
+        outputWriteLock.lock()
+        defer { outputWriteLock.unlock() }
         fileLock.lock()
-        defer { fileLock.unlock() }
-        guard ogstdout != -1 else { return }
+        // A console or parent pipe may block. Retain this exact destination
+        // while the capture lifecycle changes, then write without its lock.
+        let output = ogstdout == -1 ? -1 : Darwin.fcntl(ogstdout, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)
+        fileLock.unlock()
+        guard output >= 0 else { return }
+        defer { _ = Darwin.close(output) }
         let line = message + "\n"
         line.withCString { ptr in
-            _ = Darwin.write(ogstdout, ptr, strlen(ptr))
+            _ = Darwin.write(output, ptr, strlen(ptr))
         }
     }
 

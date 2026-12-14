@@ -196,7 +196,11 @@ def project_output_lifecycle_lock(expected):
                     "    private let rawDecodeLock = NSLock()\n"
                     "    // capture/stop may be requested on different queues by old callers.\n"
                     "    // Hold this across pipe teardown, always before fileLock.\n"
-                    "    private let captureLock = NSLock()\n")
+                    "    private let captureLock = NSLock()\n"
+                    "    // Only one console write may retain a duplicated destination at a time.\n"
+                    "    // Capture/stop never acquire this lock, so console backpressure cannot\n"
+                    "    // block their descriptor transition.\n"
+                    "    private let outputWriteLock = NSLock()\n")
     expected = once(expected, "    func capture() {\n        if stdoutpipe != nil { return }",
                     "    func capture() {\n        captureLock.lock()\n"
                     "        defer { captureLock.unlock() }\n        fileLock.lock()\n"
@@ -224,11 +228,24 @@ def project_output_lifecycle_lock(expected):
     expected = once(expected, declaration(expected, "    func stopcapture()"), stop)
     expected = once(expected, "    private func emit(_ message: String) {\n"
                     "        if shouldignore(message) { return }\n"
-                    "        guard ogstdout != -1 else { return }",
+                    "        guard ogstdout != -1 else { return }\n"
+                    "        let line = message + \"\\n\"\n"
+                    "        line.withCString { ptr in\n"
+                    "            _ = Darwin.write(ogstdout, ptr, strlen(ptr))",
                     "    private func emit(_ message: String) {\n"
                     "        if shouldignore(message) { return }\n"
-                    "        fileLock.lock()\n        defer { fileLock.unlock() }\n"
-                    "        guard ogstdout != -1 else { return }")
+                    "        outputWriteLock.lock()\n"
+                    "        defer { outputWriteLock.unlock() }\n"
+                    "        fileLock.lock()\n"
+                    "        // A console or parent pipe may block. Retain this exact destination\n"
+                    "        // while the capture lifecycle changes, then write without its lock.\n"
+                    "        let output = ogstdout == -1 ? -1 : Darwin.fcntl(ogstdout, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)\n"
+                    "        fileLock.unlock()\n"
+                    "        guard output >= 0 else { return }\n"
+                    "        defer { _ = Darwin.close(output) }\n"
+                    "        let line = message + \"\\n\"\n"
+                    "        line.withCString { ptr in\n"
+                    "            _ = Darwin.write(output, ptr, strlen(ptr))")
     return expected
 
 
@@ -511,7 +528,7 @@ def main():
         ])
         for mode in ("stream-decoder", "presentation", "rotation", "unsafe-paths",
                      "owned-capture", "public-capture", "concurrent-output",
-                     "competing-lifecycle"):
+                     "competing-lifecycle", "blocked-original-output"):
             fixture = work / mode
             fixture.mkdir()
             run([str(executable), mode, str(fixture)])
