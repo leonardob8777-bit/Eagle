@@ -401,6 +401,17 @@ def verify_sources(repo):
     for marker in ("    init()", "    private func handleScenePhase("):
         current_lifecycle = declaration(root, marker)
         if marker == "    init()":
+            kamui_recovery = '''        // Repair only Eagle's interrupted App Group cache lease before any
+        // gallery action. An unknown symlink or conflicting directory is left
+        // intact and the later access probe will fail closed.
+        do {
+            _ = try EagleKamuiBridge.recoverInterruptedLease()
+        } catch {
+            NSLog("(kamui lease recovery) %@", error.localizedDescription)
+        }
+'''
+            assert current_lifecycle.count(kamui_recovery) == 1, "Kamui lease recovery boundary changed"
+            current_lifecycle = current_lifecycle.replace(kamui_recovery, "", 1)
             language_bootstrap = '''        EagleLanguage.migratePreference(defaults: .standard)
         _language = AppStorage(
             wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
