@@ -154,11 +154,13 @@ La revisión del constructor de plan también encontró que la rama A10 de iOS
 reason/type; el candidato lo rechaza, y esa tupla necesita verificación de
 layout antes de conectar el recibo.
 
-Con el límite de captura integrado, la suite completa terminó **340/340** con
-ocho exclusiones declaradas; incluye captura/publicación de kernelcache,
-Passcode, medios, galerías y los verificadores de simulador. El candidato de
-captura compiló para iOS Release `arm64e` sin firma. No se generó IPA ni se
-ejecutó Prepare, Apply o Restore en un iPhone durante esta ronda.
+Con el límite de captura y la limpieza privada de App Decrypt integrados, la
+suite completa terminó **340/340** con ocho exclusiones declaradas; incluye
+exportación, captura/publicación de kernelcache, Passcode, medios, galerías y
+los verificadores de simulador. La combinación compiló para iOS Release
+`arm64e` sin firma y `file` confirmó el ejecutable Mach-O `arm64e`. No se
+generó IPA ni se ejecutó Prepare, Apply o Restore en un iPhone durante esta
+ronda.
 
 La [auditoría de sesión nativa](eagle-native-backend-session-boundary-2026-12-14.md)
 localizó 381 referencias `ds_*` fuera del adaptador y la ausencia de cierre
