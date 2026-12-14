@@ -345,6 +345,53 @@ segundo plano y Xcode advierte llamadas al logger del actor principal. Mover
 esas llamadas sin perder la escritura inmediata exige separar un sink de
 archivo seguro de la presentación UI.
 
+## Ronda de importaciones y limpieza temporal
+
+La importación de videos de fondos usa la copia acotada existente hasta
+512 MiB. La poda de borradores examina como máximo 256 entradas y elimina
+como máximo ocho archivos propios por directorio e importación; conserva la
+fuente seleccionada, los borradores de la sesión activa y los archivos ajenos.
+Rechaza un directorio raíz que sea un enlace. En carpetas con muchas entradas
+ajenas delante, algunos borradores antiguos pueden permanecer para la limpieza
+del sistema; la ruta heredada `UUID.mov` conserva un nombre ambiguo.
+
+Las fuentes importadas comparten el límite de 64 MiB que ya tenía Apply. Su
+copia comprueba enlaces y destinos ocupados antes de guardarse; la vista de
+biblioteca lee con el mismo límite. El selector solicita acceso al archivo
+escogido y conserva las copias y preferencias anteriores que son archivos
+regulares dentro de la biblioteca.
+
+Composer toma instantáneas privadas de fotos y videos, hasta 512 MiB por
+archivo, antes del análisis. ImageIO comprueba los metadatos de la foto y
+decodifica una miniatura orientada de hasta 4096 píxeles; acepta hasta 32768
+píxeles por lado y 256 millones en total. La prueba incluye un panorama de
+20000 píxeles, videos que crecen durante la copia, archivos malformados,
+colisiones y cancelación. Las tres rutas de medios temporales —Custom Media,
+fondos y Composer— guardan la identidad del archivo creado y solo intentan
+borrarlo al terminar si esa identidad sigue en su ruta. El copiador común
+hace lo mismo al cancelar una descarga o copia; una prueba en vuelo sustituyó
+el destino y comprobó que el archivo sustituto sobrevivió.
+
+Estos límites acotan bytes comprimidos y tamaño de la miniatura; no son una
+medición absoluta del pico de memoria interno de ImageIO o AVFoundation.
+La comprobación de identidad seguida del borrado aún tiene una ventana ante
+una sustitución simultánea; las rutas privadas aleatorias reducen su alcance.
+`EagleComposerVideo.bestFrame` conserva la extracción asíncrona existente sin
+una compuerta de cancelación exactamente una vez. PhotosPicker, los efectos
+aplicados y Restore todavía necesitan prueba en un iPhone real.
+
+Con los cinco commits integrados hasta `42759bc1`,
+`verify_release_suite.py` terminó **354/354** con ocho exclusiones declaradas.
+`verify_prepare_matrices.sh` pasó **50/50**. Compilaron las variantes Release
+iOS sin firma normal y privada `EAGLE_A18_PREPARE_LAB`; `file` identificó los
+dos ejecutables como Mach-O `arm64e`. El verificador de los dos bundles
+confirmó que incluyen `libxpf` y no enlazan ni incluyen `libgrabkernel2`.
+La revisión independiente del conjunto no halló un bloqueo nuevo. Xcode aún
+advierte llamadas al logger del actor principal desde la captura de
+kernelcache, y el laboratorio muestra una advertencia por una variable sin
+uso. Son trabajos separados de esta ronda. No se creó IPA ni se verificaron
+Prepare, Apply o Restore en un dispositivo físico.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
