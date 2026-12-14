@@ -29,12 +29,18 @@ nonisolated final class EagleCustomMediaTemporaryFile: @unchecked Sendable {
 nonisolated enum EagleCustomMediaImportDrafts {
     static let sessionID = UUID()
     private static let prefix = "EagleMedia-"
-    private static let extensions: Set<String> = ["mov", "mp4", "m4v"]
+    private static let extensions: Set<String> = ["mov", "mp4", "m4v", "img"]
 
     static func destination(in temporaryDirectory: URL, format: EagleCustomMediaFormat) -> URL {
         temporaryDirectory.appendingPathComponent(
             "\(prefix)\(sessionID.uuidString)-\(UUID().uuidString)"
         ).appendingPathExtension(format.fileExtension)
+    }
+
+    static func photoSnapshotDestination(in temporaryDirectory: URL) -> URL {
+        temporaryDirectory.appendingPathComponent(
+            "\(prefix)\(sessionID.uuidString)-\(UUID().uuidString)"
+        ).appendingPathExtension("img")
     }
 
     @discardableResult
@@ -95,7 +101,39 @@ nonisolated enum EagleCustomMediaImportDrafts {
     }
 }
 
-private nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
+/// Owns the bounded image bytes while ImageIO validates them. A PhotosPicker
+/// source can change or disappear after its first metadata check.
+nonisolated struct EagleCustomMediaPhotoSnapshot: Sendable {
+    let file: EagleCustomMediaTemporaryFile
+    let sourceSize: Int
+
+    static func capture(_ source: URL) throws -> Self {
+        try Task.checkCancellation()
+        let size = try EagleCustomMediaDecoder.regularFileSize(source)
+        guard size <= EagleCustomMediaPolicy.maxPhotoInputBytes else {
+            throw EagleCustomMediaError.fileTooLarge
+        }
+        let fm = FileManager.default
+        EagleCustomMediaImportDrafts.pruneOrphans(
+            in: fm.temporaryDirectory, excluding: source, fileManager: fm
+        )
+        let destination = EagleCustomMediaImportDrafts.photoSnapshotDestination(in: fm.temporaryDirectory)
+        do {
+            try EagleBoundedDownloadedData.copyLocalFile(
+                source, to: destination, maximumBytes: Int(EagleCustomMediaPolicy.maxPhotoInputBytes)
+            )
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            throw EagleCustomMediaError.fileTooLarge
+        }
+        let file = EagleCustomMediaTemporaryFile(destination)
+        guard try EagleCustomMediaDecoder.regularFileSize(destination) == size else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        return Self(file: file, sourceSize: size)
+    }
+}
+
+nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
     let prepared: EagleCustomMediaPrepared
 
     static var transferRepresentation: some TransferRepresentation {
@@ -106,11 +144,15 @@ private nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
 
     @concurrent
     private static func decode(_ url: URL) async throws -> Self {
+        try await decode(EagleCustomMediaPhotoSnapshot.capture(url))
+    }
+
+    @concurrent
+    static func decode(_ snapshot: EagleCustomMediaPhotoSnapshot) async throws -> Self {
+        defer { withExtendedLifetime(snapshot) {} }
         try Task.checkCancellation()
-        let size = try EagleCustomMediaDecoder.regularFileSize(url)
-        guard size <= EagleCustomMediaPolicy.maxPhotoInputBytes else {
-            throw EagleCustomMediaError.fileTooLarge
-        }
+        let url = snapshot.file.url
+        let size = snapshot.sourceSize
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
               let type = CGImageSourceGetType(source),
@@ -154,7 +196,9 @@ private nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
                   thumbnail.count <= EagleCustomMediaPolicy.maxThumbnailBytes else {
                 throw EagleCustomMediaError.invalidImage
             }
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let data = try EagleBoundedDownloadedData.read(
+                at: url, maximumBytes: Int(EagleCustomMediaPolicy.maxGIFInputBytes)
+            )
             guard data.count == size else { throw EagleCustomMediaError.invalidImage }
             return Self(prepared: .init(format: .gif, pixelWidth: width, pixelHeight: height,
                                         duration: duration, thumbnail: thumbnail, data: data,
