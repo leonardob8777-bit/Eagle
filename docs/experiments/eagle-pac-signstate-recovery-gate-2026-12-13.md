@@ -1,8 +1,10 @@
 # Puerta de recuperación para `signState`
 
-Auditoría de solo lectura en `experiment/eagle-pac-fail-closed`, basada en
-`f48ee1d2`. Esta rama no cambia `RemoteCall.m`, `threadsetstate`, las puertas
-de compatibilidad ni la política PAC que usa la comunidad.
+Auditoría originada en `experiment/eagle-pac-fail-closed`, basada en
+`f48ee1d2`. Solo se integraron este documento y el fixture de
+caracterización. La rama integrada no cambia `RemoteCall.m`,
+`threadsetstate`, las puertas de compatibilidad ni la política PAC que usa la
+comunidad.
 
 ## Riesgo observado
 
