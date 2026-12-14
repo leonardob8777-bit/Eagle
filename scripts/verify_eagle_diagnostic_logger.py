@@ -7,6 +7,7 @@ The service keeps the existing app's Swift 5 concurrency mode. The separate
 Core/adapter module gate retains its stronger strict-concurrency requirements.
 """
 from pathlib import Path
+from hashlib import sha256
 import subprocess
 import tempfile
 
@@ -249,6 +250,30 @@ def project_output_lifecycle_lock(expected):
     return expected
 
 
+def project_pinned_log_reopen(expected, owned):
+    """Freeze the reviewed same-inode reopen change and no other logger edits."""
+    expected = once(expected, "    private var logfilehandle: FileHandle?\n",
+                    "    private var logfilehandle: FileHandle?\n"
+                    "    // stopcapture closes the append descriptor. Reopening must return to this\n"
+                    "    // session's file, never adopt a different regular file at the same name.\n"
+                    "    private var pinnedLogDevice: dev_t?\n"
+                    "    private var pinnedLogInode: ino_t?\n")
+    reviewed_methods = {
+        "    private func setuplogfile()":
+            "cccf3051c814f3bd2cd5fd18eee9a2a066d4d3fd964fb6e5b8b173816e0b1d19",
+        "    private func openLogForAppending(":
+            "148a85d4c7025be6ef2e730d0233e0f5a647a5f552fb11f0f69c037145df22c4",
+        "    private func reopenlogfileondemand()":
+            "d6ad3e3e7171c5429a493a2d5a0cfc90a1d078d26bf926a4f253e3a5ebdde30b",
+    }
+    for marker, reviewed_digest in reviewed_methods.items():
+        current = declaration(owned, marker)
+        assert sha256(current.encode()).hexdigest() == reviewed_digest, \
+            "Reviewed log identity path changed: " + marker
+        expected = once(expected, declaration(expected, marker), current)
+    return expected
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -383,9 +408,11 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_output_lifecycle_lock(project_utf8_log_stream(
-        project_safe_log_file_access(project_file_logging(previous), owned), owned
-    )), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
+    assert owned == project_pinned_log_reopen(project_output_lifecycle_lock(
+        project_utf8_log_stream(
+            project_safe_log_file_access(project_file_logging(previous), owned), owned
+        )
+    ), owned), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (

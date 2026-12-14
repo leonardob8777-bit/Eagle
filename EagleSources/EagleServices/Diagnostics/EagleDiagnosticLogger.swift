@@ -57,6 +57,10 @@ class EagleDiagnosticLogger: ObservableObject {
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
     private var logfilehandle: FileHandle?
+    // stopcapture closes the append descriptor. Reopening must return to this
+    // session's file, never adopt a different regular file at the same name.
+    private var pinnedLogDevice: dev_t?
+    private var pinnedLogInode: ino_t?
     private let fileLock = NSRecursiveLock()
     private var lastFileSync: TimeInterval = 0
 
@@ -379,6 +383,16 @@ class EagleDiagnosticLogger: ObservableObject {
             maximumBytes: 512 * 1024
         )
         logfilehandle = openLogForAppending(url)
+        if let handle = logfilehandle {
+            var opened = stat()
+            if Darwin.fstat(handle.fileDescriptor, &opened) == 0 {
+                pinnedLogDevice = opened.st_dev
+                pinnedLogInode = opened.st_ino
+            } else {
+                try? handle.close()
+                logfilehandle = nil
+            }
+        }
         if rotated { try? logfilehandle?.truncate(atOffset: 0) }
         _ = try? logfilehandle?.seekToEnd()
         
@@ -472,12 +486,23 @@ class EagleDiagnosticLogger: ObservableObject {
         return data
     }
 
-    private func openLogForAppending(_ url: URL) -> FileHandle? {
+    private func openLogForAppending(
+        _ url: URL,
+        expectedIdentity: (dev_t, ino_t)? = nil,
+        createOnly: Bool = false
+    ) -> FileHandle? {
         let flags = O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let descriptor = url.path.withCString { path in
+            // If startup never owned a log, recovery may only create a fresh
+            // inode. A regular file that appeared later has unknown ownership.
+            if createOnly {
+                return Darwin.open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+            }
             let existing = Darwin.open(path, flags)
             if existing >= 0 { return existing }
-            guard errno == ENOENT else { return -1 }
+            // Creation belongs only to startup, before this session pins an
+            // inode. A missing log after stop is not permission to replace it.
+            guard expectedIdentity == nil, errno == ENOENT else { return -1 }
             let fresh = Darwin.open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
             if fresh >= 0 { return fresh }
             // Another writer may have created the log after the first open.
@@ -485,9 +510,21 @@ class EagleDiagnosticLogger: ObservableObject {
         }
         guard descriptor >= 0 else { return nil }
         var status = stat()
+        var named = stat()
+        let namedResult = url.path.withCString { Darwin.lstat($0, &named) }
         guard Darwin.fstat(descriptor, &status) == 0,
               status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              status.st_nlink == 1 else {
+              status.st_nlink == 1,
+              namedResult == 0,
+              named.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              named.st_dev == status.st_dev,
+              named.st_ino == status.st_ino else {
+            Darwin.close(descriptor)
+            return nil
+        }
+        if let expectedIdentity,
+           (status.st_dev != expectedIdentity.0 ||
+            status.st_ino != expectedIdentity.1) {
             Darwin.close(descriptor)
             return nil
         }
@@ -499,7 +536,28 @@ class EagleDiagnosticLogger: ObservableObject {
         defer { fileLock.unlock() }
         if logfilehandle != nil { return }
         guard let url = logfileurl else { return }
-        logfilehandle = openLogForAppending(url)
+        let pinnedIdentity: (dev_t, ino_t)?
+        if let device = pinnedLogDevice, let inode = pinnedLogInode {
+            pinnedIdentity = (device, inode)
+        } else {
+            // Startup may have failed before any log inode was owned. The
+            // first later safe open establishes the identity for this session.
+            guard pinnedLogDevice == nil, pinnedLogInode == nil else { return }
+            pinnedIdentity = nil
+        }
+        logfilehandle = openLogForAppending(
+            url, expectedIdentity: pinnedIdentity, createOnly: pinnedIdentity == nil
+        )
+        if pinnedIdentity == nil, let handle = logfilehandle {
+            var opened = stat()
+            if Darwin.fstat(handle.fileDescriptor, &opened) == 0 {
+                pinnedLogDevice = opened.st_dev
+                pinnedLogInode = opened.st_ino
+            } else {
+                try? handle.close()
+                logfilehandle = nil
+            }
+        }
         _ = try? logfilehandle?.seekToEnd()
     }
 
