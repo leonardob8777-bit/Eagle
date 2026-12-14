@@ -24,7 +24,10 @@ def main():
     app = (root / app_source_path("EagleApp.swift")).read_text()
     wrapper = "    @AppStorage private var language: EagleLanguage"
     assert app.count(wrapper) == 1
-    bootstrap = app.split("    init() {\n", 1)[1].split("        EaglePreferenceMigration.runIfNeeded()", 1)[0]
+    init_prefix = app.split("    init() {\n", 1)[1].split("        EaglePreferenceMigration.runIfNeeded()", 1)[0]
+    language_start = "        EagleLanguage.migratePreference(defaults: .standard)\n"
+    assert init_prefix.count(language_start) == 1
+    bootstrap = init_prefix[init_prefix.index(language_start):]
     assert bootstrap.count(".standard") == 2 and bootstrap.count("AppStorage(") == 1
     assert bootstrap.index("migratePreference(") < bootstrap.index("_language = AppStorage(")
     assert bootstrap.count("EagleLanguage.storageKey") == 1
