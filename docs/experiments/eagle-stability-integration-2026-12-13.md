@@ -8,20 +8,26 @@ hallados y pruebas que requieren un dispositivo físico.
 ## Cambios integrados
 
 - El control de ASLR lee los flags de `launchd` con resultado comprobable,
-  compara el valor previo antes de escribir y exige lectura posterior exacta.
+  exige que el offset coincida con la versión de iOS, compara el valor previo
+  antes de escribir y exige lectura posterior exacta. Un override distinto,
+  incluso dentro del rango habitual, se rechaza antes de acceder a `launchd`.
   Tools indica estado desconocido o error cuando no puede comprobarlo. Véase
   [la revisión ASLR](eagle-aslr-verified-2026-12-13.md).
 - La [sonda offline de símbolos de iOS 26](ios26-renderer-diagnostic-2026-12-13.md)
   registra versión, build y hashes de los binarios suministrados, junto con
-  métodos candidatos de Dock y clases de Island. Solo lee archivos locales.
-  Los ejecutores de efectos de iOS 26 permanecen cerrados.
+  métodos de instancia candidatos de Dock y clases de Island. Solo lee archivos
+  locales. Los ejecutores de efectos de iOS 26 permanecen cerrados.
+- El [firmador PAC](eagle-pac-early-failures-2026-12-13.md) limpia el hilo si
+  falla la asignación de su pila y devuelve un fallo reconocible cuando falta
+  el gadget o no se puede crear el hilo. Tres consumidores de RemoteCall y la
+  ruta de bloque XPC rechazan resultados inválidos antes de usarlos.
 
 ## Riesgos nativos abiertos
 
 | Ruta | Hecho observado | Cambio completo necesario antes de integrarlo |
 | --- | --- | --- |
 | `TaskRop/thread.m:threadsetstate` | Puede dejar `TH_IN_MACH_EXCEPTION` activado si falla `thread_set_state`; en éxito borra un bit que pudo estar activado originalmente. `thread_set_options` no informa si la escritura de 16 bits funcionó. | Guardar el valor original; lectura, comparación, escritura y restauración comprobadas; distinguir éxito, fallo limpio y mutación incierta. Propagar el estado a los dos helpers de RemoteCall y al firmador PAC. |
-| `TaskRop/pac.m:remotepac` y sus consumidores | `signState` puede sustituir un fallo de firma por PC/LR sin firma; otros llamadores consumen directamente el resultado, incluso como puntero de bloque XPC. | Auditar la transacción PAC completa, verificar el cierre del hilo auxiliar y hacer fallar todas las rutas consumidoras ante un resultado incierto antes de modificar `threadsetstate`. |
+| `TaskRop/pac.m:remotepac` y sus consumidores | Los fallos tempranos y los consumidores directos quedaron protegidos, pero `signState` todavía puede sustituir un fallo de firma por PC/LR sin firma y continuar. | Auditar la transacción PAC completa, verificar el cierre del hilo auxiliar y hacer fallar `signState` y todos sus llamadores ante un resultado incierto antes de modificar `threadsetstate`. |
 | `TaskRop/thread.m:injectguardexc` y `clearguardexc` | Inyección y limpieza de `EXC_GUARD` usan escrituras sin resultado verificable. La limpieza devuelve `void`; sus llamadores pueden seguir con AST pendiente. | Recibos originales por hilo, escrituras comprobadas de 32 y 64 bits, restauración con lectura posterior y cuarentena sin reintento si el resultado es incierto, incluidos los caminos iOS 16. |
 
 Las auditorías aisladas `experiment/eagle-thread-options-restore` y
