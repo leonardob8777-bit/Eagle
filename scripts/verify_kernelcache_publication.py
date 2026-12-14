@@ -19,15 +19,16 @@ def main() -> None:
     marker = "nonisolated enum EagleKernelCachePublication"
     helper = declaration(source, marker)
     assert source.count(helper) == 1
-    capture = declaration(ADAPTER.read_text(), "func captureKernelCache() -> Bool")
+    capture = declaration(ADAPTER.read_text(), "func captureKernelCache(validatePublished:")
     assert "EagleKernelCachePublication.publishWithReceipt(" in capture
     assert "beforePublish: {" in capture
     assert capture.index("preflightCapturePaths(at: outpath)") < capture.index("vn_fileredirect(")
     assert capture.index("vn_fileredirect(") < capture.index("parkExistingForCapture(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
-    assert capture.index("discardBackup(for: outpath)") > capture.index("guard case let .published(receipt) = publication else")
-    assert capture.index("EagleKernelCachePublication.matches(receipt, at: outpath)") < capture.index("discardBackup(for: outpath)")
-    assert "if parkedPrevious && !EagleKernelCachePublication.discardBackup(for: outpath)" in capture
+    assert capture.index("}()") < capture.index("EagleKernelCachePublication.finishCapture(")
+    assert "validatePublished: validatePublished" in capture
+    assert helper.index("guard validatePublished()") < helper.index("discardBackup(for: destinationPath)")
+    assert "if parkedPrevious && !discardBackup(for: destinationPath)" in helper
     assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
     assert "defer { vn_fileunredirect(ogvn, ogvd) }" in capture
@@ -400,7 +401,66 @@ import Foundation
         var danglingInfo = stat()
         precondition(dangling.path.withCString { Darwin.lstat($0, &danglingInfo) } != 0)
         precondition(!EagleKernelCachePublication.publish(to: "") { _ in valid.count })
-        print("PASS: valid capture publishes; substituted staging is rejected before or after parking and backups remain recoverable")
+
+        // Inject an XPF/offset-resolution failure after a valid automatic
+        // capture has been published. The exact production finalizer must
+        // retain the previous cache until validation has succeeded.
+        let resolutionTarget = root.appendingPathComponent("resolution-kernelcache")
+        let resolutionBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: resolutionTarget.path))
+        try previous.write(to: resolutionTarget)
+        var parkedForResolution = false
+        let resolutionPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: resolutionTarget.path,
+            beforePublish: {
+                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                    at: resolutionTarget.path) else { return false }
+                parkedForResolution = parked
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        precondition(parkedForResolution)
+        var resolutionCalls = 0
+        precondition(EagleKernelCachePublication.finishCapture(
+            resolutionPublication, at: resolutionTarget.path,
+            parkedPrevious: parkedForResolution,
+            validatePublished: { resolutionCalls += 1; return false }
+        ) == .recoveryRequired)
+        precondition(resolutionCalls == 1)
+        precondition(bytes(at: resolutionBackup) == previous,
+                     "An offset failure discarded the recoverable backup")
+        precondition(bytes(at: resolutionTarget) == valid)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: resolutionTarget.path),
+                     "An unresolved backup was silently admitted for another capture")
+
+        let resolvedTarget = root.appendingPathComponent("resolved-kernelcache")
+        let resolvedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: resolvedTarget.path))
+        try previous.write(to: resolvedTarget)
+        var parkedForSuccess = false
+        let resolvedPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: resolvedTarget.path,
+            beforePublish: {
+                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                    at: resolvedTarget.path) else { return false }
+                parkedForSuccess = parked
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        precondition(EagleKernelCachePublication.finishCapture(
+            resolvedPublication, at: resolvedTarget.path,
+            parkedPrevious: parkedForSuccess,
+            validatePublished: {
+                precondition(bytes(at: resolvedBackup) == previous,
+                             "Offset resolution ran after backup discard")
+                return true
+            }
+        ) == .validated)
+        precondition(!FileManager.default.fileExists(atPath: resolvedBackup.path))
+        precondition(bytes(at: resolvedTarget) == valid)
+        print("PASS: automatic capture retains the prior cache through offset validation, including injected post-capture failure")
     }
 }
 '''

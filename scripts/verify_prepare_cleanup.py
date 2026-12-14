@@ -399,7 +399,7 @@ def engine_source(path):
         # real adapter and substitute only the device-only capture operation.
         capture = declaration(source, "private nonisolated struct EagleDarkSwordKernelCacheCapture")
         source = source.replace(capture, '''private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCaptureAccess {
-    func captureKernelCache() -> Bool { false }
+    func captureKernelCache(validatePublished: () -> Bool) -> Bool { false }
 }''')
     return source
 

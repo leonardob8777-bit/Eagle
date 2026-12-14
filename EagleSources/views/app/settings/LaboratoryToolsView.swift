@@ -233,7 +233,8 @@ struct LaboratoryToolsView: View {
                                 }
                                 return
                             }
-                            let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation) && dlkcache()
+                            let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
+                                                     validatePublished: { dlkcache() })
                             DispatchQueue.main.async {
                                 mgr.hasOffsets = loaded
                                 dlingkcache = false

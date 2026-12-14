@@ -18,7 +18,7 @@ assert "var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? { get }" in
 assert "let kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? = EagleDarkSwordKernelCacheCapture()" in adapter
 assert "ds_is_ready(" not in fetch and "ds_get_our_proc(" not in fetch
 
-capture = declaration(adapter, "func captureKernelCache() -> Bool")
+capture = declaration(adapter, "func captureKernelCache(validatePublished:")
 guard = capture[capture.index("guard ds_is_ready()"):capture.index("guard let kcpath")]
 original = subprocess.check_output(
     ["git", "show", "d0758958:EagleSources/funcs/fetchkcache.swift"],
@@ -35,7 +35,8 @@ callsites = [
 ]
 for relative in callsites:
     source = (ROOT / relative).read_text()
-    assert source.count("fetchkcache(capture: cacheCapture, reservation: cacheReservation)") == 1, relative
+    assert source.count("fetchkcache(capture: cacheCapture, reservation: cacheReservation,") == 1, relative
+    assert source.count("validatePublished: { dlkcache() }") == (2 if "LaboratoryToolsView" in relative else 1), relative
     assert source.count("let cacheCapture = mgr.kernelCacheCapture") == 1, relative
 
 fixture = r'''
@@ -54,10 +55,11 @@ extension EaglePrepareEngine {
 final class CaptureSpy: @unchecked Sendable, EagleKernelCacheCaptureAccess {
     private let lock = NSLock()
     private var calls = 0
-    func captureKernelCache() -> Bool {
-        lock.lock(); defer { lock.unlock() }
+    func captureKernelCache(validatePublished: () -> Bool) -> Bool {
+        lock.lock()
         calls += 1
-        return true
+        lock.unlock()
+        return validatePublished()
     }
     var count: Int { lock.lock(); defer { lock.unlock() }; return calls }
 }
@@ -101,22 +103,29 @@ func productionGuard() -> Bool {
         let manager = EagleAccessManager()
         let spy = CaptureSpy()
         let token = EagleKernelCacheOperation.tryBegin()!
-        precondition(!fetchkcache(capture: manager.kernelCacheCapture, reservation: token))
+        precondition(!fetchkcache(capture: manager.kernelCacheCapture, reservation: token,
+                                 validatePublished: { fatalError("Unexpected validation") }))
         manager.dsready = true
         precondition(manager.kernelCacheCapture == nil, "An engine without capture fell back to DarkSword")
-        precondition(!fetchkcache(capture: manager.kernelCacheCapture, reservation: token))
+        precondition(!fetchkcache(capture: manager.kernelCacheCapture, reservation: token,
+                                 validatePublished: { fatalError("Unexpected validation") }))
 
         manager.installPrepareEngine(CapturingEngine(kernelCacheCapture: spy))
         precondition(manager.kernelCacheCapture == nil, "Unprepared engine exposed capture")
         manager.dsready = true
         let selected = manager.kernelCacheCapture
         precondition(selected != nil)
-        precondition(!fetchkcache(capture: selected, reservation: UUID()))
+        precondition(!fetchkcache(capture: selected, reservation: UUID(),
+                                 validatePublished: { fatalError("Unexpected validation") }))
         precondition(spy.count == 0, "Unowned capture entered the engine")
-        precondition(fetchkcache(capture: selected, reservation: token))
+        var validated = 0
+        precondition(fetchkcache(capture: selected, reservation: token,
+                                validatePublished: { validated += 1; return true }))
         precondition(spy.count == 1)
+        precondition(validated == 1)
         EagleKernelCacheOperation.finish(token)
-        precondition(!fetchkcache(capture: selected, reservation: token))
+        precondition(!fetchkcache(capture: selected, reservation: token,
+                                 validatePublished: { fatalError("Unexpected validation") }))
         precondition(spy.count == 1, "Capture ran after reservation ended")
 
         func resetNative() {

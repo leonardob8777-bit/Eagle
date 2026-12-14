@@ -11,7 +11,10 @@ nonisolated protocol EagleASLRControl: Sendable {
 /// Optional kernelcache capture supplied by the selected native engine.
 /// Engines without this capability cannot enter a legacy capture path.
 nonisolated protocol EagleKernelCacheCaptureAccess: Sendable {
-    func captureKernelCache() -> Bool
+    /// Validate the published cache after the native redirected source closes.
+    /// The capture keeps its publication receipt and backup ownership decision
+    /// until validation completes.
+    func captureKernelCache(validatePublished: () -> Bool) -> Bool
 }
 
 /// A successful native entry is only one stage of Prepare. Each engine must

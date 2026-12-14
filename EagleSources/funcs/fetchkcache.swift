@@ -84,6 +84,15 @@ nonisolated enum EagleKernelCachePublication {
         case uncertain
     }
 
+    enum CaptureFinalization: Equatable {
+        case validated
+        case validatedWithBackup
+        case notPublished
+        /// Do not discard a parked cache when offsets fail or ownership of
+        /// the published pathname cannot be proved after validation.
+        case recoveryRequired
+    }
+
     /// A failed capture may outlive the name it created. Do not remove a
     /// different file that appeared at the same staging pathname.
     private static func removeOwnedStaging(at path: String, identity: FileIdentity) {
@@ -316,6 +325,30 @@ nonisolated enum EagleKernelCachePublication {
             status.st_dev == identity.device && status.st_ino == identity.inode
     }
 
+    /// Resolve offsets while the capture's publication receipt and parking
+    /// decision are still owned by the caller. On failure a parked backup is
+    /// left recoverable; no path-only cleanup is attempted.
+    static func finishCapture(
+        _ publication: PublicationResult,
+        at destinationPath: String,
+        parkedPrevious: Bool,
+        validatePublished: () -> Bool
+    ) -> CaptureFinalization {
+        let identity: FileIdentity
+        switch publication {
+        case .published(let receipt): identity = receipt
+        case .rejected: return .notPublished
+        case .uncertain: return .recoveryRequired
+        }
+        guard matches(identity, at: destinationPath) else { return .recoveryRequired }
+        guard validatePublished() else { return .recoveryRequired }
+        guard matches(identity, at: destinationPath) else { return .recoveryRequired }
+        if parkedPrevious && !discardBackup(for: destinationPath) {
+            return .validatedWithBackup
+        }
+        return .validated
+    }
+
     private static func undoFailedImport(
         at destinationPath: String,
         identity: FileIdentity,
@@ -420,9 +453,11 @@ nonisolated enum EagleKernelCachePublication {
 }
 
 /// A missing engine capability fails closed. The caller retains the shared
-/// cache reservation through capture and the following offset resolution.
+/// cache reservation through capture and offset resolution. The engine owns
+/// the publication receipt until the validation callback returns.
 func fetchkcache(capture: (any EagleKernelCacheCaptureAccess)?,
-                 reservation: UUID) -> Bool {
+                 reservation: UUID,
+                 validatePublished: () -> Bool) -> Bool {
     guard EagleKernelCacheOperation.owns(reservation), let capture else { return false }
-    return capture.captureKernelCache()
+    return capture.captureKernelCache(validatePublished: validatePublished)
 }
