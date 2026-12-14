@@ -166,9 +166,12 @@ class JournalCandidate:
         if expected_phase is None:
             if previous is not None or record["phase"] != "pending":
                 raise UnsafeState("cannot replace existing journal")
-        elif (previous is None or previous["phase"] != expected_phase or
+        elif (expected_phase != "pending" or record["phase"] != "validated" or
+              previous is None or previous["phase"] != expected_phase or
               previous["operation"] != record["operation"] or
-              previous["old_active"] != record["old_active"]):
+              previous["old_active"] != record["old_active"] or
+              previous["model"] != record["model"] or
+              previous["build"] != record["build"]):
             raise UnsafeState("journal transition has no matching owner")
         encoded = json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
         if len(encoded) > MAX_RECORD:
@@ -233,8 +236,9 @@ class JournalCandidate:
             return "recovery"
         return "validated-candidate"
 
-    def remove_known_backup(self, record):
-        if self.classify(record["model"], record["build"]) != "validated-candidate":
+    def remove_known_backup(self, record, runtime_model, runtime_build):
+        if (self.classify(runtime_model, runtime_build) != "validated-candidate" or
+            self.read_record() != record):
             return False
         backup = self.identity("backup")
         if backup is None:
@@ -245,8 +249,8 @@ class JournalCandidate:
         os.fsync(self.fd)
         return True
 
-    def remove_known_journal(self, record):
-        if (self.classify(record["model"], record["build"]) != "validated-candidate" or
+    def remove_known_journal(self, record, runtime_model, runtime_build):
+        if (self.classify(runtime_model, runtime_build) != "validated-candidate" or
             self.identity("backup") is not None or self.read_record() != record):
             return False
         os.unlink(JOURNAL, dir_fd=self.fd)

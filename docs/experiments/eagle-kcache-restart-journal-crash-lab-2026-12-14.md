@@ -13,8 +13,10 @@ versionado de hasta 4096 bytes en un directorio privado. Abre directorio,
 activo, backup y diario con descriptores, `O_NOFOLLOW`, tipo regular,
 `st_nlink == 1` e identidad `dev+ino`. Comprueba modelo/build. Rechaza un
 backup anterior antes de iniciar una captura nueva. Para cada publicación
-escribe `journal.tmp` con `O_EXCL`, sincroniza su descriptor, renombra dentro
-del mismo directorio y sincroniza el directorio. Un staging abandonado o un
+escribe `journal.tmp` con `O_EXCL`, sincroniza su descriptor, comprueba tipo,
+tamaño e identidad del staging, renombra dentro del mismo directorio y
+sincroniza el directorio. La transición `pending`→`validated` conserva
+operación, modelo, build e identidad original. Un staging abandonado o un
 registro parcial queda como recuperación, no se borra por nombre.
 
 La fase `pending` se publica antes de aparcar el activo. El fixture aparca A,
@@ -24,6 +26,8 @@ coincide con el activo. Un backup validado puede permanecer si falla su
 eliminación. Una limpieza explícita borra solo el backup cuya identidad
 coincide con el recibo y después retira el diario. La clasificación
 `validated-candidate` **no autoriza iniciar XPF en Eagle**.
+La limpieza recibe modelo/build de runtime por separado: no toma la identidad
+de sistema del propio diario como autoridad para eliminar archivos.
 
 ## Cortes y resultados observados en macOS
 

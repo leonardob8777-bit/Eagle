@@ -84,9 +84,9 @@ def child(directory: Path, cut: str):
         stop_at(cut, "validated-temp")
         stop_at(cut, "validated")
 
-        assert journal.remove_known_backup(validated)
+        assert journal.remove_known_backup(validated, MODEL, BUILD)
         stop_at(cut, "backup-removed")
-        assert journal.remove_known_journal(validated)
+        assert journal.remove_known_journal(validated, MODEL, BUILD)
         stop_at(cut, "journal-removed")
         raise AssertionError("unknown cut")
 
@@ -150,7 +150,7 @@ def assert_legacy_and_substitution(root: Path):
     with JournalCandidate(changed) as journal:
         assert journal.classify(MODEL, BUILD) == "recovery"
         record = journal.read_record()
-        assert not journal.remove_known_backup(record)
+        assert not journal.remove_known_backup(record, MODEL, BUILD)
     assert observed(changed, "backup") == A
     assert observed(changed, "active") == C
 
@@ -161,7 +161,7 @@ def assert_legacy_and_substitution(root: Path):
     (changed_backup / "backup").write_bytes(C)
     with JournalCandidate(changed_backup) as journal:
         assert journal.classify(MODEL, BUILD) == "recovery"
-        assert not journal.remove_known_backup(journal.read_record())
+        assert not journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
     assert observed(changed_backup, "backup") == C
     assert observed(changed_backup, "owned-backup") == A
 
@@ -171,6 +171,28 @@ def assert_legacy_and_substitution(root: Path):
     with JournalCandidate(wrong_runtime) as journal:
         assert journal.classify(MODEL, "different-build") == "recovery"
         assert journal.classify("different-model", BUILD) == "recovery"
+        record = journal.read_record()
+        assert not journal.remove_known_backup(record, MODEL, "different-build")
+        stale = dict(record, operation="0" * 32)
+        assert not journal.remove_known_backup(stale, MODEL, BUILD)
+    assert observed(wrong_runtime, "backup") == A
+
+    changed_transition = root / "changed-transition"
+    prepare(changed_transition)
+    run_child(changed_transition, "pending")
+    with JournalCandidate(changed_transition) as journal:
+        record = journal.read_record()
+        forged = dict(record, phase="validated", build="different-build",
+                      active=record["old_active"], backup=record["old_active"],
+                      parser_fd=record["old_active"])
+        try:
+            journal.write_record(forged, expected_phase="pending")
+        except UnsafeState:
+            pass
+        else:
+            raise AssertionError("journal transition changed its build")
+        assert journal.read_record() == record
+        assert not (changed_transition / "journal.tmp").exists()
     print("PASS: legacy backup and model/build/inode substitutions retain all unknown files")
 
 
@@ -214,7 +236,7 @@ def assert_file_and_directory_hazards(root: Path):
         (directory / name).symlink_to(victim)
         with JournalCandidate(directory) as journal:
             assert journal.classify(MODEL, BUILD) == "recovery"
-            assert not journal.remove_known_backup(journal.read_record())
+            assert not journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
         assert victim.read_bytes() == C
         assert original.read_bytes() == (B if name == "active" else A)
 
@@ -235,7 +257,7 @@ def assert_file_and_directory_hazards(root: Path):
         (directory / "active").write_bytes(C)
         assert journal.classify(MODEL, BUILD) == "recovery"
         try:
-            journal.remove_known_backup(journal.read_record())
+            journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
         except UnsafeState:
             pass
         else:
