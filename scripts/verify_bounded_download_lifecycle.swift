@@ -9,6 +9,15 @@ import Foundation
         precondition(small == Data([1, 2, 3]))
         precondition((response as? HTTPURLResponse)?.statusCode == 200)
 
+        var post = URLRequest(url: base.appendingPathComponent("post-small"))
+        post.httpMethod = "POST"
+        post.httpBody = Data("{\"liked\":true}".utf8)
+        let (posted, postResponse) = try await EagleBoundedDownloadedData.fetch(
+            post, maximumBytes: 2
+        )
+        precondition(posted == Data("{}".utf8))
+        precondition((postResponse as? HTTPURLResponse)?.statusCode == 200)
+
         for path in ["announced", "streamed"] {
             do {
                 _ = try await EagleBoundedDownloadedData.fetch(
@@ -20,6 +29,6 @@ import Foundation
                              "Oversized \(path) response returned \(error)")
             }
         }
-        print("PASS: bounded download accepts exact data and rejects announced and streamed excess")
+        print("PASS: bounded download accepts GET and POST data and rejects announced and streamed excess")
     }
 }

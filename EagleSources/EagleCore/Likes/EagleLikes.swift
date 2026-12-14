@@ -74,7 +74,9 @@ final class EagleLikes: ObservableObject {
 
         struct Response: Decodable { let counts: [String: Int] }
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                request, maximumBytes: 512 * 1024
+            )
             guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 512 * 1024 else {
                 lastRefresh[kind] = nil
                 return
@@ -116,7 +118,9 @@ final class EagleLikes: ObservableObject {
 
         struct Response: Decodable { let count: Int }
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                request, maximumBytes: 32 * 1024
+            )
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return try JSONDecoder().decode(Response.self, from: data).count
         } catch {
@@ -150,7 +154,9 @@ final class EagleLikes: ObservableObject {
 
         struct Response: Decodable { let online: Int }
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                request, maximumBytes: 32 * 1024
+            )
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
             online = try JSONDecoder().decode(Response.self, from: data).online
         } catch {
