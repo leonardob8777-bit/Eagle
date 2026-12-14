@@ -594,3 +594,24 @@ comprobable; una restauración necesitaría identidad estable de la tarea,
 lectura y escritura con resultado, comparación del valor aplicado y prueba
 de que el hilo y los handlers ya terminaron. No se añadió una restauración
 automática sobre esas condiciones todavía inciertas.
+
+### Duodécima revisión: restauración del hilo original
+
+En `experiment/eagle-native-session-stability`, ambas rutas de inicialización
+comprueban el resultado de `restoreTrojanThreadWithState:` antes de sustituir
+`_trojanThreadAddr` por la dirección del hilo auxiliar. Antes se ignoraba ese
+resultado: un timeout o fallo al responder podía dejar el hilo original
+detenido y aun así continuar hasta publicar una sesión correcta. Ahora se
+marca la sesión como no saludable, se ejecuta el teardown con la dirección
+original todavía disponible y se rechaza la inicialización. El teardown
+puede intentar una restauración de último recurso, pero conserva la reserva
+nativa y los puertos si no puede demostrar una salida limpia.
+
+La auditoría detectó otro riesgo separado: `ds_kwrite32` lee y vuelve a
+escribir un bloque de 32 bytes con una lectura que no informa errores. Si
+falla, la escritura puede incluir bytes vecinos indeterminados. Una futura
+ruta de escritura comprobada necesita una lectura completa, comparación
+del valor esperado y verificación bajo el mismo mutex; incluso entonces
+queda la carrera con otros cambios del kernel en ese bloque. No se cambió
+esa primitiva heredada ni se automatizó la restauración de `task_exc_guard`
+en esta revisión.
