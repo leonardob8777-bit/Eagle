@@ -393,6 +393,15 @@ import Foundation
         precondition(bytes(at: unrelated) == previous,
                      "Reset removed a file outside Eagle's staging namespace")
 
+        let symlinkBackupTarget = root.appendingPathComponent("clear-symlink-backup")
+        let symlinkBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: symlinkBackupTarget.path))
+        try valid.write(to: symlinkBackupTarget)
+        try FileManager.default.createSymbolicLink(at: symlinkBackup, withDestinationURL: victim)
+        precondition(!EagleKernelCachePublication.removeStoredCaches(at: symlinkBackupTarget.path))
+        precondition(bytes(at: symlinkBackupTarget) == valid)
+        precondition(bytes(at: victim) == previous)
+
         let linkedClear = root.appendingPathComponent("clear-link")
         try FileManager.default.createSymbolicLink(at: linkedClear, withDestinationURL: victim)
         precondition(EagleKernelCachePublication.removeStoredCaches(at: linkedClear.path))

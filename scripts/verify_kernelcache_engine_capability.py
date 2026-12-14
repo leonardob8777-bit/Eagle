@@ -38,6 +38,8 @@ for relative in callsites:
     assert source.count("fetchkcache(capture: cacheCapture, reservation: cacheReservation,") == 1, relative
     assert source.count("validatePublished: { dlkcache() }") == (2 if "LaboratoryToolsView" in relative else 1), relative
     assert source.count("let cacheCapture = mgr.kernelCacheCapture") == 1, relative
+    assert "mgr.hasOffsets = outcome == .loaded" in source, relative
+    assert "outcome == .recoveryRequired" in source, relative
 
 fixture = r'''
 import Foundation
