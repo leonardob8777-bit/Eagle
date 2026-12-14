@@ -34,11 +34,17 @@ struct EagleWalletCardBackupService {
         return files.readCompletePreferLocal(path: path, maximumSize: maximumSize)
     }
 
+    /// A backup inside Wallet may be visible only through the prepared VFS.
+    /// This checks presence; readVerifiedBackup still validates its full bytes.
+    func backupExists(path: String) -> Bool {
+        fileManager.fileExists(atPath: path) ||
+            (files.vfsReady() && files.vfsFileSize(path) >= 0)
+    }
+
     func saveIfMissing(source: String, backup: String, maximumSize: Int) -> EagleWalletCardBackupResult {
         // A protected backup may be invisible to FileManager while still
         // existing in VFS. Never treat that original as a missing destination.
-        if fileManager.fileExists(atPath: backup) ||
-            (files.vfsReady() && files.vfsFileSize(backup) >= 0) {
+        if backupExists(path: backup) {
             return readVerifiedBackup(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
         }
         guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize) else { return .failed }

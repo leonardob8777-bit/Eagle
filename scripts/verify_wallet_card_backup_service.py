@@ -30,6 +30,10 @@ assert "No changes were made." in image_apply and "No changes were made." in jso
 assert image_apply.index("fileAccess.writePreferLocal(") < image_apply.index("observed == data")
 assert image_apply.index("observed == data") < image_apply.index("themeSelection.markApplied(")
 assert "CardThemeGalleryView(" in current and "onRestoreOriginal:" in current
+assert "hasOriginalBackup: backupService.backupExists(path: card.imgpath + \".backup\")" in current
+assert "guard backupService.backupExists(path: backuppath) else" in current
+assert "backupService.backupExists(path: passjsonbackuppath(for: card))" in current
+assert "guard backupService.backupExists(path: backup) else" in current
 styles = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 card_engine = styles.split("enum CompleteCardStyleEngine {", 1)[1].split("enum CompleteWallpaperStyleEngine {", 1)[0]
 card_apply = card_engine.split("    static func apply(imageData: Data) throws {", 1)[1].split("    static func restoreOriginal()", 1)[0]
@@ -115,6 +119,10 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         )
         let hiddenService = EagleWalletCardBackupService(files: hiddenFiles, defaults: defaults)
         require(!FileManager.default.fileExists(atPath: hiddenBackup.path), "Native-only fixture is absent locally")
+        require(hiddenService.backupExists(path: hiddenBackup.path),
+                "Restore detects a VFS-only original even when FileManager cannot see it")
+        require(!hiddenService.backupExists(path: root.appendingPathComponent("unknown.backup").path),
+                "Restore does not offer a missing native backup")
         require(hiddenService.saveIfMissing(source: source.path, backup: hiddenBackup.path, maximumSize: 4096) == .existing,
                 "VFS-visible original is recognized despite local invisibility")
         require(hiddenWrites == 0, "Existing native-only original is never overwritten")

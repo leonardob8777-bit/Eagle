@@ -349,7 +349,7 @@ struct CardView: View {
                             maximumSize: 16 * 1024 * 1024
                         )
                     ),
-                    hasOriginalBackup: FileManager.default.fileExists(atPath: card.imgpath + ".backup"),
+                    hasOriginalBackup: backupService.backupExists(path: card.imgpath + ".backup"),
                     initialThemeID: session.initialThemeID,
                     onApply: { theme in applyTheme(theme, to: card) },
                     onRestoreOriginal: { restoreimg(card: card) }
@@ -683,7 +683,7 @@ struct CardView: View {
 
     private func restoreimg(card: carditem) {
         let backuppath = card.imgpath + ".backup"
-        guard FileManager.default.fileExists(atPath: backuppath) else {
+        guard backupService.backupExists(path: backuppath) else {
             status = EagleLocalization.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
             return
         }
@@ -744,7 +744,7 @@ struct CardView: View {
     }
 
     private func haspassjsonbackup(card: carditem) -> Bool {
-        FileManager.default.fileExists(atPath: passjsonbackuppath(for: card))
+        backupService.backupExists(path: passjsonbackuppath(for: card))
     }
 
     private func readpassjson(for card: carditem) -> Data? {
@@ -825,7 +825,7 @@ struct CardView: View {
     private func restorepassjson(card: carditem) {
         promptforrespring = false
         let backup = passjsonbackuppath(for: card)
-        guard FileManager.default.fileExists(atPath: backup) else {
+        guard backupService.backupExists(path: backup) else {
             status = EagleLocalization.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
             return
         }
