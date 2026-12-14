@@ -119,9 +119,12 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   configuración normal y sin RemoteCall. No cambia las matrices ni el motor.
 
 Estas mejoras pasaron sus pruebas enfocadas, builds Release arm64e sin firma
-en ramas aisladas y revisión independiente antes de integrarse. El build y la
-suite de la combinación final se registran aparte; ninguna de estas pruebas
-demuestra Apply o Restore en iOS 26.
+en ramas aisladas y revisión independiente antes de integrarse. El build
+Release arm64e sin firma de la combinación final terminó con código 0. La suite
+completa dio **338/339** con ocho exclusiones declaradas; el único fallo era el
+fixture del logger, que aún esperaba el `!` eliminado del arranque. Tras
+actualizar solo esa proyección, pasó la repetición **1/1**. Ninguna de estas
+pruebas demuestra Apply o Restore en iOS 26; no se generó IPA.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
