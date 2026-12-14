@@ -48,6 +48,7 @@ initializer = method(
 quarantine = method(source, "- (void)quarantineUncertainNonIOS16ExceptionSetup:(NSString *)reason")
 rotate_dummy = method(source, "- (BOOL)rotateNonIOS16DummyThreadWithFunction:(void *)dummyFunc")
 teardown = method(source, "- (int)destroyRemoteCall")
+assert "_excGuardPreparationAttempted && !_success" in teardown
 
 # The teardown fixture below exercises the actual implementation. These source
 # guards also bind its sticky flag to the production failure and retry sites.
@@ -257,6 +258,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     int _destroyResult;
     bool _nativeLeaseRegistered;
     bool _firstPortSetupAttempted;
+    bool _excGuardPreparationAttempted;
     bool _nonIOS16ExceptionSetupUncertain;
     bool _ios16DummyPortSetupAttempted;
     bool _success;
@@ -874,6 +876,22 @@ int main(void) {
         assert([pending destroyRemoteCall] == -1);
         pending = nil;
         assert_no_more_effects(afterPending);
+
+        // A guard mutation was attempted before local exception ports and
+        // dummy were published. Their local cleanup cannot certify rollback.
+        RemoteCall *guardAttempt = [RemoteCall new];
+        guardAttempt->_nativeLeaseRegistered = true;
+        guardAttempt->_excGuardPreparationAttempted = true;
+        Effects beforeGuardAttempt = effects;
+        assert([guardAttempt destroyRemoteCall] == -1);
+        assert(effects.portDestructs == beforeGuardAttempt.portDestructs &&
+               effects.remoteCalls == beforeGuardAttempt.remoteCalls &&
+               effects.errorRecords == beforeGuardAttempt.errorRecords + 1 &&
+               effects.leaseFailures == beforeGuardAttempt.leaseFailures + 1);
+        Effects afterGuardAttempt = effects;
+        assert([guardAttempt destroyRemoteCall] == -1);
+        guardAttempt = nil;
+        assert_no_more_effects(afterGuardAttempt);
     }
     puts("PASS: production RemoteCall teardown is idempotent after success and failure");
     return 0;

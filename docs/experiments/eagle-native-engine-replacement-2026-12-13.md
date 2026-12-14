@@ -529,3 +529,32 @@ ejecuta la rotación y el teardown reales con candidatos válidos, búsquedas
 fallidas, una excepción de lectura, cancelaciones fallidas y cuarentena.
 Comprueba propiedad y solicitudes de cancelación; no observa la terminación
 física de los hilos ni una instalación de puerto en un iPhone.
+
+### Décima revisión: adquisición inicial y guardia de excepciones
+
+La rama `experiment/eagle-initial-owner` protege la ventana inicial de
+RemoteCall fuera de iOS 16. Después de crear los puertos, un bloque acotado
+captura excepciones nativas antes de publicar los recursos en la sesión.
+Solicita liberar el derecho local de `threadSelf` si existe, cancelar el
+dummy cuya creación se confirmó y destruir ambos puertos locales. Si la
+cancelación falla, conserva el handle pendiente para que el teardown vuelva
+a intentarla. Los retornos ordinarios mantienen su limpieza previa y las
+lecturas de dirección del hilo propio se omiten cuando su puerto es nulo.
+
+En ambas rutas de inicialización se registra el intento de cambiar
+`task_exc_guard` antes de llamar al helper. Si la inicialización falla
+después, el teardown contamina la reserva nativa: una escritura pudo haber
+ocurrido aunque la función devolviera fallo o lanzara una excepción. Esta
+política es conservadora y puede bloquear otra operación hasta reiniciar la
+app incluso si el helper falló antes de escribir. No es un recibo ni restaura
+el valor anterior. La ruta iOS 16 todavía necesita limpieza acotada de sus
+recursos locales ante excepciones; una sesión que sí termina de inicializar
+también deja pendiente la restauración verificada de `task_exc_guard`.
+
+El build Release sin firma para iOS `arm64e` y la suite integrada pasaron:
+**312/312** comprobaciones, con ocho exclusiones declaradas. Un fixture
+ejecuta el bloque nativo real con 15 casos de éxito, retorno fallido y
+excepción; otro ejecuta el teardown real y comprueba que el intento de
+modificar el guard contamina la reserva tras fallar la inicialización.
+Los mocks acreditan las solicitudes de limpieza y el estado de la reserva,
+no el efecto ni la restauración en un dispositivo físico.
