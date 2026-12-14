@@ -1,8 +1,8 @@
 # Validación combinada del parser y la salida de decrypt
 
-Rama aislada `experiment/eagle-decrypt-valid-macho`, basada en `feda9b97`.
-Contiene los cambios de rechazo de páginas cifradas incompletas (`316f8174`)
-y FAT recursivo (`ac286397`). La ruta de integración permanece sin editar.
+Trabajo originado en `experiment/eagle-decrypt-valid-macho`, basada en
+`feda9b97`, e integrado después en la rama de estabilidad. El experimento
+combinó el rechazo de páginas cifradas incompletas y de FAT recursivo.
 
 `scripts/verify_app_decrypt_valid_macho_output.py` compila y ejecuta el
 `parse_macho` y el `decrypt_to_output` reales bajo AddressSanitizer y
@@ -35,6 +35,9 @@ exigiéndose. Para FAT, el final de comandos se traslada al offset absoluto
 del slice. Antes de borrar `cryptid`, `decrypt_to_output` vuelve a recorrer
 los comandos con límites por resta y rechaza un buffer alterado después del
 parseo; un error de ese recorrido no llama al escritor.
+La integración también rechaza una región cifrada que comienza dentro de la
+tabla de comandos; el fixture FAT conserva un slice válido y prueba ese
+solapamiento malformado.
 
 El fixture comprueba imágenes thin/FAT válidas junto con `ncmds` inflado,
 `LC_SEGMENT_64` demasiado corto, `cmdsize=0`, `sizeofcmds` fuera del slice y

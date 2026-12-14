@@ -51,9 +51,8 @@ int main(void) {
     memcpy(nested + 256, self, sizeof(self));
     if (parse_macho(nested, sizeof(nested), &context) != -1) return 2;
 
-    uint8_t thin[sizeof(struct mach_header_64) +
-                 sizeof(struct segment_command_64) +
-                 sizeof(struct encryption_info_command_64) + 16] = {0};
+    enum { pageSize = 0x4000, thinSize = 0x8000, fatOffset = 0x4000 };
+    uint8_t thin[thinSize] = {0};
     struct mach_header_64 header = {0};
     header.magic = MH_MAGIC_64;
     header.ncmds = 2;
@@ -64,28 +63,35 @@ int main(void) {
     segment.cmdsize = sizeof(segment);
     memcpy(segment.segname, "__TEXT", 6);
     segment.vmaddr = 0x100000000ULL;
+    segment.vmsize = sizeof(thin);
     segment.filesize = sizeof(thin);
     struct encryption_info_command_64 encryption = {0};
     encryption.cmd = LC_ENCRYPTION_INFO_64;
     encryption.cmdsize = sizeof(encryption);
-    encryption.cryptoff = 16;
-    encryption.cryptsize = 16;
+    encryption.cryptoff = pageSize;
+    encryption.cryptsize = pageSize;
     encryption.cryptid = 1;
     memcpy(thin, &header, sizeof(header));
     memcpy(thin + sizeof(header), &segment, sizeof(segment));
     memcpy(thin + sizeof(header) + sizeof(segment), &encryption, sizeof(encryption));
 
     if (parse_macho(thin, sizeof(thin), &context) != 0 ||
-        context.cryptoff != 16 || context.fat_offset != 0 ||
+        context.cryptoff != pageSize || context.fat_offset != 0 ||
         context.load_commands_end != sizeof(header) + header.sizeofcmds) return 3;
 
-    uint8_t validFat[256 + sizeof(thin)];
-    make_fat(validFat, sizeof(validFat), 256, (uint32_t)sizeof(thin));
-    memcpy(validFat + 256, thin, sizeof(thin));
+    encryption.cryptoff = 16;
+    memcpy(thin + sizeof(header) + sizeof(segment), &encryption, sizeof(encryption));
+    if (parse_macho(thin, sizeof(thin), &context) != -1) return 4;
+    encryption.cryptoff = pageSize;
+    memcpy(thin + sizeof(header) + sizeof(segment), &encryption, sizeof(encryption));
+
+    uint8_t validFat[fatOffset + sizeof(thin)];
+    make_fat(validFat, sizeof(validFat), fatOffset, (uint32_t)sizeof(thin));
+    memcpy(validFat + fatOffset, thin, sizeof(thin));
     if (parse_macho(validFat, sizeof(validFat), &context) != 0 ||
-        context.cryptoff != 272 || context.text_fileoff != 256 ||
-        context.fat_offset != 256 ||
-        context.load_commands_end != 256 + sizeof(header) + header.sizeofcmds) return 4;
+        context.cryptoff != fatOffset + pageSize || context.text_fileoff != fatOffset ||
+        context.fat_offset != fatOffset ||
+        context.load_commands_end != fatOffset + sizeof(header) + header.sizeofcmds) return 5;
     return 0;
 }
 '''
