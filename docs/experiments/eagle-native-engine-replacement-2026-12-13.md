@@ -497,3 +497,35 @@ cuarentena e idempotencia. Para los puntos de fallo del setter y la
 inicialización comprueba la estructura del código, sin ejecutar un setter
 remoto ni reproducir una carrera real. Esas pruebas y la compilación no
 sustituyen las pruebas físicas de aplicación, restauración y reinicio.
+
+### Novena revisión: propiedad del hilo auxiliar en el reintento
+
+La rama `experiment/eagle-dummy-lifetime` corrige el reintento del segundo
+puerto fuera de iOS 16. Antes se sustituían el puerto Mach, la dirección y
+el `tro` del hilo dummy, pero `_dummyThread` seguía apuntando al primer
+hilo: la limpieza cancelaba el anterior y perdía el nuevo. Ahora el segundo
+candidato se valida en variables locales; el anterior queda registrado como
+`_retiredDummyThread` y los cuatro campos activos se publican juntos. Un
+candidato todavía en validación se conserva como `_pendingDummyThread` hasta
+publicarlo o solicitar su cancelación, incluso si una lectura nativa lanza
+una excepción. La limpieza normal solicita cancelar los dos hilos seguidos;
+si conserva los puertos por cuarentena, conserva también los hilos que los
+pueden respaldar. Si la cancelación pendiente vuelve a fallar durante el
+teardown, la reserva queda contaminada.
+
+La creación inicial y el reintento ya no leen `tro` ni `ctid` desde una
+dirección de hilo nula. Esta revisión corrige la pérdida de seguimiento del
+reintento; `pthread_cancel` sigue sin ser una prueba de terminación. La
+adquisición inicial aún usa puertos e hilo locales antes de publicarlos en
+la sesión, de modo que una excepción nativa en esa ventana necesita una
+limpieza acotada adicional. Tampoco resuelve la identidad del hilo de la
+excepción, la confirmación del setter remoto ni la salida del hilo extra.
+Permanece en laboratorio sin afirmar efectos físicos ni compatibilidad con
+iOS 26.
+
+El build Release sin firma para iOS `arm64e` y la suite integrada pasaron:
+**311/311** comprobaciones, con ocho exclusiones declaradas. El fixture
+ejecuta la rotación y el teardown reales con candidatos válidos, búsquedas
+fallidas, una excepción de lectura, cancelaciones fallidas y cuarentena.
+Comprueba propiedad y solicitudes de cancelación; no observa la terminación
+física de los hilos ni una instalación de puerto en un iPhone.

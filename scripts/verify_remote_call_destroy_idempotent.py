@@ -46,6 +46,7 @@ initializer = method(
     "- (int)initRemoteCallForProcess:(const char *)process useMigFilterBypass:(BOOL)useMigFilterBypass",
 )
 quarantine = method(source, "- (void)quarantineUncertainNonIOS16ExceptionSetup:(NSString *)reason")
+rotate_dummy = method(source, "- (BOOL)rotateNonIOS16DummyThreadWithFunction:(void *)dummyFunc")
 teardown = method(source, "- (int)destroyRemoteCall")
 
 # The teardown fixture below exercises the actual implementation. These source
@@ -67,8 +68,20 @@ assert "[self destroyRemoteCall];" in failed_injection and "return -1;" in faile
 assert "!_nonIOS16ExceptionSetupUncertain" in teardown.split("BOOL remoteCleanupSafe =", 1)[1].split(";", 1)[0]
 assert "_nonIOS16ExceptionSetupUncertain" in teardown.split("BOOL retainExceptionPorts =", 1)[1].split(";", 1)[0]
 assert "if (!_nonIOS16ExceptionSetupUncertain && _mainThreadHandlerInstalled &&" in teardown
-assert "if (!rc_is_ios16() && !_nonIOS16ExceptionSetupUncertain)" in teardown
-assert "if (!_nonIOS16ExceptionSetupUncertain) _dummyThread = NULL;" in teardown
+dummy_cleanup = teardown.split("// Retained exception ports may still reference one of these threads.", 1)[1]
+cancel_dummies = braced_block(dummy_cleanup, "if (!rc_is_ios16() && !retainExceptionPorts) {")
+clear_dummies = braced_block(dummy_cleanup, "if (!retainExceptionPorts) {")
+for name in ("_dummyThread", "_retiredDummyThread"):
+    assert f"if ({name}) pthread_cancel({name});" in cancel_dummies
+    assert f"{name} = NULL;" in clear_dummies
+assert "if (_pendingDummyThread && pthread_cancel(_pendingDummyThread) == 0)" in teardown
+assert "if (_pendingDummyThread && !_sessionUnhealthy)" in teardown
+assert "_pendingDummyThread = NULL;" in clear_dummies
+assert "[self rotateNonIOS16DummyThreadWithFunction:dummyFunc]" in initializer
+assert rotate_dummy.index("_pendingDummyThread = replacement;") < rotate_dummy.index("rc_task_get_ipc_port_kobject(")
+assert rotate_dummy.index("if (replacementTro)") < rotate_dummy.index("_retiredDummyThread = _dummyThread;")
+assert rotate_dummy.index("_dummyThreadTro = replacementTro;") < rotate_dummy.index("_pendingDummyThread = NULL;")
+assert "@finally" in rotate_dummy and "pthread_cancel(_pendingDummyThread) == 0" in rotate_dummy
 methods = "\n".join(
     method(source, signature)
     for signature in (
@@ -77,6 +90,7 @@ methods = "\n".join(
         "- (BOOL)rememberIOS16ExceptionActionsForThread:(uint64_t)thread",
         "- (BOOL)restoreIOS16ExceptionActions",
         "- (BOOL)restoreIOS16ExceptionActionsSkippingThreadRo:(uint64_t)skipThreadRo",
+        "- (BOOL)rotateNonIOS16DummyThreadWithFunction:(void *)dummyFunc",
     )
 )
 
@@ -109,6 +123,14 @@ typedef struct {
 
 static Effects effects;
 static BOOL isIOS16 = YES;
+static pthread_t replacementThread;
+static mach_port_t replacementMach;
+static uint64_t replacementTask, replacementAddr, replacementTro;
+static int replacementCreateError, replacementCreateCalls;
+static bool throwReplacementLookup;
+static pthread_t cancelledThreads[64];
+static pthread_t failCancelThread;
+static int failCancelAttempts;
 static uint64_t failAddress = 0;
 static int checked64Calls, failChecked64AtCall;
 static uint64_t writeAddresses[16];
@@ -137,7 +159,10 @@ static bool rc_is_ios16(void) { return isIOS16; }
 static bool rc_is_kernel_ptr(uint64_t value) { return value >= 0x1000; }
 // The fixture uses small synthetic action-table addresses; checked reads distinguish zero from failure.
 static bool rc_is_kernel_or_smr_ptr(uint64_t value) { return value != 0; }
-static uint64_t thread_get_t_tro(uint64_t thread) { return thread; }
+static uint64_t thread_get_t_tro(uint64_t thread) {
+    if (thread == replacementAddr && replacementAddr) return replacementTro;
+    return thread;
+}
 static bool rc_validate_thread_candidate(uint64_t thread, uint64_t task) {
     FixtureEntry *entry = fixture_entry(thread);
     return task == 0xA && entry && entry->valid;
@@ -171,8 +196,33 @@ static kern_return_t fixture_port_destruct(mach_port_t port) {
 }
 static int fixture_thread_cancel(pthread_t thread) {
     assert(thread != NULL);
+    assert(effects.threadCancels < 64);
+    cancelledThreads[effects.threadCancels] = thread;
     effects.threadCancels++;
+    if (thread == failCancelThread && failCancelAttempts > 0) {
+        failCancelAttempts--;
+        return 1;
+    }
     return 0;
+}
+static int fixture_create_suspended(pthread_t *thread, const pthread_attr_t *attrs,
+                                    void *(*start)(void *), void *arg) {
+    (void)attrs; (void)start; (void)arg;
+    replacementCreateCalls++;
+    *thread = replacementThread;
+    return replacementCreateError;
+}
+static mach_port_t fixture_mach_thread(pthread_t thread) {
+    assert(thread == replacementThread);
+    return replacementMach;
+}
+static uint64_t fixture_task_self(void) { return replacementTask; }
+static uint64_t fixture_ipc_kobject(uint64_t task, mach_port_t port) {
+    assert(task == replacementTask && port == replacementMach);
+    if (throwReplacementLookup) @throw [NSException exceptionWithName:@"fixture lookup"
+                                                                 reason:@"injected"
+                                                               userInfo:nil];
+    return replacementAddr;
 }
 // Teardown fixture stubs the zone writer; the restore fixture extracts the real helper.
 static BOOL rc_ios16_write64_in_zone_block(uint64_t address, uint64_t expected, uint64_t value) {
@@ -195,6 +245,10 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
 #define RemoteArbCallWithTimeout(timeout, instance, function, ...) fixture_remote_call(#function)
 #define mach_port_destruct(task, port, srdelta, guard) fixture_port_destruct(port)
 #define pthread_cancel(thread) fixture_thread_cancel(thread)
+#define pthread_create_suspended_np(thread, attrs, start, arg) fixture_create_suspended(thread, attrs, start, arg)
+#define pthread_mach_thread_np(thread) fixture_mach_thread(thread)
+#define task_self() fixture_task_self()
+#define rc_task_get_ipc_port_kobject(task, port) fixture_ipc_kobject(task, port)
 
 @interface RemoteCall : NSObject {
 @public
@@ -220,6 +274,11 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     mach_port_t _firstExceptionPort;
     mach_port_t _secondExceptionPort;
     pthread_t _dummyThread;
+    pthread_t _retiredDummyThread;
+    pthread_t _pendingDummyThread;
+    mach_port_t _dummyThreadMach;
+    uint64_t _dummyThreadAddr;
+    uint64_t _dummyThreadTro;
     arm_thread_state64_internal _originalState;
     NSMutableDictionary *_selectorCache;
     NSMutableDictionary *_classCache;
@@ -267,6 +326,28 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
 
 static void assert_no_more_effects(Effects before) {
     assert(memcmp(&before, &effects, sizeof(before)) == 0);
+}
+
+static RemoteCall *fixture_dummy_owner(pthread_t oldThread, mach_port_t firstPort) {
+    RemoteCall *call = [RemoteCall new];
+    call->_nativeLeaseRegistered = true;
+    call->_dummyThread = oldThread;
+    call->_dummyThreadMach = 81;
+    call->_dummyThreadAddr = 0x81000;
+    call->_dummyThreadTro = 0x82000;
+    call->_firstExceptionPort = firstPort;
+    call->_secondExceptionPort = firstPort + 1;
+    return call;
+}
+
+static void fixture_replacement(pthread_t thread) {
+    replacementThread = thread;
+    replacementMach = 91;
+    replacementTask = 0xA;
+    replacementAddr = 0x91000;
+    replacementTro = 0x92000;
+    replacementCreateError = 0;
+    throwReplacementLookup = false;
 }
 
 int main(void) {
@@ -550,6 +631,136 @@ int main(void) {
         failChecked64AtCall = 0;
 
         isIOS16 = NO;
+        // Execute the production retry rotation. A new tuple is published
+        // only after all lookups succeed; both old and new remain owned.
+        pthread_t oldRotation = (pthread_t)(uintptr_t)0xB000;
+        pthread_t newRotation = (pthread_t)(uintptr_t)0xC000;
+        RemoteCall *rotated = fixture_dummy_owner(oldRotation, 61);
+        fixture_replacement(newRotation);
+        int beforeRotateCreate = replacementCreateCalls;
+        int beforeRotateCancel = effects.threadCancels;
+        assert([rotated rotateNonIOS16DummyThreadWithFunction:(void *)(uintptr_t)1]);
+        assert(replacementCreateCalls == beforeRotateCreate + 1 &&
+               effects.threadCancels == beforeRotateCancel);
+        assert(rotated->_retiredDummyThread == oldRotation &&
+               rotated->_dummyThread == newRotation &&
+               rotated->_dummyThreadMach == replacementMach &&
+               rotated->_dummyThreadAddr == replacementAddr &&
+               rotated->_dummyThreadTro == replacementTro &&
+               rotated->_pendingDummyThread == NULL);
+        assert(![rotated rotateNonIOS16DummyThreadWithFunction:(void *)(uintptr_t)1]);
+        assert(replacementCreateCalls == beforeRotateCreate + 1);
+        assert([rotated destroyRemoteCall] == 0);
+        assert(effects.threadCancels == beforeRotateCancel + 2 &&
+               cancelledThreads[beforeRotateCancel] == newRotation &&
+               cancelledThreads[beforeRotateCancel + 1] == oldRotation &&
+               rotated->_dummyThread == NULL && rotated->_retiredDummyThread == NULL);
+        Effects afterRotation = effects;
+        assert([rotated destroyRemoteCall] == 0);
+        rotated = nil;
+        assert_no_more_effects(afterRotation);
+
+        // A failed creation, Mach lookup, task lookup, object lookup, TRO
+        // lookup, or thrown lookup must never publish a partial tuple.
+        for (int kind = 0; kind < 7; kind++) {
+            pthread_t old = (pthread_t)(uintptr_t)(0xB100 + kind);
+            pthread_t candidate = (pthread_t)(uintptr_t)(0xC100 + kind);
+            RemoteCall *failedRotate = fixture_dummy_owner(old, (mach_port_t)(63 + 2 * kind));
+            fixture_replacement(candidate);
+            if (kind == 0) { replacementCreateError = 1; replacementThread = NULL; }
+            if (kind == 1) replacementMach = MACH_PORT_NULL;
+            if (kind == 2) replacementTask = 0;
+            if (kind == 3) replacementAddr = 0;
+            if (kind == 4) replacementTro = 0;
+            if (kind == 5) throwReplacementLookup = true;
+            if (kind == 6) { replacementAddr = 0; failCancelThread = candidate; failCancelAttempts = 1; }
+            int beforeCreate = replacementCreateCalls;
+            int beforeCancel = effects.threadCancels;
+            BOOL threw = NO;
+            BOOL didRotate = NO;
+            @try {
+                didRotate = [failedRotate rotateNonIOS16DummyThreadWithFunction:(void *)(uintptr_t)1];
+            } @catch (NSException *exception) {
+                (void)exception;
+                threw = YES;
+            }
+            assert(threw == (kind == 5) && !didRotate && replacementCreateCalls == beforeCreate + 1);
+            assert(failedRotate->_dummyThread == old &&
+                   failedRotate->_dummyThreadMach == 81 &&
+                   failedRotate->_dummyThreadAddr == 0x81000 &&
+                   failedRotate->_dummyThreadTro == 0x82000 &&
+                   failedRotate->_retiredDummyThread == NULL);
+            assert(failedRotate->_pendingDummyThread == (kind == 6 ? candidate : NULL));
+            assert([failedRotate destroyRemoteCall] == 0);
+            int expectedCancels = kind == 0 ? 1 : (kind == 6 ? 3 : 2);
+            assert(effects.threadCancels == beforeCancel + expectedCancels);
+            if (kind == 0) {
+                assert(cancelledThreads[beforeCancel] == old);
+            } else if (kind == 6) {
+                assert(cancelledThreads[beforeCancel] == candidate &&
+                       cancelledThreads[beforeCancel + 1] == candidate &&
+                       cancelledThreads[beforeCancel + 2] == old);
+            } else {
+                assert(cancelledThreads[beforeCancel] == candidate &&
+                       cancelledThreads[beforeCancel + 1] == old);
+            }
+            Effects afterFailedRotate = effects;
+            assert([failedRotate destroyRemoteCall] == 0);
+            failedRotate = nil;
+            assert_no_more_effects(afterFailedRotate);
+            failCancelThread = NULL;
+            failCancelAttempts = 0;
+        }
+
+        // If cancellation fails twice, teardown retains the pending candidate,
+        // both exception ports and the native lease rather than claiming clean.
+        pthread_t oldPending = (pthread_t)(uintptr_t)0xB200;
+        pthread_t newPending = (pthread_t)(uintptr_t)0xC200;
+        RemoteCall *pendingRotation = fixture_dummy_owner(oldPending, 79);
+        fixture_replacement(newPending);
+        replacementAddr = 0;
+        failCancelThread = newPending;
+        failCancelAttempts = 2;
+        int beforePendingCancel = effects.threadCancels;
+        int beforePendingPorts = effects.portDestructs;
+        int beforePendingLeaseFailures = effects.leaseFailures;
+        assert(![pendingRotation rotateNonIOS16DummyThreadWithFunction:(void *)(uintptr_t)1]);
+        assert(pendingRotation->_pendingDummyThread == newPending);
+        assert([pendingRotation destroyRemoteCall] == -1);
+        assert(effects.threadCancels == beforePendingCancel + 2 &&
+               cancelledThreads[beforePendingCancel] == newPending &&
+               cancelledThreads[beforePendingCancel + 1] == newPending &&
+               effects.portDestructs == beforePendingPorts &&
+               effects.leaseFailures == beforePendingLeaseFailures + 1 &&
+               pendingRotation->_dummyThread == oldPending &&
+               pendingRotation->_pendingDummyThread == newPending);
+        Effects afterPendingRotation = effects;
+        assert([pendingRotation destroyRemoteCall] == -1);
+        pendingRotation = nil;
+        assert_no_more_effects(afterPendingRotation);
+        failCancelThread = NULL;
+        failCancelAttempts = 0;
+
+        // A successful rotation can later become uncertain. Teardown must
+        // retain both dummies if either may still be referenced by a helper.
+        RemoteCall *uncertainRotation = fixture_dummy_owner((pthread_t)(uintptr_t)0xB300, 81);
+        fixture_replacement((pthread_t)(uintptr_t)0xC300);
+        assert([uncertainRotation rotateNonIOS16DummyThreadWithFunction:(void *)(uintptr_t)1]);
+        uncertainRotation->_success = true;
+        uncertainRotation->_trojanMem = 0x4C00;
+        uncertainRotation->_nonIOS16ExceptionSetupUncertain = true;
+        int beforeUncertainCancel = effects.threadCancels;
+        int beforeUncertainPorts = effects.portDestructs;
+        assert([uncertainRotation destroyRemoteCall] == -1);
+        assert(effects.threadCancels == beforeUncertainCancel &&
+               effects.portDestructs == beforeUncertainPorts &&
+               uncertainRotation->_dummyThread == (pthread_t)(uintptr_t)0xC300 &&
+               uncertainRotation->_retiredDummyThread == (pthread_t)(uintptr_t)0xB300);
+        Effects afterUncertainRotation = effects;
+        assert([uncertainRotation destroyRemoteCall] == -1);
+        uncertainRotation = nil;
+        assert_no_more_effects(afterUncertainRotation);
+
         // A non-iOS16 session without setup uncertainty uses ordinary cleanup.
         RemoteCall *cleanNon16 = [RemoteCall new];
         cleanNon16->_nativeLeaseRegistered = true;
