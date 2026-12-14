@@ -415,6 +415,7 @@ nonisolated enum EagleRussianText {
         "Choose a complete style or change each digit individually. Eagle saves the originals before applying.": "Выберите готовый стиль или меняйте каждую цифру отдельно. Eagle сохраняет оригиналы перед применением.",
         "Choose a style to begin": "Выберите стиль, чтобы начать",
         "Choose a video of 512 MB or less.": "Выберите видео размером не более 512 МБ.",
+        "Choose a photo of 512 MB or less.": "Выберите фото размером не более 512 МБ.",
         "Choose another photo or video": "Выбрать другое фото или видео",
         "Choose another video": "Выбрать другое видео",
         "Choose any color": "Выберите любой цвет",

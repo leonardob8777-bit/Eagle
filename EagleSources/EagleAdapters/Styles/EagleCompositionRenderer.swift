@@ -4,6 +4,8 @@ import UIKit
 
 nonisolated enum EagleComposerError: LocalizedError {
     case unsupportedSelection
+    case photoTooLarge
+    case videoTooLarge
     case videoFrameFailed
     case paletteFailed
 
@@ -11,6 +13,10 @@ nonisolated enum EagleComposerError: LocalizedError {
         switch self {
         case .unsupportedSelection:
             return EagleLocalization.text(en: "Eagle could not read that photo or video. Try another item.", es: "Eagle no pudo leer esa foto o video. Prueba con otro elemento.")
+        case .photoTooLarge:
+            return EagleLocalization.text(en: "Choose a photo of 512 MB or less.", es: "Elige una foto de 512 MB o menos.")
+        case .videoTooLarge:
+            return EagleLocalization.text(en: "Choose a video of 512 MB or less.", es: "Elige un video de 512 MB o menos.")
         case .videoFrameFailed:
             return EagleLocalization.text(en: "A frame could not be extracted from the video.", es: "No se pudo obtener un fotograma del video.")
         case .paletteFailed:

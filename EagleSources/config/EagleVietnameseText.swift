@@ -412,6 +412,7 @@ nonisolated enum EagleVietnameseText {
         "Choose a complete style or change each digit individually. Eagle saves the originals before applying.": "Chọn một kiểu trọn vẹn hoặc đổi từng chữ số. Eagle lưu bản gốc trước khi áp dụng.",
         "Choose a style to begin": "Chọn một kiểu để bắt đầu",
         "Choose a video of 512 MB or less.": "Chọn video có dung lượng tối đa 512 MB.",
+        "Choose a photo of 512 MB or less.": "Chọn ảnh có dung lượng tối đa 512 MB.",
         "Choose another photo or video": "Chọn ảnh hoặc video khác",
         "Choose another video": "Chọn video khác",
         "Choose any color": "Chọn màu bất kỳ",

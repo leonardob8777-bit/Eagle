@@ -435,6 +435,7 @@ nonisolated enum EagleChineseText {
         "Choose a complete style or change each digit individually. Eagle saves the originals before applying.": "选择完整样式，或单独更改每个数字。Eagle 会在应用前保存原始文件。",
         "Choose a style to begin": "选择一个样式开始",
         "Choose a video of 512 MB or less.": "请选择不超过 512 MB 的视频。",
+        "Choose a photo of 512 MB or less.": "请选择不超过 512 MB 的照片。",
         "Choose another photo or video": "选择其他照片或视频",
         "Choose another video": "选择其他视频",
         "Choose any color": "选择任意颜色",

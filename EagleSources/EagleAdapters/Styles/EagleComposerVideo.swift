@@ -5,18 +5,50 @@ import os
 import UIKit
 import UniformTypeIdentifiers
 
-nonisolated struct EagleComposerMovie: Transferable {
+/// The picker may release its file before frame extraction finishes. Keep our
+/// bounded copy until the last importer owner goes away, including cancellation.
+nonisolated final class EagleComposerImportLease: Sendable {
     let url: URL
+
+    init(_ url: URL) { self.url = url }
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
+nonisolated struct EagleComposerMovie: Transferable, Sendable {
+    // Composer extracts a frame; use Eagle's existing wallpaper movie ceiling
+    // rather than allowing an unbounded PhotosPicker copy into tmp.
+    static let maximumBytes = 512 * 1024 * 1024
+
+    let url: URL
+    private let lease: EagleComposerImportLease
+
+    private init(url: URL) {
+        self.url = url
+        lease = EagleComposerImportLease(url)
+    }
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(contentType: .movie) { movie in
             SentTransferredFile(movie.url)
         } importing: { received in
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("EagleMatch-\(UUID().uuidString).mov")
-            try FileManager.default.copyItem(at: received.file, to: destination)
-            return EagleComposerMovie(url: destination)
+            try importedCopy(from: received.file)
         }
+    }
+
+    static func importedCopy(
+        from source: URL,
+        in temporaryDirectory: URL = FileManager.default.temporaryDirectory
+    ) throws -> Self {
+        let destination = temporaryDirectory
+            .appendingPathComponent("EagleMatch-\(UUID().uuidString).mov")
+        do {
+            try EagleBoundedDownloadedData.copyLocalFile(
+                source, to: destination, maximumBytes: maximumBytes
+            )
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            throw EagleComposerError.videoTooLarge
+        }
+        return Self(url: destination)
     }
 }
 
