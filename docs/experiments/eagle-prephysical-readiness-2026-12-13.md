@@ -275,6 +275,28 @@ los fallos de asignación, las identidades parciales y las rutas válidas.
 Siguen vivas otras cachés de proceso/tarea y los sockets KRW; estos cortes no
 prueban identidad fresca, retiro del motor ni Prepare en iPhone.
 
+`a94ef10b` reinicia las [cinco cachés de búsqueda de proceso/tarea](eagle-native-process-cache-reset-2026-12-14.md)
+al comenzar otro Prepare. El fixture usa dos generaciones de listas; no
+demuestra que el acceso KRW persistente no pueda redescubrir un objeto viejo.
+`f9a89c8a` consume el derecho de envío insertado en los
+[36 puntos de limpieza de puertos de RemoteCall](eagle-remote-exception-send-rights-2026-12-14.md).
+La prueba con Mach local y los fixtures de adquisición normal e iOS 16 pasan;
+el hash nativo revisado se actualizó para ese archivo exacto. La limpieza
+todavía ignora fallos de `mach_port_destruct` y no posee un recibo completo
+para handlers e hilos remotos.
+
+En la verificación final, la suite ejecutó 350 comprobaciones: **347 pasaron
+en la primera corrida** y tres verificadores históricos detectaron que sus
+fixtures o fijaciones de fuente necesitaban reflejar el nuevo reset nativo.
+`2dce57d7` actualizó el fixture de asignación; `33c52786` mantuvo la puerta
+de dependencias en 378 referencias `ds_*` y fijó tanto el corte histórico de
+logs como el nuevo código revisado. El reintento formal de esos tres
+verificadores pasó **3/3**: el conjunto terminó **350/350**, con ocho
+exclusiones explícitas. Tras el último cambio nativo compilaron de nuevo las
+variantes Release iOS sin firma normal y privada A18; ambos ejecutables son
+Mach-O `arm64e`, incluyen `libxpf` y no enlazan ni incluyen
+`libgrabkernel2`. Esto no acredita Prepare ni efectos en SpringBoard.
+
 La rama aislada `experiment/eagle-guard-real-layout-fixture` ejercitó el
 candidato de recibos `EXC_GUARD` contra 128 layouts extraídos de `offsets.m`.
 Los cuatro perfiles A10 de iOS 18.4/18.5 con geometría no contigua se
