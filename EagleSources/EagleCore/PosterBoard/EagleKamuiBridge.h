@@ -4,6 +4,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Experimental class-7 PosterBoard lease. Every operation restores the App Group directory.
 @interface EagleKamuiBridge : NSObject
+/// Idempotent, App Group-local repair of an interrupted temporary Caches link.
+/// No class-7 query or PosterBoard access occurs during this call.
++ (BOOL)recoverInterruptedLeaseWithError:(NSError **)error;
 + (BOOL)hasUsableAppGroup;
 + (BOOL)hasSignedAppGroupEntitlement;
 /// Read-only: records entitlement names and unverified container path candidates.

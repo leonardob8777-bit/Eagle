@@ -4,6 +4,7 @@
 // commit d1540e20cd82b974d891e0551ced6d6aeb570ac2. See licenses/ notices.
 // No MobileGestalt, class-2, traversal or reset code.
 #import "EagleKamuiBridge.h"
+#import "EagleKamuiLeaseRecovery.h"
 #import <dlfcn.h>
 #import <sys/fsgetpath.h>
 #import <sys/mount.h>
@@ -75,27 +76,15 @@ static NSString *EKGroupID(void) {
 }
 
 static BOOL EKRestoreCaches(NSString *caches, NSString *backup, NSError **error) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    struct stat st;
-    BOOL isLink = lstat(caches.fileSystemRepresentation, &st) == 0 && S_ISLNK(st.st_mode);
-    if ([fm fileExistsAtPath:backup]) {
-        if ([fm fileExistsAtPath:caches] && !isLink) {
-            if (error) *error = EKError(2, @"App Group cache backup conflicts with a live directory");
-            return NO;
-        }
-        if (isLink && unlink(caches.fileSystemRepresentation) != 0) {
-            if (error) *error = EKError(3, @"Could not remove temporary App Group link");
-            return NO;
-        }
-        if (![fm moveItemAtPath:backup toPath:caches error:error]) return NO;
-    } else if (isLink) {
-        // Never leave a link into PosterBoard after a crash.
-        if (unlink(caches.fileSystemRepresentation) != 0) {
-            if (error) *error = EKError(4, @"Could not remove stale App Group link");
-            return NO;
-        }
+    EKLeaseRecoveryOutcome outcome = EKLeaseRecoverCaches(
+        caches.fileSystemRepresentation, backup.fileSystemRepresentation);
+    if (outcome == EKLeaseRecoveryClean || outcome == EKLeaseRecoveryRestored) return YES;
+    if (error) {
+        *error = outcome == EKLeaseRecoveryBlocked
+            ? EKError(2, @"App Group cache lease has an unknown link or conflicting directory; no files were removed")
+            : EKError(3, [NSString stringWithFormat:@"Could not restore the App Group cache directory (%d)", errno]);
     }
-    return YES;
+    return NO;
 }
 
 static BOOL EKWithLease(NSString *target, NSString *strategy,
@@ -117,8 +106,11 @@ static BOOL EKWithLease(NSString *target, NSString *strategy,
         }
         if (![fm moveItemAtPath:caches toPath:backup error:error]) return NO;
         if (symlink(target.fileSystemRepresentation, caches.fileSystemRepresentation) != 0) {
-            EKRestoreCaches(caches, backup, NULL);
-            if (error) *error = EKError(6, @"Could not create temporary App Group link");
+            NSError *restoreError = nil;
+            BOOL restored = EKRestoreCaches(caches, backup, &restoreError);
+            if (error) *error = restored
+                ? EKError(6, @"Could not create temporary App Group link")
+                : (restoreError ?: EKError(26, @"Could not restore App Group caches after link creation failed"));
             return NO;
         }
 
@@ -305,6 +297,27 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 }
 
 @implementation EagleKamuiBridge
+
++ (BOOL)recoverInterruptedLeaseWithError:(NSError **)error {
+    [EKLock() lock];
+    @try {
+        NSString *group = EKGroupID();
+        if (!group) {
+            BOOL hasDeclaredGroup = EKEntitledGroups().count > 0;
+            if (hasDeclaredGroup && error)
+                *error = EKError(25, @"A signed App Group exists but its container could not be opened for cache recovery");
+            return !hasDeclaredGroup;
+        }
+        NSURL *root = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:group];
+        if (!root) {
+            if (error) *error = EKError(25, @"The App Group container could not be opened for cache recovery");
+            return NO;
+        }
+        NSString *caches = [root.path stringByAppendingPathComponent:@"Library/Caches"];
+        NSString *backup = [root.path stringByAppendingPathComponent:@"Library/Caches.eagle-kamui-original"];
+        return EKRestoreCaches(caches, backup, error);
+    } @finally { [EKLock() unlock]; }
+}
 
 + (NSDictionary<NSString *,id> *)diagnosticSnapshot {
     // No token query, App Group path lookup, PosterBoard read, or file write.

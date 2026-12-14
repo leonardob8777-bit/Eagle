@@ -33,6 +33,14 @@ struct EagleApp: App {
     }
     
     init() {
+        // Repair only Eagle's interrupted App Group cache lease before any
+        // gallery action. An unknown symlink or conflicting directory is left
+        // intact and the later access probe will fail closed.
+        do {
+            _ = try EagleKamuiBridge.recoverInterruptedLease()
+        } catch {
+            NSLog("(kamui lease recovery) %@", error.localizedDescription)
+        }
         EagleLanguage.migratePreference(defaults: .standard)
         _language = AppStorage(
             wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
