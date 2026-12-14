@@ -9,6 +9,7 @@
 #import <string.h>
 
 #import "exc.h"
+#import "EaglePACStateCandidate.h"
 
 static mach_port_t exception_port = MACH_PORT_NULL;
 static _Atomic int worker_stage = 0;
@@ -53,16 +54,32 @@ static void check_send_once(mach_port_t name) {
         refs != 1) fail("reply right count is not one");
 }
 
+typedef struct {
+    unsigned calls;
+    unsigned fail_on;
+} SignFault;
+
 // A fault injector, not an arm64e signer or a copy of RemoteCall.signState.
+static uint64_t sign_address(void *opaque, uint64_t address,
+                             uint64_t discriminator) {
+    SignFault *fault = opaque;
+    fault->calls++;
+    if (fault->calls == fault->fail_on)
+        return fault->calls == 1 ? 0 : UINT64_MAX;
+    return address ^ discriminator ^ UINT64_C(0x8000000000000000);
+}
+
 static bool simulate_sign_failure(const char *stage,
     const arm_thread_state64_internal *original, uintptr_t destination,
-    arm_thread_state64_internal *candidate) {
-    *candidate = *original;
-    if (!strcmp(stage, "pc")) return false;
-    candidate->__pc = destination;
-    if (!strcmp(stage, "lr")) return false;
-    fail("unreachable success mode");
-    return false;
+    EaglePACStateCandidate *candidate) {
+    SignFault fault = {.fail_on = !strcmp(stage, "pc") ? 1u : 2u};
+    EaglePACStateCandidate current = {
+        .flags = original->__flags, .pc = original->__pc, .lr = original->__lr,
+    };
+    bool ready = eagle_pac_make_state_candidate(&current, candidate,
+        destination, destination, 0x10, 0x20, 0, sign_address, &fault);
+    if (ready || fault.calls != fault.fail_on) fail("fault stage not reached");
+    return ready;
 }
 
 int main(int argc, char **argv) {
@@ -100,17 +117,17 @@ int main(int argc, char **argv) {
         fail("worker was not suspended at the exception");
     check_send_once(receipt.reply_right);
 
-    arm_thread_state64_internal candidate;
+    EaglePACStateCandidate candidate = {.flags = 0xA5u, .pc = 0x333u, .lr = 0x444u};
     uintptr_t known_continuation = atomic_load(&continuation_pc);
     if (!known_continuation) fail("missing controlled continuation");
 
-    // Inject a PC or LR signing failure *after receipt*. In the LR case PC
-    // has been changed in a private candidate, never in the received message.
+    // Inject a PC or LR signing failure *after receipt*. The staging helper
+    // must preserve its output even when PC succeeded but LR failed.
     bool signing_succeeded = simulate_sign_failure(argv[1],
         &receipt.original_message.threadState, known_continuation, &candidate);
     if (signing_succeeded ||
-        (strcmp(argv[1], "pc") == 0 && candidate.__pc != message.threadState.__pc) ||
-        (strcmp(argv[1], "lr") == 0 && candidate.__pc != known_continuation) ||
+        candidate.flags != 0xA5u || candidate.pc != 0x333u ||
+        candidate.lr != 0x444u ||
         memcmp(&message, &receipt.original_message, sizeof(message)))
         fail("failed signing published a partial state");
     if (atomic_load(&worker_stage) != 1) fail("worker resumed before reply");
@@ -144,6 +161,6 @@ int main(int argc, char **argv) {
 
     if (pthread_join(worker, NULL) != 0 || atomic_load(&worker_stage) != 2)
         fail("worker did not resume at controlled continuation");
-    printf("PASS %s: retained excmsg/send-once, replied once, worker resumed\n", argv[1]);
+    printf("PASS %s: atomic PAC candidate rejected, excmsg/send-once retained, replied once\n", argv[1]);
     return 0;
 }
