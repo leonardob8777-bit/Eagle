@@ -87,7 +87,7 @@ no está vinculado por un hash reproducible al dylib incluido
 | Ruta | Qué aprovecha | Bloqueo actual |
 | --- | --- | --- |
 | `grab_kernelcache(outpath)` actual de `dlkcache()` | Descarga existente, sin tocar vnode. | Escribe el pathname activo antes de un recibo de archivo y no coteja explícitamente la imagen con la build antes de persistir offsets. |
-| `grab_kernelcache(staging)` y después el publicador existente | Separa el archivo activo y permite `fsync`, magic, park y rename. | El `NSData` interno y la descarga ocurren antes de poder aplicar el límite; sigue faltando identidad de imagen y XPF dentro del recibo. |
+| `grab_kernelcache(staging)` y después el publicador existente | Separa el archivo activo y permite `fsync`, magic, park y rename. | El `NSData` interno y la descarga ocurren antes de poder aplicar el límite; una publicación o rollback por pathname tras cerrar el descriptor sigue expuesta a sustitución. |
 | Transporte remoto acotado + publicador existente | Puede imponer tamaño, memoria, cancelación y rollback antes de publicar. | Requiere código auditado para rangos HTTP, ZIP/OTA, manifiesto, digest, board/build y fallos; no está implementado. |
 
 Una ruta alternativa verificable tendría que: seleccionar firmware de la

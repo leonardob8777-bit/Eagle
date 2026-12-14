@@ -167,9 +167,13 @@ localizó 381 referencias `ds_*` fuera del adaptador y la ausencia de cierre
 verificable del KRW global; no se añadió una interfaz cosmética. La
 [auditoría de vnode y descarga](eagle-kcache-vnode-abi-and-alternative-2026-12-14.md)
 documenta que retener ambos vnodes requiere identidad, ABI y referencias
-comprobadas por build. La descarga existente de `libgrabkernel2` no acota el
-pico de memoria y tampoco coteja el IMG4 con la build antes de persistir
-offsets. En `experiment/eagle-pac-disposable-exception`, un fixture ejecutó
+comprobadas por build. El
+[candidato de preflight de archivo](eagle-kcache-resolve-file-gate-2026-12-14.md)
+rechaza archivos no regulares antes de XPF y evita tratar un enlace colgante
+como ruta ausente. La descarga directa de `libgrabkernel2` aún puede dejar un
+archivo parcial y no acota el pico de memoria;
+Eagle tampoco coteja el IMG4 con la build antes de persistir offsets. En
+`experiment/eagle-pac-disposable-exception`, un fixture ejecutó
 `exc.m` en procesos macOS descartables y verificó mensaje, respuesta única y
 reanudación con fallos PC/LR inyectados; no ejecutó firma PAC iOS ni
 SpringBoard. Son resultados de laboratorio, no apertura de compatibilidad.

@@ -25,6 +25,7 @@ def main() -> None:
     identity = declaration(offsets, "static NSString *runtimeidentity(void) {")
     matches = declaration(offsets, "static bool identitymatches(")
     startup_gate = declaration(offsets, "bool eagle_cached_kernelcache_matches_runtime(void) {")
+    preflight = declaration(offsets, "static bool kernelcachefilepreflight(NSString *path, bool requireIMG4) {")
     init_offsets = declaration(utils, "void init_offsets(void) {")
     assert "bool eagle_cached_kernelcache_matches_runtime(void);" in header
     assert init_offsets.index("PROC_PID_OFFSET =") < init_offsets.index(
@@ -39,6 +40,7 @@ def main() -> None:
 #include <assert.h>
 #include <mach/machine.h>
 #include <stdbool.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -104,6 +106,8 @@ NSString *EagleEnginePreferenceString(NSUserDefaults *unused, NSString *key) {
     return [key isEqualToString:@"kernelcache.runtime_identity"] ? savedIdentity : nil;
 }
 static NSString *kerncachepath(void) { return cachePath; }
+static NSString *kcpath(void) { return cachePath; }
+static bool kernelcachefilepreflight(NSString *path, bool requireIMG4);
 cpu_subtype_t get_hw_cpufamily(void) { return 0; }
 int xpf_start_with_kernel_path(const char *path) {
     assert(path != NULL);
@@ -117,6 +121,7 @@ uint64_t xpf_gett1szboot(void) { xpfReads++; return 0x23; }
 /* REAL_IDENTITY */
 /* REAL_MATCHES */
 /* REAL_GATE */
+/* REAL_PREFLIGHT */
 /* REAL_INIT */
 
 int main(int argc, char **argv) {
@@ -147,6 +152,12 @@ int main(int argc, char **argv) {
         assert(xpfStarts == 0 && xpfReads == 0);
 
         savedIdentity = @"iPhone17,3/22G91";
+        assert(!eagle_cached_kernelcache_matches_runtime());
+        init_offsets();
+        assert(xpfStarts == 0 && xpfReads == 0);
+        const uint8_t magic[] = {0x30, 0x84, 0, 0, 0, 0};
+        assert([[NSData dataWithBytes:magic length:sizeof(magic)]
+                writeToFile:cachePath atomically:YES]);
         assert(eagle_cached_kernelcache_matches_runtime());
         NSString *linked = [cachePath stringByAppendingString:@".link"];
         assert(symlink(cachePath.fileSystemRepresentation,
@@ -158,12 +169,18 @@ int main(int argc, char **argv) {
         cachePath = [linked substringToIndex:linked.length - 5];
         init_offsets();
         assert(xpfStarts == 1 && xpfReads == 1);
+        const uint8_t macho[] = {0xcf, 0xfa, 0xed, 0xfe, 0, 0};
+        assert([[NSData dataWithBytes:macho length:sizeof(macho)]
+                writeToFile:cachePath atomically:YES]);
+        assert(eagle_cached_kernelcache_matches_runtime());
+        init_offsets();
+        assert(xpfStarts == 2 && xpfReads == 2);
         xpfResult = -1;
         init_offsets();
-        assert(xpfStarts == 2 && xpfReads == 1);
+        assert(xpfStarts == 3 && xpfReads == 2);
         assert(PROC_PID_OFFSET == 0x60 && TASK_TNEXT_OFFSET == 0x50 &&
                THREAD_MUPCB_OFFSET == 0xb8);
-        puts("PASS: malformed runtime identity, stale or linked cache cannot start XPF; structure offsets survive");
+        puts("PASS: stale identity, short or linked cache cannot start XPF; legacy Mach-O still reaches XPF");
     }
     return 0;
 }
@@ -173,6 +190,7 @@ int main(int argc, char **argv) {
         ("/* REAL_IDENTITY */", identity),
         ("/* REAL_MATCHES */", matches),
         ("/* REAL_GATE */", startup_gate),
+        ("/* REAL_PREFLIGHT */", preflight),
         ("/* REAL_INIT */", init_offsets),
     ):
         fixture = fixture.replace(marker, source)
