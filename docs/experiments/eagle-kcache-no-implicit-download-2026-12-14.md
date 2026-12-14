@@ -30,6 +30,15 @@ y la procedencia de la copia incluida corresponde a una revisión separada.
 El código público de la biblioteca obtiene la entrada remota completa como
 `NSData`; darle otro pathname no habría acotado su pico de memoria.
 
+**Seguimiento del 14 de diciembre:** la rama aislada
+`experiment/eagle-remove-libgrabkernel2` retira el binario y encabezado
+huérfanos, su enlace, copia y firma en Xcode, y su requisito de firma en el
+empaquetador. Conserva `libxpf.dylib` y los avisos de procedencia. El
+empaquetador rechaza una copia antigua o un `LC_LOAD_DYLIB` residual; el
+verificador `verify_no_grabkernel_dependency.py` comprueba el proyecto y puede
+inspeccionar un `Eagle.app` recién compilado con `--app`. Pasó la revisión
+estática; aún falta construir y comprobar el producto de esta rama.
+
 La descarga explícita por firmware necesitaría selección y comprobación de
 board/build, límite de red y memoria, publicación con recibo y validación de
 XPF antes de activarse. Este cambio no abre una ruta nueva para iOS 26 ni

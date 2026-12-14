@@ -51,6 +51,19 @@ if [ ! -d "$BUILT_APP" ]; then
   exit 1
 fi
 
+# An incremental build may retain an old Frameworks copy after the project
+# stops embedding it. Never publish a bundle that still carries or loads it.
+if [ -e "$BUILT_APP/Frameworks/libgrabkernel2.dylib" ] || [ -L "$BUILT_APP/Frameworks/libgrabkernel2.dylib" ]; then
+  echo "ERROR: stale libgrabkernel2.dylib remains in the built app; rebuild with fresh DerivedData" >&2
+  exit 1
+fi
+LOAD_COMMANDS="$STAGING_DIR/eagle-load-commands.txt"
+/usr/bin/otool -L "$BUILT_APP/$PRODUCT_NAME" > "$LOAD_COMMANDS"
+if /usr/bin/grep -Fq 'libgrabkernel2.dylib' "$LOAD_COMMANDS"; then
+  echo "ERROR: Eagle still links libgrabkernel2.dylib; remove that dependency before packaging" >&2
+  exit 1
+fi
+
 # An incremental Release build can extract the current intents while skipping
 # their SSU training phase. Generate from this build's metadata, never from an
 # older IPA, so Scenes/Moments retain their English and Spanish shortcuts.
@@ -83,7 +96,6 @@ codesign --remove-signature "$PACKAGED_APP" 2>/dev/null || true
 # verify every embedded executable before signing the main binary and zipping
 # the payload. Sideloading tools may replace these ad-hoc signatures later.
 EMBEDDED_BINARIES=(
-  "$PACKAGED_APP/Frameworks/libgrabkernel2.dylib"
   "$PACKAGED_APP/Frameworks/libxpf.dylib"
 )
 

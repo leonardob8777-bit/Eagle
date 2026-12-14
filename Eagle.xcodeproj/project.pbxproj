@@ -26,7 +26,6 @@
 		15F024342FBB9510004BD090 /* modulesBackground.materialrecipe in Resources */ = {isa = PBXBuildFile; fileRef = 15F024002FBB9510004BD090 /* modulesBackground.materialrecipe */; };
 		15F024352FBB9510004BD090 /* podBackgroundViewDark.visualstyleset in Resources */ = {isa = PBXBuildFile; fileRef = 15F023FC2FBB9510004BD090 /* podBackgroundViewDark.visualstyleset */; };
 		9F4A1D2F3C4E567890123456 /* EagleSources/lib/libxpf.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		9F4A1D423C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -37,7 +36,6 @@
 			dstSubfolderSpec = 10;
 			files = (
 				9F4A1D2F3C4E567890123456 /* EagleSources/lib/libxpf.dylib in Embed Frameworks */,
-				9F4A1D423C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -75,7 +73,6 @@
 		15F024092FBB9510004BD090 /* replacement.materialrecipe */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = replacement.materialrecipe; sourceTree = "<group>"; };
 		8F5C1F9B2D6A4E9D9F4B1A21 /* EagleSources/kexploit/darksword.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/darksword.m; sourceTree = "<group>"; };
 		9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = EagleSources/lib/libxpf.dylib; sourceTree = "<group>"; };
-		9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = EagleSources/lib/libgrabkernel2.dylib; sourceTree = "<group>"; };
 		A1B2C3D4E5F60001A1B2C3D4 /* EagleSources/kexploit/ota.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/ota.m; sourceTree = "<group>"; };
 		A1B2C3D4E5F60002A1B2C3D4 /* EagleSources/kexploit/ota.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EagleSources/kexploit/ota.h; sourceTree = "<group>"; };
 		A1B2C3D4E5F60003A1B2C3D4 /* EagleSources/kexploit/screentime.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EagleSources/kexploit/screentime.m; sourceTree = "<group>"; };
@@ -241,7 +238,6 @@
 				A1B2C3D4E5F60003A1B2C3D4 /* EagleSources/kexploit/screentime.m */,
 				A1B2C3D4E5F60004A1B2C3D4 /* EagleSources/kexploit/screentime.h */,
 				9F4A1D2E3C4E567890123456 /* EagleSources/lib/libxpf.dylib */,
-				9F4A1D413C4E567890123456 /* EagleSources/lib/libgrabkernel2.dylib */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -359,7 +355,6 @@
 			);
 			inputPaths = (
 				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)",
-				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libgrabkernel2.dylib",
 				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libxpf.dylib",
 			);
 			name = "Prepare Bundle for Signing";
@@ -367,7 +362,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e; if [ -d \"$CODESIGNING_FOLDER_PATH\" ]; then /usr/bin/xattr -cr \"$CODESIGNING_FOLDER_PATH\"; fi; if [ -z \"$EXPANDED_CODE_SIGN_IDENTITY\" ]; then exit 0; fi; fw=\"$CODESIGNING_FOLDER_PATH/Frameworks\"; for f in \"$fw/libgrabkernel2.dylib\" \"$fw/libxpf.dylib\"; do if [ -f \"$f\" ]; then /usr/bin/codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$f\"; fi; done";
+			shellScript = "set -e; if [ -d \"$CODESIGNING_FOLDER_PATH\" ]; then /usr/bin/xattr -cr \"$CODESIGNING_FOLDER_PATH\"; fi; if [ -z \"$EXPANDED_CODE_SIGN_IDENTITY\" ]; then exit 0; fi; fw=\"$CODESIGNING_FOLDER_PATH/Frameworks\"; f=\"$fw/libxpf.dylib\"; if [ -f \"$f\" ]; then /usr/bin/codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$f\"; fi";
 		};
 /* End PBXShellScriptBuildPhase section */
 
