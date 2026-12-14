@@ -24,7 +24,7 @@ struct EaglePrepareStartCoordinator {
         admission: EagleRemoteCallAdmission,
         store: EagleRemoteCallSessionStore,
         host: any EaglePrepareStartHost,
-        onAdmitted: () -> Void = {},
+        onAdmitted: () -> Bool = { true },
         completion: ((Bool) -> Void)?
     ) {
         // A previous VFS or sandbox worker still owns native state until its
@@ -72,7 +72,15 @@ struct EaglePrepareStartCoordinator {
 
         // Native admission and route selection must precede writes to the
         // global C offset table, including a rejected or foreign lease.
-        onAdmitted()
+        guard onAdmitted() else {
+            #if !DISABLE_REMOTECALL
+            // No old session has been detached and no native worker has been
+            // bound yet. Release the lease without poisoning the process.
+            eagle_rc_lease_abort_prepare(nativeLeaseToken)
+            #endif
+            completion?(false)
+            return
+        }
         resetSubsystemState(host: host)
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteState(store: store, host: host)

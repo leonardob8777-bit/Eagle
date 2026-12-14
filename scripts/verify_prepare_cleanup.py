@@ -421,7 +421,7 @@ swift += install_engine.replace(
 ) + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
 swift += block("func run(completion:") + "\n"
-swift += block("func runAfterOffsetInit(cacheReservation:") + "\n"
+swift += block("func runLab(cacheReservation:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
 swift += block("func sbxescape(cacheReservation existingReservation:") + "\n"
 swift += block("func vfslistdir(path:") + "\n"
@@ -539,14 +539,77 @@ let manager = EagleAccessManager.shared
 if scenario == "invalid-prepare-reservation" {
     let actualOwner = EagleKernelCacheOperation.tryBegin()!
     var completion: Bool?
-    manager.runAfterOffsetInit(cacheReservation: UUID()) { completion = $0 }
+    manager.runLab(cacheReservation: UUID(), onAdmitted: {
+        Events.shared.append("lab.journal.begin")
+        return true
+    }) { completion = $0 }
     require(completion == false && EagleKernelCacheOperation.owns(actualOwner),
             "An unowned lab reservation must not enter Prepare or release another owner")
-    require(!Events.shared.all.contains("ds_run") &&
+    require(!Events.shared.all.contains("lab.journal.begin") &&
+            !Events.shared.all.contains("ds_run") &&
             !Events.shared.all.contains("armed"),
             "An unowned lab reservation entered native work")
     EagleKernelCacheOperation.finish(actualOwner)
     print("PASS: invalid-prepare-reservation")
+    return
+}
+if ["lab-route-denied", "lab-lease-denied", "lab-journal-refused"].contains(scenario) {
+    if scenario == "lab-route-denied" { routeAvailable = false }
+    if scenario == "lab-lease-denied" { nativeLease.addForeignSession() }
+    let reservation = EagleKernelCacheOperation.tryBegin()!
+    var completion: Bool?
+    var admissionCalls = 0
+    manager.runLab(cacheReservation: reservation, onAdmitted: {
+        admissionCalls += 1
+        Events.shared.append("lab.journal.begin")
+        return scenario != "lab-journal-refused"
+    }) { completion = $0 }
+    require(completion == false,
+            "Denied private lab admission must complete synchronously")
+    let expectedCalls = scenario == "lab-journal-refused" ? 1 : 0
+    require(admissionCalls == expectedCalls,
+            "Denied route or lease consumed the private one-shot journal")
+    require(!Events.shared.all.contains("ds_run") &&
+            !Events.shared.all.contains("armed") &&
+            manager.remoteSessions.generation == 0 && !manager.dsattempted,
+            "Denied private lab request changed state or entered native work")
+    require(EagleKernelCacheOperation.tryRun { true } == true,
+            "Denied private lab request retained cache admission")
+    if scenario == "lab-journal-refused" {
+        require(Events.shared.all.filter { $0 == "lease.abort" }.count == 1 &&
+                !nativeLease.isPoisoned,
+                "Journal refusal must release the native lease without poisoning")
+    }
+    print("PASS: \(scenario)")
+    return
+}
+if scenario == "lab-admitted-order" {
+    executionRoute = .a18KernelStageLab
+    let reservation = EagleKernelCacheOperation.tryBegin()!
+    var completion: Bool?
+    manager.runLab(cacheReservation: reservation, onAdmitted: {
+        Events.shared.append("lab.journal.begin")
+        offsets_init()
+        Events.shared.append("lab.offsets.initialized")
+        return true
+    }) { completion = $0 }
+    let deadline = Date().addingTimeInterval(3)
+    while completion == nil && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    let events = Events.shared.all
+    require(completion == true && events.contains("ds_run"),
+            "Admitted private lab did not finish the kernel stage")
+    require(events.firstIndex(of: "lease.prepare.begin")! <
+            events.firstIndex(of: "lab.journal.begin")! &&
+            events.firstIndex(of: "lab.journal.begin")! <
+            events.firstIndex(of: "offsets.init")! &&
+            events.firstIndex(of: "offsets.init")! <
+            events.firstIndex(of: "ds_run")!,
+            "Lease, durable journal, offsets and kernel entry ran out of order")
+    require(!events.contains("armed") && EagleKernelCacheOperation.tryRun { true } == true,
+            "Private lab used public journal or retained cache admission")
+    print("PASS: lab-admitted-order")
     return
 }
 let legacyComponents = EagleDarkSwordPrepareEngine()
@@ -973,6 +1036,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
         "sandbox-handoff", "sandbox-handoff-rejected",
         "admission-busy", "admission-file", "admission-vfs", "admission-sandbox",
         "cache-busy", "invalid-prepare-reservation",
+        "lab-route-denied", "lab-lease-denied", "lab-journal-refused",
+        "lab-admitted-order",
         "admission-remote", "admission-fresh", "admission-native", "admission-locked",
         "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal",
         "journal-unavailable", "host-disappeared-cleanup",

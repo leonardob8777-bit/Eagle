@@ -393,40 +393,13 @@ struct EagleAccessView: View {
             ))
             return
         }
-        let beginResult = EaglePrepareAttemptJournal.begin(
-            route: route.rawValue,
-            machine: machine,
-            systemBuild: systemBuild
-        )
-        let attemptID: String
-        switch beginResult {
-        case .started(let identifier):
-            attemptID = identifier
-        case .alreadyRecorded:
-            EagleKernelCacheOperation.finish(cacheReservation)
-            labAttemptLocked = true
-            state = .failed(EagleLocalization.text(
-                en: "This private lab already recorded an attempt for this iPhone and build.",
-                es: "Este laboratorio privado ya registró un intento para este iPhone y esta compilación."
-            ))
-            return
-        case .unavailable:
-            EagleKernelCacheOperation.finish(cacheReservation)
-            state = .failed(EagleLocalization.text(
-                en: "Eagle could not create the durable test record, so the kernel stage was not started.",
-                es: "Eagle no pudo crear el registro duradero de la prueba, por lo que no inició la etapa del kernel."
-            ))
-            return
-        }
-        labAttemptLocked = true
-        state = .preparing(EagleLocalization.text(
-            en: "Testing the isolated kernel stage",
-            es: "Probando la etapa aislada del kernel"
-        ), nil)
-        offsets_init()
-        EaglePrepareAttemptJournal.mark(attemptID, stage: .offsetsInitialized)
-
         if mgr.dsready {
+            guard let attemptID = beginA18LabAttempt(
+                route: route, machine: machine, systemBuild: systemBuild
+            ) else {
+                EagleKernelCacheOperation.finish(cacheReservation)
+                return
+            }
             EagleKernelCacheOperation.finish(cacheReservation)
             guard hasVerifiedA18LabPrimitive else {
                 EaglePrepareAttemptJournal.finish(
@@ -458,8 +431,29 @@ struct EagleAccessView: View {
             return
         }
 
-        EaglePrepareAttemptJournal.mark(attemptID, stage: .darkSwordRunning)
-        mgr.runAfterOffsetInit(cacheReservation: cacheReservation) { success in
+        state = .preparing(EagleLocalization.text(
+            en: "Checking isolated kernel-stage admission",
+            es: "Comprobando la admisión de la etapa aislada del kernel"
+        ), nil)
+        var attemptID: String?
+        mgr.runLab(cacheReservation: cacheReservation, onAdmitted: {
+            guard let identifier = beginA18LabAttempt(
+                route: route, machine: machine, systemBuild: systemBuild
+            ) else { return false }
+            attemptID = identifier
+            EaglePrepareAttemptJournal.mark(identifier, stage: .darkSwordRunning)
+            return true
+        }) { success in
+            guard let attemptID else {
+                // Journal refusal already gave the user its exact reason.
+                // A route or native lease denial must remain retryable.
+                if case .failed = state { return }
+                state = .failed(EagleLocalization.text(
+                    en: "The isolated kernel stage was not admitted. No attempt was recorded; try again after native work finishes.",
+                    es: "No se admitió la etapa aislada del kernel. No se registró ningún intento; inténtalo al terminar el trabajo nativo."
+                ))
+                return
+            }
             guard success, hasVerifiedA18LabPrimitive else {
                 EaglePrepareAttemptJournal.finish(
                     attemptID,
@@ -493,6 +487,40 @@ struct EagleAccessView: View {
                 reason: "A18 kernel-stage lab stops before RemoteCall and sandbox"
             )
         }
+    }
+
+    private func beginA18LabAttempt(
+        route: EaglePrepareExecutionRoute, machine: String, systemBuild: String
+    ) -> String? {
+        let beginResult = EaglePrepareAttemptJournal.begin(
+            route: route.rawValue, machine: machine, systemBuild: systemBuild
+        )
+        let attemptID: String
+        switch beginResult {
+        case .started(let identifier):
+            attemptID = identifier
+        case .alreadyRecorded:
+            labAttemptLocked = true
+            state = .failed(EagleLocalization.text(
+                en: "This private lab already recorded an attempt for this iPhone and build.",
+                es: "Este laboratorio privado ya registró un intento para este iPhone y esta compilación."
+            ))
+            return nil
+        case .unavailable:
+            state = .failed(EagleLocalization.text(
+                en: "Eagle could not create the durable test record, so the kernel stage was not started.",
+                es: "Eagle no pudo crear el registro duradero de la prueba, por lo que no inició la etapa del kernel."
+            ))
+            return nil
+        }
+        labAttemptLocked = true
+        state = .preparing(EagleLocalization.text(
+            en: "Testing the isolated kernel stage",
+            es: "Probando la etapa aislada del kernel"
+        ), nil)
+        offsets_init()
+        EaglePrepareAttemptJournal.mark(attemptID, stage: .offsetsInitialized)
+        return attemptID
     }
 
     private var hasVerifiedA18LabPrimitive: Bool {

@@ -219,23 +219,24 @@ final class EagleAccessManager: ObservableObject {
         }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
-            host: self, onAdmitted: { offsets_init() }
+            host: self, onAdmitted: { offsets_init(); return true }
         ) { result in
             EagleKernelCacheOperation.finish(cacheReservation)
             completion?(result)
         }
     }
 
-    /// The private one-shot lab owns its journal before entering Prepare. It
-    /// reserves the cache first, initializes offsets, then hands off ownership.
-    func runAfterOffsetInit(cacheReservation: UUID, completion: ((Bool) -> Void)? = nil) {
+    /// The private lab creates its one-shot journal only after route and
+    /// native lease admission, while retaining the caller's cache ownership.
+    func runLab(cacheReservation: UUID, onAdmitted: () -> Bool,
+                completion: ((Bool) -> Void)? = nil) {
         guard EagleKernelCacheOperation.owns(cacheReservation) else {
             completion?(false)
             return
         }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
-            host: self
+            host: self, onAdmitted: onAdmitted
         ) { result in
             EagleKernelCacheOperation.finish(cacheReservation)
             completion?(result)
