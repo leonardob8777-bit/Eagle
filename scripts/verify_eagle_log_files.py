@@ -59,12 +59,14 @@ def verify_sources(root):
         )
         if filename == "utils.m":
             # Preserve the whole historical file. Only the two reviewed ASLR
-            # functions may differ, and their complete bodies are hash-pinned.
+            # functions and their now-unused fixed-offset constant may differ.
+            # The complete replacement bodies remain hash-pinned.
+            reviewed = once(reviewed, "static const uint32_t PROC_PFLAG_OFFSET = 0x454;\n", "")
             for old_signature, new_signature, digest in (
                 ("void getaslrstate(void) {", "bool getaslrstate(void) {",
-                 "420e6f70b52fcee82330ed78f8f50d209392f6a589806991d173d0ffa395789e"),
+                 "de5a8c012b4a5466d9bc24cb62bc00d7da1b64cb56a9d3c33a19bf8bdd7c0ce8"),
                 ("int toggleaslr(void) {", "int toggleaslr(void) {",
-                 "53d8e1ee0ae0a7f66d9edb6d0cd776f39967eca557487c6535e79b10ff7d9dad"),
+                 "8457e45ed57cc90d927fcab44991706f16899c2aa91a3f48eea48e4ad17b938b"),
             ):
                 new_body = declaration(current, new_signature)
                 assert sha256(new_body.encode()).hexdigest() == digest, new_signature

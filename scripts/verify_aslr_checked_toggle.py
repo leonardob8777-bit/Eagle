@@ -34,8 +34,8 @@ fixture = r'''
 #include <string.h>
 
 #define P_DISABLE_ASLR 0x00001000U
-static const uint32_t PROC_PFLAG_OFFSET = 0x454;
 static const uint64_t launchdAddress = 0x10000;
+uint32_t off_proc_p_flag;
 
 typedef enum {
     FaultNone,
@@ -60,7 +60,7 @@ static uint64_t procbypid(int pid) {
     return processAddress;
 }
 static bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
-    assert(address == launchdAddress + PROC_PFLAG_OFFSET);
+    assert(address == launchdAddress + off_proc_p_flag);
     assert(out && size == sizeof(kernelFlags));
     readCalls++;
     if ((fault == FaultReadInitial && readCalls == 1) ||
@@ -72,7 +72,7 @@ static bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
 }
 static bool ds_kwrite32_checked_compare(uint64_t address, uint32_t expected,
                                         uint32_t desired) {
-    assert(address == launchdAddress + PROC_PFLAG_OFFSET);
+    assert(address == launchdAddress + off_proc_p_flag);
     assert(expected == kernelFlags);
     assert(desired == (expected ^ P_DISABLE_ASLR));
     writeCalls++;
@@ -85,11 +85,31 @@ static bool ds_kwrite32_checked_compare(uint64_t address, uint32_t expected,
 
 static void reset(uint32_t flags) {
     ready = true;
+    off_proc_p_flag = 0x454;
     processAddress = launchdAddress;
     kernelFlags = flags;
     fault = FaultNone;
     aslrstate = true;
     lookupCalls = readCalls = writeCalls = 0;
+}
+
+static void check_offsets(void) {
+    // Both values assigned by offsets.m must address the chosen proc field.
+    reset(0);
+    off_proc_p_flag = 0x25c;
+    assert(getaslrstate() && aslrstate && readCalls == 1);
+    assert(toggleaslr() == 0 && !aslrstate);
+    assert(kernelFlags == P_DISABLE_ASLR && readCalls == 3 && writeCalls == 1);
+
+    const uint32_t invalid[] = {0, 0xfc, 0x25d, 0x804};
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        reset(0);
+        off_proc_p_flag = invalid[i];
+        assert(!getaslrstate() && aslrstate);
+        assert(toggleaslr() == -1 && aslrstate);
+        assert(lookupCalls == 0 && readCalls == 0 && writeCalls == 0);
+        assert(kernelFlags == 0);
+    }
 }
 
 static void check_read_failures(void) {
@@ -134,6 +154,7 @@ int main(void) {
     reset(P_DISABLE_ASLR);
     assert(getaslrstate() && !aslrstate);
     check_read_failures();
+    check_offsets();
 
     reset(0);
     aslrstate = false; // Stale cache: toggle must follow actual launchd bit.
