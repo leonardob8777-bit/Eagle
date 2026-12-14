@@ -18,6 +18,15 @@ assert "DecryptView(access: .legacy(manager: mgr))" in (
     root / app_source_path("views/tweaks/TweaksView.swift")
 ).read_text()
 assert "guard access.decryptStagedBinary(at: mainBinary, pid: pid) == 0" in view
+assert "EagleDecryptTemporaryExport.prepareLocations(" in view
+assert "let workDir = locations.workDirectory.path" in view
+assert "let stagedIPA = locations.stagedIPA.path" in view
+assert "in: locations.stagingDirectory, fileManager: fm" in view
+assert "EagleDecryptTemporaryExport.pruneOrphans(in: exportURL" not in view
+assert "if let activeLocations {" in view
+assert view.index("activeLocations = locations") > view.index(
+    "EagleDecryptTemporaryExport.prepareLocations("
+)
 
 swift = r'''
 import Combine
@@ -125,6 +134,136 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         }
         precondition(EagleDecryptTemporaryExport.pruneOrphans(in: exports) == 0)
 
+        // Simulate the current route: work and provisional IPA stay in App
+        // Support, while only the completed IPA enters shared Documents.
+        let documents = work.appendingPathComponent("Container/Documents")
+        let support = work.appendingPathComponent("Container/Library/Application Support")
+        let fallbackTemp = work.appendingPathComponent("Container/tmp")
+        try fileManager.createDirectory(at: documents, withIntermediateDirectories: true)
+        let paths = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: support,
+            temporaryDirectory: fallbackTemp
+        )
+        precondition(paths.exportDirectory.path == documents.appendingPathComponent("Decrypted").path)
+        precondition(paths.stagingDirectory.path == support.appendingPathComponent("EagleDecryptStaging").path)
+        precondition(paths.workDirectory.path.hasPrefix(paths.stagingDirectory.path + "/"))
+        precondition(paths.stagedIPA.path.hasPrefix(paths.stagingDirectory.path + "/"))
+        precondition(!paths.workDirectory.path.hasPrefix(documents.path + "/"))
+        precondition(!paths.stagedIPA.path.hasPrefix(documents.path + "/"))
+        try fileManager.createDirectory(at: paths.exportDirectory, withIntermediateDirectories: true)
+        let backupValues = try paths.stagingDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        precondition(backupValues.isExcludedFromBackup == true)
+        let legacySharedWork = paths.exportDirectory.appendingPathComponent(
+            ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: legacySharedWork, withIntermediateDirectories: true)
+
+        let copiedApp = paths.workDirectory.appendingPathComponent("Demo.app")
+        try EagleDecryptBundleStaging.copyBundle(from: source, to: copiedApp)
+        let payload = paths.workDirectory.appendingPathComponent("Payload")
+        try fileManager.createDirectory(at: payload, withIntermediateDirectories: true)
+        let payloadApp = payload.appendingPathComponent("Demo.app")
+        try fileManager.moveItem(at: copiedApp, to: payloadApp)
+        try createZipArchive(
+            fromDirectory: paths.workDirectory, to: paths.stagedIPA, log: { _ in }
+        )
+        let finalIPA = paths.exportDirectory.appendingPathComponent("Demo.ipa")
+        try fileManager.moveItem(at: paths.stagedIPA, to: finalIPA)
+        let finalData = try Data(contentsOf: finalIPA)
+        let installedData = try Data(contentsOf: source.appendingPathComponent("Demo"))
+        let copiedData = try Data(contentsOf: payloadApp.appendingPathComponent("Demo"))
+        let archive = try ZipArchive(data: finalData, log: { _ in })
+        guard let mainEntry = archive["Payload/Demo.app/Demo"] else {
+            preconditionFailure("published IPA lost the main executable")
+        }
+        let archivedData = try archive.extract(mainEntry)
+        precondition(archivedData == Data([1, 2, 3]))
+        precondition(installedData == Data([1, 2, 3]))
+        precondition(copiedData == Data([1, 2, 3]))
+        precondition(!fileManager.fileExists(atPath: paths.stagedIPA.path))
+
+        let previousPrivate = paths.stagingDirectory.appendingPathComponent(
+            ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: previousPrivate, withIntermediateDirectories: true)
+        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: paths.stagingDirectory) == 1)
+        precondition(!fileManager.fileExists(atPath: previousPrivate.path))
+        precondition(fileManager.fileExists(atPath: payloadApp.path))
+        precondition(fileManager.fileExists(atPath: finalIPA.path))
+        precondition(fileManager.fileExists(atPath: legacySharedWork.path))
+
+        let unsafeSupport = work.appendingPathComponent("Unsafe/Library/Application Support")
+        try fileManager.createDirectory(at: unsafeSupport, withIntermediateDirectories: true)
+        let unsafeRoot = unsafeSupport.appendingPathComponent("EagleDecryptStaging")
+        try fileManager.createSymbolicLink(at: unsafeRoot, withDestinationURL: outside)
+        do {
+            try EagleDecryptTemporaryExport.prepareStagingDirectory(unsafeRoot)
+            preconditionFailure("symlinked private staging root was accepted")
+        } catch {}
+        let fallback = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: unsafeSupport,
+            temporaryDirectory: fallbackTemp
+        )
+        precondition(fallback.stagingDirectory.path == fallbackTemp.appendingPathComponent("EagleDecryptStaging").path)
+        var fallbackInfo = stat()
+        precondition(lstat(fallback.stagingDirectory.path, &fallbackInfo) == 0)
+        precondition((fallbackInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR))
+        precondition(fallback.exportDirectory.path == paths.exportDirectory.path)
+        precondition(fallback.workDirectory.path.hasPrefix(fallback.stagingDirectory.path + "/"))
+        precondition(fallback.stagedIPA.path.hasPrefix(fallback.stagingDirectory.path + "/"))
+        let fallbackPayload = fallback.workDirectory.appendingPathComponent("Payload")
+        try fileManager.createDirectory(at: fallbackPayload, withIntermediateDirectories: true)
+        try EagleDecryptBundleStaging.copyBundle(
+            from: source, to: fallbackPayload.appendingPathComponent("Demo.app")
+        )
+        try createZipArchive(
+            fromDirectory: fallback.workDirectory, to: fallback.stagedIPA, log: { _ in }
+        )
+        let fallbackFinal = fallback.exportDirectory.appendingPathComponent("DemoFallback.ipa")
+        try fileManager.moveItem(at: fallback.stagedIPA, to: fallbackFinal)
+        let fallbackArchive = try ZipArchive(data: Data(contentsOf: fallbackFinal), log: { _ in })
+        guard let fallbackEntry = fallbackArchive["Payload/Demo.app/Demo"] else {
+            preconditionFailure("fallback IPA lost the main executable")
+        }
+        let fallbackBinary = try fallbackArchive.extract(fallbackEntry)
+        precondition(fallbackBinary == Data([1, 2, 3]))
+        let absentSupportFallback = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: nil,
+            temporaryDirectory: fallbackTemp
+        )
+        precondition(absentSupportFallback.stagingDirectory.path == fallback.stagingDirectory.path)
+        let unsafeDestination = try fileManager.destinationOfSymbolicLink(atPath: unsafeRoot.path)
+        precondition(unsafeDestination == outside.path)
+        let remainingSentinel = try Data(contentsOf: sentinel)
+        precondition(remainingSentinel == Data([9, 8, 7]))
+
+        // A rehosted parent can make an apparently private Library path
+        // resolve into Files-exposed Documents. It must use the safe temp path.
+        let relinked = work.appendingPathComponent("Relinked")
+        try fileManager.createDirectory(at: relinked, withIntermediateDirectories: true)
+        let linkedLibrary = relinked.appendingPathComponent("Library")
+        try fileManager.createSymbolicLink(at: linkedLibrary, withDestinationURL: documents)
+        let linkedSupport = linkedLibrary.appendingPathComponent("Application Support")
+        let rehostedFallback = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: linkedSupport,
+            temporaryDirectory: fallbackTemp
+        )
+        precondition(rehostedFallback.stagingDirectory.path == fallback.stagingDirectory.path)
+
+        // The system temp route must also fail closed if it resolves into Documents.
+        let linkedTemp = relinked.appendingPathComponent("tmp")
+        try fileManager.createSymbolicLink(at: linkedTemp, withDestinationURL: documents)
+        do {
+            _ = try EagleDecryptTemporaryExport.prepareLocations(
+                documentsDirectory: documents,
+                applicationSupportDirectory: nil,
+                temporaryDirectory: linkedTemp
+            )
+            preconditionFailure("rehosted temporary staging inside Documents was accepted")
+        } catch {}
+
         let manager = EagleAccessManager()
         var calls: [String] = []
         let access = EagleAppDecryptAccess(
@@ -164,7 +303,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(legacy.isSandboxReady && legacy.isEngineReady)
         legacy.record("legacy")
         precondition(manager.messages == ["legacy"])
-        print("PASS: app decrypt gate, bundle staging, staged-main forwarding and temporary cleanup")
+        print("PASS: app decrypt gate, private staging, real ZIP publication and temporary cleanup")
     }
 }
 '''
@@ -177,6 +316,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-app-decrypt-access-") as director
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(root / app_source_path("EagleServices/Apps/EagleAppDecryptAccess.swift")),
+        str(root / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")),
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)

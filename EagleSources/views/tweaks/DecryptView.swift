@@ -46,8 +46,6 @@ struct DecryptView: View {
     @State private var scanGeneration = UUID()
     @State private var appsLoading = false
 
-    private let documentspath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
-
     private var filteredapps: [DecryptApp] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return apps }
@@ -284,21 +282,30 @@ struct DecryptView: View {
         let allowedName = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         let cleanedName = app.name.components(separatedBy: allowedName.inverted).joined()
         let ipaBaseName = String((cleanedName.isEmpty ? "App" : cleanedName).prefix(80))
-        let exportDir = documentspath + "/Decrypted"
-        let exportURL = URL(fileURLWithPath: exportDir, isDirectory: true)
-        let workDir = EagleDecryptTemporaryExport.workDirectory(in: exportURL).path
-        let destAppPath = workDir + "/" + appName
-        let payloadDir = workDir + "/Payload"
-        let payloadAppPath = payloadDir + "/" + appName
-        let stagedIPA = EagleDecryptTemporaryExport.stagedIPA(in: exportURL).path
+        guard let documentsURL = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask
+        ).first else {
+            decryptingbid = nil
+            errormsg = "Could not locate Eagle's export directory."
+            return
+        }
+        let applicationSupportURL = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first
+        let temporaryURL = FileManager.default.temporaryDirectory
+        let exportURL = documentsURL.appendingPathComponent("Decrypted", isDirectory: true)
+        let exportDir = exportURL.path
 
         access.record("(decrypt) decrypting \(app.bundleID)...")
 
         DispatchQueue.global(qos: .userInitiated).async {
             let fm = FileManager.default
+            var activeLocations: EagleDecryptTemporaryExport.Locations?
             defer {
-                try? fm.removeItem(atPath: workDir)
-                try? fm.removeItem(atPath: stagedIPA)
+                if let activeLocations {
+                    try? fm.removeItem(at: activeLocations.workDirectory)
+                    try? fm.removeItem(at: activeLocations.stagedIPA)
+                }
             }
             do {
                 guard !app.executable.isEmpty, app.executable != ".", app.executable != "..",
@@ -306,7 +313,21 @@ struct DecryptView: View {
                     throw DecryptExportError.invalidExecutable
                 }
                 try fm.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
-                EagleDecryptTemporaryExport.pruneOrphans(in: exportURL, fileManager: fm)
+                let locations = try EagleDecryptTemporaryExport.prepareLocations(
+                    documentsDirectory: documentsURL,
+                    applicationSupportDirectory: applicationSupportURL,
+                    temporaryDirectory: temporaryURL,
+                    fileManager: fm
+                )
+                activeLocations = locations
+                EagleDecryptTemporaryExport.pruneOrphans(
+                    in: locations.stagingDirectory, fileManager: fm
+                )
+                let workDir = locations.workDirectory.path
+                let destAppPath = workDir + "/" + appName
+                let payloadDir = workDir + "/Payload"
+                let payloadAppPath = payloadDir + "/" + appName
+                let stagedIPA = locations.stagedIPA.path
                 try fm.createDirectory(atPath: payloadDir, withIntermediateDirectories: true)
                 try EagleDecryptBundleStaging.copyBundle(
                     from: URL(fileURLWithPath: app.bundlePath, isDirectory: true),

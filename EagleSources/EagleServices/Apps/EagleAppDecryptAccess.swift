@@ -22,6 +22,112 @@ struct EagleDecryptResumeGate {
 nonisolated enum EagleDecryptTemporaryExport {
     static let sessionID = UUID()
 
+    struct Locations {
+        let exportDirectory: URL
+        let stagingDirectory: URL
+        let workDirectory: URL
+        let stagedIPA: URL
+    }
+
+    static func locations(documentsDirectory: URL, applicationSupportDirectory: URL) -> Locations {
+        let stagingDirectory = applicationSupportDirectory.appendingPathComponent(
+            "EagleDecryptStaging", isDirectory: true
+        )
+        return locations(documentsDirectory: documentsDirectory, stagingDirectory: stagingDirectory)
+    }
+
+    private static func locations(documentsDirectory: URL, stagingDirectory: URL) -> Locations {
+        let exportDirectory = documentsDirectory.appendingPathComponent("Decrypted", isDirectory: true)
+        return Locations(
+            exportDirectory: exportDirectory,
+            stagingDirectory: stagingDirectory,
+            workDirectory: workDirectory(in: stagingDirectory),
+            stagedIPA: stagedIPA(in: stagingDirectory)
+        )
+    }
+
+    /// Prefer persistent private storage; a host that cannot set the backup
+    /// exclusion may still export through the app's private temporary directory.
+    static func prepareLocations(
+        documentsDirectory: URL,
+        applicationSupportDirectory: URL?,
+        temporaryDirectory: URL,
+        fileManager: FileManager = .default
+    ) throws -> Locations {
+        if let applicationSupportDirectory {
+            let primary = locations(
+                documentsDirectory: documentsDirectory,
+                applicationSupportDirectory: applicationSupportDirectory
+            )
+            do {
+                try prepareStagingDirectory(
+                    primary.stagingDirectory,
+                    outside: documentsDirectory,
+                    fileManager: fileManager
+                )
+                return primary
+            } catch {
+                // The primary root was not used for an export, so leave it untouched.
+            }
+        }
+
+        let fallback = locations(
+            documentsDirectory: documentsDirectory,
+            stagingDirectory: temporaryDirectory.appendingPathComponent(
+                "EagleDecryptStaging", isDirectory: true
+            )
+        )
+        try prepareStagingDirectory(
+            fallback.stagingDirectory,
+            outside: documentsDirectory,
+            excludeFromBackup: false,
+            fileManager: fileManager
+        )
+        return fallback
+    }
+
+    /// App Support is outside the Documents tree exposed through File Sharing.
+    /// Reject an existing symlink at the staging root before making a copy.
+    static func prepareStagingDirectory(
+        _ directory: URL,
+        outside documentsDirectory: URL? = nil,
+        excludeFromBackup: Bool = true,
+        fileManager: FileManager = .default
+    ) throws {
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        var info = stat()
+        guard lstat(directory.path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        if let documentsDirectory {
+            guard let stagingPath = resolvedPath(directory),
+                  let documentsPath = resolvedPath(documentsDirectory),
+                  stagingPath != documentsPath,
+                  !stagingPath.hasPrefix(documentsPath + "/") else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        }
+        if excludeFromBackup {
+            var directory = directory
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+            guard try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+                .isExcludedFromBackup == true else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        }
+    }
+
+    private static func resolvedPath(_ directory: URL) -> String? {
+        directory.path.withCString { path in
+            guard let resolved = realpath(path, nil) else { return nil }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+    }
+
     static func workDirectory(in directory: URL) -> URL {
         directory.appendingPathComponent(
             ".tmp_\(sessionID.uuidString)-\(UUID().uuidString)", isDirectory: true
