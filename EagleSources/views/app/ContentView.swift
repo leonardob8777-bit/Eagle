@@ -84,10 +84,10 @@ struct ContentView: View {
                     returned = true
                     if !cacheReserved {
                         Alertinator.shared.alert(
-                            title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                            title: EagleLocalization.text(en: "Prepare", es: "Preparar"),
                             body: EagleLocalization.text(
-                                en: "Another kernelcache operation is running. Try again when it finishes.",
-                                es: "Hay otra operación de kernelcache en curso. Reinténtalo cuando termine."
+                                en: "Eagle is busy with another operation. Try again when it finishes.",
+                                es: "Eagle está ocupado con otra operación. Reinténtalo cuando termine."
                             )
                         )
                     } else if rejectedBeforeReturn {

@@ -152,6 +152,7 @@ nonisolated enum EagleVietnameseText {
         "The prepared card design exceeds the 16 MB limit. No card was changed.": "Thiết kế thẻ đã chuẩn bị vượt quá giới hạn 16 MB. Không có thẻ nào bị thay đổi.",
         "The selected image could not be read. No card was changed.": "Không thể đọc ảnh đã chọn. Không có thẻ nào bị thay đổi.",
         "Kernelcache busy": "Kernelcache đang bận",
+        "Eagle is busy with another operation. Try again when it finishes.": "Eagle đang bận với một thao tác khác. Hãy thử lại khi thao tác đó kết thúc.",
         "Another kernelcache operation is running. Try again when it finishes.": "Một thao tác kernelcache khác đang chạy. Hãy thử lại khi thao tác đó hoàn tất.",
         "Kernelcache import failed": "Nhập kernelcache thất bại",
         "The file was rejected or its offsets could not be resolved. The previous cache was kept when available.": "Tệp bị từ chối hoặc không thể xác định các offset. Bộ nhớ đệm trước đó được giữ lại nếu có.",

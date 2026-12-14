@@ -1595,6 +1595,7 @@ nonisolated enum EagleChineseText {
         "Compatibility data is busy. Try again after the current operation finishes.": "兼容性数据正被使用。请在当前操作完成后重试。",
         "Eagle could not verify the saved offsets. Your text is kept; retry after checking the device build.": "Eagle 无法验证已保存的偏移量。你输入的内容仍已保留；请检查设备系统构建版本后重试。",
         "Kernelcache busy": "内核缓存正忙",
+        "Eagle is busy with another operation. Try again when it finishes.": "Eagle 正在执行另一项操作。请在其完成后重试。",
         "Kernelcache import failed": "内核缓存导入失败",
         "Kernelcache recovery incomplete": "内核缓存恢复未完成",
         "Offsets are in use. Retry after the current operation finishes.": "偏移量正被使用。请在当前操作完成后重试。",

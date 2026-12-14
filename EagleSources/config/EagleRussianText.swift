@@ -1573,6 +1573,7 @@ nonisolated enum EagleRussianText {
         "Compatibility data is busy. Try again after the current operation finishes.": "Данные совместимости сейчас используются. Повторите попытку после завершения текущей операции.",
         "Eagle could not verify the saved offsets. Your text is kept; retry after checking the device build.": "Eagle не удалось проверить сохранённые смещения. Введённый текст сохранён; проверьте сборку системы на устройстве и повторите попытку.",
         "Kernelcache busy": "Kernelcache занят",
+        "Eagle is busy with another operation. Try again when it finishes.": "Eagle занят другой операцией. Повторите попытку после её завершения.",
         "Kernelcache import failed": "Не удалось импортировать kernelcache",
         "Kernelcache recovery incomplete": "Восстановление kernelcache не завершено",
         "Offsets are in use. Retry after the current operation finishes.": "Смещения сейчас используются. Повторите попытку после завершения текущей операции.",
