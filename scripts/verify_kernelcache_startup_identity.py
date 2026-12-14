@@ -66,6 +66,7 @@ def main() -> None:
 
 static NSString *savedIdentity;
 static NSString *cachePath;
+static int badIdentityMode;
 static int xpfStarts;
 static int xpfReads;
 static int xpfResult;
@@ -76,6 +77,18 @@ uint32_t THREAD_MUPCB_OFFSET;
 static int fake_sysctlbyname(const char *name, void *buffer, size_t *size,
                              void *unused, size_t unusedSize) {
     (void)unused; (void)unusedSize;
+    if ((badIdentityMode == 1 && !strcmp(name, "hw.machine")) ||
+        (badIdentityMode == 2 && !strcmp(name, "kern.osversion"))) {
+        if (!buffer || !size || *size < 128) return -1;
+        memset(buffer, 'A', 128);
+        *size = 128; // A successful but unterminated sysctl result.
+        return 0;
+    }
+    if (badIdentityMode == 3 && !strcmp(name, "hw.machine")) {
+        if (!buffer || !size) return -1;
+        *size = 129; // A bad provider reports more bytes than requested.
+        return 0;
+    }
     const char *value = !strcmp(name, "hw.machine") ? "iPhone17,3" :
                         !strcmp(name, "kern.osversion") ? "22G91" :
                         !strcmp(name, "kern.osproductversion") ? "18.6.2" : NULL;
@@ -113,6 +126,15 @@ int main(int argc, char **argv) {
         assert([[NSData dataWithBytes:"IMG4" length:4]
                 writeToFile:cachePath atomically:YES]);
 
+        badIdentityMode = 1;
+        assert(runtimeidentity() == nil);
+        badIdentityMode = 2;
+        assert(runtimeidentity() == nil);
+        badIdentityMode = 3;
+        assert(runtimeidentity() == nil);
+        badIdentityMode = 0;
+        assert([runtimeidentity() isEqualToString:@"iPhone17,3/22G91"]);
+
         savedIdentity = @"iPhone17,3/22G90";
         assert(!eagle_cached_kernelcache_matches_runtime());
         init_offsets();
@@ -141,7 +163,7 @@ int main(int argc, char **argv) {
         assert(xpfStarts == 2 && xpfReads == 1);
         assert(PROC_PID_OFFSET == 0x60 && TASK_TNEXT_OFFSET == 0x50 &&
                THREAD_MUPCB_OFFSET == 0xb8);
-        puts("PASS: stale or linked cache cannot start XPF; structure offsets survive");
+        puts("PASS: malformed runtime identity, stale or linked cache cannot start XPF; structure offsets survive");
     }
     return 0;
 }
