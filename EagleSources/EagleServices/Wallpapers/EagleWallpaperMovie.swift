@@ -78,19 +78,35 @@ nonisolated struct EagleWallpaperMovie: Transferable, Sendable {
         let destination = draftsDirectory.appendingPathComponent(
             "\(filePrefix)\(sessionID)-\(UUID().uuidString).mov"
         )
+        return try copyPickedMovie(from: source, to: destination, expectedSize: sourceSize)
+    }
+
+    /// The shared copier owns a newly created destination and cleans partial
+    /// writes. A failed exclusive create must never remove an existing file.
+    static func copyPickedMovie(
+        from source: URL, to destination: URL, expectedSize: Int
+    ) throws -> EagleWallpaperMovie {
         do {
-            try fm.copyItem(at: source, to: destination)
-            let copiedValues = try destination.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard copiedValues.isRegularFile == true,
-                  let copiedSize = copiedValues.fileSize, copiedSize > 0 else {
-                throw EagleWallpaperMovieError.invalidFile
-            }
-            guard copiedSize <= maximumBytes else { throw EagleWallpaperMovieError.tooLarge }
-            return EagleWallpaperMovie(url: destination)
-        } catch {
-            try? fm.removeItem(at: destination)
-            throw error
+            try EagleBoundedDownloadedData.copyLocalFile(
+                source, to: destination, maximumBytes: maximumBytes
+            )
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            throw EagleWallpaperMovieError.tooLarge
+        } catch let error as URLError where error.code == .cannotDecodeContentData {
+            throw EagleWallpaperMovieError.invalidFile
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile ||
+                                               error.code == .fileReadUnknown {
+            throw EagleWallpaperMovieError.invalidFile
         }
+        let movie = EagleWallpaperMovie(url: destination)
+        let copiedValues = try destination.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard copiedValues.isRegularFile == true,
+              let copiedSize = copiedValues.fileSize, copiedSize > 0 else {
+            throw EagleWallpaperMovieError.invalidFile
+        }
+        guard copiedSize <= maximumBytes else { throw EagleWallpaperMovieError.tooLarge }
+        guard copiedSize == expectedSize else { throw EagleWallpaperMovieError.invalidFile }
+        return movie
     }
 
     private static func prunePreviousSessionDrafts(in directory: URL, preserving source: URL) {

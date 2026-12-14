@@ -27,6 +27,8 @@ import Foundation
         )
         let firstURL = first!.url
         precondition(fm.fileExists(atPath: firstURL.path))
+        let firstBytes = try Data(contentsOf: firstURL)
+        precondition(firstBytes == Data([1, 2, 3]))
         precondition(!fm.fileExists(atPath: oldCache.path) && !fm.fileExists(atPath: oldDocuments.path))
         precondition(fm.fileExists(atPath: userCache.path) && fm.fileExists(atPath: userDocuments.path))
         precondition(fm.fileExists(atPath: source.path))
@@ -62,6 +64,49 @@ import Foundation
         } catch EagleWallpaperMovieError.tooLarge {}
         let remaining = try fm.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)
         precondition(remaining.map(\.lastPathComponent) == [userCache.lastPathComponent])
+
+        let linkedSource = root.appendingPathComponent("linked-selected.mov")
+        try fm.createSymbolicLink(at: linkedSource, withDestinationURL: source)
+        let rejectedLinkCopy = drafts.appendingPathComponent("rejected-link.mov")
+        do {
+            _ = try EagleWallpaperMovie.copyPickedMovie(
+                from: linkedSource, to: rejectedLinkCopy, expectedSize: 3
+            )
+            preconditionFailure("Followed a symbolic-link movie source")
+        } catch EagleWallpaperMovieError.invalidFile {
+            precondition(!fm.fileExists(atPath: rejectedLinkCopy.path))
+        }
+        let occupied = drafts.appendingPathComponent("occupied.mov")
+        try Data([0xEE]).write(to: occupied)
+        do {
+            _ = try EagleWallpaperMovie.copyPickedMovie(from: source, to: occupied, expectedSize: 3)
+            preconditionFailure("Replaced an occupied movie draft")
+        } catch {
+            let occupant = try Data(contentsOf: occupied)
+            precondition(occupant == Data([0xEE]))
+        }
+        let victim = root.appendingPathComponent("victim.txt")
+        try Data([0xAB]).write(to: victim)
+        let linkedDestination = drafts.appendingPathComponent("linked-destination.mov")
+        try fm.createSymbolicLink(at: linkedDestination, withDestinationURL: victim)
+        do {
+            _ = try EagleWallpaperMovie.copyPickedMovie(
+                from: source, to: linkedDestination, expectedSize: 3
+            )
+            preconditionFailure("Followed a symbolic-link movie destination")
+        } catch {
+            let victimBytes = try Data(contentsOf: victim)
+            precondition(victimBytes == Data([0xAB]))
+            precondition(fm.fileExists(atPath: linkedDestination.path))
+        }
+        let mismatched = drafts.appendingPathComponent("mismatched.mov")
+        do {
+            _ = try EagleWallpaperMovie.copyPickedMovie(from: source, to: mismatched, expectedSize: 2)
+            preconditionFailure("Accepted a movie changed after the first size check")
+        } catch EagleWallpaperMovieError.invalidFile {
+            precondition(!fm.fileExists(atPath: mismatched.path),
+                         "A rejected owned movie draft was retained")
+        }
 
         let cacheSource = drafts.appendingPathComponent(
             "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
