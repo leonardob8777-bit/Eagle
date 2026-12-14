@@ -100,7 +100,7 @@ nonisolated enum EagleTendiesPackage {
                 try fm.createDirectory(at: output, withIntermediateDirectories: true)
             } else {
                 try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try archive.extract(entry).write(to: output, options: .atomic)
+                try archive.extract(entry, to: output)
                 extractedFiles += 1
             }
         }

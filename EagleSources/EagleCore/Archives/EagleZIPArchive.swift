@@ -183,6 +183,130 @@ nonisolated public final class ZipArchive {
         }
     }
 
+    /// Extracts a large entry without allocating its expanded size in memory.
+    /// The destination changes only after size and CRC validation succeed.
+    public func extract(_ entry: ZipEntry, to destination: URL) throws {
+        guard destination.isFileURL,
+              entry.dataOffset <= UInt64(data.count),
+              entry.compressedSize <= UInt64(data.count) - entry.dataOffset,
+              entry.uncompressedSize <= 256 * 1024 * 1024 else {
+            throw ZipError.corruptArchive("Entry or destination out of bounds")
+        }
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(
+            ".EagleUnzip-\(UUID().uuidString)", isDirectory: false
+        )
+        var descriptor = temporary.path.withCString {
+            // Match Data.write(.atomic): package files must remain readable
+            // after PosterBoard moves them into its own container.
+            Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o666))
+        }
+        guard descriptor >= 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var published = false
+        defer {
+            if descriptor >= 0 { _ = Darwin.close(descriptor) }
+            if !published { _ = temporary.path.withCString { Darwin.unlink($0) } }
+        }
+
+        var checksum: uLong = 0
+        var expanded: UInt64 = 0
+        func append(_ pointer: UnsafeRawPointer, count: Int) throws {
+            guard count >= 0, UInt64(count) <= entry.uncompressedSize - expanded else {
+                throw ZipError.corruptArchive("Expanded entry exceeds declared size")
+            }
+            checksum = crc32(checksum, pointer.assumingMemoryBound(to: Bytef.self), uInt(count))
+            var written = 0
+            while written < count {
+                let result = Darwin.write(descriptor, pointer.advanced(by: written), count - written)
+                if result < 0, errno == EINTR { continue }
+                guard result > 0 else { throw CocoaError(.fileWriteUnknown) }
+                written += result
+            }
+            expanded += UInt64(count)
+        }
+
+        try data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else {
+                throw ZipError.corruptArchive("Missing archive bytes")
+            }
+            let start = Int(entry.dataOffset)
+            let compressed = Int(entry.compressedSize)
+            switch entry.compressionMethod {
+            case 0:
+                guard entry.compressedSize == entry.uncompressedSize else {
+                    throw ZipError.corruptArchive("Stored entry size mismatch")
+                }
+                var position = 0
+                while position < compressed {
+                    let count = min(64 * 1024, compressed - position)
+                    try append(base.advanced(by: start + position), count: count)
+                    position += count
+                }
+            case 8:
+                var stream = z_stream()
+                guard inflateInit2_(&stream, -15, ZLIB_VERSION,
+                                    Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
+                    throw ZipError.corruptArchive("Raw deflate initialization failed")
+                }
+                defer { inflateEnd(&stream) }
+                var position = 0
+                var output = [UInt8](repeating: 0, count: 64 * 1024)
+                while true {
+                    if stream.avail_in == 0, position < compressed {
+                        let count = min(64 * 1024, compressed - position)
+                        stream.next_in = UnsafeMutablePointer<Bytef>(
+                            mutating: base.advanced(by: start + position)
+                                .assumingMemoryBound(to: Bytef.self)
+                        )
+                        stream.avail_in = uInt(count)
+                        position += count
+                    }
+                    let previousInput = stream.avail_in
+                    let (status, count) = output.withUnsafeMutableBytes { buffer -> (Int32, Int) in
+                        stream.next_out = buffer.baseAddress!.assumingMemoryBound(to: Bytef.self)
+                        stream.avail_out = uInt(buffer.count)
+                        let result = inflate(&stream, Z_NO_FLUSH)
+                        return (result, buffer.count - Int(stream.avail_out))
+                    }
+                    if count > 0 {
+                        try output.withUnsafeBytes { buffer in
+                            try append(buffer.baseAddress!, count: count)
+                        }
+                    }
+                    if status == Z_STREAM_END {
+                        guard position == compressed, stream.avail_in == 0 else {
+                            throw ZipError.corruptArchive("Trailing compressed entry bytes")
+                        }
+                        break
+                    }
+                    guard status == Z_OK, count > 0 || stream.avail_in < previousInput else {
+                        throw ZipError.corruptArchive("Raw deflate stream is incomplete")
+                    }
+                }
+            default:
+                throw ZipError.unsupportedCompression
+            }
+        }
+        guard expanded == entry.uncompressedSize else {
+            throw ZipError.corruptArchive("Expanded entry size mismatch")
+        }
+        guard UInt32(truncatingIfNeeded: checksum) == entry.crc32 else {
+            throw ZipError.crcMismatch
+        }
+        guard Darwin.close(descriptor) == 0 else {
+            descriptor = -1
+            throw CocoaError(.fileWriteUnknown)
+        }
+        descriptor = -1
+        guard temporary.path.withCString({ source in
+            destination.path.withCString { target in Darwin.rename(source, target) }
+        }) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        published = true
+    }
+
     private func scanEntries(maximumEntries: Int?) throws {
         guard data.count >= 22 else {
             error = "(zip) too small"
