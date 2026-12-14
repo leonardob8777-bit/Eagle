@@ -121,6 +121,52 @@ import Foundation
         try noStagingFiles(in: root)
         try FileManager.default.removeItem(at: target)
 
+        // A concurrent occupant of the staging name must survive a failed
+        // capture. The original open descriptor is moved elsewhere first.
+        let substitutedTarget = root.appendingPathComponent("substituted-kernelcache")
+        let relocatedStage = root.appendingPathComponent("relocated-stage")
+        let occupant = Data("another writer".utf8)
+        precondition(!EagleKernelCachePublication.publish(to: substitutedTarget.path) { descriptor in
+            _ = write(valid, to: descriptor)
+            let names = try! FileManager.default.contentsOfDirectory(atPath: root.path)
+                .filter { $0.hasPrefix("substituted-kernelcache.eagle-staging-") }
+            precondition(names.count == 1)
+            let stage = root.appendingPathComponent(names[0])
+            try! FileManager.default.moveItem(at: stage, to: relocatedStage)
+            try! occupant.write(to: stage)
+            return nil
+        })
+        let stageNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            .filter { $0.hasPrefix("substituted-kernelcache.eagle-staging-") }
+        precondition(stageNames.count == 1)
+        precondition(bytes(at: root.appendingPathComponent(stageNames[0])) == occupant,
+                     "A failed capture removed a later staging occupant")
+        precondition(bytes(at: relocatedStage) == valid)
+        try FileManager.default.removeItem(at: root.appendingPathComponent(stageNames[0]))
+        try FileManager.default.removeItem(at: relocatedStage)
+        try noStagingFiles(in: root)
+
+        let linkedTarget = root.appendingPathComponent("linked-stage-kernelcache")
+        let linkedOther = root.appendingPathComponent("linked-stage-other")
+        precondition(!EagleKernelCachePublication.publish(to: linkedTarget.path) { descriptor in
+            _ = write(valid, to: descriptor)
+            let names = try! FileManager.default.contentsOfDirectory(atPath: root.path)
+                .filter { $0.hasPrefix("linked-stage-kernelcache.eagle-staging-") }
+            precondition(names.count == 1)
+            try! FileManager.default.linkItem(
+                at: root.appendingPathComponent(names[0]), to: linkedOther
+            )
+            return nil
+        })
+        let linkedNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            .filter { $0.hasPrefix("linked-stage-kernelcache.eagle-staging-") }
+        precondition(linkedNames.count == 1)
+        precondition(bytes(at: root.appendingPathComponent(linkedNames[0])) == valid)
+        precondition(bytes(at: linkedOther) == valid)
+        try FileManager.default.removeItem(at: root.appendingPathComponent(linkedNames[0]))
+        try FileManager.default.removeItem(at: linkedOther)
+        try noStagingFiles(in: root)
+
         precondition(EagleKernelCachePublication.publish(to: target.path) { descriptor in
             write(valid, to: descriptor)
         })

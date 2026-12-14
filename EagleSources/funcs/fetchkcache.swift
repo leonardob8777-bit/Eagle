@@ -76,6 +76,18 @@ nonisolated enum EagleKernelCachePublication {
         let inode: ino_t
     }
 
+    /// A failed capture may outlive the name it created. Do not remove a
+    /// different file that appeared at the same staging pathname.
+    private static func removeOwnedStaging(at path: String, identity: FileIdentity) {
+        var current = stat()
+        guard path.withCString({ Darwin.lstat($0, &current) }) == 0,
+              current.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              current.st_nlink == 1,
+              current.st_dev == identity.device,
+              current.st_ino == identity.inode else { return }
+        _ = path.withCString { Darwin.unlink($0) }
+    }
+
     // Manual import already enforces this limit. A redirected automatic
     // capture must also stop while copying, before it fills app storage.
     static let maximumCacheBytes: Int64 = 1_073_741_824
@@ -243,9 +255,19 @@ nonisolated enum EagleKernelCachePublication {
             Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         }
         guard descriptor >= 0 else { return nil }
+        var created = stat()
+        guard Darwin.fstat(descriptor, &created) == 0,
+              created.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              created.st_nlink == 1 else {
+            // Without a descriptor identity, ownership of the name cannot be
+            // proved. A later explicit reset can inspect this abandoned stage.
+            _ = Darwin.close(descriptor)
+            return nil
+        }
+        let stagingIdentity = FileIdentity(device: created.st_dev, inode: created.st_ino)
         defer {
-            Darwin.close(descriptor)
-            _ = stagingPath.withCString { Darwin.unlink($0) }
+            removeOwnedStaging(at: stagingPath, identity: stagingIdentity)
+            _ = Darwin.close(descriptor)
         }
 
         guard let bytesWritten = writeStaged(descriptor), bytesWritten >= 6 else { return nil }
