@@ -149,6 +149,10 @@ un fixture que no reproducía los solapamientos del layout moderno. La rama
 independiente como laboratorio. Aún no posee los recibos durante toda la vida
 de `RemoteCall`, ni cubre sus rutas de inyección y limpieza. Ninguno de estos
 recibos se conectó a producción ni abrió efectos en iOS 26.
+La revisión del constructor de plan también encontró que la rama A10 de iOS
+18.4–18.5 cambia el offset del código de guard sin actualizar sus offsets de
+reason/type; el candidato lo rechaza, y esa tupla necesita verificación de
+layout antes de conectar el recibo.
 
 Con el límite de captura integrado, la suite completa terminó **340/340** con
 ocho exclusiones declaradas; incluye captura/publicación de kernelcache,
