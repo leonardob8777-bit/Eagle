@@ -46,7 +46,9 @@ nonisolated struct EagleFontRepositoryTransport {
                 return try EagleBundledFontCatalog.copySavedFont(at: url, documentsDirectory: documentsDirectory)
             }
             guard !url.isFileURL else { throw URLError(.unsupportedURL) }
-            let (file, response) = try await URLSession.shared.download(from: url)
+            let (file, response) = try await EagleBoundedDownloadedData.fetchFile(
+                URLRequest(url: url), maximumBytes: maximumFontBytes
+            )
             do {
                 try requireSuccess(response)
                 try validateFont(at: file)

@@ -18,9 +18,11 @@ store = (root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.sw
 transport = (root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')).read_text()
 assert 'URLSession.shared' not in store
 assert 'URLSession.shared.data(from: url)' not in transport
-assert transport.count('URLSession.shared.download(from: url)') == 1
+assert 'URLSession.shared.download(from: url)' not in transport
 assert 'EagleBoundedDownloadedData.fetch(' in transport
 assert 'maximumBytes: maximumCatalogBytes' in transport
+assert 'EagleBoundedDownloadedData.fetchFile(' in transport
+assert 'maximumBytes: maximumFontBytes' in transport
 assert store.count('transport.download(remoteurl)') == 2
 assert store.count('transport.fetch(repourl)') == 1
 

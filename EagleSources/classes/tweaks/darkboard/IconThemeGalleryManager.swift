@@ -55,7 +55,6 @@ final class IconThemeGalleryManager: ObservableObject {
     @Published var loadError: String?
     @Published var downloadingThemeNames: Set<String> = []
 
-    private let session = URLSession.shared
     private let decoder = JSONDecoder()
     private var serverBaseURL: URL?
 
@@ -126,7 +125,9 @@ final class IconThemeGalleryManager: ObservableObject {
         defer { downloadingThemeNames.remove(theme.name) }
 
         let remoteURL = try await absoluteURL(for: theme.url)
-        let (temporaryURL, response) = try await session.download(from: remoteURL)
+        let (temporaryURL, response) = try await EagleBoundedDownloadedData.fetchFile(
+            URLRequest(url: remoteURL), maximumBytes: EagleThemeArchiveExtractor.maximumArchiveBytes
+        )
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw NSError(domain: "IconThemeGallery", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not download \(theme.name)."])
