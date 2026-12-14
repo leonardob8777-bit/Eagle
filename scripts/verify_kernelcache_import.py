@@ -21,6 +21,9 @@ def main() -> None:
     assert "validatePublished: { dlkcache() }" in view
     assert "fm.copyItem(at: url, to: dest)" not in view
     assert "eagle_clear_cached_kernelcache_preferences()" in view
+    assert "Clear kernelcache data before trying again" not in view
+    assert "Borra los datos del kernelcache antes de reintentarlo" not in view
+    assert "backupMayExist(at: kernelcacheDocPath)" in view
 
     fixture = r'''
 import Darwin
