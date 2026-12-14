@@ -219,7 +219,17 @@ struct LaboratoryToolsView: View {
 
                         DispatchQueue.global(qos: .userInitiated).async {
                             guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
-                                DispatchQueue.main.async { dlingkcache = false }
+                                DispatchQueue.main.async {
+                                    dlingkcache = false
+                                    mgr.logmsg("Kernelcache fetch deferred: another operation is running")
+                                    Alertinator.shared.alert(
+                                        title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                                        body: EagleLocalization.text(
+                                            en: "Another kernelcache operation is running. Try again when it finishes.",
+                                            es: "Hay otra operación de kernelcache en curso. Reinténtalo cuando termine."
+                                        )
+                                    )
+                                }
                                 return
                             }
                             let loaded = fetchkcache() && dlkcache()
