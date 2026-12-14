@@ -75,6 +75,21 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   **335/335** con ocho exclusiones declaradas. La compilación iOS Release
   arm64e sin firma terminó con código 0. Estas pruebas no ejecutaron Eagle ni
   sus efectos en un iPhone físico.
+- Las respuestas JSON de likes/presencia usan el lector acotado existente.
+  El [lector de descargas](eagle-bounded-download-cancellation-2026-12-14.md)
+  ahora cancela la tarea cuando la longitud anunciada o los bytes recibidos
+  superan el máximo del consumidor, en lugar de esperar al archivo completo.
+  La prueba de red local cubre GET/POST, exceso anunciado o por chunks,
+  cancelación activa e inmediata. La suite sobre estos cambios dio **334/335**:
+  el único fallo era el fixture de Card, que omitía la nueva dependencia de
+  likes; tras corregir su lista de fuentes pasó la repetición **1/1**.
+- La revisión independiente vetó tres candidatos nativos aislados. El cambio
+  PAC liberaba de nuevo un derecho que `thread_terminate` ya consume. El
+  preflight/aborto de `EXC_GUARD` podía poner en cuarentena iOS 16 tras una
+  lectura transitoria sin probar restauración del handler. El recibo de
+  kernelcache mejoró la importación manual, pero la captura automática aún
+  reduce un park incierto a `Bool` y borra el backup antes de validar XPF;
+  el vnode tampoco tiene restauración leída de vuelta. Ninguno se integró.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
