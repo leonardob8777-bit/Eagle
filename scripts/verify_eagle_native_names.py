@@ -49,7 +49,9 @@ REVIEWED_SBX_PROBES = {
 # reviewed file frozen; the extracted behavior fixtures below and dedicated
 # RemoteCall fixtures
 # exercise the name routing, string bound and iOS 16 restore paths.
-REVIEWED_REMOTE_CALL_SHA256 = "2f316497ff41e2ba0416785d56a398615a37059904c46bea7c67fe971fc288c6"
+# Re-reviewed after rc_ios16_propagate_guard_ast_to_observed_cpu began returning
+# its observed AST bit; the four injection and seven clear paths are unchanged.
+REVIEWED_REMOTE_CALL_SHA256 = "5be3f363640f7bee98a703ce222c893b5a6538b9be9c7f2de47372973e64d8d2"
 
 
 def verify_sources(root):
