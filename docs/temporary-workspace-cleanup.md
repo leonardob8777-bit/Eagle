@@ -9,3 +9,5 @@ Custom Media video imports use `tmp/EagleMedia-<session UUID>-<import UUID>.(mov
 App Decrypt does not auto-clean legacy `.tmp_<UUID>` or `.export_<UUID>.ipa` entries. Its export workflow invokes only lease checked private cleanup. Custom Media cleanup recognizes `EagleCustomFrames-<UUID>` and checks expected file types. Neither cleanup targets completed IPA files, malformed names, unrelated files, or the ambiguous former `.tmp_<bundle ID>` folders. App Decrypt removes symbolic links inside a dead attempt as links without following their destinations.
 
 Custom Media cleanup is best effort and runs when its workflow next starts. A crash can leave temporary data until then. The tests create prior-session, current-session, legacy, unrelated and symbolic-link entries and verify the precise removal set. No device export or system effect is inferred from these file tests.
+
+Each Custom Media draft cleanup examines at most 256 direct entries and removes at most eight owned entries per pass. A crowded tmp can leave a later orphan for a subsequent system cleanup; this bound keeps import and Apply responsive.

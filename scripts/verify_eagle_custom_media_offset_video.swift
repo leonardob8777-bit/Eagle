@@ -66,6 +66,40 @@ enum OffsetVideoChecks {
         activeLease = nil
         precondition(!FileManager.default.fileExists(atPath: active.path))
         precondition(EagleCustomMediaImportDrafts.pruneOrphans(in: drafts, excluding: pickerSource) == 0)
+
+        // A crowded tmp must bound work even when most names are unrelated.
+        // Twenty old drafts ensure some candidates lie beyond a ten-entry
+        // scan regardless of filesystem enumeration order.
+        let crowded = root.appendingPathComponent("crowded-import-drafts", isDirectory: true)
+        try FileManager.default.createDirectory(at: crowded, withIntermediateDirectories: false)
+        let protectedSource = crowded.appendingPathComponent("EagleMedia-\(UUID().uuidString).mov")
+        let currentDraft = EagleCustomMediaImportDrafts.destination(in: crowded, format: .mov)
+        let staleDrafts = (0..<20).map { _ in
+            crowded.appendingPathComponent("EagleMedia-\(UUID().uuidString).mp4")
+        }
+        let distractors = (0..<320).map { index in
+            crowded.appendingPathComponent("unrelated-\(index).mov")
+        }
+        for file in [protectedSource, currentDraft] + staleDrafts + distractors {
+            try Data([1]).write(to: file)
+        }
+        let limited = EagleCustomMediaImportDrafts.pruneOrphans(
+            in: crowded, excluding: protectedSource,
+            maximumRemovals: 40, maximumScannedEntries: 10
+        )
+        precondition(limited <= 10)
+        let lateDrafts = staleDrafts.filter { FileManager.default.fileExists(atPath: $0.path) }
+        precondition(lateDrafts.count >= 10, "Scan cap must leave late drafts for a later pass")
+        precondition(FileManager.default.fileExists(atPath: protectedSource.path))
+        precondition(FileManager.default.fileExists(atPath: currentDraft.path))
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(
+            in: crowded, excluding: protectedSource,
+            maximumRemovals: 40, maximumScannedEntries: 1_024
+        ) == lateDrafts.count)
+        precondition(staleDrafts.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        precondition(FileManager.default.fileExists(atPath: protectedSource.path))
+        precondition(FileManager.default.fileExists(atPath: currentDraft.path))
+
         let source = root.appendingPathComponent("leading-gap.mov")
         try await makeVideo(at: source)
 
@@ -138,7 +172,7 @@ enum OffsetVideoChecks {
             fatalError("Frame package did not contain a usable PNG")
         }
         precondition(frame.width == 1146 && frame.height == 318)
-        print("PASS: import cleanup, leading-gap preview range and 17 rendered Dock frames")
+        print("PASS: bounded import scanning preserves active media, leading-gap preview range and 17 rendered Dock frames")
     }
 
     private static func expectInvalidDimensions(

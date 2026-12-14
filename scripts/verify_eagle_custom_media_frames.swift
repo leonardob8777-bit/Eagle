@@ -39,6 +39,33 @@ enum CustomFrameChecks {
             precondition(FileManager.default.fileExists(atPath: kept.path))
         }
         precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+
+        let crowded = temp.appendingPathComponent("crowded-frames", isDirectory: true)
+        try FileManager.default.createDirectory(at: crowded, withIntermediateDirectories: false)
+        let currentDraftInCrowd = EagleCustomMediaFrameDrafts.newDirectory(in: crowded)
+        try FileManager.default.createDirectory(at: currentDraftInCrowd, withIntermediateDirectories: false)
+        let staleDrafts = (0..<20).map { _ in
+            crowded.appendingPathComponent("EagleCustomFrames-\(UUID().uuidString)", isDirectory: true)
+        }
+        for directory in staleDrafts {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        }
+        for index in 0..<320 {
+            try Data([1]).write(to: crowded.appendingPathComponent("unrelated-\(index).tmp"))
+        }
+        let limited = EagleCustomMediaFrameDrafts.pruneOrphans(
+            in: crowded, maximumRemovals: 40, maximumScannedEntries: 10
+        )
+        precondition(limited <= 10)
+        let lateDrafts = staleDrafts.filter { FileManager.default.fileExists(atPath: $0.path) }
+        precondition(lateDrafts.count >= 10, "Scan cap must leave late frames for a later pass")
+        precondition(FileManager.default.fileExists(atPath: currentDraftInCrowd.path))
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(
+            in: crowded, maximumRemovals: 40, maximumScannedEntries: 1_024
+        ) == lateDrafts.count)
+        precondition(staleDrafts.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        precondition(FileManager.default.fileExists(atPath: currentDraftInCrowd.path))
+
         let source = temp.appendingPathComponent("source.png")
         try makeSource().write(to: source)
 
@@ -127,7 +154,7 @@ enum CustomFrameChecks {
             let fourthMovieFrame = try Data(contentsOf: moviePackage.directory.appendingPathComponent("frame04.png"))
             precondition(firstMovieFrame != fourthMovieFrame, "Video frames should differ")
         }
-        print("PASS: exact frame-draft cleanup, Dock opacity, Island mask, bounded GIF decode and 1/17 frames")
+        print("PASS: bounded frame-draft scanning preserves active frames, Dock opacity, Island mask, bounded GIF decode and 1/17 frames")
     }
 
     static func makeSource() -> Data {
