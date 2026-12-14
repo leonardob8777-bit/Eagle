@@ -51,7 +51,12 @@ enum OffsetVideoChecks {
         try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: unrelated)
         var activeLease: EagleCustomMediaTemporaryFile? = EagleCustomMediaTemporaryFile(active)
         precondition(activeLease?.url == active)
-        precondition(EagleCustomMediaImportDrafts.pruneOrphans(in: drafts, excluding: pickerSource) == 2)
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(
+            in: drafts, excluding: pickerSource, maximumRemovals: 1
+        ) == 1)
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(
+            in: drafts, excluding: pickerSource, maximumRemovals: 1
+        ) == 1)
         for removed in [legacy, oldSession] {
             precondition(!FileManager.default.fileExists(atPath: removed.path))
         }

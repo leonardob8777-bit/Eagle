@@ -42,18 +42,23 @@ nonisolated enum EagleCustomMediaImportDrafts {
         in temporaryDirectory: URL,
         excluding source: URL? = nil,
         currentSession: UUID = sessionID,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        maximumRemovals: Int = 8
     ) -> Int {
         var rootInfo = stat()
-        guard lstat(temporaryDirectory.path, &rootInfo) == 0,
+        guard maximumRemovals > 0,
+              lstat(temporaryDirectory.path, &rootInfo) == 0,
               (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              let entries = try? fileManager.contentsOfDirectory(
-                at: temporaryDirectory, includingPropertiesForKeys: nil
+              let entries = fileManager.enumerator(
+                at: temporaryDirectory, includingPropertiesForKeys: nil,
+                options: [.skipsSubdirectoryDescendants]
               ) else { return 0 }
         var sourceInfo = stat()
         let sourceExists = source.map { lstat($0.path, &sourceInfo) == 0 } ?? false
         var removed = 0
-        for entry in entries {
+        while removed < maximumRemovals, let entry = entries.nextObject() as? URL {
+            guard entry.deletingLastPathComponent().standardizedFileURL ==
+                    temporaryDirectory.standardizedFileURL else { continue }
             let stem = entry.deletingPathExtension().lastPathComponent
             guard extensions.contains(entry.pathExtension.lowercased()),
                   stem.hasPrefix(prefix),

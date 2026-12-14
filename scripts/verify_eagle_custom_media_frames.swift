@@ -27,7 +27,12 @@ enum CustomFrameChecks {
         }
         let linkedDraft = drafts.appendingPathComponent("EagleCustomFrames-\(UUID().uuidString)")
         try FileManager.default.createSymbolicLink(at: linkedDraft, withDestinationURL: unrelated)
-        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 2)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(
+            in: drafts, maximumRemovals: 1
+        ) == 1)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(
+            in: drafts, maximumRemovals: 1
+        ) == 1)
         precondition(!FileManager.default.fileExists(atPath: oldDraft.path))
         precondition(!FileManager.default.fileExists(atPath: legacyDraft.path))
         for kept in [activeDraft, unrelated, malformed, linkedDraft] {
