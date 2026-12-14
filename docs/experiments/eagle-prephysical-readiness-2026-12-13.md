@@ -45,6 +45,14 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   comprueba el destino antes de truncarlo, con pruebas de symlink, hardlink,
   FIFO y errores de E/S. La app instalada no es la ruta de salida: se trabaja
   sobre la copia temporal de la exportación.
+- El [staging privado de App Decrypt](eagle-decrypt-private-staging-2026-12-14.md)
+  saca el bundle de trabajo y el IPA provisional de Documents compartido.
+  Publica con renombrado exclusivo del ZIP completo; si cambia de volumen,
+  copia a un oculto por bloques, comprueba longitud y SHA-256 y solo entonces
+  muestra el nombre final. Rechaza una fuente FIFO o con enlaces duros.
+  La limpieza automática de sesiones antiguas queda suspendida porque otra
+  instancia podría seguir exportando; un cierre abrupto puede acumular
+  temporales. Falta probar exportación real y contenedores reubicados.
 - El [mapeo VM](eagle-vm-shmem-port-2026-12-14.md) libera el derecho Mach
   transitorio después de crear la región local. Si la caché de `RemoteCall`
   está llena, [libera el mapeo rechazado](eagle-remotecall-cache-full-2026-12-14.md).
