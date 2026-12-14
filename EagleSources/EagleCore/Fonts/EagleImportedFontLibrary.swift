@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 struct EagleImportedFont: Identifiable, Codable {
@@ -12,6 +13,8 @@ struct EagleImportedFontLibrary {
     }
 
     private static let storageKey = "customfonts"
+    // Keep imported copies within the same limit used when a font is applied.
+    static let maximumFontBytes = 64 * 1024 * 1024
     private let defaults: UserDefaults
     private let fileManager: FileManager
     private let root: URL
@@ -47,8 +50,10 @@ struct EagleImportedFontLibrary {
     func importFont(_ url: URL, into fonts: [EagleImportedFont]) throws -> [EagleImportedFont] {
         _ = try validatedRoot(createIfNeeded: true)
         let destination = root.appendingPathComponent(url.lastPathComponent)
-        if !fileManager.fileExists(atPath: destination.path) {
-            try fileManager.copyItem(at: url, to: destination)
+        if try !hasSafeExistingDestination(at: destination) {
+            try EagleBoundedDownloadedData.copyLocalFile(
+                url, to: destination, maximumBytes: Self.maximumFontBytes
+            )
         }
 
         let name = url.deletingPathExtension().lastPathComponent
@@ -57,6 +62,40 @@ struct EagleImportedFontLibrary {
         let updated = fonts + [font]
         save(updated)
         return updated
+    }
+
+    /// A legacy copy may already occupy the name. Reuse only a bounded,
+    /// ordinary file; never replace a collision or follow an alias to it.
+    private func hasSafeExistingDestination(at destination: URL) throws -> Bool {
+        var named = stat()
+        guard Darwin.lstat(destination.path, &named) == 0 else {
+            if errno == ENOENT { return false }
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard (named.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              named.st_nlink == 1,
+              named.st_size > 0 else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        guard named.st_size <= Self.maximumFontBytes else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+
+        let descriptor = Darwin.open(
+            destination.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
+        )
+        guard descriptor >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
+        defer { _ = Darwin.close(descriptor) }
+        var opened = stat()
+        guard Darwin.fstat(descriptor, &opened) == 0,
+              (opened.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              opened.st_nlink == 1,
+              opened.st_dev == named.st_dev,
+              opened.st_ino == named.st_ino,
+              opened.st_size == named.st_size else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        return true
     }
 
     func remove(_ font: EagleImportedFont, from fonts: [EagleImportedFont]) throws -> [EagleImportedFont] {

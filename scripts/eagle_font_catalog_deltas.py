@@ -9,6 +9,19 @@ def once(source, old, new):
 PREPARATION_MESSAGE = 'EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "This upstream font needs iOS preparation before it can replace a system font. Your current font was kept.", es: "Esta fuente original necesita preparación para iOS antes de reemplazar una fuente del sistema. Se conservó tu fuente actual."))'
 
 
+def project_bounded_import_view(source):
+    """Account for security-scoped picker access and bounded row previews."""
+    source = once(source, '    func importfont(_ url: URL) {\n        do {',
+                  '    func importfont(_ url: URL) {\n'
+                  '        let hasAccess = url.startAccessingSecurityScopedResource()\n'
+                  '        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }\n'
+                  '        do {')
+    return once(source, 'if let data = try? Data(contentsOf: fileurl) as CFData,',
+                'if let data = try? EagleFontRepositoryTransport.readBoundedData(\n'
+                '        at: fileurl, maximumBytes: EagleFontRepositoryTransport.maximumFontBytes\n'
+                '    ) as CFData,')
+
+
 def project_catalog_view(source):
     old = '                    Text("Make a repo by forking the [template repo](https://github.com/rooootdev/larafonts/) on GitHub and adding your custom fonts there.")'
     source = once(source, old, '''                    if let guideURL = Bundle.main.url(forResource: "EagleFontRepositoryGuide", withExtension: "txt") {

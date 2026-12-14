@@ -312,6 +312,8 @@ struct FontPicker: View {
     }
     
     func importfont(_ url: URL) {
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
         do {
             customfonts = try fontLibrary.importFont(url, into: customfonts)
         } catch {
@@ -337,7 +339,9 @@ struct FontPicker: View {
 private func viewfontfile(path: String, size: CGFloat) -> Font {
     let fileurl = URL(fileURLWithPath: path)
 
-    if let data = try? Data(contentsOf: fileurl) as CFData,
+    if let data = try? EagleFontRepositoryTransport.readBoundedData(
+        at: fileurl, maximumBytes: EagleFontRepositoryTransport.maximumFontBytes
+    ) as CFData,
        let provider = CGDataProvider(data: data),
        let cgFont = CGFont(provider) {
 

@@ -6,7 +6,9 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from eagle_font_catalog_deltas import assert_catalog_store_boundary, project_catalog_view, project_catalog_store
+from eagle_font_catalog_deltas import (
+    assert_catalog_store_boundary, project_bounded_import_view, project_catalog_view, project_catalog_store,
+)
 
 
 def main():
@@ -14,7 +16,8 @@ def main():
     view_path = app_source_path("views/tweaks/FontPicker.swift")
     previous = subprocess.check_output(["git", "show", f"8c5b54a:{view_path}"], cwd=root, text=True)
     current = (root / view_path).read_text()
-    assert current == project_catalog_view(previous), "Font screen changed outside the guide and validation guards"
+    expected = project_bounded_import_view(project_catalog_view(previous))
+    assert current == expected, "Font screen changed outside the guide and validation guards"
     store_path = app_source_path("EagleServices/Fonts/EagleFontRepositoryStore.swift")
     frozen = subprocess.check_output(["git", "show", f"8c5b54a:{store_path}"], cwd=root, text=True)
     assert_catalog_store_boundary((root / store_path).read_text(), project_catalog_store(frozen))

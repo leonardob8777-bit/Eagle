@@ -8,6 +8,7 @@ import tempfile
 from eagle_project_paths import app_source_path
 from project_banner_test_support import project_previous_project_banner
 from feature_safety_deltas import font_view, font_store
+from eagle_font_catalog_deltas import project_bounded_import_view
 
 root = Path(__file__).resolve().parents[1]
 reference = 'e0a867d'
@@ -46,7 +47,8 @@ expected_current_view = previous_view.replace('EagleFontRepositoryStore.isDefaul
                                               'repostore.isDefaultRepo(repo.url)')
 expected_current_view = expected_current_view.replace('EagleFontRepositoryStore.defaultRepoURL',
                                                       'repostore.defaultRepoURL')
-assert font_view(expected_current_view) == project_previous_project_banner((root / path).read_text()), 'Repository screen changed outside settings binding'
+assert project_bounded_import_view(font_view(expected_current_view)) == \
+    project_previous_project_banner((root / path).read_text()), 'Repository screen changed outside settings binding'
 
 service_path = root / app_source_path('EagleServices/Fonts/EagleFontRepositoryStore.swift')
 service = service_path.read_text()

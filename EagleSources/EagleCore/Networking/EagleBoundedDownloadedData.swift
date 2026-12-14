@@ -137,9 +137,9 @@ nonisolated enum EagleBoundedDownloadedData {
         let file = try copyToOwnedTemporaryFile(descriptor: descriptor, maximumBytes: maximumBytes)
         do {
             try Task.checkCancellation()
-            return (file, response)
+            return (file.url, response)
         } catch {
-            try? FileManager.default.removeItem(at: file)
+            removeOwnedFile(file.url, matching: file.identity)
             throw error
         }
     }
@@ -163,12 +163,6 @@ nonisolated enum EagleBoundedDownloadedData {
         _ = try copyToOwnedTemporaryFile(
             descriptor: descriptor, maximumBytes: maximumBytes, output: destination
         )
-        do {
-            try Task.checkCancellation()
-        } catch {
-            try? FileManager.default.removeItem(at: destination)
-            throw error
-        }
     }
 
     private static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {
@@ -203,7 +197,7 @@ nonisolated enum EagleBoundedDownloadedData {
 
     private static func copyToOwnedTemporaryFile(
         descriptor: Int32, maximumBytes: Int, output requestedOutput: URL? = nil
-    ) throws -> URL {
+    ) throws -> (url: URL, identity: stat) {
         var info = stat()
         guard fstat(descriptor, &info) == 0,
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
@@ -217,11 +211,16 @@ nonisolated enum EagleBoundedDownloadedData {
             S_IRUSR | S_IWUSR
         )
         guard target >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        var owned = stat()
+        guard fstat(target, &owned) == 0 else {
+            _ = Darwin.close(target)
+            throw CocoaError(.fileWriteUnknown)
+        }
         var finished = false
         var targetClosed = false
         defer {
             if !targetClosed { _ = Darwin.close(target) }
-            if !finished { try? FileManager.default.removeItem(at: output) }
+            if !finished { removeOwnedFile(output, matching: owned) }
         }
 
         let expected = Int(info.st_size)
@@ -260,10 +259,21 @@ nonisolated enum EagleBoundedDownloadedData {
         var outputInfo = stat()
         guard fstat(target, &outputInfo) == 0,
               outputInfo.st_size == expected else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
         let closeResult = Darwin.close(target)
         targetClosed = true
         guard closeResult == 0 else { throw CocoaError(.fileWriteUnknown) }
         finished = true
-        return output
+        return (output, owned)
+    }
+
+    /// Only remove the inode created by this copy. The lstat/unlink gap cannot
+    /// be made atomic here, but an already replaced path is left untouched.
+    static func removeOwnedFile(_ output: URL, matching owned: stat) {
+        var current = stat()
+        guard Darwin.lstat(output.path, &current) == 0,
+              current.st_dev == owned.st_dev,
+              current.st_ino == owned.st_ino else { return }
+        _ = Darwin.unlink(output.path)
     }
 }
