@@ -558,3 +558,39 @@ excepción; otro ejecuta el teardown real y comprueba que el intento de
 modificar el guard contamina la reserva tras fallar la inicialización.
 Los mocks acreditan las solicitudes de limpieza y el estado de la reserva,
 no el efecto ni la restauración en un dispositivo físico.
+
+### Undécima revisión: adquisición inicial de iOS 16
+
+La rama `experiment/eagle-ios16-initial-owner` aplica el límite de propiedad
+también a la inicialización de iOS 16. Desde el intento de modificar
+`task_exc_guard` hasta publicar los puertos y el hilo dummy en la sesión,
+un `@try/@catch` acotado solicita liberar el puerto local de `threadSelf`,
+cancelar el dummy confirmado y destruir los dos puertos locales si una
+lectura nativa lanza una excepción. Una cancelación fallida conserva el
+handle pendiente para el teardown. Los retornos normales después de crear
+el dummy usan el mismo seguimiento. Las lecturas de direcciones de puerto,
+`tro` y `ctid` se evitan cuando su origen es nulo.
+
+El bloque termina antes de crear `threadList`: una excepción posterior ya
+pertenece a la sesión y debe limpiarse por su teardown, sin destruir dos
+veces los recursos locales. El indicador compartido de `task_exc_guard`
+mantiene en cuarentena toda inicialización fallida posterior a su intento.
+Esto no acredita restauración del flag, salida física del dummy ni retirada
+de handlers. El teardown normal de iOS 16 todavía requiere una política de
+vida comprobada para el dummy; la rama sigue aislada y dependiente de
+DarkSword.
+
+El build Release sin firma para iOS `arm64e` y la suite integrada pasaron:
+**313/313** comprobaciones, con ocho exclusiones declaradas. El fixture
+ejecuta el bloque nativo de adquisición de iOS 16 en 25 casos de éxito,
+retorno fallido y excepción; el de las demás versiones y la prueba de
+restauración iOS 16 también pasaron. Los mocks verifican solicitudes de
+limpieza y ausencia de publicación parcial, no terminación de hilos ni
+restauración en un iPhone.
+
+El recibo de `task_exc_guard` permanece como investigación aparte. Su
+escritura heredada reescribe un bloque de 32 bytes sin devolver un resultado
+comprobable; una restauración necesitaría identidad estable de la tarea,
+lectura y escritura con resultado, comparación del valor aplicado y prueba
+de que el hilo y los handlers ya terminaron. No se añadió una restauración
+automática sobre esas condiciones todavía inciertas.

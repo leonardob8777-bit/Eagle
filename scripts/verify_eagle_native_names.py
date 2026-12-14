@@ -39,12 +39,12 @@ REVIEWED_SBX_PROBES = {
 
 # RemoteCall has since gained bounded string reads, transport teardown guards,
 # per-session iOS 16 restore state, non-iOS 16 setup quarantine, dummy-thread
-# ownership, bounded initial acquisition and task-guard failure quarantine,
-# and native lease registration. Keep the
+# ownership, bounded initial acquisition on both iOS 16 and later systems,
+# task-guard failure quarantine, and native lease registration. Keep the
 # whole reviewed file frozen;
 # the extracted behavior fixtures below and the dedicated RemoteCall fixtures
 # exercise the name routing, string bound and iOS 16 restore paths.
-REVIEWED_REMOTE_CALL_SHA256 = "c3a108477bd8ab6c1b24b5fcbd4e9933bdcfd23f793c50ee5b1a9e32f0ff7225"
+REVIEWED_REMOTE_CALL_SHA256 = "5cf39d1f92ad3eebae6928f75bc4ee731d86119023d79d6713fd1279d71c8014"
 
 
 def verify_sources(root):
