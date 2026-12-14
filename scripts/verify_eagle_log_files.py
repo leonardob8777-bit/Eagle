@@ -195,6 +195,15 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
 '''
             reviewed = once(reviewed, "void ds_kwrite16(uint64_t addr, uint16_t val) {",
                             checked_compare_write + "void ds_kwrite16(uint64_t addr, uint16_t val) {")
+            checked_compare_write64 = declaration(
+                current,
+                "bool ds_kwrite64_checked_compare(uint64_t address, uint64_t expected, uint64_t desired) {",
+            )
+            assert sha256(checked_compare_write64.encode()).hexdigest() == (
+                "f05884e79bc856f3497387872f77e0b29b30625211630e15f43f34625aca0a83"
+            )
+            reviewed = once(reviewed, "void ds_kwrite16(uint64_t addr, uint16_t val) {",
+                            checked_compare_write64 + "\n\nvoid ds_kwrite16(uint64_t addr, uint16_t val) {")
         assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
