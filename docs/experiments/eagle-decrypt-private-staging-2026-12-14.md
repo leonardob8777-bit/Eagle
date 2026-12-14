@@ -17,9 +17,23 @@ privado del contenedor y comprueba igualmente con `lstat` y `realpath` su raíz
 de staging.
 Esta vía conserva la exportación en contenedores reubicados donde falle el
 atributo de backup. Si tampoco puede preparar la ruta temporal, falla antes de
-copiar. La limpieza automática de huérfanos opera solo en la raíz privada
-elegida. La copia instalada sigue intacta y el IPA completado sigue
+copiar. La copia instalada sigue intacta y el IPA completado sigue
 publicándose en `Documents/Decrypted` con el nombre habitual.
+
+Para publicar, Eagle abre el staging privado, Documents y `Decrypted` por
+descriptor. La fuente debe ser un archivo regular con un solo enlace; la
+apertura no se bloquea ante una tubería FIFO sustituida. En el caso habitual
+del mismo volumen, ejecuta `fsync` sobre el
+ZIP completo y lo mueve al nombre visible con `renameatx_np(RENAME_EXCL)`:
+no necesita otra copia del IPA. Si el sistema responde `EXDEV`, crea un
+archivo oculto exclusivo `.export_<UUID>-<UUID>.ipa` dentro de `Decrypted`,
+copia el ZIP en bloques de 256 KiB, ejecuta `fsync`, lee el oculto de nuevo,
+comprueba tamaño y SHA-256, confirma el cierre sin error y solo entonces usa
+`renameatx_np(RENAME_EXCL)` dentro del directorio abierto para darle el nombre
+visible. Si ya existe ese nombre, añade un UUID sin reemplazar el IPA ajeno.
+Un error de copia, verificación o publicación elimina solo el archivo oculto
+identificado como propio. Así, un cambio de volumen entre Application Support
+o tmp y Documents no expone un IPA final parcialmente copiado.
 
 El directorio temporal del sistema no entra en backups y puede ser purgado por
 iOS. Una interrupción de la exportación en esa vía puede perder el trabajo
@@ -39,31 +53,45 @@ carpeta editable externamente. Se conserva la función de limpieza para una
 futura migración con identidad anclada, pero no se invoca desde la exportación.
 Los archivos antiguos pueden ocupar espacio hasta que haya una limpieza
 segura; ningún IPA terminado entra en esa limpieza.
+Tampoco se limpian automáticamente huérfanos en el staging privado: otra
+instancia de Eagle podría estar exportando con un `sessionID` diferente.
+Application Support puede acumular temporales de procesos interrumpidos hasta
+implementar una limpieza con bloqueo o prueba de vida; tmp puede ser purgado
+por iOS. Cada intento normal sí elimina sus propios temporales al terminar.
+Un cierre abrupto durante la publicación nueva también puede dejar un
+`.export_<UUID>-<UUID>.ipa` oculto en Documents; al estar allí, ese archivo
+podría entrar en un backup hasta que se retire manualmente.
 
 Para liberar ese espacio manualmente: cierre Eagle, abra sus archivos
 compartidos en Archivos o Finder y, dentro de `Documents/Decrypted`, elimine
 solo carpetas ocultas `.tmp_<UUID>` o `.tmp_<UUID>-<UUID>` y archivos ocultos
 `.export_<UUID>.ipa` o `.export_<UUID>-<UUID>.ipa` que reconozca como
-temporales antiguos. Si el gestor no
-los muestra, no es necesario actuar; una limpieza automática futura deberá
+temporales de una exportación interrumpida. Si el gestor no los muestra, no es
+necesario actuar; una limpieza automática futura deberá
 anclar la identidad de cada entrada. Conserve todos los IPA terminados con
 nombres de apps, como `Demo.ipa`.
 
 `verify_app_decrypt_access.py` compila los servicios reales en macOS, copia
-un bundle de prueba, crea un ZIP con el archivador de Eagle, lo mueve a
-Documents y lee su ejecutable desde el IPA final. Comprueba que la raíz de
+un bundle de prueba, crea un ZIP con el archivador de Eagle, lo publica en
+Documents mediante el publicador por descriptor y lee su ejecutable desde el
+IPA final. Simula una interrupción después del primer bloque y comprueba que
+no aparece un nombre visible ni queda el oculto, además de verificar una
+colisión con un IPA previo. Fuerza la vía de copia para cubrir el comportamiento
+de `EXDEV` sin necesitar otro volumen. Comprueba que la vía rápida conserva el
+inode del ZIP completo y que una fuente FIFO o con enlace duro se rechaza
+sin publicar. Comprueba que la raíz de
 Application Support se excluye de backup, un enlace simbólico en esa raíz se
 rechaza, la alternativa temporal también puede producir un IPA legible y un
 padre enlazado a Documents no se admite como ruta privada. Un temporal antiguo
 en Documents permanece intacto. El fixture también verifica que la vista usa
-esas rutas y no invoca la limpieza compartida.
+esas rutas y no invoca ninguna limpieza de huérfanos.
 
-Límite: la publicación final sigue usando la ruta de Documents elegida por
-el usuario. Un cambio concurrente de sus directorios padre puede desplazar
-esa publicación; esta revisión reduce la exposición durante la copia y el
-archivado, pero no convierte la publicación pública en una transacción
-anclada por descriptor. Una prueba local y un build no demuestran el efecto
-en un iPhone ni validan la exportación de una app real. La comprobación `lstat`
-de la raíz y las operaciones posteriores no son atómicas frente a un actor con
-permiso para sustituir rutas dentro del contenedor local; esa carrera exige
-operaciones ancladas a descriptores antes de considerarse eliminada.
+Límite: abrir y comprobar directorios por descriptor impide que una sustitución
+posterior de su ruta desvíe la copia y el renombrado. Sin embargo, un cliente
+con acceso concurrente a Files podría sustituir el nombre oculto entre la
+verificación de identidad y el `renameatx_np`; la identidad se vuelve a
+comprobar después, pero el intervalo no es atómico. El staging privado también
+conserva una pequeña carrera entre `lstat`/`realpath` y operaciones posteriores
+frente a otro proceso con permiso en el contenedor. Una prueba local y un
+build no demuestran el efecto en un iPhone ni validan la exportación de una app
+real.

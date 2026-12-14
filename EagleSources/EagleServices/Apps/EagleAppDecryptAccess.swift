@@ -1,4 +1,6 @@
 import Combine
+import CryptoKit
+import Darwin
 import Foundation
 
 /// Ensures the foreground notification and the launch timer resume one attempt once.
@@ -126,6 +128,234 @@ nonisolated enum EagleDecryptTemporaryExport {
             defer { free(resolved) }
             return String(cString: resolved)
         }
+    }
+
+    /// Stream one verified copy into an opened Documents/Decrypted directory.
+    /// The public name appears only after the complete file has been synced.
+    static func publishIPA(
+        from source: URL,
+        documentsDirectory: URL,
+        baseName: String,
+        forceCopyForTesting: Bool = false,
+        afterCopiedChunk: ((Int64) throws -> Void)? = nil
+    ) throws -> URL {
+        guard !baseName.isEmpty, baseName != ".", baseName != "..",
+              !baseName.contains("/"), !baseName.contains("\\") else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let sourceDirectory = source.deletingLastPathComponent()
+        let sourceName = source.lastPathComponent
+        let sourceDirectoryFD = sourceDirectory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard sourceDirectoryFD >= 0 else { throw posixError() }
+        defer { _ = Darwin.close(sourceDirectoryFD) }
+        let sourceFD = sourceName.withCString {
+            Darwin.openat(sourceDirectoryFD, $0,
+                          O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard sourceFD >= 0 else { throw posixError() }
+        defer { _ = Darwin.close(sourceFD) }
+        var sourceInfo = stat()
+        guard fstat(sourceFD, &sourceInfo) == 0,
+              (sourceInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              sourceInfo.st_nlink == 1,
+              sourceInfo.st_size > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+
+        let documentsFD = documentsDirectory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        }
+        guard documentsFD >= 0 else { throw posixError() }
+        defer { _ = Darwin.close(documentsFD) }
+        let directoryName = "Decrypted"
+        let exportFD = directoryName.withCString {
+            Darwin.openat(documentsFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard exportFD >= 0 else { throw posixError() }
+        defer { _ = Darwin.close(exportFD) }
+
+        // On the normal same-volume path the completed archive needs neither
+        // another full-size allocation nor a second pass over its bytes.
+        if !forceCopyForTesting {
+            guard Darwin.fsync(sourceFD) == 0 else { throw posixError() }
+            for attempt in 0..<1_000 {
+                guard fileIsSame(in: sourceDirectoryFD, name: sourceName, as: sourceInfo),
+                      directoryIsVisible(documentsFD: documentsFD, exportFD: exportFD,
+                                         documentsDirectory: documentsDirectory) else {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                let visibleName = attempt == 0
+                    ? "\(baseName).ipa"
+                    : "\(baseName)-\(UUID().uuidString).ipa"
+                let result = sourceName.withCString { from in
+                    visibleName.withCString { to in
+                        Darwin.renameatx_np(sourceDirectoryFD, from, exportFD, to,
+                                            UInt32(RENAME_EXCL))
+                    }
+                }
+                if result == 0 {
+                    guard fileIsSame(in: exportFD, name: visibleName, as: sourceInfo),
+                          directoryIsVisible(documentsFD: documentsFD, exportFD: exportFD,
+                                             documentsDirectory: documentsDirectory) else {
+                        if fileIsSame(in: exportFD, name: visibleName, as: sourceInfo) {
+                            _ = visibleName.withCString { Darwin.unlinkat(exportFD, $0, 0) }
+                        }
+                        throw CocoaError(.fileWriteNoPermission)
+                    }
+                    return documentsDirectory.appendingPathComponent(
+                        "Decrypted", isDirectory: true
+                    ).appendingPathComponent(visibleName)
+                }
+                if errno == EXDEV { break }
+                guard errno == EEXIST else { throw posixError() }
+            }
+        }
+
+        let hiddenName = ".export_\(sessionID.uuidString)-\(UUID().uuidString).ipa"
+        var hiddenFD = hiddenName.withCString {
+            Darwin.openat(exportFD, $0, O_CREAT | O_EXCL | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        }
+        guard hiddenFD >= 0 else { throw posixError() }
+        defer { if hiddenFD >= 0 { _ = Darwin.close(hiddenFD) } }
+        var hiddenInfo = stat()
+        guard fstat(hiddenFD, &hiddenInfo) == 0 else {
+            let failure = posixError()
+            _ = hiddenName.withCString { Darwin.unlinkat(exportFD, $0, 0) }
+            throw failure
+        }
+        defer {
+            if fileIsSame(in: exportFD, name: hiddenName, as: hiddenInfo) {
+                _ = hiddenName.withCString { Darwin.unlinkat(exportFD, $0, 0) }
+            }
+        }
+
+        var sourceHash = SHA256()
+        var targetHash = SHA256()
+        var copiedBytes: Int64 = 0
+        var buffer = [UInt8](repeating: 0, count: 256 * 1024)
+        while true {
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(sourceFD, $0.baseAddress, $0.count)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw posixError()
+            }
+            if count == 0 { break }
+            guard copiedBytes <= sourceInfo.st_size - Int64(count) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            sourceHash.update(data: Data(buffer.prefix(count)))
+            var written = 0
+            while written < count {
+                let result = buffer.withUnsafeBytes { bytes in
+                    Darwin.write(hiddenFD, bytes.baseAddress!.advanced(by: written), count - written)
+                }
+                if result < 0 {
+                    if errno == EINTR { continue }
+                    throw posixError()
+                }
+                guard result > 0 else { throw CocoaError(.fileWriteUnknown) }
+                written += result
+            }
+            copiedBytes += Int64(count)
+            try afterCopiedChunk?(copiedBytes)
+        }
+        guard copiedBytes == sourceInfo.st_size else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        guard Darwin.fsync(hiddenFD) == 0 else { throw posixError() }
+        guard Darwin.lseek(hiddenFD, 0, SEEK_SET) == 0 else { throw posixError() }
+        var checkedBytes: Int64 = 0
+        while checkedBytes < copiedBytes {
+            let wanted = min(buffer.count, Int(copiedBytes - checkedBytes))
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(hiddenFD, $0.baseAddress, wanted)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw posixError()
+            }
+            guard count > 0 else { throw CocoaError(.fileReadCorruptFile) }
+            targetHash.update(data: Data(buffer.prefix(count)))
+            checkedBytes += Int64(count)
+        }
+        var completedInfo = stat()
+        guard fstat(hiddenFD, &completedInfo) == 0,
+              completedInfo.st_size == copiedBytes,
+              sourceHash.finalize() == targetHash.finalize(),
+              directoryIsVisible(documentsFD: documentsFD, exportFD: exportFD,
+                                 documentsDirectory: documentsDirectory) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let closeResult = Darwin.close(hiddenFD)
+        hiddenFD = -1
+        guard closeResult == 0 else { throw posixError() }
+
+        for attempt in 0..<1_000 {
+            guard fileIsSame(in: exportFD, name: hiddenName, as: hiddenInfo) else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            let visibleName = attempt == 0
+                ? "\(baseName).ipa"
+                : "\(baseName)-\(UUID().uuidString).ipa"
+            let result = hiddenName.withCString { from in
+                visibleName.withCString { to in
+                    Darwin.renameatx_np(exportFD, from, exportFD, to, UInt32(RENAME_EXCL))
+                }
+            }
+            if result == 0 {
+                guard fileIsSame(in: exportFD, name: visibleName, as: hiddenInfo),
+                      directoryIsVisible(documentsFD: documentsFD, exportFD: exportFD,
+                                         documentsDirectory: documentsDirectory) else {
+                    if fileIsSame(in: exportFD, name: visibleName, as: hiddenInfo) {
+                        _ = visibleName.withCString { Darwin.unlinkat(exportFD, $0, 0) }
+                    }
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                return documentsDirectory.appendingPathComponent(
+                    "Decrypted", isDirectory: true
+                ).appendingPathComponent(visibleName)
+            }
+            guard errno == EEXIST else { throw posixError() }
+        }
+        throw CocoaError(.fileWriteOutOfSpace)
+    }
+
+    private static func fileIsSame(in directoryFD: Int32, name: String, as original: stat) -> Bool {
+        var current = stat()
+        let result = name.withCString {
+            Darwin.fstatat(directoryFD, $0, &current, AT_SYMLINK_NOFOLLOW)
+        }
+        return result == 0 && current.st_dev == original.st_dev &&
+            current.st_ino == original.st_ino &&
+            (current.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
+    }
+
+    private static func directoryIsVisible(
+        documentsFD: Int32, exportFD: Int32, documentsDirectory: URL
+    ) -> Bool {
+        var openedDocuments = stat()
+        var visibleDocuments = stat()
+        var openedExport = stat()
+        var visibleExport = stat()
+        let exportResult = "Decrypted".withCString {
+            Darwin.fstatat(documentsFD, $0, &visibleExport, AT_SYMLINK_NOFOLLOW)
+        }
+        return fstat(documentsFD, &openedDocuments) == 0 &&
+            stat(documentsDirectory.path, &visibleDocuments) == 0 &&
+            fstat(exportFD, &openedExport) == 0 && exportResult == 0 &&
+            openedDocuments.st_dev == visibleDocuments.st_dev &&
+            openedDocuments.st_ino == visibleDocuments.st_ino &&
+            openedExport.st_dev == visibleExport.st_dev &&
+            openedExport.st_ino == visibleExport.st_ino &&
+            (visibleExport.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+    }
+
+    private static func posixError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     static func workDirectory(in directory: URL) -> URL {

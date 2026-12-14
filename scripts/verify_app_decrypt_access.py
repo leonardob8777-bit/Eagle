@@ -21,8 +21,9 @@ assert "guard access.decryptStagedBinary(at: mainBinary, pid: pid) == 0" in view
 assert "EagleDecryptTemporaryExport.prepareLocations(" in view
 assert "let workDir = locations.workDirectory.path" in view
 assert "let stagedIPA = locations.stagedIPA.path" in view
-assert "in: locations.stagingDirectory, fileManager: fm" in view
-assert "EagleDecryptTemporaryExport.pruneOrphans(in: exportURL" not in view
+assert "EagleDecryptTemporaryExport.publishIPA(" in view
+assert "fm.moveItem(atPath: stagedIPA, toPath: ipaPath)" not in view
+assert "EagleDecryptTemporaryExport.pruneOrphans(" not in view
 assert "if let activeLocations {" in view
 assert view.index("activeLocations = locations") > view.index(
     "EagleDecryptTemporaryExport.prepareLocations("
@@ -30,6 +31,7 @@ assert view.index("activeLocations = locations") > view.index(
 
 swift = r'''
 import Combine
+import Darwin
 import Foundation
 
 final class EagleAccessManager: ObservableObject {
@@ -154,6 +156,32 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         try fileManager.createDirectory(at: paths.exportDirectory, withIntermediateDirectories: true)
         let backupValues = try paths.stagingDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey])
         precondition(backupValues.isExcludedFromBackup == true)
+        let fifoSource = paths.stagingDirectory.appendingPathComponent("SourceFIFO.ipa")
+        precondition(fifoSource.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
+        do {
+            _ = try EagleDecryptTemporaryExport.publishIPA(
+                from: fifoSource, documentsDirectory: documents, baseName: "FIFO"
+            )
+            preconditionFailure("FIFO source was accepted")
+        } catch {}
+        precondition(!fileManager.fileExists(
+            atPath: paths.exportDirectory.appendingPathComponent("FIFO.ipa").path
+        ))
+        let linkedSource = paths.stagingDirectory.appendingPathComponent("LinkedSource.ipa")
+        let linkedAlias = paths.stagingDirectory.appendingPathComponent("LinkedAlias.ipa")
+        try Data([1, 2, 3]).write(to: linkedSource)
+        try fileManager.linkItem(at: linkedSource, to: linkedAlias)
+        do {
+            _ = try EagleDecryptTemporaryExport.publishIPA(
+                from: linkedSource, documentsDirectory: documents, baseName: "Linked"
+            )
+            preconditionFailure("hardlinked source was accepted")
+        } catch {}
+        precondition(fileManager.fileExists(atPath: linkedSource.path))
+        precondition(fileManager.fileExists(atPath: linkedAlias.path))
+        precondition(!fileManager.fileExists(
+            atPath: paths.exportDirectory.appendingPathComponent("Linked.ipa").path
+        ))
         let legacySharedWork = paths.exportDirectory.appendingPathComponent(
             ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
         try fileManager.createDirectory(at: legacySharedWork, withIntermediateDirectories: true)
@@ -167,8 +195,16 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         try createZipArchive(
             fromDirectory: paths.workDirectory, to: paths.stagedIPA, log: { _ in }
         )
-        let finalIPA = paths.exportDirectory.appendingPathComponent("Demo.ipa")
-        try fileManager.moveItem(at: paths.stagedIPA, to: finalIPA)
+        var stagedInfo = stat()
+        precondition(lstat(paths.stagedIPA.path, &stagedInfo) == 0)
+        let finalIPA = try EagleDecryptTemporaryExport.publishIPA(
+            from: paths.stagedIPA, documentsDirectory: documents, baseName: "Demo"
+        )
+        precondition(finalIPA.lastPathComponent == "Demo.ipa")
+        var publishedInfo = stat()
+        precondition(lstat(finalIPA.path, &publishedInfo) == 0)
+        precondition(stagedInfo.st_dev == publishedInfo.st_dev)
+        precondition(stagedInfo.st_ino == publishedInfo.st_ino)
         let finalData = try Data(contentsOf: finalIPA)
         let installedData = try Data(contentsOf: source.appendingPathComponent("Demo"))
         let copiedData = try Data(contentsOf: payloadApp.appendingPathComponent("Demo"))
@@ -181,6 +217,42 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(installedData == Data([1, 2, 3]))
         precondition(copiedData == Data([1, 2, 3]))
         precondition(!fileManager.fileExists(atPath: paths.stagedIPA.path))
+        let collisionStaged = EagleDecryptTemporaryExport.stagedIPA(in: paths.stagingDirectory)
+        try fileManager.copyItem(at: finalIPA, to: collisionStaged)
+        let collisionIPA = try EagleDecryptTemporaryExport.publishIPA(
+            from: collisionStaged, documentsDirectory: documents, baseName: "Demo"
+        )
+        precondition(collisionIPA.lastPathComponent.hasPrefix("Demo-"))
+        precondition(collisionIPA.lastPathComponent.hasSuffix(".ipa"))
+        let firstPublished = try Data(contentsOf: finalIPA)
+        let secondPublished = try Data(contentsOf: collisionIPA)
+        precondition(firstPublished == finalData)
+        precondition(secondPublished == finalData)
+        precondition(!fileManager.fileExists(atPath: collisionStaged.path))
+
+        struct CopyInterrupted: Error {}
+        let interruptedSource = paths.stagingDirectory.appendingPathComponent("Interrupted.ipa")
+        let interruptedBytes = Data((0..<700_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try interruptedBytes.write(to: interruptedSource)
+        do {
+            _ = try EagleDecryptTemporaryExport.publishIPA(
+                from: interruptedSource,
+                documentsDirectory: documents,
+                baseName: "Interrupted",
+                forceCopyForTesting: true,
+                afterCopiedChunk: { copied in
+                    if copied >= 256 * 1024 { throw CopyInterrupted() }
+                }
+            )
+            preconditionFailure("interrupted copy published an IPA")
+        } catch is CopyInterrupted {}
+        precondition(!fileManager.fileExists(
+            atPath: paths.exportDirectory.appendingPathComponent("Interrupted.ipa").path
+        ))
+        let exportedNames = try fileManager.contentsOfDirectory(atPath: paths.exportDirectory.path)
+        precondition(!exportedNames.contains { $0.hasPrefix(".export_") })
+        let interruptedStillPrivate = try Data(contentsOf: interruptedSource)
+        precondition(interruptedStillPrivate == interruptedBytes)
 
         let previousPrivate = paths.stagingDirectory.appendingPathComponent(
             ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
@@ -219,8 +291,13 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         try createZipArchive(
             fromDirectory: fallback.workDirectory, to: fallback.stagedIPA, log: { _ in }
         )
-        let fallbackFinal = fallback.exportDirectory.appendingPathComponent("DemoFallback.ipa")
-        try fileManager.moveItem(at: fallback.stagedIPA, to: fallbackFinal)
+        let fallbackFinal = try EagleDecryptTemporaryExport.publishIPA(
+            from: fallback.stagedIPA,
+            documentsDirectory: documents,
+            baseName: "DemoFallback",
+            forceCopyForTesting: true
+        )
+        precondition(fileManager.fileExists(atPath: fallback.stagedIPA.path))
         let fallbackArchive = try ZipArchive(data: Data(contentsOf: fallbackFinal), log: { _ in })
         guard let fallbackEntry = fallbackArchive["Payload/Demo.app/Demo"] else {
             preconditionFailure("fallback IPA lost the main executable")

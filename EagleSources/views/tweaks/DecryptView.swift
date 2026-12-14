@@ -320,9 +320,6 @@ struct DecryptView: View {
                     fileManager: fm
                 )
                 activeLocations = locations
-                EagleDecryptTemporaryExport.pruneOrphans(
-                    in: locations.stagingDirectory, fileManager: fm
-                )
                 let workDir = locations.workDirectory.path
                 let destAppPath = workDir + "/" + appName
                 let payloadDir = workDir + "/Payload"
@@ -371,16 +368,17 @@ struct DecryptView: View {
                     fromDirectory: URL(fileURLWithPath: workDir, isDirectory: true),
                     to: URL(fileURLWithPath: stagedIPA)
                 )
-                var ipaPath = exportDir + "/" + ipaBaseName + ".ipa"
-                if fm.fileExists(atPath: ipaPath) {
-                    ipaPath = exportDir + "/" + ipaBaseName + "-" + UUID().uuidString + ".ipa"
-                }
-                try fm.moveItem(atPath: stagedIPA, toPath: ipaPath)
+                let ipaURL = try EagleDecryptTemporaryExport.publishIPA(
+                    from: locations.stagedIPA,
+                    documentsDirectory: documentsURL,
+                    baseName: ipaBaseName
+                )
+                let ipaPath = ipaURL.path
                 DispatchQueue.main.async {
                     decryptingbid = nil
                     access.record("(decrypt) ipa saved to \(ipaPath)")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        presentShareSheet(with: URL(fileURLWithPath: ipaPath))
+                        presentShareSheet(with: ipaURL)
                     }
                 }
             } catch {
