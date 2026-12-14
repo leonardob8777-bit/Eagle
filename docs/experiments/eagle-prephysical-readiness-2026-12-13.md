@@ -607,6 +607,26 @@ bundle confirmó que el probe y el header experimental no se empaquetaron,
 que XPF permanece y que el descargador de kernelcache retirado no regresó.
 No se generó IPA ni se ejecutó Apply/Restore en un iPhone durante esta ronda.
 
+Después de esa suite se añadieron dos laboratorios, sin enlazarlos a la app.
+El [fixture PAC descartable](eagle-pac-disposable-exception-2026-12-14.md)
+ejecuta `exc.m` en macOS y conserva el mensaje/derecho send-once tras un fallo
+local de respuesta, antes de reanudar una vez un hilo propio. El
+[dueño `EXC_GUARD`](eagle-guard-session-owner-lab-2026-12-14.md) modela ocho
+recibos por sesión para launchd en iOS 16, cuarentena y limpieza verificable;
+requiere inicializar el conjunto a `{0}`. Ambos pasaron sus pruebas dirigidas,
+incluidos sanitizadores y sintaxis arm64e para el segundo. No ejecutan
+`signState`, `RemoteCall.m` ni handlers reales de iPhone.
+
+El único cambio productivo posterior a la suite declara
+`eagleKernelCachePath()` no aislada, pues solo construye la ruta del contenedor
+para el worker de captura. La [revisión del diagnóstico](eagle-prepare-diagnostic-isolation-2026-12-14.md)
+registra las 33 advertencias de aislamiento que quedan en Prepare, centradas
+en logger y `syskcpath()`. Pasaron las pruebas dirigidas de ruta, manifest y
+logger, y la combinación volvió a compilar Release iOS arm64e sin firma. La
+suite completa **363/363** corresponde al commit anterior a estos tres
+cambios; no se repitió porque los laboratorios no se empaquetan y el cambio
+de ruta no modifica su cálculo.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
