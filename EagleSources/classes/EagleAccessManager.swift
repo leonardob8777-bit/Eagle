@@ -15,6 +15,7 @@ import WebKit
 
 final class EagleAccessManager: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    private var prepareEngineGeneration = UUID()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private var sandboxTokens: any EagleSandboxTokenAccess { prepareEngine.sandboxTokens }
     private var apfsOwnership: any EagleAPFSOwnershipAccess { prepareEngine.apfsOwnership }
@@ -251,6 +252,7 @@ final class EagleAccessManager: ObservableObject {
         // Readiness belongs to the previous engine's verified native session.
         // A replacement must complete Prepare before exposing its capabilities.
         dsready = false
+        prepareEngineGeneration = UUID()
         prepareEngine = engine
     }
 
@@ -324,14 +326,22 @@ final class EagleAccessManager: ObservableObject {
     }
     
     func panic() {
-        guard dsready else { return }
-        
-        globallogger.log("triggering panic")
-        let engine = prepareEngine
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            let kernbase = engine.currentKernelBase()
+        let base = kernbase
+        guard dsready, !dsrunning, base != 0,
+              prepareEngine.currentKernelBase() == base else { return }
+
+        let generation = prepareEngineGeneration
+        globallogger.log("panic requested")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.dsready, !self.dsrunning,
+                  self.prepareEngineGeneration == generation,
+                  self.kernbase == base,
+                  self.prepareEngine.currentKernelBase() == base else {
+                globallogger.log("panic cancelled: Prepare session changed")
+                return
+            }
             globallogger.log("writing to read-only memory at kernel base")
-            engine.write64(address: kernbase, value: 0xDEADBEEF)
+            self.prepareEngine.write64(address: base, value: 0xDEADBEEF)
         }
     }
     

@@ -347,6 +347,7 @@ struct EagleRemoteCallFactory {
 }
 final class EagleAccessManager {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    private var prepareEngineGeneration = UUID()
     let remoteSessions = EagleRemoteCallSessionStore()
     let remoteFactory = EagleRemoteCallFactory()
     var fileopinprogress = false
