@@ -109,6 +109,7 @@ struct ContentView: View {
                 Button {
                     guard !dlingkcache else { return }
                     dlingkcache = true
+                    let cacheCapture = mgr.kernelCacheCapture
 
                     DispatchQueue.global(qos: .userInitiated).async {
                         guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
@@ -125,7 +126,7 @@ struct ContentView: View {
                             }
                             return
                         }
-                        let loaded = fetchkcache() && dlkcache()
+                        let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation) && dlkcache()
                         DispatchQueue.main.async {
                             mgr.hasOffsets = loaded
                             dlingkcache = false

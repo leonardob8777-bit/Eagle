@@ -564,6 +564,7 @@ struct EagleAccessView: View {
             en: "Getting compatibility data for your iPhone",
             es: "Obteniendo compatibilidad para tu iPhone"
         ), nil)
+        let cacheCapture = mgr.kernelCacheCapture
         DispatchQueue.global(qos: .userInitiated).async {
             guard let cacheReservation = existingReservation ?? EagleKernelCacheOperation.tryBegin() else {
                 DispatchQueue.main.async {
@@ -574,7 +575,7 @@ struct EagleAccessView: View {
                 }
                 return
             }
-            let loaded = fetchkcache() && dlkcache()
+            let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation) && dlkcache()
             DispatchQueue.main.async {
                 mgr.hasOffsets = loaded
                 if loaded {

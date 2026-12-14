@@ -10,8 +10,9 @@ from verify_eagle_core_module_build import declaration
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "EagleSources/funcs/fetchkcache.swift").read_text()
+adapter = (ROOT / "EagleSources/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift").read_text()
 helper = declaration(source, "nonisolated enum EagleKernelCachePublication")
-capture = source.split("func fetchkcache() -> Bool {", 1)[1]
+capture = declaration(adapter, "func captureKernelCache() -> Bool")
 assert "EagleKernelCachePublication.copyCapture(from: src, to: dst)" in capture
 assert "kernelcache exceeds the 1 GiB capture limit" in capture
 

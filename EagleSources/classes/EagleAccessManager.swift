@@ -287,6 +287,11 @@ final class EagleAccessManager: ObservableObject {
         return prepareEngine.currentKernelBase()
     }
 
+    var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? {
+        guard dsready else { return nil }
+        return prepareEngine.kernelCacheCapture
+    }
+
     var isASLRAvailable: Bool {
         dsready && prepareEngine.aslrControl != nil
     }

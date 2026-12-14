@@ -8,6 +8,12 @@ nonisolated protocol EagleASLRControl: Sendable {
     func toggle() -> Bool?
 }
 
+/// Optional kernelcache capture supplied by the selected native engine.
+/// Engines without this capability cannot enter a legacy capture path.
+nonisolated protocol EagleKernelCacheCaptureAccess: Sendable {
+    func captureKernelCache() -> Bool
+}
+
 /// A successful native entry is only one stage of Prepare. Each engine must
 /// verify its own primitive before the app can report that stage as ready.
 nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess, EagleKernelPrimitiveAccess {
@@ -17,6 +23,7 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     var sandboxTokens: any EagleSandboxTokenAccess { get }
     var apfsOwnership: any EagleAPFSOwnershipAccess { get }
     var aslrControl: (any EagleASLRControl)? { get }
+    var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? { get }
     func configureCallbacks(
         log: @escaping (String) -> Void,
         progress: @escaping (Double) -> Void
@@ -36,6 +43,7 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
 
 extension EaglePrepareEngine {
     nonisolated var aslrControl: (any EagleASLRControl)? { nil }
+    nonisolated var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? { nil }
 }
 
 nonisolated struct EaglePrepareNativeResult: Sendable {
