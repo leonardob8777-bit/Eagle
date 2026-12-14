@@ -37,6 +37,25 @@ tampoco protege frente a una escritura *in place* del mismo inode; el diseño
 final debe decidir si añade
 metadatos o un digest sin imponer una lectura de 1 GiB en cada arranque.
 
+### Caracterización del hueco de pathname
+
+`python3 scripts/characterize_xpf_path_substitution.py` extrajo y compiló la
+función real `kernelcachefilepreflight` de `offsets.m` en macOS. También
+comprobó que `resolvekernoffsets` llama al preflight antes de XPF, que
+`init_offsets` también abre XPF, y que la entrada del `libxpf.dylib` arm64e
+incluido llama a `open(path, O_RDONLY)`, `fstat` y `mmap`. En el fixture, un
+archivo IMG4 A pasó el preflight y un `open` sin sustitución leyó A. Después de
+renombrar A y poner B en el mismo pathname, el segundo `open` leyó B. El
+fixture repuso A antes del último `lstat`: las comprobaciones de inode anterior
+y posterior vieron A aunque la apertura intermedia leyó B. Repitió el caso
+poniendo un symlink hacia otro archivo después del preflight; ese `open`
+siguió el enlace. Ambas inyecciones pasaron el 14 de diciembre de 2026.
+El fixture modela únicamente la apertura inicial del binario incluido: no
+ejecuta el XPF de iOS, no analiza un kernel real y no prueba el resultado en
+un iPhone. Sí demuestra por qué un diario basado solo en el inode comprobado
+antes y después no puede atribuir con certeza los offsets a la imagen leída
+en el intervalo.
+
 1. Adquirir `EagleKernelCacheOperation` y comprobar el estado anterior.
    Antes de aparcar o publicar, persistir `pending`. Una captura nueva no debe
    sobrescribir un diario pendiente ni atribuirse un backup anterior.
