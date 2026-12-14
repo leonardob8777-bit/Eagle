@@ -61,6 +61,11 @@ hallados y pruebas que requieren un dispositivo físico.
   prueba de lectura/escritura y restauración selectiva. Conserva DarkSword en
   26.0/26.0.1 y no modifica Prepare, RemoteCall, Dock ni Island. La firma
   predeterminada no incluye un App Group y la ruta aún no tiene prueba física.
+- La [recuperación de la concesión KAMUI](eagle-kamui-crash-recovery-2026-12-13.md)
+  repara al abrir Eagle un enlace temporal interrumpido. Exige respaldo real y
+  objetivo con formato de contenedor; conserva enlaces desconocidos y archivos
+  en conflicto, y verifica el directorio restaurado. Una carrera entre procesos
+  que compartan el App Group sigue fuera de la garantía local.
 
 ## Riesgos nativos abiertos
 
@@ -93,24 +98,21 @@ dispositivo y versión.
 
 ## Verificación de la integración
 
-La corrida completa de `python3 scripts/verify_release_suite.py` terminó con
-**320/323** verificadores aprobados y ocho exclusiones declaradas. Los tres
-fallos fueron dos frases nuevas de Passcode sin traducción vietnamita y dos
-pruebas que exigían que todo `EagleAccessManager.swift` siguiera idéntico a
-`e739e0cb`, anterior a la capacidad ASLR revisada. Se añadieron las frases a
-vietnamita, chino y ruso; ambas pruebas conservan su comparación exacta contra
-el commit revisado `d982f388`. El reintento de los tres fallos terminó **3/3**;
-`verify_eagle_localization.py` también pasó tras la traducción. Esto resuelve
-los 323 gates programados, aunque no es una única corrida completa 323/323.
+La corrida completa posterior a la ruta PosterBoard y al ajuste de píxeles
+terminó **326/326**, con ocho exclusiones declaradas. Incluyó ASLR, PAC,
+galerías, almacenamiento, restauración y Simulator. El fixture de fondos usó
+un Simulator iOS 26.5 ya iniciado (`EAGLE_TEST_SIMULATOR`): un arranque temporal
+anterior agotó `bootstatus`, y otra corrida agotó `simctl spawn` durante la
+inicialización de VideoToolbox/Metal. La corrida completa verde se hizo sobre
+el commit previo a la recuperación de concesiones KAMUI.
 
-La corrida incluyó ASLR, PAC, las rutas de galería, almacenamiento,
-restauración y pruebas con simulador. La sonda offline ejecutada sobre el
-runtime Simulator iOS 26.5 (`23F77`) coincidió con el inventario conservado,
-incluidos sus hashes. Ni la sonda ni los verificadores prueban Prepare, Apply,
-efecto visible o Restore en un iPhone. La compilación Release iOS sin firma
-produjo un ejecutable Mach-O `arm64e` para el código anterior a la ampliación
-de traducciones; se repitió después de esa ampliación para validar el árbol
-final.
+Tras integrar esa recuperación pasaron `verify_kamui_lease_recovery.py`
+(fixture real, sanitizers y sintaxis `arm64e`), las pruebas de ruta y diagnóstico
+PosterBoard, seguridad, escritor, instalador `.tendies` y nombres nativos.
+La compilación Release iOS sin firma del árbol integrado produjo un ejecutable
+Mach-O `arm64e`. La sonda offline sobre Simulator iOS 26.5 (`23F77`) coincidió
+con el inventario conservado, incluidos sus hashes. Ni estas comprobaciones
+ni la compilación prueban Prepare, Apply, efecto visible o Restore en iPhone.
 
 ## Puertas que siguen pendientes
 

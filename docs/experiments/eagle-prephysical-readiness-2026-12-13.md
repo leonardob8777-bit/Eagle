@@ -27,6 +27,10 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   fondos ya puede intentar KAMUI en iOS 26.1+ como experimento con App Group
   efectivo, prueba de acceso y restauración selectiva. La firma habitual no
   declara ese grupo; no se anuncia Prepare universal ni efecto visible.
+- La [recuperación KAMUI](eagle-kamui-crash-recovery-2026-12-13.md) intenta
+  restaurar el caché del App Group al abrir Eagle tras un cierre abrupto y
+  bloquea enlaces o respaldos desconocidos. El efecto en un iPhone firmado
+  todavía requiere prueba física.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
