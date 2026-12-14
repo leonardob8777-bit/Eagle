@@ -66,7 +66,8 @@ no se amplió ninguna puerta de efectos.
 Como referencia externa, el [port de layout de Cyanide](https://github.com/0xjohnnydev/cyanide/blob/main/Cyanide/tweaks/darksword_layout.m)
 describe `SBHIconManager` y un proveedor de layout distinto en iOS 26, y
 advierte que invocar `layoutIconListsWithAnimationType:forceRelayout:` mediante
-RemoteCall puede cerrar SpringBoard. Ese código se ocupa de la disposición de
+RemoteCall puede cerrar SpringBoard. Eagle no invoca ese selector en la ruta
+actual. Ese código se ocupa de la disposición de
 iconos, no identifica el host visual del fondo del Dock ni el de Island. Son
 observaciones del proyecto externo; no se copiaron ni se trataron como prueba
 de la ruta de Eagle. Refuerzan la necesidad de validar cada selector y su
