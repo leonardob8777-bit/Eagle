@@ -27,12 +27,14 @@ def declaration(source: str, marker: str) -> str:
 
 def main() -> None:
     production = "\n\n".join([
+        declaration(MOVIE, "nonisolated enum EagleComposerDrafts"),
         declaration(MOVIE, "nonisolated final class EagleComposerImportLease"),
         declaration(PHOTO, "nonisolated struct EagleComposerPhoto: Transferable, Sendable"),
         declaration(PHOTO, "nonisolated enum EagleComposerPhotoDecoder"),
     ])
     source = """import CoreGraphics
 import CoreTransferable
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers

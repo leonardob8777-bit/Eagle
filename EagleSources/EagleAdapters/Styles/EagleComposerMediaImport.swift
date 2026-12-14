@@ -31,8 +31,9 @@ nonisolated struct EagleComposerPhoto: Transferable, Sendable {
         from source: URL,
         in temporaryDirectory: URL = FileManager.default.temporaryDirectory
     ) throws -> Self {
-        let destination = temporaryDirectory
-            .appendingPathComponent("EagleMatch-\(UUID().uuidString).img")
+        let destination = try EagleComposerDrafts.destination(
+            in: temporaryDirectory, fileExtension: "img", preserving: source
+        )
         do {
             try EagleBoundedDownloadedData.copyLocalFile(
                 source, to: destination, maximumBytes: maximumBytes

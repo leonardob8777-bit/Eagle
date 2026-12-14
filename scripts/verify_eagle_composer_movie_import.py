@@ -25,15 +25,17 @@ def declaration(marker: str) -> str:
 
 
 def main() -> None:
+    drafts = declaration("nonisolated enum EagleComposerDrafts")
     lease = declaration("nonisolated final class EagleComposerImportLease")
     movie = declaration("nonisolated struct EagleComposerMovie: Transferable, Sendable")
     source = """import CoreTransferable
+import Darwin
 import Foundation
 import UniformTypeIdentifiers
 
 enum EagleComposerError: Error, Equatable { case videoTooLarge }
 
-""" + lease + "\n\n" + movie + "\n"
+""" + drafts + "\n\n" + lease + "\n\n" + movie + "\n"
     with tempfile.TemporaryDirectory(prefix="eagle-composer-movie-") as temporary:
         fixture = Path(temporary) / "ProductionMovie.swift"
         fixture.write_text(source)
