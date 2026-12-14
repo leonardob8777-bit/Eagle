@@ -154,6 +154,30 @@ import Foundation
                                                    isDirectory: &isDirectory) && isDirectory.boolValue)
         try noStagingFiles(in: root)
         precondition(EagleKernelCachePublication.parkExisting(at: root.appendingPathComponent("missing").path))
+
+        let strandedTarget = root.appendingPathComponent("stranded-kernelcache")
+        let strandedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: strandedTarget.path))
+        try previous.write(to: strandedBackup)
+        precondition(!EagleKernelCachePublication.parkExisting(at: strandedTarget.path),
+                     "Automatic capture claimed an earlier recovery backup")
+        precondition(!EagleKernelCachePublication.publish(
+            to: strandedTarget.path,
+            beforePublish: { EagleKernelCachePublication.parkExisting(at: strandedTarget.path) },
+            writeStaged: { write(valid, to: $0) }
+        ))
+        precondition(bytes(at: strandedBackup) == previous)
+        precondition(!FileManager.default.fileExists(atPath: strandedTarget.path))
+        try noStagingFiles(in: root)
+
+        let strandedLink = root.appendingPathComponent("stranded-link-kernelcache")
+        let strandedLinkBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: strandedLink.path))
+        try FileManager.default.createSymbolicLink(at: strandedLinkBackup, withDestinationURL: victim)
+        precondition(!EagleKernelCachePublication.parkExisting(at: strandedLink.path),
+                     "Automatic capture claimed an earlier backup symlink")
+        precondition(bytes(at: victim) == previous)
+
         let blockedTarget = root.appendingPathComponent("blocked-kernelcache")
         let blockedBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: blockedTarget.path))

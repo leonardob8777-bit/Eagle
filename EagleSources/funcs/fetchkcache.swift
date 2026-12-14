@@ -120,7 +120,17 @@ nonisolated enum EagleKernelCachePublication {
     /// pathname. Native offset initialization can open that pathname before
     /// checking the saved device/build identity.
     static func parkExisting(at destinationPath: String) -> Bool {
-        parkExistingAndReport(at: destinationPath) != nil
+        guard let parked = parkExistingAndReport(at: destinationPath) else { return false }
+        if parked { return true }
+
+        // Automatic capture discards its backup after publishing. If there
+        // was no active file, any existing backup belongs to an earlier
+        // operation; reject that state instead of claiming its backup. Manual import
+        // uses parkExistingAndReport and can preserve that backup separately.
+        let backup = backupPath(for: destinationPath)
+        var previous = stat()
+        let found = backup.withCString { Darwin.lstat($0, &previous) }
+        return found != 0 && errno == ENOENT
     }
 
     /// Returns whether this call actually moved an active file.
