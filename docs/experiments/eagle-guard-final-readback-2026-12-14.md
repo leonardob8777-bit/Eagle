@@ -28,6 +28,20 @@ de la última escritura de Restore. Ambos quedan inciertos. Las rutas limpias
 de layouts antiguos y modernos, incluidos bloques solapados, siguen
 restaurando todos los bytes originales en memoria simulada.
 
+## Propiedad del recibo durante Capture
+
+Una revisión posterior encontró que `eg_capture` borraba el recibo al entrar,
+incluso si guardaba `EG_UNCERTAIN_RETAINED` de un intento anterior. Ahora
+rechaza con `EG_INVALID_PHASE`, sin leer ni escribir el transporte, cualquier
+recaptura mientras el estado sea `EG_CAPTURED`, `EG_APPLIED` o
+`EG_UNCERTAIN_RETAINED`. Los parámetros inválidos tampoco pueden borrar ese
+estado. Un rechazo limpio conserva `EG_EMPTY` o `EG_RESTORED`; tras
+`EG_RESTORE_VERIFIED`, el mismo almacenamiento sí puede capturar un intento
+nuevo. El llamador debe crear cada `EGReceipt` inicializado a `{0}` antes del
+primer uso; leer el estado de almacenamiento C sin inicializar sería
+comportamiento indefinido. Los fixtures usan esa inicialización y cubren
+rechazo activo/incierto, parámetros inválidos y reutilización verificada.
+
 ## Verificación y límite
 
 - `python3 scripts/verify_guard_receipt_candidate.py`: pasó en macOS y con

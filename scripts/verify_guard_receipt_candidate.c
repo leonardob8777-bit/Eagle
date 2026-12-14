@@ -150,7 +150,71 @@ static void clear_counters(Mock *mock) {
     mock->failed_write_mutates = false;
 }
 
+static void assert_capture_refused_without_change(EGReceipt *receipt,
+                                                  const EGPlan *plan,
+                                                  const EGOps *operations,
+                                                  Mock *mock) {
+    uint8_t saved[sizeof(*receipt)];
+    memcpy(saved, receipt, sizeof(saved));
+    int reads = mock->reads, writes = mock->writes;
+    int spans = mock->spans, identities = mock->identities;
+    int cpu_checks = mock->cpu_checks;
+    assert(eg_capture(receipt, plan, operations, mock) == EG_INVALID_PHASE);
+    assert(memcmp(saved, receipt, sizeof(saved)) == 0);
+    assert(mock->reads == reads && mock->writes == writes &&
+           mock->spans == spans && mock->identities == identities &&
+           mock->cpu_checks == cpu_checks);
+}
+
+static void test_capture_ownership(void) {
+    EGReceipt empty = {0}; // Required initialization before first use.
+    assert(eg_capture(&empty, NULL, NULL, NULL) == EG_REJECTED_CLEAN);
+    assert(empty.state == EG_EMPTY);
+
+    Mock original = make_mock(false, true);
+    Mock replacement = make_mock(true, true);
+    replacement.plan.ctid = 99;
+    EGReceipt receipt = capture(&original);
+    assert_capture_refused_without_change(&receipt, &replacement.plan,
+                                          &ops, &replacement); // Captured.
+    clear_counters(&original);
+    assert(eg_apply(&receipt, &ops, &original) == EG_APPLY_VERIFIED);
+    assert_capture_refused_without_change(&receipt, &replacement.plan,
+                                          &ops, &replacement); // Applied.
+    assert_capture_refused_without_change(&receipt, NULL, NULL,
+                                          &replacement); // Applied.
+    assert(eg_restore(&receipt, &ops, &original) == EG_RESTORE_VERIFIED);
+    assert(receipt.state == EG_RESTORED);
+
+    uint8_t restored[sizeof(receipt)];
+    memcpy(restored, &receipt, sizeof(restored));
+    assert(eg_capture(&receipt, NULL, NULL, NULL) == EG_REJECTED_CLEAN);
+    assert(memcmp(restored, &receipt, sizeof(restored)) == 0);
+    replacement.fail_read_at = 1;
+    assert(eg_capture(&receipt, &replacement.plan, &ops,
+                      &replacement) == EG_REJECTED_CLEAN);
+    assert(memcmp(restored, &receipt, sizeof(restored)) == 0);
+    replacement.fail_read_at = 0;
+    assert(eg_capture(&receipt, &replacement.plan, &ops,
+                      &replacement) == EG_CAPTURE_READY);
+    assert(receipt.state == EG_CAPTURED &&
+           receipt.plan.ctid == replacement.plan.ctid &&
+           receipt.plan.modern_layout);
+
+    Mock uncertain_mock = make_mock(false, false);
+    EGReceipt uncertain = capture(&uncertain_mock);
+    clear_counters(&uncertain_mock);
+    uncertain_mock.fail_write_at = 1;
+    assert(eg_apply(&uncertain, &ops, &uncertain_mock) == EG_UNCERTAIN);
+    assert(uncertain.state == EG_UNCERTAIN_RETAINED && uncertain.write_failed);
+    assert_capture_refused_without_change(&uncertain, &replacement.plan,
+                                          &ops, &replacement);
+    assert_capture_refused_without_change(&uncertain, NULL, NULL,
+                                          &replacement);
+}
+
 int main(void) {
+    test_capture_ownership();
     Mock mock = make_mock(false, true);
     EGReceipt receipt = capture(&mock);
     clear_counters(&mock);
@@ -298,6 +362,6 @@ int main(void) {
     assert(eg_capture(&receipt, &mock.plan, &ops, &mock) == EG_REJECTED_CLEAN);
     assert(mock.writes == 0);
 
-    puts("PASS: 18 EXC_GUARD receipt cases, including full-span Restore evidence");
+    puts("PASS: EXC_GUARD receipt ownership, fault, and full-span Restore scenarios");
     return 0;
 }
