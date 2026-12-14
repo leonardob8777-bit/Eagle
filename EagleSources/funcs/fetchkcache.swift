@@ -84,6 +84,13 @@ nonisolated enum EagleKernelCachePublication {
         case uncertainParked
     }
 
+    enum ImportParkingReceipt: Sendable {
+        case noPrevious
+        case parked(FileIdentity)
+        /// A file was parked, but it was not the previously observed inode.
+        case uncertainParked
+    }
+
     enum PublicationResult {
         case published(FileIdentity)
         case rejected
@@ -268,6 +275,43 @@ nonisolated enum EagleKernelCachePublication {
         return parked ? true : nil
     }
 
+    /// Manual import may publish when the active name is absent and an older
+    /// recovery copy is already parked. It must never claim that older copy as
+    /// its own. If the active inode changes while parking, retain the moved
+    /// file and report an uncertain recovery state.
+    static func parkExistingForImport(at destinationPath: String) -> ImportParkingReceipt? {
+        parkExistingForImport(at: destinationPath, afterObservation: {})
+    }
+
+    static func parkExistingForImport(at destinationPath: String,
+                                      afterObservation: () -> Void) -> ImportParkingReceipt? {
+        guard !destinationPath.isEmpty else { return nil }
+        var before = stat()
+        let found = destinationPath.withCString { Darwin.lstat($0, &before) }
+        let observed: FileIdentity?
+        if found == 0 {
+            let type = before.st_mode & mode_t(S_IFMT)
+            guard type == mode_t(S_IFREG) || type == mode_t(S_IFLNK) else { return nil }
+            observed = FileIdentity(device: before.st_dev, inode: before.st_ino)
+        } else {
+            guard errno == ENOENT else { return nil }
+            observed = nil
+        }
+
+        afterObservation()
+        guard let parked = parkExistingAndReport(at: destinationPath) else { return nil }
+        if parked {
+            guard let observed,
+                  matchesBackup(observed, at: backupPath(for: destinationPath)) else {
+                return .uncertainParked
+            }
+            return .parked(observed)
+        }
+        // A disappearance between observations is not a backup we own.
+        guard observed == nil else { return nil }
+        return .noPrevious
+    }
+
     static func discardBackup(for destinationPath: String) -> Bool {
         let backup = backupPath(for: destinationPath)
         return backup.withCString { Darwin.unlink($0) == 0 || errno == ENOENT }
@@ -434,20 +478,30 @@ nonisolated enum EagleKernelCachePublication {
     private static func undoFailedImport(
         at destinationPath: String,
         identity: FileIdentity,
-        parkedPrevious: Bool
+        parking: ImportParkingReceipt
     ) -> Bool {
         guard matches(identity, at: destinationPath) else { return false }
-        if !parkedPrevious {
+        switch parking {
+        case .uncertainParked:
+            return false
+        case .noPrevious:
             return destinationPath.withCString { Darwin.unlink($0) == 0 }
-        }
-        let backup = backupPath(for: destinationPath)
-        let swapped = destinationPath.withCString { active in
-            backup.withCString { previous in
-                Darwin.renameatx_np(AT_FDCWD, active, AT_FDCWD, previous, UInt32(RENAME_SWAP)) == 0
+        case .parked(let previousIdentity):
+            let backup = backupPath(for: destinationPath)
+            // RENAME_SWAP operates on names. A callback may have substituted
+            // the backup; never install it as the active cache by assumption.
+            guard matchesBackup(previousIdentity, at: backup) else { return false }
+            let swapped = destinationPath.withCString { active in
+                backup.withCString { previous in
+                    Darwin.renameatx_np(AT_FDCWD, active, AT_FDCWD, previous, UInt32(RENAME_SWAP)) == 0
+                }
             }
+            guard swapped,
+                  matchesBackup(previousIdentity, at: destinationPath),
+                  matches(identity, at: backup) else { return false }
+            guard discardParkedBackup(for: destinationPath, identity: identity) else { return false }
+            return matchesBackup(previousIdentity, at: destinationPath)
         }
-        guard swapped, matches(identity, at: backup) else { return false }
-        return backup.withCString { Darwin.unlink($0) == 0 }
     }
 
     /// The source is opened read-only with nonblocking semantics and copied in
@@ -466,12 +520,13 @@ nonisolated enum EagleKernelCachePublication {
               original.st_size >= 6,
               original.st_size <= maximumCacheBytes else { return .rejected }
 
-        var parkedPrevious = false
+        var parking: ImportParkingReceipt = .noPrevious
         let publication = publishWithReceipt(
             to: destinationPath,
             beforePublish: {
-                guard let parked = parkExistingAndReport(at: destinationPath) else { return false }
-                parkedPrevious = parked
+                guard let receipt = parkExistingForImport(at: destinationPath) else { return false }
+                parking = receipt
+                if case .uncertainParked = receipt { return false }
                 return true
             },
             writeStaged: { target in
@@ -512,7 +567,9 @@ nonisolated enum EagleKernelCachePublication {
         let identity: FileIdentity
         switch publication {
         case .published(let receipt): identity = receipt
-        case .rejected: return parkedPrevious ? .recoveryFailed : .rejected
+        case .rejected:
+            if case .noPrevious = parking { return .rejected }
+            return .recoveryFailed
         case .uncertain: return .recoveryFailed
         }
 
@@ -520,16 +577,35 @@ nonisolated enum EagleKernelCachePublication {
             // Validation may be slow and may itself observe a later occupant.
             // Never discard the parked cache after a changed active inode.
             guard matches(identity, at: destinationPath) else { return .recoveryFailed }
-            if parkedPrevious && !discardBackup(for: destinationPath) {
-                return .appliedWithBackup
+            switch parking {
+            case .uncertainParked:
+                return .recoveryFailed
+            case .parked(let previousIdentity):
+                let backup = backupPath(for: destinationPath)
+                guard matchesBackup(previousIdentity, at: backup) else { return .recoveryFailed }
+                if !discardParkedBackup(for: destinationPath, identity: previousIdentity) {
+                    return matches(identity, at: destinationPath) &&
+                           matchesBackup(previousIdentity, at: backup)
+                        ? .appliedWithBackup : .recoveryFailed
+                }
+                // This import owned the parked pathname. A new occupant after
+                // unlink is not the original backup and cannot be reported as
+                // a harmless retained copy.
+                return matches(identity, at: destinationPath) &&
+                       !backupMayExist(at: destinationPath)
+                    ? .applied : .recoveryFailed
+            case .noPrevious:
+                var previous = stat()
+                let backup = backupPath(for: destinationPath)
+                let found = backup.withCString { Darwin.lstat($0, &previous) }
+                let backupAbsent = found != 0 && errno == ENOENT
+                guard matches(identity, at: destinationPath) else { return .recoveryFailed }
+                if found == 0 { return .appliedWithBackup }
+                return backupAbsent ? .applied : .recoveryFailed
             }
-            var previous = stat()
-            let backup = backupPath(for: destinationPath)
-            return backup.withCString({ Darwin.lstat($0, &previous) }) == 0
-                ? .appliedWithBackup : .applied
         }
         return undoFailedImport(at: destinationPath, identity: identity,
-                                parkedPrevious: parkedPrevious)
+                                parking: parking)
             ? .rejected : .recoveryFailed
     }
 }

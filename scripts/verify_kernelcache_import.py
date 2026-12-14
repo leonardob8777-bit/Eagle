@@ -163,7 +163,78 @@ import Foundation
         precondition(bytes(changedBackup) == old)
         precondition(bytes(displaced) == valid)
         try noStaging(root)
-        print("PASS: manual import limits source, rolls back, preserves collisions and reports changed published identity")
+
+        // Before the receipt fix, this callback replaced the parked backup,
+        // RENAME_SWAP installed the substitute as active, and importFile
+        // falsely returned .rejected as though the old file were restored.
+        let rollbackTarget = root.appendingPathComponent("rollback-substituted-backup")
+        let rollbackBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: rollbackTarget.path))
+        let rollbackDisplaced = root.appendingPathComponent("rollback-displaced-old")
+        try old.write(to: rollbackTarget)
+        precondition(EagleKernelCachePublication.importFile(from: source, to: rollbackTarget.path) {
+            try! FileManager.default.moveItem(at: rollbackBackup, to: rollbackDisplaced)
+            try! substitute.write(to: rollbackBackup)
+            return false
+        } == .recoveryFailed)
+        precondition(bytes(rollbackTarget) == valid,
+                     "Rollback installed an unowned backup as the active cache")
+        precondition(bytes(rollbackBackup) == substitute)
+        precondition(bytes(rollbackDisplaced) == old)
+        try noStaging(root)
+
+        // A successful XPF callback does not authorize deleting a backup
+        // occupant that replaced the inode parked by this import.
+        let successTarget = root.appendingPathComponent("success-substituted-backup")
+        let successBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: successTarget.path))
+        let successDisplaced = root.appendingPathComponent("success-displaced-old")
+        try old.write(to: successTarget)
+        precondition(EagleKernelCachePublication.importFile(from: source, to: successTarget.path) {
+            try! FileManager.default.moveItem(at: successBackup, to: successDisplaced)
+            try! substitute.write(to: successBackup)
+            return true
+        } == .recoveryFailed)
+        precondition(bytes(successTarget) == valid)
+        precondition(bytes(successBackup) == substitute,
+                     "Import deleted an unowned backup after validation")
+        precondition(bytes(successDisplaced) == old)
+        try noStaging(root)
+
+        // The import's two observations can also see a different active
+        // inode. The newly parked file must not acquire the old one's receipt.
+        let racingTarget = root.appendingPathComponent("racing-active-import")
+        let racingBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: racingTarget.path))
+        let racingDisplaced = root.appendingPathComponent("racing-displaced-old")
+        try old.write(to: racingTarget)
+        let parking = EagleKernelCachePublication.parkExistingForImport(
+            at: racingTarget.path, afterObservation: {
+                try! FileManager.default.moveItem(at: racingTarget, to: racingDisplaced)
+                try! substitute.write(to: racingTarget)
+            })
+        guard case .uncertainParked? = parking else {
+            fatalError("Import claimed ownership of a substituted active inode")
+        }
+        precondition(!hasEntry(racingTarget))
+        precondition(bytes(racingBackup) == substitute)
+        precondition(bytes(racingDisplaced) == old)
+
+        // The first observation can also see no active file, followed by a
+        // writer creating one before parkExistingAndReport runs.
+        let appearedTarget = root.appendingPathComponent("appeared-active-import")
+        let appearedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: appearedTarget.path))
+        let appearedParking = EagleKernelCachePublication.parkExistingForImport(
+            at: appearedTarget.path, afterObservation: {
+                try! substitute.write(to: appearedTarget)
+            })
+        guard case .uncertainParked? = appearedParking else {
+            fatalError("Import claimed ownership of an active file created after observation")
+        }
+        precondition(!hasEntry(appearedTarget))
+        precondition(bytes(appearedBackup) == substitute)
+        print("PASS: manual import limits source, preserves both backup identities, and rejects uncertain restore")
     }
 }
 '''
