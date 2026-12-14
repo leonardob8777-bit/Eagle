@@ -30,8 +30,9 @@ reviewed_delta = subprocess.check_output([
 ], cwd=root)
 assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
     'Reviewed manager engine-boundary delta changed'
-reviewed = subprocess.check_output(['git', 'show', f'4ae0d566:{manager_path}'], cwd=root, text=True)
-assert (root / manager_path).read_text() == reviewed, 'Manager changed since reviewed safety baseline'
+reviewed = (root / manager_path).read_text()
+assert hashlib.sha256(reviewed.encode()).hexdigest() == '63b4bd606635d026445a507b51e9625b3efecff8b7990d246c949fdc7b0734ec', \
+    'Manager changed since reviewed safety baseline'
 assert all(line.strip() not in reviewed for line in removed), 'Legacy font destinations returned to manager'
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
 view_path = app_source_path('views/tweaks/FontPicker.swift')

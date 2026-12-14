@@ -90,6 +90,7 @@ struct SimulatedEngine: EaglePrepareEngine {
 
 @MainActor final class EagleAccessManager {
     private var prepareEngine: any EaglePrepareEngine = SimulatedEngine("legacy")
+    private var prepareEngineGeneration = UUID()
     var dsready = false
 ''',
     declaration("private var sandboxTokens:"),
