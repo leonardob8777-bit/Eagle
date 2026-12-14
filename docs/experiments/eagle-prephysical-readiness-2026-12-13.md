@@ -244,6 +244,30 @@ mapeo en un fixture, pero cambia una lectura crítica por Mach VM y requiere
 comprobar en un iPhone `arm64e` que conserva el gadget. Ninguno abre funciones
 de iOS 26 ni sustituye la prueba física de Prepare, Apply y Restore.
 
+El commit `d870f52b` sustituyó los dos parsers independientes de offsets de
+MobileGestalt por un [lector acotado y compartido](eagle-mobilegestalt-cache-offset-safety-2026-12-14.md).
+Una clave o sección ausente deshabilita los dos controles que escriben
+`CacheData` en vez de usar un offset accidental; OTA usa el mismo lector.
+Pasaron los fixtures de parser, MobileGestalt y OTA. El commit `7700564e`
+[reserva el puerto PAC](eagle-pac-preallocate-exception-port-2026-12-14.md)
+antes de crear el hilo auxiliar y evita crear un hilo si falla esa reserva.
+El commit `4cb4bb97` [rechaza un respaldo de kernelcache varado](eagle-kcache-stranded-backup-gate-2026-12-14.md)
+antes de que la captura automática pueda publicarse y borrarlo. Los tests
+dirigidos de PAC, publicación e importación manual pasaron. Estas tres
+correcciones conservan las matrices y no constituyen una transacción nativa
+completa.
+En esa base, ambas variantes Release iOS sin firma compilaron como Mach-O
+`arm64e` y `verify_release_suite.py` pasó **346/346**, con ocho exclusiones
+explícitas; los dos bundles conservaron `libxpf` y excluyeron
+`libgrabkernel2`. El resultado no incluye ejecución en dispositivo físico.
+
+La rama aislada `experiment/eagle-guard-real-layout-fixture` ejercitó el
+candidato de recibos `EXC_GUARD` contra 128 layouts extraídos de `offsets.m`.
+Los cuatro perfiles A10 de iOS 18.4/18.5 con geometría no contigua se
+rechazaron sin escribir en ese laboratorio. La ruta de producción no cambió:
+siguen faltando el dueño de sesión y los recibos de las inyecciones, limpiezas
+y CPU iOS 16. El laboratorio no demuestra el layout real de un iPhone.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
