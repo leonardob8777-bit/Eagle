@@ -128,6 +128,118 @@ import Foundation
             let copied = try Data(contentsOf: imported.url)
             precondition(copied == Data([8, 9]) && fm.fileExists(atPath: legacySource.path))
         }
-        print("PASS: bounded import, rejected files, preserved sources, previous-launch cleanup and owned-file removal")
+
+        // With only owned files present, the scan and deletion budgets are
+        // independently observable. A later import can remove another batch.
+        let budgetCache = root.appendingPathComponent("budget-cache", isDirectory: true)
+        let budgetLegacy = root.appendingPathComponent("budget-legacy", isDirectory: true)
+        try fm.createDirectory(at: budgetCache, withIntermediateDirectories: true)
+        try fm.createDirectory(at: budgetLegacy, withIntermediateDirectories: true)
+        for _ in 0..<24 {
+            try Data([1]).write(to: budgetCache.appendingPathComponent(
+                "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+            ))
+            try Data([1]).write(to: budgetLegacy.appendingPathComponent("\(UUID().uuidString).mov"))
+        }
+        let shortCache = EagleWallpaperMovie.prunePreviousSessionDrafts(
+            in: budgetCache, preserving: source,
+            maximumScannedEntries: 3, maximumRemovals: 100
+        )
+        let shortLegacy = EagleWallpaperMovie.pruneLegacyDrafts(
+            in: budgetLegacy, preserving: source,
+            maximumScannedEntries: 3, maximumRemovals: 100
+        )
+        precondition(shortCache.scanned == 3 && shortCache.removed == 3)
+        precondition(shortLegacy.scanned == 3 && shortLegacy.removed == 3)
+        let nextCache = EagleWallpaperMovie.prunePreviousSessionDrafts(
+            in: budgetCache, preserving: source
+        )
+        let nextLegacy = EagleWallpaperMovie.pruneLegacyDrafts(
+            in: budgetLegacy, preserving: source
+        )
+        precondition(nextCache.removed == 8 && nextCache.scanned <= 256)
+        precondition(nextLegacy.removed == 8 && nextLegacy.scanned <= 256)
+        let remainingCache = try fm.contentsOfDirectory(atPath: budgetCache.path)
+        let remainingLegacy = try fm.contentsOfDirectory(atPath: budgetLegacy.path)
+        precondition(remainingCache.count == 13 && remainingLegacy.count == 13)
+
+        let crowded = root.appendingPathComponent("crowded", isDirectory: true)
+        try fm.createDirectory(at: crowded, withIntermediateDirectories: true)
+        let protectedSource = crowded.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try Data([6, 7]).write(to: protectedSource)
+        let stale = (0..<24).map { _ in crowded.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        ) }
+        for file in stale { try Data([9]).write(to: file) }
+        let distractors = (0..<340).map { crowded.appendingPathComponent("user-\($0).mov") }
+        for file in distractors { try Data([0xCD]).write(to: file) }
+        let nested = crowded.appendingPathComponent("nested", isDirectory: true)
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        let nestedOld = nested.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try Data([2]).write(to: nestedOld)
+        let linkedOld = crowded.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try fm.createSymbolicLink(at: linkedOld, withDestinationURL: victim)
+        let hardlinkedOld = crowded.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try fm.linkItem(at: victim, to: hardlinkedOld)
+
+        let limited = EagleWallpaperMovie.prunePreviousSessionDrafts(
+            in: crowded, preserving: protectedSource,
+            maximumScannedEntries: 256, maximumRemovals: 1000
+        )
+        precondition(limited.scanned == 256 && limited.removed <= 24)
+        precondition(fm.fileExists(atPath: protectedSource.path))
+        precondition(distractors.allSatisfy { fm.fileExists(atPath: $0.path) })
+        // This test-only unbounded pass reaches every child to check the type
+        // and ownership exclusions even when directory order varies.
+        let rest = EagleWallpaperMovie.prunePreviousSessionDrafts(
+            in: crowded, preserving: protectedSource,
+            maximumScannedEntries: 1000, maximumRemovals: 1000
+        )
+        precondition(rest.scanned > 320)
+        precondition(stale.allSatisfy { !fm.fileExists(atPath: $0.path) })
+        precondition(fm.fileExists(atPath: protectedSource.path))
+        precondition(fm.fileExists(atPath: linkedOld.path) && fm.fileExists(atPath: hardlinkedOld.path))
+        precondition(fm.fileExists(atPath: nestedOld.path) && fm.fileExists(atPath: victim.path))
+
+        let rootAlias = root.appendingPathComponent("crowded-alias", isDirectory: true)
+        try fm.createSymbolicLink(at: rootAlias, withDestinationURL: crowded)
+        let symlinkRootOld = crowded.appendingPathComponent(
+            "EagleWallpaper-\(UUID().uuidString)-\(UUID().uuidString).mov"
+        )
+        try Data([3]).write(to: symlinkRootOld)
+        let refusedRoot = EagleWallpaperMovie.prunePreviousSessionDrafts(
+            in: rootAlias, preserving: source
+        )
+        precondition(refusedRoot.scanned == 0 && refusedRoot.removed == 0)
+        precondition(fm.fileExists(atPath: symlinkRootOld.path))
+        do {
+            _ = try EagleWallpaperMovie.importedCopy(
+                from: source, draftsDirectory: rootAlias, legacyDirectory: legacy
+            )
+            preconditionFailure("Imported into a symbolic-link draft directory")
+        } catch EagleWallpaperMovieError.invalidFile {
+            precondition(fm.fileExists(atPath: symlinkRootOld.path))
+        }
+
+        do {
+            let active = try EagleWallpaperMovie.importedCopy(
+                from: protectedSource, draftsDirectory: crowded, legacyDirectory: legacy
+            )
+            _ = EagleWallpaperMovie.prunePreviousSessionDrafts(
+                in: crowded, preserving: protectedSource,
+                maximumScannedEntries: 1000, maximumRemovals: 1000
+            )
+            precondition(fm.fileExists(atPath: active.url.path))
+            precondition(fm.fileExists(atPath: protectedSource.path))
+        }
+        print("PASS: bounded import and cleanup, direct regular files only, preserved sources and active leases")
     }
 }
