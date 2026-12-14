@@ -29,8 +29,9 @@ def main() -> None:
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("}()") < capture.index("EagleKernelCachePublication.finishCapture(")
     assert "validatePublished: validatePublished" in capture
-    assert helper.index("guard validatePublished()") < helper.index("discardBackup(for: destinationPath)")
-    assert "if parkedPrevious && !discardBackup(for: destinationPath)" in helper
+    assert "if case .uncertainParked = receipt { return false }" in capture
+    assert helper.index("guard validatePublished()") < helper.index("discardParkedBackup(for: destinationPath")
+    assert "if case .parked(let identity) = parking" in helper
     assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
     assert "defer { vn_fileunredirect(ogvn, ogvd) }" in capture
@@ -169,9 +170,9 @@ import Foundation
         precondition(!EagleKernelCachePublication.publish(
             to: changedTarget.path,
             beforePublish: {
-                guard EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: changedTarget.path
-                ) == true else { return false }
+                ), case .parked = receipt else { return false }
                 let names = try! FileManager.default.contentsOfDirectory(atPath: root.path)
                     .filter { $0.hasPrefix("changed-stage-kernelcache.eagle-staging-") }
                 precondition(names.count == 1)
@@ -205,9 +206,10 @@ import Foundation
             to: earlyTarget.path,
             beforePublish: {
                 parkCalled = true
-                return EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: earlyTarget.path
-                ) == true
+                ), case .parked = receipt else { return false }
+                return true
             },
             writeStaged: { descriptor in
                 let count = write(valid, to: descriptor)
@@ -302,22 +304,25 @@ import Foundation
         let lateTarget = root.appendingPathComponent("late-backup-kernelcache")
         let lateBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: lateTarget.path))
-        var parkedLate = true
-        precondition(EagleKernelCachePublication.publish(
+        var lateParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let latePublication = EagleKernelCachePublication.publishWithReceipt(
             to: lateTarget.path,
             beforePublish: {
-                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: lateTarget.path) else { return false }
-                parkedLate = parked
-                precondition(!parked, "No active cache was parked")
+                lateParking = receipt
+                guard case .noPrevious = receipt else {
+                    preconditionFailure("No active cache was parked")
+                }
                 try! previous.write(to: lateBackup) // A competing writer appears after the check.
                 return true
             },
             writeStaged: { write(valid, to: $0) }
-        ))
-        if parkedLate {
-            _ = EagleKernelCachePublication.discardBackup(for: lateTarget.path)
-        }
+        )
+        precondition(EagleKernelCachePublication.finishCapture(
+            latePublication, at: lateTarget.path, parking: lateParking,
+            validatePublished: { true }
+        ) == .validated)
         precondition(bytes(at: lateTarget) == valid)
         precondition(bytes(at: lateBackup) == previous,
                      "Capture discarded a backup that appeared after the absent-path check")
@@ -328,7 +333,9 @@ import Foundation
             EagleKernelCachePublication.backupPath(for: strandedTarget.path))
         try previous.write(to: strandedBackup)
         precondition(!EagleKernelCachePublication.preflightCapturePaths(at: strandedTarget.path))
-        precondition(EagleKernelCachePublication.parkExistingForCapture(at: strandedTarget.path) == nil)
+        if let _ = EagleKernelCachePublication.parkExistingForCapture(at: strandedTarget.path) {
+            preconditionFailure("A stranded backup was admitted for capture")
+        }
         precondition(!EagleKernelCachePublication.parkExisting(at: strandedTarget.path),
                      "Automatic capture claimed an earlier recovery backup")
         precondition(!EagleKernelCachePublication.publish(
@@ -437,22 +444,24 @@ import Foundation
         let lateRejectBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: lateRejectTarget.path))
         try previous.write(to: lateRejectTarget)
-        var parkedBeforeReject = false
+        var parkingBeforeReject: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
         let lateRejection = EagleKernelCachePublication.publishWithReceipt(
             to: lateRejectTarget.path,
             beforePublish: {
-                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: lateRejectTarget.path) else { return false }
-                parkedBeforeReject = parked
+                parkingBeforeReject = receipt
                 return false // Inject failure after parking, before publish.
             },
             writeStaged: { write(valid, to: $0) }
         )
-        precondition(parkedBeforeReject)
+        guard case .parked = parkingBeforeReject else {
+            preconditionFailure("Late rejection did not park the previous cache")
+        }
         var lateValidationCalled = false
         precondition(EagleKernelCachePublication.finishCapture(
             lateRejection, at: lateRejectTarget.path,
-            parkedPrevious: parkedBeforeReject,
+            parking: parkingBeforeReject,
             validatePublished: { lateValidationCalled = true; return true }
         ) == .recoveryRequired)
         precondition(!lateValidationCalled)
@@ -461,9 +470,84 @@ import Foundation
                      "Late rejection lost the parked prior cache")
         precondition(EagleKernelCachePublication.finishCapture(
             .rejected, at: lateRejectTarget.path,
-            parkedPrevious: false,
+            parking: .noPrevious,
             validatePublished: { fatalError("Unexpected validation") }
         ) == .notPublished)
+
+        // Replace the active pathname between the two real lstat calls. The
+        // helper may park the replacement, but must not lose that mutation by
+        // returning an ordinary pre-publish rejection.
+        let racedTarget = root.appendingPathComponent("raced-active-kernelcache")
+        let racedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: racedTarget.path))
+        let observedOriginal = root.appendingPathComponent("raced-observed-original")
+        let racedReplacement = root.appendingPathComponent("raced-replacement")
+        try previous.write(to: racedTarget)
+        try valid.write(to: racedReplacement)
+        var racedParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let racedPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: racedTarget.path,
+            beforePublish: {
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
+                    at: racedTarget.path,
+                    afterObservation: {
+                        try! FileManager.default.moveItem(at: racedTarget, to: observedOriginal)
+                        try! FileManager.default.moveItem(at: racedReplacement, to: racedTarget)
+                    }
+                ) else { return false }
+                racedParking = receipt
+                if case .uncertainParked = receipt { return false }
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        guard case .uncertainParked = racedParking else {
+            preconditionFailure("A substituted active inode was claimed as our backup")
+        }
+        var racedValidationCalled = false
+        precondition(EagleKernelCachePublication.finishCapture(
+            racedPublication, at: racedTarget.path, parking: racedParking,
+            validatePublished: { racedValidationCalled = true; return true }
+        ) == .recoveryRequired)
+        precondition(!racedValidationCalled)
+        precondition(!FileManager.default.fileExists(atPath: racedTarget.path))
+        precondition(bytes(at: observedOriginal) == previous)
+        precondition(bytes(at: racedBackup) == valid,
+                     "Uncertain parked inode was deleted after a race")
+
+        // An active file can also appear after the first ENOENT. If that
+        // newly arrived file is parked, the caller still owns an uncertain
+        // mutation and must not classify it as no previous cache.
+        let bornTarget = root.appendingPathComponent("born-active-kernelcache")
+        let bornBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: bornTarget.path))
+        let bornReplacement = root.appendingPathComponent("born-replacement")
+        try valid.write(to: bornReplacement)
+        var bornParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let bornPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: bornTarget.path,
+            beforePublish: {
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
+                    at: bornTarget.path,
+                    afterObservation: {
+                        try! FileManager.default.moveItem(at: bornReplacement, to: bornTarget)
+                    }
+                ) else { return false }
+                bornParking = receipt
+                if case .uncertainParked = receipt { return false }
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        guard case .uncertainParked = bornParking else {
+            preconditionFailure("A newly arrived active inode was claimed as absent")
+        }
+        precondition(EagleKernelCachePublication.finishCapture(
+            bornPublication, at: bornTarget.path, parking: bornParking,
+            validatePublished: { fatalError("Unexpected validation") }
+        ) == .recoveryRequired)
+        precondition(!FileManager.default.fileExists(atPath: bornTarget.path))
+        precondition(bytes(at: bornBackup) == valid)
 
         // Inject an XPF/offset-resolution failure after a valid automatic
         // capture has been published. The exact production finalizer must
@@ -472,22 +556,24 @@ import Foundation
         let resolutionBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: resolutionTarget.path))
         try previous.write(to: resolutionTarget)
-        var parkedForResolution = false
+        var parkingForResolution: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
         let resolutionPublication = EagleKernelCachePublication.publishWithReceipt(
             to: resolutionTarget.path,
             beforePublish: {
-                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: resolutionTarget.path) else { return false }
-                parkedForResolution = parked
+                parkingForResolution = receipt
                 return true
             },
             writeStaged: { write(valid, to: $0) }
         )
-        precondition(parkedForResolution)
+        guard case .parked = parkingForResolution else {
+            preconditionFailure("The previous cache was not parked")
+        }
         var resolutionCalls = 0
         precondition(EagleKernelCachePublication.finishCapture(
             resolutionPublication, at: resolutionTarget.path,
-            parkedPrevious: parkedForResolution,
+            parking: parkingForResolution,
             validatePublished: { resolutionCalls += 1; return false }
         ) == .recoveryRequired)
         precondition(resolutionCalls == 1)
@@ -501,20 +587,20 @@ import Foundation
         let resolvedBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: resolvedTarget.path))
         try previous.write(to: resolvedTarget)
-        var parkedForSuccess = false
+        var parkingForSuccess: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
         let resolvedPublication = EagleKernelCachePublication.publishWithReceipt(
             to: resolvedTarget.path,
             beforePublish: {
-                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
                     at: resolvedTarget.path) else { return false }
-                parkedForSuccess = parked
+                parkingForSuccess = receipt
                 return true
             },
             writeStaged: { write(valid, to: $0) }
         )
         precondition(EagleKernelCachePublication.finishCapture(
             resolvedPublication, at: resolvedTarget.path,
-            parkedPrevious: parkedForSuccess,
+            parking: parkingForSuccess,
             validatePublished: {
                 precondition(bytes(at: resolvedBackup) == previous,
                              "Offset resolution ran after backup discard")
@@ -523,7 +609,66 @@ import Foundation
         ) == .validated)
         precondition(!FileManager.default.fileExists(atPath: resolvedBackup.path))
         precondition(bytes(at: resolvedTarget) == valid)
-        print("PASS: automatic capture retains the prior cache through offset validation and late rejection")
+
+        // A competing writer can replace the backup name while XPF resolves
+        // offsets. The finalizer must keep that new occupant and report it.
+        let swappedTarget = root.appendingPathComponent("swapped-backup-kernelcache")
+        let swappedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: swappedTarget.path))
+        let movedOriginal = root.appendingPathComponent("swapped-backup-original")
+        let foreign = Data([0x30, 0x84, 0, 0, 0, 4, 0x11, 0x22, 0x33, 0x44])
+        try previous.write(to: swappedTarget)
+        var swappedParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let swappedPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: swappedTarget.path,
+            beforePublish: {
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
+                    at: swappedTarget.path) else { return false }
+                swappedParking = receipt
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        precondition(EagleKernelCachePublication.finishCapture(
+            swappedPublication, at: swappedTarget.path, parking: swappedParking,
+            validatePublished: {
+                try! FileManager.default.moveItem(at: swappedBackup, to: movedOriginal)
+                try! foreign.write(to: swappedBackup)
+                return true
+            }
+        ) == .validatedWithBackup)
+        precondition(bytes(at: swappedTarget) == valid)
+        precondition(bytes(at: movedOriginal) == previous)
+        precondition(bytes(at: swappedBackup) == foreign,
+                     "Capture deleted a substituted backup inode")
+
+        let ownedLinkedTarget = root.appendingPathComponent("owned-backup-link-kernelcache")
+        let ownedLinkedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: ownedLinkedTarget.path))
+        try FileManager.default.createSymbolicLink(at: ownedLinkedTarget, withDestinationURL: victim)
+        var ownedLinkedParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let ownedLinkedPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: ownedLinkedTarget.path,
+            beforePublish: {
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
+                    at: ownedLinkedTarget.path) else { return false }
+                ownedLinkedParking = receipt
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        precondition(EagleKernelCachePublication.finishCapture(
+            ownedLinkedPublication, at: ownedLinkedTarget.path, parking: ownedLinkedParking,
+            validatePublished: { true }
+        ) == .validated)
+        var ownedLinkedBackupState = stat()
+        precondition(ownedLinkedBackup.path.withCString {
+            Darwin.lstat($0, &ownedLinkedBackupState)
+        } != 0)
+        precondition(bytes(at: victim) == previous,
+                     "Deleting the owned backup symlink followed its target")
+
+        print("PASS: automatic capture retains backup through validation, late rejection and pathname substitution")
     }
 }
 '''

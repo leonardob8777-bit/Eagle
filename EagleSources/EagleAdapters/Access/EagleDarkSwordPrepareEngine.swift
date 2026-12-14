@@ -132,7 +132,8 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         // Leave the redirected source scope before offset resolution.
         // The native unredirect has no readback guarantee; its return value
         // alone is not proof that the vnode was restored.
-        let capture: (EagleKernelCachePublication.PublicationResult, Bool)? = {
+        let capture: (EagleKernelCachePublication.PublicationResult,
+                      EagleKernelCachePublication.CaptureParkingReceipt)? = {
             let fakeread = "/private/preboot/Cryptexes/OS/System/Library/CoreServices/RestoreVersion.plist"
 
             var ogvn: UInt64 = 0
@@ -157,15 +158,16 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             // Keep the previous active cache in place until the redirected copy is
             // complete, synced and recognized as IMG4. Oversize or I/O failure must
             // not park it merely because a capture was attempted.
-            var parkedPrevious = false
+            var parking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
             let publication = EagleKernelCachePublication.publishWithReceipt(
                 to: outpath,
                 beforePublish: {
-                    guard let parked = EagleKernelCachePublication.parkExistingForCapture(at: outpath) else {
+                    guard let receipt = EagleKernelCachePublication.parkExistingForCapture(at: outpath) else {
                         globallogger.log("(fetchkcache) could not park the previous kernelcache")
                         return false
                     }
-                    parkedPrevious = parked
+                    parking = receipt
+                    if case .uncertainParked = receipt { return false }
                     return true
                 }
             ) { dst -> Int? in
@@ -181,14 +183,14 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
                 }
                 return nil
             }
-            return (publication, parkedPrevious)
+            return (publication, parking)
         }()
-        guard let (publication, parkedPrevious) = capture else {
+        guard let (publication, parking) = capture else {
             globallogger.log("(fetchkcache) kernelcache capture was not published")
             return .failed
         }
         switch EagleKernelCachePublication.finishCapture(
-            publication, at: outpath, parkedPrevious: parkedPrevious,
+            publication, at: outpath, parking: parking,
             validatePublished: validatePublished
         ) {
         case .validated:

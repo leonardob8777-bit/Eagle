@@ -76,6 +76,14 @@ nonisolated enum EagleKernelCachePublication {
         let inode: ino_t
     }
 
+    enum CaptureParkingReceipt: Sendable {
+        case noPrevious
+        case parked(FileIdentity)
+        /// A rename parked a file, but its inode did not match the observed
+        /// active file. Preserve the backup and require explicit recovery.
+        case uncertainParked
+    }
+
     enum PublicationResult {
         case published(FileIdentity)
         case rejected
@@ -189,24 +197,53 @@ nonisolated enum EagleKernelCachePublication {
     /// pathname. Native offset initialization can open that pathname before
     /// checking the saved device/build identity.
     static func parkExisting(at destinationPath: String) -> Bool {
-        parkExistingForCapture(at: destinationPath) != nil
+        guard let receipt = parkExistingForCapture(at: destinationPath) else { return false }
+        if case .uncertainParked = receipt { return false }
+        return true
     }
 
     /// An automatic capture owns a backup only when this call parked the
     /// active file. Keep that receipt through publication so a backup created
     /// after the absent-path check cannot be discarded as ours.
-    static func parkExistingForCapture(at destinationPath: String) -> Bool? {
-        guard let parked = parkExistingAndReport(at: destinationPath) else { return nil }
-        if parked { return true }
+    static func parkExistingForCapture(at destinationPath: String) -> CaptureParkingReceipt? {
+        parkExistingForCapture(at: destinationPath, afterObservation: {})
+    }
 
-        // Automatic capture discards its backup after publishing. If there
-        // was no active file, any existing backup belongs to an earlier
-        // operation; reject that state instead of claiming its backup. Manual import
-        // uses parkExistingAndReport and can preserve that backup separately.
+    /// The hook lets a file fixture replace the pathname at the same point
+    /// where another writer can race the two actual lstat calls.
+    static func parkExistingForCapture(at destinationPath: String,
+                                       afterObservation: () -> Void) -> CaptureParkingReceipt? {
+        guard !destinationPath.isEmpty else { return nil }
+        var before = stat()
+        let foundActive = destinationPath.withCString { Darwin.lstat($0, &before) }
+        let original: FileIdentity?
+        if foundActive == 0 {
+            let type = before.st_mode & mode_t(S_IFMT)
+            guard type == mode_t(S_IFREG) || type == mode_t(S_IFLNK) else { return nil }
+            original = FileIdentity(device: before.st_dev, inode: before.st_ino)
+        } else {
+            guard errno == ENOENT else { return nil }
+            original = nil
+        }
+
+        afterObservation()
+        guard let parked = parkExistingAndReport(at: destinationPath) else { return nil }
+        if parked {
+            // The active pathname could have changed between the two lstat
+            // calls. If it did, leave the newly parked backup for recovery.
+            guard let original, matchesBackup(original, at: backupPath(for: destinationPath)) else {
+                return .uncertainParked
+            }
+            return .parked(original)
+        }
+        guard original == nil else { return nil }
+
+        // No active file was moved. Any backup already present belongs to an
+        // earlier operation, so automatic capture must reject it.
         let backup = backupPath(for: destinationPath)
         var previous = stat()
         let found = backup.withCString { Darwin.lstat($0, &previous) }
-        return found != 0 && errno == ENOENT ? false : nil
+        return found != 0 && errno == ENOENT ? .noPrevious : nil
     }
 
     /// Returns whether this call actually moved an active file.
@@ -234,6 +271,22 @@ nonisolated enum EagleKernelCachePublication {
     static func discardBackup(for destinationPath: String) -> Bool {
         let backup = backupPath(for: destinationPath)
         return backup.withCString { Darwin.unlink($0) == 0 || errno == ENOENT }
+    }
+
+    private static func matchesBackup(_ identity: FileIdentity, at path: String) -> Bool {
+        var current = stat()
+        return path.withCString { Darwin.lstat($0, &current) } == 0 &&
+            current.st_dev == identity.device && current.st_ino == identity.inode
+    }
+
+    /// The pathname check narrows accidental deletion after substitution.
+    /// POSIX unlink has no atomic compare-and-delete by inode, so a concurrent
+    /// replacement after this check still requires a stronger transaction.
+    private static func discardParkedBackup(for destinationPath: String,
+                                            identity: FileIdentity) -> Bool {
+        let backup = backupPath(for: destinationPath)
+        guard matchesBackup(identity, at: backup) else { return false }
+        return backup.withCString { Darwin.unlink($0) == 0 }
     }
 
     /// Unlink one exact app-owned name without recursively deleting a folder
@@ -355,20 +408,25 @@ nonisolated enum EagleKernelCachePublication {
     static func finishCapture(
         _ publication: PublicationResult,
         at destinationPath: String,
-        parkedPrevious: Bool,
+        parking: CaptureParkingReceipt,
         validatePublished: () -> Bool
     ) -> CaptureFinalization {
         let identity: FileIdentity
         switch publication {
         case .published(let receipt): identity = receipt
-        case .rejected: return parkedPrevious ? .recoveryRequired : .notPublished
+        case .rejected:
+            if case .noPrevious = parking { return .notPublished }
+            return .recoveryRequired
         case .uncertain: return .recoveryRequired
         }
+        if case .uncertainParked = parking { return .recoveryRequired }
         guard matches(identity, at: destinationPath) else { return .recoveryRequired }
         guard validatePublished() else { return .recoveryRequired }
         guard matches(identity, at: destinationPath) else { return .recoveryRequired }
-        if parkedPrevious && !discardBackup(for: destinationPath) {
-            return .validatedWithBackup
+        if case .parked(let identity) = parking {
+            guard discardParkedBackup(for: destinationPath, identity: identity) else {
+                return .validatedWithBackup
+            }
         }
         return .validated
     }
