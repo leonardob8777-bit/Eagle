@@ -22,9 +22,10 @@ def main() -> None:
     capture = declaration(ADAPTER.read_text(), "func captureKernelCache() -> Bool")
     assert "EagleKernelCachePublication.publish(" in capture
     assert "beforePublish: {" in capture
-    assert capture.index("vn_fileredirect(") < capture.index("parkExisting(at: outpath)")
+    assert capture.index("vn_fileredirect(") < capture.index("parkExistingForCapture(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
+    assert "if parkedPrevious && !EagleKernelCachePublication.discardBackup(for: outpath)" in capture
     assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
     assert "defer { vn_fileunredirect(ogvn, ogvd) }" in capture
@@ -155,10 +156,35 @@ import Foundation
         try noStagingFiles(in: root)
         precondition(EagleKernelCachePublication.parkExisting(at: root.appendingPathComponent("missing").path))
 
+        let lateTarget = root.appendingPathComponent("late-backup-kernelcache")
+        let lateBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: lateTarget.path))
+        var parkedLate = true
+        precondition(EagleKernelCachePublication.publish(
+            to: lateTarget.path,
+            beforePublish: {
+                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                    at: lateTarget.path) else { return false }
+                parkedLate = parked
+                precondition(!parked, "No active cache was parked")
+                try! previous.write(to: lateBackup) // A competing writer appears after the check.
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        ))
+        if parkedLate {
+            _ = EagleKernelCachePublication.discardBackup(for: lateTarget.path)
+        }
+        precondition(bytes(at: lateTarget) == valid)
+        precondition(bytes(at: lateBackup) == previous,
+                     "Capture discarded a backup that appeared after the absent-path check")
+        try noStagingFiles(in: root)
+
         let strandedTarget = root.appendingPathComponent("stranded-kernelcache")
         let strandedBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: strandedTarget.path))
         try previous.write(to: strandedBackup)
+        precondition(EagleKernelCachePublication.parkExistingForCapture(at: strandedTarget.path) == nil)
         precondition(!EagleKernelCachePublication.parkExisting(at: strandedTarget.path),
                      "Automatic capture claimed an earlier recovery backup")
         precondition(!EagleKernelCachePublication.publish(

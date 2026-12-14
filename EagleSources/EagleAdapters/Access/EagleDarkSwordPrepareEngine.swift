@@ -142,13 +142,15 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         // Keep the previous active cache in place until the redirected copy is
         // complete, synced and recognized as IMG4. Oversize or I/O failure must
         // not park it merely because a capture was attempted.
+        var parkedPrevious = false
         let published = EagleKernelCachePublication.publish(
             to: outpath,
             beforePublish: {
-                guard EagleKernelCachePublication.parkExisting(at: outpath) else {
+                guard let parked = EagleKernelCachePublication.parkExistingForCapture(at: outpath) else {
                     globallogger.log("(fetchkcache) could not park the previous kernelcache")
                     return false
                 }
+                parkedPrevious = parked
                 return true
             }
         ) { dst -> Int? in
@@ -168,7 +170,7 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             globallogger.log("(fetchkcache) kernelcache capture was not published")
             return false
         }
-        if !EagleKernelCachePublication.discardBackup(for: outpath) {
+        if parkedPrevious && !EagleKernelCachePublication.discardBackup(for: outpath) {
             globallogger.log("(fetchkcache) new cache is active; previous backup cleanup failed")
         }
 
