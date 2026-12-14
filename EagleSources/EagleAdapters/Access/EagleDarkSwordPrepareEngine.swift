@@ -93,7 +93,7 @@ private nonisolated struct EagleDarkSwordASLRControl: EagleASLRControl {
 }
 
 private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCaptureAccess {
-    func captureKernelCache(validatePublished: () -> Bool) -> Bool {
+    func captureKernelCache(validatePublished: () -> Bool) -> EagleKernelCacheCaptureResult {
         guard ds_is_ready(),
               ds_get_our_proc() != 0,
               ds_get_our_task() != 0,
@@ -105,22 +105,22 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
               off_namecache_nc_vp != 0,
               off_namecache_nc_child_tqe_next != 0 else {
             globallogger.log("(fetchkcache) exploit, self proc/task, or offsets not ready")
-            return false
+            return .failed
         }
 
         guard let kcpath = syskcpath() else {
             globallogger.log("(fetchkcache) failed to get kernelcache path")
-            return false
+            return .failed
         }
 
         guard let outpath = eagleKernelCachePath() else {
             globallogger.log("(fetchkcache) failed to get output path")
-            return false
+            return .failed
         }
 
         guard EagleKernelCachePublication.preflightCapturePaths(at: outpath) else {
             globallogger.log("(fetchkcache) active or backup path blocks capture")
-            return false
+            return .failed
         }
 
         // Leave the redirected source scope before offset resolution.
@@ -179,7 +179,7 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         }()
         guard let (publication, parkedPrevious) = capture else {
             globallogger.log("(fetchkcache) kernelcache capture was not published")
-            return false
+            return .failed
         }
         switch EagleKernelCachePublication.finishCapture(
             publication, at: outpath, parkedPrevious: parkedPrevious,
@@ -191,14 +191,14 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             globallogger.log("(fetchkcache) offsets resolved; previous backup cleanup failed")
         case .notPublished:
             globallogger.log("(fetchkcache) kernelcache capture was not published")
-            return false
+            return .failed
         case .recoveryRequired:
             globallogger.log("(fetchkcache) offset resolution or cache ownership failed; cache state requires recovery")
-            return false
+            return .recoveryRequired
         }
 
         globallogger.log("(fetchkcache) kernelcache fetched and offsets resolved")
-        return true
+        return .loaded
     }
 }
 

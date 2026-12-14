@@ -373,6 +373,16 @@ import Foundation
         try valid.write(to: crashedStage)
         try FileManager.default.createSymbolicLink(at: linkedStage, withDestinationURL: victim)
         try previous.write(to: unrelated)
+        precondition(EagleKernelCachePublication.backupMayExist(at: clearedTarget.path))
+        precondition(!EagleKernelCachePublication.removeStoredCaches(at: clearedTarget.path),
+                     "Reset deleted a parked recovery copy")
+        precondition(bytes(at: clearedTarget) == valid)
+        precondition(bytes(at: clearedBackup) == previous)
+        precondition(FileManager.default.fileExists(atPath: crashedStage.path))
+        // Simulate a deliberate external recovery/export step before using
+        // the ordinary reset. The app reset itself must never unlink backup.
+        precondition(clearedBackup.path.withCString { Darwin.unlink($0) } == 0)
+        precondition(!EagleKernelCachePublication.backupMayExist(at: clearedTarget.path))
         precondition(EagleKernelCachePublication.removeStoredCaches(at: clearedTarget.path))
         precondition(!FileManager.default.fileExists(atPath: clearedTarget.path))
         precondition(!FileManager.default.fileExists(atPath: clearedBackup.path))

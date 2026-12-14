@@ -126,10 +126,20 @@ struct ContentView: View {
                             }
                             return
                         }
-                        let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
-                                                 validatePublished: { dlkcache() })
+                        let outcome = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
+                                                  validatePublished: { dlkcache() })
                         DispatchQueue.main.async {
-                            mgr.hasOffsets = loaded
+                            mgr.hasOffsets = outcome == .loaded
+                            if outcome == .recoveryRequired {
+                                mgr.logmsg("Kernelcache capture requires recovery; previous backup was retained")
+                                Alertinator.shared.alert(
+                                    title: EagleLocalization.text(en: "Kernelcache recovery needed", es: "Se requiere recuperar el kernelcache"),
+                                    body: EagleLocalization.text(
+                                        en: "Eagle could not verify the captured cache. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support before retrying.",
+                                        es: "Eagle no pudo verificar el caché capturado. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. La captura automática se pausa mientras esté allí. Consérvala y contacta con soporte antes de reintentar."
+                                    )
+                                )
+                            }
                             dlingkcache = false
                             EagleKernelCacheOperation.finish(cacheReservation)
                         }

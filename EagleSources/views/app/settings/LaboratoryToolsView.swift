@@ -146,8 +146,8 @@ struct LaboratoryToolsView: View {
                                 Alertinator.shared.alert(
                                     title: EagleLocalization.text(en: "Kernelcache recovery incomplete", es: "Recuperación del kernelcache incompleta"),
                                     body: EagleLocalization.text(
-                                        en: "The previous cache could not be verified as restored. Clear kernelcache data before trying again.",
-                                        es: "No se pudo verificar la restauración del caché anterior. Borra los datos del kernelcache antes de reintentarlo."
+                                        en: "The previous cache could not be verified as restored. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Keep it and contact support before trying again.",
+                                        es: "No se pudo verificar la restauración del caché anterior. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. Consérvala y contacta con soporte antes de reintentarlo."
                                     )
                                 )
                             }
@@ -233,10 +233,20 @@ struct LaboratoryToolsView: View {
                                 }
                                 return
                             }
-                            let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
-                                                     validatePublished: { dlkcache() })
+                            let outcome = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
+                                                      validatePublished: { dlkcache() })
                             DispatchQueue.main.async {
-                                mgr.hasOffsets = loaded
+                                mgr.hasOffsets = outcome == .loaded
+                                if outcome == .recoveryRequired {
+                                    mgr.logmsg("Kernelcache capture requires recovery; previous backup was retained")
+                                    Alertinator.shared.alert(
+                                        title: EagleLocalization.text(en: "Kernelcache recovery needed", es: "Se requiere recuperar el kernelcache"),
+                                        body: EagleLocalization.text(
+                                            en: "Eagle could not verify the captured cache. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support before retrying.",
+                                            es: "Eagle no pudo verificar el caché capturado. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. La captura automática se pausa mientras esté allí. Consérvala y contacta con soporte antes de reintentar."
+                                        )
+                                    )
+                                }
                                 dlingkcache = false
                                 EagleKernelCacheOperation.finish(cacheReservation)
                             }
@@ -282,8 +292,8 @@ struct LaboratoryToolsView: View {
                     Alertinator.shared.alert(
                         title: EagleLocalization.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
                         body: EagleLocalization.text(
-                            en: "This deletes Eagle's kernelcache data and saved offsets. You will need to fetch them again to use Eagle.",
-                            es: "Se borran los datos del kernelcache de Eagle y los offsets guardados. Tendrás que obtenerlos de nuevo para usar Eagle."
+                            en: "This deletes Eagle's active kernelcache data and saved offsets. A recovery copy, if present, is kept. You will need to fetch them again to use Eagle.",
+                            es: "Se borran los datos del kernelcache activo de Eagle y los offsets guardados. Se conservará cualquier copia de recuperación. Tendrás que obtenerlos de nuevo para usar Eagle."
                         ),
                         actionLabel: EagleLocalization.text(en: "Delete", es: "Borrar"),
                         action: { clearKcacheData() }
@@ -295,7 +305,12 @@ struct LaboratoryToolsView: View {
             } header: {
                 Text("Kernelcache")
             } footer: {
-                if !mgr.hasOffsets && (!mgr.dsready || (!mgr.vfsready && !mgr.sbxready)) {
+                if EagleKernelCachePublication.backupMayExist(at: eagleKernelCachePath() ?? "") {
+                    Text(EagleLocalization.text(
+                        en: "A previous kernelcache copy is saved in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support if capture or import failed.",
+                        es: "Hay una copia anterior en Documentos de Eagle como kernelcache.eagle-previous. La captura automática se pausa mientras esté allí. Consérvala y contacta con soporte si falló la captura o importación."
+                    )) + Text("\n\n") + laboratoryHelpFooter
+                } else if !mgr.hasOffsets && (!mgr.dsready || (!mgr.vfsready && !mgr.sbxready)) {
                     Text(EagleLocalization.text(
                         en: "Prepare Eagle before fetching the kernelcache.",
                         es: "Prepara Eagle antes de obtener el kernelcache."
@@ -429,6 +444,17 @@ struct LaboratoryToolsView: View {
             return
         }
         let kernelcacheDocPath = docsPath.appendingPathComponent("kernelcache").path
+        guard !EagleKernelCachePublication.backupMayExist(at: kernelcacheDocPath) else {
+            mgr.logmsg("Kernelcache cleanup blocked: previous recovery copy must be preserved")
+            Alertinator.shared.alert(
+                title: EagleLocalization.text(en: "Recovery copy preserved", es: "Copia de recuperación conservada"),
+                body: EagleLocalization.text(
+                    en: "Eagle kept the previous kernelcache copy. Keep the app's data and contact support before removing it.",
+                    es: "Eagle conservó la copia anterior del kernelcache. Mantén los datos de la app y contacta con soporte antes de quitarla."
+                )
+            )
+            return
+        }
         let cachesRemoved = EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)
         if !cachesRemoved {
             mgr.logmsg("Kernelcache cleanup incomplete: active cache or previous backup remains")

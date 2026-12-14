@@ -145,6 +145,15 @@ nonisolated enum EagleKernelCachePublication {
         destinationPath + ".eagle-previous"
     }
 
+    /// Treat an unreadable backup path as occupied. A cleanup action must not
+    /// infer that it is safe to discard an older copy from a failed lookup.
+    static func backupMayExist(at destinationPath: String) -> Bool {
+        guard !destinationPath.isEmpty else { return true }
+        var previous = stat()
+        let found = backupPath(for: destinationPath).withCString { Darwin.lstat($0, &previous) }
+        return found == 0 || errno != ENOENT
+    }
+
     /// Avoid touching the vnode when the app-owned destination cannot be
     /// parked. This is only a read-only preflight: parkExistingForCapture
     /// repeats the checks just before publication because paths can change.
@@ -228,12 +237,14 @@ nonisolated enum EagleKernelCachePublication {
         return path.withCString { Darwin.unlink($0) == 0 }
     }
 
-    /// The Laboratory reset removes exact app-owned names, including staging
-    /// files left by a process crash.
+    /// The Laboratory reset removes the active cache and staging files left
+    /// by a process crash. A parked previous cache may be the only recoverable
+    /// copy, so this operation never unlinks its name.
     static func removeStoredCaches(at destinationPath: String) -> Bool {
         guard !destinationPath.isEmpty else { return false }
+        guard !backupMayExist(at: destinationPath) else { return false }
         var succeeded = true
-        for path in [destinationPath, backupPath(for: destinationPath)] {
+        for path in [destinationPath] {
             if !removeExactFile(at: path) { succeeded = false }
         }
 
@@ -249,7 +260,9 @@ nonisolated enum EagleKernelCachePublication {
             let path = parent.appendingPathComponent(name).path
             if !removeExactFile(at: path) { succeeded = false }
         }
-        return succeeded
+        // A concurrent writer can create a backup after the initial check.
+        // Never claim a complete reset while one is present.
+        return succeeded && !backupMayExist(at: destinationPath)
     }
 
     static func publish(
@@ -457,7 +470,14 @@ nonisolated enum EagleKernelCachePublication {
 /// the publication receipt until the validation callback returns.
 func fetchkcache(capture: (any EagleKernelCacheCaptureAccess)?,
                  reservation: UUID,
-                 validatePublished: () -> Bool) -> Bool {
-    guard EagleKernelCacheOperation.owns(reservation), let capture else { return false }
-    return capture.captureKernelCache(validatePublished: validatePublished)
+                 validatePublished: () -> Bool) -> EagleKernelCacheCaptureResult {
+    guard EagleKernelCacheOperation.owns(reservation), let capture else { return .failed }
+    let result = capture.captureKernelCache(validatePublished: validatePublished)
+    if result == .recoveryRequired {
+        // Validation can have persisted offsets before a final inode check
+        // discovers that the published path changed. Keep preferences from
+        // naming an unverified cache after the reservation is released.
+        eagle_clear_cached_kernelcache_preferences()
+    }
+    return result
 }

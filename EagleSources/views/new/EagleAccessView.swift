@@ -575,20 +575,25 @@ struct EagleAccessView: View {
                 }
                 return
             }
-            let loaded = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
-                                     validatePublished: { dlkcache() })
+            let outcome = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
+                                      validatePublished: { dlkcache() })
             DispatchQueue.main.async {
-                mgr.hasOffsets = loaded
-                if loaded {
+                mgr.hasOffsets = outcome == .loaded
+                if outcome == .loaded {
                     // Transfer the same reservation through sandbox rather
                     // than leave a window for Clear between these stages.
                     openSandbox(cacheReservation: cacheReservation)
                 } else {
                     EagleKernelCacheOperation.finish(cacheReservation)
-                    state = .failed(EagleLocalization.text(
-                        en: "Compatibility data could not be prepared.",
-                        es: "No fue posible preparar los datos de compatibilidad."
-                    ))
+                    state = .failed(outcome == .recoveryRequired
+                        ? EagleLocalization.text(
+                            en: "The captured cache could not be verified. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support before retrying.",
+                            es: "No se pudo verificar el caché capturado. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. La captura automática se pausa mientras esté allí. Consérvala y contacta con soporte antes de reintentar."
+                        )
+                        : EagleLocalization.text(
+                            en: "Compatibility data could not be prepared.",
+                            es: "No fue posible preparar los datos de compatibilidad."
+                        ))
                 }
             }
         }
