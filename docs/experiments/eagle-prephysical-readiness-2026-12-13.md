@@ -143,9 +143,12 @@ identifica registros/pila cambiados y excepciones Mach pendientes antes de
 firmar PC/LR. Un recibo del helper aislado distingue ahora derecho de hilo
 consumido y parada verificada; otro candidato anterior liberaba el mismo
 derecho dos veces. El candidato de `EXC_GUARD` también sigue aislado: la
-revisión encontró una comprobación de rango de 32 bytes incompleta y un
-fixture que no reproducía los solapamientos del layout moderno. Ninguno de
-estos recibos se conectó a `RemoteCall` ni abrió efectos en iOS 26.
+revisión inicial encontró una comprobación de rango de 32 bytes incompleta y
+un fixture que no reproducía los solapamientos del layout moderno. La rama
+`experiment/eagle-guard-span-receipt` corrigió ambos y pasó la revisión
+independiente como laboratorio. Aún no posee los recibos durante toda la vida
+de `RemoteCall`, ni cubre sus rutas de inyección y limpieza. Ninguno de estos
+recibos se conectó a producción ni abrió efectos en iOS 26.
 
 Con el límite de captura integrado, la suite completa terminó **340/340** con
 ocho exclusiones declaradas; incluye captura/publicación de kernelcache,
