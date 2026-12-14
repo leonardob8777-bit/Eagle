@@ -62,6 +62,7 @@ static int removals;
 static int synchronizations;
 static int refreshes;
 static int xpfStartResult;
+static bool xpfErrorRead;
 static bool missingOptional;
 static bool invalidOptional;
 static bool publishing;
@@ -82,9 +83,13 @@ static void refreshpacmask(void) { refreshes++; }
 static int xpf_start_with_kernel_path(const char *path) {
     assert(strcmp(path, fixturePath.fileSystemRepresentation) == 0);
     starts++;
+    xpfErrorRead = false;
     return xpfStartResult;
 }
-static const char *xpf_get_error(void) { return "fixture error"; }
+static const char *xpf_get_error(void) {
+    xpfErrorRead = true;
+    return "fixture error";
+}
 static xpc_object_t xpf_construct_offset_dictionary(const char **sets) {
     assert(strcmp(sets[0], "base") == 0);
     return xpc_null_create();
@@ -102,7 +107,11 @@ static uint64_t xpf_item_resolve(const char *key) {
 static uint64_t xpf_gett1szboot(void) {
     return invalidOptional ? 64 : missingOptional ? 0 : 0x23;
 }
-static void xpf_stop(void) { stops++; }
+static void xpf_stop(void) {
+    assert(starts > stops);
+    if (xpfStartResult != 0) assert(xpfErrorRead);
+    stops++;
+}
 static void EagleSetEnginePreference(NSUserDefaults *defaults, NSString *key, id value) {
     (void)defaults;
     if (publishing && ![key isEqualToString:kkerncacheidentitykey]) {
@@ -252,6 +261,7 @@ int main(int argc, const char **argv) {
         fixturePath = badPath;
         xpfStartResult = -1;
         assert(!dlkcache() && starts == 5);
+        assert(stops == 5);
         assert(writes == previousWrites && removals == previousRemovals &&
                synchronizations == previousSyncs && [stored isEqualToDictionary:previousPreferences]);
 
@@ -260,6 +270,7 @@ int main(int argc, const char **argv) {
         fixturePath = capturedPath;
         xpfStartResult = 0;
         assert(dlkcache() && starts == 6);
+        assert(stops == 6);
         assert(iskcachevalid(fixturePath));
         NSString *importedPath = [root stringByAppendingPathComponent:@"imported"];
         assert([[NSData dataWithBytes:magic length:sizeof(magic)] writeToFile:importedPath atomically:YES]);

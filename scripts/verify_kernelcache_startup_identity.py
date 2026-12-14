@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
         assert(xpfStarts == 2 && xpfReads == 2 && xpfStops == 2);
         xpfResult = -1;
         init_offsets();
-        assert(xpfStarts == 3 && xpfReads == 2 && xpfStops == 2);
+        assert(xpfStarts == 3 && xpfReads == 2 && xpfStops == 3);
         assert(PROC_PID_OFFSET == 0x60 && TASK_TNEXT_OFFSET == 0x50 &&
                THREAD_MUPCB_OFFSET == 0xb8);
         puts("PASS: stale identity, short or linked cache cannot start XPF; legacy Mach-O still reaches XPF");

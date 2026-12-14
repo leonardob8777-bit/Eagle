@@ -217,6 +217,15 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
             assert post_retry.count(old_reset) == 1
             post_retry = post_retry.replace(old_reset, "eagle_darksword_reset_process_lookup_cache")
         if filename == "utils.m":
+            failed_start = (
+                "    if (xpf_start_with_kernel_path(kcpath.UTF8String) != 0) {\n"
+                "        printf(\"xpf start error: %s\\n\", xpf_get_error());\n"
+            )
+            reviewed_failed_close = (
+                "        // libxpf can return after open/mmap without releasing its global state.\n"
+                "        xpf_stop();\n"
+            )
+            post_retry = once(post_retry, failed_start, failed_start + reviewed_failed_close)
             startup_probe = "    uint64_t t1sz_boot = xpf_gett1szboot();\n"
             reviewed_close = (
                 "    // This startup probe only needs the resolved value. Release XPF's global\n"

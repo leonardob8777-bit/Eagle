@@ -16,8 +16,10 @@ def main() -> None:
     source = SOURCE.read_text()
     probe = declaration(source, "void init_offsets(void) {")
     assert probe.index("xpf_start_with_kernel_path(") < probe.index("xpf_gett1szboot()")
-    assert probe.index("xpf_gett1szboot()") < probe.index("xpf_stop()")
-    assert probe.index("xpf_stop()") < probe.index('printf("(utils) T1SZ_BOOT:')
+    assert probe.count("xpf_stop()") == 2
+    success_stop = probe.index("xpf_stop()", probe.index("xpf_gett1szboot()"))
+    assert probe.index("xpf_gett1szboot()") < success_stop
+    assert success_stop < probe.index('printf("(utils) T1SZ_BOOT:')
 
     fixture = r'''
 #import <Foundation/Foundation.h>
@@ -89,7 +91,11 @@ static void fakeStop(void) {
     stops++;
     order[orderCount++] = 'C';
 }
-static const char *fakeError(void) { return "injected startup error"; }
+static const char *fakeError(void) {
+    assert(starts > stops);
+    order[orderCount++] = 'E';
+    return "injected startup error";
+}
 
 #define sysctlbyname fakeSysctl
 #define get_hw_cpufamily fakeFamily
@@ -130,8 +136,13 @@ int main(int argc, const char *argv[]) {
 
         startSucceeds = false;
         init_offsets();
-        assert(starts == 3 && getCount == 2 && stops == 2);
-        assert(orderCount == 7 && memcmp(order, "SGCSGCS", 7) == 0);
+        assert(starts == 3 && getCount == 2 && stops == 3);
+        assert(orderCount == 9 && memcmp(order, "SGCSGCSEC", 9) == 0);
+
+        startSucceeds = true;
+        init_offsets();
+        assert(starts == 4 && getCount == 3 && stops == 4);
+        assert(orderCount == 12 && memcmp(order, "SGCSGCSECSGC", 12) == 0);
     }
     return 0;
 }
@@ -149,9 +160,9 @@ int main(int argc, const char *argv[]) {
             check=True, timeout=60,
         )
         output = subprocess.check_output([str(executable), directory], text=True, timeout=15)
-        assert output.count("(utils) T1SZ_BOOT: 0x11") == 2
+        assert output.count("(utils) T1SZ_BOOT: 0x11") == 3
         assert "injected startup error" in output
-    print("PASS: real startup probe balances XPF start/stop after t1sz on repeated appearances")
+    print("PASS: real startup probe closes XPF after success and partial start failure, then retries")
 
 
 if __name__ == "__main__":
