@@ -261,6 +261,20 @@ En esa base, ambas variantes Release iOS sin firma compilaron como Mach-O
 explícitas; los dos bundles conservaron `libxpf` y excluyeron
 `libgrabkernel2`. El resultado no incluye ejecución en dispositivo físico.
 
+Después de esa base, `519f91e2` añadió un
+[recibo de propiedad del respaldo](eagle-kcache-backup-ownership-receipt-2026-12-14.md):
+una captura sin archivo activo no borra un `.eagle-previous` creado durante la
+publicación. `af491ec8` [consume el derecho de envío insertado](eagle-pac-exception-send-right-2026-12-14.md)
+al destruir el puerto PAC; una prueba con puertos Mach locales distinguió el
+derecho muerto que dejaba `srdelta=0` de la limpieza con `-1`.
+`80a94f19` limpia cuatro [direcciones de validación heredadas](eagle-darksword-validation-reset-2026-12-14.md)
+al comenzar `ds_run()`, y `cd53b281`
+[rechaza una identidad de proceso/tarea ausente](eagle-darksword-identity-failure-2026-12-14.md)
+en ambas rutas de `pe()`. Sus fixtures ejecutan los cuerpos reales y pasaron
+los fallos de asignación, las identidades parciales y las rutas válidas.
+Siguen vivas otras cachés de proceso/tarea y los sockets KRW; estos cortes no
+prueban identidad fresca, retiro del motor ni Prepare en iPhone.
+
 La rama aislada `experiment/eagle-guard-real-layout-fixture` ejercitó el
 candidato de recibos `EXC_GUARD` contra 128 layouts extraídos de `offsets.m`.
 Los cuatro perfiles A10 de iOS 18.4/18.5 con geometría no contigua se
