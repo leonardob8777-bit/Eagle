@@ -47,10 +47,12 @@ static uint64_t cpu_data;
 static uint64_t active_thread;
 static uint32_t pending_ast;
 static int reads, writes, fail_read_at;
-static int drop_write;
+static int drop_write, migrate_during_lookup;
 
 static uint64_t rc_ios16_thread_cpu_datap(uint64_t thread) {
     assert(thread == thread_address);
+    // Model the CPU switching to another thread while cpuData is resolved.
+    if (migrate_during_lookup) active_thread = other_thread;
     return cpu_data;
 }
 static uint32_t ds_kread32(uint64_t address) {
@@ -70,7 +72,7 @@ static void reset(void) {
     cpu_data = cpu_address;
     active_thread = thread_address;
     pending_ast = RC_IOS16_AST_GUARD | 0x80;
-    reads = writes = fail_read_at = drop_write = 0;
+    reads = writes = fail_read_at = drop_write = migrate_during_lookup = 0;
 }
 int main(void) {
     reset();
@@ -107,7 +109,7 @@ int main(void) {
            pending_ast == (RC_IOS16_AST_GUARD | 0x80));
 
     reset();
-    active_thread = other_thread; // CPU has switched after cpuData was found.
+    migrate_during_lookup = 1;
     rc_ios16_clear_guard_ast_from_cpu(thread_address, "migrated-cpu");
     assert(active_thread == other_thread && reads == 2 && writes == 1 &&
            pending_ast == 0x80);

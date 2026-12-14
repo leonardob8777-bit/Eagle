@@ -30,7 +30,7 @@ Reprodujo estos estados:
 | Escritura omitida | El bit sigue presente; la función retorna sin avisar. |
 | Primera lectura devuelve cero pese al bit real | La función omite la limpieza sin avisar. |
 | Escritura omitida y lectura final devuelve cero | No hay resultado que conserve incertidumbre; el bit real sigue presente. |
-| CPU cambió de hilo después de resolver `cpuData` | La función borra el bit de esa CPU sin comprobar el hilo activo. |
+| CPU cambia de hilo durante la resolución de `cpuData` | La función borra el bit de esa CPU sin comprobar el hilo activo. |
 
 El fixture pasa en macOS, con ASan/UBSan y sintaxis iPhoneOS `arm64e`.
 Su `PASS` significa que caracterizó la ruta actual, **no** que la limpieza sea
