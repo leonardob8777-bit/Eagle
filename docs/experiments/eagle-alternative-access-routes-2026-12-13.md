@@ -3,7 +3,7 @@
 Revisión de fuentes públicas el 13 de diciembre de 2026. Esta matriz separa
 acceso a contenedores, acceso al kernel y efectos dentro de SpringBoard. Una
 versión anunciada por otro proyecto no constituye una prueba en Eagle. No se
-incorporó código externo ni se abrió la puerta general de Prepare.
+incorporó código externo para esta revisión ni se abrió la puerta general de Prepare.
 
 La integración actual registra sólo `EagleDarkSwordPrepareEngine` como motor
 completo. `verify_eagle_engine_native_boundary.py` cuenta 381 llamadas directas
@@ -59,3 +59,38 @@ Eagle en versiones posteriores, especialmente contenedores y PosterBoard. En
 las fuentes revisadas no hay un reemplazo completo de Prepare con evidencia
 reproducible para iOS 26.1+ y hardware MIE. Es una conclusión acotada a estas
 fuentes, no una afirmación de que ningún proyecto futuro pueda ofrecerlo.
+
+## Ruta de prueba PosterBoard añadida el 13 de diciembre de 2026
+
+El código de Eagle ya incluía un adaptador KAMUI con licencia y atribución MIT,
+lectura de las tres carpetas proveedoras, prueba de escritura y borrado, copia
+con lectura posterior y un recibo que permite retirar únicamente el descriptor
+añadido. La nueva selección de versión reutiliza ese adaptador para la galería
+de fondos `.tendies` en iOS 26.1 y posteriores de la serie 26. La firma debe
+conceder un App Group que el proceso pueda abrir. Sin esa firma, la función no
+inicia. En iOS 26.0/26.0.1 se conserva la ruta DarkSword de fondos existente.
+
+| iOS y dispositivo | Ruta seleccionada en Eagle | Siguiente prueba obligatoria |
+| --- | --- | --- |
+| 18.6.2, incluido iPhone 16 Pro | DarkSword/PosterBoard existente | Pruebas habituales de instalación y restauración por función. |
+| 26.0 y 26.0.1, A18 u otro admitido | DarkSword/PosterBoard existente | Prepare y efecto real se validan por separado. |
+| 26.0 y 26.0.1, hardware MIE | Ruta anterior sin Prepare admitido | No se declara instalación; estudiar una ruta específica sin desplazar la existente. |
+| 26.1+ de la serie 26, A18 o MIE | Experimento KAMUI solo para PosterBoard | App Group efectivo, token, lectura y prueba de escritura; luego un descriptor, selector del sistema y restauración exacta en dispositivo. |
+| 27.0 | Galería experimental visible, operación bloqueada | No se declara soporte del adaptador para 27.0. |
+| 27.0.1–27.2, A18 o MIE | Experimento KAMUI solo para PosterBoard | Las mismas pruebas de firma, acceso, efecto visible y restauración. |
+| 27.3+ y 28.x | Operación bloqueada o ruta sin seleccionar | Revisión de fuente y pruebas físicas antes de ampliar. |
+
+La [fuente KAMUI revisada en `b532592`](https://github.com/Asuka4scape-team/kamui-escape/blob/b53259242b43fd11a14542d8aff48c4a5f74ccc0/src/BQCore.m#L407-L415)
+usa un flag especial en iOS 26 **sólo cuando el objetivo es otro contenedor
+App Group**. PosterBoard está en un contenedor de datos de aplicación, por lo
+que el flag ya usado por el adaptador Eagle coincide con esa fuente. No se
+modificaron flags ni se añadió un motor completo. El selector de `worse_query`
+sigue limitado a iOS 27.2. La matriz ejecutable es
+`scripts/verify_posterboard_experiment_route.py`.
+
+**Estado:** compilación y pruebas de contrato locales no demuestran que la
+extensión se emita en un dispositivo, que el fondo aparezca en el selector ni
+que Restore lo retire. Registrar modelo, build, firma y los tres resultados
+antes de anunciar soporte de una combinación concreta. La prueba de fondos
+no pone `dsready`, no sustituye Prepare y no habilita Dock, Island, Card,
+RemoteCall o escrituras generales en SpringBoard.

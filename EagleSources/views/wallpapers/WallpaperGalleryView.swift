@@ -156,7 +156,8 @@ struct WallpaperGalleryView: View {
         .sheet(isPresented: $choosingKamuiInstallMethod) {
             NavigationStack {
                 Form {
-                    if ProcessInfo.processInfo.operatingSystemVersion.minorVersion == 2 {
+                    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 &&
+                       ProcessInfo.processInfo.operatingSystemVersion.minorVersion == 2 {
                         Picker(EagleLocalization.text(en: "Access adapter", es: "Adaptador de acceso"),
                                selection: Binding(
                                    get: { EagleKamuiBridge.latestInstalledAdapterIdentifier() ?? experimentalAdapter },

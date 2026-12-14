@@ -15,7 +15,9 @@ final class EagleWallpaperGalleryAccess: ObservableObject {
 
     /// Shared presentation rule for the gallery and Compatibility Center.
     static var showsExperimentalInstallation: Bool {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
+        EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
+            ProcessInfo.processInfo.operatingSystemVersion
+        )
     }
 
     init(

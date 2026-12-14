@@ -4,10 +4,13 @@ nonisolated enum EaglePosterBoardAccesses {
     static let experimentalPreferenceKey = "eagle.posterBoard.experimentalAdapter"
 
     static var selected: any EaglePosterBoardAccess {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(version) {
             let choice = EagleKamuiBridge.latestInstalledAdapterIdentifier()
                 ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)
-            if choice == "worse_query" { return EagleWorseQueryPosterBoardAccess() }
+            if choice == "worse_query" && version.majorVersion == 27 && version.minorVersion == 2 {
+                return EagleWorseQueryPosterBoardAccess()
+            }
             return EagleKamuiPosterBoardAccess()
         }
         return EagleDarkSwordPosterBoardAccess()
@@ -69,7 +72,11 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
     let sourceCommit = "4023876e9578e9241363782c30ec665c1839f01d"
     let maximumDescriptorsPerInstall = 1
 
-    @MainActor var canAttemptAccess: Bool { EagleKamuiBridge.hasSignedAppGroupEntitlement() }
+    @MainActor var canAttemptAccess: Bool {
+        EaglePosterBoardExperimentPolicy.permitsKamuiProbe(
+            ProcessInfo.processInfo.operatingSystemVersion
+        ) && EagleKamuiBridge.hasUsableAppGroup()
+    }
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
         let snapshot = EagleKamuiBridge.diagnosticSnapshot()
@@ -88,7 +95,7 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
         let counts = probe["descriptorCounts"] as? [String: Int] ?? [:]
         let summary = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ", ")
         return EaglePosterBoardAccessResult(canRead: true, canWrite: true, writeProbeVerified: true,
-                                     detail: "iOS 27 class-7 App Group lease; \(summary)")
+                                     detail: "class-7 App Group lease; \(summary)")
     }
 
     func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
@@ -116,7 +123,7 @@ nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
     @MainActor var canAttemptAccess: Bool {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         return version.majorVersion == 27 && version.minorVersion == 2 &&
-            EagleKamuiBridge.hasSignedAppGroupEntitlement()
+            EagleKamuiBridge.hasUsableAppGroup()
     }
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {

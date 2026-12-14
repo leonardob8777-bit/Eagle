@@ -181,7 +181,7 @@ nonisolated enum EagleVietnameseText {
         "PosterBoard adapter test": "Thử nghiệm bộ chuyển đổi PosterBoard",
         "Access adapter": "Bộ chuyển đổi truy cập",
         "Record the installation method with the gallery information button before the Kamui test.": "Ghi lại phương thức cài đặt bằng nút thông tin trong thư viện trước khi thử Kamui.",
-        "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Không thể khởi chạy Kamui: thử nghiệm này cần iOS 27.0.1–27.2 và App Group hợp lệ trong chữ ký Eagle. Hãy chạy chẩn đoán trong thư viện trước.",
+        "Kamui cannot start: this test requires iOS 26.1 or later in the 26 series, or iOS 27.0.1–27.2, and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Không thể khởi chạy Kamui: thử nghiệm này cần iOS 26.1 trở lên trong dòng 26 hoặc iOS 27.0.1–27.2, cùng App Group hợp lệ trong chữ ký Eagle. Hãy chạy chẩn đoán trong thư viện trước.",
         "Record read-only PosterBoard diagnosis": "Ghi chẩn đoán PosterBoard chỉ đọc",
         "Verify Kamui wallpaper access": "Xác minh quyền truy cập hình nền của Kamui",
         "Installation method": "Phương thức cài đặt",

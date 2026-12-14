@@ -1,5 +1,22 @@
 import Foundation
 
+/// Keep the existing DarkSword wallpaper path on iOS 26.0. Newer iOS 26
+/// releases can only enter the separate, receipt-based PosterBoard experiment.
+/// This is a gallery route, not an Eagle Prepare capability declaration.
+nonisolated enum EaglePosterBoardExperimentPolicy {
+    static func usesExperimentalRoute(_ version: OperatingSystemVersion) -> Bool {
+        (version.majorVersion == 26 && version.minorVersion >= 1) ||
+            version.majorVersion == 27
+    }
+
+    static func permitsKamuiProbe(_ version: OperatingSystemVersion) -> Bool {
+        if version.majorVersion == 26 { return version.minorVersion >= 1 }
+        return version.majorVersion == 27 &&
+            ((version.minorVersion == 0 && version.patchVersion >= 1) ||
+             version.minorVersion == 1 || version.minorVersion == 2)
+    }
+}
+
 nonisolated struct PosterBoardInstallResult: Sendable {
     let destination: URL
     let wasCreated: Bool

@@ -1,5 +1,10 @@
 # Eagle 1.0.7: first Kamui wallpaper experiment
 
+Nota de evolución: esta página describe la primera prueba limitada a iOS 27.
+La [matriz del 13 de diciembre de 2026](eagle-alternative-access-routes-2026-12-13.md#ruta-de-prueba-posterboard-añadida-el-13-de-diciembre-de-2026)
+registra la selección experimental posterior para iOS 26.1+ de la serie 26.
+Sus pruebas físicas siguen pendientes.
+
 Branch: `experiment/kamui-tendies`, created from tag `v1.0.7` (`a49db9b`).
 This is a single-function experiment, not an iOS 27 support declaration.
 The current access comparison and tester procedure are in

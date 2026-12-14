@@ -207,7 +207,7 @@ nonisolated enum EagleChineseText {
         "PosterBoard adapter test": "PosterBoard 适配器测试",
         "Access adapter": "访问适配器",
         "Record the installation method with the gallery information button before the Kamui test.": "测试 Kamui 前，请使用图库中的信息按钮记录安装方式。",
-        "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "无法启动 Kamui：此测试需要 iOS 27.0.1–27.2，且 Eagle 的签名中必须包含可用的 App Group。请先运行图库诊断。",
+        "Kamui cannot start: this test requires iOS 26.1 or later in the 26 series, or iOS 27.0.1–27.2, and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "无法启动 Kamui：此测试需要 iOS 26.1 或更高版本的 iOS 26，或 iOS 27.0.1–27.2，且 Eagle 的签名中必须包含可用的 App Group。请先运行图库诊断。",
         "Record read-only PosterBoard diagnosis": "记录 PosterBoard 只读诊断",
         "Verify Kamui wallpaper access": "验证 Kamui 壁纸访问权限",
         "Installation method": "安装方式",

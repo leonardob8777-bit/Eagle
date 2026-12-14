@@ -322,9 +322,13 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 
 + (BOOL)hasSignedAppGroupEntitlement {
     NSOperatingSystemVersion version = NSProcessInfo.processInfo.operatingSystemVersion;
-    BOOL declaredRange = version.majorVersion == 27 &&
-        ((version.minorVersion == 0 && version.patchVersion >= 1) ||
-         version.minorVersion == 1 || version.minorVersion == 2);
+    // The PosterBoard target is an app-data container, so the existing
+    // 0x8100000000 class-7 flag also matches KAMUI's iOS 26 target choice.
+    // Preserve Eagle's DarkSword wallpaper route on iOS 26.0.
+    BOOL declaredRange = (version.majorVersion == 26 && version.minorVersion >= 1) ||
+        (version.majorVersion == 27 &&
+         ((version.minorVersion == 0 && version.patchVersion >= 1) ||
+          version.minorVersion == 1 || version.minorVersion == 2));
     return declaredRange && EKEntitledGroups().count > 0;
 }
 

@@ -124,6 +124,15 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
             return try JSONDecoder().decode(EagleWallpaper.self, from: data)
         }
         EaglePosterBoardAccesses.installReady = true
+        // Host macOS can share iOS's major version; this fixture exercises
+        // the legacy gallery adapter, not the experimental method prompt.
+        let methodKey = "eagle.posterBoard.installationMethod"
+        let previousMethod = UserDefaults.standard.object(forKey: methodKey)
+        UserDefaults.standard.set("fixture", forKey: methodKey)
+        defer {
+            if let previousMethod { UserDefaults.standard.set(previousMethod, forKey: methodKey) }
+            else { UserDefaults.standard.removeObject(forKey: methodKey) }
+        }
         let first = try wallpaper("first")
         let second = try wallpaper("second")
         let installation = Task { await store.install(first) }
@@ -147,6 +156,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-access-") as directory:
     binary = folder / "verify"
     paths = [
         app_source_path("EagleCore/Localization/EagleLocalization.swift"),
+        app_source_path("EagleCore/PosterBoard/EaglePosterBoardAccess.swift"),
         app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
         app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
         app_source_path("EagleServices/Wallpapers/EagleWallpaperGalleryAccess.swift"),

@@ -185,7 +185,7 @@ nonisolated enum EagleRussianText {
         "PosterBoard adapter test": "Тест адаптера PosterBoard",
         "Access adapter": "Адаптер доступа",
         "Record the installation method with the gallery information button before the Kamui test.": "Перед проверкой Kamui укажите способ установки с помощью кнопки информации в галерее.",
-        "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Не удаётся запустить Kamui: для теста нужны iOS 27.0.1–27.2 и действующая App Group в подписи Eagle. Сначала запустите диагностику в галерее.",
+        "Kamui cannot start: this test requires iOS 26.1 or later in the 26 series, or iOS 27.0.1–27.2, and a usable App Group in Eagle's signature. Run the gallery diagnosis first.": "Не удаётся запустить Kamui: для теста нужны iOS 26.1 или новее в серии 26 либо iOS 27.0.1–27.2, а также действующая App Group в подписи Eagle. Сначала запустите диагностику в галерее.",
         "Record read-only PosterBoard diagnosis": "Записать диагностику PosterBoard без изменений",
         "Verify Kamui wallpaper access": "Проверить доступ Kamui к обоям",
         "Installation method": "Способ установки",

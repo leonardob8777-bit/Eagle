@@ -36,7 +36,9 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         guard installingID == nil else { return }
         let engine = EaglePosterBoardAccesses.selected
         let prepared = access.isPrepared()
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27,
+        if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
+            ProcessInfo.processInfo.operatingSystemVersion
+        ),
            (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
             resultMessage = EagleLocalization.text(
                 en: "Record the installation method with the gallery information button before the adapter test.",
@@ -47,8 +49,8 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         guard engine.canAttemptAccess else {
             if engine.identifier == "kamui" {
                 resultMessage = EagleLocalization.text(
-                    en: "Kamui cannot start: this test requires iOS 27.0.1–27.2 and a usable App Group in Eagle's signature. Run the gallery diagnosis first.",
-                    es: "Kamui no puede iniciar: esta prueba requiere iOS 27.0.1–27.2 y un App Group válido en la firma de Eagle. Ejecuta primero el diagnóstico de la galería."
+                    en: "Kamui cannot start: this test requires iOS 26.1 or later in the 26 series, or iOS 27.0.1–27.2, and a usable App Group in Eagle's signature. Run the gallery diagnosis first.",
+                    es: "Kamui no puede iniciar: esta prueba requiere iOS 26.1 o posterior de la serie 26, o iOS 27.0.1–27.2, y un App Group válido en la firma de Eagle. Ejecuta primero el diagnóstico de la galería."
                 )
             } else if engine.identifier == "worse_query" {
                 resultMessage = EagleLocalization.text(
