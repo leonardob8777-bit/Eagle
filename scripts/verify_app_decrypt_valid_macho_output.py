@@ -36,7 +36,7 @@ fixture = r'''
 
 struct macho_ctx {
     uint32_t cryptid, cryptoff, cryptsize;
-    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset;
+    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset, load_commands_end;
     bool is_64;
     uint32_t ncmds;
 };
@@ -169,6 +169,8 @@ static void verify_one(bool fat) {
     assert(context.cryptsize == PAGE_SIZE * 2 && context.text_fileoff == sliceOffset);
     assert(context.text_filesize == THIN_SIZE && context.fat_offset == sliceOffset);
     assert(context.binary_size == size && context.is_64);
+    assert(context.load_commands_end == sliceOffset + sizeof(struct mach_header_64) +
+           sizeof(struct segment_command_64) + sizeof(struct encryption_info_command_64));
     expectedTextFileoff = sliceOffset;
 
     memcpy(working, original, (size_t)size);
@@ -183,6 +185,7 @@ static void verify_one(bool fat) {
     assert(parse_macho(published, publishedSize, &outputContext) == 0);
     assert(outputContext.cryptid == 0 && outputContext.cryptoff == context.cryptoff);
     assert(outputContext.text_fileoff == context.text_fileoff);
+    assert(outputContext.load_commands_end == context.load_commands_end);
     assert(published[sliceOffset + 0x300] == 0x5a);
     if (fat) assert(published[0x300] == 0x6b);
 
@@ -192,6 +195,16 @@ static void verify_one(bool fat) {
     availablePages = 1;
     assert(decrypt_to_output("input", 42, working, size, &context, "output") == -1);
     assert(publications == 0 && deallocations == 1 && pageMaps == 3);
+
+    // A command table changed after parsing must not reach the publisher.
+    memcpy(working, original, (size_t)size);
+    struct load_command badCommand = {LC_SEGMENT_64, 0};
+    memcpy(working + sliceOffset + sizeof(struct mach_header_64),
+           &badCommand, sizeof(badCommand));
+    publications = pageMaps = deallocations = 0;
+    availablePages = 2;
+    assert(decrypt_to_output("input", 42, working, size, &context, "output") == -1);
+    assert(publications == 0 && pageMaps == 2 && deallocations == 2);
     free(expected);
     free(working);
     free(original);
@@ -202,7 +215,40 @@ int main(void) {
     memset(decryptedPages[1], 0xa2, PAGE_SIZE);
     verify_one(false);
     verify_one(true);
-    puts("PASS: thin/FAT Mach-O headers and commands survive decrypt; missing later page blocks publication");
+    uint8_t thin[THIN_SIZE];
+    struct macho_ctx context;
+    make_thin(thin);
+    assert(parse_macho(thin, sizeof(thin), &context) == 0);
+    struct mach_header_64 header;
+    memcpy(&header, thin, sizeof(header));
+    header.ncmds = 3; // The third command runs beyond sizeofcmds.
+    memcpy(thin, &header, sizeof(header));
+    assert(parse_macho(thin, sizeof(thin), &context) == -1);
+
+    make_thin(thin);
+    struct load_command shortSegment = {LC_SEGMENT_64, sizeof(struct load_command)};
+    memcpy(thin + sizeof(struct mach_header_64), &shortSegment, sizeof(shortSegment));
+    assert(parse_macho(thin, sizeof(thin), &context) == -1);
+
+    make_thin(thin);
+    struct load_command zeroSegment = {LC_SEGMENT_64, 0};
+    memcpy(thin + sizeof(struct mach_header_64), &zeroSegment, sizeof(zeroSegment));
+    assert(parse_macho(thin, sizeof(thin), &context) == -1);
+
+    make_thin(thin);
+    memcpy(&header, thin, sizeof(header));
+    header.sizeofcmds = sizeof(thin); // Command bytes extend beyond the slice.
+    memcpy(thin, &header, sizeof(header));
+    assert(parse_macho(thin, sizeof(thin), &context) == -1);
+
+    uint8_t fat[FAT_SIZE];
+    make_fat(fat);
+    memcpy(&header, fat + FAT_SLICE_OFFSET, sizeof(header));
+    header.ncmds = 3;
+    memcpy(fat + FAT_SLICE_OFFSET, &header, sizeof(header));
+    assert(parse_macho(fat, sizeof(fat), &context) == -1);
+
+    puts("PASS: valid thin/FAT decrypt and bounded commands; malformed input and missing pages block publication");
     return 0;
 }
 '''

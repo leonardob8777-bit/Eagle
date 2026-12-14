@@ -22,7 +22,7 @@ fixture = r'''
 
 struct macho_ctx {
     uint32_t cryptid, cryptoff, cryptsize;
-    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset;
+    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset, load_commands_end;
     bool is_64;
     uint32_t ncmds;
 };
@@ -76,14 +76,16 @@ int main(void) {
     memcpy(thin + sizeof(header) + sizeof(segment), &encryption, sizeof(encryption));
 
     if (parse_macho(thin, sizeof(thin), &context) != 0 ||
-        context.cryptoff != 16 || context.fat_offset != 0) return 3;
+        context.cryptoff != 16 || context.fat_offset != 0 ||
+        context.load_commands_end != sizeof(header) + header.sizeofcmds) return 3;
 
     uint8_t validFat[256 + sizeof(thin)];
     make_fat(validFat, sizeof(validFat), 256, (uint32_t)sizeof(thin));
     memcpy(validFat + 256, thin, sizeof(thin));
     if (parse_macho(validFat, sizeof(validFat), &context) != 0 ||
         context.cryptoff != 272 || context.text_fileoff != 256 ||
-        context.fat_offset != 256) return 4;
+        context.fat_offset != 256 ||
+        context.load_commands_end != 256 + sizeof(header) + header.sizeofcmds) return 4;
     return 0;
 }
 '''

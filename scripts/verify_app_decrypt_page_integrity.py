@@ -24,7 +24,7 @@ fixture = r'''
 #define mach_task_self_ 0
 struct macho_ctx {
     uint32_t cryptid, cryptoff, cryptsize;
-    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset;
+    uint64_t text_vmaddr, text_fileoff, text_filesize, binary_size, fat_offset, load_commands_end;
     bool is_64;
     uint32_t ncmds;
 };
@@ -76,7 +76,8 @@ int main(void) {
     };
     memcpy(binary + sizeof(struct mach_header_64), &command, sizeof(command));
     struct macho_ctx ctx = {
-        .cryptoff = 16, .cryptsize = 16, .is_64 = true, .ncmds = 1
+        .cryptoff = 16, .cryptsize = 16, .is_64 = true, .ncmds = 1,
+        .load_commands_end = sizeof(struct mach_header_64) + sizeof(struct encryption_info_command_64)
     };
 
     allow_page = false;
