@@ -11,7 +11,8 @@ transport = (root / app_source_path("EagleAdapters/Passcode/EaglePasscodeGallery
 bounded = (root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")).read_text()
 assert "EagleBoundedDownloadedData.fetch" in transport
 assert "URLSession.shared.data(" not in transport
-assert "URLSession.shared.download(for: request)" in bounded
+assert "URLSession.shared.downloadTask(with: request)" in bounded
+assert "totalBytesWritten > maximumBytes" in bounded
 
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-transport-bounds-") as folder:
     binary = Path(folder) / "verify"

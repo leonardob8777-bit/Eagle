@@ -29,6 +29,35 @@ import Foundation
                              "Oversized \(path) response returned \(error)")
             }
         }
-        print("PASS: bounded download accepts GET and POST data and rejects announced and streamed excess")
+        let pending = Task {
+            try await EagleBoundedDownloadedData.fetch(
+                URLRequest(url: base.appendingPathComponent("cancelled")),
+                maximumBytes: 3 * 1024 * 1024
+            )
+        }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        pending.cancel()
+        do {
+            _ = try await pending.value
+            preconditionFailure("A cancelled download completed")
+        } catch let error as URLError {
+            precondition(error.code == .cancelled)
+        }
+        for _ in 0..<20 {
+            let immediate = Task {
+                try await EagleBoundedDownloadedData.fetch(
+                    URLRequest(url: base.appendingPathComponent("cancelled")),
+                    maximumBytes: 3 * 1024 * 1024
+                )
+            }
+            immediate.cancel()
+            do {
+                _ = try await immediate.value
+                preconditionFailure("An immediately cancelled download completed")
+            } catch let error as URLError {
+                precondition(error.code == .cancelled)
+            }
+        }
+        print("PASS: bounded download accepts GET and POST, cancels excess, active and immediate tasks")
     }
 }
