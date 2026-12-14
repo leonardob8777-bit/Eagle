@@ -536,6 +536,19 @@ if scenario.hasPrefix("host-disappeared-") {
     return
 }
 let manager = EagleAccessManager.shared
+if scenario == "invalid-prepare-reservation" {
+    let actualOwner = EagleKernelCacheOperation.tryBegin()!
+    var completion: Bool?
+    manager.runAfterOffsetInit(cacheReservation: UUID()) { completion = $0 }
+    require(completion == false && EagleKernelCacheOperation.owns(actualOwner),
+            "An unowned lab reservation must not enter Prepare or release another owner")
+    require(!Events.shared.all.contains("ds_run") &&
+            !Events.shared.all.contains("armed"),
+            "An unowned lab reservation entered native work")
+    EagleKernelCacheOperation.finish(actualOwner)
+    print("PASS: invalid-prepare-reservation")
+    return
+}
 let legacyComponents = EagleDarkSwordPrepareEngine()
 require(legacyComponents.sandboxTokens.tokenAddress(pid: 1) == 0x11 &&
         legacyComponents.sandboxTokens.copyToken(pid: 1) == "legacy-token" &&
@@ -959,7 +972,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
         "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route",
         "sandbox-handoff", "sandbox-handoff-rejected",
         "admission-busy", "admission-file", "admission-vfs", "admission-sandbox",
-        "cache-busy",
+        "cache-busy", "invalid-prepare-reservation",
         "admission-remote", "admission-fresh", "admission-native", "admission-locked",
         "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal",
         "journal-unavailable", "host-disappeared-cleanup",

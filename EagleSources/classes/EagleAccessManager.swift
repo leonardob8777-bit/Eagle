@@ -229,6 +229,10 @@ final class EagleAccessManager: ObservableObject {
     /// The private one-shot lab owns its journal before entering Prepare. It
     /// reserves the cache first, initializes offsets, then hands off ownership.
     func runAfterOffsetInit(cacheReservation: UUID, completion: ((Bool) -> Void)? = nil) {
+        guard EagleKernelCacheOperation.owns(cacheReservation) else {
+            completion?(false)
+            return
+        }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
             host: self
