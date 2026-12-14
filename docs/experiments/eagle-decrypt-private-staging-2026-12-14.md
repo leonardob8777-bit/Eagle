@@ -72,6 +72,15 @@ La limpieza enumera y borra en relación con el descriptor del directorio
 abierto; mueve cada candidato a un nombre privado antes de recorrerlo. Los
 enlaces simbólicos dentro de una carpeta temporal se eliminan como enlaces,
 sin seguir su destino.
+La limpieza se despacha en una cola de utilidad, separada de la exportación.
+Cada pasada admite como máximo 20 000 entradas enumeradas, medio segundo de
+trabajo medido con reloj monótono y 64 niveles de directorios. Si se agota el
+presupuesto o falla una lectura, conserva el lease para reintentar los restos
+huérfanos; una pasada puede haber borrado ya parte de ese trabajo interrumpido.
+El IPA en curso puede seguir exportándose. Una
+carpeta demasiado grande o profunda puede permanecer sin limpieza automática
+y requerir intervención manual. El límite temporal es cooperativo: una llamada
+de sistema bloqueada puede tardar más de medio segundo.
 Cada intento normal elimina sus propios temporales al terminar.
 Un cierre abrupto durante la publicación nueva también puede dejar un
 `.export_<UUID>-<UUID>.ipa` oculto en Documents; al estar allí, ese archivo
@@ -108,6 +117,11 @@ produciendo un ZIP legible y la vista omite la limpieza automática. El fixture
 también purga y recrea tmp en el mismo proceso: el siguiente ZIP se publica sin
 un lease nuevo. Como reproducción del límite, un segundo proceso vivo pierde
 su trabajo si otro escritor mueve su lease y coloca uno falso con PID muerto.
+También comprueba que una raíz que excede el presupuesto conserva su intento,
+que un archivo disperso de 512 MiB y un enlace a un archivo externo se limpian
+sin leer el contenido ni tocar el destino, que un error de permisos conserva
+lease e intento para reintentar, y que un árbol de 65 niveles no desborda la
+recursión.
 
 Límite: abrir y comprobar directorios por descriptor impide que una sustitución
 posterior de su ruta desvíe la copia y el renombrado. Sin embargo, un cliente

@@ -28,6 +28,7 @@ assert "fm.moveItem(atPath: stagedIPA, toPath: ipaPath)" not in view
 assert "EagleDecryptTemporaryExport.pruneOrphans(" not in view
 assert "EagleDecryptTemporaryExport.pruneDeadSessions(" in view
 assert "if locations.leaseActive {" in view
+assert "DispatchQueue.global(qos: .utility).async {" in view
 assert "if let activeLocations {" in view
 assert view.index("activeLocations = locations") > view.index(
     "EagleDecryptTemporaryExport.prepareLocations("
@@ -54,6 +55,74 @@ func launch_app(_ bundleID: String) -> Int32 { 0 }
 func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32 { 0 }
 
 @main struct Checks {
+    static func verifyPruneBounds(in work: URL, sentinel: URL) throws {
+        let fm = FileManager.default
+        let root = work.appendingPathComponent("BoundedPrune", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let session = UUID()
+        let attempt = root.appendingPathComponent(
+            ".tmp_\(session.uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+        let lease = root.appendingPathComponent(".session_\(session.uuidString).lock")
+        try fm.createDirectory(at: attempt, withIntermediateDirectories: true)
+        try Data("EagleLeaseV1:2147483647\n".utf8).write(to: lease)
+        for index in 0..<40 {
+            try Data().write(to: root.appendingPathComponent("noise-\(index)"))
+        }
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
+            in: root, maxDirectoryEntries: 16
+        ) == 0)
+        precondition(fm.fileExists(atPath: attempt.path) && fm.fileExists(atPath: lease.path))
+        for index in 0..<40 {
+            try fm.removeItem(at: root.appendingPathComponent("noise-\(index)"))
+        }
+        let largeFile = attempt.appendingPathComponent("SparseLargeFile")
+        fm.createFile(atPath: largeFile.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: largeFile)
+        handle.truncateFile(atOffset: 512 * 1024 * 1024)
+        handle.closeFile()
+        try fm.createSymbolicLink(at: attempt.appendingPathComponent("OutsideLink"),
+                                  withDestinationURL: sentinel)
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(in: root) == 1)
+        precondition(!fm.fileExists(atPath: attempt.path) && !fm.fileExists(atPath: lease.path))
+        let firstSurvivor = try Data(contentsOf: sentinel)
+        precondition(firstSurvivor == Data([9, 8, 7]))
+
+        // A read error inside an orphan must keep its lease for a later retry.
+        if Darwin.geteuid() != 0 {
+            let blockedSession = UUID()
+            let blockedAttempt = root.appendingPathComponent(
+                ".tmp_\(blockedSession.uuidString)-\(UUID().uuidString)", isDirectory: true
+            )
+            let blockedLease = root.appendingPathComponent(
+                ".session_\(blockedSession.uuidString).lock")
+            let blockedChild = blockedAttempt.appendingPathComponent("NoRead", isDirectory: true)
+            try fm.createDirectory(at: blockedChild, withIntermediateDirectories: true)
+            try Data("EagleLeaseV1:2147483647\n".utf8).write(to: blockedLease)
+            precondition(Darwin.chmod(blockedChild.path, 0) == 0)
+            precondition(Darwin.open(blockedChild.path, O_RDONLY | O_DIRECTORY) == -1)
+            precondition(errno == EACCES)
+            precondition(EagleDecryptTemporaryExport.pruneDeadSessions(in: root) == 0)
+            precondition(fm.fileExists(atPath: blockedAttempt.path))
+            precondition(fm.fileExists(atPath: blockedLease.path))
+            precondition(Darwin.chmod(blockedChild.path, 0o700) == 0)
+            precondition(EagleDecryptTemporaryExport.pruneDeadSessions(in: root) == 1)
+        }
+        let deepSession = UUID()
+        let deepAttempt = root.appendingPathComponent(
+            ".tmp_\(deepSession.uuidString)-\(UUID().uuidString)", isDirectory: true
+        )
+        let deepLease = root.appendingPathComponent(".session_\(deepSession.uuidString).lock")
+        var child = deepAttempt
+        for _ in 0..<65 { child.appendPathComponent("d", isDirectory: true) }
+        try fm.createDirectory(at: child, withIntermediateDirectories: true)
+        try Data("EagleLeaseV1:2147483647\n".utf8).write(to: deepLease)
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(in: root) == 0)
+        precondition(fm.fileExists(atPath: deepAttempt.path) && fm.fileExists(atPath: deepLease.path))
+        let secondSurvivor = try Data(contentsOf: sentinel)
+        precondition(secondSurvivor == Data([9, 8, 7]))
+    }
+
     static func main() throws {
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "prune-race" {
             let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
@@ -111,6 +180,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
         let sentinel = outside.appendingPathComponent("Sentinel")
         try Data([9, 8, 7]).write(to: sentinel)
+        try verifyPruneBounds(in: work, sentinel: sentinel)
         let linked = work.appendingPathComponent("Linked.app")
         try fileManager.createDirectory(at: linked, withIntermediateDirectories: true)
         try fileManager.createSymbolicLink(at: linked.appendingPathComponent("Frameworks"),

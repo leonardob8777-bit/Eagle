@@ -478,20 +478,41 @@ nonisolated enum EagleDecryptTemporaryExport {
         )
     }
 
+    private struct PruneBudget {
+        var remainingEntries: Int
+        let deadline: TimeInterval
+
+        init(maxEntries: Int) {
+            remainingEntries = max(0, maxEntries)
+            deadline = ProcessInfo.processInfo.systemUptime + 0.5
+        }
+
+        var hasTime: Bool { ProcessInfo.processInfo.systemUptime < deadline }
+
+        mutating func readEntry() -> Bool {
+            guard remainingEntries > 0, hasTime else { return false }
+            remainingEntries -= 1
+            return true
+        }
+    }
+
     /// Remove only attempts from sessions that created a lease and whose
     /// process no longer holds it. Pre-lease work and completed IPAs stay put.
     @discardableResult
     static func pruneDeadSessions(
-        in directory: URL, fileManager: FileManager = .default
+        in directory: URL, fileManager: FileManager = .default,
+        maxDirectoryEntries: Int = 20_000
     ) -> Int {
         let rootFD = directory.path.withCString {
             Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
         guard rootFD >= 0 else { return 0 }
         defer { _ = Darwin.close(rootFD) }
-        guard let names = directoryEntries(in: rootFD) else { return 0 }
+        var budget = PruneBudget(maxEntries: maxDirectoryEntries)
+        guard let names = directoryEntries(in: rootFD, budget: &budget) else { return 0 }
         var removed = 0
         for name in names.sorted() where name.hasPrefix(".session_") && name.hasSuffix(".lock") {
+            guard budget.hasTime else { break }
             let identifier = String(name.dropFirst(".session_".count).dropLast(".lock".count))
             guard let session = UUID(uuidString: identifier), session != sessionID else { continue }
             let fd = name.withCString {
@@ -510,8 +531,8 @@ nonisolated enum EagleDecryptTemporaryExport {
             }) == 0,
                 visible.st_dev == original.st_dev,
                 visible.st_ino == original.st_ino else { continue }
-            removed += pruneOrphans(in: rootFD, eligibleSession: session)
-            guard let remaining = directoryEntries(in: rootFD) else { continue }
+            removed += pruneOrphans(in: rootFD, eligibleSession: session, budget: &budget)
+            guard let remaining = directoryEntries(in: rootFD, budget: &budget) else { continue }
             let hasRemainingAttempt = remaining.contains { entry in
                 let identifier: String
                 if entry.hasPrefix(".tmp_") {
@@ -546,10 +567,13 @@ nonisolated enum EagleDecryptTemporaryExport {
         return removed
     }
 
-    private static func pruneOrphans(in rootFD: Int32, eligibleSession: UUID) -> Int {
-        guard let entries = directoryEntries(in: rootFD) else { return 0 }
+    private static func pruneOrphans(
+        in rootFD: Int32, eligibleSession: UUID, budget: inout PruneBudget
+    ) -> Int {
+        guard let entries = directoryEntries(in: rootFD, budget: &budget) else { return 0 }
         var removed = 0
         for name in entries {
+            guard budget.hasTime else { break }
             let identifier: String
             let expectedType: mode_t
             if name.hasPrefix(".tmp_") {
@@ -585,7 +609,7 @@ nonisolated enum EagleDecryptTemporaryExport {
                     var opened = stat()
                     let correct = fstat(childFD, &opened) == 0 &&
                         opened.st_dev == entryInfo.st_dev && opened.st_ino == entryInfo.st_ino
-                    cleaned = correct && removeContents(in: childFD) &&
+                    cleaned = correct && removeContents(in: childFD, budget: &budget) &&
                         entryIsSame(in: rootFD, name: quarantine, as: entryInfo) &&
                         quarantine.withCString {
                             Darwin.unlinkat(rootFD, $0, AT_REMOVEDIR)
@@ -612,7 +636,9 @@ nonisolated enum EagleDecryptTemporaryExport {
         return removed
     }
 
-    private static func directoryEntries(in directoryFD: Int32) -> [String]? {
+    private static func directoryEntries(
+        in directoryFD: Int32, budget: inout PruneBudget
+    ) -> [String]? {
         let copy = Darwin.dup(directoryFD)
         guard copy >= 0 else { return nil }
         guard let stream = Darwin.fdopendir(copy) else {
@@ -629,7 +655,10 @@ nonisolated enum EagleDecryptTemporaryExport {
                     String(cString: $0)
                 }
             }
-            if name != "." && name != ".." { entries.append(name) }
+            if name != "." && name != ".." {
+                guard budget.readEntry() else { return nil }
+                entries.append(name)
+            }
         }
         return errno == 0 ? entries : nil
     }
@@ -658,9 +687,14 @@ nonisolated enum EagleDecryptTemporaryExport {
             (current.st_mode & mode_t(S_IFMT)) == (original.st_mode & mode_t(S_IFMT))
     }
 
-    private static func removeContents(in directoryFD: Int32) -> Bool {
-        guard let entries = directoryEntries(in: directoryFD) else { return false }
+    private static func removeContents(
+        in directoryFD: Int32, budget: inout PruneBudget, depth: Int = 0
+    ) -> Bool {
+        // Avoid unbounded recursion on malformed or adversarial trees.
+        guard depth < 64,
+              let entries = directoryEntries(in: directoryFD, budget: &budget) else { return false }
         for name in entries {
+            guard budget.hasTime else { return false }
             var original = stat()
             guard name.withCString({
                 Darwin.fstatat(directoryFD, $0, &original, AT_SYMLINK_NOFOLLOW)
@@ -674,7 +708,8 @@ nonisolated enum EagleDecryptTemporaryExport {
                 var opened = stat()
                 let same = fstat(childFD, &opened) == 0 &&
                     opened.st_dev == original.st_dev && opened.st_ino == original.st_ino
-                let cleared = same && removeContents(in: childFD)
+                let cleared = same && removeContents(in: childFD, budget: &budget,
+                                                     depth: depth + 1)
                 _ = Darwin.close(childFD)
                 guard cleared,
                       entryIsSame(in: directoryFD, name: name, as: original),
