@@ -1,5 +1,8 @@
 // Laboratory-only bounded owner for the iOS 16 launchd route, which can have
 // eight injected threads at once. It is not included in the Eagle target.
+// The caller must initialize EGSessionSet to {0} before first use and serialize
+// every operation under the same native-session lease. Reading uninitialized
+// slot/session fields is undefined behavior in C.
 #ifndef EAGLE_GUARD_SESSION_SET_CANDIDATE_H
 #define EAGLE_GUARD_SESSION_SET_CANDIDATE_H
 

@@ -41,7 +41,10 @@ slot queda incierto, detiene **todas** las nuevas inyecciones y mantiene
 cuarentena del conjunto. Aún permite intentar Restore de los otros slots;
 solo una reconciliación explícita tras verificar los ocho recibos y handlers
 libera el dueño. No convierte `EG_RESTORE_VERIFIED` por sí solo en permiso para
-liberar un handler.
+liberar un handler. El llamador debe crear también cada `EGSessionSet` con
+`{0}` antes de usarlo y serializarlo bajo el lease nativo; leer sus campos sin
+inicializar sería comportamiento indefinido en C. Los fixtures comprueban el
+estado vacío inicial antes de reservar hilos.
 
 ## Evidencia local
 

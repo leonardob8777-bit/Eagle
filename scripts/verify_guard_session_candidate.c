@@ -162,7 +162,7 @@ static void make_launchd_thread(ByteMock *mock, size_t index) {
 }
 
 static void test_ios16_launchd_eight_receipts(void) {
-    EGSessionSet set = {0};
+    EGSessionSet set = {0}; // Required before any session-set API call.
     ByteMock mocks[EGS_MAX_OWNED_THREADS];
     const uint64_t session_id = 801;
     assert(egs_set_can_teardown(&set));
@@ -197,9 +197,10 @@ static void test_ios16_launchd_eight_receipts(void) {
 }
 
 static void test_group_quarantine_after_fifth_thread(void) {
-    EGSessionSet set = {0};
+    EGSessionSet set = {0}; // Required before any session-set API call.
     ByteMock mocks[6];
     const uint64_t session_id = 901;
+    assert(egs_set_can_teardown(&set));
     for (size_t i = 0; i < 5; i++) {
         make_launchd_thread(&mocks[i], i);
         mocks[i].plan.modern_layout = false;
@@ -237,11 +238,12 @@ static void test_group_quarantine_after_fifth_thread(void) {
 }
 
 static void test_clean_rejection_blocks_new_candidate_until_detach(void) {
-    EGSessionSet set = {0};
+    EGSessionSet set = {0}; // Required before any session-set API call.
     ByteMock first = make_bytes();
     ByteMock second;
     make_launchd_thread(&second, 1);
     first.mismatch_cpu = true;
+    assert(egs_set_can_teardown(&set));
     assert(egs_set_reserve(&set, 1001, first.plan.thread));
     assert(egs_set_record_handler(&set, 1001, first.plan.thread,
                                   EGS_HANDLER_ATTACHED));
