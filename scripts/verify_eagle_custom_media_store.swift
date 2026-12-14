@@ -2,7 +2,7 @@ import Foundation
 
 @main
 enum MediaStoreChecks {
-    static func main() throws {
+    static func main() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("eagle-media-check-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -45,6 +45,53 @@ enum MediaStoreChecks {
         )
         let assets = root.appendingPathComponent("Assets", isDirectory: true)
         let thumbnails = root.appendingPathComponent("Thumbnails", isDirectory: true)
+
+        // A picker-owned movie may grow after its size precheck. The library
+        // must stop the copy and leave both the index and earlier assets intact.
+        let growing = root.appendingPathComponent("growing.mov")
+        precondition(FileManager.default.createFile(atPath: growing.path, contents: Data([1])))
+        let growingHandle = try FileHandle(forWritingTo: growing)
+        let initialLength = Int(EagleCustomMediaPolicy.maxVideoInputBytes)
+        try growingHandle.truncate(atOffset: UInt64(initialLength))
+        let growthAttempt = Task.detached { () -> Bool in
+            do {
+                _ = try store.save(
+                    data: nil, temporaryFile: growing, thumbnail: thumbnail,
+                    format: .mov, pixelWidth: 20, pixelHeight: 20,
+                    duration: 1, for: .dock
+                )
+                return false
+            } catch EagleCustomMediaError.fileTooLarge {
+                return true
+            } catch {
+                return false
+            }
+        }
+        var copying = false
+        for _ in 0..<5_000 {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: assets.path)) ?? []
+            if let name = names.first(where: { $0.hasPrefix(".import-") }),
+               let size = try? FileManager.default.attributesOfItem(
+                   atPath: assets.appendingPathComponent(name).path
+               )[.size] as? Int,
+               size >= 1_048_576, size < initialLength / 2 {
+                copying = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        precondition(copying, "Could not observe the store copy in progress")
+        try growingHandle.seekToEnd()
+        try growingHandle.write(contentsOf: Data([2]))
+        try growingHandle.close()
+        let rejectedGrowth = await growthAttempt.value
+        precondition(rejectedGrowth, "Store accepted a growing movie")
+        let preservedIDs = try store.load().map(\.id)
+        precondition(preservedIDs == [second.id, first.id])
+        let remainingNames = try FileManager.default.contentsOfDirectory(atPath: assets.path)
+        precondition(remainingNames.allSatisfy { !$0.hasPrefix(".import-") },
+                     "A partial movie remained after rejection")
+
         let oldDate = Date().addingTimeInterval(-2 * 60 * 60)
         let futureNow = Date().addingTimeInterval(3 * 60 * 60)
         let oldSource = root.appendingPathComponent("old-source.mov")

@@ -201,28 +201,46 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         let destination = mediaURL(for: asset)
         let thumbnailDestination = thumbnailURL(for: asset)
         let staging = assetsDirectory.appendingPathComponent(".import-\(asset.id.uuidString)")
-        defer { try? fm.removeItem(at: staging) }
+        var stagedIdentity: EagleOwnedFileIdentity?
+        var publishedIdentity: EagleOwnedFileIdentity?
+        var thumbnailIdentity: EagleOwnedFileIdentity?
+        defer { stagedIdentity?.removeIfOwned(at: staging) }
         do {
             if let data {
                 try data.write(to: staging, options: .withoutOverwriting)
+                stagedIdentity = EagleOwnedFileIdentity(regularFileAt: staging)
             } else if let temporaryFile {
-                try fm.copyItem(at: temporaryFile, to: staging)
+                do {
+                    stagedIdentity = try EagleBoundedDownloadedData.copyLocalFile(
+                        temporaryFile, to: staging,
+                        maximumBytes: Int(maxBytes(for: format))
+                    )
+                } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+                    throw EagleCustomMediaError.fileTooLarge
+                }
             }
-            guard try regularFileSize(staging) == byteCount else {
+            guard let stagedIdentity,
+                  EagleOwnedFileIdentity(regularFileAt: staging) == stagedIdentity,
+                  try regularFileSize(staging) == byteCount else {
                 throw EagleCustomMediaError.libraryUnavailable
             }
             try Task.checkCancellation()
             try fm.moveItem(at: staging, to: destination)
+            publishedIdentity = stagedIdentity
             try thumbnail.write(to: thumbnailDestination, options: .withoutOverwriting)
-            guard try regularFileSize(thumbnailDestination) == Int64(thumbnail.count) else {
+            thumbnailIdentity = EagleOwnedFileIdentity(regularFileAt: thumbnailDestination)
+            guard let thumbnailIdentity,
+                  EagleOwnedFileIdentity(regularFileAt: thumbnailDestination) == thumbnailIdentity,
+                  EagleOwnedFileIdentity(regularFileAt: destination) == publishedIdentity,
+                  try regularFileSize(thumbnailDestination) == Int64(thumbnail.count) else {
                 throw EagleCustomMediaError.libraryUnavailable
             }
             try Task.checkCancellation()
             try persist([asset] + old)
             return asset
         } catch {
-            try? fm.removeItem(at: destination)
-            try? fm.removeItem(at: thumbnailDestination)
+            publishedIdentity?.removeIfOwned(at: destination)
+            thumbnailIdentity?.removeIfOwned(at: thumbnailDestination)
             throw error
         }
     }

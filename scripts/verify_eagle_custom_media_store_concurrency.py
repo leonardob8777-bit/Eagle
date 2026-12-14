@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-media-concurrency-") as folder:
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
         "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
         str(root / app_source_path("EagleCore/Media/EagleCustomMediaModels.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleCore/Media/EagleCustomMediaDiskStore.swift")),
         str(root / "scripts/verify_eagle_custom_media_store_concurrency.swift"),
         "-o", str(binary),

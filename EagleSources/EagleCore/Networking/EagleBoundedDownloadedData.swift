@@ -3,7 +3,7 @@ import Foundation
 
 /// Identity of a direct file in Eagle's private temporary storage. A lease
 /// must never unlink a later occupant of the same pathname.
-nonisolated struct EagleOwnedFileIdentity: Sendable {
+nonisolated struct EagleOwnedFileIdentity: Sendable, Equatable {
     private let device: dev_t
     private let inode: ino_t
 
@@ -183,15 +183,19 @@ nonisolated enum EagleBoundedDownloadedData {
 
     /// PhotosPicker owns its source URL only during transfer. Keep a bounded,
     /// private copy that cannot follow a replaced source or destination link.
-    static func copyLocalFile(_ source: URL, to destination: URL, maximumBytes: Int) throws {
+    @discardableResult
+    static func copyLocalFile(
+        _ source: URL, to destination: URL, maximumBytes: Int
+    ) throws -> EagleOwnedFileIdentity {
         guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
         let descriptor = Darwin.open(source.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
         defer { _ = Darwin.close(descriptor) }
         try Task.checkCancellation()
-        _ = try copyToOwnedTemporaryFile(
+        let copied = try copyToOwnedTemporaryFile(
             descriptor: descriptor, maximumBytes: maximumBytes, output: destination
         )
+        return EagleOwnedFileIdentity(copied.identity)
     }
 
     private static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {

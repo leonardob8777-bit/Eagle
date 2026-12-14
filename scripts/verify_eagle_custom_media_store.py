@@ -11,6 +11,7 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 sources = [
     root / app_source_path("EagleCore/Media/EagleCustomMediaModels.swift"),
+    root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
     root / app_source_path("EagleCore/Media/EagleCustomMediaDiskStore.swift"),
     root / "scripts/verify_eagle_custom_media_store.swift",
 ]
