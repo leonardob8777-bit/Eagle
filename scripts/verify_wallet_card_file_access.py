@@ -50,17 +50,33 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "Unavailable VFS read must not call native reader")
         let original = Data([1, 2, 3, 4])
         try original.write(to: local)
+        require(access.readCompletePreferLocal(path: local.path, maximumSize: 4) == original,
+                "Complete local read returns the exact bytes")
+        require(access.readCompletePreferLocal(path: local.path, maximumSize: 2) == nil,
+                "Complete local read must reject an oversized file")
         require(access.readPreferLocal(path: local.path, maximumSize: 2) == Data([1, 2]),
                 "Local read keeps original maximum-size truncation")
         require(manager.reads.isEmpty, "Local success must not call VFS")
         require(access.readPreferLocal(path: missing.path, maximumSize: 10) == nil && manager.reads.isEmpty,
                 "Missing local file with unavailable VFS")
         manager.vfsready = true
+        require(access.readCompletePreferLocal(path: local.path, maximumSize: 2) == nil &&
+                manager.reads.isEmpty,
+                "Oversized local artwork must not retry through VFS")
+        let link = root.appendingPathComponent("linked-card.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: local)
+        require(access.readCompletePreferLocal(path: link.path, maximumSize: 10) == nil &&
+                manager.reads.isEmpty,
+                "A local artwork symlink must not be followed through either reader")
+        require(access.readCompletePreferLocal(path: missing.path, maximumSize: 10) == Data([8, 9]),
+                "Missing local artwork falls back to a complete VFS read")
+        require(manager.reads.count == 1 && manager.reads[0].1 == 10,
+                "Complete fallback forwards its maximum size")
         require(access.readPreferLocal(path: missing.path, maximumSize: 10) == Data([8, 9]),
                 "Missing local file falls back to VFS")
-        require(manager.reads.count == 1 && manager.reads[0].0 == missing.path && manager.reads[0].1 == 10,
+        require(manager.reads.count == 2 && manager.reads[1].0 == missing.path && manager.reads[1].1 == 10,
                 "VFS read path and limit forwarded")
-        require(access.readVFS(path: local.path, maximumSize: 20) == Data([8, 9]) && manager.reads.count == 2,
+        require(access.readVFS(path: local.path, maximumSize: 20) == Data([8, 9]) && manager.reads.count == 3,
                 "Preview uses VFS-only read even when local file exists")
         let replacement = Data([5, 6])
         require(access.writePreferLocal(path: local.path, data: replacement), "Local atomic write succeeds")
@@ -89,6 +105,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallet-file-access-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")),
         str(source), "-o", str(binary),
     ], check=True)

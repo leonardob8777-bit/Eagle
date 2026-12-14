@@ -26,6 +26,11 @@ def main() -> None:
     assert "EagleWalletCardArtworkDecoder.previewFile(" in preview
     assert "EagleWalletCardArtworkDecoder.decode(" in preview
     assert "UIImage(contentsOfFile:" not in preview and "UIImage(data:" not in preview
+    assert "PDFDocument(url:" not in preview
+    pdf_preview = preview.split('if lower.hasSuffix(".pdf")', 1)[1].split('} else if', 1)[0]
+    assert "fileAccess.readCompletePreferLocal(" in pdf_preview
+    assert "maximumSize: 16 * 1024 * 1024" in pdf_preview
+    assert "PDFDocument(data: data)" in pdf_preview
     apply = view.split("    private func applyreplace(", 1)[1].split("    private func backupifneeded(", 1)[0]
     assert apply.index("EagleWalletCardArtworkDecoder.decode(imgdata)") < apply.index("UIImage(cgImage: decoded)")
     assert apply.index("EagleWalletCardArtworkDecoder.acceptsEncodedArtwork(data)") < apply.index("guard let previous =")

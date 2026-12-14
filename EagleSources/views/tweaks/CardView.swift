@@ -552,10 +552,15 @@ struct CardView: View {
     private func previewimg(for card: carditem) -> UIImage? {
         let lower = card.bgfilename.lowercased()
         if lower.hasSuffix(".pdf") {
-            if let doc = PDFDocument(url: URL(fileURLWithPath: card.imgpath)),
+            // PDFKit otherwise opens and parses an unbounded Wallet file on the
+            // main actor. Use the same complete, capped read as Card writes.
+            if let data = fileAccess.readCompletePreferLocal(
+                path: card.imgpath, maximumSize: 16 * 1024 * 1024
+            ), let doc = PDFDocument(data: data),
                let page = doc.page(at: 0) {
                 return page.thumbnail(of: CGSize(width: 640, height: 400), for: .cropBox)
             }
+            return nil
         } else if let image = EagleWalletCardArtworkDecoder.previewFile(
             URL(fileURLWithPath: card.imgpath)
         ) {
@@ -563,12 +568,7 @@ struct CardView: View {
         }
 
         if let data = fileAccess.readVFS(path: card.imgpath, maximumSize: 8 * 1024 * 1024) {
-            if lower.hasSuffix(".pdf") {
-                if let doc = PDFDocument(data: data),
-                   let page = doc.page(at: 0) {
-                    return page.thumbnail(of: CGSize(width: 640, height: 400), for: .cropBox)
-                }
-            } else if let image = EagleWalletCardArtworkDecoder.decode(
+            if let image = EagleWalletCardArtworkDecoder.decode(
                 data, maximumDimension: 640
             ) {
                 return UIImage(cgImage: image)

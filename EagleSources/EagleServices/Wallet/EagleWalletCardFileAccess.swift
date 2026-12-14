@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Wallet card file operations. The view retains card selection, backup,
@@ -26,11 +27,16 @@ struct EagleWalletCardFileAccess {
     /// Destructive edits and backups require a full file, never a preview prefix.
     func readCompletePreferLocal(path: String, maximumSize: Int) -> Data? {
         guard maximumSize > 0 else { return nil }
-        if let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-           let size = (attributes[.size] as? NSNumber)?.int64Value {
-            guard size > 0, size <= Int64(maximumSize) else { return nil }
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                guard data.count == Int(size) else { return nil }
+        var localInfo = stat()
+        if Darwin.lstat(path, &localInfo) == 0 {
+            // Never follow a local link or accept a directory as card artwork.
+            // A present oversized file must not be retried through VFS.
+            guard localInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  localInfo.st_size > 0,
+                  localInfo.st_size <= Int64(maximumSize) else { return nil }
+            if let data = try? EagleBoundedDownloadedData.read(
+                at: URL(fileURLWithPath: path), maximumBytes: maximumSize
+            ), data.count == Int(localInfo.st_size) {
                 return data
             }
         }
