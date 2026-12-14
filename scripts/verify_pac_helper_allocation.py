@@ -46,6 +46,9 @@ typedef struct { arm_thread_state64_internal threadState; } excmsg;
 #define MACH_EXCEPTION_CODES 4
 #define ARM_THREAD_STATE64 6
 #define EAGLE_PAC_TRACE(...) do {} while (0)
+#ifdef ptrauth_string_discriminator
+#undef ptrauth_string_discriminator
+#endif
 #define ptrauth_string_discriminator(value) 0ULL
 
 static mach_port_t mach_task_self_ = 1;
@@ -68,7 +71,8 @@ static uint64_t pacia(uint64_t address, uint64_t modifier) {
     return address;
 }
 static kern_return_t thread_create(mach_port_t task, mach_port_t *out) {
-    assert(task == 1);
+    assert(task == 1 && out && *out == MACH_PORT_NULL);
+    assert(allocationCalls == 1 && "Stack must exist before creating a thread");
     createCalls++;
     if (createThreadFails) return 5;
     *out = 9;
@@ -87,6 +91,7 @@ static kern_return_t mach_port_destruct(mach_port_t task, mach_port_t port,
 }
 static void *controlled_malloc(size_t size) {
     assert(size == 0x4000);
+    assert(createCalls == 0 && "Allocation must not require a live thread");
     allocationCalls++;
     return allocationFails ? NULL : malloc(size);
 }
@@ -148,12 +153,13 @@ int main(void) {
     reset();
     createThreadFails = true;
     assert(remotepac(0x100, 0x200, 3) == 0);
-    assert(createCalls == 1 && allocationCalls == 0 && terminateCalls == 0);
+    assert(createCalls == 1 && allocationCalls == 1 && terminateCalls == 0);
+    assert(freeCalls == 1 && exceptionPortCalls == 0);
 
     reset();
     allocationFails = true;
     assert(remotepac(0x100, 0x200, 3) == 0);
-    assert(createCalls == 1 && allocationCalls == 1 && terminateCalls == 1);
+    assert(createCalls == 0 && allocationCalls == 1 && terminateCalls == 0);
     assert(exceptionPortCalls == 0 && destructCalls == 0 && freeCalls == 0);
     assert(stateCalls == 0 && resumeCalls == 0 && waitCalls == 0);
 
@@ -167,7 +173,7 @@ int main(void) {
     returnedSignature = UINT64_MAX;
     assert(remotepac(0x100, 0x200, 3) == UINT64_MAX);
     assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
-    puts("PASS: PAC helper rejects early faults, releases its thread and preserves success");
+    puts("PASS: PAC helper allocates before thread creation, avoids a thread on OOM, and preserves success");
     return 0;
 }
 '''
@@ -183,3 +189,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-pac-early-") as directory:
         check=True, timeout=60,
     )
     subprocess.run([str(binary)], check=True, timeout=20)
+    subprocess.run(
+        ["xcrun", "--sdk", "iphoneos", "clang", "-target", "arm64e-apple-ios16.0",
+         "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", str(source)],
+        check=True, timeout=60,
+    )
