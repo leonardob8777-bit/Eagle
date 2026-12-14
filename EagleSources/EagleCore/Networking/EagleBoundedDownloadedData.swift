@@ -119,6 +119,31 @@ nonisolated enum EagleBoundedDownloadedData {
         return (data, response)
     }
 
+    /// Keeps a bounded download as a file so image and archive consumers can
+    /// memory-map it. The URLSession temporary path disappears after its
+    /// delegate callback; DownloadLimit retains an open descriptor instead.
+    static func fetchFile(_ request: URLRequest, maximumBytes: Int) async throws -> (URL, URLResponse) {
+        guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
+        let limit = DownloadLimit(maximumBytes: Int64(maximumBytes))
+        let (descriptor, response) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                limit.start(request: request, completion: continuation)
+            }
+        } onCancel: {
+            limit.cancel()
+        }
+        defer { _ = Darwin.close(descriptor) }
+        try Task.checkCancellation()
+        let file = try copyToOwnedTemporaryFile(descriptor: descriptor, maximumBytes: maximumBytes)
+        do {
+            try Task.checkCancellation()
+            return (file, response)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
     static func read(at url: URL, maximumBytes: Int) throws -> Data {
         guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
         let descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
@@ -155,5 +180,69 @@ nonisolated enum EagleBoundedDownloadedData {
         guard extraCount == 0, fstat(descriptor, &info) == 0,
               info.st_size == expected else { throw URLError(.dataLengthExceedsMaximum) }
         return data
+    }
+
+    private static func copyToOwnedTemporaryFile(descriptor: Int32, maximumBytes: Int) throws -> URL {
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size > 0 else { throw URLError(.cannotDecodeContentData) }
+        guard info.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eagle-download-\(Darwin.getpid())-\(UUID().uuidString)")
+        let target = Darwin.open(
+            output.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+            S_IRUSR | S_IWUSR
+        )
+        guard target >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        var finished = false
+        var targetClosed = false
+        defer {
+            if !targetClosed { _ = Darwin.close(target) }
+            if !finished { try? FileManager.default.removeItem(at: output) }
+        }
+
+        let expected = Int(info.st_size)
+        var copied = 0
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while copied < expected {
+            try Task.checkCancellation()
+            let remaining = min(buffer.count, expected - copied)
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, remaining)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw CocoaError(.fileReadUnknown)
+            }
+            guard count > 0 else { throw URLError(.cannotDecodeContentData) }
+            var written = 0
+            while written < count {
+                try Task.checkCancellation()
+                let n = buffer.withUnsafeBytes {
+                    Darwin.write(target, $0.baseAddress!.advanced(by: written), count - written)
+                }
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                guard n > 0 else { throw CocoaError(.fileWriteUnknown) }
+                written += n
+            }
+            copied += count
+        }
+        var extra: UInt8 = 0
+        guard Darwin.read(descriptor, &extra, 1) == 0,
+              fstat(descriptor, &info) == 0,
+              info.st_size == expected else { throw URLError(.dataLengthExceedsMaximum) }
+        var outputInfo = stat()
+        guard fstat(target, &outputInfo) == 0,
+              outputInfo.st_size == expected else { throw CocoaError(.fileWriteUnknown) }
+        let closeResult = Darwin.close(target)
+        targetClosed = true
+        guard closeResult == 0 else { throw CocoaError(.fileWriteUnknown) }
+        finished = true
+        return output
     }
 }

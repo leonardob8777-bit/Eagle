@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-remote-media-check-") as director
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleAdapters/EagleRemoteMediaLoader.swift")),
         str(root / "scripts/verify_eagle_remote_media_gate.swift"),
         "-o", str(binary),

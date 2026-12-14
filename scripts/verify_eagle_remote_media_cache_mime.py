@@ -71,6 +71,7 @@ def main() -> None:
             subprocess.run([
                 "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
                 "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+                str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
                 str(root / app_source_path("EagleAdapters/EagleRemoteMediaLoader.swift")),
                 str(swift_file), "-o", str(binary),
             ], check=True, timeout=90)

@@ -115,7 +115,9 @@ final class EagleRemoteMediaLoader: ObservableObject {
                     ? .reloadIgnoringLocalCacheData
                     : .returnCacheDataElseLoad
 
-                let (file, response) = try await URLSession.shared.download(for: request)
+                let (file, response) = try await EagleBoundedDownloadedData.fetchFile(
+                    request, maximumBytes: EagleRemoteMediaValidation.maximumBytes
+                )
                 defer { try? FileManager.default.removeItem(at: file) }
                 try Task.checkCancellation()
                 guard generation == requestGeneration else { return }
@@ -124,7 +126,7 @@ final class EagleRemoteMediaLoader: ObservableObject {
                     let http = response as? HTTPURLResponse,
                     (200..<300).contains(http.statusCode),
                     let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                    size > 0, size <= 40 * 1024 * 1024
+                    size > 0, size <= EagleRemoteMediaValidation.maximumBytes
                 else {
                     throw URLError(.cannotDecodeContentData)
                 }

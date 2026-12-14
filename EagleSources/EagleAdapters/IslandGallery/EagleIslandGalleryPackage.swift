@@ -11,8 +11,8 @@ nonisolated enum EagleIslandGalleryPackage {
         fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
             try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)
         },
-        downloadPackage: @escaping @Sendable (URLRequest) async throws -> (URL, URLResponse) = {
-            try await URLSession.shared.download(for: $0)
+        downloadPackage: @escaping @Sendable (URLRequest, Int) async throws -> (URL, URLResponse) = {
+            try await EagleBoundedDownloadedData.fetchFile($0, maximumBytes: $1)
         },
         log: @escaping @Sendable (String) -> Void
     ) async throws -> URL {
@@ -54,7 +54,7 @@ nonisolated enum EagleIslandGalleryPackage {
             request = URLRequest(url: manifest.packageURL)
             request.timeoutInterval = 90
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (download, response) = try await downloadPackage(request)
+            let (download, response) = try await downloadPackage(request, manifest.byteCount)
             defer { try? fm.removeItem(at: download) }
             try Task.checkCancellation()
             let size = try download.resourceValues(forKeys: [.fileSizeKey]).fileSize

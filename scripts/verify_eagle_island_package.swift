@@ -106,10 +106,11 @@ nonisolated struct Result: Equatable {
             if scenario == "nonhttp-manifest" { return (manifestResponse, URLResponse(url: request.url!, mimeType: nil, expectedContentLength: manifestResponse.count, textEncodingName: nil)) }
             return (manifestResponse, HTTPURLResponse(url: request.url!, statusCode: scenario == "http-manifest" ? 500 : 200, httpVersion: nil, headerFields: nil)!)
         }
-        let download: @Sendable (URLRequest) async throws -> (URL, URLResponse) = { request in
+        let download: @Sendable (URLRequest, Int) async throws -> (URL, URLResponse) = { request, maximumBytes in
             events.append("download")
             precondition(request.timeoutInterval == 90 && request.cachePolicy == .reloadIgnoringLocalCacheData)
             precondition(request.url == theme.manifest.packageURL)
+            precondition(maximumBytes == theme.manifest.byteCount)
             if scenario == "download-fails" { throw URLError(.notConnectedToInternet) }
             let file = root.appendingPathComponent("download.zip")
             try FileManager.default.copyItem(at: fixture.appendingPathComponent("package.zip"), to: file)

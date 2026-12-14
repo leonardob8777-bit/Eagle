@@ -17,8 +17,8 @@ expected_adapter = subprocess.run(
     cwd=repo, check=True, capture_output=True, text=True,
 ).stdout
 adapter = (repo / adapter_path).read_text()
-# Project the bounded metadata and MIME-cache corrections out, then compare
-# every untouched request, cancellation and retry path with 1.0.7.
+# Project the bounded metadata, file transport and MIME-cache corrections out,
+# then compare the remaining request, cancellation and retry paths with 1.0.7.
 gate = declaration(adapter, "nonisolated enum EagleRemoteMediaValidation")
 assert adapter.count(gate) == 1
 gate_comment = ("/// Metadata gates shared by local and downloaded gallery previews. Gallery\n"
@@ -39,6 +39,18 @@ old_local = declaration(expected_adapter, "                if url.isFileURL {")
 assert "EagleRemoteMediaValidation.localFileIsWithinLimit(url)" in new_local
 assert "EagleRemoteMediaValidation.imageDataIsWithinLimit(data)" in new_local
 projected = projected.replace(new_local, old_local, 1)
+bounded_download = '''                let (file, response) = try await EagleBoundedDownloadedData.fetchFile(
+                    request, maximumBytes: EagleRemoteMediaValidation.maximumBytes
+                )'''
+assert projected.count(bounded_download) == 1
+projected = projected.replace(
+    bounded_download,
+    "                let (file, response) = try await URLSession.shared.download(for: request)",
+    1,
+)
+bounded_size = "size > 0, size <= EagleRemoteMediaValidation.maximumBytes"
+assert projected.count(bounded_size) == 1
+projected = projected.replace(bounded_size, "size > 0, size <= 40 * 1024 * 1024", 1)
 new_remote = "                guard EagleRemoteMediaValidation.imageDataIsWithinLimit(data) else {"
 old_remote = ("                guard let source = CGImageSourceCreateWithData(data as CFData, nil),\n"
               "                      CGImageSourceGetCount(source) > 0 else {")
@@ -69,5 +81,5 @@ assert current_view.count("EagleRemoteMediaLoader.clearCache()") == 1
 assert all(name not in adapter for name in (
     "laramgr", "EagleAccessManager", "DarkSword", "RemoteCall", "LaraL10n", "SwiftUI", "WebKit",
 )), "Eagle-owned loader gained a screen or native engine dependency"
-print("PASS: media requests, cache limits, retries and cancellation match Eagle 1.0.7 outside validation and cached MIME")
+print("PASS: media requests, cache limits and retries preserve Eagle 1.0.7 behavior outside bounded transport, validation and cached MIME")
 print("PASS: owned preview and gallery composition preserve public view behavior and loader wiring")

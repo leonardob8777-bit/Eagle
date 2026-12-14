@@ -26,8 +26,8 @@ HEADER = '''static func prepare(
         fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
             try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)
         },
-        downloadPackage: @escaping @Sendable (URLRequest) async throws -> (URL, URLResponse) = {
-            try await URLSession.shared.download(for: $0)
+        downloadPackage: @escaping @Sendable (URLRequest, Int) async throws -> (URL, URLResponse) = {
+            try await EagleBoundedDownloadedData.fetchFile($0, maximumBytes: $1)
         },
         log: @escaping @Sendable (String) -> Void
     ) async throws -> URL'''
@@ -60,7 +60,7 @@ def injected_block():
         ("static func prepare(theme: IslandLiveTheme? = nil) async throws -> URL", HEADER),
         ("let fm = FileManager.default", "let fm = fileManager()"),
         ("URLSession.shared.data(for: request)", "fetch(request)"),
-        ("URLSession.shared.download(for: request)", "downloadPackage(request)"),
+        ("URLSession.shared.download(for: request)", "downloadPackage(request, manifest.byteCount)"),
         ("manifestData = try Data(contentsOf: savedManifest)",
          "manifestData = try EagleIslandGalleryCatalogLoader.readCachedCatalog(\n                    at: savedManifest, maximumBytes: 32 * 1024\n                )"),
         ("ZipArchive(data: data)", "ZipArchive(data: data, log: log)"),
@@ -86,7 +86,9 @@ def verify_sources(repo):
         (1, "request.timeoutInterval = 20", "request.timeoutInterval = 25"),
         (1, "request.timeoutInterval = 90", "request.timeoutInterval = 20"),
         (1, "data.count <= 32 * 1024", "data.count < 32 * 1024"),
-        (1, "EagleBoundedDownloadedData.fetch", "URLSession.shared.data"),
+        (1, "EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)", "URLSession.shared.data(for: $0)"),
+        (1, "EagleBoundedDownloadedData.fetchFile($0, maximumBytes: $1)", "URLSession.shared.download(for: $0)"),
+        (1, "downloadPackage(request, manifest.byteCount)", "downloadPackage(request, 34 * 1024 * 1024)"),
         (1, "EagleIslandGalleryCatalogLoader.readCachedCatalog", "Data(contentsOf: savedManifest)"),
         (1, "manifest.id == themeID", "true"),
         (1, "size == manifest.byteCount", "size != nil"),
