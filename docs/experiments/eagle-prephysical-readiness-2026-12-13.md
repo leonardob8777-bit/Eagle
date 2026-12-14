@@ -627,6 +627,38 @@ suite completa **363/363** corresponde al commit anterior a estos tres
 cambios; no se repitió porque los laboratorios no se empaquetan y el cambio
 de ruta no modifica su cálculo.
 
+## Revisión nativa posterior del 14 de diciembre
+
+El [laboratorio PAC atómico](eagle-pac-atomic-exception-lab-2026-12-14.md)
+reutiliza el candidato anterior y ensaya fallos de firma PC/LR sin publicar un
+estado parcial ni consumir el derecho Mach de respuesta. Sigue sin ejecutar
+`signState` o `remotepac` reales: los ocho llamadores necesitan una
+continuación firmada y un recibo de excepción antes de cambiar el retorno
+productivo de `void`.
+
+En la [ruta iOS 16 de CPU AST](eagle-ios16-guard-cpu-observation-2026-12-14.md),
+un fixture con la función real reprodujo que una escritura omitida podía
+registrar `observed=0` y devolver `YES`. El retorno ahora refleja el bit de la
+lectura posterior. Sus llamadores usan ese valor solo para el diagnóstico del
+bucle de espera; no cambia la decisión de inyectar, responder o limpiar.
+El hash fijado de `RemoteCall.m` se actualizó después de revisar exactamente
+ese diff. La lectura nativa sigue sin error explícito ni recibo de Restore.
+
+El [sink diagnóstico único de laboratorio](eagle-diagnostic-single-sink-lab-2026-12-14.md)
+prueba escritura síncrona, orden, concurrencia, identidad de archivo y
+cuarentena tras escritura parcial, `EINTR` repetido o recuento inválido. Queda
+fuera de Eagle: faltan captura stdout/stderr, rotación, UI, `getbmhash` y
+recuperación tras `close` ambiguo. Por tanto, no se declaran resueltas las
+advertencias del logger productivo.
+
+Sobre la combinación final, `verify_release_suite.py` terminó **368/368** con
+ocho exclusiones explícitas; incluye los tres gates nuevos y los verificadores
+de simulador. La compilación Release iOS sin firma terminó con código cero y
+el ejecutable es Mach-O `arm64e`. No se generó IPA ni se observó Prepare,
+Apply o Restore en hardware durante esta ronda. El motor alternativo completo,
+el diario validado de kernelcache, los recibos nativos PAC/`EXC_GUARD` y el
+renderer iOS 26 permanecen como puertas pendientes.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
