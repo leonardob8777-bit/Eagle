@@ -156,13 +156,21 @@ nonisolated final class EagleDiagnosticSingleSinkCandidate: @unchecked Sendable 
             if amount < 0 && errno == EINTR {
                 interruptions += 1
                 if interruptions <= 16 { continue }
-                return offset == 0 ? .io(EINTR) : .uncertainWrite(offset, EINTR)
+                if offset == 0 { return .io(EINTR) }
+                uncertainWrite = true
+                return .uncertainWrite(offset, EINTR)
             }
             if amount <= 0 {
                 let error = amount == 0 ? EIO : errno
                 if offset == 0 { return .io(error) }
                 uncertainWrite = true
                 return .uncertainWrite(offset, error)
+            }
+            // A native write cannot report more than requested. An injected
+            // transport that does so has an unknown effect and is quarantined.
+            if amount > bytes.count - offset {
+                uncertainWrite = true
+                return .uncertainWrite(offset, EPROTO)
             }
             offset += amount
             interruptions = 0

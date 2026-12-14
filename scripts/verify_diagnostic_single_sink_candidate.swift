@@ -166,13 +166,18 @@ private func checkUnsafePaths(_ root: URL) throws {
 nonisolated private final class PartialWriter: @unchecked Sendable {
     private let lock = NSLock()
     private var calls = 0
+    private let interruptedAfterPrefix: Bool
+
+    init(interruptedAfterPrefix: Bool = false) {
+        self.interruptedAfterPrefix = interruptedAfterPrefix
+    }
 
     func write(_ descriptor: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
         lock.lock()
         defer { lock.unlock() }
         calls += 1
         if calls == 1 { return Darwin.write(descriptor, bytes, min(3, count)) }
-        errno = EIO
+        errno = interruptedAfterPrefix ? EINTR : EIO
         return -1
     }
 }
@@ -182,7 +187,10 @@ private func checkWriteFailures(_ root: URL) throws {
     let clean = root.appendingPathComponent("clean")
     let partial = root.appendingPathComponent("partial")
     let interrupted = root.appendingPathComponent("interrupted")
-    for directory in [clean, partial, interrupted] {
+    let partialInterrupted = root.appendingPathComponent("partial-interrupted")
+    let invalidCount = root.appendingPathComponent("invalid-count")
+    for directory in [clean, partial, interrupted, partialInterrupted,
+                      invalidCount] {
         try fm.createDirectory(at: directory, withIntermediateDirectories: false)
     }
     let cleanSink = EagleDiagnosticSingleSinkCandidate(directory: clean,
@@ -213,7 +221,31 @@ private func checkWriteFailures(_ root: URL) throws {
     require(interruptedSink.append("bounded") == .io(EINTR) &&
             interruptedSink.drainForPresentation().isEmpty,
             "repeated EINTR was not bounded")
-    print("PASS: clean, partial and repeated-interruption errors stay distinct and bounded")
+
+    let partialInterruptWriter = PartialWriter(interruptedAfterPrefix: true)
+    let partialInterruptedSink = EagleDiagnosticSingleSinkCandidate(
+        directory: partialInterrupted,
+        writeChunk: { partialInterruptWriter.write($0, $1, $2) })!
+    require(partialInterruptedSink.open() == .ready,
+            "partial-interrupted fixture did not open")
+    require(partialInterruptedSink.append("partial") == .uncertainWrite(3, EINTR),
+            "partial write followed by repeated EINTR was not uncertain")
+    require(partialInterruptedSink.append("no-blind-retry") == .writeUncertain,
+            "partial EINTR did not quarantine subsequent append")
+    let partialInterruptedText = try String(
+        contentsOf: partialInterrupted.appendingPathComponent("eagle.log"),
+        encoding: .utf8
+    )
+    require(partialInterruptedText == "par", "partial EINTR changed bytes")
+
+    let invalidCountSink = EagleDiagnosticSingleSinkCandidate(directory: invalidCount,
+        writeChunk: { _, _, count in count + 1 })!
+    require(invalidCountSink.open() == .ready, "invalid-count fixture did not open")
+    require(invalidCountSink.append("invalid") == .uncertainWrite(0, EPROTO),
+            "invalid transport count was accepted")
+    require(invalidCountSink.append("no-blind-retry") == .writeUncertain,
+            "invalid count did not quarantine subsequent append")
+    print("PASS: clean, partial, interrupted and invalid-count errors stay distinct and bounded")
 }
 
 @main private enum CheckSingleSink {

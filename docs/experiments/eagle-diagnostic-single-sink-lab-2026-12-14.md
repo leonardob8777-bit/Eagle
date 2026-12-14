@@ -49,7 +49,9 @@ concurrencia, tratando advertencias como errores. Pasaron:
 - Fallo de escritura antes del primer byte frente a fallo parcial de tres
   bytes: resultado distinto y ninguna línea falsa en la cola visual. `EINTR`
   repetido termina tras un presupuesto acotado en vez de dejar el worker
-  ocupado indefinidamente.
+  ocupado indefinidamente; si ya se escribieron bytes, conserva la cuarentena.
+  Un transporte inyectado que informa más bytes de los solicitados también
+  queda incierto y bloquea el siguiente append.
 - Comprobación de tipos para iPhoneOS `arm64e` con aislamiento estricto.
 
 ## Límite para integrar
@@ -60,6 +62,16 @@ actualización `@Published` ni el ciclo completo de `EagleDiagnosticLogger`.
 Tampoco se ha medido una escritura real desde Prepare en iPhone. La ruta
 productiva conserva sus 33 advertencias de aislamiento en el build anterior;
 este laboratorio no intenta silenciarlas.
+
+La identidad de pathname se comprueba antes de escribir o truncar, pero un
+rename externo inmediatamente después puede mover el inode fijado y dejar
+una línea confirmada en un archivo ya desplazado. El prototipo supone un
+directorio privado con escritores cooperativos; no promete atomicidad frente
+a un proceso que renombre a la vez. Además, un `close` que devuelve error deja
+ambiguo si el descriptor sigue abierto. El laboratorio informa el error, pero
+no mantiene aún un recibo de cuarentena que impida reabrir en ese caso. Ese
+recibo y una política de recuperación son obligatorios antes de usarlo como
+único dueño en producción.
 
 La migración debe inyectar **la misma instancia** del sink en el logger visible
 y en `EagleDarkSwordKernelCacheCapture`; crear dos instancias, aunque ambas
