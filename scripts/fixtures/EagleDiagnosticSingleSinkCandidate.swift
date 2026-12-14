@@ -147,12 +147,17 @@ nonisolated final class EagleDiagnosticSingleSinkCandidate: @unchecked Sendable 
         guard sequence < UInt64.max else { return .io(EOVERFLOW) }
         let bytes = Array((message + "\n").utf8)
         var offset = 0
+        var interruptions = 0
         while offset < bytes.count {
             let amount = bytes.withUnsafeBytes { raw in
                 writeChunk(fileFD, raw.baseAddress!.advanced(by: offset),
                            bytes.count - offset)
             }
-            if amount < 0 && errno == EINTR { continue }
+            if amount < 0 && errno == EINTR {
+                interruptions += 1
+                if interruptions <= 16 { continue }
+                return offset == 0 ? .io(EINTR) : .uncertainWrite(offset, EINTR)
+            }
             if amount <= 0 {
                 let error = amount == 0 ? EIO : errno
                 if offset == 0 { return .io(error) }
@@ -160,6 +165,7 @@ nonisolated final class EagleDiagnosticSingleSinkCandidate: @unchecked Sendable 
                 return .uncertainWrite(offset, error)
             }
             offset += amount
+            interruptions = 0
         }
         sequence += 1
         pending.append(EagleSingleSinkEvent(sequence: sequence, message: message))

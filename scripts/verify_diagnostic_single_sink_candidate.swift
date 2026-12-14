@@ -181,7 +181,8 @@ private func checkWriteFailures(_ root: URL) throws {
     let fm = FileManager.default
     let clean = root.appendingPathComponent("clean")
     let partial = root.appendingPathComponent("partial")
-    for directory in [clean, partial] {
+    let interrupted = root.appendingPathComponent("interrupted")
+    for directory in [clean, partial, interrupted] {
         try fm.createDirectory(at: directory, withIntermediateDirectories: false)
     }
     let cleanSink = EagleDiagnosticSingleSinkCandidate(directory: clean,
@@ -205,7 +206,14 @@ private func checkWriteFailures(_ root: URL) throws {
     require(String(data: data, encoding: .utf8) == "par" &&
             partialSink.drainForPresentation().isEmpty,
             "partial bytes were hidden or delivered as a complete line")
-    print("PASS: clean and partial disk errors are distinct; neither reaches UI as success")
+
+    let interruptedSink = EagleDiagnosticSingleSinkCandidate(directory: interrupted,
+        writeChunk: { _, _, _ in errno = EINTR; return -1 })!
+    require(interruptedSink.open() == .ready, "interrupted fixture did not open")
+    require(interruptedSink.append("bounded") == .io(EINTR) &&
+            interruptedSink.drainForPresentation().isEmpty,
+            "repeated EINTR was not bounded")
+    print("PASS: clean, partial and repeated-interruption errors stay distinct and bounded")
 }
 
 @main private enum CheckSingleSink {

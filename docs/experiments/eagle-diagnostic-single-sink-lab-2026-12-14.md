@@ -47,7 +47,9 @@ concurrencia, tratando advertencias como errores. Pasaron:
 - Symlink, hardlink, enlace duro añadido tras abrir y FIFO rechazados sin
   modificar el archivo ajeno.
 - Fallo de escritura antes del primer byte frente a fallo parcial de tres
-  bytes: resultado distinto y ninguna línea falsa en la cola visual.
+  bytes: resultado distinto y ninguna línea falsa en la cola visual. `EINTR`
+  repetido termina tras un presupuesto acotado en vez de dejar el worker
+  ocupado indefinidamente.
 - Comprobación de tipos para iPhoneOS `arm64e` con aislamiento estricto.
 
 ## Límite para integrar
