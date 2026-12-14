@@ -55,7 +55,7 @@ static mach_port_t mach_task_self_ = 1;
 static uint64_t g_rc_paciagadget;
 static uint64_t gadgetResult;
 static uint64_t returnedSignature;
-static bool createThreadFails, allocationFails;
+static bool createThreadFails, createExceptionPortFails, allocationFails;
 static int createCalls, allocationCalls, terminateCalls, destructCalls;
 static int freeCalls, exceptionPortCalls, stateCalls, resumeCalls, waitCalls;
 
@@ -73,6 +73,7 @@ static uint64_t pacia(uint64_t address, uint64_t modifier) {
 static kern_return_t thread_create(mach_port_t task, mach_port_t *out) {
     assert(task == 1 && out && *out == MACH_PORT_NULL);
     assert(allocationCalls == 1 && "Stack must exist before creating a thread");
+    assert(exceptionPortCalls == 1 && "Exception port must exist before creating a thread");
     createCalls++;
     if (createThreadFails) return 5;
     *out = 9;
@@ -96,7 +97,11 @@ static void *controlled_malloc(size_t size) {
     return allocationFails ? NULL : malloc(size);
 }
 static void controlled_free(void *value) { freeCalls++; free(value); }
-static mach_port_t createexcport(void) { exceptionPortCalls++; return 8; }
+static mach_port_t createexcport(void) {
+    assert(allocationCalls == 1 && createCalls == 0);
+    exceptionPortCalls++;
+    return createExceptionPortFails ? MACH_PORT_NULL : 8;
+}
 static kern_return_t thread_set_exception_ports(mach_port_t thread, int mask,
         mach_port_t port, int behavior, int flavor) {
     assert(thread == 9 && mask == EXC_MASK_BAD_ACCESS && port == 8);
@@ -139,7 +144,7 @@ static void reset(void) {
     g_rc_paciagadget = 0;
     gadgetResult = 0x1234;
     returnedSignature = 0xDEADBEEF;
-    createThreadFails = allocationFails = false;
+    createThreadFails = createExceptionPortFails = allocationFails = false;
     createCalls = allocationCalls = terminateCalls = destructCalls = 0;
     freeCalls = exceptionPortCalls = stateCalls = resumeCalls = waitCalls = 0;
 }
@@ -154,13 +159,20 @@ int main(void) {
     createThreadFails = true;
     assert(remotepac(0x100, 0x200, 3) == 0);
     assert(createCalls == 1 && allocationCalls == 1 && terminateCalls == 0);
-    assert(freeCalls == 1 && exceptionPortCalls == 0);
+    assert(freeCalls == 1 && exceptionPortCalls == 1 && destructCalls == 1);
 
     reset();
     allocationFails = true;
     assert(remotepac(0x100, 0x200, 3) == 0);
     assert(createCalls == 0 && allocationCalls == 1 && terminateCalls == 0);
     assert(exceptionPortCalls == 0 && destructCalls == 0 && freeCalls == 0);
+    assert(stateCalls == 0 && resumeCalls == 0 && waitCalls == 0);
+
+    reset();
+    createExceptionPortFails = true;
+    assert(remotepac(0x100, 0x200, 3) == 0);
+    assert(createCalls == 0 && allocationCalls == 1 && terminateCalls == 0);
+    assert(exceptionPortCalls == 1 && destructCalls == 0 && freeCalls == 1);
     assert(stateCalls == 0 && resumeCalls == 0 && waitCalls == 0);
 
     reset();
@@ -173,7 +185,7 @@ int main(void) {
     returnedSignature = UINT64_MAX;
     assert(remotepac(0x100, 0x200, 3) == UINT64_MAX);
     assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
-    puts("PASS: PAC helper allocates before thread creation, avoids a thread on OOM, and preserves success");
+    puts("PASS: PAC helper allocates stack and exception port before thread creation, cleans early failures, and preserves success");
     return 0;
 }
 '''
