@@ -615,3 +615,33 @@ del valor esperado y verificación bajo el mismo mutex; incluso entonces
 queda la carrera con otros cambios del kernel en ese bloque. No se cambió
 esa primitiva heredada ni se automatizó la restauración de `task_exc_guard`
 en esta revisión.
+
+### Decimotercera revisión: escritura comprobada del guard
+
+La rama `experiment/eagle-guard-checked-write` incorpora una operación
+específica para `task_exc_guard`. La lectura inicial de cuatro bytes informa
+si falla. Cuando los bits ya tienen el valor requerido, se evita la escritura.
+Cuando deben cambiar, la operación adquiere una sola vez el mutex KRW,
+selecciona el destino, exige una lectura completa de 32 bytes, compara el
+campo con el valor esperado, modifica sus cuatro bytes y verifica una lectura
+exacta del resultado. Si la lectura previa falla o es corta, no escribe el
+bloque. Un fallo posterior conserva la cuarentena del motor porque la
+escritura pudo haber ocurrido aunque el transporte informe error.
+
+La operación todavía usa la primitiva de escritura de 32 bytes que ofrece
+DarkSword. El mutex evita interferencia entre operaciones KRW de Eagle, pero
+no impide que el kernel cambie campos vecinos entre la lectura y la escritura.
+Por eso esta revisión reduce una corrupción posible por datos sin inicializar
+sin afirmar que la escritura es atómica o que el guard vuelve a su estado
+original. Las otras llamadas heredadas a `ds_kwrite32` siguen pendientes de
+auditoría individual; cambiar su contrato global sin revisar cada uso podría
+introducir regresiones.
+
+Compiló `Eagle` Release para iOS `arm64e` sin firma. Pasaron
+`verify_darksword_checked_write.py`, los dos verificadores de adquisición
+inicial de RemoteCall, `verify_darksword_checked_read.py`,
+`verify_eagle_log_files.py`, `verify_eagle_native_names.py` y
+`verify_eagle_engine_native_boundary.py`. La prueba de escritura inyecta
+fallos de selección, lectura, escritura y verificación en sockets simulados,
+además de comprobar el caso sin escritura y el mutex con dos hilos. No
+ejecuta DarkSword ni lee el kernel de un dispositivo.

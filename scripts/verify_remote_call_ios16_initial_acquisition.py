@@ -81,9 +81,11 @@ static const mach_port_t selfMachPort = 14;
 typedef enum {
     FaultNone,
     FaultGuardRead,
+    FaultGuardReadThrow,
     FaultGuardWrite,
     FaultGuardVerify,
     FaultGuardVerifyMismatch,
+    FaultGuardAlreadyConfigured,
     FaultSelfTaskNull,
     FaultPortObjectFirstThrow,
     FaultPortObjectSecondThrow,
@@ -117,23 +119,29 @@ static void injected(const char *stage) {
                                  userInfo:nil];
 }
 static bool rc_is_kernel_ptr(uint64_t value) { return value == taskAddress; }
+static bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
+    assert(address == taskAddress + off_task_task_exc_guard);
+    assert(out && size == sizeof(guardValue));
+    guardReads++;
+    if (fault == FaultGuardReadThrow) injected("guard read");
+    if (fault == FaultGuardRead) return false;
+    memcpy(out, &guardValue, sizeof(guardValue));
+    return true;
+}
 static uint32_t ds_kread32(uint64_t address) {
-    if (address == taskAddress + off_task_task_exc_guard) {
-        guardReads++;
-        if ((fault == FaultGuardRead && guardReads == 1) ||
-            (fault == FaultGuardVerify && guardReads == 2)) injected("guard read");
-        if (fault == FaultGuardVerifyMismatch && guardReads == 2) return 0;
-        return guardValue;
-    }
     assert(address == selfThreadAddress + off_thread_ctid);
     if (fault == FaultSelfCtidThrow) injected("self ctid");
     return 7;
 }
-static void ds_kwrite32(uint64_t address, uint32_t value) {
+static bool ds_kwrite32_checked_compare(uint64_t address, uint32_t expected,
+                                        uint32_t desired) {
     assert(address == taskAddress + off_task_task_exc_guard);
+    assert(expected == guardValue && desired == RC_TASK_EXC_GUARD_MP_DELIVER);
     guardWrites++;
-    guardValue = value;
-    if (fault == FaultGuardWrite) injected("guard write");
+    if (fault == FaultGuardWrite) return false;
+    guardValue = desired;
+    if (fault == FaultGuardVerify) injected("guard verify");
+    return fault != FaultGuardVerifyMismatch;
 }
 static uint64_t ds_kread64(uint64_t address) {
     assert(address == dummyAddress + off_thread_t_tro);
@@ -261,7 +269,9 @@ static void reset(Fault next, bool failCancel) {
     cancelFails = failCancel;
     createPorts = destructPorts = cancelThreads = deallocatePorts = 0;
     guardReads = guardWrites = objectReads = kobjectReads = errorRecords = 0;
-    guardValue = RC_TASK_EXC_GUARD_MP_CORPSE | RC_TASK_EXC_GUARD_MP_FATAL;
+    guardValue = next == FaultGuardAlreadyConfigured
+        ? RC_TASK_EXC_GUARD_MP_DELIVER
+        : RC_TASK_EXC_GUARD_MP_CORPSE | RC_TASK_EXC_GUARD_MP_FATAL;
     destructed[0] = destructed[1] = MACH_PORT_NULL;
 }
 
@@ -283,11 +293,13 @@ static void check(Fault next, bool failCancel, bool shouldThrow,
     }
     assert(didThrow == shouldThrow);
     assert(call->_excGuardPreparationAttempted);
-    if (next == FaultNone) {
+    if (next == FaultNone || next == FaultGuardAlreadyConfigured) {
         assert(!didThrow && result == 0);
         assert(!failCancel);
         assert(destructPorts == 0 && cancelThreads == 0 && deallocatePorts == 1);
-        assert(guardWrites == 1 && guardValue == RC_TASK_EXC_GUARD_MP_DELIVER);
+        assert(guardReads == 1);
+        assert(guardWrites == (next == FaultNone ? 1 : 0));
+        assert(guardValue == RC_TASK_EXC_GUARD_MP_DELIVER);
         assert(call->_firstExceptionPort == 11 && call->_secondExceptionPort == 12);
         assert(call->_firstExceptionPortAddr == 0x1000B &&
                call->_secondExceptionPortAddr == 0x1000C);
@@ -322,10 +334,12 @@ static void check(Fault next, bool failCancel, bool shouldThrow,
 int main(void) {
     @autoreleasepool {
         check(FaultNone, false, false, 0, 1);
-        check(FaultGuardRead, false, true, 0, 0);
-        check(FaultGuardWrite, false, true, 0, 0);
+        check(FaultGuardRead, false, false, 0, 0);
+        check(FaultGuardReadThrow, false, true, 0, 0);
+        check(FaultGuardWrite, false, false, 0, 0);
         check(FaultGuardVerify, false, true, 0, 0);
         check(FaultGuardVerifyMismatch, false, false, 0, 0);
+        check(FaultGuardAlreadyConfigured, false, false, 0, 1);
         check(FaultSelfTaskNull, false, false, 0, 0);
         check(FaultPortObjectFirstThrow, false, true, 0, 0);
         check(FaultPortObjectSecondThrow, false, true, 0, 0);

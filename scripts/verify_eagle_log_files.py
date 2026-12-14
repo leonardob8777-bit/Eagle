@@ -125,6 +125,56 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
 '''
             reviewed = once(reviewed, "uint32_t ds_kread32(uint64_t address) {",
                             checked_public + "uint32_t ds_kread32(uint64_t address) {")
+            checked_compare_write = '''bool ds_kwrite32_checked_compare(uint64_t address, uint32_t expected, uint32_t desired) {
+    if (!g_ds_ready || control_socket < 0 || rw_socket < 0 ||
+        (address & (sizeof(uint32_t) - 1)) != 0 ||
+        address > UINT64_MAX - (EARLY_KRW_LENGTH - 1) ||
+        !ds_isvalid(address) || !ds_isvalid(address + EARLY_KRW_LENGTH - 1)) {
+        return false;
+    }
+
+    uint8_t target[EARLY_KRW_LENGTH] = {0};
+    uint8_t block[EARLY_KRW_LENGTH] = {0};
+    uint8_t readback[sizeof(uint32_t)] = {0};
+    memcpy(target, &address, sizeof(address));
+    if (pthread_mutex_lock(&krwLock) != 0) return false;
+
+    bool success = false;
+    do {
+        if (setsockopt(control_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                       target, (socklen_t)EARLY_KRW_LENGTH) != 0) break;
+        socklen_t blockLength = (socklen_t)EARLY_KRW_LENGTH;
+        if (getsockopt(rw_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                       block, &blockLength) != 0 ||
+            blockLength != (socklen_t)EARLY_KRW_LENGTH) break;
+
+        uint32_t observed = 0;
+        memcpy(&observed, block, sizeof(observed));
+        if (observed != expected) break;
+        if (observed != desired) {
+            memcpy(block, &desired, sizeof(desired));
+            if (setsockopt(rw_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                           block, (socklen_t)EARLY_KRW_LENGTH) != 0) break;
+        }
+
+        if (setsockopt(control_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                       target, (socklen_t)EARLY_KRW_LENGTH) != 0) break;
+        socklen_t readbackLength = (socklen_t)sizeof(readback);
+        if (getsockopt(rw_socket, IPPROTO_ICMPV6, ICMP6_FILTER,
+                       readback, &readbackLength) != 0 ||
+            readbackLength != (socklen_t)sizeof(readback)) break;
+        uint32_t verified = 0;
+        memcpy(&verified, readback, sizeof(verified));
+        success = verified == desired;
+    } while (false);
+
+    if (pthread_mutex_unlock(&krwLock) != 0) return false;
+    return success;
+}
+
+'''
+            reviewed = once(reviewed, "void ds_kwrite16(uint64_t addr, uint16_t val) {",
+                            checked_compare_write + "void ds_kwrite16(uint64_t addr, uint16_t val) {")
         assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
