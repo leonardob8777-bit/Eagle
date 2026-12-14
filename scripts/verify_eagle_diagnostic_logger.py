@@ -190,6 +190,48 @@ def project_utf8_log_stream(expected, owned):
     return once(expected, old, new)
 
 
+def project_output_lifecycle_lock(expected):
+    """Serialize the saved stdout descriptor with log writes and capture stop."""
+    expected = once(expected, "    private let rawDecodeLock = NSLock()\n",
+                    "    private let rawDecodeLock = NSLock()\n"
+                    "    // capture/stop may be requested on different queues by old callers.\n"
+                    "    // Hold this across pipe teardown, always before fileLock.\n"
+                    "    private let captureLock = NSLock()\n")
+    expected = once(expected, "    func capture() {\n        if stdoutpipe != nil { return }",
+                    "    func capture() {\n        captureLock.lock()\n"
+                    "        defer { captureLock.unlock() }\n        fileLock.lock()\n"
+                    "        defer { fileLock.unlock() }\n        if stdoutpipe != nil { return }")
+    stop = declaration(expected, "    func stopcapture()")
+    stop = once(stop, "    func stopcapture() {\n        guard let pipe = stdoutpipe else { return }",
+                "    func stopcapture() {\n        captureLock.lock()\n"
+                "        defer { captureLock.unlock() }\n        guard let pipe = stdoutpipe else { return }")
+    stop = once(stop, "        pipe.fileHandleForReading.readabilityHandler = nil",
+                "        pipe.fileHandleForReading.readabilityHandler = nil\n"
+                "        fileLock.lock()")
+    stop = once(stop, "        try? pipe.fileHandleForWriting.close()\n"
+                "        try? pipe.fileHandleForReading.close()\n        stdoutpipe = nil",
+                "        stdoutpipe = nil")
+    stop = once(stop, "        fileLock.lock()\n        defer { fileLock.unlock() }\n"
+                "        if let handle = logfilehandle {",
+                "        if let handle = logfilehandle {")
+    stop = once(stop, "            logfilehandle = nil\n        }",
+                "            logfilehandle = nil\n        }\n        fileLock.unlock()\n\n"
+                "        // A queued readability callback may still be writing to the log.\n"
+                "        // Close pipe handles after releasing the file/output lock so it cannot\n"
+                "        // wait for a callback that is waiting for this lock.\n"
+                "        try? pipe.fileHandleForWriting.close()\n"
+                "        try? pipe.fileHandleForReading.close()")
+    expected = once(expected, declaration(expected, "    func stopcapture()"), stop)
+    expected = once(expected, "    private func emit(_ message: String) {\n"
+                    "        if shouldignore(message) { return }\n"
+                    "        guard ogstdout != -1 else { return }",
+                    "    private func emit(_ message: String) {\n"
+                    "        if shouldignore(message) { return }\n"
+                    "        fileLock.lock()\n        defer { fileLock.unlock() }\n"
+                    "        guard ogstdout != -1 else { return }")
+    return expected
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -324,9 +366,9 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_utf8_log_stream(
+    assert owned == project_output_lifecycle_lock(project_utf8_log_stream(
         project_safe_log_file_access(project_file_logging(previous), owned), owned
-    ), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
+    )), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
@@ -468,7 +510,8 @@ def main():
             "-o", str(executable),
         ])
         for mode in ("stream-decoder", "presentation", "rotation", "unsafe-paths",
-                     "owned-capture", "public-capture"):
+                     "owned-capture", "public-capture", "concurrent-output",
+                     "competing-lifecycle"):
             fixture = work / mode
             fixture.mkdir()
             run([str(executable), mode, str(fixture)])

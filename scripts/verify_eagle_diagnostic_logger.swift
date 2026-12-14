@@ -297,6 +297,100 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         print("PASS: \(publicReference ? "public" : "owned") fixture-only stdout/stderr, partial lines, filtering, stop/reopen and descriptor restoration")
     }
 
+    static func concurrentOutput(_ root: URL) async throws {
+        let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: root)
+        logger.clear()
+        await drain()
+        let workers = DispatchQueue(label: "eagle.logger.fixture", attributes: .concurrent)
+        let group = DispatchGroup()
+        for cycle in 0..<12 {
+            logger.capture()
+            for event in 0..<4 {
+                group.enter()
+                workers.async {
+                    logger.log("concurrent \(cycle)-\(event)")
+                    group.leave()
+                }
+            }
+            logger.stopcapture()
+        }
+        await withCheckedContinuation { continuation in
+            group.notify(queue: .global()) { continuation.resume() }
+        }
+        logger.capture()
+        logger.log("final synchronous record")
+        let recordedBeforeStop = try text(root)
+        precondition(recordedBeforeStop.contains("final synchronous record\n"),
+                     "A successful log() returned before its file write")
+        logger.stopcapture()
+        await drain()
+        precondition(fcntl(STDOUT_FILENO, F_GETFD) != -1 && fcntl(STDERR_FILENO, F_GETFD) != -1,
+                     "Concurrent stop closed a process descriptor")
+
+        let blocked = try directory(root, "blocked")
+        let victim = blocked.appendingPathComponent("victim.txt")
+        try Data("KEEP ME".utf8).write(to: victim)
+        try FileManager.default.createSymbolicLink(
+            at: EagleLogFiles(directory: blocked).current, withDestinationURL: victim
+        )
+        let unsafe = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: blocked)
+        unsafe.capture()
+        group.enter()
+        workers.async {
+            unsafe.log("blocked concurrent write")
+            group.leave()
+        }
+        unsafe.stopcapture()
+        await withCheckedContinuation { continuation in
+            group.notify(queue: .global()) { continuation.resume() }
+        }
+        let victimAfter = try Data(contentsOf: victim)
+        precondition(victimAfter == Data("KEEP ME".utf8),
+                     "Concurrent logging followed a blocked log path")
+        print("PASS: concurrent log/capture/stop keeps descriptors usable, synchronous file writes and blocked paths intact")
+    }
+
+    static func competingStopAndRecapture(_ root: URL) throws {
+        let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: root)
+        logger.capture()
+        guard let gate = Mirror(reflecting: logger).descendant("captureLock") as? NSLock,
+              let firstPipe = Mirror(reflecting: logger).descendant("stdoutpipe") as? Pipe else {
+            preconditionFailure("Production capture gate or active pipe missing")
+        }
+        gate.lock()
+        let started = DispatchGroup()
+        let finished = DispatchGroup()
+        let workers = DispatchQueue(label: "eagle.logger.lifecycle", attributes: .concurrent)
+        for operation in 0..<3 {
+            started.enter()
+            finished.enter()
+            workers.async {
+                started.leave()
+                if operation == 2 { logger.capture() }
+                else { logger.stopcapture() }
+                finished.leave()
+            }
+        }
+        started.wait()
+        precondition(finished.wait(timeout: .now() + .milliseconds(50)) == .timedOut,
+                     "A competing stop or capture bypassed the lifecycle gate")
+        guard let currentPipe = Mirror(reflecting: logger).descendant("stdoutpipe") as? Pipe else {
+            preconditionFailure("A competing stop removed the active pipe while gated")
+        }
+        precondition(currentPipe === firstPipe, "A competing capture replaced the active pipe while gated")
+        gate.unlock()
+        finished.wait()
+        logger.capture()
+        logger.log("after competing lifecycle")
+        logger.stopcapture()
+        let recorded = try text(root)
+        precondition(recorded.contains("after competing lifecycle\n"),
+                     "A completed log was lost after competing lifecycle calls")
+        precondition(fcntl(STDOUT_FILENO, F_GETFD) != -1 && fcntl(STDERR_FILENO, F_GETFD) != -1,
+                     "Competing lifecycle calls closed stdout or stderr")
+        print("PASS: two competing stops and recapture cannot cross the locked lifecycle or close the next pipe")
+    }
+
     static func main() async throws {
         let mode = CommandLine.arguments[1]
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
@@ -310,6 +404,8 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         case "unsafe-paths": try await unsafePaths(root)
         case "owned-capture": try await capture(root, publicReference: false)
         case "public-capture": try await capture(root, publicReference: true)
+        case "concurrent-output": try await concurrentOutput(root)
+        case "competing-lifecycle": try competingStopAndRecapture(root)
         default: preconditionFailure("Unknown fixture mode")
         }
     }

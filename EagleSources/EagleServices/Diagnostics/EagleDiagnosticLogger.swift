@@ -46,6 +46,9 @@ class EagleDiagnosticLogger: ObservableObject {
     private var stdoutpipe: Pipe?
     private var rawDecoder = EagleLogStreamDecoder()
     private let rawDecodeLock = NSLock()
+    // capture/stop may be requested on different queues by old callers.
+    // Hold this across pipe teardown, always before fileLock.
+    private let captureLock = NSLock()
     private var ogstdout: Int32 = -1
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
@@ -232,6 +235,10 @@ class EagleDiagnosticLogger: ObservableObject {
     }
 
     func capture() {
+        captureLock.lock()
+        defer { captureLock.unlock() }
+        fileLock.lock()
+        defer { fileLock.unlock() }
         if stdoutpipe != nil { return }
         reopenlogfileondemand()
 
@@ -255,8 +262,11 @@ class EagleDiagnosticLogger: ObservableObject {
     }
 
     func stopcapture() {
+        captureLock.lock()
+        defer { captureLock.unlock() }
         guard let pipe = stdoutpipe else { return }
         pipe.fileHandleForReading.readabilityHandler = nil
+        fileLock.lock()
 
         if ogstdout != -1 {
             dup2(ogstdout, STDOUT_FILENO)
@@ -269,17 +279,20 @@ class EagleDiagnosticLogger: ObservableObject {
             ogstderr = -1
         }
 
-        try? pipe.fileHandleForWriting.close()
-        try? pipe.fileHandleForReading.close()
         stdoutpipe = nil
 
-        fileLock.lock()
-        defer { fileLock.unlock() }
         if let handle = logfilehandle {
             try? handle.synchronize()
             try? handle.close()
             logfilehandle = nil
         }
+        fileLock.unlock()
+
+        // A queued readability callback may still be writing to the log.
+        // Close pipe handles after releasing the file/output lock so it cannot
+        // wait for a callback that is waiting for this lock.
+        try? pipe.fileHandleForWriting.close()
+        try? pipe.fileHandleForReading.close()
     }
 
     private func appendraw(_ chunk: Data) {
@@ -301,6 +314,8 @@ class EagleDiagnosticLogger: ObservableObject {
 
     private func emit(_ message: String) {
         if shouldignore(message) { return }
+        fileLock.lock()
+        defer { fileLock.unlock() }
         guard ogstdout != -1 else { return }
         let line = message + "\n"
         line.withCString { ptr in
