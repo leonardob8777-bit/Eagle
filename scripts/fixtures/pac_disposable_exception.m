@@ -1,0 +1,137 @@
+// Disposable macOS Mach exception fixture. Never link into the Eagle target.
+#import <Foundation/Foundation.h>
+#import <mach/mach.h>
+#import <pthread.h>
+#import <stdatomic.h>
+#import <stdint.h>
+#import <stdio.h>
+#import <stdlib.h>
+#import <string.h>
+
+#import "exc.h"
+
+static mach_port_t exception_port = MACH_PORT_NULL;
+static _Atomic int worker_stage = 0;
+static _Atomic uintptr_t continuation_pc = 0;
+
+typedef struct {
+    excmsg original_message;
+    mach_port_t reply_right;
+    mach_port_t receive_port;
+    bool reply_pending;
+} ExceptionReceipt;
+
+static void fail(const char *reason) {
+    fprintf(stderr, "FAIL %s\n", reason);
+    fflush(stderr);
+    _Exit(1);
+}
+
+static void *worker_main(void *arg) {
+    (void)arg;
+    kern_return_t kr = thread_set_exception_ports(pthread_mach_thread_np(pthread_self()),
+        EXC_MASK_BREAKPOINT | EXC_MASK_BAD_INSTRUCTION, exception_port,
+        EXCEPTION_STATE | MACH_EXCEPTION_CODES, ARM_THREAD_STATE64);
+    if (kr != KERN_SUCCESS) fail("thread_set_exception_ports");
+
+    // The local label is a controlled continuation for this disposable process.
+    // It is not an alternative recovery address for a SpringBoard PAC failure.
+    atomic_store(&continuation_pc, (uintptr_t)&&after_trap);
+    atomic_store(&worker_stage, 1);
+    __asm__ volatile("brk #0x1");
+after_trap:
+    atomic_store(&worker_stage, 2);
+    return NULL;
+}
+
+static void check_send_once(mach_port_t name) {
+    mach_port_type_t type = 0;
+    if (mach_port_type(mach_task_self(), name, &type) != KERN_SUCCESS ||
+        !(type & MACH_PORT_TYPE_SEND_ONCE)) fail("reply right was lost");
+    mach_port_urefs_t refs = 0;
+    if (mach_port_get_refs(mach_task_self(), name, MACH_PORT_RIGHT_SEND_ONCE, &refs) != KERN_SUCCESS ||
+        refs != 1) fail("reply right count is not one");
+}
+
+// A fault injector, not an arm64e signer or a copy of RemoteCall.signState.
+static bool simulate_sign_failure(const char *stage,
+    const arm_thread_state64_internal *original, uintptr_t destination,
+    arm_thread_state64_internal *candidate) {
+    *candidate = *original;
+    if (!strcmp(stage, "pc")) return false;
+    candidate->__pc = destination;
+    if (!strcmp(stage, "lr")) return false;
+    fail("unreachable success mode");
+    return false;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2 || (strcmp(argv[1], "pc") && strcmp(argv[1], "lr")))
+        fail("expected pc or lr failure mode");
+
+    exception_port = createexcport(); // Real Eagle exc.m implementation.
+    if (exception_port == MACH_PORT_NULL) fail("createexcport");
+
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, worker_main, NULL) != 0) fail("pthread_create");
+
+    excmsg message = {0};
+    if (!waitexc(exception_port, &message, 5000, false)) fail("waitexc timed out");
+    if (message.Head.msgh_size != offsetof(excmsg, padding) ||
+        message.Head.msgh_id != 2406 ||
+        message.flavor != ARM_THREAD_STATE64 ||
+        message.old_stateCnt != ARM_THREAD_STATE64_COUNT ||
+        (message.exception != EXC_BREAKPOINT && message.exception != EXC_BAD_INSTRUCTION)) {
+        fprintf(stderr, "layout size=%u expected=%zu id=%d flavor=%u count=%u expected=%u exception=%u codeCnt=%u bits=0x%x\n",
+            message.Head.msgh_size, sizeof(excmsg), message.Head.msgh_id,
+            message.flavor, message.old_stateCnt, ARM_THREAD_STATE64_COUNT,
+            message.exception, message.codeCnt, message.Head.msgh_bits);
+        fail("unexpected Mach exception message layout");
+    }
+
+    ExceptionReceipt receipt = {
+        .original_message = message,
+        .reply_right = message.Head.msgh_remote_port,
+        .receive_port = exception_port,
+        .reply_pending = true,
+    };
+    if (receipt.reply_right == MACH_PORT_NULL ||
+        receipt.receive_port != exception_port || atomic_load(&worker_stage) != 1)
+        fail("worker was not suspended at the exception");
+    check_send_once(receipt.reply_right);
+
+    arm_thread_state64_internal candidate;
+    uintptr_t known_continuation = atomic_load(&continuation_pc);
+    if (!known_continuation) fail("missing controlled continuation");
+
+    // Inject a PC or LR signing failure *after receipt*. In the LR case PC
+    // has been changed in a private candidate, never in the received message.
+    bool signing_succeeded = simulate_sign_failure(argv[1],
+        &receipt.original_message.threadState, known_continuation, &candidate);
+    if (signing_succeeded ||
+        (strcmp(argv[1], "pc") == 0 && candidate.__pc != message.threadState.__pc) ||
+        (strcmp(argv[1], "lr") == 0 && candidate.__pc != known_continuation) ||
+        memcmp(&message, &receipt.original_message, sizeof(message)))
+        fail("failed signing published a partial state");
+    if (atomic_load(&worker_stage) != 1) fail("worker resumed before reply");
+    if (!receipt.reply_pending) fail("receipt lost pending reply");
+    check_send_once(receipt.reply_right);
+
+    // Roll back this local test to a known safe continuation. Replaying the
+    // original PC would repeat BRK. This says nothing about a signed iOS trap.
+    arm_thread_state64_internal rollback = receipt.original_message.threadState;
+    rollback.__pc = known_continuation;
+    if (!statereply(&message, &rollback)) fail("statereply failed");
+    receipt.reply_pending = false;
+    if (memcmp(&message, &receipt.original_message, sizeof(message)))
+        fail("reply mutated retained exception message");
+    mach_port_type_t post_type = 0;
+    if (mach_port_type(mach_task_self(), receipt.reply_right, &post_type) == KERN_SUCCESS &&
+        (post_type & MACH_PORT_TYPE_SEND_ONCE)) fail("send-once right survived MOVE_SEND_ONCE");
+    if (statereply(&message, &rollback)) fail("send-once right allowed duplicate reply");
+
+    if (pthread_join(worker, NULL) != 0 || atomic_load(&worker_stage) != 2)
+        fail("worker did not resume at controlled continuation");
+    printf("PASS %s: retained excmsg/send-once, replied once, worker resumed\n", argv[1]);
+    return 0;
+}
