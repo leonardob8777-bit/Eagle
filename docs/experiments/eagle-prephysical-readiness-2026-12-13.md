@@ -419,9 +419,8 @@ La [extracción de video de Composer](eagle-composer-frame-cancel-2026-12-14.md)
 conecta la cancelación de la tarea al generador, resuelve su continuación una
 sola vez, ignora callbacks repetidos o tardíos y libera el lote aun si el
 generador retiene un callback. El fixture cubre 64 carreras entre respuesta y
-cancelación. En un video sin cancelación, una ausencia de callbacks de
-AVFoundation todavía puede dejar la espera pendiente; el comportamiento real
-de PhotosPicker y AVFoundation requiere prueba física.
+cancelación. La ronda posterior añade un plazo a la ausencia de callbacks;
+el comportamiento real de PhotosPicker y AVFoundation requiere prueba física.
 
 Los borrados de archivos por identidad todavía tienen una ventana POSIX entre
 comprobar la identidad y borrar. Se usan rutas privadas aleatorias y la
@@ -440,7 +439,45 @@ y privada `EAGLE_A18_PREPARE_LAB`; `file` identificó ambas como Mach-O
 `libgrabkernel2`. Una revisión independiente no encontró un bloqueo nuevo
 en esta combinación. Permanecen las advertencias previas del logger sobre
 aislamiento de actor, sin cambio de comportamiento verificado. No se creó IPA
-ni se ejecutaron Prepare, Apply o Restore en un iPhone durante esta ronda.
+ni se ejecutaron Prepare, Apply o Restore en un iPhone durante esa ronda.
+
+## Ronda de vistas previas y plazos
+
+El explorador de archivos decodifica las imágenes para vista previa mediante
+ImageIO. Rechaza entradas mayores de 8 MiB o imágenes fuente por encima de
+64 Mi píxeles y genera una miniatura de hasta 2048 píxeles por lado. El archivo
+original sigue intacto. Un fixture comprimió un PNG de 3200 × 1800 y comprobó
+que la miniatura real era menor; también comprobó entradas corruptas y límites.
+
+La poda de medios importados elimina solo un archivo directo que sigue siendo
+regular, de enlace único y con la identidad observada. Evita el borrado
+recursivo si otro elemento ocupa el mismo nombre. Un fixture conservó un
+directorio con contenido, un hardlink, un recurso activo y un nombre sustituido.
+Todavía hay una ventana POSIX entre comprobar y hacer `unlink`.
+
+El [plazo de extracción de Composer](eagle-composer-frame-timeout-2026-12-14.md)
+cancela la solicitud después de 90 segundos si AVFoundation no entrega todas
+las respuestas. Conserva los fotogramas válidos recibidos y resuelve la espera
+una sola vez. La prueba incluyó silencio, respuestas parciales y 64 carreras.
+El plazo comienza tras solicitar los fotogramas: no acota la carga de duración
+previa ni un posible bloqueo síncrono dentro de la llamada de AVFoundation.
+
+Card lee los PDF para vista previa como datos completos de hasta 16 MiB antes
+de entregarlos a PDFKit. La lectura local usada por respaldo y restauración
+también abre un descriptor sin seguir enlaces y controla el tamaño durante la
+lectura; conserva el fallback VFS de la arquitectura actual. PDFKit todavía
+analiza una miniatura en el actor principal; un PDF mayor de 16 MiB no tendrá
+miniatura. La ruta de Apply ya imponía ese límite. Falta comprobar el
+comportamiento con una tarjeta Wallet real.
+
+La suite completa de esta revisión pasó **357/357**, con ocho exclusiones
+declaradas. La matriz de Prepare pasó **50/50**. Compilaron las variantes
+Release iOS sin firma normal y privada `EAGLE_A18_PREPARE_LAB`; ambos binarios
+son Mach-O `arm64e`. Los dos bundles conservaron `libxpf` y no dependen de
+`libgrabkernel2`. Persisten las advertencias previas de aislamiento del logger
+y la variable sin uso en Laboratorio. Una revisión independiente aprobó los
+cambios de Composer, medios, Card y vista previa de archivos. No se creó IPA
+ni se verificaron Prepare, Apply o Restore en un iPhone en esta revisión.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
