@@ -19,15 +19,18 @@ en `utils.m`. Las dos primeras funciones nombradas `verifykernoffsets` y
 pero siguen siendo entradas compiladas. `init_offsets` sí se ejecuta al abrir
 la app y puede iniciar XPF antes de `emergencyfix...`; la migración tiene que
 cubrir esa ruta además de Prepare y la importación. XPF usa un estado global
-`gXPF`; `xpf_stop` cierra su descriptor y libera mappings. El arranque actual
-no llama a `xpf_stop` inmediatamente después de `init_offsets`, de modo que el
-contrato de vida del descriptor debe revisarse junto con todos los errores.
-En concreto, `init_offsets` obtiene `t1sz_boot` y sale sin cerrar XPF; a
-continuación `emergencyfix...` puede llamar a `resolvekernoffsets` y abrir XPF
-otra vez sobre el mismo estado global. Es una ruta de posible fuga de FD,
-mapping y descompresión por aparición de la vista, aunque no se ha medido en
-un iPhone. Un parche de vida independiente debe probar que el primer XPF se
-cierra después de obtener `t1sz_boot` y antes de la segunda inicialización.
+`gXPF`; `xpf_stop` cierra su descriptor y libera mappings. La auditoría
+encontró que `init_offsets` obtenía `t1sz_boot` y salía sin cerrar XPF; luego
+`emergencyfix...` podía llamar a `resolvekernoffsets` y abrir XPF otra vez
+sobre el estado global. El cambio acotado de esta rama llama a `xpf_stop`
+después de obtener `t1sz_boot`. Los fixtures con la función real comprueban
+inicios/cierres equilibrados en apariciones repetidas. Esto evita esa ruta de
+fuga de FD, mapping y descompresión en el caso exitoso; no mide consumo en
+iPhone ni corrige todas las salidas de error de la biblioteca. El XPF histórico
+tiene retornos de error posteriores a `open`/`mmap` sin llamar a `xpf_stop`;
+la desensambladura del binario incluido tampoco muestra una llamada interna
+a `xpf_stop` en esa entrada. La ruta de fallo de `init_offsets` sigue
+pendiente de una revisión de limpieza de estado parcial de XPF.
 
 ## Fuente y permisos
 

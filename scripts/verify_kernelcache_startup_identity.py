@@ -71,6 +71,7 @@ static NSString *cachePath;
 static int badIdentityMode;
 static int xpfStarts;
 static int xpfReads;
+static int xpfStops;
 static int xpfResult;
 uint32_t PROC_PID_OFFSET;
 uint32_t TASK_TNEXT_OFFSET;
@@ -116,6 +117,7 @@ int xpf_start_with_kernel_path(const char *path) {
 }
 const char *xpf_get_error(void) { return "fixture XPF failure"; }
 uint64_t xpf_gett1szboot(void) { xpfReads++; return 0x23; }
+void xpf_stop(void) { xpfStops++; }
 
 /* REAL_KEY */
 /* REAL_IDENTITY */
@@ -143,18 +145,18 @@ int main(int argc, char **argv) {
         savedIdentity = @"iPhone17,3/22G90";
         assert(!eagle_cached_kernelcache_matches_runtime());
         init_offsets();
-        assert(xpfStarts == 0 && xpfReads == 0);
+        assert(xpfStarts == 0 && xpfReads == 0 && xpfStops == 0);
         assert(PROC_PID_OFFSET == 0x60 && TASK_TNEXT_OFFSET == 0x50 &&
                THREAD_MUPCB_OFFSET == 0xb8);
 
         savedIdentity = nil;
         init_offsets();
-        assert(xpfStarts == 0 && xpfReads == 0);
+        assert(xpfStarts == 0 && xpfReads == 0 && xpfStops == 0);
 
         savedIdentity = @"iPhone17,3/22G91";
         assert(!eagle_cached_kernelcache_matches_runtime());
         init_offsets();
-        assert(xpfStarts == 0 && xpfReads == 0);
+        assert(xpfStarts == 0 && xpfReads == 0 && xpfStops == 0);
         const uint8_t magic[] = {0x30, 0x84, 0, 0, 0, 0};
         assert([[NSData dataWithBytes:magic length:sizeof(magic)]
                 writeToFile:cachePath atomically:YES]);
@@ -164,20 +166,20 @@ int main(int argc, char **argv) {
                        linked.fileSystemRepresentation) == 0);
         cachePath = linked;
         init_offsets();
-        assert(xpfStarts == 0 && xpfReads == 0);
+        assert(xpfStarts == 0 && xpfReads == 0 && xpfStops == 0);
 
         cachePath = [linked substringToIndex:linked.length - 5];
         init_offsets();
-        assert(xpfStarts == 1 && xpfReads == 1);
+        assert(xpfStarts == 1 && xpfReads == 1 && xpfStops == 1);
         const uint8_t macho[] = {0xcf, 0xfa, 0xed, 0xfe, 0, 0};
         assert([[NSData dataWithBytes:macho length:sizeof(macho)]
                 writeToFile:cachePath atomically:YES]);
         assert(eagle_cached_kernelcache_matches_runtime());
         init_offsets();
-        assert(xpfStarts == 2 && xpfReads == 2);
+        assert(xpfStarts == 2 && xpfReads == 2 && xpfStops == 2);
         xpfResult = -1;
         init_offsets();
-        assert(xpfStarts == 3 && xpfReads == 2);
+        assert(xpfStarts == 3 && xpfReads == 2 && xpfStops == 2);
         assert(PROC_PID_OFFSET == 0x60 && TASK_TNEXT_OFFSET == 0x50 &&
                THREAD_MUPCB_OFFSET == 0xb8);
         puts("PASS: stale identity, short or linked cache cannot start XPF; legacy Mach-O still reaches XPF");
