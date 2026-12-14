@@ -86,6 +86,10 @@ private nonisolated final class EagleCustomMediaMask: @unchecked Sendable {
 }
 
 nonisolated enum EagleCustomMediaVideoTimeline {
+    static let framesPerLoop = 17
+    static let framesPerSecond = 6.0
+    static var loopDuration: Double { Double(framesPerLoop) / framesPerSecond }
+
     static func firstFrameSecond(for track: AVAssetTrack, duration: Double) async -> Double {
         guard duration.isFinite, duration > 0,
               let segments = try? await track.load(.segments) else { return 0 }
@@ -105,11 +109,33 @@ nonisolated enum EagleCustomMediaVideoTimeline {
         let relative = (Double(index) / fps).truncatingRemainder(dividingBy: playableDuration)
         return min(first + relative, max(first, duration - 0.001))
     }
+
+    /// The local player and native frame package must begin at the same valid
+    /// video timestamp. Edited movies can have an empty track interval at zero.
+    static func previewLoopRange(assetDuration: CMTime, savedDuration: Double, first: Double) -> CMTimeRange? {
+        guard assetDuration.isNumeric, assetDuration.seconds.isFinite,
+              assetDuration.seconds > 0,
+              assetDuration.seconds <= EagleCustomMediaPolicy.maxDuration,
+              savedDuration.isFinite, savedDuration > 0,
+              savedDuration <= EagleCustomMediaPolicy.maxDuration,
+              first.isFinite, first >= 0 else { return nil }
+        let loadedEnd = CMTimeConvertScale(assetDuration, timescale: 600_000, method: .roundTowardZero)
+        let savedEnd = CMTime(seconds: savedDuration, preferredTimescale: 600_000)
+        let end = CMTimeCompare(loadedEnd, savedEnd) < 0 ? loadedEnd : savedEnd
+        let start = CMTime(seconds: first, preferredTimescale: 600_000)
+        guard CMTimeCompare(start, end) < 0 else { return nil }
+        let available = CMTimeSubtract(end, start)
+        let loop = CMTime(seconds: loopDuration, preferredTimescale: 600_000)
+        return CMTimeRange(
+            start: start,
+            duration: CMTimeCompare(available, loop) < 0 ? available : loop
+        )
+    }
 }
 
 nonisolated enum EagleCustomMediaFrameRenderer {
-    private static let fps = 6.0
-    private static let animatedFrameCount = 17
+    private static let fps = EagleCustomMediaVideoTimeline.framesPerSecond
+    private static let animatedFrameCount = EagleCustomMediaVideoTimeline.framesPerLoop
     private static let maxFrameBytes = 2 * 1_048_576
     private static let maxPackageBytes = 30 * 1_048_576
 
@@ -186,7 +212,7 @@ nonisolated enum EagleCustomMediaFrameRenderer {
         do {
             let animated = asset.kind == .video
             let frameCount = asset.surface == .island || animated ? animatedFrameCount : 1
-            let duration = animated ? Double(animatedFrameCount) / fps : 1
+            let duration = animated ? EagleCustomMediaVideoTimeline.loopDuration : 1
             let imageSource: CGImageSource?
             let generator: AVAssetImageGenerator?
             if animated {

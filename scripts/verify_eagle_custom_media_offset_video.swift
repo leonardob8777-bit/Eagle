@@ -70,12 +70,43 @@ enum OffsetVideoChecks {
         try await makeVideo(at: source)
 
         let movie = AVURLAsset(url: source)
-        let duration = try await movie.load(.duration).seconds
+        let assetDuration = try await movie.load(.duration)
+        let duration = assetDuration.seconds
         guard let track = try await movie.loadTracks(withMediaType: .video).first else {
             fatalError("Fixture has no video track")
         }
         let first = await EagleCustomMediaVideoTimeline.firstFrameSecond(for: track, duration: duration)
         precondition(first >= 0.9 && first < duration, "Fixture needs a leading gap")
+        guard let previewRange = EagleCustomMediaVideoTimeline.previewLoopRange(
+            assetDuration: assetDuration, savedDuration: duration, first: first
+        ) else { fatalError("Preview rejected the playable range") }
+        precondition(abs(previewRange.start.seconds - first) < 0.00001,
+                     "Preview begins before the frame used by Apply")
+        precondition(!CMTimeRangeContainsTime(previewRange, time: .zero),
+                     "Preview must skip the empty track interval")
+        precondition(abs(previewRange.duration.seconds -
+                         min(duration - first, EagleCustomMediaVideoTimeline.loopDuration)) < 0.00001)
+        precondition(CMTimeCompare(previewRange.end, assetDuration) <= 0,
+                     "Player range must fit the loaded asset duration")
+        precondition(EagleCustomMediaVideoTimeline.previewLoopRange(
+            assetDuration: assetDuration, savedDuration: duration, first: duration
+        ) == nil)
+        precondition(EagleCustomMediaVideoTimeline.previewLoopRange(
+            assetDuration: CMTime(seconds: 31, preferredTimescale: 600),
+            savedDuration: duration, first: first
+        ) == nil, "Changed video metadata must not bypass the import duration limit")
+        let previewPlayer = AVQueuePlayer()
+        let previewLooper = AVPlayerLooper(
+            player: previewPlayer, templateItem: AVPlayerItem(asset: movie), timeRange: previewRange
+        )
+        let looperDeadline = Date().addingTimeInterval(2)
+        while previewLooper.status == .unknown && Date() < looperDeadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        precondition(previewLooper.status == .ready && !previewLooper.loopingPlayerItems.isEmpty,
+                     "AVPlayerLooper did not queue the loaded playable range")
+        previewLooper.disableLooping()
+        previewPlayer.removeAllItems()
 
         let prepared = try await EagleCustomMediaImport.video(
             file: EagleCustomMediaTemporaryFile(source), format: .mov
@@ -107,7 +138,7 @@ enum OffsetVideoChecks {
             fatalError("Frame package did not contain a usable PNG")
         }
         precondition(frame.width == 1146 && frame.height == 318)
-        print("PASS: exact import-draft cleanup, bounded video metadata and 17 rendered Dock frames")
+        print("PASS: import cleanup, leading-gap preview range and 17 rendered Dock frames")
     }
 
     private static func expectInvalidDimensions(

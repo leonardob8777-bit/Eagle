@@ -799,27 +799,47 @@ private final class EagleCustomMediaPlayback: ObservableObject {
     let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
     private var currentURL: URL?
+    private var preparation: Task<Void, Never>?
+    private var wantsPlaying = false
 
     func configure(url: URL, duration: Double?) {
         guard currentURL != url else { return }
         stop()
         currentURL = url
         player.isMuted = true
-        let item = AVPlayerItem(url: url)
-        if let duration, duration.isFinite, duration > 0 {
-            let segment = CMTime(seconds: min(duration, 17.0 / 6.0), preferredTimescale: 600)
-            looper = AVPlayerLooper(
-                player: player, templateItem: item,
-                timeRange: CMTimeRange(start: .zero, duration: segment)
+        guard let duration, duration.isFinite, duration > 0 else { return }
+        preparation = Task { [weak self] in
+            let asset = AVURLAsset(url: url)
+            // AVPlayerLooper must receive a duration already loaded from the
+            // current asset; doing this asynchronously keeps the editor live.
+            guard let loadedDuration = try? await asset.load(.duration),
+                  loadedDuration.isNumeric, loadedDuration.seconds.isFinite,
+                  loadedDuration.seconds > 0, !Task.isCancelled,
+                  let tracks = try? await asset.loadTracks(withMediaType: .video),
+                  let track = tracks.first, !Task.isCancelled else { return }
+            let playableDuration = min(duration, loadedDuration.seconds)
+            let first = await EagleCustomMediaVideoTimeline.firstFrameSecond(
+                for: track, duration: playableDuration
             )
+            guard let range = EagleCustomMediaVideoTimeline.previewLoopRange(
+                assetDuration: loadedDuration, savedDuration: duration, first: first
+            ), !Task.isCancelled, let self, self.currentURL == url else { return }
+            self.looper = AVPlayerLooper(
+                player: self.player, templateItem: AVPlayerItem(asset: asset), timeRange: range
+            )
+            if self.wantsPlaying { self.player.play() }
         }
     }
 
     func setPlaying(_ playing: Bool) {
+        wantsPlaying = playing
         if playing && looper != nil { player.play() } else { player.pause() }
     }
 
     func stop() {
+        preparation?.cancel()
+        preparation = nil
+        wantsPlaying = false
         player.pause()
         looper?.disableLooping()
         looper = nil
