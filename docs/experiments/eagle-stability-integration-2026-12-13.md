@@ -1,0 +1,50 @@
+# Integración de estabilidad: estado y próximos recibos
+
+Rama: `integration/eagle-stability-2026-12-13`, derivada de
+`experiment/eagle-native-clean-teardown` (`b61fbf85`). Las ramas originales
+siguen disponibles. Este registro distingue cambios integrados, riesgos
+hallados y pruebas que requieren un dispositivo físico.
+
+## Cambios integrados
+
+- El control de ASLR lee los flags de `launchd` con resultado comprobable,
+  compara el valor previo antes de escribir y exige lectura posterior exacta.
+  Tools indica estado desconocido o error cuando no puede comprobarlo. Véase
+  [la revisión ASLR](eagle-aslr-verified-2026-12-13.md).
+- La [sonda offline de símbolos de iOS 26](ios26-renderer-diagnostic-2026-12-13.md)
+  registra versión, build y hashes de los binarios suministrados, junto con
+  métodos candidatos de Dock y clases de Island. Solo lee archivos locales.
+  Los ejecutores de efectos de iOS 26 permanecen cerrados.
+
+## Riesgos nativos abiertos
+
+| Ruta | Hecho observado | Cambio completo necesario antes de integrarlo |
+| --- | --- | --- |
+| `TaskRop/thread.m:threadsetstate` | Puede dejar `TH_IN_MACH_EXCEPTION` activado si falla `thread_set_state`; en éxito borra un bit que pudo estar activado originalmente. `thread_set_options` no informa si la escritura de 16 bits funcionó. | Guardar el valor original; lectura, comparación, escritura y restauración comprobadas; distinguir éxito, fallo limpio y mutación incierta. Propagar el estado a los dos helpers de RemoteCall y al firmador PAC. |
+| `TaskRop/pac.m:remotepac` y sus consumidores | `signState` puede sustituir un fallo de firma por PC/LR sin firma; otros llamadores consumen directamente el resultado, incluso como puntero de bloque XPC. | Auditar la transacción PAC completa, verificar el cierre del hilo auxiliar y hacer fallar todas las rutas consumidoras ante un resultado incierto antes de modificar `threadsetstate`. |
+| `TaskRop/thread.m:injectguardexc` y `clearguardexc` | Inyección y limpieza de `EXC_GUARD` usan escrituras sin resultado verificable. La limpieza devuelve `void`; sus llamadores pueden seguir con AST pendiente. | Recibos originales por hilo, escrituras comprobadas de 32 y 64 bits, restauración con lectura posterior y cuarentena sin reintento si el resultado es incierto, incluidos los caminos iOS 16. |
+
+Las auditorías aisladas `experiment/eagle-thread-options-restore` y
+`experiment/eagle-guard-exception-verification` no modificaron código: un
+parche local habría dejado consumidores capaces de continuar tras un fallo.
+La expresión `ast &= ~AST_GUARD | 0x80000000` parece extraña, pero su OR no
+cambia el resultado porque `~AST_GUARD` ya conserva el bit alto; no se debe
+atribuirle un fallo por sí sola.
+
+## Puertas que siguen pendientes
+
+1. En un iPhone con **la build exacta de iOS 26.0/26.0.1**, registrar Prepare,
+   el host real de Dock e Island, geometría y formato de la superficie; después
+   probar Apply, lectura posterior, efecto visible y Restore por separado.
+   El runtime Simulator 26.5 solo ofrece pistas de símbolos.
+2. Para un motor alternativo completo, verificar procedencia y permiso de cada
+   archivo y cubrir kernel, VFS, sandbox, RemoteCall, APFS y restauración bajo
+   el contrato `EaglePrepareEngine`. Hoy solo está registrado DarkSword; la
+   admisión de Prepare no prueba independencia ni efectos.
+3. Repetir la aplicación y restauración de las funciones existentes en un
+   dispositivo de control iOS 18 y en cada nueva combinación de modelo/build
+   antes de abrir puertas generales. Un build `arm64e`, los mocks y un reporte
+   de símbolos no acreditan estabilidad física.
+
+No se generó IPA ni se ejecutó Prepare o un efecto en un dispositivo durante
+esta integración.
