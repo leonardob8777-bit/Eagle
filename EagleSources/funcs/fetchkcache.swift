@@ -41,12 +41,53 @@ nonisolated enum EagleKernelCachePublication {
         case recoveryFailed
     }
 
+    enum CaptureCopyResult: Equatable {
+        case complete(Int)
+        case sourceReadFailed
+        case destinationWriteFailed
+        case exceededLimit
+    }
+
     private struct FileIdentity {
         let device: dev_t
         let inode: ino_t
     }
 
-    private static let maximumImportBytes: Int64 = 1_073_741_824
+    // Manual import already enforces this limit. A redirected automatic
+    // capture must also stop while copying, before it fills app storage.
+    static let maximumCacheBytes: Int64 = 1_073_741_824
+
+    static func copyCapture(from source: Int32, to destination: Int32,
+                            maximumBytes: Int64 = maximumCacheBytes) -> CaptureCopyResult {
+        guard maximumBytes > 0 else { return .exceededLimit }
+        var buffer = [UInt8](repeating: 0, count: 0x4000)
+        let bufferSize = buffer.count
+        var totalBytes: Int64 = 0
+        while true {
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(source, $0.baseAddress, bufferSize)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return .sourceReadFailed
+            }
+            if count == 0 { return .complete(Int(totalBytes)) }
+            guard Int64(count) <= maximumBytes - totalBytes else { return .exceededLimit }
+            var written = 0
+            while written < count {
+                let next = buffer.withUnsafeBytes {
+                    Darwin.write(destination, $0.baseAddress!.advanced(by: written), count - written)
+                }
+                if next < 0 {
+                    if errno == EINTR { continue }
+                    return .destinationWriteFailed
+                }
+                guard next > 0 else { return .destinationWriteFailed }
+                written += next
+            }
+            totalBytes += Int64(count)
+        }
+    }
 
     static func backupPath(for destinationPath: String) -> String {
         destinationPath + ".eagle-previous"
@@ -124,9 +165,11 @@ nonisolated enum EagleKernelCachePublication {
 
     static func publish(
         to destinationPath: String,
+        beforePublish: () -> Bool = { true },
         writeStaged: (Int32) -> Int?
     ) -> Bool {
-        publishWithReceipt(to: destinationPath, beforePublish: { true }, writeStaged: writeStaged) != nil
+        publishWithReceipt(to: destinationPath, beforePublish: beforePublish,
+                           writeStaged: writeStaged) != nil
     }
 
     private static func publishWithReceipt(
@@ -206,7 +249,7 @@ nonisolated enum EagleKernelCachePublication {
         guard Darwin.fstat(source, &original) == 0,
               original.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               original.st_size >= 6,
-              original.st_size <= maximumImportBytes else { return .rejected }
+              original.st_size <= maximumCacheBytes else { return .rejected }
 
         var parkedPrevious = false
         guard let identity = publishWithReceipt(
@@ -294,11 +337,6 @@ func fetchkcache() -> Bool {
 
     let fakeread = "/private/preboot/Cryptexes/OS/System/Library/CoreServices/RestoreVersion.plist"
 
-    guard EagleKernelCachePublication.parkExisting(at: outpath) else {
-        globallogger.log("(fetchkcache) could not park the previous kernelcache")
-        return false
-    }
-
     var ogvn: UInt64 = 0
     var ogvd: UInt64 = 0
 
@@ -318,36 +356,30 @@ func fetchkcache() -> Bool {
     }
     defer { close(src) }
 
-    let published = EagleKernelCachePublication.publish(to: outpath) { dst -> Int? in
-        var buffer = [UInt8](repeating: 0, count: 0x4000)
-        let bufferSize = buffer.count
-        var totalBytes = 0
-        while true {
-            let n = buffer.withUnsafeMutableBytes { rawBuffer in
-                Darwin.read(src, rawBuffer.baseAddress!, bufferSize)
+    // Keep the previous active cache in place until the redirected copy is
+    // complete, synced and recognized as IMG4. Oversize or I/O failure must
+    // not park it merely because a capture was attempted.
+    let published = EagleKernelCachePublication.publish(
+        to: outpath,
+        beforePublish: {
+            guard EagleKernelCachePublication.parkExisting(at: outpath) else {
+                globallogger.log("(fetchkcache) could not park the previous kernelcache")
+                return false
             }
-            if n < 0 {
-                if errno == EINTR { continue }
-                globallogger.log("(fetchkcache) failed to read kernelcache")
-                return nil
-            }
-            if n == 0 { return totalBytes }
-
-            var written = 0
-            while written < n {
-                let w = buffer.withUnsafeBytes { rawBuffer in
-                    Darwin.write(dst, rawBuffer.baseAddress!.advanced(by: written), n - written)
-                }
-                if w < 0 && errno == EINTR { continue }
-                if w <= 0 {
-                    globallogger.log("(fetchkcache) failed to write kernelcache")
-                    return nil
-                }
-                written += w
-            }
-            guard totalBytes <= Int.max - n else { return nil }
-            totalBytes += n
+            return true
         }
+    ) { dst -> Int? in
+        switch EagleKernelCachePublication.copyCapture(from: src, to: dst) {
+        case .complete(let bytes):
+            return bytes
+        case .sourceReadFailed:
+            globallogger.log("(fetchkcache) failed to read kernelcache")
+        case .destinationWriteFailed:
+            globallogger.log("(fetchkcache) failed to write kernelcache")
+        case .exceededLimit:
+            globallogger.log("(fetchkcache) kernelcache exceeds the 1 GiB capture limit")
+        }
+        return nil
     }
     guard published else {
         globallogger.log("(fetchkcache) kernelcache capture was not published")

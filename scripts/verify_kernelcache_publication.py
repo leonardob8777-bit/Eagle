@@ -19,8 +19,10 @@ def main() -> None:
     helper = declaration(source, marker)
     assert source.count(helper) == 1
     capture = source.split("func fetchkcache() -> Bool {", 1)[1]
-    assert "EagleKernelCachePublication.publish(to: outpath)" in capture
-    assert capture.index("parkExisting(at: outpath)") < capture.index("vn_fileredirect(")
+    assert "EagleKernelCachePublication.publish(" in capture
+    assert "beforePublish: {" in capture
+    assert capture.index("vn_fileredirect(") < capture.index("parkExisting(at: outpath)")
+    assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
     assert "unlink(outpath)" not in source and "O_TRUNC" not in source
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
