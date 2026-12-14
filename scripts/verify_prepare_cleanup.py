@@ -420,7 +420,7 @@ swift += install_engine.replace(
     'Events.shared.append("engine.install"); prepareEngine = engine',
 ) + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
-swift += block("func run(completion:") + "\n"
+swift += "@discardableResult\n" + block("func run(completion:") + "\n"
 swift += block("func runLab(cacheReservation:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
 swift += block("func sbxescape(cacheReservation existingReservation:") + "\n"
@@ -681,13 +681,14 @@ suspendVFS = scenario == "vfs-pending"
 suspendSandbox = scenario == "sandbox-pending" || scenario == "sandbox-journal"
 let cacheBlocker = scenario == "cache-busy" ? EagleKernelCacheOperation.tryBegin() : nil
 var completions = 0
-manager.run {
+let cacheReserved = manager.run {
     precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
     completions += 1
     completion = $0
 }
 if scenario == "cache-busy" {
-    require(cacheBlocker != nil && completion == false && completions == 1,
+    require(cacheBlocker != nil && !cacheReserved &&
+            completion == false && completions == 1,
             "An active kernelcache owner must reject Prepare")
     require(!Events.shared.all.contains("offsets.init") &&
             !Events.shared.all.contains("armed") && !Events.shared.all.contains("ds_run"),
@@ -698,6 +699,8 @@ if scenario == "cache-busy" {
     print("PASS: cache-busy")
     return
 }
+require(cacheReserved,
+        "A route, lease or native rejection was confused with cache contention")
 if blockedRoute || scenario.hasPrefix("admission-") || scenario == "lease-reject" {
     require(completion == false && completions == 1, "Rejected request must complete synchronously once")
     require(manager.kaccessready && manager.log == "keep log" && manager.prepareAttemptID == "previous",

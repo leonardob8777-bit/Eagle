@@ -76,7 +76,29 @@ struct ContentView: View {
             }) {
                 Button("Run Exploit", action: {
                     guard !isunsupported(), !isdebugged() else { return }
-                    mgr.run()
+                    var returned = false
+                    var rejectedBeforeReturn = false
+                    let cacheReserved = mgr.run { success in
+                        if !returned && !success { rejectedBeforeReturn = true }
+                    }
+                    returned = true
+                    if !cacheReserved {
+                        Alertinator.shared.alert(
+                            title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                            body: EagleLocalization.text(
+                                en: "Another kernelcache operation is running. Try again when it finishes.",
+                                es: "Hay otra operación de kernelcache en curso. Reinténtalo cuando termine."
+                            )
+                        )
+                    } else if rejectedBeforeReturn {
+                        Alertinator.shared.alert(
+                            title: EagleLocalization.text(en: "Prepare", es: "Preparar"),
+                            body: EagleLocalization.text(
+                                en: "The device could not be prepared. You can try again.",
+                                es: "No se pudo preparar el dispositivo. Puedes intentarlo de nuevo."
+                            )
+                        )
+                    }
                 })
                 .disabled(
                     mgr.dsready || mgr.dsrunning || isdebugged() || isunsupported()

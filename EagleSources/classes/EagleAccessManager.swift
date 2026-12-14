@@ -212,10 +212,13 @@ final class EagleAccessManager: ObservableObject {
 
     #endif
 
-    func run(completion: ((Bool) -> Void)? = nil) {
+    /// Returns only whether this request reserved the shared cache/native
+    /// gate. Route, lease and native success are reported by completion.
+    @discardableResult
+    func run(completion: ((Bool) -> Void)? = nil) -> Bool {
         guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
             completion?(false)
-            return
+            return false
         }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
@@ -224,6 +227,7 @@ final class EagleAccessManager: ObservableObject {
             EagleKernelCacheOperation.finish(cacheReservation)
             completion?(result)
         }
+        return true
     }
 
     /// The private lab creates its one-shot journal only after route and
