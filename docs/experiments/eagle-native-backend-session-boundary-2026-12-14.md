@@ -18,7 +18,7 @@ pantalla Tools use un motor implícito, pero no posee la vida del acceso kernel.
 `EagleDarkSwordPrepareEngine.swift` y `darksword.h/m` (línea base: 387). El
 recuento incluye llamadas y declaraciones según la expresión del verificador;
 es una medida de acoplamiento, no de seguridad ni de ejecución. La distribución
-actual es:
+de esa base era:
 
 | Archivo | Recuento | Dependencia que debe cruzar el mismo backend |
 | --- | ---: | --- |
@@ -35,8 +35,15 @@ actual es:
 | `screentime.m` | 2 | RemoteCall a launchd y APFS |
 | `ota.m`, `pe/rc.m` | 1 cada uno | RemoteCall a launchd o preparación remota |
 
+La integración posterior movió la captura completa de kernelcache a una
+capacidad opcional de `EagleDarkSwordPrepareEngine`. El inventario posterior
+baja a **378 llamadas en 13 archivos** fuera del adaptador. La tabla conserva
+el desglose de la base auditada, donde `fetchkcache.swift` aún contribuía tres
+llamadas. El traslado no añade un contexto nativo sustituible ni un cierre de
+KRW comprobado.
+
 El contrato vigente es `EagleCore/Access/EaglePrepareEngine.swift`: exige
-primitivas, VFS, sandbox, tokens y APFS; ASLR es opcional. El registro de
+primitivas, VFS, sandbox, tokens y APFS; ASLR y captura son opcionales. El registro de
 `EagleAdapters/Access/EaglePrepareEngineRegistry.swift` solo construye
 `EagleDarkSwordPrepareEngine` para `.fullPrepare`. Ningún tipo proporciona una
 identidad nativa de sesión, un `close` o un resultado de cierre a esos
@@ -48,7 +55,7 @@ correctamente admisión de éxito físico.
 | Candidato | Dependencia restante o fallo de vida |
 | --- | --- |
 | ASLR | `getaslrstate`/`toggleaslr` en `utils.m` comprueban `ds_is_ready`, llaman a `procbypid(1)` y usan `ds_kread_checked`/`ds_kwrite32_checked_compare`. `procbypid` conserva `cached_launchd_proc` y `cached_self_proc` estáticos sin identidad de intento. El offset `off_proc_p_flag` se comprueba por versión, no por build exacta. Mover solo estas llamadas a una tabla de funciones permitiría que un contexto nuevo usara una dirección del intento anterior. |
-| Captura de kernelcache | `fetchkcache.swift` consulta tres valores `ds_*`, pero el efecto depende de `vn_fileredirect`/`vn_fileunredirect` globales. El [análisis de vnode](eagle-kernelcache-capture-engine-gate-2026-12-13.md) documenta la ausencia de recibo y de restauración comprobable. |
+| Captura de kernelcache | La capacidad opcional ya confina la captura y las tres comprobaciones `ds_*` en el adaptador DarkSword, pero su efecto sigue dependiendo de `vn_fileredirect`/`vn_fileunredirect` globales. El [análisis de vnode](eagle-kernelcache-capture-engine-gate-2026-12-13.md) documenta la ausencia de recibo y de restauración comprobable. |
 | OTA, Screen Time, `pe/rc.m` | Sus 1–2 referencias `ds_*` no representan el trabajo: instancian o dependen de `RemoteCall` y, en los dos primeros casos, de APFS. Suprimir la referencia directa no cambia el backend utilizado. |
 
 Además, `kexploit/darksword.h` exporta `control_socket`, `rw_socket`,

@@ -197,6 +197,13 @@ identificó ambos ejecutables como Mach-O `arm64e`. Esta evidencia valida códig
 y construcción, no Prepare, Apply, Restore ni compatibilidad de efectos en un
 iPhone físico. No se generó un IPA en esta ronda.
 
+La [captura de kernelcache ligada al motor](eagle-kcache-engine-capability-2026-12-14.md)
+mantiene la implementación DarkSword y exige una capacidad seleccionada y una
+reserva vigente en sus tres puntos de uso. Un motor sin esa capacidad falla
+antes de tocar el kernelcache. El inventario directo baja a 378 llamadas
+`ds_*` fuera del adaptador en 13 archivos; el contexto KRW global y
+RemoteCall aún impiden la independencia total.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
@@ -204,7 +211,7 @@ iPhone físico. No se generó un IPA en esta ronda.
 | PAC/RemoteCall | Conectar a Mach los recibos aislados de hilo/puerto/pila y opciones de thread con parada y vida verificables; firma completa antes de publicar PC/LR, recuperación o cuarentena en ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos en `experiment/eagle-pac-state-transaction` aún no están conectados y la escritura nativa modifica bloques de 32 bytes. |
 | `EXC_GUARD` | Recibo por hilo y CPU, escrituras y restauración con lectura posterior, resultado incierto propagado por inyección y limpieza, incluido iOS 16. | Las funciones actuales no verifican todas las escrituras y limpiezas. |
 | Captura de kernelcache | Adquirir y liberar ambos vnodes con semántica verificada por build; una transacción que abarque redirect, copia, restauración, publicación, XPF y backup. | Un puntero de vnode sin referencia puede reciclarse; un `Bool` de escritura no demuestra reversión. |
-| Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 381 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
+| Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 378 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
 | Renderer iOS 26 | Definir host, geometría, formato y Restore por superficie y build. Mantener una ruta de laboratorio con PID, sesión, lectura posterior y cuarentena. | La inspección offline de iOS 26.5 no identifica el host de un iPhone con 26.0; la sonda previa usa inyección de hilo y no es pasiva. |
 
 El [plan nativo detallado](eagle-native-recovery-to-physical-gate-2026-12-13.md)
