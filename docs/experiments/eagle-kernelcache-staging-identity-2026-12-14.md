@@ -20,9 +20,16 @@ esa prueba. Otra inyección crea un hardlink del staging y confirma que la
 limpieza automática conserva las dos rutas. También pasaron las pruebas de
 límite de captura e importación manual.
 
-Este cambio solo protege la limpieza de archivos. No retiene los vnodes de
-origen y destino, no verifica la escritura de `v_data` ni convierte la captura
-nativa en una transacción segura por build. Prepare y su efecto real siguen
+Este cambio solo protege la limpieza de archivos. Una prueba adicional logró
+publicar un archivo sustituto válido al mover el staging después de escribirlo
+y ocupar su nombre antes de `renameatx_np`: el recibo del descriptor no ata
+el nombre publicado al mismo inode. El
+[recibo de publicación posterior](eagle-kernelcache-publish-receipt-2026-12-14.md)
+detecta esa sustitución en los puntos comprobados y conserva el backup ante un
+estado incierto; la comprobación y el renombrado siguen sin atomicidad POSIX.
+Tampoco retiene los vnodes de origen y
+destino ni verifica la escritura de `v_data`. La captura no es una transacción
+segura por build. Prepare y su efecto real siguen
 pendientes de las pruebas nativas y físicas descritas en
 `eagle-native-recovery-to-physical-gate-2026-12-13.md`.
 
@@ -30,8 +37,9 @@ pendientes de las pruebas nativas y físicas descritas en
 
 `vn_fileredirect` intenta primero abrir cada ruta directamente. Si falla,
 recorre el namecache usando `off_vnode_v_ncchildren_tqh_first` y
-`off_vnode_v_name`. Antes no comprobaba que esos dos offsets existieran antes
-de la lectura. Ahora el fallback se detiene con `false` cuando falta uno; la
+`off_vnode_v_name`. También usa `off_filedesc_fd_cdir` al obtener el vnode del
+directorio. Antes no comprobaba que esos tres offsets existieran antes de la
+lectura. Ahora el fallback se detiene con `false` cuando falta uno; la
 apertura directa permanece disponible. `verify_kernelcache_vnode_lookup.py`
-cubre ambas ausencias y confirma que no ocurre I/O de kernel en esos casos.
+cubre las tres ausencias y confirma que no ocurre I/O de kernel en esos casos.
 Un offset distinto de cero todavía no demuestra su validez para una build.

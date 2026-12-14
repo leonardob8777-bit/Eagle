@@ -479,6 +479,86 @@ y la variable sin uso en Laboratorio. Una revisión independiente aprobó los
 cambios de Composer, medios, Card y vista previa de archivos. No se creó IPA
 ni se verificaron Prepare, Apply o Restore en un iPhone en esta revisión.
 
+## Ronda de estabilidad nativa sin ampliar admisión
+
+La acción diferida «Panic!» guarda la generación de Prepare y la base de
+kernel verificadas antes de esperar cinco segundos. Vuelve a comprobar ambas,
+el estado listo y que no haya un nuevo Prepare antes de escribir. El fixture
+ejecuta los métodos reales con un temporizador reducido: conserva la acción
+estable y rechaza reemplazo de motor, pérdida de estado, cambio de base y
+Prepare nuevo. No se ejecutó deliberadamente la escritura en hardware.
+
+El [escaneo del gadget PAC](eagle-pac-gadget-scan-bounds-2026-12-14.md) usa
+`vm_read_overwrite` para copiar solo memoria legible del propio task antes de
+comparar instrucciones. Una prueba reprodujo `SIGBUS` del `memcmp` anterior al
+cruzar una página protegida y confirmó rechazo limpio de ese candidato. La
+lectura del segmento Swift mediante esa API y la firma PAC real siguen sin
+probarse en iPhone; un fallo devuelve cero antes de iniciar el helper.
+
+La [publicación de kernelcache](eagle-kernelcache-staging-identity-2026-12-14.md)
+retira el staging fallido solo si su identidad aún coincide. El fallback de
+vnode rechaza offsets ausentes para namecache, nombre y `fd_cdir`; la apertura
+directa mantiene su ruta. Una revisión reprodujo que un sustituto válido podía
+ocupar el nombre del staging antes de `renameatx_np` y ser publicado como si
+fuera el descriptor comprobado. El
+[recibo de publicación](eagle-kernelcache-publish-receipt-2026-12-14.md)
+comprueba la identidad del nombre antes y después de apartar el archivo
+anterior y del destino tras el renombrado. La captura conserva un
+[recibo del backup aparcado](eagle-kcache-owned-backup-inode-2026-12-14.md),
+espera a que termine XPF antes de descartarlo y detecta la sustitución del
+nombre del backup en los puntos comprobados. Un rechazo después de apartar el anterior o
+un cambio de inode se informa como recuperación necesaria. Las tres rutas de
+captura muestran ese estado, limpian offsets guardados y protegen la copia en
+la acción «Quitar kernelcache». Un backup persistente vuelve a producir el
+aviso en el siguiente intento de captura. La importación manual conserva un
+[recibo separado](eagle-kernelcache-import-backup-receipt-2026-12-14.md) y
+verifica el backup antes y después del rollback o del descarte. Una
+desaparición del activo entre observaciones detiene ambos recorridos y se
+informa como incierta. `lstat`, `RENAME_SWAP` y `unlink` no forman una
+transacción atómica.
+No hay un diario durable que distinga al reiniciar un backup validado de uno
+dejado por un cierre entre XPF y la comprobación final. Faltan referencias
+verificadas para ambos vnodes y lectura posterior de `v_data` con restauración
+confirmada.
+
+El [diseño del diario de reinicio](eagle-kernelcache-restart-journal-design-2026-12-14.md)
+documenta que `init_offsets()` ya abre XPF antes de la comprobación de offsets
+guardados. El fixture de pathname reprodujo A→B→A: los `lstat` anterior y
+posterior ven A, mientras la apertura intermedia lee B. El `libxpf` incluido
+abre por pathname; un diario que solo guarde `dev` e `ino` no demostraría qué
+imagen procesó XPF. Tampoco se verificó `fsync` de directorio en iPhone. Por
+eso no se añadió un bloqueo de arranque que pudiera inmovilizar backups
+validados, ni se declaró cerrada esa ventana.
+
+La entrada heredada `clearkerncachedata()` conserva su símbolo, pero ahora
+detiene toda limpieza si encuentra `.eagle-previous` o no puede inspeccionarlo.
+El [fixture nativo](eagle-kcache-native-clear-guard-2026-12-14.md) ejecutó esa
+función con backup regular, enlace simbólico, error de ruta y ausencia. No hay
+llamadores directos actuales y el símbolo no apareció en el binario Release
+revisado; el guard también protege una posible reutilización futura. La ruta
+no participa en la reserva Swift y `lstat`→`unlink` sigue siendo una carrera.
+
+`init_offsets()` ahora llama a `xpf_stop()` después de leer `t1sz_boot` cuando
+XPF inicia correctamente. El fixture ejecutó dos apariciones de la función
+real y observó inicio→lectura→cierre en cada una; la revisión comprobó que
+`offsets_init()` no usa la sesión cerrada y que la resolución posterior inicia
+la suya. El resultado de `xpf_start` fallido aún puede dejar recursos parciales
+según el binario incluido; requiere un contrato y pruebas de limpieza propios.
+El [estudio de descriptor verificado](eagle-xpf-verified-fd-feasibility-2026-12-14.md)
+describe una ruta de investigación sin reemplazar el dylib actual.
+
+El diagnóstico de Prepare conserva el logger actual. Se comprobó que añadir
+un segundo descriptor o un simple salto al actor principal divide o duplica
+el historial. El siguiente corte exige un solo propietario de E/S para archivo
+y UI, con pruebas de cierre, reapertura, orden y captura. Ninguna puerta de
+iOS ni de dispositivo se amplió en esta ronda.
+
+El [fixture de `EXC_GUARD`](eagle-guard-exception-fault-characterization-2026-12-14.md)
+extrajo las funciones de producción y reprodujo éxito aparente tras escritura
+fallida, pérdida de bits AST tras lectura fallida y limpieza incompleta. Su
+resultado confirma un riesgo, no una reparación; por eso no se modificó esa
+escritura nativa sin un recibo por hilo y CPU que abarque todos sus llamadores.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
