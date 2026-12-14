@@ -1533,6 +1533,8 @@ nonisolated enum EagleChineseText {
         "A fresh SpringBoard session could not be prepared. Nothing was reported as applied.": "无法准备新的 SpringBoard 会话。没有任何内容被报告为已应用。",
         "An Island update is already running. Please wait.": "灵动岛正在更新，请稍候。",
         "An original digit backup has no matching file in the current passcode layout. No digits were changed.": "一份原始数字备份在当前密码布局中找不到对应文件。没有更改任何数字。",
+        "An original digit backup is missing or unreadable. No digits were changed.": "原始数字备份缺失或无法读取。没有更改任何数字。",
+        "A current digit could not be read. No digits were changed.": "无法读取当前数字图像。没有更改任何数字。",
         "Another protected SpringBoard operation is still active.": "另一个受保护的 SpringBoard 操作仍在进行中。",
         "Dock Gallery is available only on iOS 17 and iOS 18.": "程序坞图库仅适用于 iOS 17 和 iOS 18。",
         "Font repository guide": "字体仓库指南",

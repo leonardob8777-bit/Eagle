@@ -1396,6 +1396,8 @@ nonisolated enum EagleVietnameseText {
         "A fresh SpringBoard session could not be prepared. Nothing was reported as applied.": "Không thể chuẩn bị phiên SpringBoard mới. Chưa có thay đổi nào được báo là đã áp dụng.",
         "An Island update is already running. Please wait.": "Đang cập nhật Island. Vui lòng đợi.",
         "An original digit backup has no matching file in the current passcode layout. No digits were changed.": "Một bản sao lưu chữ số gốc không có tệp tương ứng trong bố cục mã khóa hiện tại. Không có chữ số nào bị thay đổi.",
+        "An original digit backup is missing or unreadable. No digits were changed.": "Thiếu bản sao lưu chữ số gốc hoặc không thể đọc được. Không có chữ số nào bị thay đổi.",
+        "A current digit could not be read. No digits were changed.": "Không thể đọc hình ảnh chữ số hiện tại. Không có chữ số nào bị thay đổi.",
         "Another protected SpringBoard operation is still active.": "Một thao tác SpringBoard được bảo vệ khác vẫn đang chạy.",
         "Dock Gallery is available only on iOS 17 and iOS 18.": "Thư viện Dock chỉ khả dụng trên iOS 17 và iOS 18.",
         "Dock update cancelled before writing.": "Đã hủy cập nhật Dock trước khi ghi.",

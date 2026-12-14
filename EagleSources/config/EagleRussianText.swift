@@ -1511,6 +1511,8 @@ nonisolated enum EagleRussianText {
         "A fresh SpringBoard session could not be prepared. Nothing was reported as applied.": "Не удалось подготовить новый сеанс SpringBoard. Ничего не отмечено как применённое.",
         "An Island update is already running. Please wait.": "Island уже обновляется. Подождите.",
         "An original digit backup has no matching file in the current passcode layout. No digits were changed.": "Для одной из копий исходной цифры нет соответствующего файла в текущей структуре код-пароля. Цифры не изменены.",
+        "An original digit backup is missing or unreadable. No digits were changed.": "Резервная копия исходной цифры отсутствует или не читается. Цифры не изменены.",
+        "A current digit could not be read. No digits were changed.": "Не удалось прочитать текущее изображение цифры. Цифры не изменены.",
         "Another protected SpringBoard operation is still active.": "Другая защищённая операция SpringBoard ещё выполняется.",
         "Dock Gallery is available only on iOS 17 and iOS 18.": "Галерея Dock доступна только на iOS 17 и iOS 18.",
         "Font repository guide": "Руководство по репозиториям шрифтов",

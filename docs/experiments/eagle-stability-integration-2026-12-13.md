@@ -21,6 +21,31 @@ hallados y pruebas que requieren un dispositivo físico.
   falla la asignación de su pila y devuelve un fallo reconocible cuando falta
   el gadget o no se puede crear el hilo. Tres consumidores de RemoteCall y la
   ruta de bloque XPC rechazan resultados inválidos antes de usarlos.
+- [ASLR se despacha por la capacidad del motor seleccionado](eagle-aslr-engine-capability-2026-12-13.md).
+  Un motor sin esa capacidad no entra en DarkSword a través de Tools. Al
+  instalar otro motor se invalida `dsready` hasta completar un nuevo Prepare;
+  el adaptador actual serializa entre sí las lecturas y cambios de su caché C.
+- La [escritura comparada de 64 bits](eagle-checked-write64-2026-12-13.md)
+  aporta una primitiva comprobable con fixture nativo, todavía sin llamadores
+  de producción. No convierte una mutación incierta en un rollback seguro.
+- La [captura de kernelcache](eagle-kernelcache-capture-engine-gate-2026-12-13.md)
+  rechaza resultados nulos o centinela de búsqueda de vnode antes de acceder
+  al kernel; conserva el flujo válido existente.
+- La [resolución de offsets](eagle-kernelcache-runtime-identity-2026-12-13.md)
+  exige una identidad de modelo y build válida y terminada antes de iniciar XPF
+  o publicar preferencias. Si falta, informa fallo sin reutilizar una identidad
+  guardada de otra captura.
+- La [limpieza de borradores multimedia](eagle-media-orphan-pruning-2026-12-13.md)
+  recorre la carpeta temporal sin materializar toda la lista y limita a ocho
+  eliminaciones por pasada, conservando el recurso fuente entregado por Fotos.
+- La [restauración de Passcode](../passcode-original-restore.md) comprueba todas
+  las copias originales y destinos seleccionados antes de la primera escritura.
+  Evita una restauración parcial cuando ya existe una copia dañada o un archivo
+  ilegible; una carrera o fallo posterior todavía se informa como parcial.
+- Los [controles de restauración de Card](eagle-card-vfs-backup-restore-2026-12-13.md)
+  reconocen copias visibles solo mediante VFS, igual que la ruta de aplicación.
+  La lectura completa y la comprobación posterior a la escritura siguen siendo
+  obligatorias antes de declarar una tarjeta restaurada.
 
 ## Riesgos nativos abiertos
 
@@ -29,6 +54,7 @@ hallados y pruebas que requieren un dispositivo físico.
 | `TaskRop/thread.m:threadsetstate` | Puede dejar `TH_IN_MACH_EXCEPTION` activado si falla `thread_set_state`; en éxito borra un bit que pudo estar activado originalmente. `thread_set_options` no informa si la escritura de 16 bits funcionó. | Guardar el valor original; lectura, comparación, escritura y restauración comprobadas; distinguir éxito, fallo limpio y mutación incierta. Propagar el estado a los dos helpers de RemoteCall y al firmador PAC. |
 | `TaskRop/pac.m:remotepac` y sus consumidores | Los fallos tempranos y los consumidores directos quedaron protegidos, pero `signState` todavía puede sustituir un fallo de firma por PC/LR sin firma y continuar. | Auditar la transacción PAC completa, verificar el cierre del hilo auxiliar y hacer fallar `signState` y todos sus llamadores ante un resultado incierto antes de modificar `threadsetstate`. |
 | `TaskRop/thread.m:injectguardexc` y `clearguardexc` | Inyección y limpieza de `EXC_GUARD` usan escrituras sin resultado verificable. La limpieza devuelve `void`; sus llamadores pueden seguir con AST pendiente. | Recibos originales por hilo, escrituras comprobadas de 32 y 64 bits, restauración con lectura posterior y cuarentena sin reintento si el resultado es incierto, incluidos los caminos iOS 16. |
+| `kexploit/pe/vnode.m` y `fetchkcache.swift` | El guard de punteros inválidos evita una búsqueda fallida, pero los vnodes no se retienen y `vn_fileunredirect()` no verifica la restauración. Se descarta el backup antes de que los llamadores resuelvan offsets. | [Recibo que abarque vnodes, copia, restauración, publicación y XPF](eagle-vnode-redirect-receipt-gate-2026-12-13.md); distinguir resultado limpio de estado de kernel incierto y conservar el respaldo hasta verificar offsets. |
 
 Las auditorías aisladas `experiment/eagle-thread-options-restore` y
 `experiment/eagle-guard-exception-verification` no modificaron código: un
@@ -43,19 +69,24 @@ Los contratos de recuperación pendientes están descritos en
 
 ## Verificación de la integración
 
-La suite `python3 scripts/verify_release_suite.py` terminó con **320/320**
-verificadores aprobados y ocho exclusiones declaradas. Incluye los fixtures
-de ASLR y PAC, las rutas de galería, almacenamiento, restauración y pruebas
-con simulador. `git diff --check b61fbf85..HEAD` no encontró errores de
-formato. La compilación `xcodebuild` Release para iOS, con firma desactivada,
-terminó con código de salida cero y produjo un ejecutable Mach-O `arm64e`.
+La corrida completa de `python3 scripts/verify_release_suite.py` terminó con
+**320/323** verificadores aprobados y ocho exclusiones declaradas. Los tres
+fallos fueron dos frases nuevas de Passcode sin traducción vietnamita y dos
+pruebas que exigían que todo `EagleAccessManager.swift` siguiera idéntico a
+`e739e0cb`, anterior a la capacidad ASLR revisada. Se añadieron las frases a
+vietnamita, chino y ruso; ambas pruebas conservan su comparación exacta contra
+el commit revisado `d982f388`. El reintento de los tres fallos terminó **3/3**;
+`verify_eagle_localization.py` también pasó tras la traducción. Esto resuelve
+los 323 gates programados, aunque no es una única corrida completa 323/323.
 
-La sonda offline ejecutada sobre el runtime Simulator iOS 26.5 (`23F77`)
-generó el mismo JSON que el inventario conservado, incluidos sus hashes.
-Esta coincidencia y las pruebas automatizadas no prueban Prepare, Apply,
-efecto visible o Restore en un iPhone. Los dos documentos de diseño anteriores
-se añadieron después de iniciar la suite y la compilación; no cambiaron el
-código que estas verificaron.
+La corrida incluyó ASLR, PAC, las rutas de galería, almacenamiento,
+restauración y pruebas con simulador. La sonda offline ejecutada sobre el
+runtime Simulator iOS 26.5 (`23F77`) coincidió con el inventario conservado,
+incluidos sus hashes. Ni la sonda ni los verificadores prueban Prepare, Apply,
+efecto visible o Restore en un iPhone. La compilación Release iOS sin firma
+produjo un ejecutable Mach-O `arm64e` para el código anterior a la ampliación
+de traducciones; se repitió después de esa ampliación para validar el árbol
+final.
 
 ## Puertas que siguen pendientes
 
