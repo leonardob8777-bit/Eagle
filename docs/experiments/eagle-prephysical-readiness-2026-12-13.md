@@ -160,6 +160,18 @@ Passcode, medios, galerías y los verificadores de simulador. El candidato de
 captura compiló para iOS Release `arm64e` sin firma. No se generó IPA ni se
 ejecutó Prepare, Apply o Restore en un iPhone durante esta ronda.
 
+La [auditoría de sesión nativa](eagle-native-backend-session-boundary-2026-12-14.md)
+localizó 381 referencias `ds_*` fuera del adaptador y la ausencia de cierre
+verificable del KRW global; no se añadió una interfaz cosmética. La
+[auditoría de vnode y descarga](eagle-kcache-vnode-abi-and-alternative-2026-12-14.md)
+documenta que retener ambos vnodes requiere identidad, ABI y referencias
+comprobadas por build. La descarga existente de `libgrabkernel2` no acota el
+pico de memoria y tampoco coteja el IMG4 con la build antes de persistir
+offsets. En `experiment/eagle-pac-disposable-exception`, un fixture ejecutó
+`exc.m` en procesos macOS descartables y verificó mensaje, respuesta única y
+reanudación con fallos PC/LR inyectados; no ejecutó firma PAC iOS ni
+SpringBoard. Son resultados de laboratorio, no apertura de compatibilidad.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
