@@ -12,9 +12,19 @@ import SwiftUI
 struct OffsetManagementView: View {
     @EnvironmentObject var mgr: EagleAccessManager
     @State private var editable: [String: String] = [:]
+    @State private var originalEditable: [String: String] = [:]
     @State private var loaded = false
+    @State private var offsetNotice: String?
+    @State private var offsetConflict = false
     @State private var lastfocused: String?
     @FocusState private var focusedoff: String?
+
+    private enum SaveOutcome {
+        case saved
+        case conflict
+        case identityUnavailable
+        case readbackFailed
+    }
 
     private let offsets = [
         "off_inpcb_inp_list_le_next", "off_inpcb_inp_pcbinfo", "off_inpcb_inp_socket",
@@ -53,24 +63,44 @@ struct OffsetManagementView: View {
 
     var body: some View {
         List {
-            Section(
-                header: HeaderLabel(text: "Offsets", icon: "tablecells")
-            ) {
-                ForEach(offsets, id: \.self) { name in
-                    HStack {
-                        Text(name)
-                        Spacer()
-                        TextField("0x0", text: Binding(
-                            get: { editable[name, default: "0x0"] },
-                            set: { editable[name] = $0 }
-                        ))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .monospaced()
-                        .focused($focusedoff, equals: name)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            persistoffs()
+            if let offsetNotice {
+                Section {
+                    Text(offsetNotice)
+                        .foregroundStyle(.secondary)
+                    if offsetConflict {
+                        Button(EagleLocalization.text(
+                            en: "Reload current values (discard edits)",
+                            es: "Recargar valores actuales (descartar cambios)"
+                        )) {
+                            reloadCurrentOffsets()
+                        }
+                    } else {
+                        Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
+                            if loaded { persistoffs() } else { initoffs() }
+                        }
+                    }
+                }
+            }
+            if loaded {
+                Section(
+                    header: HeaderLabel(text: "Offsets", icon: "tablecells")
+                ) {
+                    ForEach(offsets, id: \.self) { name in
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            TextField("0x0", text: Binding(
+                                get: { editable[name, default: "0x0"] },
+                                set: { editable[name] = $0 }
+                            ))
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .monospaced()
+                            .focused($focusedoff, equals: name)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                persistoffs()
+                            }
                         }
                     }
                 }
@@ -87,14 +117,127 @@ struct OffsetManagementView: View {
     }
 
     private func persistoffs() {
-        applyoffs()
-        savealloffsets()
+        guard loaded else { return }
+        let changed = offsets.filter { editable[$0] != originalEditable[$0] }
+        guard !changed.isEmpty else {
+            offsetConflict = false
+            offsetNotice = nil
+            return
+        }
+        let wide = Set(["smr_base", "t1sz_boot", "VM_MIN_KERNEL_ADDRESS", "VM_MAX_KERNEL_ADDRESS"])
+        for key in changed {
+            guard let raw = editable[key] else { continue }
+            let digits = raw.replacingOccurrences(of: "0x", with: "")
+                .replacingOccurrences(of: "0X", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let valid: Bool
+            if wide.contains(key) {
+                let value = UInt64(digits, radix: 16)
+                valid = key == "t1sz_boot"
+                    ? (value.map { $0 > 0 && $0 < 64 } ?? false)
+                    : value != nil
+            } else {
+                valid = UInt32(digits, radix: 16) != nil
+            }
+            guard valid else {
+                offsetNotice = EagleLocalization.text(
+                    en: "An offset value is invalid. Edit it and retry.",
+                    es: "Un valor de offset no es válido. Corrígelo y reintenta."
+                )
+                return
+            }
+        }
+        guard let outcome = EagleKernelCacheOperation.tryRun({ () -> SaveOutcome in
+            let current = currentOffsetsSnapshot()
+            let noConflict = changed.allSatisfy { key in
+                if current[key] == originalEditable[key] { return true }
+                guard let now = current[key], let desired = editable[key] else { return false }
+                let currentHex = now.replacingOccurrences(of: "0x", with: "")
+                let desiredHex = desired.replacingOccurrences(of: "0x", with: "")
+                    .replacingOccurrences(of: "0X", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return UInt64(currentHex, radix: 16) == UInt64(desiredHex, radix: 16)
+            }
+            guard noConflict else {
+                return .conflict
+            }
+            let machine = devicemachine()
+            guard !machine.isEmpty,
+                  let build = eagleSystemBuild(), !build.isEmpty else {
+                return .identityUnavailable
+            }
+            applyoffs(changed: Set(changed))
+            savealloffsets()
+            let expectedIdentity = "\(machine)/\(build)"
+            guard EagleEnginePreferenceString(UserDefaults.standard,
+                                              "offset.runtime_identity") == expectedIdentity else {
+                return .readbackFailed
+            }
+            for key in changed {
+                let expected = UInt64(
+                    editable[key]!.replacingOccurrences(of: "0x", with: "")
+                        .replacingOccurrences(of: "0X", with: "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines), radix: 16
+                )!
+                guard let saved = EagleEnginePreferenceValue(
+                    UserDefaults.standard, "offset.\(key)"
+                ) as? NSNumber, saved.uint64Value == expected else {
+                    return .readbackFailed
+                }
+            }
+            return .saved
+        }) else {
+            offsetNotice = EagleLocalization.text(
+                en: "Offsets are in use. Your edits are kept; retry after the current operation.",
+                es: "Los offsets están en uso. Tus cambios siguen aquí; reintenta al terminar la operación."
+            )
+            return
+        }
+        switch outcome {
+        case .conflict:
+            offsetConflict = true
+            offsetNotice = EagleLocalization.text(
+                en: "A changed offset was updated elsewhere. Your text is kept; reopen this screen to compare values.",
+                es: "Un offset editado cambió en otra operación. Tu texto sigue aquí; vuelve a abrir esta pantalla para comparar valores."
+            )
+            return
+        case .identityUnavailable, .readbackFailed:
+            offsetConflict = false
+            offsetNotice = EagleLocalization.text(
+                en: "Eagle could not verify the saved offsets. Your text is kept; retry after checking the device build.",
+                es: "Eagle no pudo verificar los offsets guardados. Tu texto sigue aquí; reintenta tras comprobar la compilación del dispositivo."
+            )
+            return
+        case .saved:
+            break
+        }
+        originalEditable = editable
+        offsetConflict = false
+        offsetNotice = nil
     }
 
     private func initoffs() {
         guard !loaded else { return }
+        reloadCurrentOffsets()
+    }
 
-        editable = [
+    private func reloadCurrentOffsets() {
+        guard let snapshot = EagleKernelCacheOperation.tryRun({ currentOffsetsSnapshot() }) else {
+            offsetNotice = EagleLocalization.text(
+                en: "Offsets are in use. Retry after the current operation finishes.",
+                es: "Los offsets están en uso. Reintenta al terminar la operación actual."
+            )
+            return
+        }
+        editable = snapshot
+        originalEditable = snapshot
+        loaded = true
+        offsetConflict = false
+        offsetNotice = nil
+    }
+
+    private func currentOffsetsSnapshot() -> [String: String] {
+        return [
             "off_inpcb_inp_list_le_next": hex(off_inpcb_inp_list_le_next),
             "off_inpcb_inp_pcbinfo": hex(off_inpcb_inp_pcbinfo),
             "off_inpcb_inp_socket": hex(off_inpcb_inp_socket),
@@ -180,11 +323,9 @@ struct OffsetManagementView: View {
             "VM_MIN_KERNEL_ADDRESS": hex(VM_MIN_KERNEL_ADDRESS),
             "VM_MAX_KERNEL_ADDRESS": hex(VM_MAX_KERNEL_ADDRESS)
         ]
-        
-        loaded = true
     }
 
-    private func applyoffs() {
+    private func applyoffs(changed: Set<String>) {
         func hexparse(_ raw: String) -> String {
             raw
                 .replacingOccurrences(of: "0x", with: "")
@@ -193,6 +334,7 @@ struct OffsetManagementView: View {
         }
 
         func setoffs32(_ key: String, _ setter: (UInt32) -> Void) {
+            guard changed.contains(key) else { return }
             guard let raw = editable[key] else { return }
             if let value = UInt32(hexparse(raw), radix: 16) {
                 setter(value)
@@ -200,6 +342,7 @@ struct OffsetManagementView: View {
         }
 
         func setoffs64(_ key: String, _ setter: (UInt64) -> Void) {
+            guard changed.contains(key) else { return }
             guard let raw = editable[key] else { return }
             if let value = UInt64(hexparse(raw), radix: 16) {
                 setter(value)
