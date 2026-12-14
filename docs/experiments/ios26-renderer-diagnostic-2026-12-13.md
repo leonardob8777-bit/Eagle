@@ -56,6 +56,9 @@ rootFolderController antes de `dockListView` en esas instancias. Los símbolos
 del Simulator 26.5 no muestran esos tres primeros métodos. Esto **sugiere**
 una diferencia de topología; no prueba que un método esté ausente en ejecución,
 ni que `dockListView` sea un contenedor visual correcto para el fondo del Dock.
+El binario sí muestra `SBRootFolderView.dockView`; Eagle no navega hoy
+`rootFolderController.view.dockView` en esa ruta. Es una candidata concreta
+para un experimento aislado, no una ruta de Apply validada.
 La clase `SBSystemApertureWindow` también existe, pero su símbolo no demuestra
 que aparezca en la lista de ventanas o tenga la geometría esperada. Por tanto,
 no se amplió ninguna puerta de efectos.
