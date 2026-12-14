@@ -1382,7 +1382,7 @@ nonisolated enum EagleChineseText {
         "Remove kernelcache": "移除 kernelcache",
         "Kernelcache recovery needed": "需要恢复 kernelcache",
         "Eagle could not verify the captured cache. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support before retrying.": "Eagle 无法验证捕获的缓存。如果存在恢复副本，它位于 Eagle 的“文稿”中，文件名为 kernelcache.eagle-previous。只要该副本仍在，自动获取就会暂停。请保留它，并在重试前联系支持人员。",
-        "The previous cache could not be verified as restored. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Keep it and contact support before trying again.": "无法确认先前的缓存已恢复。如果存在恢复副本，它位于 Eagle 的“文稿”中，文件名为 kernelcache.eagle-previous。请保留它，并在重试前联系支持人员。",
+        "Eagle could not verify the kernelcache or recovery copy after import. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Keep it and contact support before trying again.": "导入后，Eagle 无法验证 kernelcache 或恢复副本。如果存在恢复副本，它位于 Eagle 的“文稿”中，文件名为 kernelcache.eagle-previous。请保留它，并在重试前联系支持人员。",
         "This removes Eagle's active kernelcache and saved offsets only when no recovery copy is pending. If a recovery copy exists, Eagle stops and keeps the data.": "仅在没有待处理的恢复副本时，才会移除 Eagle 当前的 kernelcache 和已保存的偏移量。如果存在恢复副本，Eagle 会停止操作并保留数据。",
         "A previous kernelcache copy is saved in Eagle's Documents as kernelcache.eagle-previous. Automatic fetch pauses while it remains. Keep it and contact support if capture or import failed.": "先前的 kernelcache 副本已保存在 Eagle 的“文稿”中，文件名为 kernelcache.eagle-previous。只要该副本仍在，自动获取就会暂停。如果捕获或导入失败，请保留它并联系支持人员。",
         "Recovery copy preserved": "已保留恢复副本",

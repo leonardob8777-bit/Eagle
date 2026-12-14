@@ -146,8 +146,8 @@ struct LaboratoryToolsView: View {
                                 Alertinator.shared.alert(
                                     title: EagleLocalization.text(en: "Kernelcache recovery incomplete", es: "Recuperación del kernelcache incompleta"),
                                     body: EagleLocalization.text(
-                                        en: "The previous cache could not be verified as restored. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Keep it and contact support before trying again.",
-                                        es: "No se pudo verificar la restauración del caché anterior. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. Consérvala y contacta con soporte antes de reintentarlo."
+                                        en: "Eagle could not verify the kernelcache or recovery copy after import. If present, the recovery copy is in Eagle's Documents as kernelcache.eagle-previous. Keep it and contact support before trying again.",
+                                        es: "Eagle no pudo verificar el kernelcache ni la copia de recuperación después de importar. Si existe, la copia está en Documentos de Eagle como kernelcache.eagle-previous. Consérvala y contacta con soporte antes de reintentar."
                                     )
                                 )
                             }
