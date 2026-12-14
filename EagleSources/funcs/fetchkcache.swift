@@ -337,7 +337,7 @@ nonisolated enum EagleKernelCachePublication {
         let identity: FileIdentity
         switch publication {
         case .published(let receipt): identity = receipt
-        case .rejected: return .notPublished
+        case .rejected: return parkedPrevious ? .recoveryRequired : .notPublished
         case .uncertain: return .recoveryRequired
         }
         guard matches(identity, at: destinationPath) else { return .recoveryRequired }

@@ -402,6 +402,40 @@ import Foundation
         precondition(dangling.path.withCString { Darwin.lstat($0, &danglingInfo) } != 0)
         precondition(!EagleKernelCachePublication.publish(to: "") { _ in valid.count })
 
+        // Publication can reject after it has parked the previous active
+        // cache. That is a recovery state, even without a published receipt.
+        let lateRejectTarget = root.appendingPathComponent("late-reject-kernelcache")
+        let lateRejectBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: lateRejectTarget.path))
+        try previous.write(to: lateRejectTarget)
+        var parkedBeforeReject = false
+        let lateRejection = EagleKernelCachePublication.publishWithReceipt(
+            to: lateRejectTarget.path,
+            beforePublish: {
+                guard let parked = EagleKernelCachePublication.parkExistingForCapture(
+                    at: lateRejectTarget.path) else { return false }
+                parkedBeforeReject = parked
+                return false // Inject failure after parking, before publish.
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        precondition(parkedBeforeReject)
+        var lateValidationCalled = false
+        precondition(EagleKernelCachePublication.finishCapture(
+            lateRejection, at: lateRejectTarget.path,
+            parkedPrevious: parkedBeforeReject,
+            validatePublished: { lateValidationCalled = true; return true }
+        ) == .recoveryRequired)
+        precondition(!lateValidationCalled)
+        precondition(!FileManager.default.fileExists(atPath: lateRejectTarget.path))
+        precondition(bytes(at: lateRejectBackup) == previous,
+                     "Late rejection lost the parked prior cache")
+        precondition(EagleKernelCachePublication.finishCapture(
+            .rejected, at: lateRejectTarget.path,
+            parkedPrevious: false,
+            validatePublished: { fatalError("Unexpected validation") }
+        ) == .notPublished)
+
         // Inject an XPF/offset-resolution failure after a valid automatic
         // capture has been published. The exact production finalizer must
         // retain the previous cache until validation has succeeded.
@@ -460,7 +494,7 @@ import Foundation
         ) == .validated)
         precondition(!FileManager.default.fileExists(atPath: resolvedBackup.path))
         precondition(bytes(at: resolvedTarget) == valid)
-        print("PASS: automatic capture retains the prior cache through offset validation, including injected post-capture failure")
+        print("PASS: automatic capture retains the prior cache through offset validation and late rejection")
     }
 }
 '''
