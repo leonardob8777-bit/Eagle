@@ -25,3 +25,13 @@ origen y destino, no verifica la escritura de `v_data` ni convierte la captura
 nativa en una transacción segura por build. Prepare y su efecto real siguen
 pendientes de las pruebas nativas y físicas descritas en
 `eagle-native-recovery-to-physical-gate-2026-12-13.md`.
+
+## Fallback de búsqueda de vnode
+
+`vn_fileredirect` intenta primero abrir cada ruta directamente. Si falla,
+recorre el namecache usando `off_vnode_v_ncchildren_tqh_first` y
+`off_vnode_v_name`. Antes no comprobaba que esos dos offsets existieran antes
+de la lectura. Ahora el fallback se detiene con `false` cuando falta uno; la
+apertura directa permanece disponible. `verify_kernelcache_vnode_lookup.py`
+cubre ambas ausencias y confirma que no ocurre I/O de kernel en esos casos.
+Un offset distinto de cero todavía no demuestra su validez para una build.

@@ -22,6 +22,8 @@ fixture = r'''
 #include <string.h>
 
 static const uint64_t off_vnode_v_data = 0x20;
+static uint32_t off_vnode_v_ncchildren_tqh_first = 0x38;
+static uint32_t off_vnode_v_name = 0x40;
 static uint64_t directTo, directFrom, dirTo, dirFrom, childTo, childFrom;
 static int openCalls, directoryCalls, childCalls, readCalls, writeCalls;
 
@@ -62,6 +64,8 @@ static void reset(void) {
     directTo = 0x1000; directFrom = 0x2000;
     dirTo = 0x1100; dirFrom = 0x2200;
     childTo = 0x1000; childFrom = 0x2000;
+    off_vnode_v_ncchildren_tqh_first = 0x38;
+    off_vnode_v_name = 0x40;
     openCalls = directoryCalls = childCalls = readCalls = writeCalls = 0;
 }
 static void rejected_before_io(void) {
@@ -79,6 +83,18 @@ int main(void) {
         assert(vnode == 0x1000 && data == 0x1111);
         assert(openCalls == 2 && directoryCalls == 0 && childCalls == 0);
         assert(readCalls == 2 && writeCalls == 1);
+
+        reset(); off_vnode_v_ncchildren_tqh_first = 0; off_vnode_v_name = 0;
+        assert(vn_fileredirect("/to/file", "/from/file", &vnode, &data));
+        assert(readCalls == 2 && writeCalls == 1 && directoryCalls == 0);
+
+        reset(); directTo = UINT64_MAX; off_vnode_v_ncchildren_tqh_first = 0;
+        rejected_before_io();
+        assert(openCalls == 1 && directoryCalls == 0 && childCalls == 0);
+
+        reset(); directFrom = UINT64_MAX; off_vnode_v_name = 0;
+        rejected_before_io();
+        assert(openCalls == 2 && directoryCalls == 0 && childCalls == 0);
 
         reset(); directTo = UINT64_MAX; dirTo = UINT64_MAX;
         rejected_before_io();
