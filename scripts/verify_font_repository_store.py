@@ -154,6 +154,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-font-repository-check-') as direc
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
         str(root / app_source_path('EagleCore/Fonts/EagleFontRepositorySettings.swift')),
+        str(root / app_source_path('EagleCore/Networking/EagleBoundedDownloadedData.swift')),
         str(root / app_source_path('EagleAdapters/Fonts/EagleFontRepositoryTransport.swift')),
         str(root / app_source_path('EagleAdapters/Fonts/EagleBundledFontCatalog.swift')),
         str(service_path), str(test), '-o', str(binary),

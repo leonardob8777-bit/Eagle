@@ -34,10 +34,12 @@ nonisolated struct EagleFontRepositoryTransport {
             if url.absoluteString == EagleFontRepositorySettings.bundledURL {
                 return try EagleBundledFontCatalog.data(bundle: bundle, documentsDirectory: documentsDirectory)
             }
-            let (file, response) = try await URLSession.shared.download(from: url)
-            defer { try? FileManager.default.removeItem(at: file) }
+            let (data, response) = try await EagleBoundedDownloadedData.fetch(
+                URLRequest(url: url), maximumBytes: maximumCatalogBytes
+            )
             try requireSuccess(response)
-            return try readBoundedData(at: file, maximumBytes: maximumCatalogBytes)
+            guard !data.isEmpty else { throw URLError(.cannotDecodeContentData) }
+            return data
         },
         downloadedFile: { url in
             if url.scheme == "eagle-font-cache" {

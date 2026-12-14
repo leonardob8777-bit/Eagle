@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-font-bounds-") as folder:
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
         "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
         str(root / app_source_path("EagleCore/Fonts/EagleFontRepositorySettings.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleAdapters/Fonts/EagleFontRepositoryTransport.swift")),
         str(root / app_source_path("EagleAdapters/Fonts/EagleBundledFontCatalog.swift")),
         str(root / "scripts/verify_font_repository_bounds.swift"),
