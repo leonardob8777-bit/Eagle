@@ -304,6 +304,39 @@ rechazaron sin escribir en ese laboratorio. La ruta de producción no cambió:
 siguen faltando el dueño de sesión y los recibos de las inyecciones, limpiezas
 y CPU iOS 16. El laboratorio no demuestra el layout real de un iPhone.
 
+## Ronda integrada del 14 de diciembre: medios y fallos tempranos
+
+`b5121370` reutilizó el copiador acotado de Eagle para los videos elegidos en
+PhotosPicker. La copia se limita al tamaño validado y a 120 MiB, no sigue
+symlinks y no reemplaza un destino ocupado. El fixture real cubre éxito,
+exceso, enlace y colisión. `20dda9a9` añadió una [instantánea privada para
+fotos y GIF](eagle-media-photo-import-snapshot-2026-12-14.md): ImageIO y los
+bytes GIF guardados leen el mismo archivo acotado, aunque el origen cambie.
+La copia temporal añade hasta 24 MiB por importación activa; GIF mantiene su
+límite de 12 MiB. Los temporales de una sesión anterior se podan en pasos
+acotados.
+
+`6906b0d5` añadió un [preflight de rutas de kernelcache](eagle-kcache-capture-preflight-2026-12-14.md)
+antes de redirigir el vnode. Evita una copia de hasta 1 GiB en estados ya
+bloqueados; la comprobación final antes de publicar permanece. `e389cc6d`
+añadió una [puerta de offsets cero para `EXC_GUARD`](eagle-guard-offset-preflight-2026-12-14.md)
+antes de cualquier lectura o escritura nativa. Los fixtures ejecutan los
+cuerpos reales, pero no acreditan offsets incorrectos no nulos ni restauración
+de un handler. Una revisión independiente no encontró regresiones bloqueantes
+en estos cortes.
+
+En el código final, `verify_release_suite.py` pasó **352/352** con ocho
+exclusiones declaradas. Compilaron las variantes Release iOS sin firma normal
+y privada `EAGLE_A18_PREPARE_LAB`; ambos ejecutables son Mach-O `arm64e`,
+incluyen `libxpf` y no incluyen `libgrabkernel2`. La matriz de Prepare pasó
+**50/50**. No se creó IPA ni se ejecutaron Prepare, Apply o Restore en iPhone.
+La caracterización de cierre PAC permanece en la rama aislada
+`experiment/eagle-pac-cleanup-receipt-2026-12-14` (`2c32a799`): un cierre
+incierto aún puede devolverse como firma válida. Tampoco se corrigió la
+concurrencia del logger de kernelcache: la captura corre en segundo plano y
+Xcode advierte llamadas al actor principal; el descriptor de salida requiere
+serialización con su ciclo de vida antes de mover esa ruta.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
@@ -311,6 +344,7 @@ y CPU iOS 16. El laboratorio no demuestra el layout real de un iPhone.
 | PAC/RemoteCall | Conectar a Mach los recibos aislados de hilo/puerto/pila y opciones de thread con parada y vida verificables; firma completa antes de publicar PC/LR, recuperación o cuarentena en ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos en `experiment/eagle-pac-state-transaction` aún no están conectados y la escritura nativa modifica bloques de 32 bytes. |
 | `EXC_GUARD` | Recibo por hilo y CPU, escrituras y restauración con lectura posterior, resultado incierto propagado por inyección y limpieza, incluido iOS 16. | Las funciones actuales no verifican todas las escrituras y limpiezas. |
 | Captura de kernelcache | Adquirir y liberar ambos vnodes con semántica verificada por build; una transacción que abarque redirect, copia, restauración, publicación, XPF y backup. | Un puntero de vnode sin referencia puede reciclarse; un `Bool` de escritura no demuestra reversión. |
+| Diagnóstico de Prepare | Serializar el logger y su descriptor de salida durante captura, cierre y reinicio; separar el acceso a boot manifest de la UI del actor principal. | La captura corre fuera del actor principal y los avisos de Xcode reflejan una carrera posible con el cierre del diagnóstico. |
 | Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 378 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
 | Renderer iOS 26 | Definir host, geometría, formato y Restore por superficie y build. Mantener una ruta de laboratorio con PID, sesión, lectura posterior y cuarentena. | La inspección offline de iOS 26.5 no identifica el host de un iPhone con 26.0; la sonda previa usa inyección de hilo y no es pasiva. |
 
