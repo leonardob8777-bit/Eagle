@@ -48,8 +48,10 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
 - El [mapeo VM](eagle-vm-shmem-port-2026-12-14.md) libera el derecho Mach
   transitorio después de crear la región local. Si la caché de `RemoteCall`
   está llena, [libera el mapeo rechazado](eagle-remotecall-cache-full-2026-12-14.md).
-  La limpieza de los 100 mapeos ya cacheados durante teardown permanece en
-  laboratorio, especialmente cuando la sesión está en cuarentena.
+  El [cierre limpio](eagle-remotecall-cache-teardown-2026-12-14.md) libera los
+  mapeos ya cacheados solo sin llamadas activas; una sesión en cuarentena
+  conserva sus recursos. Un fallo al desmapear se registra, pero no se
+  reintenta en esa instancia.
 - La [caracterización PAC](eagle-pac-signstate-recovery-gate-2026-12-13.md)
   reproduce fallos de firma y de `threadsetstate` en código nativo; su puerta
   de producción termina `BLOCKED` intencionalmente. La preflight de
