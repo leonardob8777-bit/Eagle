@@ -56,6 +56,12 @@ llamador intente crear `EGPlan` manualmente. El fixture byte a byte cubre
 construcción moderna y legacy, CPU divergente, identidad que cambia, offsets
 mal formados o desbordados y rechazo antes de cualquier escritura.
 
+La revisión del código activo encontró un caso que este constructor detendría:
+en `offsets.m`, la rama A10 para iOS 18.4+ cambia `code` a `0x358`, pero deja
+`reason` y `type` con los valores derivados de `0x328`. Esos tres offsets no
+cumplen la geometría moderna. No se cambió la tabla activa en esta rama; el
+layout A10 debe verificarse por build antes de intentar integrarlo.
+
 Esto fortalece la evidencia local, pero no vuelve atómico el escritor de 32
 bytes. No hay dueño de recibos en la sesión real, ni propagación a las cuatro
 inyecciones y siete limpiezas de `RemoteCall`, ni confirmación de vida del hilo
