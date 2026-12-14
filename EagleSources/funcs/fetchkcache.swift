@@ -333,85 +333,10 @@ nonisolated enum EagleKernelCachePublication {
     }
 }
 
-func fetchkcache() -> Bool {
-    guard ds_is_ready(),
-          ds_get_our_proc() != 0,
-          ds_get_our_task() != 0,
-          off_proc_p_fd != 0,
-          off_filedesc_fd_ofiles != 0,
-          off_fileproc_fp_glob != 0,
-          off_fileglob_fg_data != 0,
-          off_vnode_v_data != 0,
-          off_namecache_nc_vp != 0,
-          off_namecache_nc_child_tqe_next != 0 else {
-        globallogger.log("(fetchkcache) exploit, self proc/task, or offsets not ready")
-        return false
-    }
-
-    guard let kcpath = syskcpath() else {
-        globallogger.log("(fetchkcache) failed to get kernelcache path")
-        return false
-    }
-
-    guard let outpath = eagleKernelCachePath() else {
-        globallogger.log("(fetchkcache) failed to get output path")
-        return false
-    }
-
-    let fakeread = "/private/preboot/Cryptexes/OS/System/Library/CoreServices/RestoreVersion.plist"
-
-    var ogvn: UInt64 = 0
-    var ogvd: UInt64 = 0
-
-    let redirect = kcpath.withCString { kcCString in
-        vn_fileredirect(fakeread, kcCString, &ogvn, &ogvd)
-    }
-    if !redirect {
-        globallogger.log("(fetchkcache) failed to redirect vnode")
-        return false
-    }
-    defer { vn_fileunredirect(ogvn, ogvd) }
-
-    let src = open(fakeread, O_RDONLY)
-    if src < 0 {
-        globallogger.log("(fetchkcache) failed to open redirected source")
-        return false
-    }
-    defer { close(src) }
-
-    // Keep the previous active cache in place until the redirected copy is
-    // complete, synced and recognized as IMG4. Oversize or I/O failure must
-    // not park it merely because a capture was attempted.
-    let published = EagleKernelCachePublication.publish(
-        to: outpath,
-        beforePublish: {
-            guard EagleKernelCachePublication.parkExisting(at: outpath) else {
-                globallogger.log("(fetchkcache) could not park the previous kernelcache")
-                return false
-            }
-            return true
-        }
-    ) { dst -> Int? in
-        switch EagleKernelCachePublication.copyCapture(from: src, to: dst) {
-        case .complete(let bytes):
-            return bytes
-        case .sourceReadFailed:
-            globallogger.log("(fetchkcache) failed to read kernelcache")
-        case .destinationWriteFailed:
-            globallogger.log("(fetchkcache) failed to write kernelcache")
-        case .exceededLimit:
-            globallogger.log("(fetchkcache) kernelcache exceeds the 1 GiB capture limit")
-        }
-        return nil
-    }
-    guard published else {
-        globallogger.log("(fetchkcache) kernelcache capture was not published")
-        return false
-    }
-    if !EagleKernelCachePublication.discardBackup(for: outpath) {
-        globallogger.log("(fetchkcache) new cache is active; previous backup cleanup failed")
-    }
-
-    globallogger.log("(fetchkcache) kernelcache fetch success!")
-    return true
+/// A missing engine capability fails closed. The caller retains the shared
+/// cache reservation through capture and the following offset resolution.
+func fetchkcache(capture: (any EagleKernelCacheCaptureAccess)?,
+                 reservation: UUID) -> Bool {
+    guard EagleKernelCacheOperation.owns(reservation), let capture else { return false }
+    return capture.captureKernelCache()
 }

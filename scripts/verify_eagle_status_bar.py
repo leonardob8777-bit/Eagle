@@ -74,19 +74,19 @@ def main():
             continue
         raise AssertionError('Accepted status regression: ' + before)
     # Keep the historical engine-boundary delta reviewed. The full manager pin
-    # advances only after the intervening native admission changes are reviewed.
+    # advances only after the selected-engine capture exposure is reviewed.
     manager_path = app_source_path('classes/EagleAccessManager.swift')
     reviewed_delta = subprocess.check_output([
         'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
     ], cwd=ROOT)
     assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
         'Reviewed manager engine-boundary delta changed'
-    reference_manager = subprocess.check_output(['git', 'show', f'38238168:{manager_path}'], cwd=ROOT)
+    reference_manager = subprocess.check_output(['git', 'show', f'4ae0d566:{manager_path}'], cwd=ROOT)
     current_manager = (ROOT / manager_path).read_bytes()
     assert current_manager == reference_manager
     assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
-    print('PASS: manager matches reviewed integration 38238168 and entitlement hash is preserved; these checks do not replace rendering tests')
+    print('PASS: manager matches reviewed capture capability 4ae0d566 and entitlement hash is preserved; these checks do not replace rendering tests')
 
 
 if __name__ == '__main__':

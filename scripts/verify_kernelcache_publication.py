@@ -10,6 +10,7 @@ from verify_eagle_core_module_build import declaration
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "EagleSources/funcs/fetchkcache.swift"
+ADAPTER = ROOT / "EagleSources/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift"
 LABORATORY = ROOT / "EagleSources/views/app/settings/LaboratoryToolsView.swift"
 
 
@@ -18,16 +19,16 @@ def main() -> None:
     marker = "nonisolated enum EagleKernelCachePublication"
     helper = declaration(source, marker)
     assert source.count(helper) == 1
-    capture = source.split("func fetchkcache() -> Bool {", 1)[1]
+    capture = declaration(ADAPTER.read_text(), "func captureKernelCache() -> Bool")
     assert "EagleKernelCachePublication.publish(" in capture
     assert "beforePublish: {" in capture
     assert capture.index("vn_fileredirect(") < capture.index("parkExisting(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
-    assert "unlink(outpath)" not in source and "O_TRUNC" not in source
+    assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
-    assert "defer { vn_fileunredirect(ogvn, ogvd) }" in source
-    assert "defer { close(src) }" in source
+    assert "defer { vn_fileunredirect(ogvn, ogvd) }" in capture
+    assert "defer { close(src) }" in capture
     laboratory = LABORATORY.read_text()
     assert "EagleKernelCachePublication.removeStoredCaches(at: kernelcacheDocPath)" in laboratory
     assert "EagleKernelCachePublication.removeExactFile(at: path)" in laboratory

@@ -390,8 +390,20 @@ final class EagleAccessManager {
     func logmsg(_ message: String) { Events.shared.append("app-log:\(message)") }
     func quarantineRemoteCall(reason: String) { rcSafetyLocked = true; rcready = false }
 '''.replace('get { storedSBProc }; set', 'get { storedSBProc } set')
+
+def engine_source(path):
+    source = (root / path).read_text()
+    if path == app_source_path("EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift"):
+        # This fixture exercises Prepare handoff, not vnode capture. Keep the
+        # real adapter and substitute only the device-only capture operation.
+        capture = declaration(source, "private nonisolated struct EagleDarkSwordKernelCacheCapture")
+        source = source.replace(capture, '''private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCaptureAccess {
+    func captureKernelCache() -> Bool { false }
+}''')
+    return source
+
 engine_sources = "\n".join(
-    (root / path).read_text()
+    engine_source(path)
     for path in (
         app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
         app_source_path("EagleCore/Access/EagleVFSWriteAccess.swift"),
