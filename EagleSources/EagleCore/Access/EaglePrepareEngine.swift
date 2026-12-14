@@ -1,5 +1,13 @@
 import Foundation
 
+/// Optional tools capability supplied by the selected Prepare engine.
+/// A missing capability must never fall back to a global native backend.
+nonisolated protocol EagleASLRControl: Sendable {
+    func readState() -> Bool?
+    /// Returns the verified new state, or nil when the write is uncertain.
+    func toggle() -> Bool?
+}
+
 /// A successful native entry is only one stage of Prepare. Each engine must
 /// verify its own primitive before the app can report that stage as ready.
 nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess, EagleKernelPrimitiveAccess {
@@ -8,6 +16,7 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     /// A new engine must provide its own adapters before it can be registered.
     var sandboxTokens: any EagleSandboxTokenAccess { get }
     var apfsOwnership: any EagleAPFSOwnershipAccess { get }
+    var aslrControl: (any EagleASLRControl)? { get }
     func configureCallbacks(
         log: @escaping (String) -> Void,
         progress: @escaping (Double) -> Void
@@ -23,6 +32,10 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     func verifyVFS(returnCode: Int32) -> Bool
     func openSandbox() -> Int32
     func verifySandbox(returnCode: Int32) -> Bool
+}
+
+extension EaglePrepareEngine {
+    nonisolated var aslrControl: (any EagleASLRControl)? { nil }
 }
 
 nonisolated struct EaglePrepareNativeResult: Sendable {

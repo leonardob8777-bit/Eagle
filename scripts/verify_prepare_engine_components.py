@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise manager token/APFS dispatch with two simulated Prepare engines.
+"""Exercise manager token/APFS/ASLR dispatch with simulated Prepare engines.
 
 The manager properties and methods are extracted from production source; native
 token issuance and APFS mutation are replaced with in-memory sentinels. This
@@ -11,10 +11,12 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration as source_declaration
 
 
 root = Path(__file__).resolve().parents[1]
 manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
+engine_contract = (root / app_source_path("EagleCore/Access/EaglePrepareEngine.swift")).read_text()
 
 
 def declaration(marker):
@@ -32,10 +34,12 @@ swift = "\n".join((
     "import Foundation",
     (root / app_source_path("EagleCore/Access/EagleSandboxTokenAccess.swift")).read_text(),
     (root / app_source_path("EagleCore/Access/EagleAPFSOwnershipAccess.swift")).read_text(),
+    source_declaration(engine_contract, "nonisolated protocol EagleASLRControl: Sendable {"),
     r'''
 protocol EaglePrepareEngine {
     var sandboxTokens: any EagleSandboxTokenAccess { get }
     var apfsOwnership: any EagleAPFSOwnershipAccess { get }
+    var aslrControl: (any EagleASLRControl)? { get }
 }
 
 final class Calls: @unchecked Sendable {
@@ -62,21 +66,38 @@ struct APFSAdapter: EagleAPFSOwnershipAccess {
         calls.record("\(name)-owner"); return name == "legacy"
     }
 }
+struct ASLRAdapter: EagleASLRControl {
+    let name: String
+    func readState() -> Bool? {
+        calls.record("\(name)-aslr-read")
+        return name == "legacy"
+    }
+    func toggle() -> Bool? {
+        calls.record("\(name)-aslr-toggle")
+        return name != "legacy"
+    }
+}
 struct SimulatedEngine: EaglePrepareEngine {
     let sandboxTokens: any EagleSandboxTokenAccess
     let apfsOwnership: any EagleAPFSOwnershipAccess
+    let aslrControl: (any EagleASLRControl)?
     init(_ name: String) {
         sandboxTokens = TokenAdapter(name: name)
         apfsOwnership = APFSAdapter(name: name)
+        aslrControl = name == "alternate" ? nil : ASLRAdapter(name: name)
     }
 }
 
 @MainActor final class EagleAccessManager {
     private var prepareEngine: any EaglePrepareEngine = SimulatedEngine("legacy")
+    var dsready = false
 ''',
     declaration("private var sandboxTokens:"),
     declaration("private var apfsOwnership:"),
     declaration("func installPrepareEngine("),
+    declaration("var isASLRAvailable: Bool {"),
+    declaration("func readASLRState()"),
+    declaration("func toggleASLR()"),
     declaration("func sbxgettoken(pid:"),
     declaration("func sbxgettokenstring(pid:"),
     declaration("func sbxissuetoken(extClass:"),
@@ -88,6 +109,12 @@ struct SimulatedEngine: EaglePrepareEngine {
 
 @MainActor func verify() {
     let manager = EagleAccessManager()
+    precondition(!manager.isASLRAvailable && manager.readASLRState() == nil)
+    precondition(manager.toggleASLR() == nil && !calls.contains("legacy-aslr-read"))
+    manager.dsready = true
+    precondition(manager.isASLRAvailable && manager.readASLRState() == true)
+    precondition(manager.toggleASLR() == false)
+    precondition(calls.contains("legacy-aslr-read") && calls.contains("legacy-aslr-toggle"))
     precondition(manager.sbxgettoken(pid: 1) == 0x11)
     precondition(manager.sbxgettokenstring(pid: 1) == "legacy-copy")
     precondition(manager.sbxissuetoken(extClass: "x", path: "y") == "legacy-issue")
@@ -97,6 +124,8 @@ struct SimulatedEngine: EaglePrepareEngine {
     // The queued operation must retain the backend selected at request time.
     manager.sbxelevate()
     manager.installPrepareEngine(SimulatedEngine("alternate"))
+    precondition(!manager.isASLRAvailable && manager.readASLRState() == nil)
+    precondition(manager.toggleASLR() == nil && !calls.contains("alternate-aslr-read"))
     RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     precondition(calls.contains("legacy-elevate"))
     precondition(!calls.contains("alternate-elevate"))
@@ -110,7 +139,11 @@ struct SimulatedEngine: EaglePrepareEngine {
     manager.sbxelevate()
     RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     precondition(calls.contains("alternate-elevate"))
-    print("PASS: legacy and alternate engine dispatch tokens/APFS through selected adapters")
+    manager.installPrepareEngine(SimulatedEngine("candidate"))
+    precondition(manager.isASLRAvailable && manager.readASLRState() == false)
+    precondition(manager.toggleASLR() == true)
+    precondition(calls.contains("candidate-aslr-read") && calls.contains("candidate-aslr-toggle"))
+    print("PASS: selected engine dispatches tokens/APFS/ASLR; missing ASLR capability never enters DarkSword")
 }
 MainActor.assumeIsolated { verify() }
 '''

@@ -77,24 +77,26 @@ struct ToolsView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .disabled(!access.isEngineReady)
+                    .disabled(!access.isASLRAvailable)
                 }
                 
                 Button {
-                    if toggleaslr() == 0 {
-                        isaslr = aslrstate
+                    if let state = access.requestASLRToggle() {
+                        isaslr = state
                     } else {
-                        isaslr = getaslrstate() ? aslrstate : nil
+                        isaslr = access.currentASLRState()
                         status = "ASLR change could not be verified. Check the current state before trying again."
                     }
                 } label: {
                     Text("Toggle ASLR")
                 }
-                .disabled(!access.isEngineReady)
+                .disabled(!access.isASLRAvailable)
             } header: {
                 Text("ASLR")
             } footer: {
-                Text("Address Space Layout Randomization. Probably not useful for you.")
+                Text(access.isEngineReady && !access.isASLRAvailable
+                     ? "ASLR is unavailable with this access engine."
+                     : "Address Space Layout Randomization. Probably not useful for you.")
             }
             
             Section {
@@ -272,15 +274,19 @@ struct ToolsView: View {
         .navigationTitle("Tools")
         .eagleStatus($status, title: "Tools")
         .onAppear {
-            if access.isEngineReady {
+            if access.isASLRAvailable {
                 refreshASLR()
             }
+        }
+        .onChange(of: access.isASLRAvailable) { available in
+            if available { refreshASLR() }
+            else { isaslr = nil }
         }
     }
 
     private func refreshASLR() {
-        if getaslrstate() {
-            isaslr = aslrstate
+        if let state = access.currentASLRState() {
+            isaslr = state
         } else {
             isaslr = nil
             status = "ASLR state could not be verified."

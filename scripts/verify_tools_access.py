@@ -48,6 +48,14 @@ final class EagleAccessManager: ObservableObject {
     var taskAddress: UInt64 = 0
     var processReads = 0
     var taskReads = 0
+    var selectedASLRAvailable = true
+    var aslrState: Bool? = true
+    var toggleResult: Bool? = false
+    var aslrReads = 0
+    var aslrToggles = 0
+    var isASLRAvailable: Bool { dsready && selectedASLRAvailable }
+    func readASLRState() -> Bool? { aslrReads += 1; return aslrState }
+    func toggleASLR() -> Bool? { aslrToggles += 1; return toggleResult }
     func currentProcessAddress() -> UInt64 { processReads += 1; return procAddress }
     func currentTaskAddress() -> UInt64 { taskReads += 1; return taskAddress }
     func respring() { restarts += 1 }
@@ -65,24 +73,43 @@ final class EagleAccessManager: ObservableObject {
         let access = EagleToolsAccess.legacy(manager: manager)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isEngineReady && !access.isSandboxReady)
+        precondition(!access.isASLRAvailable)
+        precondition(access.currentASLRState() == nil && access.requestASLRToggle() == nil)
+        precondition(manager.aslrReads == 0 && manager.aslrToggles == 0)
         precondition(access.currentProcessAddress == nil && access.currentTaskAddress == nil)
         precondition(manager.processReads == 0 && manager.taskReads == 0)
         manager.dsready = true
         manager.sbxready = true
         precondition(access.isEngineReady && access.isSandboxReady)
+        precondition(access.isASLRAvailable)
+        precondition(access.currentASLRState() == true)
+        precondition(access.requestASLRToggle() == false)
+        precondition(manager.aslrReads == 1 && manager.aslrToggles == 1)
+        manager.selectedASLRAvailable = false
+        precondition(!access.isASLRAvailable)
+        precondition(access.currentASLRState() == nil && access.requestASLRToggle() == nil)
+        precondition(manager.aslrReads == 1 && manager.aslrToggles == 1)
+        manager.selectedASLRAvailable = true
+        manager.aslrState = nil
+        manager.toggleResult = nil
+        precondition(access.currentASLRState() == nil && access.requestASLRToggle() == nil)
+        precondition(manager.aslrReads == 2 && manager.aslrToggles == 2)
         manager.procAddress = 0x1234
         manager.taskAddress = 0x5678
         other.procAddress = 0xaaaa
         other.taskAddress = 0xbbbb
         precondition(access.currentProcessAddress == 0x1234 && access.currentTaskAddress == 0x5678)
         precondition(other.processReads == 0 && other.taskReads == 0)
+        precondition(other.aslrReads == 0 && other.aslrToggles == 0)
         manager.procAddress = 0
         precondition(access.currentProcessAddress == nil)
         manager.dsready = false
         let processReads = manager.processReads
         let taskReads = manager.taskReads
         precondition(access.currentProcessAddress == nil && access.currentTaskAddress == nil)
+        precondition(access.currentASLRState() == nil && access.requestASLRToggle() == nil)
         precondition(manager.processReads == processReads && manager.taskReads == taskReads)
+        precondition(manager.aslrReads == 2 && manager.aslrToggles == 2)
         manager.dsready = true
         precondition(!access.preparePocketPosterHashes())
         manager.pocketResult = true
@@ -96,7 +123,7 @@ final class EagleAccessManager: ObservableObject {
         access.requestRespring()
         precondition(manager.restarts == 1)
         precondition(other.restarts == 0 && other.requests.isEmpty)
-        print("PASS: Tools engine-scoped addresses, readiness, observation, Pocket Poster, token and respring forwarding")
+        print("PASS: Tools engine-scoped addresses and ASLR capability, readiness, observation, Pocket Poster, token and respring forwarding")
     }
 }
 '''

@@ -68,12 +68,36 @@ private nonisolated final class EagleDarkSwordCallbackSink: @unchecked Sendable 
     }
 }
 
+/// Serializes the legacy C status cache with its verified native operation.
+private nonisolated final class EagleDarkSwordASLRState: @unchecked Sendable {
+    static let shared = EagleDarkSwordASLRState()
+    private let lock = NSLock()
+
+    func read() -> Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return getaslrstate() ? aslrstate : nil
+    }
+
+    func toggle() -> Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return toggleaslr() == 0 ? aslrstate : nil
+    }
+}
+
+private nonisolated struct EagleDarkSwordASLRControl: EagleASLRControl {
+    func readState() -> Bool? { EagleDarkSwordASLRState.shared.read() }
+    func toggle() -> Bool? { EagleDarkSwordASLRState.shared.toggle() }
+}
+
 /// Preserves the existing DarkSword native entry and readiness checks while
 /// moving the engine-specific decision out of the app's legacy manager.
 nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     let identifier = EagleLegacyDarkSwordRoute.engineID
     let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
+    let aslrControl: (any EagleASLRControl)? = EagleDarkSwordASLRControl()
 
     func configureCallbacks(
         log: @escaping (String) -> Void,

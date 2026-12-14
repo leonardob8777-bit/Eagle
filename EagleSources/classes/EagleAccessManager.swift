@@ -255,6 +255,22 @@ final class EagleAccessManager: ObservableObject {
         guard dsready else { return 0 }
         return prepareEngine.currentKernelBase()
     }
+
+    var isASLRAvailable: Bool {
+        dsready && prepareEngine.aslrControl != nil
+    }
+
+    func readASLRState() -> Bool? {
+        guard dsready else { return nil }
+        let engine = prepareEngine
+        return engine.aslrControl?.readState()
+    }
+
+    func toggleASLR() -> Bool? {
+        guard dsready else { return nil }
+        let engine = prepareEngine
+        return engine.aslrControl?.toggle()
+    }
     
     func kwrite64(address: UInt64, value: UInt64) {
         guard dsready else { return }

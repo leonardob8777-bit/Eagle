@@ -24,7 +24,7 @@ def reviewed_tools_aslr(source: str) -> str:
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .disabled(!access.isEngineReady)
+                    .disabled(!access.isASLRAvailable)
 ''')
     source = once(source, '''                Button {
                     toggleaslr()
@@ -33,16 +33,21 @@ def reviewed_tools_aslr(source: str) -> str:
                     Text("Toggle ASLR")
                 }
 ''', '''                Button {
-                    if toggleaslr() == 0 {
-                        isaslr = aslrstate
+                    if let state = access.requestASLRToggle() {
+                        isaslr = state
                     } else {
-                        isaslr = getaslrstate() ? aslrstate : nil
+                        isaslr = access.currentASLRState()
                         status = "ASLR change could not be verified. Check the current state before trying again."
                     }
                 } label: {
                     Text("Toggle ASLR")
                 }
-                .disabled(!access.isEngineReady)
+                .disabled(!access.isASLRAvailable)
+''')
+    source = once(source, '''                Text("Address Space Layout Randomization. Probably not useful for you.")
+''', '''                Text(access.isEngineReady && !access.isASLRAvailable
+                     ? "ASLR is unavailable with this access engine."
+                     : "Address Space Layout Randomization. Probably not useful for you.")
 ''')
     source = once(source, '''        .onAppear {
             if access.isEngineReady {
@@ -53,15 +58,19 @@ def reviewed_tools_aslr(source: str) -> str:
     }
 }
 ''', '''        .onAppear {
-            if access.isEngineReady {
+            if access.isASLRAvailable {
                 refreshASLR()
             }
+        }
+        .onChange(of: access.isASLRAvailable) { available in
+            if available { refreshASLR() }
+            else { isaslr = nil }
         }
     }
 
     private func refreshASLR() {
-        if getaslrstate() {
-            isaslr = aslrstate
+        if let state = access.currentASLRState() {
+            isaslr = state
         } else {
             isaslr = nil
             status = "ASLR state could not be verified."

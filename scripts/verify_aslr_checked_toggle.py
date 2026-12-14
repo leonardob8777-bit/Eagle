@@ -17,8 +17,12 @@ root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("kexploit/utils.m")).read_text()
 header = (root / app_source_path("kexploit/utils.h")).read_text()
 view = (root / app_source_path("views/tweaks/ToolsView.swift")).read_text()
+adapter = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift")).read_text()
 assert "bool getaslrstate(void);" in header
-assert "if toggleaslr() == 0" in view
+assert "access.requestASLRToggle()" in view and "access.currentASLRState()" in view
+assert "toggleaslr()" not in view and "getaslrstate()" not in view
+assert "return getaslrstate() ? aslrstate : nil" in adapter
+assert "return toggleaslr() == 0 ? aslrstate : nil" in adapter
 assert '?? "unknown"' in view and "ASLR change could not be verified" in view
 
 functions = "\n\n".join((

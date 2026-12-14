@@ -183,6 +183,9 @@ func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) {
     Events.shared.append("configure.progress")
     nativeProgressCallback = callback
 }
+var aslrstate = true
+func getaslrstate() -> Bool { true }
+func toggleaslr() -> Int32 { 0 }
 struct EagleDarkSwordSandboxTokens: EagleSandboxTokenAccess {
     func tokenAddress(pid: Int32) -> UInt64? { 0x11 }
     func copyToken(pid: Int32) -> String? { "legacy-token" }
