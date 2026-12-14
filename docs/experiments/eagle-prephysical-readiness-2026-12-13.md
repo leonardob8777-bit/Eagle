@@ -212,6 +212,16 @@ rama aislada; el verificador del Eagle.app confirmó la ausencia de la
 biblioteca y de su `LC_LOAD_DYLIB`. Esto no elimina la ventana entre el
 preflight y la apertura de XPF por pathname.
 
+En `44d0f2f6`, la suite completa terminó **345/345**, con las ocho exclusiones
+de runner, helper y artefactos/simulador dedicados. Las dos variantes Release
+iOS sin firma se construyeron desde fuentes idénticas en la rama aislada con
+DerivedData limpio; `file` confirmó Mach-O `arm64e` y
+`verify_no_grabkernel_dependency.py --app` confirmó el enlace de `libxpf` y la
+ausencia de `libgrabkernel2` en ambos productos. La inspección independiente
+del árbol integrado no encontró una regresión bloqueante nueva. Estas pruebas
+no ejecutaron Prepare, captura, Apply ni Restore en hardware real; no se creó
+un IPA nuevo.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
