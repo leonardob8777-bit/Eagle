@@ -18,8 +18,11 @@ excepción solo en su propio hilo, ejecutó `brk`, recibió un mensaje
 `mach_exception_raise_state` (`msgh_id=2406`, tamaño 336) usando `waitexc`,
 retuvo la copia íntegra de `excmsg` y un único derecho send-once, e impidió
 publicar un candidato parcial. Antes de la respuesta el hilo seguía detenido.
-`statereply` envió una sola respuesta; el segundo intento falló porque se
-consumió el derecho. El hilo reanudó en una etiqueta local conocida y terminó.
+La ampliación de esta rama hizo fallar primero el `statereply` real con un
+destino nulo en una copia del mensaje: el hilo continuó detenido, el recibo
+conservó el mensaje y el derecho send-once seguía vivo. Después, `statereply`
+envió una sola respuesta al destino correcto; el segundo intento falló porque
+se consumió el derecho. El hilo reanudó en una etiqueta local conocida y terminó.
 Ambos modos pasaron en macOS 26.6.1 (25G76). Un proceso que se quede detenido
 tiene un límite externo de 10 segundos.
 
@@ -41,7 +44,8 @@ los recursos del helper PAC tampoco se reproducen aquí.
 Antes de conectar un rechazo PAC de producción hacen falta: (1) una
 continuación o restauración válida firmada con las claves y flags del hilo
 objetivo, para PC y LR por separado; (2) respuesta y confirmación de
-reanudación/restauración del hilo remoto; (3) manejo de envío fallido, timeout,
+reanudación/restauración del hilo remoto; (3) manejo de otros fallos de envío,
+timeout,
 identidad cambiada y cierre repetido conservando el derecho y los recursos
 hasta un resultado definitivo; (4) prueba física por build/dispositivo.
 Hasta tener eso, conservar la ruta comunitaria y no presentar este fixture

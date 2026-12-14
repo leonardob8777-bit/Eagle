@@ -121,6 +121,18 @@ int main(int argc, char **argv) {
     // original PC would repeat BRK. This says nothing about a signed iOS trap.
     arm_thread_state64_internal rollback = receipt.original_message.threadState;
     rollback.__pc = known_continuation;
+
+    // Exercise the real sender's local failure path with a disposable copy.
+    // The invalid destination cannot consume the owned send-once right.
+    excmsg invalid_destination = receipt.original_message;
+    invalid_destination.Head.msgh_remote_port = MACH_PORT_NULL;
+    if (statereply(&invalid_destination, &rollback))
+        fail("invalid destination unexpectedly sent a reply");
+    if (atomic_load(&worker_stage) != 1 || !receipt.reply_pending ||
+        memcmp(&message, &receipt.original_message, sizeof(message)))
+        fail("local send failure lost the pending exception");
+    check_send_once(receipt.reply_right);
+
     if (!statereply(&message, &rollback)) fail("statereply failed");
     receipt.reply_pending = false;
     if (memcmp(&message, &receipt.original_message, sizeof(message)))
