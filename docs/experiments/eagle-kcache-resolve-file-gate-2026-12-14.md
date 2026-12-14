@@ -75,3 +75,10 @@ completo como `NSData` y escribe la ruta activa sin recibo; no hay límite previ
 del pico de RAM ni de bytes de red/almacenamiento. Persisten los riesgos de
 vnode y backup de la captura automática descritos en
 [la auditoría de ABI y alternativas](eagle-kcache-vnode-abi-and-alternative-2026-12-14.md).
+
+**Actualización posterior del 14 de diciembre:** el
+[corte sin descarga implícita](eagle-kcache-no-implicit-download-2026-12-14.md)
+retiró la llamada de `dlkcache()` a `grab_kernelcache` cuando falta el nombre
+activo. Los párrafos anteriores describen la base auditada antes de ese corte.
+La biblioteca sigue empaquetada mientras se revisa por separado su enlace y
+procedencia; no se añadió un nuevo descargador.

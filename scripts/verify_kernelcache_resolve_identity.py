@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the real kernelcache preflight, downloader gate and XPF publisher.
+"""Exercise the real kernelcache preflight, published-file gate and XPF publisher.
 
-XPF and the device identity are stubbed; the native file checks, downloader
-decision and preference publication run against temporary filesystem objects.
+XPF and the device identity are stubbed; native file checks and preference
+publication run against temporary filesystem objects.
 """
 
 from pathlib import Path
@@ -23,11 +23,12 @@ def main() -> None:
     valid = declaration(source, "bool iskcachevalid(NSString* kc) {")
     soc_fallback = declaration(source, "static uint64_t knownt1szfallback(")
     initialized = declaration(source, "void offsets_init(void) {")
-    download = declaration(source, "bool dlkcache(void) {")
+    load = declaration(source, "bool dlkcache(void) {")
     assert resolved.index("runtimeidentity()") < resolved.index("xpf_start_with_kernel_path(")
     assert resolved.index("kernelcachefilepreflight(kcpath, false)") < resolved.index("xpf_start_with_kernel_path(")
     assert resolved.count("EagleSetEnginePreference(defaults, kkerncacheidentitykey, identity)") == 1
-    assert download.index("kernelcachefilepreflight(outpath, false)") < download.index("resolvekernoffsets(outpath)")
+    assert load.index("kernelcachefilepreflight(outpath, false)") < load.index("resolvekernoffsets(outpath)")
+    assert "grab_kernelcache(" not in load, "Offset resolution must not start an implicit network download"
     assert "t1sz_soc_fallback = knownt1szfallback(" in initialized
     assert initialized.count("t1sz_boot = t1sz_soc_fallback;") == 2
 
@@ -60,8 +61,6 @@ static int writes;
 static int removals;
 static int synchronizations;
 static int refreshes;
-static int downloads;
-static int downloadMode;
 static int xpfStartResult;
 static bool missingOptional;
 static bool invalidOptional;
@@ -120,21 +119,12 @@ static void EagleRemoveEnginePreference(NSUserDefaults *defaults, NSString *key)
     if ([key isEqualToString:kkerncacheidentitykey]) publishing = true;
 }
 static NSString *kcpath(void) { return fixturePath; }
-static bool grab_kernelcache(NSString *path) {
-    downloads++;
-    if (downloadMode == 0) return false;
-    assert([path isEqualToString:fixturePath]);
-    const uint8_t bytes[] = {downloadMode == 1 || downloadMode == 3 ? 0x30 : 0x00,
-                             0x84, 0, 0, 0, 0};
-    assert([[NSData dataWithBytes:bytes length:sizeof(bytes)] writeToFile:path atomically:YES]);
-    return downloadMode != 3;
-}
 
 /* REAL_PREFLIGHT */
 /* REAL_SOC_FALLBACK */
 /* REAL_RESOLVE */
 /* REAL_VALID */
-/* REAL_DOWNLOAD */
+/* REAL_LOAD */
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
@@ -241,36 +231,47 @@ int main(int argc, const char **argv) {
                [stored[@"t1sz_boot"] unsignedLongLongValue] == 0x19);
         missingOptional = false;
 
-        // A dangling symlink must not be treated as an absent download target.
+        // A disappeared file or dangling link must fail before XPF and before
+        // replacing previously verified offsets or the cache pathname.
+        NSDictionary *previousPreferences = [stored copy];
+        int previousWrites = writes;
+        int previousRemovals = removals;
+        int previousSyncs = synchronizations;
         fixturePath = [root stringByAppendingPathComponent:@"dangling"];
         assert(symlink("nonexistent", fixturePath.fileSystemRepresentation) == 0);
-        downloadMode = 1;
-        assert(!dlkcache() && downloads == 0 && starts == 4);
+        assert(!dlkcache() && starts == 4);
         assert(unlink(fixturePath.fileSystemRepresentation) == 0);
-        downloadMode = 2;
-        xpfStartResult = -1; // A malformed format reaches XPF, which rejects it.
-        assert(!dlkcache() && downloads == 1 && starts == 5);
-        assert(access(fixturePath.fileSystemRepresentation, F_OK) == 0);
-        assert(unlink(fixturePath.fileSystemRepresentation) == 0);
-        xpfStartResult = 0;
-        downloadMode = 3;
-        assert(!dlkcache() && downloads == 2 && starts == 5);
-        assert(access(fixturePath.fileSystemRepresentation, F_OK) == 0);
-        assert(unlink(fixturePath.fileSystemRepresentation) == 0);
-        downloadMode = 1;
+        fixturePath = [root stringByAppendingPathComponent:@"missing"];
+        assert(!dlkcache() && starts == 4);
+        assert(access(fixturePath.fileSystemRepresentation, F_OK) != 0);
+        assert(writes == previousWrites && removals == previousRemovals &&
+               synchronizations == previousSyncs && [stored isEqualToDictionary:previousPreferences]);
+
+        // A published file still reaches XPF. XPF decides whether a regular
+        // but malformed image can be resolved.
+        fixturePath = badPath;
         xpfStartResult = -1;
-        assert(!dlkcache() && downloads == 3 && starts == 6);
-        assert(iskcachevalid(fixturePath));
-        assert(unlink(fixturePath.fileSystemRepresentation) == 0);
+        assert(!dlkcache() && starts == 5);
+        assert(writes == previousWrites && removals == previousRemovals &&
+               synchronizations == previousSyncs && [stored isEqualToDictionary:previousPreferences]);
+
+        NSString *capturedPath = [root stringByAppendingPathComponent:@"captured"];
+        assert([[NSData dataWithBytes:magic length:sizeof(magic)] writeToFile:capturedPath atomically:YES]);
+        fixturePath = capturedPath;
         xpfStartResult = 0;
-        assert(dlkcache() && downloads == 4 && starts == 7);
+        assert(dlkcache() && starts == 6);
+        assert(iskcachevalid(fixturePath));
+        NSString *importedPath = [root stringByAppendingPathComponent:@"imported"];
+        assert([[NSData dataWithBytes:magic length:sizeof(magic)] writeToFile:importedPath atomically:YES]);
+        fixturePath = importedPath;
+        assert(dlkcache() && starts == 7);
         assert(iskcachevalid(fixturePath));
         int beforeLegacy = starts;
         fixturePath = machoPath;
-        assert(dlkcache() && downloads == 4 && starts == beforeLegacy + 1);
+        assert(dlkcache() && starts == beforeLegacy + 1);
         fixturePath = fatPath;
-        assert(dlkcache() && downloads == 4 && starts == beforeLegacy + 2);
-        puts("PASS: native preflight, direct download rejection, SoC t1sz fallback and offset publication");
+        assert(dlkcache() && starts == beforeLegacy + 2);
+        puts("PASS: native preflight, absent-file rejection, published capture/import resolution, SoC t1sz fallback and offset publication");
     }
     return 0;
 }
@@ -281,7 +282,7 @@ int main(int argc, const char **argv) {
         ("/* REAL_PREFLIGHT */", preflight),
         ("/* REAL_SOC_FALLBACK */", soc_fallback),
         ("/* REAL_VALID */", valid),
-        ("/* REAL_DOWNLOAD */", download),
+        ("/* REAL_LOAD */", load),
     ):
         fixture = fixture.replace(marker, body)
     fixture = fixture.replace("/* REAL_RESOLVE */", resolved.replace(

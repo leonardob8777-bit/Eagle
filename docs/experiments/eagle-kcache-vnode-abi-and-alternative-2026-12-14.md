@@ -67,6 +67,11 @@ actual y que sigue siendo el archivo registrado en el recibo.
 
 ## ¿Puede evitarse el vnode con `libgrabkernel2`?
 
+Esta sección analiza el fallback de la base auditada. Una
+[integración posterior](eagle-kcache-no-implicit-download-2026-12-14.md)
+retiró su llamada implícita desde `dlkcache()`; la comparación sigue siendo
+relevante para una futura descarga explícita con recibo.
+
 Eagle ya enlaza `libgrabkernel2.dylib`; `dlkcache()` llama
 `grab_kernelcache(outpath)` si no existe cache activo. Según el
 [upstream](https://github.com/alfiecg24/libgrabkernel2), usa AppleDB para
