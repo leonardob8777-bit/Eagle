@@ -542,8 +542,13 @@ no participa en la reserva Swift y `lstat`→`unlink` sigue siendo una carrera.
 XPF inicia correctamente. El fixture ejecutó dos apariciones de la función
 real y observó inicio→lectura→cierre en cada una; la revisión comprobó que
 `offsets_init()` no usa la sesión cerrada y que la resolución posterior inicia
-la suya. El resultado de `xpf_start` fallido aún puede dejar recursos parciales
-según el binario incluido; requiere un contrato y pruebas de limpieza propios.
+la suya. La revisión posterior de
+[inicio fallido](eagle-xpf-failed-start-cleanup-2026-12-14.md) fijó el binario
+incluido y añadió `xpf_stop()` a las cuatro salidas de error de Eagle, después
+de obtener el mensaje. El descriptor y mapeo globales se cierran; una posible
+fuga del objeto `Fat` local en XPF no se puede resolver desde el llamador.
+El pathname y la comprobación tardía del archivo siguen sin demostrar qué
+bytes analizó XPF.
 El [estudio de descriptor verificado](eagle-xpf-verified-fd-feasibility-2026-12-14.md)
 describe una ruta de investigación sin reemplazar el dylib actual.
 
@@ -576,6 +581,31 @@ propios. Completar esas piezas sin datos de un dispositivo exige conservar el
 estado incierto y detener la operación, no inventar una restauración. La
 retención correcta de ambos vnodes depende de funciones y offsets comprobados
 para cada build; no existe hoy un backend `vnode_get`/`vnode_ref`/`vnode_put`.
+
+## Integración del 14 de diciembre: XPF y laboratorios de recuperación
+
+Las cuatro entradas directas de XPF en Eagle cierran ahora el estado parcial
+cuando `xpf_start_with_kernel_path` falla. La revisión independiente, la
+[auditoría de inicio fallido](eagle-xpf-failed-start-cleanup-2026-12-14.md),
+los fixtures de fallo/reintento y el contrato del binario `arm64`/`arm64e`
+pasaron. No se cambió el dylib. Quedan la posible fuga de `Fat *candidate`
+dentro de XPF, su apertura por pathname y la falta de prueba en iPhone.
+
+El [recibo `EXC_GUARD`](eagle-guard-final-readback-2026-12-14.md) pasó pruebas
+con sanitizadores, layouts y recaptura de estados inciertos. Sigue siendo un
+header experimental sin inclusión por el motor activo: faltan dueño de sesión
+y propagación de fallo/restauración por todos los llamadores. El
+[probe de instantánea](eagle-xpf-journal-path-audit-2026-12-14.md) comprobó en
+macOS clonación desde FD, A→B→A, CoW, sincronización y limpieza, y compiló
+para iPhoneOS arm64e. No se ejecutó en iPhone ni habilita aún el diario o un
+cambio de XPF en Prepare.
+
+En la rama de integración, `verify_release_suite.py` terminó **363/363** con
+ocho exclusiones declaradas. La compilación Release iOS sin firma terminó con
+éxito y `file` identificó el ejecutable como Mach-O `arm64e`. La inspección del
+bundle confirmó que el probe y el header experimental no se empaquetaron,
+que XPF permanece y que el descargador de kernelcache retirado no regresó.
+No se generó IPA ni se ejecutó Apply/Restore en un iPhone durante esta ronda.
 
 ## Versiones y criterio de apertura
 
