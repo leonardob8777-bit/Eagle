@@ -194,6 +194,28 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
+        // Reject known incomplete inputs before restoring any digit. The
+        // per-file restore still rereads and verifies both sides because a
+        // backup or target can change after this preflight.
+        for path in allTargets {
+            guard originalDataIfAvailable(targetPath: path) != nil else {
+                throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
+                    NSLocalizedDescriptionKey: EagleLocalization.text(
+                        en: "An original digit backup is missing or unreadable. No digits were changed.",
+                        es: "Falta una copia original o no se puede leer. No se cambió ningún número."
+                    )
+                ])
+            }
+            guard let current = fileAccess.read(path, 8 * 1024 * 1024),
+                  !current.isEmpty, current.count <= 8 * 1024 * 1024 else {
+                throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
+                    NSLocalizedDescriptionKey: EagleLocalization.text(
+                        en: "A current digit could not be read. No digits were changed.",
+                        es: "No se pudo leer un número actual. No se cambió ningún número."
+                    )
+                ])
+            }
+        }
         var failures: [String] = []
         for path in allTargets {
             do {

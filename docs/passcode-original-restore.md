@@ -4,6 +4,14 @@ La pantalla **Passcode** muestra **Restaurar números originales** en su barra i
 
 Eagle guarda una copia de cada imagen antes de modificarla por primera vez. Al restaurar, lee las copias completas, escribe cada destino y verifica el resultado mediante lectura. Conserva las copias para poder reintentar si una escritura o su recuperación falla. La interfaz muestra un error y mantiene los detalles visibles cuando no puede verificar la restauración.
 
+Antes de cambiar el primer número, Eagle comprueba que todas las copias que
+corresponden al diseño actual y todos sus destinos se pueden leer. Así evita
+una restauración parcial causada por una copia ya dañada o un destino ya
+ilegible. Repite la lectura y la verificación durante cada escritura; si un
+archivo cambia después de la comprobación previa o falla una escritura, la
+operación aún puede quedar parcialmente restaurada y presenta un error para
+que el usuario pueda reintentar con las copias conservadas.
+
 ## Alcance y límites
 
 - «Original» significa la imagen que Eagle encontró antes de su primer cambio. Si otra aplicación ya la había modificado, esa copia no representa necesariamente la imagen de fábrica.

@@ -78,6 +78,30 @@ for digit in 0...9 {
 }
 precondition(EaglePasscodeDigitFilename.digit(in: "folder-2-/preview.png") == nil)
 precondition(EaglePasscodeDigitFilename.digit(in: "10.png") == nil)
+// A damaged later backup or an unreadable current target must stop the whole
+// batch before any otherwise healthy digit is restored.
+let preflightTarget = cache.appendingPathComponent("other-2-5--dark.png")
+let preflightBackup = passcodeBackupDir.appendingPathComponent(
+    preflightTarget.path.replacingOccurrences(of: "/", with: "_")
+)
+try Data().write(to: preflightBackup)
+let beforeCorruptPreflight = native.writes
+mustThrow { try manager.restoreAll(basePath: cache.path) }
+precondition(native.writes == beforeCorruptPreflight)
+for digit in 0...9 {
+    precondition(try! Data(contentsOf: cache.appendingPathComponent("other-2-\(digit)--dark.png")) ==
+                 Data("theme-\(digit)".utf8))
+}
+try Data("original-5".utf8).write(to: preflightBackup)
+try Data().write(to: preflightTarget)
+let beforeUnreadablePreflight = native.writes
+mustThrow { try manager.restoreAll(basePath: cache.path) }
+precondition(native.writes == beforeUnreadablePreflight)
+for digit in 0...9 where digit != 5 {
+    precondition(try! Data(contentsOf: cache.appendingPathComponent("other-2-\(digit)--dark.png")) ==
+                 Data("theme-\(digit)".utf8))
+}
+try Data("theme-5".utf8).write(to: preflightTarget)
 let unmodified = cache.appendingPathComponent("key-5@2x.png")
 try Data("untouched".utf8).write(to: unmodified)
 let failing = cache.appendingPathComponent("other-2-5--dark.png")
@@ -197,7 +221,7 @@ try Data("legacy theme eight".utf8).write(to: missingLegacyTarget)
 try manager.restoreAll(basePath: cache.path)
 precondition(try! Data(contentsOf: missingLegacyTarget) == missingLegacyOriginal)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
-print("PASS: all 10 digits, partial rollback, current/legacy missing-target preflight and safe backup reads")
+print("PASS: all 10 digits, partial rollback, missing/corrupt/unreadable preflight and safe backup reads")
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")
