@@ -49,6 +49,7 @@ quarantine = method(source, "- (void)quarantineUncertainNonIOS16ExceptionSetup:(
 rotate_dummy = method(source, "- (BOOL)rotateNonIOS16DummyThreadWithFunction:(void *)dummyFunc")
 teardown = method(source, "- (int)destroyRemoteCall")
 assert "_excGuardPreparationAttempted && !_success" in teardown
+assert "if (_destroyResult == 0 && _remoteCallDepth == 0) rc_release_shmem_cache(_shmemCache);" in teardown
 
 # The teardown fixture below exercises the actual implementation. These source
 # guards also bind its sticky flag to the production failure and retry sites.
@@ -110,6 +111,7 @@ harness = r'''
 static const uint64_t off_thread_ctid = 0x20;
 
 typedef struct { uint64_t unused; } arm_thread_state64_internal;
+struct vmshmem { uint64_t localAddress; bool used; };
 typedef struct {
     int remoteCalls;
     int portDestructs;
@@ -120,9 +122,14 @@ typedef struct {
     int zoneWrites;
     int leaseFinishes;
     int leaseFailures;
+    int localMappingSweeps;
 } Effects;
 
 static Effects effects;
+static void rc_release_shmem_cache(struct vmshmem *cache) {
+    assert(cache);
+    effects.localMappingSweeps++;
+}
 static BOOL isIOS16 = YES;
 static pthread_t replacementThread;
 static mach_port_t replacementMach;
@@ -273,6 +280,7 @@ static void eagle_rc_lease_finish_session(void *identity, bool clean) {
     uint64_t _trojanThreadAddr;
     uint64_t _taskAddr;
     NSUInteger _remoteCallDepth;
+    struct vmshmem _shmemCache[3];
     mach_port_t _firstExceptionPort;
     mach_port_t _secondExceptionPort;
     pthread_t _dummyThread;
@@ -369,6 +377,7 @@ int main(void) {
         assert([first destroyRemoteCall] == 0);
         assert(effects.remoteCalls == 1 && effects.portDestructs == 2);
         assert(effects.leaseFinishes == 1 && effects.leaseFailures == 0);
+        assert(effects.localMappingSweeps == 1);
         assert(effects.zoneWrites == 1 && writeAddresses[0] == 0x1058 && writeValues[0] == 0xAA);
 
         RemoteCall *second = [RemoteCall new];
@@ -393,6 +402,7 @@ int main(void) {
         assert([second destroyRemoteCall] == -1);
         assert(effects.handlerRemovals == 1 && effects.threadRestores == 2);
         assert(effects.leaseFinishes == 2 && effects.leaseFailures == 1);
+        assert(effects.localMappingSweeps == 1);
         assert(effects.portDestructs == 2 && effects.zoneWrites == 2);
         assert(writeAddresses[1] == 0x2058 && writeValues[1] == 0xBB);
         Effects afterFailure = effects;
@@ -892,6 +902,19 @@ int main(void) {
         assert([guardAttempt destroyRemoteCall] == -1);
         guardAttempt = nil;
         assert_no_more_effects(afterGuardAttempt);
+
+        // A nested remote operation must not release mappings it may still
+        // use, even if teardown otherwise reaches a clean return.
+        RemoteCall *nested = [RemoteCall new];
+        nested->_nativeLeaseRegistered = true;
+        nested->_remoteCallDepth = 1;
+        Effects beforeNested = effects;
+        assert([nested destroyRemoteCall] == 0);
+        assert(effects.localMappingSweeps == beforeNested.localMappingSweeps);
+        Effects afterNested = effects;
+        assert([nested destroyRemoteCall] == 0);
+        nested = nil;
+        assert_no_more_effects(afterNested);
     }
     puts("PASS: production RemoteCall teardown is idempotent after success and failure");
     return 0;
