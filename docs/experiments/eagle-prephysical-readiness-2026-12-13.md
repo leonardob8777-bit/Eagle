@@ -69,10 +69,12 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   ramas aisladas: una revisión independiente encontró handlers iOS 16 sin
   limpieza inmediata, y una ventana de cierre/carreras de archivos,
   respectivamente. No se promovieron esos cambios a la ruta comunitaria.
-- La candidata `experiment/eagle-decrypt-leased-cleanup` pasó una prueba con
-  dos procesos cooperativos, pero permanece aislada: una revisión detectó
-  sustitución posible del lease provisional y borrado por ruta tras abrir el
-  directorio. La integración no ejecuta esa limpieza automática.
+- La candidata inicial `experiment/eagle-decrypt-leased-cleanup` permaneció
+  aislada por sustitución del lease y borrado por ruta. La revisión integrada
+  usa comprobación de inode y operaciones relativas al directorio abierto;
+  admite solo limpieza entre procesos cooperativos del staging privado. Un
+  escritor con acceso a esa carpeta todavía puede falsificar un lease, como
+  registra el fixture, y también podría borrar directamente el trabajo.
 - Tras integrar el staging privado, `verify_release_suite.py` terminó
   **335/335** con ocho exclusiones declaradas. La compilación iOS Release
   arm64e sin firma terminó con código 0. Estas pruebas no ejecutaron Eagle ni
