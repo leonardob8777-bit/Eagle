@@ -46,24 +46,31 @@ public struct VariableBlurView: UIViewRepresentable {
 
 /// credit https://github.com/jtrivedi/VariableBlurView
 open class VariableBlurUIView: UIVisualEffectView {
+    private var variableBlurInstalled = false
 
     public init(maxBlurRadius: CGFloat = 20, direction: VariableBlurDirection = .blurredTopClearBottom, startOffset: CGFloat = 0) {
         super.init(effect: UIBlurEffect(style: .regular))
 
         let clsName = String("retliFAC".reversed())
-        guard let Cls = NSClassFromString(clsName)! as? NSObject.Type else {
+        guard let Cls = NSClassFromString(clsName) as? NSObject.Type else {
             print("[VariableBlur] Error: Can't find filter class")
             return
         }
         let selName = String(":epyThtiWretlif".reversed())
-        guard let variableBlur = Cls.self.perform(NSSelectorFromString(selName), with: "variableBlur").takeUnretainedValue() as? NSObject else {
+        let selector = NSSelectorFromString(selName)
+        guard Cls.responds(to: selector),
+              let variableBlur = Cls.perform(selector, with: "variableBlur")?.takeUnretainedValue() as? NSObject else {
             print("[VariableBlur] Error: Can't create variableBlur filter")
             return
         }
 
         // The blur radius at each pixel depends on the alpha value of the corresponding pixel in the gradient mask.
         // An alpha of 1 results in the max blur radius, while an alpha of 0 is completely unblurred.
-        let gradientImage = makeGradientImage(startOffset: startOffset, direction: direction)
+        guard let gradientImage = makeGradientImage(startOffset: startOffset, direction: direction),
+              let backdropLayer = subviews.first?.layer else {
+            print("[VariableBlur] Error: Can't prepare variableBlur mask")
+            return
+        }
 
         variableBlur.setValue(maxBlurRadius, forKey: "inputRadius")
         variableBlur.setValue(gradientImage, forKey: "inputMaskImage")
@@ -71,10 +78,9 @@ open class VariableBlurUIView: UIVisualEffectView {
 
         // We use a `UIVisualEffectView` here purely to get access to its `CABackdropLayer`,
         // which is able to apply various, real-time CAFilters onto the views underneath.
-        let backdropLayer = subviews.first?.layer
-
         // Replace the standard filters (i.e. `gaussianBlur`, `colorSaturate`, etc.) with only the variableBlur.
-        backdropLayer?.filters = [variableBlur]
+        backdropLayer.filters = [variableBlur]
+        variableBlurInstalled = true
         
         // Get rid of the visual effect view's dimming/tint view, so we don't see a hard line.
         for subview in subviews.dropFirst() {
@@ -88,7 +94,7 @@ open class VariableBlurUIView: UIVisualEffectView {
     
     open override func didMoveToWindow() {
         // fixes visible pixelization at unblurred edge (https://github.com/nikstar/VariableBlur/issues/1)
-        guard let window, let backdropLayer = subviews.first?.layer else { return }
+        guard variableBlurInstalled, let window, let backdropLayer = subviews.first?.layer else { return }
         backdropLayer.setValue(window.traitCollection.displayScale, forKey: "scale")
     }
     
@@ -96,7 +102,7 @@ open class VariableBlurUIView: UIVisualEffectView {
         // `super.traitCollectionDidChange(previousTraitCollection)` crashes the app
     }
     
-    private func makeGradientImage(width: CGFloat = 100, height: CGFloat = 100, startOffset: CGFloat, direction: VariableBlurDirection) -> CGImage { // much lower resolution might be acceptable
+    private func makeGradientImage(width: CGFloat = 100, height: CGFloat = 100, startOffset: CGFloat, direction: VariableBlurDirection) -> CGImage? { // much lower resolution might be acceptable
         let ciGradientFilter =  CIFilter.linearGradient()
 //        let ciGradientFilter =  CIFilter.smoothLinearGradient()
         ciGradientFilter.color0 = CIColor.black
@@ -107,6 +113,7 @@ open class VariableBlurUIView: UIVisualEffectView {
             ciGradientFilter.point0.y = 0
             ciGradientFilter.point1.y = height - ciGradientFilter.point1.y
         }
-        return CIContext().createCGImage(ciGradientFilter.outputImage!, from: CGRect(x: 0, y: 0, width: width, height: height))!
+        guard let outputImage = ciGradientFilter.outputImage else { return nil }
+        return CIContext().createCGImage(outputImage, from: CGRect(x: 0, y: 0, width: width, height: height))
     }
 }
