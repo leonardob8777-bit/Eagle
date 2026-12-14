@@ -126,6 +126,29 @@ fixture del logger, que aún esperaba el `!` eliminado del arranque. Tras
 actualizar solo esa proyección, pasó la repetición **1/1**. Ninguna de estas
 pruebas demuestra Apply o Restore en iOS 26; no se generó IPA.
 
+La [captura automática de kernelcache](eagle-kcache-capture-byte-cap-2026-12-14.md)
+ya limita la copia a 1 GiB, como la importación manual. Solo aparca el cache
+activo después de copiar, sincronizar y reconocer el staging; un exceso o
+fallo de copia lo deja en su ruta. El fixture real de publicación cubre ambas
+fronteras y un revisor comprobó el cambio de orden. Esto no arregla la
+retención de vnodes, la reversión de un park incierto ni el backup anterior a
+XPF.
+
+El [inventario de ocho llamadores PAC](eagle-pac-eight-callsite-obligations-2026-12-14.md)
+identifica registros/pila cambiados y excepciones Mach pendientes antes de
+firmar PC/LR. Un recibo del helper aislado distingue ahora derecho de hilo
+consumido y parada verificada; otro candidato anterior liberaba el mismo
+derecho dos veces. El candidato de `EXC_GUARD` también sigue aislado: la
+revisión encontró una comprobación de rango de 32 bytes incompleta y un
+fixture que no reproducía los solapamientos del layout moderno. Ninguno de
+estos recibos se conectó a `RemoteCall` ni abrió efectos en iOS 26.
+
+Con el límite de captura integrado, la suite completa terminó **340/340** con
+ocho exclusiones declaradas; incluye captura/publicación de kernelcache,
+Passcode, medios, galerías y los verificadores de simulador. El candidato de
+captura compiló para iOS Release `arm64e` sin firma. No se generó IPA ni se
+ejecutó Prepare, Apply o Restore en un iPhone durante esta ronda.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
