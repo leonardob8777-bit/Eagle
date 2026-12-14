@@ -5,6 +5,7 @@ The native fixture extracts only the three append helpers. It never compiles
 or executes an access engine, and redirects directory discovery to scratch.
 """
 from pathlib import Path
+from hashlib import sha256
 import re
 import subprocess
 import tempfile
@@ -56,6 +57,18 @@ def verify_sources(root):
         reviewed = subprocess.check_output(
             ["git", "show", f"{NATIVE_BASELINES[filename]}:{path}"], cwd=root, text=True
         )
+        if filename == "utils.m":
+            # Preserve the whole historical file. Only the two reviewed ASLR
+            # functions may differ, and their complete bodies are hash-pinned.
+            for old_signature, new_signature, digest in (
+                ("void getaslrstate(void) {", "bool getaslrstate(void) {",
+                 "420e6f70b52fcee82330ed78f8f50d209392f6a589806991d173d0ffa395789e"),
+                ("int toggleaslr(void) {", "int toggleaslr(void) {",
+                 "53d8e1ee0ae0a7f66d9edb6d0cd776f39967eca557487c6535e79b10ff7d9dad"),
+            ):
+                new_body = declaration(current, new_signature)
+                assert sha256(new_body.encode()).hexdigest() == digest, new_signature
+                reviewed = once(reviewed, declaration(reviewed, old_signature), new_body)
         if filename == "darksword.m":
             allocation = "    default_file_content = calloc(1, target_file_size);\n"
             guard = (

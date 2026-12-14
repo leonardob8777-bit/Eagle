@@ -6,6 +6,7 @@ import tempfile
 import uuid
 
 from eagle_project_paths import app_source_path
+from eagle_aslr_source_review import reviewed_tools_aslr
 from verify_eagle_core_module_build import declaration
 
 REFERENCE = "8c5b54a"
@@ -37,7 +38,7 @@ def main():
         'Text(access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A")',
         'Text(access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A")',
     )
-    assert tools == expected, "Tools changed outside the explicit preference binding"
+    assert tools == reviewed_tools_aslr(expected), "Tools changed outside the explicit preference and ASLR bindings"
 
     icons_path = app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")
     icons = (root / icons_path).read_text()

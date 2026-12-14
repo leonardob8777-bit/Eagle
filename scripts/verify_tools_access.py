@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from eagle_aslr_source_review import reviewed_tools_aslr
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/ToolsView.swift")
@@ -17,7 +18,7 @@ expected = reviewed.replace(
     'access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A"',
     'access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A"',
 )
-assert current == expected, "Tools changed outside the reviewed engine-address binding"
+assert current == reviewed_tools_aslr(expected), "Tools changed outside the reviewed engine-address and ASLR bindings"
 for binding in (
     "@ObservedObject var access: EagleToolsAccess",
     "access.isEngineReady", "access.isSandboxReady", "access.requestRespring()",

@@ -15,7 +15,7 @@ struct procentry: Identifiable, Hashable {
 
 struct ToolsView: View {
     @ObservedObject var access: EagleToolsAccess
-    @State private var isaslr: Bool = aslrstate
+    @State private var isaslr: Bool?
     @State var showtoken: Bool = false
     @AppStorage private var token: String
     @State private var issueclass: tokenclass = .rw
@@ -68,23 +68,29 @@ struct ToolsView: View {
                     
                     Spacer()
                     
-                    Text(isaslr ? "enabled" : "disabled")
-                        .foregroundColor(isaslr ? Color.red : Color.green)
+                    Text(isaslr.map { $0 ? "enabled" : "disabled" } ?? "unknown")
+                        .foregroundColor(isaslr.map { $0 ? Color.red : Color.green } ?? .secondary)
                         .monospaced()
                     
                     Button {
-                        isaslr = aslrstate
+                        refreshASLR()
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .disabled(!access.isEngineReady)
                 }
                 
                 Button {
-                    toggleaslr()
-                    isaslr = aslrstate
+                    if toggleaslr() == 0 {
+                        isaslr = aslrstate
+                    } else {
+                        isaslr = getaslrstate() ? aslrstate : nil
+                        status = "ASLR change could not be verified. Check the current state before trying again."
+                    }
                 } label: {
                     Text("Toggle ASLR")
                 }
+                .disabled(!access.isEngineReady)
             } header: {
                 Text("ASLR")
             } footer: {
@@ -267,9 +273,17 @@ struct ToolsView: View {
         .eagleStatus($status, title: "Tools")
         .onAppear {
             if access.isEngineReady {
-                getaslrstate()
-                isaslr = aslrstate
+                refreshASLR()
             }
+        }
+    }
+
+    private func refreshASLR() {
+        if getaslrstate() {
+            isaslr = aslrstate
+        } else {
+            isaslr = nil
+            status = "ASLR state could not be verified."
         }
     }
 }
