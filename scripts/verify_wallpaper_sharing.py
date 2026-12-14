@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import json
+import os
 import platform
 import subprocess
 import tempfile
@@ -40,8 +41,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:
         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
         *[str(repo / source) for source in sources], "-o", str(binary),
     ], check=True, timeout=60)
-    owned_device = args.device is None
-    device = args.device or run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
+    booted_device = args.device or os.environ.get("EAGLE_TEST_BOOTED_SIMULATOR")
+    owned_device = booted_device is None
+    device = booted_device or run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
     try:
         if owned_device:
             run("xcrun", "simctl", "boot", device)
