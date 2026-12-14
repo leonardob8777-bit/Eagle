@@ -91,6 +91,38 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   reduce un park incierto a `Bool` y borra el backup antes de validar XPF;
   el vnode tampoco tiene restauración leída de vuelta. Ninguno se integró.
 
+## Estabilidad integrada después de esa revisión
+
+- [PosterBoard](eagle-posterboard-language-selector-2026-12-14.md) comprueba
+  `setLanguage:` antes de invocar la clase privada. El fixture confirma que
+  ejecuta el caso de selector ausente y devuelve fallo sin cerrar Eagle.
+- Los [catálogos de fuentes](font-catalog-bounded-2026-12-14.md), las
+  [vistas previas y paquetes Island](../remote-media-early-cap-2026-12-14.md),
+  y los [binarios de fuentes y temas de iconos](remaining-file-download-limits-2026-12-14.md)
+  cancelan descargas explícitas al superar sus límites de 2, 40, 34 o 64 MiB,
+  según la ruta. Los checks posteriores de HTTP, formato, tamaño y hash siguen
+  presentes. La copia temporal del helper consume almacenamiento adicional
+  acotado y un cierre abrupto puede dejar un temporal para el sistema.
+- La [vista previa de videos propios](eagle-custom-media-preview-timeline-2026-12-14.md)
+  comienza en el mismo primer fotograma válido que Import y Apply cuando el
+  archivo tiene un hueco inicial. Carga metadatos antes de crear el bucle y
+  cancela la preparación al cambiar de medio o cerrar la ventana. El fixture
+  crea un video con ese hueco y un `AVPlayerLooper` real; no comprueba el
+  resultado visual en un iPhone.
+- [El arranque](eagle-document-picker-swizzle-guard-2026-12-14.md) omite el
+  intercambio de métodos del selector de archivos si falta cualquiera de los
+  dos métodos, en vez de cerrar la app. Cuando existen, el intercambio sigue
+  siendo el mismo. El uso real del selector en otra versión requiere prueba.
+- La [pantalla Prepare](eagle-prepare-view-busy-gate-2026-12-14.md) espera
+  mientras VFS, archivos o RemoteCall trabajan antes de llamar a
+  `offsets_init()`. El fixture ejecuta los métodos reales de la vista en
+  configuración normal y sin RemoteCall. No cambia las matrices ni el motor.
+
+Estas mejoras pasaron sus pruebas enfocadas, builds Release arm64e sin firma
+en ramas aisladas y revisión independiente antes de integrarse. El build y la
+suite de la combinación final se registran aparte; ninguna de estas pruebas
+demuestra Apply o Restore en iOS 26.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
