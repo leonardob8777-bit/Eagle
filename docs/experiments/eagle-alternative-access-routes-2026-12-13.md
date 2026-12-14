@@ -7,7 +7,7 @@ incorporó código externo para esta revisión ni se abrió la puerta general de
 
 La integración actual registra sólo `EagleDarkSwordPrepareEngine` como motor
 completo. `verify_eagle_engine_native_boundary.py` cuenta 381 llamadas directas
-`ds_*` fuera de su adaptador en 14 archivos: 155 en RemoteCall, 53 en sandbox,
+`ds_*` fuera de su adaptador en 14 archivos: 154 en RemoteCall, 53 en sandbox,
 40 en VFS, 22 en vnode, 13 en APFS y 56 en utils, entre otras. El contrato
 Swift de Prepare ya separa primitivas, VFS, sandbox, tokens, APFS y ASLR, pero
 las operaciones nativas citadas aún usan estado DarkSword global. La
