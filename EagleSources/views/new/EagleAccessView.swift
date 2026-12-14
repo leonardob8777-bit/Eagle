@@ -267,7 +267,10 @@ struct EagleAccessView: View {
 
     private var isBusy: Bool {
         if case .preparing = state { return true }
-        return mgr.dsrunning || mgr.sbxrunning
+        #if !DISABLE_REMOTECALL
+        if mgr.rcrunning { return true }
+        #endif
+        return mgr.dsrunning || mgr.sbxrunning || mgr.vfsrunning || mgr.fileopinprogress
     }
 
 #if EAGLE_A18_PREPARE_LAB
