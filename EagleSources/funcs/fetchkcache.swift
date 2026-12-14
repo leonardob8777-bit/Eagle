@@ -71,9 +71,17 @@ nonisolated enum EagleKernelCachePublication {
         case exceededLimit
     }
 
-    private struct FileIdentity {
+    struct FileIdentity: Sendable {
         let device: dev_t
         let inode: ino_t
+    }
+
+    enum PublicationResult {
+        case published(FileIdentity)
+        case rejected
+        /// A rename succeeded, but its target was not the staged descriptor.
+        /// Preserve any backup and require recovery instead of claiming Apply.
+        case uncertain
     }
 
     /// A failed capture may outlive the name it created. Do not remove a
@@ -240,21 +248,23 @@ nonisolated enum EagleKernelCachePublication {
         beforePublish: () -> Bool = { true },
         writeStaged: (Int32) -> Int?
     ) -> Bool {
-        publishWithReceipt(to: destinationPath, beforePublish: beforePublish,
-                           writeStaged: writeStaged) != nil
+        if case .published = publishWithReceipt(
+            to: destinationPath, beforePublish: beforePublish, writeStaged: writeStaged
+        ) { return true }
+        return false
     }
 
-    private static func publishWithReceipt(
+    static func publishWithReceipt(
         to destinationPath: String,
         beforePublish: () -> Bool,
         writeStaged: (Int32) -> Int?
-    ) -> FileIdentity? {
-        guard !destinationPath.isEmpty else { return nil }
+    ) -> PublicationResult {
+        guard !destinationPath.isEmpty else { return .rejected }
         let stagingPath = destinationPath + ".eagle-staging-" + UUID().uuidString
         let descriptor = stagingPath.withCString {
             Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         }
-        guard descriptor >= 0 else { return nil }
+        guard descriptor >= 0 else { return .rejected }
         var created = stat()
         guard Darwin.fstat(descriptor, &created) == 0,
               created.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
@@ -262,7 +272,7 @@ nonisolated enum EagleKernelCachePublication {
             // Without a descriptor identity, ownership of the name cannot be
             // proved. A later explicit reset can inspect this abandoned stage.
             _ = Darwin.close(descriptor)
-            return nil
+            return .rejected
         }
         let stagingIdentity = FileIdentity(device: created.st_dev, inode: created.st_ino)
         defer {
@@ -270,31 +280,39 @@ nonisolated enum EagleKernelCachePublication {
             _ = Darwin.close(descriptor)
         }
 
-        guard let bytesWritten = writeStaged(descriptor), bytesWritten >= 6 else { return nil }
+        guard let bytesWritten = writeStaged(descriptor), bytesWritten >= 6 else { return .rejected }
         var status = stat()
         guard Darwin.fstat(descriptor, &status) == 0,
               status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               status.st_nlink == 1,
               status.st_size == Int64(bytesWritten),
-              Darwin.fsync(descriptor) == 0 else { return nil }
+              Darwin.fsync(descriptor) == 0 else { return .rejected }
         var magic = [UInt8](repeating: 0, count: 2)
         let magicCount = magic.withUnsafeMutableBytes {
             Darwin.pread(descriptor, $0.baseAddress, 2, 0)
         }
+        // The writer validated the descriptor, but rename publishes a name.
+        // Reject an already substituted stage before parking the old cache,
+        // then recheck after that potentially long operation.
         guard magicCount == 2, magic[0] == 0x30, magic[1] == 0x84,
-              beforePublish() else { return nil }
+              matches(stagingIdentity, at: stagingPath),
+              beforePublish() else { return .rejected }
+        guard matches(stagingIdentity, at: stagingPath) else { return .rejected }
         let published = stagingPath.withCString { from in
             destinationPath.withCString { to in
                 Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL)) == 0
             }
         }
-        return published ? FileIdentity(device: status.st_dev, inode: status.st_ino) : nil
+        guard published else { return .rejected }
+        return matches(stagingIdentity, at: destinationPath)
+            ? .published(stagingIdentity) : .uncertain
     }
 
-    private static func matches(_ identity: FileIdentity, at path: String) -> Bool {
+    static func matches(_ identity: FileIdentity, at path: String) -> Bool {
         var status = stat()
         return path.withCString { Darwin.lstat($0, &status) } == 0 &&
             status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            status.st_nlink == 1 &&
             status.st_dev == identity.device && status.st_ino == identity.inode
     }
 
@@ -334,7 +352,7 @@ nonisolated enum EagleKernelCachePublication {
               original.st_size <= maximumCacheBytes else { return .rejected }
 
         var parkedPrevious = false
-        guard let identity = publishWithReceipt(
+        let publication = publishWithReceipt(
             to: destinationPath,
             beforePublish: {
                 guard let parked = parkExistingAndReport(at: destinationPath) else { return false }
@@ -375,9 +393,18 @@ nonisolated enum EagleKernelCachePublication {
                       current.st_ctimespec.tv_nsec == original.st_ctimespec.tv_nsec else { return nil }
                 return total
             }
-        ) else { return .rejected }
+        )
+        let identity: FileIdentity
+        switch publication {
+        case .published(let receipt): identity = receipt
+        case .rejected: return parkedPrevious ? .recoveryFailed : .rejected
+        case .uncertain: return .recoveryFailed
+        }
 
         if validatePublished() {
+            // Validation may be slow and may itself observe a later occupant.
+            // Never discard the parked cache after a changed active inode.
+            guard matches(identity, at: destinationPath) else { return .recoveryFailed }
             if parkedPrevious && !discardBackup(for: destinationPath) {
                 return .appliedWithBackup
             }

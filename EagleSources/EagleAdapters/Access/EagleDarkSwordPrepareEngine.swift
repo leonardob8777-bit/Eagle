@@ -148,7 +148,7 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         // complete, synced and recognized as IMG4. Oversize or I/O failure must
         // not park it merely because a capture was attempted.
         var parkedPrevious = false
-        let published = EagleKernelCachePublication.publish(
+        let publication = EagleKernelCachePublication.publishWithReceipt(
             to: outpath,
             beforePublish: {
                 guard let parked = EagleKernelCachePublication.parkExistingForCapture(at: outpath) else {
@@ -171,8 +171,14 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             }
             return nil
         }
-        guard published else {
+        guard case let .published(receipt) = publication else {
             globallogger.log("(fetchkcache) kernelcache capture was not published")
+            return false
+        }
+        guard EagleKernelCachePublication.matches(receipt, at: outpath) else {
+            // The named file changed after rename. Keep the previous backup
+            // and stop; the current occupant does not belong to this capture.
+            globallogger.log("(fetchkcache) published cache identity changed; backup retained")
             return false
         }
         if parkedPrevious && !EagleKernelCachePublication.discardBackup(for: outpath) {

@@ -26,7 +26,7 @@ original = subprocess.check_output(
 )
 original_guard = original[original.index("guard ds_is_ready()"):original.index("guard let kcpath")]
 assert "".join(guard.split()) == "".join(original_guard.split()), "DarkSword capture admission changed"
-assert capture.index("vn_fileredirect(") < capture.index("EagleKernelCachePublication.publish(")
+assert capture.index("vn_fileredirect(") < capture.index("EagleKernelCachePublication.publishWithReceipt(")
 
 callsites = [
     "EagleSources/views/app/ContentView.swift",
@@ -68,6 +68,7 @@ struct CapturingEngine: EaglePrepareEngine {
 
 @MainActor final class EagleAccessManager {
     private var prepareEngine: any EaglePrepareEngine = NoCaptureEngine()
+    private var prepareEngineGeneration = UUID()
     var dsready = false
     /* MANAGER_CAPABILITY */
     /* INSTALL_ENGINE */

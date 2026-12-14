@@ -20,12 +20,13 @@ def main() -> None:
     helper = declaration(source, marker)
     assert source.count(helper) == 1
     capture = declaration(ADAPTER.read_text(), "func captureKernelCache() -> Bool")
-    assert "EagleKernelCachePublication.publish(" in capture
+    assert "EagleKernelCachePublication.publishWithReceipt(" in capture
     assert "beforePublish: {" in capture
     assert capture.index("preflightCapturePaths(at: outpath)") < capture.index("vn_fileredirect(")
     assert capture.index("vn_fileredirect(") < capture.index("parkExistingForCapture(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
-    assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
+    assert capture.index("discardBackup(for: outpath)") > capture.index("guard case let .published(receipt) = publication else")
+    assert capture.index("EagleKernelCachePublication.matches(receipt, at: outpath)") < capture.index("discardBackup(for: outpath)")
     assert "if parkedPrevious && !EagleKernelCachePublication.discardBackup(for: outpath)" in capture
     assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
     assert helper.count("Darwin.renameatx_np(AT_FDCWD, from, AT_FDCWD, to, UInt32(RENAME_EXCL))") == 2
@@ -144,6 +145,79 @@ import Foundation
         precondition(bytes(at: relocatedStage) == valid)
         try FileManager.default.removeItem(at: root.appendingPathComponent(stageNames[0]))
         try FileManager.default.removeItem(at: relocatedStage)
+        try noStagingFiles(in: root)
+
+        // A valid replacement must not be renamed as if it were the staged
+        // descriptor. A previous active cache stays parked for recovery.
+        let changedTarget = root.appendingPathComponent("changed-stage-kernelcache")
+        let changedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: changedTarget.path))
+        let movedStage = root.appendingPathComponent("changed-stage-moved")
+        let validOccupant = Data([0x30, 0x84, 0, 0, 0, 4, 0xaa, 0xbb, 0xcc, 0xdd])
+        try previous.write(to: changedTarget)
+        precondition(!EagleKernelCachePublication.publish(
+            to: changedTarget.path,
+            beforePublish: {
+                guard EagleKernelCachePublication.parkExistingForCapture(
+                    at: changedTarget.path
+                ) == true else { return false }
+                let names = try! FileManager.default.contentsOfDirectory(atPath: root.path)
+                    .filter { $0.hasPrefix("changed-stage-kernelcache.eagle-staging-") }
+                precondition(names.count == 1)
+                let stage = root.appendingPathComponent(names[0])
+                try! FileManager.default.moveItem(at: stage, to: movedStage)
+                try! validOccupant.write(to: stage)
+                return true
+            },
+            writeStaged: { write(valid, to: $0) }
+        ))
+        precondition(!FileManager.default.fileExists(atPath: changedTarget.path))
+        precondition(bytes(at: changedBackup) == previous)
+        precondition(bytes(at: movedStage) == valid)
+        let changedNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            .filter { $0.hasPrefix("changed-stage-kernelcache.eagle-staging-") }
+        precondition(changedNames.count == 1 &&
+                     bytes(at: root.appendingPathComponent(changedNames[0])) == validOccupant)
+        try FileManager.default.removeItem(at: root.appendingPathComponent(changedNames[0]))
+        try FileManager.default.removeItem(at: movedStage)
+        try noStagingFiles(in: root)
+
+        // If the stage changed during writing, reject before moving the
+        // existing cache out of the active pathname.
+        let earlyTarget = root.appendingPathComponent("early-changed-stage")
+        let earlyBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: earlyTarget.path))
+        let earlyMoved = root.appendingPathComponent("early-stage-moved")
+        try previous.write(to: earlyTarget)
+        var parkCalled = false
+        precondition(!EagleKernelCachePublication.publish(
+            to: earlyTarget.path,
+            beforePublish: {
+                parkCalled = true
+                return EagleKernelCachePublication.parkExistingForCapture(
+                    at: earlyTarget.path
+                ) == true
+            },
+            writeStaged: { descriptor in
+                let count = write(valid, to: descriptor)
+                let names = try! FileManager.default.contentsOfDirectory(atPath: root.path)
+                    .filter { $0.hasPrefix("early-changed-stage.eagle-staging-") }
+                precondition(names.count == 1)
+                let stage = root.appendingPathComponent(names[0])
+                try! FileManager.default.moveItem(at: stage, to: earlyMoved)
+                try! validOccupant.write(to: stage)
+                return count
+            }
+        ))
+        precondition(!parkCalled && bytes(at: earlyTarget) == previous)
+        precondition(!FileManager.default.fileExists(atPath: earlyBackup.path))
+        let earlyNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            .filter { $0.hasPrefix("early-changed-stage.eagle-staging-") }
+        precondition(earlyNames.count == 1 &&
+                     bytes(at: root.appendingPathComponent(earlyNames[0])) == validOccupant)
+        precondition(bytes(at: earlyMoved) == valid)
+        try FileManager.default.removeItem(at: root.appendingPathComponent(earlyNames[0]))
+        try FileManager.default.removeItem(at: earlyMoved)
         try noStagingFiles(in: root)
 
         let linkedTarget = root.appendingPathComponent("linked-stage-kernelcache")
@@ -326,7 +400,7 @@ import Foundation
         var danglingInfo = stat()
         precondition(dangling.path.withCString { Darwin.lstat($0, &danglingInfo) } != 0)
         precondition(!EagleKernelCachePublication.publish(to: "") { _ in valid.count })
-        print("PASS: old cache parks off active path on failure; valid capture publishes and clears backup")
+        print("PASS: valid capture publishes; substituted staging is rejected before or after parking and backups remain recoverable")
     }
 }
 '''

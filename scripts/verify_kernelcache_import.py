@@ -142,7 +142,25 @@ import Foundation
         precondition(bytes(target) == old && !hasEntry(backup),
                      "Failed recovery replaced a concurrent file")
         try noStaging(root)
-        print("PASS: manual import validates before parking, limits source, rolls back and preserves collisions")
+
+        // Validation may observe a different inode after publish. Keep the
+        // parked original and report uncertain recovery, even if it says yes.
+        let changedTarget = root.appendingPathComponent("changed-after-publish")
+        let changedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: changedTarget.path))
+        let displaced = root.appendingPathComponent("changed-displaced")
+        let substitute = Data([0x30, 0x84, 0, 0, 0, 4, 0xaa, 0xbb, 0xcc, 0xdd])
+        try old.write(to: changedTarget)
+        precondition(EagleKernelCachePublication.importFile(from: source, to: changedTarget.path) {
+            try! FileManager.default.moveItem(at: changedTarget, to: displaced)
+            try! substitute.write(to: changedTarget)
+            return true
+        } == .recoveryFailed)
+        precondition(bytes(changedTarget) == substitute)
+        precondition(bytes(changedBackup) == old)
+        precondition(bytes(displaced) == valid)
+        try noStaging(root)
+        print("PASS: manual import limits source, rolls back, preserves collisions and reports changed published identity")
     }
 }
 '''
