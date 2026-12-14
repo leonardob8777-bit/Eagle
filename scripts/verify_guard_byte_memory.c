@@ -13,6 +13,11 @@ typedef struct {
     int fail_write_at;
     int partial_mode;
     int corrupt_after_write_at;
+    int identity_calls;
+    int cpu_calls;
+    bool change_identity_after_first;
+    bool mismatch_cpu;
+    bool change_cpu_after_first;
 } ByteMock;
 
 static bool byte_range(uint64_t address, size_t size) {
@@ -79,15 +84,19 @@ static bool byte_identity(void *context, uint64_t thread,
                           uint64_t *tro, uint64_t *ctid) {
     ByteMock *mock = context;
     if (thread != mock->plan.thread) return false;
+    mock->identity_calls++;
     *tro = mock->plan.tro;
-    *ctid = mock->plan.ctid;
+    *ctid = mock->plan.ctid +
+        (mock->change_identity_after_first && mock->identity_calls > 1);
     return true;
 }
 
 static bool byte_active(void *context, uint64_t cpu_data, uint64_t *thread) {
     ByteMock *mock = context;
     if (cpu_data != mock->plan.cpu_data) return false;
-    *thread = mock->plan.thread;
+    mock->cpu_calls++;
+    *thread = mock->plan.thread + mock->mismatch_cpu +
+        (mock->change_cpu_after_first && mock->cpu_calls > 1);
     return true;
 }
 
@@ -118,8 +127,8 @@ static uint64_t get_value(ByteMock *mock, uint64_t address, size_t width) {
 static ByteMock make_bytes(void) {
     ByteMock mock = {0};
     mock.plan = (EGPlan) {
-        .thread = 0x4000, .tro = 0x5000, .ctid = 43,
-        .cpu_data = 0x6000, .modern_layout = true,
+        .thread = 0x100, .tro = 0x5000, .ctid = 43,
+        .cpu_data = 0x160, .modern_layout = true,
         .code_address = 0x120, .reason_address = 0x118,
         .type_address = 0x11c, .ast_address = 0x150,
         .pending_ast_address = 0x180,
@@ -138,12 +147,37 @@ static ByteMock make_bytes(void) {
     return mock;
 }
 
+static EGLayoutOffsets make_layout(bool modern) {
+    return (EGLayoutOffsets) {
+        .modern_layout = modern, .code_offset = 0x20,
+        .reason_offset = modern ? 0x18 : 0,
+        .type_offset = modern ? 0x1c : 0,
+        .ast_offset = 0x50, .pending_ast_offset = 0x20
+    };
+}
+
+static void assert_empty_plan(const EGPlan *plan) {
+    const uint8_t *bytes = (const uint8_t *)plan;
+    for (size_t i = 0; i < sizeof(*plan); i++) assert(bytes[i] == 0);
+}
+
 static void test_modern_overlap(void) {
     ByteMock mock = make_bytes();
     uint8_t original[BYTE_COUNT];
     memcpy(original, mock.bytes, sizeof(original));
+    EGLayoutOffsets layout = make_layout(true);
+    EGPlan built = {0};
+    assert(eg_build_plan(&built, &layout, mock.plan.thread,
+                         mock.plan.cpu_data, mock.plan.guard_code,
+                         &byte_ops, &mock));
+    assert(built.code_address == mock.plan.code_address &&
+           built.reason_address == mock.plan.reason_address &&
+           built.type_address == mock.plan.type_address &&
+           built.ast_address == mock.plan.ast_address &&
+           built.pending_ast_address == mock.plan.pending_ast_address &&
+           built.tro == mock.plan.tro && built.ctid == mock.plan.ctid);
     EGReceipt receipt = {0};
-    assert(eg_capture(&receipt, &mock.plan, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_capture(&receipt, &built, &byte_ops, &mock) == EG_CAPTURE_READY);
     assert(eg_apply(&receipt, &byte_ops, &mock) == EG_APPLY_VERIFIED);
     assert(get_value(&mock, mock.plan.reason_address, 4) == EG_OS_REASON_GUARD);
     assert(get_value(&mock, mock.plan.type_address, 4) == 0);
@@ -151,6 +185,121 @@ static void test_modern_overlap(void) {
     assert(get_value(&mock, mock.plan.ast_address, 4) == (0x40 | EG_AST_GUARD));
     assert(get_value(&mock, mock.plan.pending_ast_address, 4) == (0x80 | EG_AST_GUARD));
     assert(eg_restore(&receipt, &byte_ops, &mock) == EG_RESTORE_VERIFIED);
+    assert(memcmp(original, mock.bytes, sizeof(original)) == 0);
+}
+
+static void expect_build_rejected(ByteMock *mock, EGLayoutOffsets *layout,
+                                  uint64_t thread, uint64_t cpu_data) {
+    EGPlan plan;
+    memset(&plan, 0xa5, sizeof(plan));
+    assert(!eg_build_plan(&plan, layout, thread, cpu_data,
+                          mock->plan.guard_code, &byte_ops, mock));
+    assert_empty_plan(&plan);
+    assert(mock->writes == 0);
+}
+
+static void test_plan_constructor_rejections(void) {
+    ByteMock mock = make_bytes();
+    EGLayoutOffsets layout = make_layout(true);
+    layout.reason_offset = layout.code_offset - 4;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    layout.type_offset = layout.code_offset - 8;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    layout.ast_offset = layout.code_offset;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    layout.pending_ast_offset = 0;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    expect_build_rejected(&mock, &layout, UINT64_MAX - 0x10, mock.plan.cpu_data);
+    expect_build_rejected(&mock, &layout, mock.plan.thread, UINT64_MAX - 0x10);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    mock.mismatch_cpu = true;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    mock.change_cpu_after_first = true;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    mock.change_identity_after_first = true;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(true);
+    mock.plan.ctid = 0;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    layout = make_layout(false);
+    layout.reason_offset = 0x18;
+    expect_build_rejected(&mock, &layout, mock.plan.thread, mock.plan.cpu_data);
+
+    mock = make_bytes();
+    EGPlan invalid = mock.plan;
+    invalid.reason_address = invalid.code_address - 4;
+    assert(!eg_addresses_valid(&invalid));
+    EGReceipt receipt = {0};
+    assert(eg_capture(&receipt, &invalid, &byte_ops, &mock) == EG_REJECTED_CLEAN);
+    assert(mock.reads == 0 && mock.writes == 0);
+
+    EGOps without_cpu = byte_ops;
+    without_cpu.cpu_active_thread = NULL;
+    EGPlan empty;
+    memset(&empty, 0xa5, sizeof(empty));
+    assert(!eg_build_plan(&empty, &layout, mock.plan.thread,
+                          mock.plan.cpu_data, mock.plan.guard_code,
+                          &without_cpu, &mock));
+    assert_empty_plan(&empty);
+}
+
+static void test_legacy_constructor(void) {
+    ByteMock mock = make_bytes();
+    uint8_t original[BYTE_COUNT];
+    memcpy(original, mock.bytes, sizeof(original));
+    EGLayoutOffsets layout = make_layout(false);
+    EGPlan built = {0};
+    assert(eg_build_plan(&built, &layout, mock.plan.thread,
+                         mock.plan.cpu_data, mock.plan.guard_code,
+                         &byte_ops, &mock));
+    assert(!built.modern_layout && built.reason_address == 0 &&
+           built.type_address == 0 &&
+           built.code_address == mock.plan.code_address &&
+           built.pending_ast_address == mock.plan.pending_ast_address);
+    EGReceipt receipt = {0};
+    assert(eg_capture(&receipt, &built, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_APPLY_VERIFIED);
+    assert(eg_restore(&receipt, &byte_ops, &mock) == EG_RESTORE_VERIFIED);
+    assert(memcmp(original, mock.bytes, sizeof(original)) == 0);
+
+    // Legacy without a CPU receipt remains valid when the CPU callback is
+    // unavailable; it cannot publish a pending-AST address accidentally.
+    mock = make_bytes();
+    memcpy(original, mock.bytes, sizeof(original));
+    EGOps no_cpu = byte_ops;
+    no_cpu.cpu_active_thread = NULL;
+    memset(&built, 0, sizeof(built));
+    assert(eg_build_plan(&built, &layout, mock.plan.thread, 0,
+                         mock.plan.guard_code, &no_cpu, &mock));
+    assert(built.cpu_data == 0 && built.pending_ast_address == 0);
+    memset(&receipt, 0, sizeof(receipt));
+    assert(eg_capture(&receipt, &built, &no_cpu, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &no_cpu, &mock) == EG_APPLY_VERIFIED);
+    assert(eg_restore(&receipt, &no_cpu, &mock) == EG_RESTORE_VERIFIED);
     assert(memcmp(original, mock.bytes, sizeof(original)) == 0);
 }
 
@@ -183,6 +332,8 @@ static void test_reported_success_with_corruption(void) {
 static void test_span_overflow(void) {
     EGPlan boundary = make_bytes().plan;
     boundary.code_address = UINT64_MAX - (EG_WRITE_SPAN_SIZE - 1);
+    boundary.reason_address = boundary.code_address - 8;
+    boundary.type_address = boundary.code_address - 4;
     assert(eg_addresses_valid(&boundary));
     for (int field = 0; field < 5; field++) {
         ByteMock mock = make_bytes();
@@ -204,10 +355,12 @@ static void test_span_overflow(void) {
 
 int main(void) {
     test_modern_overlap();
+    test_plan_constructor_rejections();
+    test_legacy_constructor();
     test_partial_transport(1);
     test_partial_transport(2);
     test_reported_success_with_corruption();
     test_span_overflow();
-    puts("PASS: modern code-8/code-4 overlapping spans, partial 32-byte writes and overflow");
+    puts("PASS: modern/legacy plan builder, identity, overlapping spans, partial writes and overflow");
     return 0;
 }

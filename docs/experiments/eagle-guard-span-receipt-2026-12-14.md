@@ -44,6 +44,18 @@ que corrompe un byte vecino. En cada caso conserva el recibo incierto.
 Ambos fixtures pasan con AddressSanitizer, UndefinedBehaviorSanitizer y
 sintaxis `arm64e`.
 
+El constructor de laboratorio `eg_build_plan` recibe offsets de un layout ya
+seleccionado para la build exacta. En el layout moderno exige
+`reason=code−8` y `type=code−4`; en el legacy exige ambos offsets a cero.
+Suma bases y offsets sin desbordamiento, verifica que cada escritura de 32
+bytes cabe, que los campos lógicos no se pisan y que el hilo conserva `tro` y
+`ctid`. Con CPU, confirma dos veces que `active_thread` sigue siendo ese hilo.
+Ante un offset, identidad o lectura inválidos, deja el plan vacío sin mutar
+memoria. `eg_capture` también rechaza la geometría incorrecta aunque un
+llamador intente crear `EGPlan` manualmente. El fixture byte a byte cubre
+construcción moderna y legacy, CPU divergente, identidad que cambia, offsets
+mal formados o desbordados y rechazo antes de cualquier escritura.
+
 Esto fortalece la evidencia local, pero no vuelve atómico el escritor de 32
 bytes. No hay dueño de recibos en la sesión real, ni propagación a las cuatro
 inyecciones y siete limpiezas de `RemoteCall`, ni confirmación de vida del hilo

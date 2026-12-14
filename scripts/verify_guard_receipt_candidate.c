@@ -16,8 +16,8 @@ typedef struct {
 static int slot(uint64_t address) {
     switch (address) {
         case 0x100: return 0;
-        case 0x108: return 1;
-        case 0x10c: return 2;
+        case 0xf8: return 1;
+        case 0xfc: return 2;
         case 0x110: return 3;
         case 0x114: return 4;
         default: return -1;
@@ -49,7 +49,7 @@ static bool read_write_span(void *context, uint64_t address,
     mock->spans++;
     if (mock->spans == mock->fail_span_at) return false;
     for (size_t i = 0; i < EG_WRITE_SPAN_SIZE; i++) out[i] = (uint8_t)(address + i);
-    const uint64_t fields[5] = {0x100, 0x108, 0x10c, 0x110, 0x114};
+    const uint64_t fields[5] = {0x100, 0xf8, 0xfc, 0x110, 0x114};
     const size_t widths[5] = {8, 4, 4, 4, 4};
     for (size_t i = 0; i < 5; i++) {
         if (fields[i] >= address &&
@@ -120,8 +120,8 @@ static Mock make_mock(bool modern, bool cpu) {
         .thread = 0x1000, .tro = 0x2000, .ctid = 42,
         .cpu_data = cpu ? 0x3000 : 0,
         .modern_layout = modern,
-        .code_address = 0x100, .reason_address = 0x108,
-        .type_address = 0x10c, .ast_address = 0x110,
+        .code_address = 0x100, .reason_address = modern ? 0xf8 : 0,
+        .type_address = modern ? 0xfc : 0, .ast_address = 0x110,
         .pending_ast_address = cpu ? 0x114 : 0,
         .guard_code = 0x1234567890abcdefULL
     };
