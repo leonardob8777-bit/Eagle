@@ -19,6 +19,9 @@ typedef struct {
     bool change_identity_after_first;
     bool mismatch_cpu;
     bool change_cpu_after_first;
+    int late_mutation_after_writes;
+    uint64_t late_mutation_address;
+    bool mutated_at_final_identity;
 } ByteMock;
 
 static bool byte_range(uint64_t address, size_t size) {
@@ -86,6 +89,14 @@ static bool byte_identity(void *context, uint64_t thread,
     ByteMock *mock = context;
     if (thread != mock->plan.thread) return false;
     mock->identity_calls++;
+    // Model a concurrent write after the last Restore field was read back,
+    // but before the receipt is marked restored.
+    if (mock->late_mutation_after_writes && !mock->mutated_at_final_identity &&
+        mock->writes == mock->late_mutation_after_writes) {
+        assert(byte_range(mock->late_mutation_address, 1));
+        mock->bytes[mock->late_mutation_address - BYTE_BASE] ^= UINT8_C(0x40);
+        mock->mutated_at_final_identity = true;
+    }
     *tro = mock->plan.tro;
     *ctid = mock->plan.ctid +
         (mock->change_identity_after_first && mock->identity_calls > 1);
@@ -330,6 +341,22 @@ static void test_reported_success_with_corruption(void) {
     assert(eg_restore(&receipt, &byte_ops, &mock) == EG_UNCERTAIN);
 }
 
+static void test_late_mutation_after_restore_write(bool cpu_field) {
+    ByteMock mock = make_bytes();
+    uint8_t original[BYTE_COUNT];
+    memcpy(original, mock.bytes, sizeof(original));
+    EGReceipt receipt = {0};
+    assert(eg_capture(&receipt, &mock.plan, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_APPLY_VERIFIED);
+    mock.late_mutation_after_writes = mock.writes + (int)receipt.count;
+    mock.late_mutation_address = cpu_field ? mock.plan.pending_ast_address
+                                           : mock.plan.code_address;
+    assert(eg_restore(&receipt, &byte_ops, &mock) == EG_UNCERTAIN);
+    assert(mock.mutated_at_final_identity);
+    assert(receipt.state == EG_UNCERTAIN_RETAINED);
+    assert(memcmp(original, mock.bytes, sizeof(original)) != 0);
+}
+
 static void test_span_overflow(void) {
     EGPlan boundary = make_bytes().plan;
     boundary.code_address = UINT64_MAX - (EG_WRITE_SPAN_SIZE - 1);
@@ -450,6 +477,8 @@ int main(int argc, char **argv) {
     test_partial_transport(1);
     test_partial_transport(2);
     test_reported_success_with_corruption();
+    test_late_mutation_after_restore_write(false);
+    test_late_mutation_after_restore_write(true);
     test_span_overflow();
     puts("PASS: modern/legacy plan builder, identity, overlapping spans, partial writes and overflow");
     return 0;
