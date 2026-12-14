@@ -392,6 +392,56 @@ kernelcache, y el laboratorio muestra una advertencia por una variable sin
 uso. Son trabajos separados de esta ronda. No se creó IPA ni se verificaron
 Prepare, Apply o Restore en un dispositivo físico.
 
+## Ronda siguiente: Composer y publicación de medios
+
+Los [temporales de Composer](eagle-composer-orphan-pruning-2026-12-14.md)
+tienen nombres con sesión y se podan en lotes de hasta 256 entradas examinadas
+y ocho borrados. La poda conserva el archivo elegido en Photos, los temporales
+de la sesión activa, enlaces y archivos ajenos. Los nombres antiguos sin
+identidad de sesión permanecen para la limpieza del sistema.
+
+La [biblioteca de Custom Media](eagle-custom-media-store-bounded-publication-2026-12-14.md)
+limita a 120 MiB su segunda copia de un video antes de publicarlo. Fotos, GIF
+y miniaturas se escriben con un descriptor exclusivo y una identidad tomada
+antes del primer byte. Una prueba hizo crecer la fuente durante la copia y
+confirmó que el índice previo permaneció y se retiró el staging parcial.
+Otra prueba limitó una escritura a dos bytes y confirmó que el escritor
+retiró ese archivo parcial.
+
+La [limpieza de paquetes de fotogramas](eagle-custom-media-frame-cleanup-2026-12-14.md)
+revisa por descriptor el directorio y hasta 17 archivos PNG directos antes de
+borrarlos. Ya no elimina directorios recursivamente por su ruta. Un fallo al
+escribir un PNG parcial retira solo el archivo del que conserva identidad; un
+paquete con contenido desconocido queda intacto. Los nombres heredados
+ambiguos tampoco se podan automáticamente.
+
+La [extracción de video de Composer](eagle-composer-frame-cancel-2026-12-14.md)
+conecta la cancelación de la tarea al generador, resuelve su continuación una
+sola vez, ignora callbacks repetidos o tardíos y libera el lote aun si el
+generador retiene un callback. El fixture cubre 64 carreras entre respuesta y
+cancelación. En un video sin cancelación, una ausencia de callbacks de
+AVFoundation todavía puede dejar la espera pendiente; el comportamiento real
+de PhotosPicker y AVFoundation requiere prueba física.
+
+Los borrados de archivos por identidad todavía tienen una ventana POSIX entre
+comprobar la identidad y borrar. Se usan rutas privadas aleatorias y la
+limpieza se detiene si la propiedad no está clara. Una carpeta con más de
+256 entradas ajenas delante puede conservar huérfanos hasta que el sistema
+limpie `tmp`.
+
+La primera pasada de `verify_release_suite.py` obtuvo **355/356**: el
+verificador modular no incluía el nuevo `EagleComposerFrameBatch.swift` en su
+registro explícito de fuentes, aunque Xcode sí lo compilaba. Tras añadirlo,
+la compilación modular aislada pasó en Debug y Release, y una segunda pasada
+completa terminó **356/356**, con ocho exclusiones declaradas. La matriz de
+Prepare pasó **50/50**. Compilaron las variantes Release iOS sin firma normal
+y privada `EAGLE_A18_PREPARE_LAB`; `file` identificó ambas como Mach-O
+`arm64e`, y el verificador de bundles confirmó `libxpf` sin dependencia de
+`libgrabkernel2`. Una revisión independiente no encontró un bloqueo nuevo
+en esta combinación. Permanecen las advertencias previas del logger sobre
+aislamiento de actor, sin cambio de comportamiento verificado. No se creó IPA
+ni se ejecutaron Prepare, Apply o Restore en un iPhone durante esta ronda.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
