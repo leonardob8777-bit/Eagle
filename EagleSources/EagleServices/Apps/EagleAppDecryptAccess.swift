@@ -24,6 +24,69 @@ struct EagleDecryptResumeGate {
 nonisolated enum EagleDecryptTemporaryExport {
     static let sessionID = UUID()
 
+    /// A session lock is held until process exit. Each export uses its own UUID
+    /// paths, while another process can test whether their owner is still alive.
+    private final class SessionLeases: @unchecked Sendable {
+        static let shared = SessionLeases()
+        private let lock = NSLock()
+        private var descriptors: [String: Int32] = [:]
+
+        func hold(in directory: URL) throws {
+            let key = resolvedPath(directory) ?? directory.path
+            lock.lock()
+            defer { lock.unlock() }
+            if descriptors[key] != nil { return }
+            let rootFD = key.withCString {
+                Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            }
+            guard rootFD >= 0 else { throw posixError() }
+            defer { _ = Darwin.close(rootFD) }
+            let name = sessionLeaseName(sessionID)
+            let pendingName = ".session_pending_\(sessionID.uuidString)-\(UUID().uuidString)"
+            let fd = pendingName.withCString {
+                Darwin.openat(rootFD, $0,
+                              O_CREAT | O_EXCL | O_RDWR | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
+                              0o600)
+            }
+            guard fd >= 0 else { throw posixError() }
+            var published = false
+            defer {
+                if !published {
+                    _ = Darwin.close(fd)
+                    _ = pendingName.withCString { Darwin.unlinkat(rootFD, $0, 0) }
+                }
+            }
+            var info = stat()
+            guard fstat(fd, &info) == 0,
+                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+                  info.st_nlink == 1,
+                  tryLockLease(fd) else {
+                throw posixError()
+            }
+            let renameResult = pendingName.withCString { from in
+                name.withCString { to in
+                    Darwin.renameatx_np(rootFD, from, rootFD, to, UInt32(RENAME_EXCL))
+                }
+            }
+            guard renameResult == 0 else { throw posixError() }
+            descriptors[key] = fd
+            published = true
+        }
+    }
+
+    private static func sessionLeaseName(_ session: UUID) -> String {
+        ".session_\(session.uuidString).lock"
+    }
+
+    private static func tryLockLease(_ fd: Int32) -> Bool {
+        var record = Darwin.flock()
+        record.l_type = Int16(F_WRLCK)
+        record.l_whence = Int16(SEEK_SET)
+        record.l_start = 0
+        record.l_len = 0
+        return Darwin.fcntl(fd, F_SETLK, &record) == 0
+    }
+
     struct Locations {
         let exportDirectory: URL
         let stagingDirectory: URL
@@ -67,6 +130,7 @@ nonisolated enum EagleDecryptTemporaryExport {
                     outside: documentsDirectory,
                     fileManager: fileManager
                 )
+                try SessionLeases.shared.hold(in: primary.stagingDirectory)
                 return primary
             } catch {
                 // The primary root was not used for an export, so leave it untouched.
@@ -85,6 +149,7 @@ nonisolated enum EagleDecryptTemporaryExport {
             excludeFromBackup: false,
             fileManager: fileManager
         )
+        try SessionLeases.shared.hold(in: fallback.stagingDirectory)
         return fallback
     }
 
@@ -370,10 +435,72 @@ nonisolated enum EagleDecryptTemporaryExport {
         )
     }
 
+    /// Remove only attempts from sessions that created a lease and whose
+    /// process no longer holds it. Pre-lease work and completed IPAs stay put.
+    @discardableResult
+    static func pruneDeadSessions(
+        in directory: URL, fileManager: FileManager = .default
+    ) -> Int {
+        let rootFD = directory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootFD >= 0 else { return 0 }
+        defer { _ = Darwin.close(rootFD) }
+        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else {
+            return 0
+        }
+        var removed = 0
+        for name in names.sorted() where name.hasPrefix(".session_") && name.hasSuffix(".lock") {
+            let identifier = String(name.dropFirst(".session_".count).dropLast(".lock".count))
+            guard let session = UUID(uuidString: identifier), session != sessionID else { continue }
+            let fd = name.withCString {
+                Darwin.openat(rootFD, $0, O_RDWR | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+            }
+            guard fd >= 0 else { continue }
+            defer { _ = Darwin.close(fd) }
+            var original = stat()
+            guard fstat(fd, &original) == 0,
+                  (original.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+                  original.st_nlink == 1,
+                  tryLockLease(fd) else { continue }
+            var visible = stat()
+            guard name.withCString({
+                Darwin.fstatat(rootFD, $0, &visible, AT_SYMLINK_NOFOLLOW)
+            }) == 0,
+                visible.st_dev == original.st_dev,
+                visible.st_ino == original.st_ino else { continue }
+            removed += pruneOrphans(
+                in: directory, currentSession: sessionID,
+                eligibleSession: session, fileManager: fileManager
+            )
+            guard let remaining = try? fileManager.contentsOfDirectory(
+                atPath: directory.path
+            ) else { continue }
+            let hasRemainingAttempt = remaining.contains { entry in
+                let identifier: String
+                if entry.hasPrefix(".tmp_") {
+                    identifier = String(entry.dropFirst(".tmp_".count))
+                } else if entry.hasPrefix(".export_"), entry.hasSuffix(".ipa") {
+                    identifier = String(entry.dropFirst(".export_".count).dropLast(".ipa".count))
+                } else { return false }
+                return self.session(in: identifier) == session
+            }
+            if !hasRemainingAttempt, name.withCString({
+                Darwin.fstatat(rootFD, $0, &visible, AT_SYMLINK_NOFOLLOW)
+            }) == 0,
+                visible.st_dev == original.st_dev,
+                visible.st_ino == original.st_ino {
+                _ = name.withCString { Darwin.unlinkat(rootFD, $0, 0) }
+            }
+        }
+        return removed
+    }
+
     @discardableResult
     static func pruneOrphans(
         in directory: URL,
         currentSession: UUID = sessionID,
+        eligibleSession: UUID? = nil,
         fileManager: FileManager = .default
     ) -> Int {
         var rootInfo = stat()
@@ -394,7 +521,11 @@ nonisolated enum EagleDecryptTemporaryExport {
                 identifier = String(name.dropFirst(".export_".count).dropLast(".ipa".count))
                 expectedType = mode_t(S_IFREG)
             } else { continue }
-            guard isPreviousAttempt(identifier, currentSession: currentSession) else { continue }
+            if let eligibleSession {
+                guard session(in: identifier) == eligibleSession else { continue }
+            } else {
+                guard isPreviousAttempt(identifier, currentSession: currentSession) else { continue }
+            }
             var entryInfo = stat()
             guard lstat(entry.path, &entryInfo) == 0,
                   (entryInfo.st_mode & mode_t(S_IFMT)) == expectedType else { continue }
@@ -409,11 +540,16 @@ nonisolated enum EagleDecryptTemporaryExport {
     private static func isPreviousAttempt(_ identifier: String, currentSession: UUID) -> Bool {
         // Pre-session builds wrote .tmp_<UUID> and .export_<UUID>.ipa.
         if UUID(uuidString: identifier) != nil { return true }
+        guard let owner = session(in: identifier) else { return false }
+        return owner != currentSession
+    }
+
+    private static func session(in identifier: String) -> UUID? {
         let parts = identifier.split(separator: "-")
         guard parts.count == 10,
               let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
-              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return false }
-        return session != currentSession
+              UUID(uuidString: parts.suffix(5).joined(separator: "-")) != nil else { return nil }
+        return session
     }
 }
 

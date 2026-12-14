@@ -53,11 +53,16 @@ carpeta editable externamente. Se conserva la función de limpieza para una
 futura migración con identidad anclada, pero no se invoca desde la exportación.
 Los archivos antiguos pueden ocupar espacio hasta que haya una limpieza
 segura; ningún IPA terminado entra en esa limpieza.
-Tampoco se limpian automáticamente huérfanos en el staging privado: otra
-instancia de Eagle podría estar exportando con un `sessionID` diferente.
-Application Support puede acumular temporales de procesos interrumpidos hasta
-implementar una limpieza con bloqueo o prueba de vida; tmp puede ser purgado
-por iOS. Cada intento normal sí elimina sus propios temporales al terminar.
+El staging privado nuevo crea un archivo `.session_<UUID>.lock` por proceso,
+con un bloqueo `fcntl` retenido durante toda su vida. Al iniciar otra
+exportación, Eagle intenta limpiar solamente las sesiones con ese archivo y
+sin bloqueo activo; omite la sesión propia, las sesiones activas y los restos
+antiguos sin lease. Un cierre abrupto libera el bloqueo del kernel y permite
+retirar el trabajo huérfano en el siguiente intento. Si la limpieza falla,
+conserva el lease para poder reintentar. Dos procesos pueden exportar en
+paralelo: el bloqueo no cubre toda la raíz. La limpieza se limita a
+Application Support o tmp privados; tmp también puede ser purgado por iOS.
+Cada intento normal elimina sus propios temporales al terminar.
 Un cierre abrupto durante la publicación nueva también puede dejar un
 `.export_<UUID>-<UUID>.ipa` oculto en Documents; al estar allí, ese archivo
 podría entrar en un backup hasta que se retire manualmente.
@@ -83,8 +88,9 @@ sin publicar. Comprueba que la raíz de
 Application Support se excluye de backup, un enlace simbólico en esa raíz se
 rechaza, la alternativa temporal también puede producir un IPA legible y un
 padre enlazado a Documents no se admite como ruta privada. Un temporal antiguo
-en Documents permanece intacto. El fixture también verifica que la vista usa
-esas rutas y no invoca ninguna limpieza de huérfanos.
+en Documents permanece intacto. El fixture lanza dos procesos reales: mientras
+uno exporta, el otro no borra su trabajo; tras finalizar el primero, limpia
+sus dos temporales. La vista invoca solo la limpieza privada con lease.
 
 Límite: abrir y comprobar directorios por descriptor impide que una sustitución
 posterior de su ruta desvíe la copia y el renombrado. Sin embargo, un cliente

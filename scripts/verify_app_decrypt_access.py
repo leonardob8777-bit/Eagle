@@ -24,6 +24,7 @@ assert "let stagedIPA = locations.stagedIPA.path" in view
 assert "EagleDecryptTemporaryExport.publishIPA(" in view
 assert "fm.moveItem(atPath: stagedIPA, toPath: ipaPath)" not in view
 assert "EagleDecryptTemporaryExport.pruneOrphans(" not in view
+assert "EagleDecryptTemporaryExport.pruneDeadSessions(" in view
 assert "if let activeLocations {" in view
 assert view.index("activeLocations = locations") > view.index(
     "EagleDecryptTemporaryExport.prepareLocations("
@@ -51,6 +52,23 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
 
 @main struct Checks {
     static func main() throws {
+        if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "hold-lease" {
+            let documents = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+            let support = URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)
+            let marker = URL(fileURLWithPath: CommandLine.arguments[4])
+            let paths = try EagleDecryptTemporaryExport.prepareLocations(
+                documentsDirectory: documents,
+                applicationSupportDirectory: support,
+                temporaryDirectory: FileManager.default.temporaryDirectory
+            )
+            try FileManager.default.createDirectory(at: paths.workDirectory,
+                                                    withIntermediateDirectories: true)
+            try Data([1, 2, 3]).write(to: paths.stagedIPA)
+            let pathsText = paths.workDirectory.path + "\n" + paths.stagedIPA.path
+            try Data(pathsText.utf8).write(to: marker, options: .atomic)
+            Darwin.sleep(30)
+            return
+        }
         var gate = EagleDecryptResumeGate()
         let firstAttempt = gate.begin()
         precondition(!gate.consume(expected: UUID()))
@@ -156,6 +174,36 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         try fileManager.createDirectory(at: paths.exportDirectory, withIntermediateDirectories: true)
         let backupValues = try paths.stagingDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey])
         precondition(backupValues.isExcludedFromBackup == true)
+        let unleasedWork = paths.stagingDirectory.appendingPathComponent(
+            ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: unleasedWork, withIntermediateDirectories: true)
+        let marker = work.appendingPathComponent("child-export-paths")
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        child.arguments = ["hold-lease", documents.path, support.path, marker.path]
+        try child.run()
+        defer {
+            if child.isRunning { child.terminate() }
+            child.waitUntilExit()
+        }
+        for _ in 0..<50 {
+            if fileManager.fileExists(atPath: marker.path) { break }
+            usleep(100_000)
+        }
+        let childNames = try String(contentsOf: marker, encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        precondition(childNames.count == 2)
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
+            in: paths.stagingDirectory
+        ) == 0)
+        precondition(childNames.allSatisfy { fileManager.fileExists(atPath: $0) })
+        child.terminate()
+        child.waitUntilExit()
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
+            in: paths.stagingDirectory
+        ) == 2)
+        precondition(childNames.allSatisfy { !fileManager.fileExists(atPath: $0) })
+        precondition(fileManager.fileExists(atPath: unleasedWork.path))
         let fifoSource = paths.stagingDirectory.appendingPathComponent("SourceFIFO.ipa")
         precondition(fifoSource.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
         do {
@@ -257,8 +305,9 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         let previousPrivate = paths.stagingDirectory.appendingPathComponent(
             ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
         try fileManager.createDirectory(at: previousPrivate, withIntermediateDirectories: true)
-        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: paths.stagingDirectory) == 1)
+        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: paths.stagingDirectory) == 2)
         precondition(!fileManager.fileExists(atPath: previousPrivate.path))
+        precondition(!fileManager.fileExists(atPath: unleasedWork.path))
         precondition(fileManager.fileExists(atPath: payloadApp.path))
         precondition(fileManager.fileExists(atPath: finalIPA.path))
         precondition(fileManager.fileExists(atPath: legacySharedWork.path))

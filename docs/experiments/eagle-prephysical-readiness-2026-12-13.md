@@ -50,9 +50,10 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   Publica con renombrado exclusivo del ZIP completo; si cambia de volumen,
   copia a un oculto por bloques, comprueba longitud y SHA-256 y solo entonces
   muestra el nombre final. Rechaza una fuente FIFO o con enlaces duros.
-  La limpieza automática de sesiones antiguas queda suspendida porque otra
-  instancia podría seguir exportando; un cierre abrupto puede acumular
-  temporales. Falta probar exportación real y contenedores reubicados.
+  La limpieza automática privada comprueba un lease por proceso antes de
+  borrar un intento interrumpido; archivos antiguos sin lease y temporales
+  en Documents quedan intactos. Falta probar exportación real y contenedores
+  reubicados.
 - El [mapeo VM](eagle-vm-shmem-port-2026-12-14.md) libera el derecho Mach
   transitorio después de crear la región local. Si la caché de `RemoteCall`
   está llena, [libera el mapeo rechazado](eagle-remotecall-cache-full-2026-12-14.md).
