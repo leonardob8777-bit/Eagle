@@ -1,7 +1,7 @@
 # Limpieza selectiva de fotogramas temporales
 
 Rama aislada `experiment/eagle-frame-package-cleanup-2026-12-14`, basada en
-`50622537`. No cambia el render ni Apply/Restore de Island o Dock.
+`eb376549`. Conserva los píxeles y Apply/Restore de Island y Dock.
 
 Antes, la poda de sesiones anteriores, la liberación de un paquete y el
 `catch` de un render fallido llamaban a `FileManager.removeItem` sobre una ruta
@@ -29,11 +29,23 @@ deja el paquete para inspección o limpieza posterior del sistema. Un fallo
 antes de capturar la identidad también deja el directorio en vez de borrar
 una ruta de propiedad incierta.
 
+El render escribe cada PNG con `EagleBoundedDownloadedData.writeLocalData`, el
+escritor exclusivo y acotado que ya usa la biblioteca de Custom Media. Este
+registra la identidad del descriptor antes de escribir y limpia una salida
+parcial si se cancela o falla la E/S. Después de un éxito entrega esa misma
+identidad al recibo del paquete, sin una nueva búsqueda de la ruta. El `catch`
+usa los recibos de los fotogramas que llegaron a publicarse; si no puede
+demostrar la propiedad de un archivo parcial, lo deja para la siguiente poda
+segura o para el sistema.
+
 El fixture real verifica un paquete abandonado, liberación normal y paquete
 activo, sustitución de un fotograma o por otro directorio o enlace, raíz enlazada, hijos
 anidados, enlace simbólico, enlace duro, fotograma demasiado grande y más de
 320 entradas de distracción. Mantiene las pruebas de render de Dock, Island,
-GIF y video. Los verificadores de snapshot de foto, timeline de video y
+GIF y video. Un proceso de prueba limita el tamaño de archivo a dos bytes
+durante el render: un probe confirma que el sistema escribe dos bytes de un
+buffer de tres, y el render confirma el error de escritura y que el paquete
+parcial no permanece. Los verificadores de snapshot de foto, timeline de video y
 pertenencia al proyecto también se ejecutan en esta rama.
 
 Queda una ventana `fstatat` → `unlinkat` frente a una sustitución simultánea

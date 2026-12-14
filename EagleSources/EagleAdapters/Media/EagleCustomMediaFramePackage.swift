@@ -35,27 +35,26 @@ nonisolated struct EagleCustomMediaFrameDirectoryIdentity: Sendable, Equatable {
 
 nonisolated struct EagleCustomMediaFrameFileIdentity: Sendable {
     let name: String
-    let device: dev_t
-    let inode: ino_t
+    let identity: EagleOwnedFileIdentity
 
     init?(at url: URL) {
-        var info = stat()
-        guard lstat(url.path, &info) == 0,
-              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              info.st_nlink == 1 else { return nil }
+        guard let identity = EagleOwnedFileIdentity(regularFileAt: url) else { return nil }
         name = url.lastPathComponent
-        device = info.st_dev
-        inode = info.st_ino
+        self.identity = identity
     }
 
     init(name: String, info: stat) {
         self.name = name
-        device = info.st_dev
-        inode = info.st_ino
+        identity = EagleOwnedFileIdentity(info)
+    }
+
+    init(name: String, identity: EagleOwnedFileIdentity) {
+        self.name = name
+        self.identity = identity
     }
 
     func matches(_ other: Self) -> Bool {
-        name == other.name && device == other.device && inode == other.inode
+        name == other.name && identity == other.identity
     }
 }
 
@@ -212,8 +211,7 @@ nonisolated enum EagleCustomMediaFrameDrafts {
                   current.st_nlink == 1,
                   current.st_size >= 0,
                   current.st_size <= maximumFrameBytes,
-                  current.st_dev == frame.device,
-                  current.st_ino == frame.inode,
+                  EagleOwnedFileIdentity(current) == frame.identity,
                   frame.name.withCString({ unlinkat(directoryFD, $0, 0) }) == 0 else { return false }
         }
         guard name.withCString({ fstatat(rootFD, $0, &namedInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
@@ -457,13 +455,16 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                 let frameURL = directory.appendingPathComponent(
                     String(format: "frame%02d.png", index + 1)
                 )
-                try bytes.write(to: frameURL, options: .withoutOverwriting)
-                guard let frameIdentity = EagleCustomMediaFrameFileIdentity(at: frameURL),
-                      let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
+                let frameIdentity = try EagleBoundedDownloadedData.writeLocalData(
+                    bytes, to: frameURL, maximumBytes: maxFrameBytes
+                )
+                guard let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
                       currentDirectory == identity else {
                     throw EagleCustomMediaError.invalidImage
                 }
-                ownedFrames.append(frameIdentity)
+                ownedFrames.append(EagleCustomMediaFrameFileIdentity(
+                    name: frameURL.lastPathComponent, identity: frameIdentity
+                ))
             }
             return EagleCustomMediaFramePackage(
                 directory: directory, frameCount: frameCount, duration: duration,

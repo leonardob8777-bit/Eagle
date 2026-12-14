@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -6,6 +7,10 @@ import UniformTypeIdentifiers
 @main
 enum CustomFrameChecks {
     static func main() async throws {
+        if CommandLine.arguments.contains("--partial-write") {
+            try await verifyPartialRenderCleanup()
+            return
+        }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(
             "eagle-custom-frame-check-\(UUID().uuidString)", isDirectory: true
         )
@@ -292,6 +297,49 @@ enum CustomFrameChecks {
             precondition(firstMovieFrame != fourthMovieFrame, "Video frames should differ")
         }
         print("PASS: bounded frame-draft scanning preserves active frames, Dock opacity, Island mask, bounded GIF decode and 1/17 frames")
+    }
+
+    static func verifyPartialRenderCleanup() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory
+        let source = temp.appendingPathComponent("source-\(UUID().uuidString).png")
+        try makeSource().write(to: source)
+        defer { try? fm.removeItem(at: source) }
+        let asset = EagleCustomMediaAsset(
+            id: UUID(), surface: .dock, format: .png,
+            pixelWidth: 200, pixelHeight: 100,
+            byteCount: Int64(try Data(contentsOf: source).count),
+            duration: nil, createdAt: Date(), edit: .init()
+        )
+        var previous = rlimit()
+        precondition(getrlimit(RLIMIT_FSIZE, &previous) == 0)
+        var limited = previous
+        limited.rlim_cur = 2
+        _ = signal(SIGXFSZ, SIG_IGN)
+        precondition(setrlimit(RLIMIT_FSIZE, &limited) == 0)
+        let probe = temp.appendingPathComponent("partial-probe-\(UUID().uuidString)")
+        let probeFD = Darwin.open(probe.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+        precondition(probeFD >= 0)
+        let probeBytes: [UInt8] = [1, 2, 3]
+        let probeWritten = probeBytes.withUnsafeBytes {
+            Darwin.write(probeFD, $0.baseAddress, probeBytes.count)
+        }
+        precondition(probeWritten == 2, "This host did not create a two-byte partial write")
+        _ = Darwin.close(probeFD)
+        try fm.removeItem(at: probe)
+        do {
+            _ = try await EagleCustomMediaFrameRenderer.prepare(
+                asset: asset, source: source, maskImage: nil
+            )
+            preconditionFailure("A two-byte file-size limit allowed a PNG frame")
+        } catch let error as CocoaError where error.code == .fileWriteUnknown { }
+        precondition(setrlimit(RLIMIT_FSIZE, &previous) == 0)
+        let packagePrefix = "EagleCustomFrames-\(EagleCustomMediaFrameDrafts.sessionID.uuidString)-"
+        let leftovers = try fm.contentsOfDirectory(atPath: temp.path)
+            .filter { $0.hasPrefix(packagePrefix) }
+        precondition(leftovers.isEmpty, "A failed frame write left a partial package")
+        precondition(fm.fileExists(atPath: source.path))
+        print("PASS: file-size-limited render removed its owned partial frame package")
     }
 
     static func makeSource() -> Data {
