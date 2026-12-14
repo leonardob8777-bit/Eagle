@@ -458,13 +458,13 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                 let frameIdentity = try EagleBoundedDownloadedData.writeLocalData(
                     bytes, to: frameURL, maximumBytes: maxFrameBytes
                 )
+                ownedFrames.append(EagleCustomMediaFrameFileIdentity(
+                    name: frameURL.lastPathComponent, identity: frameIdentity
+                ))
                 guard let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
                       currentDirectory == identity else {
                     throw EagleCustomMediaError.invalidImage
                 }
-                ownedFrames.append(EagleCustomMediaFrameFileIdentity(
-                    name: frameURL.lastPathComponent, identity: frameIdentity
-                ))
             }
             return EagleCustomMediaFramePackage(
                 directory: directory, frameCount: frameCount, duration: duration,
