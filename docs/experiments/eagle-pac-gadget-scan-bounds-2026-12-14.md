@@ -1,7 +1,8 @@
 # Límite de lectura del gadget PAC
 
-Rama aislada `experiment/eagle-pac-gadget-scan-bounds`, basada en
-`integration/eagle-stability-2026-12-13` (`2e3f4c97`). No cambia Prepare,
+El candidato original se probó en `experiment/eagle-pac-gadget-scan-bounds`
+desde `2e3f4c97`; quedó revalidado sobre la integración `951ca517` en
+`experiment/eagle-pac-recovery-bridge-2026-12-14`. No cambia Prepare,
 `remotepac`, la firma PC/LR, matrices ni compatibilidad declarada.
 
 `findpacia()` recorría 4 KiB desde la dirección de un símbolo mediante
@@ -27,6 +28,8 @@ SDK iOS y la prueba de sintaxis la rechazó. El candidato usa
 `vm_read_overwrite`, que
 pasó tanto el fixture macOS como la compilación de sintaxis iOS. Pasaron
 además las pruebas de asignación PAC y del límite de fuentes nativas.
+Sobre `951ca517`, también pasó la compilación Release iOS sin firma de la app
+como Mach-O `arm64e`; el bundle conserva `libxpf` sin `libgrabkernel2`.
 
 Este fixture no ejecuta `findpacia()` en un iPhone ni demuestra que el task
 local pueda leer el segmento de Swift en todas las builds. Si esa lectura
