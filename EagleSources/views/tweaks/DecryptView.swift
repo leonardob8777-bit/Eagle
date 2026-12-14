@@ -320,9 +320,11 @@ struct DecryptView: View {
                     fileManager: fm
                 )
                 activeLocations = locations
-                EagleDecryptTemporaryExport.pruneDeadSessions(
-                    in: locations.stagingDirectory, fileManager: fm
-                )
+                if locations.leaseActive {
+                    EagleDecryptTemporaryExport.pruneDeadSessions(
+                        in: locations.stagingDirectory, fileManager: fm
+                    )
+                }
                 let workDir = locations.workDirectory.path
                 let destAppPath = workDir + "/" + appName
                 let payloadDir = workDir + "/Payload"

@@ -49,19 +49,29 @@ Referencia de almacenamiento: [Apple, File System Basics](https://developer.appl
 Los `.tmp_...` y `.export_...ipa` de versiones anteriores que ya estén en
 Documents no se borran automáticamente desde la ruta nueva: la limpieza
 anterior comprobaba el tipo con `lstat` y después borraba por nombre en una
-carpeta editable externamente. Se conserva la función de limpieza para una
-futura migración con identidad anclada, pero no se invoca desde la exportación.
+carpeta editable externamente. La función que borraba esos nombres sin lease
+se retiró; una futura migración necesita identidad anclada.
 Los archivos antiguos pueden ocupar espacio hasta que haya una limpieza
 segura; ningún IPA terminado entra en esa limpieza.
 El staging privado nuevo crea un archivo `.session_<UUID>.lock` por proceso,
-con un bloqueo `fcntl` retenido durante toda su vida. Al iniciar otra
-exportación, Eagle intenta limpiar solamente las sesiones con ese archivo y
-sin bloqueo activo; omite la sesión propia, las sesiones activas y los restos
-antiguos sin lease. Un cierre abrupto libera el bloqueo del kernel y permite
-retirar el trabajo huérfano en el siguiente intento. Si la limpieza falla,
-conserva el lease para poder reintentar. Dos procesos pueden exportar en
-paralelo: el bloqueo no cubre toda la raíz. La limpieza se limita a
-Application Support o tmp privados; tmp también puede ser purgado por iOS.
+con un bloqueo `fcntl` retenido durante toda su vida. Publica ese nombre solo
+si su inode sigue siendo el del descriptor bloqueado y vuelve a comprobarlo
+al reutilizarlo. El lease registra el PID del creador. Al iniciar otra
+exportación, Eagle intenta limpiar solamente las sesiones con un lease válido,
+sin bloqueo activo y cuyo PID ya no existe. Omite la sesión propia, las sesiones
+activas y los restos antiguos sin lease. Si el almacenamiento privado no admite
+el bloqueo o `fsync` del lease, conserva la ruta de exportación y desactiva la
+limpieza automática para ese intento. Un cierre abrupto libera el bloqueo del
+kernel y permite retirar el trabajo huérfano en el siguiente intento. Si la
+limpieza falla, conserva el lease para poder reintentar. Dos procesos pueden
+exportar en paralelo: el bloqueo no cubre toda la raíz. La limpieza se limita
+a Application Support o tmp privados; tmp también puede ser purgado por iOS.
+Si tmp desaparece y se recrea mientras Eagle sigue abierto, conserva el
+descriptor antiguo y exporta desde la ruta nueva sin limpieza automática.
+La limpieza enumera y borra en relación con el descriptor del directorio
+abierto; mueve cada candidato a un nombre privado antes de recorrerlo. Los
+enlaces simbólicos dentro de una carpeta temporal se eliminan como enlaces,
+sin seguir su destino.
 Cada intento normal elimina sus propios temporales al terminar.
 Un cierre abrupto durante la publicación nueva también puede dejar un
 `.export_<UUID>-<UUID>.ipa` oculto en Documents; al estar allí, ese archivo
@@ -90,7 +100,14 @@ rechaza, la alternativa temporal también puede producir un IPA legible y un
 padre enlazado a Documents no se admite como ruta privada. Un temporal antiguo
 en Documents permanece intacto. El fixture lanza dos procesos reales: mientras
 uno exporta, el otro no borra su trabajo; tras finalizar el primero, limpia
-sus dos temporales. La vista invoca solo la limpieza privada con lease.
+sus dos temporales. También sustituye el nombre del lease mientras el dueño
+sigue vivo y comprueba que el trabajo permanece; una prueba concurrente cambia
+enlaces simbólicos durante la limpieza y conserva un archivo fuera del staging.
+Con un fallo de lease inyectado en ambas raíces privadas, la exportación sigue
+produciendo un ZIP legible y la vista omite la limpieza automática. El fixture
+también purga y recrea tmp en el mismo proceso: el siguiente ZIP se publica sin
+un lease nuevo. Como reproducción del límite, un segundo proceso vivo pierde
+su trabajo si otro escritor mueve su lease y coloca uno falso con PID muerto.
 
 Límite: abrir y comprobar directorios por descriptor impide que una sustitución
 posterior de su ruta desvíe la copia y el renombrado. Sin embargo, un cliente
@@ -101,3 +118,12 @@ conserva una pequeña carrera entre `lstat`/`realpath` y operaciones posteriores
 frente a otro proceso con permiso en el contenedor. Una prueba local y un
 build no demuestran el efecto en un iPhone ni validan la exportación de una app
 real.
+
+Esta limpieza presupone procesos cooperativos en el staging privado. Un
+escritor que controla esa carpeta puede falsificar el PID del lease o cambiar
+sus nombres. La comprobación de inode seguida por `unlinkat` no es atómica;
+la cuarentena limita el borrado al directorio abierto y evita seguir enlaces,
+pero no garantiza la identidad del último nombre frente a un escritor que
+compite dentro de la misma carpeta. Un cierre durante la limpieza puede dejar
+un `.eagle_prune_...` privado sin eliminar; se prioriza conservar datos ante
+una identidad incierta.

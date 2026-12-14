@@ -5,6 +5,8 @@ from eagle_project_paths import app_source_path
 from manager_name_test_support import require_no_manager_dependency
 import subprocess
 import tempfile
+import threading
+import uuid
 
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/tweaks/DecryptView.swift")).read_text()
@@ -25,6 +27,7 @@ assert "EagleDecryptTemporaryExport.publishIPA(" in view
 assert "fm.moveItem(atPath: stagedIPA, toPath: ipaPath)" not in view
 assert "EagleDecryptTemporaryExport.pruneOrphans(" not in view
 assert "EagleDecryptTemporaryExport.pruneDeadSessions(" in view
+assert "if locations.leaseActive {" in view
 assert "if let activeLocations {" in view
 assert view.index("activeLocations = locations") > view.index(
     "EagleDecryptTemporaryExport.prepareLocations("
@@ -52,6 +55,13 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
 
 @main struct Checks {
     static func main() throws {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "prune-race" {
+            let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+            for _ in 0..<300 {
+                _ = EagleDecryptTemporaryExport.pruneDeadSessions(in: root)
+            }
+            return
+        }
         if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "hold-lease" {
             let documents = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
             let support = URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)
@@ -145,14 +155,13 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         }
         let linkedWork = exports.appendingPathComponent(".tmp_\(UUID().uuidString)")
         try fileManager.createSymbolicLink(at: linkedWork, withDestinationURL: outside)
-        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: exports) == 4)
-        for removed in [oldWork, oldArchive, legacyWork, legacyArchive] {
-            precondition(!fileManager.fileExists(atPath: removed.path))
-        }
-        for kept in [activeWork, activeArchive, ambiguousWork, finished, linkedWork] {
+        try fileManager.createSymbolicLink(
+            at: oldWork.appendingPathComponent("OutsideLink"), withDestinationURL: outside
+        )
+        for kept in [activeWork, activeArchive, oldWork, oldArchive,
+                     legacyWork, legacyArchive, ambiguousWork, finished, linkedWork] {
             precondition(fileManager.fileExists(atPath: kept.path))
         }
-        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: exports) == 0)
 
         // Simulate the current route: work and provisional IPA stay in App
         // Support, while only the completed IPA enters shared Documents.
@@ -171,7 +180,43 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         precondition(paths.stagedIPA.path.hasPrefix(paths.stagingDirectory.path + "/"))
         precondition(!paths.workDirectory.path.hasPrefix(documents.path + "/"))
         precondition(!paths.stagedIPA.path.hasPrefix(documents.path + "/"))
+        precondition(paths.leaseActive)
+        let unleasedSupport = work.appendingPathComponent(
+            "UnleasedPrimary/Library/Application Support"
+        )
+        let unleasedPrimary = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: unleasedSupport,
+            temporaryDirectory: fallbackTemp,
+            holdLease: { _ in throw EagleDecryptTemporaryExport.LeaseUnavailable() }
+        )
+        precondition(unleasedPrimary.stagingDirectory.path ==
+            unleasedSupport.appendingPathComponent("EagleDecryptStaging").path)
+        precondition(!unleasedPrimary.leaseActive)
+        let primaryEntries = try fileManager.contentsOfDirectory(
+            atPath: unleasedPrimary.stagingDirectory.path
+        )
+        precondition(primaryEntries.allSatisfy { !$0.hasPrefix(".session_") })
         try fileManager.createDirectory(at: paths.exportDirectory, withIntermediateDirectories: true)
+        let unleasedPrimaryPayload = unleasedPrimary.workDirectory.appendingPathComponent("Payload")
+        try fileManager.createDirectory(at: unleasedPrimaryPayload,
+                                        withIntermediateDirectories: true)
+        try EagleDecryptBundleStaging.copyBundle(
+            from: source, to: unleasedPrimaryPayload.appendingPathComponent("Demo.app")
+        )
+        try createZipArchive(
+            fromDirectory: unleasedPrimary.workDirectory,
+            to: unleasedPrimary.stagedIPA, log: { _ in }
+        )
+        let unleasedPrimaryIPA = try EagleDecryptTemporaryExport.publishIPA(
+            from: unleasedPrimary.stagedIPA,
+            documentsDirectory: documents,
+            baseName: "DemoWithoutPrimaryLease"
+        )
+        let unleasedPrimaryArchive = try ZipArchive(
+            data: Data(contentsOf: unleasedPrimaryIPA), log: { _ in }
+        )
+        precondition(unleasedPrimaryArchive["Payload/Demo.app/Demo"] != nil)
         let backupValues = try paths.stagingDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey])
         precondition(backupValues.isExcludedFromBackup == true)
         let unleasedWork = paths.stagingDirectory.appendingPathComponent(
@@ -197,6 +242,23 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
             in: paths.stagingDirectory
         ) == 0)
         precondition(childNames.allSatisfy { fileManager.fileExists(atPath: $0) })
+        let childWorkName = URL(fileURLWithPath: childNames[0]).lastPathComponent
+        let childSessionText = String(childWorkName.dropFirst(".tmp_".count).prefix(36))
+        precondition(UUID(uuidString: childSessionText) != nil)
+        let childLease = paths.stagingDirectory.appendingPathComponent(
+            ".session_\(childSessionText).lock"
+        )
+        let displacedLease = paths.stagingDirectory.appendingPathComponent(
+            ".displaced_\(UUID().uuidString)"
+        )
+        try fileManager.moveItem(at: childLease, to: displacedLease)
+        try Data("EagleLeaseV1:\(child.processIdentifier)\n".utf8).write(to: childLease)
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
+            in: paths.stagingDirectory
+        ) == 0)
+        precondition(childNames.allSatisfy { fileManager.fileExists(atPath: $0) })
+        try fileManager.removeItem(at: childLease)
+        try fileManager.moveItem(at: displacedLease, to: childLease)
         child.terminate()
         child.waitUntilExit()
         precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
@@ -204,6 +266,47 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         ) == 2)
         precondition(childNames.allSatisfy { !fileManager.fileExists(atPath: $0) })
         precondition(fileManager.fileExists(atPath: unleasedWork.path))
+        let survivor = try Data(contentsOf: sentinel)
+        precondition(survivor == Data([9, 8, 7]))
+        // Expected limit: an actor with write access to private staging can
+        // forge a dead owner after displacing a live lease. Such an actor can
+        // also delete staging contents directly; this is not a sandbox
+        // boundary. Keep the reproduction so the limit stays explicit.
+        let secondMarker = work.appendingPathComponent("second-child-export-paths")
+        let secondChild = Process()
+        secondChild.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        secondChild.arguments = ["hold-lease", documents.path, support.path,
+                                 secondMarker.path]
+        try secondChild.run()
+        defer {
+            if secondChild.isRunning { secondChild.terminate() }
+            secondChild.waitUntilExit()
+        }
+        for _ in 0..<50 {
+            if fileManager.fileExists(atPath: secondMarker.path) { break }
+            usleep(100_000)
+        }
+        let secondNames = try String(contentsOf: secondMarker, encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        precondition(secondNames.count == 2)
+        let secondWork = URL(fileURLWithPath: secondNames[0]).lastPathComponent
+        let secondSession = String(secondWork.dropFirst(".tmp_".count).prefix(36))
+        let secondLease = paths.stagingDirectory.appendingPathComponent(
+            ".session_\(secondSession).lock"
+        )
+        let secondDisplaced = paths.stagingDirectory.appendingPathComponent(
+            ".displaced_\(UUID().uuidString)"
+        )
+        try fileManager.moveItem(at: secondLease, to: secondDisplaced)
+        try Data("EagleLeaseV1:99999999\n".utf8).write(to: secondLease)
+        precondition(EagleDecryptTemporaryExport.pruneDeadSessions(
+            in: paths.stagingDirectory
+        ) == 2)
+        precondition(secondChild.isRunning)
+        precondition(secondNames.allSatisfy { !fileManager.fileExists(atPath: $0) })
+        print("KNOWN LIMIT: a private staging writer forged a dead PID and removed a live attempt")
+        secondChild.terminate()
+        secondChild.waitUntilExit()
         let fifoSource = paths.stagingDirectory.appendingPathComponent("SourceFIFO.ipa")
         precondition(fifoSource.path.withCString { Darwin.mkfifo($0, 0o600) } == 0)
         do {
@@ -305,9 +408,8 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         let previousPrivate = paths.stagingDirectory.appendingPathComponent(
             ".tmp_\(oldSession.uuidString)-\(UUID().uuidString)")
         try fileManager.createDirectory(at: previousPrivate, withIntermediateDirectories: true)
-        precondition(EagleDecryptTemporaryExport.pruneOrphans(in: paths.stagingDirectory) == 2)
-        precondition(!fileManager.fileExists(atPath: previousPrivate.path))
-        precondition(!fileManager.fileExists(atPath: unleasedWork.path))
+        precondition(fileManager.fileExists(atPath: previousPrivate.path))
+        precondition(fileManager.fileExists(atPath: unleasedWork.path))
         precondition(fileManager.fileExists(atPath: payloadApp.path))
         precondition(fileManager.fileExists(atPath: finalIPA.path))
         precondition(fileManager.fileExists(atPath: legacySharedWork.path))
@@ -326,6 +428,7 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
             temporaryDirectory: fallbackTemp
         )
         precondition(fallback.stagingDirectory.path == fallbackTemp.appendingPathComponent("EagleDecryptStaging").path)
+        precondition(fallback.leaseActive)
         var fallbackInfo = stat()
         precondition(lstat(fallback.stagingDirectory.path, &fallbackInfo) == 0)
         precondition((fallbackInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR))
@@ -353,12 +456,71 @@ func decrypt_binary_pid(_ path: String, _ pid: pid_t, _ output: String) -> Int32
         }
         let fallbackBinary = try fallbackArchive.extract(fallbackEntry)
         precondition(fallbackBinary == Data([1, 2, 3]))
+        // iOS may purge tmp while the process still holds an FD to the old
+        // lease. Recreate the same path and export without pruning it.
+        try fileManager.removeItem(at: fallback.stagingDirectory)
+        let recreatedFallback = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: unsafeSupport,
+            temporaryDirectory: fallbackTemp
+        )
+        precondition(recreatedFallback.stagingDirectory.path == fallback.stagingDirectory.path)
+        precondition(!recreatedFallback.leaseActive)
+        let recreatedPayload = recreatedFallback.workDirectory.appendingPathComponent("Payload")
+        try fileManager.createDirectory(at: recreatedPayload, withIntermediateDirectories: true)
+        try EagleDecryptBundleStaging.copyBundle(
+            from: source, to: recreatedPayload.appendingPathComponent("Demo.app")
+        )
+        try createZipArchive(
+            fromDirectory: recreatedFallback.workDirectory,
+            to: recreatedFallback.stagedIPA, log: { _ in }
+        )
+        let recreatedIPA = try EagleDecryptTemporaryExport.publishIPA(
+            from: recreatedFallback.stagedIPA,
+            documentsDirectory: documents, baseName: "DemoAfterTempPurge"
+        )
+        let recreatedArchive = try ZipArchive(
+            data: Data(contentsOf: recreatedIPA), log: { _ in }
+        )
+        precondition(recreatedArchive["Payload/Demo.app/Demo"] != nil)
         let absentSupportFallback = try EagleDecryptTemporaryExport.prepareLocations(
             documentsDirectory: documents,
             applicationSupportDirectory: nil,
             temporaryDirectory: fallbackTemp
         )
         precondition(absentSupportFallback.stagingDirectory.path == fallback.stagingDirectory.path)
+        let unleasedTemp = work.appendingPathComponent("UnleasedFallback/tmp")
+        let unleasedFallback = try EagleDecryptTemporaryExport.prepareLocations(
+            documentsDirectory: documents,
+            applicationSupportDirectory: unsafeSupport,
+            temporaryDirectory: unleasedTemp,
+            holdLease: { _ in throw EagleDecryptTemporaryExport.LeaseUnavailable() }
+        )
+        precondition(unleasedFallback.stagingDirectory.path ==
+            unleasedTemp.appendingPathComponent("EagleDecryptStaging").path)
+        precondition(!unleasedFallback.leaseActive)
+        let fallbackEntries = try fileManager.contentsOfDirectory(
+            atPath: unleasedFallback.stagingDirectory.path
+        )
+        precondition(fallbackEntries.allSatisfy { !$0.hasPrefix(".session_") })
+        let unleasedPayload = unleasedFallback.workDirectory.appendingPathComponent("Payload")
+        try fileManager.createDirectory(at: unleasedPayload, withIntermediateDirectories: true)
+        try EagleDecryptBundleStaging.copyBundle(
+            from: source, to: unleasedPayload.appendingPathComponent("Demo.app")
+        )
+        try createZipArchive(
+            fromDirectory: unleasedFallback.workDirectory,
+            to: unleasedFallback.stagedIPA, log: { _ in }
+        )
+        let unleasedIPA = try EagleDecryptTemporaryExport.publishIPA(
+            from: unleasedFallback.stagedIPA,
+            documentsDirectory: documents,
+            baseName: "DemoWithoutLease"
+        )
+        let unleasedArchive = try ZipArchive(
+            data: Data(contentsOf: unleasedIPA), log: { _ in }
+        )
+        precondition(unleasedArchive["Payload/Demo.app/Demo"] != nil)
         let unsafeDestination = try fileManager.destinationOfSymbolicLink(atPath: unsafeRoot.path)
         precondition(unsafeDestination == outside.path)
         let remainingSentinel = try Data(contentsOf: sentinel)
@@ -446,3 +608,50 @@ with tempfile.TemporaryDirectory(prefix="eagle-app-decrypt-access-") as director
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)
+    race_root = folder / "race"
+    race_root.mkdir()
+    outside = folder / "outside"
+    outside.mkdir()
+    sentinel = outside / "keep"
+    sentinel.write_bytes(b"outside-must-survive")
+    race_session = str(uuid.uuid4()).upper()
+    target = race_root / (".tmp_" + race_session + "-" + str(uuid.uuid4()).upper())
+    lease = race_root / (".session_" + race_session + ".lock")
+    nested = target / "nested-link"
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def churn():
+        while not stopped.is_set():
+            try:
+                lease.write_text("EagleLeaseV1:99999999\n")
+            except FileNotFoundError:
+                pass
+            try:
+                target.mkdir()
+            except FileExistsError:
+                pass
+            try:
+                nested.symlink_to(outside, target_is_directory=True)
+            except (FileExistsError, FileNotFoundError):
+                pass
+            started.set()
+            try:
+                nested.unlink()
+            except FileNotFoundError:
+                pass
+            try:
+                target.rmdir()
+            except (FileNotFoundError, OSError):
+                pass
+
+    adversary = threading.Thread(target=churn)
+    adversary.start()
+    try:
+        assert started.wait(2)
+        subprocess.run([str(binary), "prune-race", str(race_root)], check=True, timeout=20)
+    finally:
+        stopped.set()
+        adversary.join(timeout=2)
+    assert sentinel.read_bytes() == b"outside-must-survive"
+    print("PASS: concurrent symlink churn remained inside opened staging directory")

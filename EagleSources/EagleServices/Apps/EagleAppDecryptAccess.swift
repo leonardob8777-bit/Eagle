@@ -23,6 +23,7 @@ struct EagleDecryptResumeGate {
 /// Owns only Eagle's temporary export names. Finished IPA files are never candidates.
 nonisolated enum EagleDecryptTemporaryExport {
     static let sessionID = UUID()
+    struct LeaseUnavailable: Error {}
 
     /// A session lock is held until process exit. Each export uses its own UUID
     /// paths, while another process can test whether their owner is still alive.
@@ -35,13 +36,23 @@ nonisolated enum EagleDecryptTemporaryExport {
             let key = resolvedPath(directory) ?? directory.path
             lock.lock()
             defer { lock.unlock() }
-            if descriptors[key] != nil { return }
             let rootFD = key.withCString {
                 Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             }
             guard rootFD >= 0 else { throw posixError() }
             defer { _ = Darwin.close(rootFD) }
             let name = sessionLeaseName(sessionID)
+            if let heldFD = descriptors[key] {
+                var heldInfo = stat()
+                guard fstat(heldFD, &heldInfo) == 0,
+                      fileIsSame(in: rootFD, name: name, as: heldInfo) else {
+                    // tmp may have been purged and recreated while this
+                    // process remains alive. Keep the old FD for any older
+                    // export, but use this root without auto-prune.
+                    throw LeaseUnavailable()
+                }
+                return
+            }
             let pendingName = ".session_pending_\(sessionID.uuidString)-\(UUID().uuidString)"
             let fd = pendingName.withCString {
                 Darwin.openat(rootFD, $0,
@@ -59,9 +70,20 @@ nonisolated enum EagleDecryptTemporaryExport {
             var info = stat()
             guard fstat(fd, &info) == 0,
                   (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
-                  info.st_nlink == 1,
-                  tryLockLease(fd) else {
+                  info.st_nlink == 1 else {
                 throw posixError()
+            }
+            guard tryLockLease(fd) else { throw LeaseUnavailable() }
+            // The lock alone cannot prove that a living owner disappeared:
+            // another process may replace the directory entry with an
+            // unlocked inode. A lease without a readable owner is ineligible
+            // for automatic cleanup.
+            let owner = Data("EagleLeaseV1:\(Darwin.getpid())\n".utf8)
+            let written = owner.withUnsafeBytes { bytes in
+                Darwin.write(fd, bytes.baseAddress, bytes.count)
+            }
+            guard written == owner.count, Darwin.fsync(fd) == 0 else {
+                throw LeaseUnavailable()
             }
             let renameResult = pendingName.withCString { from in
                 name.withCString { to in
@@ -69,6 +91,12 @@ nonisolated enum EagleDecryptTemporaryExport {
                 }
             }
             guard renameResult == 0 else { throw posixError() }
+            // A name can be replaced even while its original descriptor is
+            // locked. Never advertise a lease unless the published name still
+            // resolves to the inode whose lock this process owns.
+            guard fileIsSame(in: rootFD, name: name, as: info) else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
             descriptors[key] = fd
             published = true
         }
@@ -92,6 +120,7 @@ nonisolated enum EagleDecryptTemporaryExport {
         let stagingDirectory: URL
         let workDirectory: URL
         let stagedIPA: URL
+        var leaseActive: Bool
     }
 
     static func locations(documentsDirectory: URL, applicationSupportDirectory: URL) -> Locations {
@@ -107,7 +136,8 @@ nonisolated enum EagleDecryptTemporaryExport {
             exportDirectory: exportDirectory,
             stagingDirectory: stagingDirectory,
             workDirectory: workDirectory(in: stagingDirectory),
-            stagedIPA: stagedIPA(in: stagingDirectory)
+            stagedIPA: stagedIPA(in: stagingDirectory),
+            leaseActive: false
         )
     }
 
@@ -117,10 +147,11 @@ nonisolated enum EagleDecryptTemporaryExport {
         documentsDirectory: URL,
         applicationSupportDirectory: URL?,
         temporaryDirectory: URL,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        holdLease: (URL) throws -> Void = { try SessionLeases.shared.hold(in: $0) }
     ) throws -> Locations {
         if let applicationSupportDirectory {
-            let primary = locations(
+            var primary = locations(
                 documentsDirectory: documentsDirectory,
                 applicationSupportDirectory: applicationSupportDirectory
             )
@@ -130,14 +161,21 @@ nonisolated enum EagleDecryptTemporaryExport {
                     outside: documentsDirectory,
                     fileManager: fileManager
                 )
-                try SessionLeases.shared.hold(in: primary.stagingDirectory)
-                return primary
+                do {
+                    try holdLease(primary.stagingDirectory)
+                    primary.leaseActive = true
+                    return primary
+                } catch is LeaseUnavailable {
+                    // A provider may support staging but not reliable locks or
+                    // fsync. Export still works; no automatic cleanup is safe.
+                    return primary
+                }
             } catch {
                 // The primary root was not used for an export, so leave it untouched.
             }
         }
 
-        let fallback = locations(
+        var fallback = locations(
             documentsDirectory: documentsDirectory,
             stagingDirectory: temporaryDirectory.appendingPathComponent(
                 "EagleDecryptStaging", isDirectory: true
@@ -149,7 +187,12 @@ nonisolated enum EagleDecryptTemporaryExport {
             excludeFromBackup: false,
             fileManager: fileManager
         )
-        try SessionLeases.shared.hold(in: fallback.stagingDirectory)
+        do {
+            try holdLease(fallback.stagingDirectory)
+            fallback.leaseActive = true
+        } catch is LeaseUnavailable {
+            // Keep the private export path available without auto-prune.
+        }
         return fallback
     }
 
@@ -446,9 +489,7 @@ nonisolated enum EagleDecryptTemporaryExport {
         }
         guard rootFD >= 0 else { return 0 }
         defer { _ = Darwin.close(rootFD) }
-        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else {
-            return 0
-        }
+        guard let names = directoryEntries(in: rootFD) else { return 0 }
         var removed = 0
         for name in names.sorted() where name.hasPrefix(".session_") && name.hasSuffix(".lock") {
             let identifier = String(name.dropFirst(".session_".count).dropLast(".lock".count))
@@ -462,20 +503,15 @@ nonisolated enum EagleDecryptTemporaryExport {
             guard fstat(fd, &original) == 0,
                   (original.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
                   original.st_nlink == 1,
-                  tryLockLease(fd) else { continue }
+                  tryLockLease(fd), ownerProcessHasExited(fd) else { continue }
             var visible = stat()
             guard name.withCString({
                 Darwin.fstatat(rootFD, $0, &visible, AT_SYMLINK_NOFOLLOW)
             }) == 0,
                 visible.st_dev == original.st_dev,
                 visible.st_ino == original.st_ino else { continue }
-            removed += pruneOrphans(
-                in: directory, currentSession: sessionID,
-                eligibleSession: session, fileManager: fileManager
-            )
-            guard let remaining = try? fileManager.contentsOfDirectory(
-                atPath: directory.path
-            ) else { continue }
+            removed += pruneOrphans(in: rootFD, eligibleSession: session)
+            guard let remaining = directoryEntries(in: rootFD) else { continue }
             let hasRemainingAttempt = remaining.contains { entry in
                 let identifier: String
                 if entry.hasPrefix(".tmp_") {
@@ -485,33 +521,35 @@ nonisolated enum EagleDecryptTemporaryExport {
                 } else { return false }
                 return self.session(in: identifier) == session
             }
-            if !hasRemainingAttempt, name.withCString({
-                Darwin.fstatat(rootFD, $0, &visible, AT_SYMLINK_NOFOLLOW)
-            }) == 0,
-                visible.st_dev == original.st_dev,
-                visible.st_ino == original.st_ino {
-                _ = name.withCString { Darwin.unlinkat(rootFD, $0, 0) }
+            if !hasRemainingAttempt,
+               entryIsSame(in: rootFD, name: name, as: original) {
+                let quarantine = ".eagle_prune_\(UUID().uuidString)"
+                let renamed = name.withCString { from in
+                    quarantine.withCString { to in
+                        Darwin.renameatx_np(rootFD, from, rootFD, to, UInt32(RENAME_EXCL))
+                    }
+                }
+                if renamed == 0 {
+                    if entryIsSame(in: rootFD, name: quarantine, as: original) {
+                        _ = quarantine.withCString { Darwin.unlinkat(rootFD, $0, 0) }
+                    } else {
+                        _ = quarantine.withCString { from in
+                            name.withCString { to in
+                                Darwin.renameatx_np(rootFD, from, rootFD, to,
+                                                    UInt32(RENAME_EXCL))
+                            }
+                        }
+                    }
+                }
             }
         }
         return removed
     }
 
-    @discardableResult
-    static func pruneOrphans(
-        in directory: URL,
-        currentSession: UUID = sessionID,
-        eligibleSession: UUID? = nil,
-        fileManager: FileManager = .default
-    ) -> Int {
-        var rootInfo = stat()
-        guard lstat(directory.path, &rootInfo) == 0,
-              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              let entries = try? fileManager.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: nil
-              ) else { return 0 }
+    private static func pruneOrphans(in rootFD: Int32, eligibleSession: UUID) -> Int {
+        guard let entries = directoryEntries(in: rootFD) else { return 0 }
         var removed = 0
-        for entry in entries {
-            let name = entry.lastPathComponent
+        for name in entries {
             let identifier: String
             let expectedType: mode_t
             if name.hasPrefix(".tmp_") {
@@ -521,27 +559,134 @@ nonisolated enum EagleDecryptTemporaryExport {
                 identifier = String(name.dropFirst(".export_".count).dropLast(".ipa".count))
                 expectedType = mode_t(S_IFREG)
             } else { continue }
-            if let eligibleSession {
-                guard session(in: identifier) == eligibleSession else { continue }
-            } else {
-                guard isPreviousAttempt(identifier, currentSession: currentSession) else { continue }
-            }
+            guard session(in: identifier) == eligibleSession else { continue }
             var entryInfo = stat()
-            guard lstat(entry.path, &entryInfo) == 0,
+            guard name.withCString({
+                Darwin.fstatat(rootFD, $0, &entryInfo, AT_SYMLINK_NOFOLLOW)
+            }) == 0,
                   (entryInfo.st_mode & mode_t(S_IFMT)) == expectedType else { continue }
-            do {
-                try fileManager.removeItem(at: entry)
+            // Move the candidate to a fresh private name in this opened
+            // directory. A substitution before the rename fails the inode
+            // check, and nested operations never resolve the original path.
+            let quarantine = ".eagle_prune_\(UUID().uuidString)"
+            let renamed = name.withCString { from in
+                quarantine.withCString { to in
+                    Darwin.renameatx_np(rootFD, from, rootFD, to, UInt32(RENAME_EXCL))
+                }
+            }
+            guard renamed == 0 else { continue }
+            let same = entryIsSame(in: rootFD, name: quarantine, as: entryInfo)
+            let cleaned: Bool
+            if same, expectedType == mode_t(S_IFDIR) {
+                let childFD = quarantine.withCString {
+                    Darwin.openat(rootFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                }
+                if childFD >= 0 {
+                    var opened = stat()
+                    let correct = fstat(childFD, &opened) == 0 &&
+                        opened.st_dev == entryInfo.st_dev && opened.st_ino == entryInfo.st_ino
+                    cleaned = correct && removeContents(in: childFD) &&
+                        entryIsSame(in: rootFD, name: quarantine, as: entryInfo) &&
+                        quarantine.withCString {
+                            Darwin.unlinkat(rootFD, $0, AT_REMOVEDIR)
+                        } == 0
+                    _ = Darwin.close(childFD)
+                } else {
+                    cleaned = false
+                }
+            } else if same, entryInfo.st_nlink == 1 {
+                cleaned = quarantine.withCString { Darwin.unlinkat(rootFD, $0, 0) } == 0
+            } else {
+                cleaned = false
+            }
+            if cleaned {
                 removed += 1
-            } catch { continue }
+            } else if entryIsSame(in: rootFD, name: quarantine, as: entryInfo) {
+                _ = quarantine.withCString { from in
+                    name.withCString { to in
+                        Darwin.renameatx_np(rootFD, from, rootFD, to, UInt32(RENAME_EXCL))
+                    }
+                }
+            }
         }
         return removed
     }
 
-    private static func isPreviousAttempt(_ identifier: String, currentSession: UUID) -> Bool {
-        // Pre-session builds wrote .tmp_<UUID> and .export_<UUID>.ipa.
-        if UUID(uuidString: identifier) != nil { return true }
-        guard let owner = session(in: identifier) else { return false }
-        return owner != currentSession
+    private static func directoryEntries(in directoryFD: Int32) -> [String]? {
+        let copy = Darwin.dup(directoryFD)
+        guard copy >= 0 else { return nil }
+        guard let stream = Darwin.fdopendir(copy) else {
+            _ = Darwin.close(copy)
+            return nil
+        }
+        defer { _ = Darwin.closedir(stream) }
+        Darwin.rewinddir(stream)
+        var entries: [String] = []
+        errno = 0
+        while let entry = Darwin.readdir(stream) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) {
+                    String(cString: $0)
+                }
+            }
+            if name != "." && name != ".." { entries.append(name) }
+        }
+        return errno == 0 ? entries : nil
+    }
+
+    private static func ownerProcessHasExited(_ leaseFD: Int32) -> Bool {
+        var bytes = [UInt8](repeating: 0, count: 64)
+        let count = bytes.withUnsafeMutableBytes {
+            Darwin.pread(leaseFD, $0.baseAddress, $0.count, 0)
+        }
+        guard count > 0, count < bytes.count,
+              let text = String(bytes: bytes.prefix(count), encoding: .utf8),
+              text.hasPrefix("EagleLeaseV1:"), text.hasSuffix("\n"),
+              let owner = Int32(text.dropFirst("EagleLeaseV1:".count).dropLast()),
+              owner > 0 else { return false }
+        if Darwin.kill(owner, 0) == 0 { return false }
+        return errno == ESRCH
+    }
+
+    private static func entryIsSame(in directoryFD: Int32, name: String, as original: stat) -> Bool {
+        var current = stat()
+        let result = name.withCString {
+            Darwin.fstatat(directoryFD, $0, &current, AT_SYMLINK_NOFOLLOW)
+        }
+        return result == 0 && current.st_dev == original.st_dev &&
+            current.st_ino == original.st_ino &&
+            (current.st_mode & mode_t(S_IFMT)) == (original.st_mode & mode_t(S_IFMT))
+    }
+
+    private static func removeContents(in directoryFD: Int32) -> Bool {
+        guard let entries = directoryEntries(in: directoryFD) else { return false }
+        for name in entries {
+            var original = stat()
+            guard name.withCString({
+                Darwin.fstatat(directoryFD, $0, &original, AT_SYMLINK_NOFOLLOW)
+            }) == 0 else { return false }
+            if (original.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) {
+                let childFD = name.withCString {
+                    Darwin.openat(directoryFD, $0,
+                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                }
+                guard childFD >= 0 else { return false }
+                var opened = stat()
+                let same = fstat(childFD, &opened) == 0 &&
+                    opened.st_dev == original.st_dev && opened.st_ino == original.st_ino
+                let cleared = same && removeContents(in: childFD)
+                _ = Darwin.close(childFD)
+                guard cleared,
+                      entryIsSame(in: directoryFD, name: name, as: original),
+                      name.withCString({ Darwin.unlinkat(directoryFD, $0, AT_REMOVEDIR) }) == 0
+                else { return false }
+            } else {
+                guard entryIsSame(in: directoryFD, name: name, as: original),
+                      name.withCString({ Darwin.unlinkat(directoryFD, $0, 0) }) == 0
+                else { return false }
+            }
+        }
+        return true
     }
 
     private static func session(in identifier: String) -> UUID? {
