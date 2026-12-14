@@ -29,7 +29,7 @@ def main() -> None:
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("}()") < capture.index("EagleKernelCachePublication.finishCapture(")
     assert "validatePublished: validatePublished" in capture
-    assert "if case .uncertainParked = receipt { return false }" in capture
+    assert "case .uncertainParked, .uncertainUnparked: return false" in capture
     assert helper.index("guard validatePublished()") < helper.index("discardParkedBackup(for: destinationPath")
     assert "if case .parked(let identity) = parking" in helper
     assert "unlink(outpath)" not in capture and "O_TRUNC" not in capture
@@ -258,7 +258,7 @@ import Foundation
             write(valid, to: descriptor)
         })
         precondition(bytes(at: target) == valid)
-        precondition(EagleKernelCachePublication.discardBackup(for: target.path))
+        try FileManager.default.removeItem(at: backup)
         precondition(!FileManager.default.fileExists(atPath: backup.path))
         try noStagingFiles(in: root)
 
@@ -274,7 +274,8 @@ import Foundation
         precondition(EagleKernelCachePublication.publish(to: linked.path) { descriptor in
             write(valid, to: descriptor)
         })
-        precondition(EagleKernelCachePublication.discardBackup(for: linked.path))
+        try FileManager.default.removeItem(at: URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: linked.path)))
         precondition(bytes(at: victim) == previous)
         precondition(bytes(at: linked) == valid)
 
@@ -284,7 +285,8 @@ import Foundation
         precondition(EagleKernelCachePublication.publish(to: hardlinked.path) { descriptor in
             write(valid, to: descriptor)
         })
-        precondition(EagleKernelCachePublication.discardBackup(for: hardlinked.path))
+        try FileManager.default.removeItem(at: URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: hardlinked.path)))
         precondition(bytes(at: victim) == previous)
         precondition(bytes(at: hardlinked) == valid)
 
@@ -548,6 +550,43 @@ import Foundation
         ) == .recoveryRequired)
         precondition(!FileManager.default.fileExists(atPath: bornTarget.path))
         precondition(bytes(at: bornBackup) == valid)
+
+        // The initially observed cache can disappear without a rename by
+        // Eagle. Do not publish a replacement or call XPF while preservation
+        // of that original inode is unproved.
+        let vanishedTarget = root.appendingPathComponent("vanished-active-kernelcache")
+        let vanishedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: vanishedTarget.path))
+        let vanishedDisplaced = root.appendingPathComponent("vanished-observed-original")
+        try previous.write(to: vanishedTarget)
+        var vanishedParking: EagleKernelCachePublication.CaptureParkingReceipt = .noPrevious
+        let vanishedPublication = EagleKernelCachePublication.publishWithReceipt(
+            to: vanishedTarget.path,
+            beforePublish: {
+                guard let receipt = EagleKernelCachePublication.parkExistingForCapture(
+                    at: vanishedTarget.path,
+                    afterObservation: {
+                        try! FileManager.default.moveItem(at: vanishedTarget, to: vanishedDisplaced)
+                    }
+                ) else { return false }
+                vanishedParking = receipt
+                switch receipt {
+                case .noPrevious, .parked: return true
+                case .uncertainParked, .uncertainUnparked: return false
+                }
+            },
+            writeStaged: { write(valid, to: $0) }
+        )
+        guard case .uncertainUnparked = vanishedParking else {
+            preconditionFailure("A disappeared active inode was treated as an ordinary rejection")
+        }
+        precondition(EagleKernelCachePublication.finishCapture(
+            vanishedPublication, at: vanishedTarget.path, parking: vanishedParking,
+            validatePublished: { fatalError("XPF ran after uncertain capture rejection") }
+        ) == .recoveryRequired)
+        precondition(!FileManager.default.fileExists(atPath: vanishedTarget.path))
+        precondition(!FileManager.default.fileExists(atPath: vanishedBackup.path))
+        precondition(bytes(at: vanishedDisplaced) == previous)
 
         // Inject an XPF/offset-resolution failure after a valid automatic
         // capture has been published. The exact production finalizer must

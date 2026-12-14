@@ -82,6 +82,9 @@ nonisolated enum EagleKernelCachePublication {
         /// A rename parked a file, but its inode did not match the observed
         /// active file. Preserve the backup and require explicit recovery.
         case uncertainParked
+        /// The previously observed active inode disappeared without a rename
+        /// performed by this capture. Its preservation cannot be proved.
+        case uncertainUnparked
     }
 
     enum ImportParkingReceipt: Sendable {
@@ -89,6 +92,8 @@ nonisolated enum EagleKernelCachePublication {
         case parked(FileIdentity)
         /// A file was parked, but it was not the previously observed inode.
         case uncertainParked
+        /// The observed active inode disappeared before this import parked it.
+        case uncertainUnparked
     }
 
     enum PublicationResult {
@@ -205,8 +210,10 @@ nonisolated enum EagleKernelCachePublication {
     /// checking the saved device/build identity.
     static func parkExisting(at destinationPath: String) -> Bool {
         guard let receipt = parkExistingForCapture(at: destinationPath) else { return false }
-        if case .uncertainParked = receipt { return false }
-        return true
+        switch receipt {
+        case .noPrevious, .parked: return true
+        case .uncertainParked, .uncertainUnparked: return false
+        }
     }
 
     /// An automatic capture owns a backup only when this call parked the
@@ -234,7 +241,12 @@ nonisolated enum EagleKernelCachePublication {
         }
 
         afterObservation()
-        guard let parked = parkExistingAndReport(at: destinationPath) else { return nil }
+        guard let parked = parkExistingAndReport(at: destinationPath) else {
+            if let original, !matchesBackup(original, at: destinationPath) {
+                return .uncertainUnparked
+            }
+            return nil
+        }
         if parked {
             // The active pathname could have changed between the two lstat
             // calls. If it did, leave the newly parked backup for recovery.
@@ -243,7 +255,7 @@ nonisolated enum EagleKernelCachePublication {
             }
             return .parked(original)
         }
-        guard original == nil else { return nil }
+        guard original == nil else { return .uncertainUnparked }
 
         // No active file was moved. Any backup already present belongs to an
         // earlier operation, so automatic capture must reject it.
@@ -299,7 +311,12 @@ nonisolated enum EagleKernelCachePublication {
         }
 
         afterObservation()
-        guard let parked = parkExistingAndReport(at: destinationPath) else { return nil }
+        guard let parked = parkExistingAndReport(at: destinationPath) else {
+            if let observed, !matchesBackup(observed, at: destinationPath) {
+                return .uncertainUnparked
+            }
+            return nil
+        }
         if parked {
             guard let observed,
                   matchesBackup(observed, at: backupPath(for: destinationPath)) else {
@@ -308,13 +325,8 @@ nonisolated enum EagleKernelCachePublication {
             return .parked(observed)
         }
         // A disappearance between observations is not a backup we own.
-        guard observed == nil else { return nil }
+        guard observed == nil else { return .uncertainUnparked }
         return .noPrevious
-    }
-
-    static func discardBackup(for destinationPath: String) -> Bool {
-        let backup = backupPath(for: destinationPath)
-        return backup.withCString { Darwin.unlink($0) == 0 || errno == ENOENT }
     }
 
     private static func matchesBackup(_ identity: FileIdentity, at path: String) -> Bool {
@@ -463,7 +475,10 @@ nonisolated enum EagleKernelCachePublication {
             return .recoveryRequired
         case .uncertain: return .recoveryRequired
         }
-        if case .uncertainParked = parking { return .recoveryRequired }
+        switch parking {
+        case .uncertainParked, .uncertainUnparked: return .recoveryRequired
+        case .noPrevious, .parked: break
+        }
         guard matches(identity, at: destinationPath) else { return .recoveryRequired }
         guard validatePublished() else { return .recoveryRequired }
         guard matches(identity, at: destinationPath) else { return .recoveryRequired }
@@ -482,7 +497,7 @@ nonisolated enum EagleKernelCachePublication {
     ) -> Bool {
         guard matches(identity, at: destinationPath) else { return false }
         switch parking {
-        case .uncertainParked:
+        case .uncertainParked, .uncertainUnparked:
             return false
         case .noPrevious:
             return destinationPath.withCString { Darwin.unlink($0) == 0 }
@@ -509,6 +524,7 @@ nonisolated enum EagleKernelCachePublication {
     static func importFile(
         from sourceURL: URL,
         to destinationPath: String,
+        afterParkingObservation: () -> Void = {},
         validatePublished: () -> Bool
     ) -> ImportResult {
         let source = sourceURL.path.withCString { Darwin.open($0, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
@@ -524,10 +540,14 @@ nonisolated enum EagleKernelCachePublication {
         let publication = publishWithReceipt(
             to: destinationPath,
             beforePublish: {
-                guard let receipt = parkExistingForImport(at: destinationPath) else { return false }
+                guard let receipt = parkExistingForImport(
+                    at: destinationPath, afterObservation: afterParkingObservation
+                ) else { return false }
                 parking = receipt
-                if case .uncertainParked = receipt { return false }
-                return true
+                switch receipt {
+                case .noPrevious, .parked: return true
+                case .uncertainParked, .uncertainUnparked: return false
+                }
             },
             writeStaged: { target in
                 var buffer = [UInt8](repeating: 0, count: 0x4000)
@@ -578,7 +598,7 @@ nonisolated enum EagleKernelCachePublication {
             // Never discard the parked cache after a changed active inode.
             guard matches(identity, at: destinationPath) else { return .recoveryFailed }
             switch parking {
-            case .uncertainParked:
+            case .uncertainParked, .uncertainUnparked:
                 return .recoveryFailed
             case .parked(let previousIdentity):
                 let backup = backupPath(for: destinationPath)

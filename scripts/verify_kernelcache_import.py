@@ -24,6 +24,7 @@ def main() -> None:
     assert "Clear kernelcache data before trying again" not in view
     assert "Borra los datos del kernelcache antes de reintentarlo" not in view
     assert "backupMayExist(at: kernelcacheDocPath)" in view
+    assert "case .uncertainParked, .uncertainUnparked: return false" in helper
 
     fixture = r'''
 import Darwin
@@ -234,6 +235,25 @@ import Foundation
         }
         precondition(!hasEntry(appearedTarget))
         precondition(bytes(appearedBackup) == substitute)
+
+        // The observed active cache can disappear without this import moving
+        // it. A late ordinary rejection would falsely imply it was preserved.
+        let vanishedTarget = root.appendingPathComponent("vanished-active-import")
+        let vanishedBackup = URL(fileURLWithPath:
+            EagleKernelCachePublication.backupPath(for: vanishedTarget.path))
+        let vanishedDisplaced = root.appendingPathComponent("vanished-displaced-old")
+        try old.write(to: vanishedTarget)
+        precondition(EagleKernelCachePublication.importFile(
+            from: source, to: vanishedTarget.path,
+            afterParkingObservation: {
+                try! FileManager.default.moveItem(at: vanishedTarget, to: vanishedDisplaced)
+            }, validatePublished: {
+                fatalError("XPF validation ran after an uncertain import rejection")
+            }
+        ) == .recoveryFailed)
+        precondition(!hasEntry(vanishedTarget) && !hasEntry(vanishedBackup))
+        precondition(bytes(vanishedDisplaced) == old)
+        try noStaging(root)
         print("PASS: manual import limits source, preserves both backup identities, and rejects uncertain restore")
     }
 }

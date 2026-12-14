@@ -28,7 +28,11 @@ Se conserva la conducta existente de importar cuando el nombre activo está
 ausente y ya hay un backup anterior: la nueva importación no reclama ni borra
 ese backup y devuelve `.appliedWithBackup` tras validar el activo. Un archivo
 activo que cambia entre las dos observaciones produce `.uncertainParked`; el
-fixture cubre tanto A→B como ausente→B.
+fixture cubre tanto A→B como ausente→B. Si el activo observado desaparece
+antes del segundo `lstat`, `.uncertainUnparked` impide publicar una sustitución:
+la importación devuelve `.recoveryFailed`, la captura automática informa
+recuperación necesaria y ninguna ejecuta XPF. También se retiró el helper
+`discardBackup`, que borraba por nombre y ya no tenía llamadores de producto.
 
 `python3 scripts/verify_kernelcache_import.py` compila el helper Swift real y
 prueba esas sustituciones. La ejecución comparativa del helper anterior y el

@@ -167,8 +167,10 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
                         return false
                     }
                     parking = receipt
-                    if case .uncertainParked = receipt { return false }
-                    return true
+                    switch receipt {
+                    case .noPrevious, .parked: return true
+                    case .uncertainParked, .uncertainUnparked: return false
+                    }
                 }
             ) { dst -> Int? in
                 switch EagleKernelCachePublication.copyCapture(from: src, to: dst) {
