@@ -105,14 +105,16 @@ nonisolated enum PosterBoardWriter {
     static func refreshCollections() -> Bool {
         let flagsWritten = requestPosterBoardRefresh()
         var languageRefreshRequested = false
+        let languageSelector = NSSelectorFromString("setLanguage:")
 
         if #available(iOS 18.0, *),
            let language = UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first,
-           let settingsUtilities = objc_getClass("IPSettingsUtilities") as? NSObject {
+           let settingsUtilities = objc_getClass("IPSettingsUtilities") as? NSObject,
+           settingsUtilities.responds(to: languageSelector) {
             // setLanguage: returns void on some builds, so a nil perform result
             // does not mean the selector was not invoked.
             _ = settingsUtilities.perform(
-                NSSelectorFromString("setLanguage:"),
+                languageSelector,
                 with: language
             )
             languageRefreshRequested = true

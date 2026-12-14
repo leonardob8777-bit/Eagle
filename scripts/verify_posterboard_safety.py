@@ -23,6 +23,15 @@ def verify_source_changes(repo):
 '''
     assert current.count(lock) == 1 and current.count(gate) == 1, "PosterBoard import lock changed"
     current = current.replace(lock, "", 1).replace(gate, "", 1)
+    selector = '        let languageSelector = NSSelectorFromString("setLanguage:")\n'
+    guarded = '''           let settingsUtilities = objc_getClass("IPSettingsUtilities") as? NSObject,
+           settingsUtilities.responds(to: languageSelector) {'''
+    unguarded = '           let settingsUtilities = objc_getClass("IPSettingsUtilities") as? NSObject {'
+    assert current.count(selector) == 1 and current.count(guarded) == 1
+    assert current.count('                languageSelector,') == 1
+    current = current.replace(selector, "", 1).replace(guarded, unguarded, 1)
+    current = current.replace('                languageSelector,',
+                              '                NSSelectorFromString("setLanguage:"),', 1)
     # Project only current names for the frozen comparison. main() compiles the
     # real, unprojected writer, including its current private bridge method.
     for old, new, count in (

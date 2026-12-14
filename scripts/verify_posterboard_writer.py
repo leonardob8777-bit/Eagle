@@ -44,6 +44,7 @@ nonisolated struct PosterBoardInstallResult {
     func log(_ message: String) {}
 }
 @MainActor let globallogger = FixtureLog()
+@objc(IPSettingsUtilities) final class FixtureSettingsUtilities: NSObject {}
 
 extension PosterBoardWriter {
     static func fixtureMatches(_ first: URL, _ second: URL) throws -> Bool {
@@ -54,6 +55,15 @@ extension PosterBoardWriter {
 @main struct Checks {
     static func main() throws {
         let fm = FileManager.default
+        let defaults = UserDefaults.standard
+        let priorLanguages = defaults.object(forKey: "AppleLanguages")
+        defaults.set(["en"], forKey: "AppleLanguages")
+        defer {
+            if let priorLanguages { defaults.set(priorLanguages, forKey: "AppleLanguages") }
+            else { defaults.removeObject(forKey: "AppleLanguages") }
+        }
+        precondition(!PosterBoardWriter.refreshCollections(),
+                     "An unavailable private language selector must not be invoked")
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: root) }
@@ -85,7 +95,7 @@ extension PosterBoardWriter {
             _ = try PosterBoardWriter.install(descriptor: first)
             fatalError("Accepted a missing container")
         } catch AnimatedWallpaperError.posterBoardNotFound {}
-        print("PASS: fingerprint equality, hidden files, same-size corruption, missing required files and container denial")
+        print("PASS: fingerprint equality, missing private selector, corruption, required files and container denial")
     }
     static func fixtureEqual(_ first: URL, _ second: URL) throws -> Bool {
         try PosterBoardWriter.fixtureMatches(first, second)
