@@ -118,8 +118,14 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             return .failed
         }
 
-        guard EagleKernelCachePublication.preflightCapturePaths(at: outpath) else {
-            globallogger.log("(fetchkcache) active or backup path blocks capture")
+        switch EagleKernelCachePublication.capturePreflightStatus(at: outpath) {
+        case .permitted:
+            break
+        case .blockedBackup:
+            globallogger.log("(fetchkcache) previous kernelcache backup requires recovery")
+            return .recoveryRequired
+        case .blockedPath:
+            globallogger.log("(fetchkcache) active kernelcache path blocks capture")
             return .failed
         }
 

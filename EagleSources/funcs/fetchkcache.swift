@@ -154,6 +154,17 @@ nonisolated enum EagleKernelCachePublication {
         return found == 0 || errno != ENOENT
     }
 
+    enum CapturePreflightStatus: Equatable {
+        case permitted
+        case blockedPath
+        case blockedBackup
+    }
+
+    static func capturePreflightStatus(at destinationPath: String) -> CapturePreflightStatus {
+        if preflightCapturePaths(at: destinationPath) { return .permitted }
+        return backupMayExist(at: destinationPath) ? .blockedBackup : .blockedPath
+    }
+
     /// Avoid touching the vnode when the app-owned destination cannot be
     /// parked. This is only a read-only preflight: parkExistingForCapture
     /// repeats the checks just before publication because paths can change.

@@ -22,7 +22,9 @@ def main() -> None:
     capture = declaration(ADAPTER.read_text(), "func captureKernelCache(validatePublished:")
     assert "EagleKernelCachePublication.publishWithReceipt(" in capture
     assert "beforePublish: {" in capture
-    assert capture.index("preflightCapturePaths(at: outpath)") < capture.index("vn_fileredirect(")
+    assert capture.index("capturePreflightStatus(at: outpath)") < capture.index("vn_fileredirect(")
+    assert "case .blockedBackup:" in capture and "return .recoveryRequired" in capture
+    assert "case .blockedPath:" in capture and "return .failed" in capture
     assert capture.index("vn_fileredirect(") < capture.index("parkExistingForCapture(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("}()") < capture.index("EagleKernelCachePublication.finishCapture(")
@@ -72,6 +74,7 @@ import Foundation
         let previous = Data([0x30, 0x84, 0, 0, 0, 4, 0xca, 0xfe, 0xba, 0xbe])
         precondition(!EagleKernelCachePublication.preflightCapturePaths(at: ""))
         precondition(EagleKernelCachePublication.preflightCapturePaths(at: target.path))
+        precondition(EagleKernelCachePublication.capturePreflightStatus(at: target.path) == .permitted)
         try previous.write(to: target)
         precondition(EagleKernelCachePublication.preflightCapturePaths(at: target.path))
         precondition(bytes(at: target) == previous,
@@ -79,9 +82,16 @@ import Foundation
         precondition(EagleKernelCachePublication.parkExisting(at: target.path))
         precondition(!EagleKernelCachePublication.preflightCapturePaths(at: target.path),
                      "A stranded backup was admitted before vnode redirect")
+        precondition(EagleKernelCachePublication.capturePreflightStatus(at: target.path) == .blockedBackup,
+                     "A retry lost the recovery-required state of a parked backup")
         precondition(!FileManager.default.fileExists(atPath: target.path),
                      "A failed new fetch could expose the previous active cache")
         precondition(bytes(at: backup) == previous)
+
+        let invalidActive = root.appendingPathComponent("invalid-active")
+        try FileManager.default.createDirectory(at: invalidActive, withIntermediateDirectories: false)
+        precondition(EagleKernelCachePublication.capturePreflightStatus(at: invalidActive.path) == .blockedPath,
+                     "An invalid active path was mistaken for a recoverable backup")
 
         precondition(!EagleKernelCachePublication.publish(to: target.path) { descriptor in
             _ = write(valid.prefix(6), to: descriptor)

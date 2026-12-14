@@ -292,8 +292,8 @@ struct LaboratoryToolsView: View {
                     Alertinator.shared.alert(
                         title: EagleLocalization.text(en: "Clear kernelcache data?", es: "¿Borrar los datos del kernelcache?"),
                         body: EagleLocalization.text(
-                            en: "This deletes Eagle's active kernelcache data and saved offsets. A recovery copy, if present, is kept. You will need to fetch them again to use Eagle.",
-                            es: "Se borran los datos del kernelcache activo de Eagle y los offsets guardados. Se conservará cualquier copia de recuperación. Tendrás que obtenerlos de nuevo para usar Eagle."
+                            en: "This removes Eagle's active kernelcache and saved offsets only when no recovery copy is pending. If a recovery copy exists, Eagle stops and keeps the data.",
+                            es: "Esto quita el kernelcache activo y los offsets guardados solo cuando no hay una copia de recuperación pendiente. Si existe una, Eagle detiene la limpieza y conserva los datos."
                         ),
                         actionLabel: EagleLocalization.text(en: "Delete", es: "Borrar"),
                         action: { clearKcacheData() }
