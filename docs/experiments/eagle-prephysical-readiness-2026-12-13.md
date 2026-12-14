@@ -222,6 +222,28 @@ del árbol integrado no encontró una regresión bloqueante nueva. Estas pruebas
 no ejecutaron Prepare, captura, Apply ni Restore en hardware real; no se creó
 un IPA nuevo.
 
+En `8fb5df7c`, la [limpieza de borradores multimedia](eagle-media-orphan-pruning-2026-12-13.md)
+limita a 256 las entradas temporales examinadas por pasada y mantiene el
+máximo de ocho borrados, la fuente Photos y la sesión activa. La
+[preasignación de pila PAC](eagle-pac-preallocate-stack-2026-12-14.md) evita
+crear un hilo Mach cuando falta memoria y libera la pila si falla su creación;
+no altera la ruta de éxito. La suite completa volvió a pasar **345/345**, con
+ocho exclusiones. Los fuentes coinciden con los de las compilaciones Release
+normal y privada A18 sin firma, ambas Mach-O `arm64e`. Dos verificadores
+adicionales, Island Pulse y Dock Aura, pasaron en un simulador QA iOS 26.5;
+probaron capas UIKit locales, no efectos en SpringBoard.
+
+El [laboratorio de instantánea XPF](eagle-xpf-fd-snapshot-lab-2026-12-14.md)
+probó clonación desde un descriptor validado ante sustitución del pathname y
+fallos de clonación. No cambia producción: faltan prueba de `fclonefileat` en
+iPhone, limpieza recuperable y política de fallo sin excluir dispositivos. El
+postcheck de FD `experiment/eagle-xpf-fd-postcheck` también permanece aislado
+porque XPF analiza el archivo antes de comparar identidades. El candidato
+`experiment/eagle-pac-gadget-scan-bounds` evita una lectura local fuera del
+mapeo en un fixture, pero cambia una lectura crítica por Mach VM y requiere
+comprobar en un iPhone `arm64e` que conserva el gadget. Ninguno abre funciones
+de iOS 26 ni sustituye la prueba física de Prepare, Apply y Restore.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
