@@ -37,6 +37,26 @@ La expresión `ast &= ~AST_GUARD | 0x80000000` parece extraña, pero su OR no
 cambia el resultado porque `~AST_GUARD` ya conserva el bit alto; no se debe
 atribuirle un fallo por sí sola.
 
+Los contratos de recuperación pendientes están descritos en
+[recibos de `EXC_GUARD`](eagle-guard-exception-receipts-2026-12-13.md) y
+[recuperación de `signState`](eagle-pac-signstate-recovery-gate-2026-12-13.md).
+
+## Verificación de la integración
+
+La suite `python3 scripts/verify_release_suite.py` terminó con **320/320**
+verificadores aprobados y ocho exclusiones declaradas. Incluye los fixtures
+de ASLR y PAC, las rutas de galería, almacenamiento, restauración y pruebas
+con simulador. `git diff --check b61fbf85..HEAD` no encontró errores de
+formato. La compilación `xcodebuild` Release para iOS, con firma desactivada,
+terminó con código de salida cero y produjo un ejecutable Mach-O `arm64e`.
+
+La sonda offline ejecutada sobre el runtime Simulator iOS 26.5 (`23F77`)
+generó el mismo JSON que el inventario conservado, incluidos sus hashes.
+Esta coincidencia y las pruebas automatizadas no prueban Prepare, Apply,
+efecto visible o Restore en un iPhone. Los dos documentos de diseño anteriores
+se añadieron después de iniciar la suite y la compilación; no cambiaron el
+código que estas verificaron.
+
 ## Puertas que siguen pendientes
 
 1. En un iPhone con **la build exacta de iOS 26.0/26.0.1**, registrar Prepare,
