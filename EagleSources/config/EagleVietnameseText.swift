@@ -1575,5 +1575,14 @@ nonisolated enum EagleVietnameseText {
         "Retry restoration": "Thử khôi phục lại",
         "Retry original icon restoration": "Thử khôi phục biểu tượng gốc lại",
         "Please wait": "Vui lòng chờ",
+        "A changed offset was updated elsewhere. Your text is kept; reopen this screen to compare values.": "Một offset đã chỉnh sửa đã được cập nhật ở nơi khác. Nội dung bạn nhập vẫn được giữ; hãy mở lại màn hình này để so sánh các giá trị.",
+        "An offset value is invalid. Edit it and retry.": "Giá trị offset không hợp lệ. Hãy sửa và thử lại.",
+        "Checking isolated kernel-stage admission": "Đang kiểm tra quyền chạy giai đoạn kernel riêng biệt",
+        "Compatibility data is busy. Try again after the current operation finishes.": "Dữ liệu tương thích đang được sử dụng. Hãy thử lại sau khi thao tác hiện tại kết thúc.",
+        "Eagle could not verify the saved offsets. Your text is kept; retry after checking the device build.": "Eagle không thể xác minh các offset đã lưu. Nội dung bạn nhập vẫn được giữ; hãy kiểm tra bản dựng của thiết bị rồi thử lại.",
+        "Offsets are in use. Retry after the current operation finishes.": "Các offset đang được sử dụng. Hãy thử lại sau khi thao tác hiện tại kết thúc.",
+        "Offsets are in use. Your edits are kept; retry after the current operation.": "Các offset đang được sử dụng. Nội dung bạn chỉnh sửa vẫn được giữ; hãy thử lại sau khi thao tác hiện tại kết thúc.",
+        "Reload current values (discard edits)": "Tải lại các giá trị hiện tại (bỏ các chỉnh sửa)",
+        "The isolated kernel stage was not admitted. No attempt was recorded; try again after native work finishes.": "Giai đoạn kernel riêng biệt không được cho phép chạy. Chưa ghi nhận lần thử nào; hãy thử lại sau khi tác vụ hệ thống kết thúc.",
     ]
 }

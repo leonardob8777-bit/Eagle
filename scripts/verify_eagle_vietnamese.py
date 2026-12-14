@@ -21,6 +21,7 @@ def main():
     source = (config / 'EagleVietnameseText.swift').read_text()
     phrases = table(source)
     chinese = table((config / 'EagleChineseText.swift').read_text())
+    russian = table((config / 'EagleRussianText.swift').read_text())
     assert chinese.keys() <= phrases.keys(), sorted(chinese.keys() - phrases.keys())
     for path in app_sources.rglob('*.swift'):
         if '/broken/' in str(path) or path.name.endswith('Text.swift'):
@@ -30,7 +31,8 @@ def main():
                 english = json.loads(literal)
             except json.JSONDecodeError:  # Swift interpolations are checked through templates below.
                 continue
-            assert english in phrases, (str(path.relative_to(ROOT)), english)
+            for language, translations in [('Vietnamese', phrases), ('Chinese', chinese), ('Russian', russian)]:
+                assert english in translations, (language, str(path.relative_to(ROOT)), english)
     assertions = []
     def check(english, vietnamese, translator="EagleVietnameseText"):
         assert vietnamese.strip(), english
@@ -81,7 +83,7 @@ def main():
         subprocess.run(['swiftc', '-parse-as-library', str(config / 'EagleChineseText.swift'),
                         str(config / 'EagleRussianText.swift'), str(config / 'EagleVietnameseText.swift'), str(main), '-o', str(work / 'checks')], check=True)
         subprocess.run([str(work / 'checks')], check=True)
-    print(f'PASS: {len(phrases)} Vietnamese phrases, {len(templates)} runtime templates, active literal coverage and system resources')
+    print(f'PASS: {len(phrases)} Vietnamese phrases, {len(templates)} runtime templates, active literal coverage in Vietnamese, Chinese and Russian, and system resources')
 
 if __name__ == '__main__':
     main()

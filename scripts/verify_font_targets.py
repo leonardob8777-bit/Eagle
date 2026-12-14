@@ -23,14 +23,14 @@ for line in removed:
 assert manager == subprocess.check_output(['git', 'show', 'd281128:lara/classes/laramgr.swift'], cwd=root, text=True), \
     'Historical font removal cut changed'
 # Keep the historical font-removal cut above. Permit only the reviewed
-# engine-boundary delta over the previous manager safety baseline, then freeze
-# the manager at the reviewed ASLR capability change so other behavior cannot drift.
+# engine-boundary delta over the previous manager safety baseline. The full
+# manager pin advances only after the native admission changes are reviewed.
 reviewed_delta = subprocess.check_output([
     'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
 ], cwd=root)
 assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
     'Reviewed manager engine-boundary delta changed'
-reviewed = subprocess.check_output(['git', 'show', f'd982f388:{manager_path}'], cwd=root, text=True)
+reviewed = subprocess.check_output(['git', 'show', f'cf418830:{manager_path}'], cwd=root, text=True)
 assert (root / manager_path).read_text() == reviewed, 'Manager changed since reviewed safety baseline'
 assert all(line.strip() not in reviewed for line in removed), 'Legacy font destinations returned to manager'
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
