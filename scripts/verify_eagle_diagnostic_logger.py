@@ -420,6 +420,23 @@ def verify_sources(repo):
             assert current_lifecycle.count(language_bootstrap) == 1, "Language startup boundary changed"
             current_lifecycle = current_lifecycle.replace(language_bootstrap, "", 1)
             current_lifecycle = once(current_lifecycle, "        EagleMigrateEnginePreferences(.standard)\n", "")
+            guarded_picker = '''        if let fixMethod = class_getInstanceMethod(
+            UIDocumentPickerViewController.self,
+            #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:))
+        ), let origMethod = class_getInstanceMethod(
+            UIDocumentPickerViewController.self,
+            #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:))
+        ) {
+            method_exchangeImplementations(origMethod, fixMethod)
+        } else {
+            NSLog("(document picker) initializer fix unavailable; continuing without swizzle")
+        }
+'''
+            historical_picker = '''        let fixMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:)))!
+        let origMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:)))!
+        method_exchangeImplementations(origMethod, fixMethod)
+'''
+            current_lifecycle = once(current_lifecycle, guarded_picker, historical_picker)
         assert current_lifecycle == declaration(reference, marker), "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
