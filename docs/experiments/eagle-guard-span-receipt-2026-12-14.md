@@ -28,6 +28,22 @@ Un tercer caso confirma que un campo ya restaurado con su bloque intacto
 continúa por la ruta limpia. Los 18 casos del recibo y el adaptador DarkSword pasaron en macOS, bajo
 sanitizadores y con comprobación de sintaxis `arm64e`.
 
+Una revisión independiente detectó que la admisión de direcciones protegía
+solo el ancho lógico del campo (4 u 8 bytes), mientras el escritor real toca
+un bloque de 32 bytes. Ahora rechaza cualquier dirección cuyo bloque entero
+desborde `uint64_t`; el fixture comprueba la frontera admisible y el rechazo
+de los cinco campos al acercarlos al límite.
+
+El layout moderno de Eagle ubica `os_reason` en `code−8` y
+`exception_type` en `code−4`. Un segundo fixture usa memoria contigua byte a
+byte con esa geometría. Los bloques de 32 bytes de esas tres escrituras se
+solapan; una aplicación y Restore completos deben recuperar todos los bytes
+originales. El fixture también simula un transporte que devuelve fallo tras
+cambiar solo parte del bloque, con y sin cambio del campo lógico, y un éxito
+que corrompe un byte vecino. En cada caso conserva el recibo incierto.
+Ambos fixtures pasan con AddressSanitizer, UndefinedBehaviorSanitizer y
+sintaxis `arm64e`.
+
 Esto fortalece la evidencia local, pero no vuelve atómico el escritor de 32
 bytes. No hay dueño de recibos en la sesión real, ni propagación a las cuatro
 inyecciones y siete limpiezas de `RemoteCall`, ni confirmación de vida del hilo
