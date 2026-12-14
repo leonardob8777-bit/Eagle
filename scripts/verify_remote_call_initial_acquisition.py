@@ -149,8 +149,9 @@ static mach_port_t create_port_fixture(void) {
     assert(createPorts <= 2);
     return (mach_port_t)(10 + createPorts);
 }
-static int destruct_port_fixture(mach_port_t port) {
+static int destruct_port_fixture(mach_port_t port, int delta) {
     assert(port == 11 || port == 12);
+    assert(delta == -1 && "createexcport inserts one send right");
     assert(destructPorts < 2);
     for (int i = 0; i < destructPorts; i++) assert(destructed[i] != port);
     destructed[destructPorts++] = port;
@@ -206,7 +207,7 @@ static int cancel_dummy_fixture(pthread_t thread) {
 }
 
 #define createexcport() create_port_fixture()
-#define mach_port_destruct(task, port, delta, guard) destruct_port_fixture(port)
+#define mach_port_destruct(task, port, delta, guard) destruct_port_fixture(port, delta)
 #define mach_port_deallocate(task, port) deallocate_port_fixture(port)
 #define task_self() task_self_fixture()
 #define rc_task_get_ipc_port_object(task, port) object_fixture(task, port)
