@@ -56,6 +56,11 @@ hallados y pruebas que requieren un dispositivo físico.
   JPEG con el tamaño en píxeles solicitado, evitando multiplicarlo por la escala
   de pantalla. El fixture decodificó fotogramas fijos y de video y pasó en
   un Simulator iOS 26.5 ya iniciado.
+- La [ruta experimental PosterBoard](eagle-alternative-access-routes-2026-12-13.md)
+  permite intentar fondos `.tendies` en iOS 26.1+ con KAMUI, App Group efectivo,
+  prueba de lectura/escritura y restauración selectiva. Conserva DarkSword en
+  26.0/26.0.1 y no modifica Prepare, RemoteCall, Dock ni Island. La firma
+  predeterminada no incluye un App Group y la ruta aún no tiene prueba física.
 
 ## Riesgos nativos abiertos
 
@@ -77,9 +82,11 @@ Los contratos de recuperación pendientes están descritos en
 [recibos de `EXC_GUARD`](eagle-guard-exception-receipts-2026-12-13.md) y
 [recuperación de `signState`](eagle-pac-signstate-recovery-gate-2026-12-13.md).
 El laboratorio `experiment/eagle-pac-state-transaction` ya tiene un dueño de
-hilo, puerto y pila con resultados firmado, rechazo limpio e incierto; sus
-fixtures nativos pasaron. Falta conectarlo a Mach con confirmación de parada
-y conservar los recibos inciertos fuera de la llamada.
+hilo, puerto y pila con resultados firmado, rechazo limpio e incierto, además
+de un recibo separado para opciones de thread y escritura comparada de 16
+bits. Sus fixtures nativos pasaron. Falta conectarlos a Mach con confirmación
+de vida/parada, cubrir los bloques de 32 bytes que escribe el transporte y
+conservar los recibos inciertos fuera de la llamada.
 El [plan previo a pruebas físicas](eagle-prephysical-readiness-2026-12-13.md)
 separa la implementación nativa que falta de las pruebas finales por
 dispositivo y versión.

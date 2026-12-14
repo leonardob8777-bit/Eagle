@@ -31,6 +31,29 @@ fallo de terminación, fallo y reintento al destruir el puerto, y liberación
 única de la pila. Ambos pasaron; también compiló el header para `arm64e`.
 Las operaciones Mach concretas todavía no están conectadas.
 
+El tercer componente de laboratorio aborda `threadsetstate`. En la ruta
+actual, `thread_get_options` y `thread_set_options` no comunican fallos. El
+código activa `TH_IN_MACH_EXCEPTION`, retorna sin limpiar si falla
+`thread_set_state`, y en el éxito borra el bit incluso si ya estaba activado
+antes de la llamada. El nuevo `EagleThreadOptionsReceipt.h` conserva el valor
+original y la identidad `t_tro`/`ctid`, distingue rechazo limpio, bit previo,
+campo aplicado, campo restaurado e incertidumbre. Comprueba identidad y valor
+antes y después de cada intento; tras una escritura fallida o lectura
+posterior fallida no reintenta a ciegas. Una falla simulada de
+`thread_set_state` entre inicio y fin conserva el deber de restaurar.
+
+`darksword.h/m` tienen ahora lectura comprobada de 16 bits y escritura
+comparada con lectura posterior del campo, aún sin consumidores de producción.
+`verify_darksword_checked_write16.py` ejecuta esas funciones reales con un
+transporte de 32 bytes simulado y fallos antes/después de mutar. El fixture
+`verify_thread_options_receipt.py` ejecuta el recibo real con bit previo,
+cambio de identidad, fallo de lectura/escritura y restauración. Ambos pasaron.
+Un recibo `FIELD_RESTORED` demuestra únicamente el valor observado del campo:
+el transporte reescribe 32 bytes y no bloquea otros escritores del kernel.
+Tampoco hay todavía una referencia de vida del objeto thread, un adaptador
+Mach o un almacén de cuarentena. Por ello `threadsetstate` sigue usando la
+ruta comunitaria, sin promocionar este recibo a producción.
+
 La fuente pública de [XNU `thread.c`](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/thread.c)
 ubica la disposición final de hilos en una cola de terminación. En el código
 actual, `paccleanup()` llama `thread_terminate()` sin comprobar el retorno y
@@ -46,7 +69,7 @@ puede perder uno al salir de `remotepac`.
 | Orden | Entregable de código | Puerta local antes de conectarlo |
 | --- | --- | --- |
 | 1 | Resultado de tres estados y recibo de vida para `remotepac`: firma válida, fallo limpio antes de crear hilo, o resultado incierto después de crearlo. El dueño de recursos está implementado en laboratorio; faltan el adaptador Mach, la prueba de terminación y el almacén de cuarentena. | Los fixtures de adquisición y liberación pasaron con operaciones inyectadas. Falta ejecutar el cuerpo nativo de `remotepac` con fallos de `thread_set_state`, `thread_resume` y espera de excepción; ninguna liberación mientras el hilo pueda seguir vivo. |
-| 2 | `threadsetstate` debe guardar las opciones originales, usar lectura y escritura verificables del campo de 16 bits y restaurar exactamente el valor anterior en éxito y fallo. Un fallo de lectura posterior debe conservar un recibo incierto. | Fixture nativo con bit previo presente/ausente, fallo de `thread_set_state`, fallo de escritura y lectura posterior, identidad de hilo cambiada y ausencia de reintento en estado incierto. |
+| 2 | `threadsetstate` debe guardar las opciones originales, usar lectura y escritura verificables del campo de 16 bits y restaurar exactamente el valor anterior en éxito y fallo. La lectura/escritura y el recibo del campo están implementados en laboratorio; faltan vida del hilo, adaptador y cuarentena. | Pasaron los fixtures de bit previo presente/ausente, fallo simulado de `thread_set_state`, fallo de escritura y lectura posterior, identidad cambiada y ausencia de reintento incierto. Falta ejecutar el adaptador real y cubrir la escritura de 32 bytes bajo las condiciones del kernel objetivo. |
 | 3 | Conectar el candidato PAC a `signState` con resultado explícito. No modificar el estado de entrada ni reenviar PC/LR sin firma cuando falla. | Ejecutar el método real con firmador simulado: fallos individuales de PC/LR dejan el estado intacto y no hay `statereply` con un candidato inválido. |
 | 4 | Recibo de excepción para los ocho llamadores de `signState`, con identidad de hilo, estado original, puerto, mensaje pendiente, resultado de respuesta y política de recuperación por cada ruta. | Fallos inyectados en cada llamador; retención de derechos y sesión en cuarentena si el hilo no se puede reanudar o restaurar. Cubrir el hilo principal de SpringBoard y los caminos iOS 16 por separado. |
 | 5 | Recibo de `EXC_GUARD` por hilo: `tro`/`ctid`, offset y valor original de AST, código, razón/tipo. Escribir los campos comprobados antes de activar AST; restaurar por comparación y lectura posterior. | Ejecutar las funciones nativas reales con ceros válidos, lectura corta, fallo antes/después de mutar, cambio de identidad y limpieza repetida. Las cuatro inyecciones y siete limpiezas de `RemoteCall.m` deben propagar el resultado incierto. |
@@ -80,7 +103,8 @@ un simulador no prueban esos efectos. Las puertas de Apply de iOS 26 son otro
 problema: dependen del host/renderizador de SpringBoard y no se abren al
 sustituir el motor Prepare.
 
-**Estado:** las fases en memoria del candidato PAC y dueño de recursos están
-implementadas en laboratorio. `remotepac` y sus llamadores aún no usan esos
-componentes. PAC/EXC_GUARD/vnode no están listos para decir que solo falta
-prueba física. No se generó IPA ni se modificó el motor activo.
+**Estado:** las fases en memoria del candidato PAC, dueño de recursos y recibo
+del campo de opciones están implementadas en laboratorio. `remotepac`,
+`threadsetstate` y sus llamadores aún no usan esos componentes.
+PAC/EXC_GUARD/vnode no están listos para decir que solo falta prueba física.
+No se generó IPA ni se modificó el motor activo.

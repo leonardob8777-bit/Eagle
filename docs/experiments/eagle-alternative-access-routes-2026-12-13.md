@@ -70,6 +70,12 @@ de fondos `.tendies` en iOS 26.1 y posteriores de la serie 26. La firma debe
 conceder un App Group que el proceso pueda abrir. Sin esa firma, la función no
 inicia. En iOS 26.0/26.0.1 se conserva la ruta DarkSword de fondos existente.
 
+Los archivos de entitlements incluidos hoy en Eagle (`Config/Eagle.entitlements`
+y `EagleSources/other/Eagle.entitlements`) no declaran un App Group. La
+compilación sin firma sólo comprueba el código; para probar esta ruta hace falta
+una firma de ensayo con App Group autorizado y comprobar que Eagle recibe su
+URL de contenedor. No se añadió un identificador inventado a la firma general.
+
 | iOS y dispositivo | Ruta seleccionada en Eagle | Siguiente prueba obligatoria |
 | --- | --- | --- |
 | 18.6.2, incluido iPhone 16 Pro | DarkSword/PosterBoard existente | Pruebas habituales de instalación y restauración por función. |

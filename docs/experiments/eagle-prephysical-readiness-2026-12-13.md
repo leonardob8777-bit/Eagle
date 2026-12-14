@@ -23,14 +23,16 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   sesión remota, bloqueo y puerta del renderer sin iniciar RemoteCall. La sonda de hosts más
   activa del laboratorio anterior permanece aislada.
 - La [matriz de rutas alternativas](eagle-alternative-access-routes-2026-12-13.md)
-  separa acceso a contenedores, kernel y efectos SpringBoard. Esas rutas pueden
-  ampliar funciones concretas sin anunciar Prepare universal.
+  separa acceso a contenedores, kernel y efectos SpringBoard. La galería de
+  fondos ya puede intentar KAMUI en iOS 26.1+ como experimento con App Group
+  efectivo, prueba de acceso y restauración selectiva. La firma habitual no
+  declara ese grupo; no se anuncia Prepare universal ni efecto visible.
 
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
 | --- | --- | --- |
-| PAC/RemoteCall | Conectar el dueño de hilo, puerto y pila del laboratorio a Mach con parada verificable; firma completa antes de publicar PC/LR, recuperación o cuarentena demostrable en los ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos de estado y recursos en `experiment/eagle-pac-state-transaction` aún no están conectados. |
+| PAC/RemoteCall | Conectar a Mach los recibos aislados de hilo/puerto/pila y opciones de thread con parada y vida verificables; firma completa antes de publicar PC/LR, recuperación o cuarentena en ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos en `experiment/eagle-pac-state-transaction` aún no están conectados y la escritura nativa modifica bloques de 32 bytes. |
 | `EXC_GUARD` | Recibo por hilo y CPU, escrituras y restauración con lectura posterior, resultado incierto propagado por inyección y limpieza, incluido iOS 16. | Las funciones actuales no verifican todas las escrituras y limpiezas. |
 | Captura de kernelcache | Adquirir y liberar ambos vnodes con semántica verificada por build; una transacción que abarque redirect, copia, restauración, publicación, XPF y backup. | Un puntero de vnode sin referencia puede reciclarse; un `Bool` de escritura no demuestra reversión. |
 | Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 381 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
