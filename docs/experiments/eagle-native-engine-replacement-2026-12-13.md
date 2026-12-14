@@ -645,3 +645,32 @@ inicial de RemoteCall, `verify_darksword_checked_read.py`,
 fallos de selección, lectura, escritura y verificación en sockets simulados,
 además de comprobar el caso sin escritura y el mutex con dos hilos. No
 ejecuta DarkSword ni lee el kernel de un dispositivo.
+
+### Decimocuarta revisión: recuperación y memoria temporal de iOS 16
+
+En `experiment/eagle-native-clean-teardown`, una respuesta fallida al intentar
+restaurar el hilo original tras un trap inesperado conserva
+`_originalThreadNeedsRestore`. El teardown aún puede intentar recuperarlo y
+mantiene la sesión en cuarentena si no prueba una salida segura. Antes se
+borraba la marca incluso cuando `statereply` fallaba.
+
+La preparación de memoria remota en iOS 16 también comprueba ahora que
+`memset` devuelva la dirección esperada y que no queden indicadores de timeout,
+error de transporte o sesión no saludable antes de publicar éxito. El respaldo
+en memoria de pila conserva su comprobación de escritura y omite el `memset`
+remoto. Un resultado incierto rechaza la inicialización y solicita teardown.
+
+La cancelación de los hilos dummy en el cierre normal de otras versiones
+permanece sin cambio. [Apple documenta que `pthread_cancel` solicita la
+cancelación de forma asíncrona](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/pthread_cancel.3.html);
+su resultado no demuestra que el hilo haya terminado. Liberar puertos según ese
+resultado requeriría un recibo de salida y de retirada de handlers. La ruta
+actual necesita trazas físicas antes de ajustar esa política sin restringir
+sesiones previamente funcionales.
+
+El build Release sin firma para iOS `arm64e` pasó. Dos fixtures ejecutan los
+bloques nativos modificados: cuatro casos de trap inesperado y doce de
+preparación de memoria. También pasaron los verificadores de adquisición y
+restauración de RemoteCall, cierre idempotente, nombres nativos y límite de
+dependencias DarkSword. Estas comprobaciones simulan respuestas y errores;
+no demuestran recuperación de hilos ni escritura de memoria en un iPhone.
