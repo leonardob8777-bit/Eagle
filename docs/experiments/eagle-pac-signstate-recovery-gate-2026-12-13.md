@@ -66,3 +66,51 @@ restauración observada del hilo.
 **Decisión:** no integrar un cambio parcial en `signState` ni declarar cerrada
 la transacción PAC. La rama queda como diseño y puerta de evidencia; no se
 generó IPA ni se ejecutó un intento en dispositivo.
+
+## Caracterización ejecutable del 14 de diciembre
+
+En `experiment/eagle-pac-state-transaction`, el fixture
+`scripts/characterize_pac_threadsetstate_failures.py` extrae y ejecuta los
+métodos **reales** `signState` y `threadsetstate` con fallos inyectados. También
+extrae las expresiones `signState` y `statereply` de los ocho llamadores y
+ejecuta sus traspasos bajo las mismas fallas. No compila el control de flujo
+completo de `RemoteCall.m` ni simula la semántica del kernel. Se comprobaron
+16 traspasos inyectados: dos de LiveContainer retornan sin responder la
+excepción; los otros 14 envían PC o LR sin firma mediante `statereply` en las
+rutas alcanzables modeladas. En el método real, un fallo al firmar PC/LR
+reemplaza el resultado por la dirección cruda y limpia los flags. Un fallo
+Mach en `threadsetstate` deja `TH_IN_MACH_EXCEPTION` activado; si el bit ya
+estaba activado, el camino exitoso lo borra.
+
+| Llamador | Contexto pendiente al fallar PAC | Resultado observado localmente | Condición antes de integración |
+| --- | --- | --- | --- |
+| 1 · llamada con excepción pendiente | Excepción inicial de LiveContainer; `_liveContainerRuntime` activado | El guard existente rechaza PC/LR crudos y retorna sin `statereply`; la excepción queda pendiente. | Responder o restaurar con prueba de identidad y estado, sin soltar puerto ni reserva mientras el hilo espere. |
+| 2 · llamada normal | Excepción del hilo original o del hilo nuevo | Puede enviarse PC/LR crudo al iniciar la llamada. | Recibo que conserve estado y mensaje antes de modificar argumentos; recuperación al fallar cualquiera de las dos firmas. |
+| 3 · aparcado tras fallo de entrada | Segunda excepción en iOS 16 | Puede enviarse trampa PC/LR cruda. | Aparcado firmado o respuesta alternativa comprobada para el hilo que falló. |
+| 4 · restauración tras trampa inesperada | Segunda excepción y `_originalThreadNeedsRestore` | Puede enviarse estado de restauración con PC/LR crudo. | Conservar el deber de restaurar y el handler hasta confirmar el estado original. |
+| 5 · hilo principal de SpringBoard | Excepción de restauración del hilo principal | Puede enviarse `getpid` o LR crudo. | Respuesta de recuperación comprobable para el hilo principal; un simple retorno lo dejaría suspendido. |
+| 6 · restauración del hilo original | Excepción durante teardown | Puede enviarse PC/LR crudo y perder el estado de la sesión. | Estado explícito de respuesta, identidad y reserva retenida si la restauración es incierta. |
+| 7 · primer aparcado general | Excepción inicial durante Prepare | Puede enviarse trampa PC/LR cruda. | Aborto previo a respuesta que preserve el hilo y los recursos de excepción. |
+| 8 · primer aparcado iOS 16 | Excepción inicial con recibos de acciones de excepción | Puede enviarse trampa PC/LR cruda. | El mismo aborto más restauración comprobada de acciones de excepción. |
+
+`threadsetstate` tiene tres consumidores reales: `remotepac` y dos helpers de
+instalación de puertos de excepción (ruta general e iOS 16). Los dos últimos
+llaman `pthread_cancel` si el método devuelve `false`; esa llamada no demuestra
+que se haya deshecho una posible mutación del campo ni que el hilo dejó de
+ejecutar. `paccleanup` tampoco comprueba el fin del helper PAC antes de liberar
+su pila. El recibo de opciones de la rama de laboratorio distingue los
+estados del **campo**, pero `t_tro`/`ctid` no da una referencia de vida del
+objeto thread y la escritura de DarkSword transporta 32 bytes. Para conectar
+el recibo hacen falta el contrato de adquisición/liberación del hilo por
+modelo/build, un adaptador Mach y propietarios de recibos inciertos en los
+tres consumidores.
+
+### Puerta local
+
+`python3 scripts/characterize_pac_threadsetstate_failures.py` debe pasar
+como **reproducción del defecto**. Con `--production-gate` termina con código
+2 y `BLOCKED`; esa salida es la condición correcta mientras este fixture
+reproduzca el fallo. Si el código cambia, el fixture debe revisarse y
+reemplazarse por pruebas de recuperación de los ocho llamadores. No se añade
+esta puerta experimental al conjunto normal de la aplicación para no romper
+la ruta comunitaria.
