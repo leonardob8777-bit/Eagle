@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify wallpaper image export with UIKit and simulated responses in iOS Simulator."""
 from pathlib import Path
+import argparse
 import json
 import platform
 import subprocess
@@ -10,6 +11,9 @@ import uuid
 from eagle_project_paths import app_source_path
 
 repo = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--device", help="Use an already booted iOS Simulator for diagnosis")
+args = parser.parse_args()
 share_source = (repo / app_source_path("EagleServices/Wallpapers/EagleWallpaperShareService.swift")).read_text()
 assert "EagleBoundedDownloadedData.fetch" in share_source
 assert "URLSession.shared.data(" not in share_source
@@ -36,11 +40,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:
         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
         *[str(repo / source) for source in sources], "-o", str(binary),
     ], check=True, timeout=60)
-    device = run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
+    owned_device = args.device is None
+    device = args.device or run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
     try:
-        run("xcrun", "simctl", "boot", device)
-        run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
+        if owned_device:
+            run("xcrun", "simctl", "boot", device)
+            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
         print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
     finally:
-        subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
-        run("xcrun", "simctl", "delete", device)
+        if owned_device:
+            subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
+            run("xcrun", "simctl", "delete", device)
