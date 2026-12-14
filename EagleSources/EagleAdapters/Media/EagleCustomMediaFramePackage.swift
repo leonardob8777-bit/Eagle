@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -9,9 +10,60 @@ import UIKit
 
 /// Names render work by process session so a new launch can remove only its
 /// own abandoned frame directories without touching an active render.
+nonisolated struct EagleCustomMediaFrameDirectoryIdentity: Sendable, Equatable {
+    let device: dev_t
+    let inode: ino_t
+
+    init?(_ url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    init(_ info: stat) {
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    func matches(_ info: stat) -> Bool {
+        info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) &&
+            info.st_dev == device && info.st_ino == inode
+    }
+}
+
+nonisolated struct EagleCustomMediaFrameFileIdentity: Sendable {
+    let name: String
+    let device: dev_t
+    let inode: ino_t
+
+    init?(at url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_nlink == 1 else { return nil }
+        name = url.lastPathComponent
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    init(name: String, info: stat) {
+        self.name = name
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    func matches(_ other: Self) -> Bool {
+        name == other.name && device == other.device && inode == other.inode
+    }
+}
+
 nonisolated enum EagleCustomMediaFrameDrafts {
     static let sessionID = UUID()
     private static let prefix = "EagleCustomFrames-"
+    private static let maximumFrames = 17
+    private static let maximumFrameBytes: off_t = 2 * 1_048_576
 
     static func newDirectory(in temporaryDirectory: URL) -> URL {
         temporaryDirectory.appendingPathComponent(
@@ -23,44 +75,161 @@ nonisolated enum EagleCustomMediaFrameDrafts {
     static func pruneOrphans(
         in temporaryDirectory: URL,
         currentSession: UUID = sessionID,
-        fileManager: FileManager = .default,
         maximumRemovals: Int = 8,
         maximumScannedEntries: Int = 256
     ) -> Int {
         var rootInfo = stat()
         guard maximumRemovals > 0, maximumScannedEntries > 0,
               lstat(temporaryDirectory.path, &rootInfo) == 0,
-              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              let entries = fileManager.enumerator(
-                at: temporaryDirectory, includingPropertiesForKeys: nil,
-                options: [.skipsSubdirectoryDescendants]
-              ) else { return 0 }
+              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { return 0 }
+        let rootFD = temporaryDirectory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootFD >= 0 else { return 0 }
+        defer { _ = Darwin.close(rootFD) }
+        var openedRoot = stat()
+        guard fstat(rootFD, &openedRoot) == 0,
+              openedRoot.st_dev == rootInfo.st_dev,
+              openedRoot.st_ino == rootInfo.st_ino else { return 0 }
+        let scanFD = dup(rootFD)
+        guard scanFD >= 0 else { return 0 }
+        guard let stream = fdopendir(scanFD) else {
+            _ = Darwin.close(scanFD)
+            return 0
+        }
+        defer { closedir(stream) }
         var removed = 0
         var scanned = 0
         while scanned < maximumScannedEntries,
               removed < maximumRemovals,
-              let entry = entries.nextObject() as? URL {
+              let entry = readdir(stream) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            guard name != ".", name != ".." else { continue }
             scanned += 1
-            guard entry.deletingLastPathComponent().standardizedFileURL ==
-                    temporaryDirectory.standardizedFileURL else { continue }
-            let name = entry.lastPathComponent
             guard name.hasPrefix(prefix),
                   isPreviousPackage(String(name.dropFirst(prefix.count)),
                                     currentSession: currentSession) else { continue }
             var entryInfo = stat()
-            guard lstat(entry.path, &entryInfo) == 0,
+            guard name.withCString({ fstatat(rootFD, $0, &entryInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
                   (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { continue }
-            do {
-                try fileManager.removeItem(at: entry)
+            if removePackage(in: rootFD, named: name,
+                             identity: EagleCustomMediaFrameDirectoryIdentity(entryInfo)) {
                 removed += 1
-            } catch { continue }
+            }
         }
         return removed
     }
 
+    /// A render owns only direct, bounded frameNN.png files. An unexpected
+    /// child leaves the directory intact; recursive path removal is unsafe.
+    @discardableResult
+    static func removeOwnedPackage(
+        at directory: URL,
+        identity: EagleCustomMediaFrameDirectoryIdentity,
+        expectedFrames: [EagleCustomMediaFrameFileIdentity]? = nil
+    ) -> Bool {
+        let parent = directory.deletingLastPathComponent()
+        guard let parentIdentity = EagleCustomMediaFrameDirectoryIdentity(parent) else { return false }
+        let rootFD = parent.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootFD >= 0 else { return false }
+        defer { _ = Darwin.close(rootFD) }
+        var openedRoot = stat()
+        guard fstat(rootFD, &openedRoot) == 0,
+              parentIdentity.matches(openedRoot) else { return false }
+        return removePackage(in: rootFD, named: directory.lastPathComponent,
+                             identity: identity, expectedFrames: expectedFrames)
+    }
+
+    private static func removePackage(
+        in rootFD: Int32, named name: String,
+        identity: EagleCustomMediaFrameDirectoryIdentity,
+        expectedFrames: [EagleCustomMediaFrameFileIdentity]? = nil
+    ) -> Bool {
+        var namedInfo = stat()
+        guard name.withCString({ fstatat(rootFD, $0, &namedInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
+              identity.matches(namedInfo) else { return false }
+        let directoryFD = name.withCString {
+            openat(rootFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard directoryFD >= 0 else { return false }
+        defer { _ = Darwin.close(directoryFD) }
+        var openedInfo = stat()
+        guard fstat(directoryFD, &openedInfo) == 0,
+              identity.matches(openedInfo) else { return false }
+        let scanFD = dup(directoryFD)
+        guard scanFD >= 0 else { return false }
+        guard let stream = fdopendir(scanFD) else {
+            _ = Darwin.close(scanFD)
+            return false
+        }
+        var frames: [EagleCustomMediaFrameFileIdentity] = []
+        var valid = true
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                if errno != 0 { valid = false }
+                break
+            }
+            let frameName = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            guard frameName != ".", frameName != ".." else { continue }
+            guard frames.count < maximumFrames, isFrameName(frameName) else {
+                valid = false
+                break
+            }
+            var frameInfo = stat()
+            guard frameName.withCString({ fstatat(directoryFD, $0, &frameInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  frameInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  frameInfo.st_nlink == 1,
+                  frameInfo.st_size >= 0,
+                  frameInfo.st_size <= maximumFrameBytes else {
+                valid = false
+                break
+            }
+            frames.append(EagleCustomMediaFrameFileIdentity(name: frameName, info: frameInfo))
+        }
+        closedir(stream)
+        guard valid,
+              name.withCString({ fstatat(rootFD, $0, &namedInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
+              identity.matches(namedInfo) else { return false }
+        if let expectedFrames {
+            guard frames.count == expectedFrames.count,
+                  frames.allSatisfy({ found in
+                      expectedFrames.contains(where: { $0.matches(found) })
+                  }) else { return false }
+        }
+        for frame in frames {
+            var current = stat()
+            guard frame.name.withCString({ fstatat(directoryFD, $0, &current, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  current.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  current.st_nlink == 1,
+                  current.st_size >= 0,
+                  current.st_size <= maximumFrameBytes,
+                  current.st_dev == frame.device,
+                  current.st_ino == frame.inode,
+                  frame.name.withCString({ unlinkat(directoryFD, $0, 0) }) == 0 else { return false }
+        }
+        guard name.withCString({ fstatat(rootFD, $0, &namedInfo, AT_SYMLINK_NOFOLLOW) }) == 0,
+              identity.matches(namedInfo) else { return false }
+        return name.withCString { unlinkat(rootFD, $0, AT_REMOVEDIR) } == 0
+    }
+
+    private static func isFrameName(_ name: String) -> Bool {
+        guard name.count == 11, name.hasPrefix("frame"), name.hasSuffix(".png") else { return false }
+        let digits = name.dropFirst(5).prefix(2)
+        guard let number = Int(digits) else { return false }
+        return (1...maximumFrames).contains(number) &&
+            name == String(format: "frame%02d.png", number)
+    }
+
     private static func isPreviousPackage(_ identifier: String, currentSession: UUID) -> Bool {
-        // Earlier builds created EagleCustomFrames-<UUID>.
-        if UUID(uuidString: identifier) != nil { return true }
         let parts = identifier.split(separator: "-")
         guard parts.count == 10,
               let session = UUID(uuidString: parts.prefix(5).joined(separator: "-")),
@@ -75,14 +244,24 @@ nonisolated final class EagleCustomMediaFramePackage: @unchecked Sendable {
     let directory: URL
     let frameCount: Int
     let duration: Double
+    private let identity: EagleCustomMediaFrameDirectoryIdentity
+    private let frames: [EagleCustomMediaFrameFileIdentity]
 
-    init(directory: URL, frameCount: Int, duration: Double) {
+    init(directory: URL, frameCount: Int, duration: Double,
+         identity: EagleCustomMediaFrameDirectoryIdentity,
+         frames: [EagleCustomMediaFrameFileIdentity]) {
         self.directory = directory
         self.frameCount = frameCount
         self.duration = duration
+        self.identity = identity
+        self.frames = frames
     }
 
-    deinit { try? FileManager.default.removeItem(at: directory) }
+    deinit {
+        EagleCustomMediaFrameDrafts.removeOwnedPackage(
+            at: directory, identity: identity, expectedFrames: frames
+        )
+    }
 }
 
 private nonisolated final class EagleCustomMediaMask: @unchecked Sendable {
@@ -210,10 +389,14 @@ nonisolated enum EagleCustomMediaFrameRenderer {
     ) throws -> EagleCustomMediaFramePackage {
         try Task.checkCancellation()
         let fm = FileManager.default
-        EagleCustomMediaFrameDrafts.pruneOrphans(in: fm.temporaryDirectory, fileManager: fm)
+        EagleCustomMediaFrameDrafts.pruneOrphans(in: fm.temporaryDirectory)
         let directory = EagleCustomMediaFrameDrafts.newDirectory(in: fm.temporaryDirectory)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false,
                                attributes: [.posixPermissions: 0o700])
+        guard let identity = EagleCustomMediaFrameDirectoryIdentity(directory) else {
+            throw EagleCustomMediaError.invalidImage
+        }
+        var ownedFrames: [EagleCustomMediaFrameFileIdentity] = []
         do {
             let animated = asset.kind == .video
             let frameCount = asset.surface == .island || animated ? animatedFrameCount : 1
@@ -271,16 +454,25 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                     throw EagleCustomMediaError.fileTooLarge
                 }
                 total += bytes.count
-                try bytes.write(
-                    to: directory.appendingPathComponent(String(format: "frame%02d.png", index + 1)),
-                    options: .withoutOverwriting
+                let frameURL = directory.appendingPathComponent(
+                    String(format: "frame%02d.png", index + 1)
                 )
+                try bytes.write(to: frameURL, options: .withoutOverwriting)
+                guard let frameIdentity = EagleCustomMediaFrameFileIdentity(at: frameURL),
+                      let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
+                      currentDirectory == identity else {
+                    throw EagleCustomMediaError.invalidImage
+                }
+                ownedFrames.append(frameIdentity)
             }
             return EagleCustomMediaFramePackage(
-                directory: directory, frameCount: frameCount, duration: duration
+                directory: directory, frameCount: frameCount, duration: duration,
+                identity: identity, frames: ownedFrames
             )
         } catch {
-            try? fm.removeItem(at: directory)
+            EagleCustomMediaFrameDrafts.removeOwnedPackage(
+                at: directory, identity: identity, expectedFrames: ownedFrames
+            )
             throw error
         }
     }

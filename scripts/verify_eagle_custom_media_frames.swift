@@ -32,20 +32,153 @@ enum CustomFrameChecks {
         ) == 1)
         precondition(EagleCustomMediaFrameDrafts.pruneOrphans(
             in: drafts, maximumRemovals: 1
-        ) == 1)
+        ) == 0)
         precondition(!FileManager.default.fileExists(atPath: oldDraft.path))
-        precondition(!FileManager.default.fileExists(atPath: legacyDraft.path))
-        for kept in [activeDraft, unrelated, malformed, linkedDraft] {
+        // Older UUID-only names have no session receipt, so preserve them.
+        precondition(FileManager.default.fileExists(atPath: legacyDraft.path))
+        for kept in [activeDraft, legacyDraft, unrelated, malformed, linkedDraft] {
             precondition(FileManager.default.fileExists(atPath: kept.path))
         }
         precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+
+        func ownedDirectory() throws -> URL {
+            let url = drafts.appendingPathComponent(
+                "EagleCustomFrames-\(UUID().uuidString)-\(UUID().uuidString)", isDirectory: true
+            )
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            return url
+        }
+        func frame(_ directory: URL, number: Int = 1) throws -> URL {
+            let url = directory.appendingPathComponent(String(format: "frame%02d.png", number))
+            try Data([1, 2, 3]).write(to: url)
+            return url
+        }
+        let crashed = try ownedDirectory()
+        _ = try frame(crashed)
+        _ = try frame(crashed, number: 17)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 1)
+        precondition(!FileManager.default.fileExists(atPath: crashed.path),
+                     "A known abandoned frame package was retained")
+
+        let nested = try ownedDirectory()
+        let nestedFrame = try frame(nested)
+        try FileManager.default.createDirectory(
+            at: nested.appendingPathComponent("unrelated"), withIntermediateDirectories: false
+        )
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+        precondition(FileManager.default.fileExists(atPath: nestedFrame.path),
+                     "Prune deleted a frame before checking all children")
+
+        let outsideFrame = temp.appendingPathComponent("outside-frame.png")
+        try Data([7]).write(to: outsideFrame)
+        let hardlinked = try ownedDirectory()
+        try FileManager.default.linkItem(
+            at: outsideFrame, to: hardlinked.appendingPathComponent("frame01.png")
+        )
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+        let outsideBytes = try Data(contentsOf: outsideFrame)
+        precondition(outsideBytes == Data([7]))
+
+        let linked = try ownedDirectory()
+        let linkedFrame = linked.appendingPathComponent("frame01.png")
+        try FileManager.default.createSymbolicLink(at: linkedFrame, withDestinationURL: outsideFrame)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+        precondition(FileManager.default.fileExists(atPath: linkedFrame.path))
+
+        let oversized = try ownedDirectory()
+        let oversizedFrame = try frame(oversized)
+        let oversizedHandle = try FileHandle(forWritingTo: oversizedFrame)
+        try oversizedHandle.truncate(atOffset: 2 * 1_048_576 + 1)
+        try oversizedHandle.close()
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+        precondition(FileManager.default.fileExists(atPath: oversizedFrame.path))
+
+        let leased = EagleCustomMediaFrameDrafts.newDirectory(in: drafts)
+        try FileManager.default.createDirectory(at: leased, withIntermediateDirectories: false)
+        _ = try frame(leased)
+        var package: EagleCustomMediaFramePackage? = EagleCustomMediaFramePackage(
+            directory: leased, frameCount: 1, duration: 1,
+            identity: EagleCustomMediaFrameDirectoryIdentity(leased)!,
+            frames: [EagleCustomMediaFrameFileIdentity(
+                at: leased.appendingPathComponent("frame01.png")
+            )!]
+        )
+        precondition(package?.directory == leased)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts) == 0)
+        precondition(FileManager.default.fileExists(
+            atPath: leased.appendingPathComponent("frame01.png").path
+        ), "Prune removed an active package")
+        package = nil
+        precondition(!FileManager.default.fileExists(atPath: leased.path),
+                     "The active package was not removed after its final owner released it")
+
+        let swapped = try ownedDirectory()
+        _ = try frame(swapped)
+        var swappedPackage: EagleCustomMediaFramePackage? = EagleCustomMediaFramePackage(
+            directory: swapped, frameCount: 1, duration: 1,
+            identity: EagleCustomMediaFrameDirectoryIdentity(swapped)!,
+            frames: [EagleCustomMediaFrameFileIdentity(
+                at: swapped.appendingPathComponent("frame01.png")
+            )!]
+        )
+        precondition(swappedPackage?.directory == swapped)
+        let relocated = temp.appendingPathComponent("relocated-original", isDirectory: true)
+        try FileManager.default.moveItem(at: swapped, to: relocated)
+        try FileManager.default.createDirectory(at: swapped, withIntermediateDirectories: false)
+        let replacementFrame = try frame(swapped)
+        swappedPackage = nil
+        precondition(FileManager.default.fileExists(atPath: replacementFrame.path))
+        precondition(FileManager.default.fileExists(
+            atPath: relocated.appendingPathComponent("frame01.png").path
+        ), "Lease removed a replacement directory or its relocated original")
+
+        let linkedRoot = try ownedDirectory()
+        _ = try frame(linkedRoot)
+        var linkedPackage: EagleCustomMediaFramePackage? = EagleCustomMediaFramePackage(
+            directory: linkedRoot, frameCount: 1, duration: 1,
+            identity: EagleCustomMediaFrameDirectoryIdentity(linkedRoot)!,
+            frames: [EagleCustomMediaFrameFileIdentity(
+                at: linkedRoot.appendingPathComponent("frame01.png")
+            )!]
+        )
+        precondition(linkedPackage?.directory == linkedRoot)
+        let relocatedLink = temp.appendingPathComponent("relocated-link", isDirectory: true)
+        try FileManager.default.moveItem(at: linkedRoot, to: relocatedLink)
+        try FileManager.default.createSymbolicLink(at: linkedRoot, withDestinationURL: unrelated)
+        linkedPackage = nil
+        precondition(FileManager.default.fileExists(atPath: linkedRoot.path))
+        precondition(FileManager.default.fileExists(atPath: unrelated.path))
+        precondition(FileManager.default.fileExists(
+            atPath: relocatedLink.appendingPathComponent("frame01.png").path
+        ), "Lease followed a replacement root symlink")
+
+        let replacedFrameDirectory = EagleCustomMediaFrameDrafts.newDirectory(in: drafts)
+        try FileManager.default.createDirectory(
+            at: replacedFrameDirectory, withIntermediateDirectories: false
+        )
+        let originalFrame = try frame(replacedFrameDirectory)
+        var replacedFramePackage: EagleCustomMediaFramePackage? = EagleCustomMediaFramePackage(
+            directory: replacedFrameDirectory, frameCount: 1, duration: 1,
+            identity: EagleCustomMediaFrameDirectoryIdentity(replacedFrameDirectory)!,
+            frames: [EagleCustomMediaFrameFileIdentity(at: originalFrame)!]
+        )
+        precondition(replacedFramePackage?.directory == replacedFrameDirectory)
+        let relocatedFrame = temp.appendingPathComponent("relocated-frame.png")
+        try FileManager.default.moveItem(at: originalFrame, to: relocatedFrame)
+        let substituteFrame = try frame(replacedFrameDirectory)
+        replacedFramePackage = nil
+        precondition(FileManager.default.fileExists(atPath: substituteFrame.path))
+        precondition(FileManager.default.fileExists(atPath: relocatedFrame.path),
+                     "Lease deleted a replacement frame with the same name")
 
         let crowded = temp.appendingPathComponent("crowded-frames", isDirectory: true)
         try FileManager.default.createDirectory(at: crowded, withIntermediateDirectories: false)
         let currentDraftInCrowd = EagleCustomMediaFrameDrafts.newDirectory(in: crowded)
         try FileManager.default.createDirectory(at: currentDraftInCrowd, withIntermediateDirectories: false)
         let staleDrafts = (0..<20).map { _ in
-            crowded.appendingPathComponent("EagleCustomFrames-\(UUID().uuidString)", isDirectory: true)
+            crowded.appendingPathComponent(
+                "EagleCustomFrames-\(UUID().uuidString)-\(UUID().uuidString)", isDirectory: true
+            )
         }
         for directory in staleDrafts {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -65,6 +198,10 @@ enum CustomFrameChecks {
         ) == lateDrafts.count)
         precondition(staleDrafts.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
         precondition(FileManager.default.fileExists(atPath: currentDraftInCrowd.path))
+        let crowdedAlias = temp.appendingPathComponent("crowded-frames-link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: crowdedAlias, withDestinationURL: crowded)
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: crowdedAlias) == 0,
+                     "Prune followed a root symlink")
 
         let source = temp.appendingPathComponent("source.png")
         try makeSource().write(to: source)
