@@ -18,15 +18,25 @@ HEADER_DIR = PREFERENCES.parent
 def main() -> None:
     source = SOURCE.read_text()
     helper = declaration(source, "void eagle_clear_cached_kernelcache_preferences(void) {")
+    legacy_clear = declaration(source, "void clearkerncachedata(void) {")
     assert helper.count("EagleRemoveEnginePreference(defaults,") >= 10
+    assert "lstat(backup.fileSystemRepresentation, &backupStatus)" in legacy_clear
+    assert legacy_clear.index("lstat(backup.fileSystemRepresentation") < legacy_clear.index(
+        "unlink(path.fileSystemRepresentation)"
+    )
     helper = helper.replace("[NSUserDefaults standardUserDefaults]", "fixtureDefaults", 1)
     fixture = r'''
 #import <Foundation/Foundation.h>
 #import "EagleEnginePreferences.h"
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static NSUserDefaults *fixtureDefaults;
+static NSString *fixtureCachePath;
+static NSString *kcpath(void) { return fixtureCachePath; }
 static NSString *const kkerncachekey = @"kernelcache_path";
 static NSString *const kkernprockey = @"kernprocoff";
 static NSString *const kallprockey = @"allprocoff";
@@ -44,11 +54,13 @@ static NSString *offkey(const char *name) {
 }
 
 /* ACTUAL_HELPER */
+/* ACTUAL_LEGACY_CLEAR */
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
-        assert(argc == 2);
+        assert(argc == 3);
         NSString *suite = [NSString stringWithUTF8String:argv[1]];
+        NSString *root = [NSString stringWithUTF8String:argv[2]];
         fixtureDefaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
         assert(fixtureDefaults != nil);
         NSArray<NSString *> *keys = @[
@@ -66,8 +78,46 @@ int main(int argc, const char **argv) {
             assert(EagleEnginePreferenceValue(fixtureDefaults, key) == nil);
         }
         assert([EagleEnginePreferenceString(fixtureDefaults, @"unrelated") isEqualToString:@"keep"]);
+
+        fixtureCachePath = [root stringByAppendingPathComponent:@"kernelcache"];
+        NSString *backup = [fixtureCachePath stringByAppendingString:@".eagle-previous"];
+        NSString *victim = [root stringByAppendingPathComponent:@"victim"];
+        NSData *activeBytes = [@"active-cache" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *previousBytes = [@"previous-cache" dataUsingEncoding:NSUTF8StringEncoding];
+        assert([activeBytes writeToFile:fixtureCachePath atomically:NO]);
+        assert([previousBytes writeToFile:backup atomically:NO]);
+        EagleSetEnginePreference(fixtureDefaults, kkerncachekey, @"keep-active");
+        clearkerncachedata();
+        assert([[NSData dataWithContentsOfFile:fixtureCachePath] isEqualToData:activeBytes]);
+        assert([[NSData dataWithContentsOfFile:backup] isEqualToData:previousBytes]);
+        assert([EagleEnginePreferenceString(fixtureDefaults, kkerncachekey) isEqualToString:@"keep-active"]);
+
+        assert(unlink(backup.fileSystemRepresentation) == 0);
+        assert([previousBytes writeToFile:victim atomically:NO]);
+        assert(symlink(victim.fileSystemRepresentation, backup.fileSystemRepresentation) == 0);
+        clearkerncachedata();
+        struct stat linkedBackup;
+        assert(lstat(backup.fileSystemRepresentation, &linkedBackup) == 0 && S_ISLNK(linkedBackup.st_mode));
+        assert([[NSData dataWithContentsOfFile:fixtureCachePath] isEqualToData:activeBytes]);
+        assert([[NSData dataWithContentsOfFile:victim] isEqualToData:previousBytes]);
+        assert([EagleEnginePreferenceString(fixtureDefaults, kkerncachekey) isEqualToString:@"keep-active"]);
+
+        assert(unlink(backup.fileSystemRepresentation) == 0);
+        clearkerncachedata();
+        struct stat removedActive;
+        assert(lstat(fixtureCachePath.fileSystemRepresentation, &removedActive) != 0 && errno == ENOENT);
+        assert(EagleEnginePreferenceValue(fixtureDefaults, kkerncachekey) == nil);
+
+        NSString *notDirectory = [root stringByAppendingPathComponent:@"not-directory"];
+        assert([activeBytes writeToFile:notDirectory atomically:NO]);
+        fixtureCachePath = [notDirectory stringByAppendingPathComponent:@"kernelcache"];
+        EagleSetEnginePreference(fixtureDefaults, kkerncachekey, @"keep-on-lookup-error");
+        clearkerncachedata();
+        assert([[NSData dataWithContentsOfFile:notDirectory] isEqualToData:activeBytes]);
+        assert([EagleEnginePreferenceString(fixtureDefaults, kkerncachekey) isEqualToString:@"keep-on-lookup-error"]);
+
         [fixtureDefaults removePersistentDomainForName:suite];
-        puts("PASS: kernelcache and offset preferences cleared; unrelated engine preference retained");
+        puts("PASS: preference reset and legacy kernelcache clear preserve regular/symlink recovery copies");
     }
     return 0;
 }
@@ -75,14 +125,19 @@ int main(int argc, const char **argv) {
     with tempfile.TemporaryDirectory(prefix="eagle-kcache-preferences-") as directory:
         work = Path(directory)
         test = work / "Cleanup.m"
-        test.write_text(fixture.replace("/* ACTUAL_HELPER */", helper))
+        test.write_text(fixture.replace("/* ACTUAL_HELPER */", helper).replace(
+            "/* ACTUAL_LEGACY_CLEAR */", legacy_clear
+        ))
         binary = work / "verify"
         subprocess.run([
             "xcrun", "clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
             "-I", str(HEADER_DIR), str(PREFERENCES), str(test),
             "-framework", "Foundation", "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=60)
-        subprocess.run([str(binary), "test.eagle.kcache.cleanup." + uuid.uuid4().hex],
+        files = work / "files"
+        files.mkdir()
+        subprocess.run([str(binary), "test.eagle.kcache.cleanup." + uuid.uuid4().hex,
+                        str(files)],
                        cwd=ROOT, check=True, timeout=30)
 
 
