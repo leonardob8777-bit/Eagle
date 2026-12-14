@@ -198,6 +198,60 @@ nonisolated enum EagleBoundedDownloadedData {
         return EagleOwnedFileIdentity(copied.identity)
     }
 
+    /// Write already bounded in-memory bytes without leaving a partial file
+    /// on cancellation or write failure. The descriptor establishes ownership
+    /// before the first byte is written; cleanup never removes a replacement.
+    @discardableResult
+    static func writeLocalData(
+        _ data: Data, to destination: URL, maximumBytes: Int
+    ) throws -> EagleOwnedFileIdentity {
+        guard maximumBytes > 0, data.count <= maximumBytes else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        guard !data.isEmpty else { throw URLError(.cannotDecodeContentData) }
+        try Task.checkCancellation()
+        let target = Darwin.open(
+            destination.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+            S_IRUSR | S_IWUSR
+        )
+        guard target >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        var owned = stat()
+        guard fstat(target, &owned) == 0 else {
+            _ = Darwin.close(target)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var finished = false
+        var closed = false
+        defer {
+            if !closed { _ = Darwin.close(target) }
+            if !finished { removeOwnedFile(destination, matching: owned) }
+        }
+        try data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { throw CocoaError(.fileWriteUnknown) }
+            var written = 0
+            while written < bytes.count {
+                try Task.checkCancellation()
+                let count = min(64 * 1024, bytes.count - written)
+                let n = Darwin.write(target, base.advanced(by: written), count)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                guard n > 0 else { throw CocoaError(.fileWriteUnknown) }
+                written += n
+            }
+        }
+        var outputInfo = stat()
+        guard fstat(target, &outputInfo) == 0,
+              outputInfo.st_size == data.count else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
+        let closeResult = Darwin.close(target)
+        closed = true
+        guard closeResult == 0 else { throw CocoaError(.fileWriteUnknown) }
+        finished = true
+        return EagleOwnedFileIdentity(owned)
+    }
+
     private static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {
         var info = stat()
         guard fstat(descriptor, &info) == 0,

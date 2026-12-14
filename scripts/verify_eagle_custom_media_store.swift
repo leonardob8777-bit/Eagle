@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 @main
@@ -91,6 +92,33 @@ enum MediaStoreChecks {
         let remainingNames = try FileManager.default.contentsOfDirectory(atPath: assets.path)
         precondition(remainingNames.allSatisfy { !$0.hasPrefix(".import-") },
                      "A partial movie remained after rejection")
+
+        // Foundation's non-atomic Data.write can leave a partial file when a
+        // write fails. Restrict this process to two bytes and confirm the
+        // owned descriptor writer removes its own partial staging output.
+        do {
+            var originalLimit = rlimit()
+            precondition(Darwin.getrlimit(RLIMIT_FSIZE, &originalLimit) == 0)
+            let previousSignal = Darwin.signal(SIGXFSZ, SIG_IGN)
+            var limited = originalLimit
+            limited.rlim_cur = 2
+            precondition(Darwin.setrlimit(RLIMIT_FSIZE, &limited) == 0)
+            defer {
+                _ = Darwin.setrlimit(RLIMIT_FSIZE, &originalLimit)
+                _ = Darwin.signal(SIGXFSZ, previousSignal)
+            }
+            let partial = root.appendingPathComponent("partial-thumbnail.jpg")
+            do {
+                _ = try EagleBoundedDownloadedData.writeLocalData(
+                    Data(repeating: 0xff, count: 4096), to: partial,
+                    maximumBytes: 4096
+                )
+                preconditionFailure("Accepted a truncated data write")
+            } catch {
+                precondition(!FileManager.default.fileExists(atPath: partial.path),
+                             "Failed data write left a partial owned file")
+            }
+        }
 
         let oldDate = Date().addingTimeInterval(-2 * 60 * 60)
         let futureNow = Date().addingTimeInterval(3 * 60 * 60)

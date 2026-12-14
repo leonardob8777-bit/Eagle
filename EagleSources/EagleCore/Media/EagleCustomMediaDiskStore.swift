@@ -207,8 +207,9 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         defer { stagedIdentity?.removeIfOwned(at: staging) }
         do {
             if let data {
-                try data.write(to: staging, options: .withoutOverwriting)
-                stagedIdentity = EagleOwnedFileIdentity(regularFileAt: staging)
+                stagedIdentity = try EagleBoundedDownloadedData.writeLocalData(
+                    data, to: staging, maximumBytes: Int(maxBytes(for: format))
+                )
             } else if let temporaryFile {
                 do {
                     stagedIdentity = try EagleBoundedDownloadedData.copyLocalFile(
@@ -227,8 +228,10 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
             try Task.checkCancellation()
             try fm.moveItem(at: staging, to: destination)
             publishedIdentity = stagedIdentity
-            try thumbnail.write(to: thumbnailDestination, options: .withoutOverwriting)
-            thumbnailIdentity = EagleOwnedFileIdentity(regularFileAt: thumbnailDestination)
+            thumbnailIdentity = try EagleBoundedDownloadedData.writeLocalData(
+                thumbnail, to: thumbnailDestination,
+                maximumBytes: Int(EagleCustomMediaPolicy.maxThumbnailBytes)
+            )
             guard let thumbnailIdentity,
                   EagleOwnedFileIdentity(regularFileAt: thumbnailDestination) == thumbnailIdentity,
                   EagleOwnedFileIdentity(regularFileAt: destination) == publishedIdentity,
