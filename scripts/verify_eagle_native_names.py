@@ -42,11 +42,12 @@ REVIEWED_SBX_PROBES = {
 # ownership, bounded initial acquisition on both iOS 16 and later systems,
 # task-guard failure quarantine, checked guard writes, original-thread
 # restoration, iOS 16 trap and scratch failure gates, native lease
-# registration, and rejection of invalid PAC signatures. Keep the whole
+# registration, rejection of invalid PAC signatures, and release of rejected
+# local page mappings after the cache fills. Keep the whole
 # reviewed file frozen; the extracted behavior fixtures below and dedicated
 # RemoteCall fixtures
 # exercise the name routing, string bound and iOS 16 restore paths.
-REVIEWED_REMOTE_CALL_SHA256 = "ae99c9c7b55036a11f57ded9d7fbe4e1a4ee9b040423bf35072f84dee7140c0d"
+REVIEWED_REMOTE_CALL_SHA256 = "458c7ed5f5171963309b0d51c26024b719b65509d257813b61a949f4a05ad0dc"
 
 
 def verify_sources(root):
