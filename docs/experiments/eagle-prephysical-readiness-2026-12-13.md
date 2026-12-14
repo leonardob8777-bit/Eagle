@@ -168,7 +168,7 @@ verificable del KRW global; no se añadió una interfaz cosmética. La
 [auditoría de vnode y descarga](eagle-kcache-vnode-abi-and-alternative-2026-12-14.md)
 documenta que retener ambos vnodes requiere identidad, ABI y referencias
 comprobadas por build. El
-[candidato de preflight de archivo](eagle-kcache-resolve-file-gate-2026-12-14.md)
+[preflight de archivo integrado](eagle-kcache-resolve-file-gate-2026-12-14.md)
 rechaza archivos no regulares antes de XPF y evita tratar un enlace colgante
 como ruta ausente. La descarga directa de `libgrabkernel2` aún puede dejar un
 archivo parcial y no acota el pico de memoria;
@@ -177,6 +177,25 @@ Eagle tampoco coteja el IMG4 con la build antes de persistir offsets. En
 `exc.m` en procesos macOS descartables y verificó mensaje, respuesta única y
 reanudación con fallos PC/LR inyectados; no ejecutó firma PAC iOS ni
 SpringBoard. Son resultados de laboratorio, no apertura de compatibilidad.
+
+La integración posterior reserva una sola operación de kernelcache y offsets
+nativos entre Prepare, VFS, sandbox, descarga, importación, borrado y resolución
+XPF. El laboratorio A18 consume su intento único solo después de la admisión
+de ruta y lease nativo. El editor manual de offsets comprueba conflictos y la
+lectura posterior antes de confirmar cambios. La limpieza privada de App
+Decrypt tiene presupuesto de tiempo y entradas y se ejecuta fuera de la
+exportación. La [matriz `EXC_GUARD`](eagle-guard-offset-matrix-2026-12-14.md)
+detectó una tupla A10 iOS 18.4–18.5 inconsistente; el recibo experimental la
+rechaza mientras se verifica su layout. No se modificaron las matrices
+públicas de compatibilidad ni se conectó el candidato de recibo al motor.
+
+En el commit integrado `18ef28a3`, `verify_release_suite.py` terminó
+**343/343** con ocho exclusiones explícitas para el runner, un helper y
+comprobaciones que requieren artefactos o simulador dedicado. Compilaron las
+variantes Release iOS sin firma normal y privada `EAGLE_A18_PREPARE_LAB`; `file`
+identificó ambos ejecutables como Mach-O `arm64e`. Esta evidencia valida código
+y construcción, no Prepare, Apply, Restore ni compatibilidad de efectos en un
+iPhone físico. No se generó un IPA en esta ronda.
 
 ## Código que falta antes de poder decir «solo queda probar»
 

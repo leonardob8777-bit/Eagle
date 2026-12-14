@@ -27,7 +27,7 @@ readiness.
 
 Focused checks: `verify_kernelcache_operation_gate.py`,
 `verify_prepare_view_busy_gate.py`, `verify_prepare_cleanup.py` (including
-cache contention, pending Prepare/VFS/sandbox, and disappeared hosts), and
+cache contention, pending Prepare/VFS/sandbox, and disappeared hosts),
 `verify_prepare_engine_components.py`, and
 `verify_a18_lab_admission_order.py` (real private view method with denied,
 unavailable, and admitted paths). Build and full-suite status are
