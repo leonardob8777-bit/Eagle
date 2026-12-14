@@ -99,7 +99,7 @@ struct LaboratoryToolsView: View {
                         }
                         let outcome: EagleKernelCachePublication.ImportResult
                         let cacheReservation = EagleKernelCacheOperation.tryBegin()
-                        if let cacheReservation, let docs = FileManager.default.urls(
+                        if cacheReservation != nil, let docs = FileManager.default.urls(
                             for: .documentDirectory, in: .userDomainMask
                         ).first {
                             outcome = EagleKernelCachePublication.importFile(
