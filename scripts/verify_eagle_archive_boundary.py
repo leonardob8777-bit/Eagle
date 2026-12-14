@@ -21,8 +21,14 @@ baseline = subprocess.check_output(
 marker = "nonisolated private let crcTable:"
 writer_marker = "private func writeLE16("
 body = core.read_text().split(marker, 1)[1].split(writer_marker, 1)[0]
-# Keep the reader byte-for-byte equal to the public baseline after reversing
-# only the logging and optional import-count gate. The writer is tested below.
+# The new file extractor has its own streaming/CRC fixture. Exclude that one
+# method so the original Data reader remains frozen byte-for-byte here.
+stream_start = body.index("    /// Extracts a large entry without allocating its expanded size in memory.")
+stream_end = body.index("    private func scanEntries(maximumEntries: Int?) throws {", stream_start)
+assert "public func extract(_ entry: ZipEntry, to destination: URL) throws" in body[stream_start:stream_end]
+body = body[:stream_start] + body[stream_end:]
+# Keep the existing reader byte-for-byte equal to the public baseline after
+# reversing only the logging and optional import-count gate.
 for bounded, original in (
     ('''    public init(
         data: Data, log: @escaping @Sendable (String) -> Void,

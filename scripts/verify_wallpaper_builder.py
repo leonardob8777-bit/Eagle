@@ -2,6 +2,7 @@
 """Run the production wallpaper builder in a temporary iOS Simulator."""
 from pathlib import Path
 import json
+import os
 import platform
 import subprocess
 import tempfile
@@ -31,6 +32,16 @@ builder = builder.replace(
     "        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .still)",
     '        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EagleStill-\\(UUID().uuidString)", isDirectory: true)',
 )
+jpeg_renderer = (
+    "        // targetSize is already in pixels. Avoid multiplying JPEG frame\n"
+    "        // dimensions by the display scale (and the corresponding memory cost).\n"
+    "        let format = UIGraphicsImageRendererFormat()\n"
+    "        format.scale = 1\n"
+    "        format.opaque = true\n"
+    "        let renderer = UIGraphicsImageRenderer(size: size, format: format)"
+)
+assert builder.count(jpeg_renderer) == 1
+builder = builder.replace(jpeg_renderer, "        let renderer = UIGraphicsImageRenderer(size: size)", 1)
 assert builder == (
     "import AVFoundation\nimport Foundation\nimport UIKit\n\n"
     + previous[start:].replace("LaraL10n", "EagleLocalization")
@@ -64,11 +75,19 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory
         "-default-isolation", "MainActor", "-target", f"{platform.machine()}-apple-ios16.0-simulator",
         "-sdk", sdk, *[str(repo / source) for source in sources], "-o", str(binary),
     ], check=True, timeout=60)
-    device = run("xcrun", "simctl", "create", f"Eagle-Builder-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
+    shared_device = os.environ.get("EAGLE_TEST_SIMULATOR")
+    device = shared_device or run(
+        "xcrun", "simctl", "create", f"Eagle-Builder-{uuid.uuid4().hex[:8]}",
+        device_type, runtime["identifier"]
+    )
     try:
-        run("xcrun", "simctl", "boot", device)
-        run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
-        print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
+        if not shared_device:
+            run("xcrun", "simctl", "boot", device)
+            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
+        # A fresh iOS 26 Simulator can spend over a minute initializing Metal
+        # for the first AVAssetWriter frame, before this fixture reaches Eagle.
+        print(run("xcrun", "simctl", "spawn", device, str(binary), timeout=180), flush=True)
     finally:
-        subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
-        run("xcrun", "simctl", "delete", device)
+        if not shared_device:
+            subprocess.run(["xcrun", "simctl", "shutdown", device], capture_output=True, timeout=30)
+            run("xcrun", "simctl", "delete", device)

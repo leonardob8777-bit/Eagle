@@ -31,7 +31,10 @@ import UIKit
             precondition(FileManager.default.fileExists(atPath: directory.path))
         }
         let size = CGSize(width: 64, height: 96)
-        let image = UIGraphicsImageRenderer(size: size).image { context in
+        let sourceFormat = UIGraphicsImageRendererFormat()
+        sourceFormat.scale = 1
+        sourceFormat.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: sourceFormat).image { context in
             UIColor.red.setFill()
             context.fill(CGRect(origin: .zero, size: size))
         }
@@ -43,6 +46,10 @@ import UIKit
             .allObjects.compactMap { $0 as? URL }
         precondition(files.contains { $0.lastPathComponent == "subject.png" })
         precondition(files.filter { $0.pathExtension == "jpg" }.count == 2)
+        for frame in files.filter({ $0.pathExtension == "jpg" }) {
+            let decoded = UIImage(contentsOfFile: frame.path)?.cgImage
+            precondition(decoded?.width == 64 && decoded?.height == 96)
+        }
         let plist = files.first { $0.lastPathComponent == "Wallpaper.plist" }!
         let metadata = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as! [String: Any]
         precondition(metadata["name"] as? String == "Fixture")
@@ -84,6 +91,10 @@ import UIKit
             at: animated.descriptorURL, includingPropertiesForKeys: nil
         )!.allObjects.compactMap { $0 as? URL }
         precondition(animationFiles.filter { $0.pathExtension == "jpg" }.count >= 2)
+        for frame in animationFiles.filter({ $0.pathExtension == "jpg" }) {
+            let decoded = UIImage(contentsOfFile: frame.path)?.cgImage
+            precondition(decoded?.width == 64 && decoded?.height == 96)
+        }
         let caml = animationFiles.filter { $0.lastPathComponent == "main.caml" }
         let contents = try caml.map { try String(contentsOf: $0, encoding: .utf8) }
         precondition(contents.contains { $0.contains("autoreverses=\"1\"") })

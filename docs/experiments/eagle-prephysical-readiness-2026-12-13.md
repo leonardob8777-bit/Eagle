@@ -1,0 +1,62 @@
+# Eagle antes de pruebas físicas: estado y trabajo restante
+
+Fecha: 13 de diciembre de 2026. Rama de trabajo
+`integration/eagle-stability-2026-12-13`. Este documento registra qué falta
+para que el siguiente paso sea probar en iPhone, sin reducir las funciones de
+la comunidad ni confundir una vista previa con un efecto aplicado.
+
+## Completado en código y comprobaciones locales
+
+- La arquitectura experimental de Eagle es la base de la integración; la rama
+  estable y las experimentales originales se conservan. Custom Media de Island
+  y Dock, Card Theme Gallery y restauración de Passcode siguen presentes.
+- ASLR pasa por la capacidad del motor elegido. El cambio de motor invalida la
+  preparación anterior. Las rutas PAC tempranas rechazan resultados inválidos,
+  las búsquedas de vnode rechazan centinelas y la resolución de offsets exige
+  identidad de modelo/build válida.
+- Medios propios limpian borradores en pasos acotados; Passcode comprueba las
+  copias antes de restaurar; Card reconoce copias visibles solo por VFS. Los
+  `.tendies` grandes ahora se extraen por bloques a archivos temporales con
+  validación de tamaño y CRC antes de publicarlos.
+- El [diagnóstico pasivo de iOS 26](ios26-passive-test-readiness-2026-12-13.md)
+  muestra versión/build, etapa Prepare y banderas locales de offsets, sandbox,
+  sesión remota, bloqueo y puerta del renderer sin iniciar RemoteCall. La sonda de hosts más
+  activa del laboratorio anterior permanece aislada.
+- La [matriz de rutas alternativas](eagle-alternative-access-routes-2026-12-13.md)
+  separa acceso a contenedores, kernel y efectos SpringBoard. Esas rutas pueden
+  ampliar funciones concretas sin anunciar Prepare universal.
+
+## Código que falta antes de poder decir «solo queda probar»
+
+| Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
+| --- | --- | --- |
+| PAC/RemoteCall | Conectar el dueño de hilo, puerto y pila del laboratorio a Mach con parada verificable; firma completa antes de publicar PC/LR, recuperación o cuarentena demostrable en los ocho llamadores. | Un fallo puede dejar un hilo de SpringBoard detenido; los recibos de estado y recursos en `experiment/eagle-pac-state-transaction` aún no están conectados. |
+| `EXC_GUARD` | Recibo por hilo y CPU, escrituras y restauración con lectura posterior, resultado incierto propagado por inyección y limpieza, incluido iOS 16. | Las funciones actuales no verifican todas las escrituras y limpiezas. |
+| Captura de kernelcache | Adquirir y liberar ambos vnodes con semántica verificada por build; una transacción que abarque redirect, copia, restauración, publicación, XPF y backup. | Un puntero de vnode sin referencia puede reciclarse; un `Bool` de escritura no demuestra reversión. |
+| Motor alternativo completo | Contexto nativo por backend para KRW/offsets, VFS, sandbox, vnode/APFS y RemoteCall; migrar consumidores globales y probar cierre/fallos. | Solo DarkSword está registrado; 381 llamadas `ds_*` fuera del adaptador mantienen servicios ligados al motor heredado. |
+| Renderer iOS 26 | Definir host, geometría, formato y Restore por superficie y build. Mantener una ruta de laboratorio con PID, sesión, lectura posterior y cuarentena. | La inspección offline de iOS 26.5 no identifica el host de un iPhone con 26.0; la sonda previa usa inyección de hilo y no es pasiva. |
+
+El [plan nativo detallado](eagle-native-recovery-to-physical-gate-2026-12-13.md)
+separa PAC, `threadsetstate`, `EXC_GUARD`, iOS 16 y vnode en tareas con fixtures
+propios. Completar esas piezas sin datos de un dispositivo exige conservar el
+estado incierto y detener la operación, no inventar una restauración. La
+retención correcta de ambos vnodes depende de funciones y offsets comprobados
+para cada build; no existe hoy un backend `vnode_get`/`vnode_ref`/`vnode_put`.
+
+## Versiones y criterio de apertura
+
+En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
+actual; Dock/Island Apply siguen cerrados hasta verificar su renderer. La
+[nota de iOS 26.1 de Apple](https://support.apple.com/en-us/125632) registra la
+corrección de `CVE-2025-43520`, un fallo que permitía escritura de memoria de
+kernel. Las versiones posteriores y el hardware MIE necesitan una ruta de
+acceso con capacidad demostrada; no se obtienen quitando un `guard`. Los
+adaptadores de contenedores pueden admitir solo sus funciones concretas.
+
+Una candidata puede pasar a prueba física cuando cada operación que muta el
+sistema tenga admisión específica, recibo, fallo limpio o estado incierto
+visible, lectura posterior y Restore comprobable en fixtures. Entonces se
+probarán por separado Prepare, Dock, Island, Card, video y Restore en un control
+iOS 18 y en cada combinación nueva de modelo/build. Hasta entonces no hay una
+base técnica para declarar compatibilidad universal ni independencia nativa
+total.

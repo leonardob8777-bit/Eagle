@@ -70,9 +70,9 @@ enum EagleSupportSnapshot {
         }
         return [
             "Prepare stage: \(prepareStage)",
-            "Kernel offsets ready: \(manager.hasOffsets)",
-            "Sandbox ready: \(manager.sbxready)",
-            "SpringBoard session ready: \(manager.rcready)",
+            "Kernel offset data present (app flag): \(manager.hasOffsets)",
+            "Sandbox ready (app flag): \(manager.sbxready)",
+            "SpringBoard session ready (app flag): \(manager.rcready)",
             "Remote call safety locked: \(manager.rcSafetyLocked)",
             "Dock/Island effect: \(renderer)",
         ].joined(separator: "\n")

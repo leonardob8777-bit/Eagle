@@ -46,6 +46,16 @@ hallados y pruebas que requieren un dispositivo físico.
   reconocen copias visibles solo mediante VFS, igual que la ruta de aplicación.
   La lectura completa y la comprobación posterior a la escritura siguen siendo
   obligatorias antes de declarar una tarjeta restaurada.
+- Los [reportes pasivos para iOS 26](ios26-passive-test-readiness-2026-12-13.md)
+  incluyen la etapa Prepare y sus banderas locales de offsets, sandbox, sesión y bloqueo remoto
+  sin iniciar una sonda de SpringBoard ni desbloquear Apply.
+- La [extracción de `.tendies`](eagle-tendies-streaming-extract-2026-12-13.md)
+  procesa entradas grandes en bloques y publica el archivo solo tras comprobar
+  tamaño y CRC; conserva permisos equivalentes a la escritura anterior.
+- El [constructor de fondos](eagle-wallpaper-jpeg-pixels-2026-12-13.md) genera
+  JPEG con el tamaño en píxeles solicitado, evitando multiplicarlo por la escala
+  de pantalla. El fixture decodificó fotogramas fijos y de video y pasó en
+  un Simulator iOS 26.5 ya iniciado.
 
 ## Riesgos nativos abiertos
 
@@ -66,6 +76,13 @@ atribuirle un fallo por sí sola.
 Los contratos de recuperación pendientes están descritos en
 [recibos de `EXC_GUARD`](eagle-guard-exception-receipts-2026-12-13.md) y
 [recuperación de `signState`](eagle-pac-signstate-recovery-gate-2026-12-13.md).
+El laboratorio `experiment/eagle-pac-state-transaction` ya tiene un dueño de
+hilo, puerto y pila con resultados firmado, rechazo limpio e incierto; sus
+fixtures nativos pasaron. Falta conectarlo a Mach con confirmación de parada
+y conservar los recibos inciertos fuera de la llamada.
+El [plan previo a pruebas físicas](eagle-prephysical-readiness-2026-12-13.md)
+separa la implementación nativa que falta de las pruebas finales por
+dispositivo y versión.
 
 ## Verificación de la integración
 

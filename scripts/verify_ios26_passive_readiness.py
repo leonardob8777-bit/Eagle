@@ -43,11 +43,16 @@ let manager = EagleAccessManager()
 let initial = EagleSupportSnapshot.runtimeText(manager: manager, version: ios26, simulator: false)
 precondition(initial.contains("Prepare stage: not attempted in this app session"))
 precondition(initial.contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
-precondition(initial.contains("SpringBoard session ready: false"))
+precondition(initial.contains("SpringBoard session ready (app flag): false"))
 manager.dsattempted = true
 manager.dsfailed = true
-precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios26, simulator: false)
-    .contains("Prepare stage: failed"))
+manager.hasOffsets = true
+let failedWithCachedOffsets = EagleSupportSnapshot.runtimeText(
+    manager: manager, version: ios26, simulator: false
+)
+precondition(failedWithCachedOffsets.contains("Prepare stage: failed"))
+precondition(failedWithCachedOffsets.contains("Kernel offset data present (app flag): true"))
+manager.hasOffsets = false
 manager.dsfailed = false
 manager.dsrunning = true
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios26, simulator: false)
@@ -60,9 +65,9 @@ manager.rcready = true
 manager.rcSafetyLocked = true
 let prepared = EagleSupportSnapshot.runtimeText(manager: manager, version: ios26, simulator: false)
 precondition(prepared.contains("Prepare stage: ready"))
-precondition(prepared.contains("Kernel offsets ready: true"))
-precondition(prepared.contains("Sandbox ready: true"))
-precondition(prepared.contains("SpringBoard session ready: true"))
+precondition(prepared.contains("Kernel offset data present (app flag): true"))
+precondition(prepared.contains("Sandbox ready (app flag): true"))
+precondition(prepared.contains("SpringBoard session ready (app flag): true"))
 precondition(prepared.contains("Remote call safety locked: true"))
 precondition(prepared.contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios18, simulator: false)

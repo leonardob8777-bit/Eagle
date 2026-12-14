@@ -344,6 +344,15 @@ def verify_sources(repo):
     )
     expected_diagnostics = project_prepare_admission_label(expected_diagnostics)
     current_diagnostics = (repo / path).read_text()
+    runtime_snapshot = (
+        "        \\(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator))\n"
+    )
+    assert current_diagnostics.count(runtime_snapshot) == 1, "Prepare runtime snapshot missing or duplicated"
+    expected_diagnostics = once(
+        expected_diagnostics,
+        "        Launch context: \\(launchContext)\n",
+        runtime_snapshot + "        Launch context: \\(launchContext)\n",
+    )
     writer = declaration(current_diagnostics, "    nonisolated private static func writeReport(")
     pruning = declaration(current_diagnostics, "    nonisolated private static func pruneReports(")
     for snippet in ("Darwin.openat(documentsFD", "O_NOFOLLOW", "Darwin.renameatx_np(",

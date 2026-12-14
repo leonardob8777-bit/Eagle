@@ -15,8 +15,9 @@ ya aparecen en ambos informes. El estado es una fotografía de la app cuando se
 comparte o crea el informe; tras un reinicio debe recogerse otro informe.
 
 El resultado `Prepare stage: ready` solo indica la preparación publicada por
-Eagle. `SpringBoard session ready` refleja su sesión local, no prueba que el
-host Dock/Island ni el efecto existan. En iOS 26, la línea del renderer sigue
+Eagle. Las líneas de offsets, sandbox y sesión son banderas de la app: pueden
+conservar datos de una preparación fallida y no validan el kernel ni el proceso
+SpringBoard al compartir el informe. En iOS 26, la línea del renderer sigue
 indicando bloqueo aunque Prepare haya terminado. En un Simulator la línea
 indica `blocked [simulator]`, incluso si la versión es 17/18. No se amplían
 las matrices ni se desbloquea Apply/Restore.

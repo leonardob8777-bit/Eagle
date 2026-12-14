@@ -326,7 +326,12 @@ nonisolated enum AnimatedWallpaperBuilder {
     }
 
     private static func jpegAspectFill(_ image: CGImage, size: CGSize) -> Data? {
-        let renderer = UIGraphicsImageRenderer(size: size)
+        // targetSize is already in pixels. Avoid multiplying JPEG frame
+        // dimensions by the display scale (and the corresponding memory cost).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let rendered = renderer.image { _ in
             let source = UIImage(cgImage: image)
             let sourceSize = source.size
