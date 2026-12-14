@@ -118,6 +118,11 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
             return false
         }
 
+        guard EagleKernelCachePublication.preflightCapturePaths(at: outpath) else {
+            globallogger.log("(fetchkcache) active or backup path blocks capture")
+            return false
+        }
+
         let fakeread = "/private/preboot/Cryptexes/OS/System/Library/CoreServices/RestoreVersion.plist"
 
         var ogvn: UInt64 = 0

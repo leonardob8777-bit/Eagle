@@ -116,6 +116,26 @@ nonisolated enum EagleKernelCachePublication {
         destinationPath + ".eagle-previous"
     }
 
+    /// Avoid touching the vnode when the app-owned destination cannot be
+    /// parked. This is only a read-only preflight: parkExistingForCapture
+    /// repeats the checks just before publication because paths can change.
+    static func preflightCapturePaths(at destinationPath: String) -> Bool {
+        guard !destinationPath.isEmpty else { return false }
+        var current = stat()
+        let found = destinationPath.withCString { Darwin.lstat($0, &current) }
+        if found == 0 {
+            let type = current.st_mode & mode_t(S_IFMT)
+            guard type == mode_t(S_IFREG) || type == mode_t(S_IFLNK) else { return false }
+        } else {
+            guard errno == ENOENT else { return false }
+        }
+
+        let backup = backupPath(for: destinationPath)
+        var previous = stat()
+        let backupFound = backup.withCString { Darwin.lstat($0, &previous) }
+        return backupFound != 0 && errno == ENOENT
+    }
+
     /// Keep the old bytes recoverable while removing them from the active
     /// pathname. Native offset initialization can open that pathname before
     /// checking the saved device/build identity.

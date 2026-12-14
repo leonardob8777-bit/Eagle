@@ -22,6 +22,7 @@ def main() -> None:
     capture = declaration(ADAPTER.read_text(), "func captureKernelCache() -> Bool")
     assert "EagleKernelCachePublication.publish(" in capture
     assert "beforePublish: {" in capture
+    assert capture.index("preflightCapturePaths(at: outpath)") < capture.index("vn_fileredirect(")
     assert capture.index("vn_fileredirect(") < capture.index("parkExistingForCapture(at: outpath)")
     assert helper.index("writeStaged(descriptor)") < helper.index("beforePublish()")
     assert capture.index("discardBackup(for: outpath)") > capture.index("guard published else")
@@ -67,8 +68,15 @@ import Foundation
         let target = root.appendingPathComponent("kernelcache")
         let backup = URL(fileURLWithPath: EagleKernelCachePublication.backupPath(for: target.path))
         let previous = Data([0x30, 0x84, 0, 0, 0, 4, 0xca, 0xfe, 0xba, 0xbe])
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: ""))
+        precondition(EagleKernelCachePublication.preflightCapturePaths(at: target.path))
         try previous.write(to: target)
+        precondition(EagleKernelCachePublication.preflightCapturePaths(at: target.path))
+        precondition(bytes(at: target) == previous,
+                     "Capture preflight changed the active cache")
         precondition(EagleKernelCachePublication.parkExisting(at: target.path))
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: target.path),
+                     "A stranded backup was admitted before vnode redirect")
         precondition(!FileManager.default.fileExists(atPath: target.path),
                      "A failed new fetch could expose the previous active cache")
         precondition(bytes(at: backup) == previous)
@@ -125,6 +133,9 @@ import Foundation
         try previous.write(to: victim)
         let linked = root.appendingPathComponent("linked-kernelcache")
         try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: victim)
+        precondition(EagleKernelCachePublication.preflightCapturePaths(at: linked.path))
+        precondition(bytes(at: victim) == previous,
+                     "Capture preflight followed the active symlink")
         precondition(EagleKernelCachePublication.parkExisting(at: linked.path))
         precondition(!FileManager.default.fileExists(atPath: linked.path))
         precondition(EagleKernelCachePublication.publish(to: linked.path) { descriptor in
@@ -146,6 +157,7 @@ import Foundation
 
         let directory = root.appendingPathComponent("directory-kernelcache")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: directory.path))
         precondition(!EagleKernelCachePublication.parkExisting(at: directory.path))
         precondition(!EagleKernelCachePublication.publish(to: directory.path) { descriptor in
             write(valid, to: descriptor)
@@ -184,6 +196,7 @@ import Foundation
         let strandedBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: strandedTarget.path))
         try previous.write(to: strandedBackup)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: strandedTarget.path))
         precondition(EagleKernelCachePublication.parkExistingForCapture(at: strandedTarget.path) == nil)
         precondition(!EagleKernelCachePublication.parkExisting(at: strandedTarget.path),
                      "Automatic capture claimed an earlier recovery backup")
@@ -200,6 +213,7 @@ import Foundation
         let strandedLinkBackup = URL(fileURLWithPath:
             EagleKernelCachePublication.backupPath(for: strandedLink.path))
         try FileManager.default.createSymbolicLink(at: strandedLinkBackup, withDestinationURL: victim)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: strandedLink.path))
         precondition(!EagleKernelCachePublication.parkExisting(at: strandedLink.path),
                      "Automatic capture claimed an earlier backup symlink")
         precondition(bytes(at: victim) == previous)
@@ -209,6 +223,7 @@ import Foundation
             EagleKernelCachePublication.backupPath(for: blockedTarget.path))
         try previous.write(to: blockedTarget)
         try FileManager.default.createDirectory(at: blockedBackup, withIntermediateDirectories: false)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: blockedTarget.path))
         precondition(!EagleKernelCachePublication.parkExisting(at: blockedTarget.path))
         precondition(bytes(at: blockedTarget) == previous,
                      "A blocked backup displaced the active cache")
@@ -217,6 +232,7 @@ import Foundation
             EagleKernelCachePublication.backupPath(for: occupiedTarget.path))
         try previous.write(to: occupiedTarget)
         try valid.write(to: occupiedBackup)
+        precondition(!EagleKernelCachePublication.preflightCapturePaths(at: occupiedTarget.path))
         precondition(!EagleKernelCachePublication.parkExisting(at: occupiedTarget.path))
         precondition(bytes(at: occupiedTarget) == previous,
                      "Parking displaced an active cache despite occupied backup")
