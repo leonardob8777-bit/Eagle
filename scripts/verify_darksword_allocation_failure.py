@@ -40,7 +40,7 @@ static double last_progress;
 
 static void pe_log(const char *format, ...) { (void)format; }
 static void ds_progresssafe(double value) { last_progress = value; }
-static void ds_prepare_reset_process_lookup_cache(void) { reset_calls++; }
+static void eagle_darksword_reset_process_lookup_cache(void) { reset_calls++; }
 static int pe(void) { native_calls++; return native_result; }
 static void *controlled_calloc(size_t count, size_t size) {
     allocation_calls++;

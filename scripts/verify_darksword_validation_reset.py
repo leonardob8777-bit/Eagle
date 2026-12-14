@@ -37,7 +37,7 @@ static bool allocation_fails;
 
 static void ds_progresssafe(double progress) { (void)progress; }
 // Process cache behavior is exercised by verify_darksword_process_cache_reset.
-static void ds_prepare_reset_process_lookup_cache(void) {}
+static void eagle_darksword_reset_process_lookup_cache(void) {}
 static void *test_calloc(size_t count, size_t size) {
     return allocation_fails ? NULL : calloc(count, size);
 }

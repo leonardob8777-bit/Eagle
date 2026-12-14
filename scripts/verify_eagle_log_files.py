@@ -16,6 +16,8 @@ from verify_eagle_engine_preferences import verify_sources as verify_engine_pref
 
 REFERENCE = "a76dde3"
 NATIVE_BASELINES = {"utils.m": "a9146bb5", "darksword.m": "081a4c87"}
+PRE_RETRY_REVIEW = "e00e3e2b"
+POST_RETRY_REVIEW = "f9a89c8a"
 PATHS = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
 LOGGER = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
 HEADER = app_source_path("EagleServices/Diagnostics/EagleNativeLogNames.h")
@@ -27,9 +29,8 @@ def once(source, old, new):
 
 
 def verify_sources(root):
-    # The preference and log-hardening changes followed the original log-path
-    # cut. Check their current contracts, then freeze the complete native files
-    # at their last reviewed commits plus an exact ds_run allocation guard.
+    # Verify the original log-path cut, the intermediate safety changes, and
+    # the current native files against their reviewed retry commit.
     verify_engine_preference_sources(root)
     header = (root / HEADER).read_text()
     paths = (root / PATHS).read_text()
@@ -54,6 +55,9 @@ def verify_sources(root):
         )
         assert frozen_log_cut == expected, "Frozen native log-path cut changed: " + filename
         current = (root / path).read_text()
+        pre_retry = subprocess.check_output(
+            ["git", "show", f"{PRE_RETRY_REVIEW}:{path}"], cwd=root, text=True
+        )
         reviewed = subprocess.check_output(
             ["git", "show", f"{NATIVE_BASELINES[filename]}:{path}"], cwd=root, text=True
         )
@@ -62,7 +66,7 @@ def verify_sources(root):
             # two functions, and their now-unused fixed-offset constant may
             # differ. Every replacement body remains hash-pinned.
             reviewed = once(reviewed, "static const uint32_t PROC_PFLAG_OFFSET = 0x454;\n", "")
-            offset_helper = declaration(current, "static bool aslr_validated_pflag_offset(uint32_t *offset) {")
+            offset_helper = declaration(pre_retry, "static bool aslr_validated_pflag_offset(uint32_t *offset) {")
             assert sha256(offset_helper.encode()).hexdigest() == (
                 "b1a3cec8eca65bfd6b720ea3c0b3782bdad2b3307d4e218543ff20f30789b02f"
             )
@@ -73,7 +77,7 @@ def verify_sources(root):
                 ("int toggleaslr(void) {", "int toggleaslr(void) {",
                  "48a3e1dd44f0afba3a821d48b7782cf355c794742332dbcb41e30c66863ffaa4"),
             ):
-                new_body = declaration(current, new_signature)
+                new_body = declaration(pre_retry, new_signature)
                 assert sha256(new_body.encode()).hexdigest() == digest, new_signature
                 reviewed = once(reviewed, declaration(reviewed, old_signature), new_body)
         if filename == "darksword.m":
@@ -196,7 +200,7 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
             reviewed = once(reviewed, "void ds_kwrite16(uint64_t addr, uint16_t val) {",
                             checked_compare_write + "void ds_kwrite16(uint64_t addr, uint16_t val) {")
             checked_compare_write64 = declaration(
-                current,
+                pre_retry,
                 "bool ds_kwrite64_checked_compare(uint64_t address, uint64_t expected, uint64_t desired) {",
             )
             assert sha256(checked_compare_write64.encode()).hexdigest() == (
@@ -204,7 +208,15 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
             )
             reviewed = once(reviewed, "void ds_kwrite16(uint64_t addr, uint16_t val) {",
                             checked_compare_write64 + "\n\nvoid ds_kwrite16(uint64_t addr, uint16_t val) {")
-        assert current == reviewed, "Native log source changed since its reviewed safety commit: " + filename
+        assert pre_retry == reviewed, "Historical native log source changed: " + filename
+        post_retry = subprocess.check_output(
+            ["git", "show", f"{POST_RETRY_REVIEW}:{path}"], cwd=root, text=True
+        )
+        old_reset = "ds_prepare_reset_process_lookup_cache"
+        if old_reset in post_retry:
+            assert post_retry.count(old_reset) == 1
+            post_retry = post_retry.replace(old_reset, "eagle_darksword_reset_process_lookup_cache")
+        assert current == post_retry, "Native log source changed since its reviewed retry cut: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
     assert "return EagleLogFiles(directory: docs).current" in view

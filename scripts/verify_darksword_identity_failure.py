@@ -53,7 +53,7 @@ static int proc_calls, task_calls, leak_calls, transfer_calls, exploit_calls;
 static void pe_log(const char *format, ...) { (void)format; }
 static void ds_progresssafe(double value) { (void)value; }
 // Process cache behavior is exercised by verify_darksword_process_cache_reset.
-static void ds_prepare_reset_process_lookup_cache(void) {}
+static void eagle_darksword_reset_process_lookup_cache(void) {}
 static bool stashkrw(void) { return recovered; }
 static bool recover_krw_primitives(void) {
     if (!recovery_succeeds) return false;

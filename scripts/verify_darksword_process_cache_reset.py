@@ -19,17 +19,17 @@ cache_declarations = re.findall(
     utils, re.MULTILINE,
 )
 assert len(cache_declarations) == 5
-assert "void ds_prepare_reset_process_lookup_cache(void);" in header
+assert "void eagle_darksword_reset_process_lookup_cache(void);" in header
 ds_run = declaration(run, "int ds_run(void) {")
 assert ds_run.index("g_ds_ready = false;") < ds_run.index(
-    "ds_prepare_reset_process_lookup_cache();") < ds_run.index("int result = pe();")
+    "eagle_darksword_reset_process_lookup_cache();") < ds_run.index("int result = pe();")
 
 functions = "\n\n".join(declaration(utils, marker) for marker in (
     "uint64_t procbypid(pid_t targetpid) {",
     "uint64_t ourproc(void) {",
     "uint64_t taskbyproc(uint64_t procaddr) {",
     "uint64_t proc_task(uint64_t proc) {",
-    "void ds_prepare_reset_process_lookup_cache(void) {",
+    "void eagle_darksword_reset_process_lookup_cache(void) {",
     "bool recover_proc_self(uint64_t proc) {",
     "uint64_t proc_self(void) {",
     "uint64_t task_self(void) {",
@@ -77,7 +77,7 @@ uint64_t procbypid(pid_t targetpid);
 uint64_t ourproc(void);
 uint64_t taskbyproc(uint64_t procaddr);
 uint64_t proc_task(uint64_t proc);
-void ds_prepare_reset_process_lookup_cache(void);
+void eagle_darksword_reset_process_lookup_cache(void);
 bool recover_proc_self(uint64_t proc);
 uint64_t proc_self(void);
 uint64_t task_self(void);
@@ -90,7 +90,7 @@ static void require(bool condition, const char *message) {
     exit(1);
 }
 int main(void) {
-    ds_prepare_reset_process_lookup_cache();
+    eagle_darksword_reset_process_lookup_cache();
     require(procbypid(1) == 0x10000, "first launchd lookup");
     require(procbypid(42) == 0x12000, "first self lookup");
     require(proc_self() == 0x12000, "first proc_self");
@@ -99,20 +99,20 @@ int main(void) {
     launchd_proc = 0x20000;
     self_proc = 0x22000;
     list_reads = 0;
-    ds_prepare_reset_process_lookup_cache();
+    eagle_darksword_reset_process_lookup_cache();
     require(procbypid(1) == 0x20000 && procbypid(42) == 0x22000,
             "second attempt reused old process pointers");
     require(list_reads > 0, "second attempt did not reread process list");
     require(proc_self() == 0x22000 && task_self() == 0x24000,
             "second attempt reused old self task");
 
-    ds_prepare_reset_process_lookup_cache();
+    eagle_darksword_reset_process_lookup_cache();
     require(recover_proc_self(0x10000), "recovered path failed new self lookup");
     require(proc_self() == 0x22000 && task_self() == 0x24000,
             "recovered path published old self identity");
 
     kernel_base = 0;
-    ds_prepare_reset_process_lookup_cache();
+    eagle_darksword_reset_process_lookup_cache();
     require(procbypid(1) == 0 && proc_self() == 0 && task_self() == 0,
             "missing kernel base reused an old identity");
     puts("PASS: native process and task caches reset across Prepare attempts");

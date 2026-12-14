@@ -11,7 +11,7 @@ estáticas, y `proc_self()`/`task_self()` conservaban otras dos. Un segundo
 intento podía repoblar los cuatro valores borrados desde esas cachés,
 presentando una identidad antigua como nueva.
 
-El nuevo `ds_prepare_reset_process_lookup_cache()` limpia las cinco
+El nuevo `eagle_darksword_reset_process_lookup_cache()` limpia las cinco
 variables al inicio de `ds_run()`, antes de `pe()`. Las cachés siguen
 funcionando dentro de un intento; la búsqueda vuelve a recorrer las listas
 de procesos cuando el intento cambia. `recover_krw_primitives()` establece
