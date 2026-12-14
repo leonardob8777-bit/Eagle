@@ -4,19 +4,23 @@ Revisión aislada en `experiment/eagle-vnode-redirect-receipt`, base
 `1ed78a93`. Esta rama documenta el contrato que falta; no modifica la ruta
 de captura que usa la comunidad, ni afirma compatibilidad física con iOS 26.
 
+Actualización del flujo de archivos tras el límite de captura de 1 GiB:
+[la auditoría de ABI y descarga alternativa](eagle-kcache-vnode-abi-and-alternative-2026-12-14.md)
+describe el orden actual. El bloqueo de referencias de vnode permanece.
+
 ## Secuencia actual comprobada en el código
 
-1. `fetchkcache()` mueve el archivo activo a `kernelcache.eagle-previous`.
-2. `vn_fileredirect()` busca los dos vnodes, devuelve el puntero de destino y
+1. `vn_fileredirect()` busca los dos vnodes, devuelve el puntero de destino y
    su `v_data` original, escribe el `v_data` de origen y devuelve `true` sin
    comprobar la escritura.
-3. Swift abre y copia la ruta redirigida. `publish()` comprueba magic IMG4 y
-   publica con `RENAME_EXCL`.
-4. Swift elimina el backup, registra éxito y devuelve `true`. Sus `defer`
+2. Swift abre y copia la ruta redirigida hasta 1 GiB. `publish()` comprueba
+   tamaño, `fsync` y magic IMG4; entonces mueve el archivo activo a
+   `kernelcache.eagle-previous` y publica con `RENAME_EXCL`.
+3. Swift elimina el backup, registra éxito y devuelve `true`. Sus `defer`
    cierran el descriptor y luego llaman a `vn_fileunredirect()`; el resultado
    de esa función se ignora. La función nativa siempre devuelve `true` aunque
    falle la escritura.
-5. Los tres llamadores (`ContentView`, `LaboratoryToolsView` y
+4. Los tres llamadores (`ContentView`, `LaboratoryToolsView` y
    `EagleAccessView`) ejecutan `dlkcache()` después del retorno de
    `fetchkcache()`. Por tanto, una captura publicada con magic IMG4 puede
    perder su backup antes de demostrar que XPF obtiene offsets válidos.
