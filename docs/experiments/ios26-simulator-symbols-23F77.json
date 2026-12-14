@@ -1,0 +1,107 @@
+{
+  "binaries": [
+    {
+      "bytes": 36060448,
+      "framework": "SpringBoard",
+      "sha256": "965cb8c3a844f2d49b9a2511f2153b681eec08412b0c5e8afbad7df50f3c48cf"
+    },
+    {
+      "bytes": 10624848,
+      "framework": "SpringBoardHome",
+      "sha256": "51866e6458f389430a2fecadcf25c85b68be0c174daf54d6823b203b813d963f"
+    }
+  ],
+  "device_effect_and_restore": "unverified",
+  "dock_method_symbols": [
+    {
+      "framework": "SpringBoard",
+      "owner": "SBIconController",
+      "present": true,
+      "selector": "iconManager"
+    },
+    {
+      "framework": "SpringBoard",
+      "owner": "SBIconController",
+      "present": false,
+      "selector": "dockView"
+    },
+    {
+      "framework": "SpringBoard",
+      "owner": "SBIconController",
+      "present": false,
+      "selector": "dockListView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBHIconManager",
+      "present": true,
+      "selector": "rootFolderController"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBHIconManager",
+      "present": false,
+      "selector": "dockView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBHIconManager",
+      "present": true,
+      "selector": "dockListView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBRootFolderController",
+      "present": false,
+      "selector": "dockView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBRootFolderController",
+      "present": true,
+      "selector": "dockListView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBRootFolderView",
+      "present": true,
+      "selector": "dockView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBRootFolderView",
+      "present": true,
+      "selector": "dockListView"
+    },
+    {
+      "framework": "SpringBoardHome",
+      "owner": "SBDockView",
+      "present": true,
+      "selector": "dockListView"
+    }
+  ],
+  "evidence": "offline-framework-symbols-only",
+  "ios_build": "23F77",
+  "ios_version": "26.5",
+  "island_class_symbols": [
+    {
+      "class": "SBSystemApertureWindow",
+      "framework": "SpringBoard",
+      "present": true
+    },
+    {
+      "class": "SBSystemApertureViewController",
+      "framework": "SpringBoard",
+      "present": true
+    },
+    {
+      "class": "_SBSystemApertureViewController",
+      "framework": "SpringBoard",
+      "present": false
+    }
+  ],
+  "island_parent_selector_results_truncated": false,
+  "island_parent_selector_symbols": [],
+  "live_host": "unverified",
+  "surface_geometry_and_format": "unverified"
+}

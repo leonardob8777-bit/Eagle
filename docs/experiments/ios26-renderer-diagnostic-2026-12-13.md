@@ -73,6 +73,36 @@ nm -a "$IOS26_RUNTIME_ROOT/System/Library/PrivateFrameworks/SpringBoardHome.fram
 `SpringBoardHome.framework` en ese runtime. Los binarios del Simulator 26.5 no
 son evidencia de una build 26.0 en un iPhone real.
 
+### Inventario offline reproducible
+
+`scripts/ios_renderer_offline_symbols.py` lee únicamente el
+`SystemVersion.plist` y los binarios locales de `SpringBoard.framework` y
+`SpringBoardHome.framework` suministrados por el operador. Limita el tamaño de
+cada archivo, la salida de `nm` y su duración. Emite JSON con versión/build,
+SHA-256 de ambos binarios y presencia de clases/métodos candidatos de las rutas
+Dock e Island. Deja explícitamente `unverified` el host vivo, la geometría y
+formato de superficie, y el efecto/restauración. No abre la app, ejecuta
+RemoteCall ni modifica SpringBoard.
+
+```sh
+python3 scripts/ios_renderer_offline_symbols.py \
+  --runtime-root "$IOS26_RUNTIME_ROOT" > /tmp/eagle-ios26-offline-symbols.json
+python3 scripts/verify_ios_renderer_offline_symbols.py
+```
+
+En el runtime Simulator iOS 26.5 (`23F77`), el informe encontró símbolos de
+`SBIconController.iconManager`, `SBHIconManager.rootFolderController` y
+`dockListView` en manager/controlador/vista, además de `SBRootFolderView.dockView`.
+Encontró las clases `SBSystemApertureWindow` y
+`SBSystemApertureViewController`, sin un símbolo de los dos selectores
+`containerBackgroundParent` buscados. La ausencia de un símbolo no demuestra
+que un selector no exista durante la ejecución; la presencia tampoco demuestra
+que el objeto sea el host visual correcto. El verificador usa binarios
+sintéticos y confirma que las puertas de iOS 26 en los ejecutores y el nativo
+siguen cerradas. El [informe JSON de esa inspección](ios26-simulator-symbols-23F77.json)
+incluye los hashes de ambos binarios para distinguir este runtime de otra
+build.
+
 ## Evidencia pendiente para ampliar la puerta
 
 1. Obtener el resumen de soporte del iPhone de prueba con modelo y build iOS
