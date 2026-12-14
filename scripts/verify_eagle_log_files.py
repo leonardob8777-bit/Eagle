@@ -216,6 +216,15 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
         if old_reset in post_retry:
             assert post_retry.count(old_reset) == 1
             post_retry = post_retry.replace(old_reset, "eagle_darksword_reset_process_lookup_cache")
+        if filename == "utils.m":
+            startup_probe = "    uint64_t t1sz_boot = xpf_gett1szboot();\n"
+            reviewed_close = (
+                "    // This startup probe only needs the resolved value. Release XPF's global\n"
+                "    // file descriptor, mapping and decompressed image before a later offset\n"
+                "    // resolution initializes XPF again.\n"
+                "    xpf_stop();\n"
+            )
+            post_retry = once(post_retry, startup_probe, startup_probe + reviewed_close)
         assert current == post_retry, "Native log source changed since its reviewed retry cut: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
