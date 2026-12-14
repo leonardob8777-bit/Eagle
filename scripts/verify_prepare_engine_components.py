@@ -124,6 +124,7 @@ struct SimulatedEngine: EaglePrepareEngine {
     // The queued operation must retain the backend selected at request time.
     manager.sbxelevate()
     manager.installPrepareEngine(SimulatedEngine("alternate"))
+    precondition(!manager.dsready)
     precondition(!manager.isASLRAvailable && manager.readASLRState() == nil)
     precondition(manager.toggleASLR() == nil && !calls.contains("alternate-aslr-read"))
     RunLoop.current.run(until: Date().addingTimeInterval(0.02))
@@ -140,6 +141,10 @@ struct SimulatedEngine: EaglePrepareEngine {
     RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     precondition(calls.contains("alternate-elevate"))
     manager.installPrepareEngine(SimulatedEngine("candidate"))
+    precondition(!manager.dsready && !manager.isASLRAvailable)
+    precondition(manager.readASLRState() == nil && manager.toggleASLR() == nil)
+    precondition(!calls.contains("candidate-aslr-read") && !calls.contains("candidate-aslr-toggle"))
+    manager.dsready = true
     precondition(manager.isASLRAvailable && manager.readASLRState() == false)
     precondition(manager.toggleASLR() == true)
     precondition(calls.contains("candidate-aslr-read") && calls.contains("candidate-aslr-toggle"))

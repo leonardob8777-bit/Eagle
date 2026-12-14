@@ -220,6 +220,9 @@ final class EagleAccessManager: ObservableObject {
     }
 
     func installPrepareEngine(_ engine: any EaglePrepareEngine) {
+        // Readiness belongs to the previous engine's verified native session.
+        // A replacement must complete Prepare before exposing its capabilities.
+        dsready = false
         prepareEngine = engine
     }
 
