@@ -40,6 +40,44 @@ extension EagleDynamicIslandCompatibility {
 }
 
 enum EagleSupportSnapshot {
+    /// Captures app-owned readiness without entering the native engine or
+    /// opening a SpringBoard session. This is useful after a failed Prepare.
+    @MainActor
+    static func runtimeText(
+        manager: EagleAccessManager,
+        version: OperatingSystemVersion,
+        simulator: Bool
+    ) -> String {
+        let prepareStage: String
+        if manager.dsrunning {
+            prepareStage = "running"
+        } else if manager.dsready {
+            prepareStage = "ready"
+        } else if manager.dsfailed {
+            prepareStage = "failed"
+        } else if manager.dsattempted {
+            prepareStage = "attempted; not ready"
+        } else {
+            prepareStage = "not attempted in this app session"
+        }
+        let renderer: String
+        if simulator {
+            renderer = "blocked [simulator]"
+        } else if EagleSpringBoardEffectIdentity.supportsRenderer(version) {
+            renderer = "version admitted; effect not checked"
+        } else {
+            renderer = "blocked by Dock/Island renderer gate"
+        }
+        return [
+            "Prepare stage: \(prepareStage)",
+            "Kernel offsets ready: \(manager.hasOffsets)",
+            "Sandbox ready: \(manager.sbxready)",
+            "SpringBoard session ready: \(manager.rcready)",
+            "Remote call safety locked: \(manager.rcSafetyLocked)",
+            "Dock/Island effect: \(renderer)",
+        ].joined(separator: "\n")
+    }
+
     static func makeText(
         defaults: UserDefaults = .standard,
         date: Date = Date()
@@ -113,10 +151,16 @@ enum EagleSupportSnapshot {
 }
 
 struct EagleSupportSnapshotCard: View {
+    @ObservedObject private var accessManager = EagleAccessManager.shared
     @State private var copied = false
 
     private var snapshot: String {
-        EagleSupportSnapshot.makeText()
+        EagleSupportSnapshot.makeText() + "\n" +
+            EagleSupportSnapshot.runtimeText(
+                manager: accessManager,
+                version: ProcessInfo.processInfo.operatingSystemVersion,
+                simulator: EagleDynamicIslandCompatibility.current.isSimulator
+            )
     }
 
     var body: some View {
