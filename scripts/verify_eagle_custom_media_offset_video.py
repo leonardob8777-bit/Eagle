@@ -10,6 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [
     "EagleSources/EagleCore/Media/EagleCustomMediaModels.swift",
+    "EagleSources/EagleCore/Networking/EagleBoundedDownloadedData.swift",
     "EagleSources/EagleAdapters/Media/EagleCustomMediaFramePackage.swift",
     "EagleSources/EagleAdapters/Media/EagleCustomMediaImport.swift",
     "scripts/verify_eagle_custom_media_offset_video.swift",

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// Reads a completed URLSession download without allocating from an untrusted length.
+/// Reads or copies an untrusted regular file without allocating from its claimed length.
 nonisolated enum EagleBoundedDownloadedData {
     private final class DownloadLimit: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         private let maximumBytes: Int64
@@ -152,6 +152,25 @@ nonisolated enum EagleBoundedDownloadedData {
         return try read(descriptor: descriptor, maximumBytes: maximumBytes)
     }
 
+    /// PhotosPicker owns its source URL only during transfer. Keep a bounded,
+    /// private copy that cannot follow a replaced source or destination link.
+    static func copyLocalFile(_ source: URL, to destination: URL, maximumBytes: Int) throws {
+        guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
+        let descriptor = Darwin.open(source.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
+        defer { _ = Darwin.close(descriptor) }
+        try Task.checkCancellation()
+        _ = try copyToOwnedTemporaryFile(
+            descriptor: descriptor, maximumBytes: maximumBytes, output: destination
+        )
+        do {
+            try Task.checkCancellation()
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+
     private static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {
         var info = stat()
         guard fstat(descriptor, &info) == 0,
@@ -182,14 +201,16 @@ nonisolated enum EagleBoundedDownloadedData {
         return data
     }
 
-    private static func copyToOwnedTemporaryFile(descriptor: Int32, maximumBytes: Int) throws -> URL {
+    private static func copyToOwnedTemporaryFile(
+        descriptor: Int32, maximumBytes: Int, output requestedOutput: URL? = nil
+    ) throws -> URL {
         var info = stat()
         guard fstat(descriptor, &info) == 0,
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
               info.st_size > 0 else { throw URLError(.cannotDecodeContentData) }
         guard info.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
 
-        let output = FileManager.default.temporaryDirectory
+        let output = requestedOutput ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("eagle-download-\(Darwin.getpid())-\(UUID().uuidString)")
         let target = Darwin.open(
             output.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,

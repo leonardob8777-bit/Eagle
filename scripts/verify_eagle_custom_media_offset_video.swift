@@ -100,6 +100,37 @@ enum OffsetVideoChecks {
         precondition(FileManager.default.fileExists(atPath: protectedSource.path))
         precondition(FileManager.default.fileExists(atPath: currentDraft.path))
 
+        let copySource = root.appendingPathComponent("copy-source.mov")
+        let copyOutput = root.appendingPathComponent("copy-output.mov")
+        let copyBytes = Data(repeating: 0x5a, count: 128 * 1024)
+        try copyBytes.write(to: copySource)
+        do {
+            try EagleBoundedDownloadedData.copyLocalFile(copySource, to: copyOutput, maximumBytes: 64 * 1024)
+            preconditionFailure("An oversized movie was copied")
+        } catch let error as URLError {
+            precondition(error.code == .dataLengthExceedsMaximum)
+        }
+        precondition(!FileManager.default.fileExists(atPath: copyOutput.path))
+        try EagleBoundedDownloadedData.copyLocalFile(copySource, to: copyOutput, maximumBytes: copyBytes.count)
+        let copiedBytes = try Data(contentsOf: copyOutput)
+        precondition(copiedBytes == copyBytes)
+        do {
+            try EagleBoundedDownloadedData.copyLocalFile(copySource, to: copyOutput, maximumBytes: copyBytes.count)
+            preconditionFailure("An existing movie destination was replaced")
+        } catch {
+            let preservedBytes = try Data(contentsOf: copyOutput)
+            precondition(preservedBytes == copyBytes)
+        }
+        let linkedSource = root.appendingPathComponent("linked-source.mov")
+        try FileManager.default.createSymbolicLink(at: linkedSource, withDestinationURL: copySource)
+        let linkedOutput = root.appendingPathComponent("linked-output.mov")
+        do {
+            try EagleBoundedDownloadedData.copyLocalFile(linkedSource, to: linkedOutput, maximumBytes: copyBytes.count)
+            preconditionFailure("A linked movie source was accepted")
+        } catch {
+            precondition(!FileManager.default.fileExists(atPath: linkedOutput.path))
+        }
+
         let source = root.appendingPathComponent("leading-gap.mov")
         try await makeVideo(at: source)
 

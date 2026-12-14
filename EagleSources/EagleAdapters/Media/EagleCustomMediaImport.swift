@@ -220,16 +220,17 @@ private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @un
             in: fm.temporaryDirectory, format: format
         )
         do {
-            try FileManager.default.copyItem(at: source, to: destination)
-            try Task.checkCancellation()
-            guard try EagleCustomMediaDecoder.regularFileSize(destination) == size else {
-                throw EagleCustomMediaError.invalidVideo
-            }
-            return Self(url: destination, format: format)
-        } catch {
-            try? FileManager.default.removeItem(at: destination)
-            throw error
+            try EagleBoundedDownloadedData.copyLocalFile(
+                source, to: destination, maximumBytes: Int(EagleCustomMediaPolicy.maxVideoInputBytes)
+            )
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            throw EagleCustomMediaError.fileTooLarge
         }
+        let movie = Self(url: destination, format: format)
+        guard try EagleCustomMediaDecoder.regularFileSize(destination) == size else {
+            throw EagleCustomMediaError.invalidVideo
+        }
+        return movie
     }
 }
 
