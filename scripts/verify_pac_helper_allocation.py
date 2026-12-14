@@ -85,8 +85,8 @@ static kern_return_t thread_terminate(mach_port_t thread) {
     return KERN_SUCCESS;
 }
 static kern_return_t mach_port_destruct(mach_port_t task, mach_port_t port,
-                                        unsigned int guard, unsigned int flags) {
-    assert(task == 1 && port == 8 && guard == 0 && flags == 0);
+                                        int srdelta, unsigned int guard) {
+    assert(task == 1 && port == 8 && srdelta == -1 && guard == 0);
     destructCalls++;
     return KERN_SUCCESS;
 }
@@ -206,3 +206,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-pac-early-") as directory:
          "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", str(source)],
         check=True, timeout=60,
     )
+
+    # The simulated Mach fixture above checks production wiring. Exercise
+    # actual local Mach rights too, so the send/dead-name behavior is observed.
+    port_source = root / "scripts/verify_pac_exception_port_rights.c"
+    port_binary = Path(directory) / "verify_port_rights"
+    subprocess.run(
+        ["xcrun", "clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
+         str(port_source), "-o", str(port_binary)],
+        check=True, timeout=60,
+    )
+    subprocess.run([str(port_binary)], check=True, timeout=20)
