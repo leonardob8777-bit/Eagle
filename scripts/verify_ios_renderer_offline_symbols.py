@@ -3,6 +3,7 @@
 
 import json
 import plistlib
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -52,7 +53,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-ios-renderer-symbols-") as direct
             "_OBJC_CLASS_$_SBSystemApertureWindow",
             "_OBJC_CLASS_$_SBSystemApertureViewController",
             "-[SBIconController iconManager]",
+            "+[SBIconController dockView]",
             "-[SBSystemApertureViewController containerBackgroundParent]",
+            "+[SBSystemApertureViewController _containerBackgroundParent]",
         },
         "SpringBoardHome": {
             "-[SBHIconManager rootFolderController]",
@@ -107,5 +110,54 @@ with tempfile.TemporaryDirectory(prefix="eagle-ios-renderer-symbols-") as direct
         raise AssertionError("A linked framework binary was accepted")
     except ValueError:
         pass
+
+    # Exercise the actual nm subprocess and its failure bounds, in addition
+    # to the injected symbol inventory above.
+    source = root / "probe.c"
+    object_file = root / "probe.o"
+    source.write_text("int eagle_probe_symbol(void) { return 1; }\n")
+    subprocess.run(["xcrun", "clang", "-c", str(source), "-o", str(object_file)],
+                   check=True, capture_output=True, timeout=30)
+    assert any("eagle_probe_symbol" in symbol
+               for symbol in probe.read_symbols(object_file))
+
+    invalid_binary = root / "invalid.bin"
+    invalid_binary.write_bytes(b"invalid")
+    try:
+        probe.read_symbols(invalid_binary)
+        raise AssertionError("A failing nm invocation was accepted")
+    except ValueError:
+        pass
+
+    oversized_binary = root / "oversized.bin"
+    with oversized_binary.open("wb") as stream:
+        stream.truncate(probe.MAX_BINARY_BYTES + 1)
+    try:
+        probe.read_symbols(oversized_binary)
+        raise AssertionError("An oversized binary was accepted")
+    except ValueError:
+        pass
+
+    output_bound = probe.MAX_NM_BYTES
+    probe.MAX_NM_BYTES = 1
+    try:
+        try:
+            probe.read_symbols(object_file)
+            raise AssertionError("Oversized nm output was accepted")
+        except ValueError:
+            pass
+    finally:
+        probe.MAX_NM_BYTES = output_bound
+
+    time_bound = probe.NM_TIMEOUT_SECONDS
+    probe.NM_TIMEOUT_SECONDS = 0
+    try:
+        try:
+            probe.read_symbols(object_file)
+            raise AssertionError("An expired nm deadline was accepted")
+        except ValueError:
+            pass
+    finally:
+        probe.NM_TIMEOUT_SECONDS = time_bound
 
 print("PASS: offline symbols distinguish candidate methods from live hosts; iOS 26 effect gates remain closed")

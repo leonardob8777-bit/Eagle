@@ -108,7 +108,9 @@ def read_symbols(path: Path) -> set[str]:
 
 
 def method_present(symbols: set[str], owner: str, selector: str) -> bool:
-    return f"-[{owner} {selector}]" in symbols or f"+[{owner} {selector}]" in symbols
+    # Dock routes traverse live objects. A class method with the same selector
+    # does not establish that an instance can answer that call.
+    return f"-[{owner} {selector}]" in symbols
 
 
 def build_report(root: Path, inspector=read_symbols) -> dict:
@@ -128,7 +130,7 @@ def build_report(root: Path, inspector=read_symbols) -> dict:
     for framework, names in symbols.items():
         for symbol in names:
             match = METHOD.fullmatch(symbol)
-            if match and match.group(3) in ISLAND_PARENT_SELECTORS:
+            if match and match.group(1) == "-" and match.group(3) in ISLAND_PARENT_SELECTORS:
                 parent_owners.append((framework, match.group(2), match.group(3)))
     parent_owners.sort()
 
