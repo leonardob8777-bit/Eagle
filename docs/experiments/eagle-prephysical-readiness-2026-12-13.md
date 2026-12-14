@@ -32,6 +32,32 @@ la comunidad ni confundir una vista previa con un efecto aplicado.
   bloquea enlaces o respaldos desconocidos. El efecto en un iPhone firmado
   todavía requiere prueba física.
 
+## Revisión del 14 de diciembre
+
+- La exportación de apps reutiliza su buffer del binario en vez de conservar
+  dos copias completas. Las páginas ausentes del fallback VM ya no exponen
+  memoria no inicializada y una página cifrada que no se puede leer detiene la
+  publicación. El [fixture thin/FAT](eagle-decrypt-valid-macho-output-2026-12-14.md)
+  ejecuta el parser y la salida reales con archivos coherentes; la
+  [protección FAT](eagle-decrypt-fat-guard-2026-12-14.md) rechaza recursión;
+  el parser también descarta tablas de comandos malformadas. El
+  [escritor](eagle-decrypt-write-safety-2026-12-14.md)
+  comprueba el destino antes de truncarlo, con pruebas de symlink, hardlink,
+  FIFO y errores de E/S. La app instalada no es la ruta de salida: se trabaja
+  sobre la copia temporal de la exportación.
+- El [mapeo VM](eagle-vm-shmem-port-2026-12-14.md) libera el derecho Mach
+  transitorio después de crear la región local. Si la caché de `RemoteCall`
+  está llena, [libera el mapeo rechazado](eagle-remotecall-cache-full-2026-12-14.md).
+  La limpieza de los 100 mapeos ya cacheados durante teardown permanece en
+  laboratorio, especialmente cuando la sesión está en cuarentena.
+- La [caracterización PAC](eagle-pac-signstate-recovery-gate-2026-12-13.md)
+  reproduce fallos de firma y de `threadsetstate` en código nativo; su puerta
+  de producción termina `BLOCKED` intencionalmente. La preflight de
+  `EXC_GUARD` y la retención del backup de kernelcache durante XPF siguen en
+  ramas aisladas: una revisión independiente encontró handlers iOS 16 sin
+  limpieza inmediata, y una ventana de cierre/carreras de archivos,
+  respectivamente. No se promovieron esos cambios a la ruta comunitaria.
+
 ## Código que falta antes de poder decir «solo queda probar»
 
 | Área | Entregable de ingeniería | Por qué no basta quitar el bloqueo |
