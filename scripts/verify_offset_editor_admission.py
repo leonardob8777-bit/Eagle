@@ -28,6 +28,11 @@ assert len(setters) == len(listed) == len(set(listed)), (len(setters), len(liste
 assert {name for _, name, _ in setters} == set(listed)
 assert len({symbol for _, _, symbol in setters}) == len(setters)
 assert SOURCE.count("EagleKernelCacheOperation.tryRun") == 2
+native_offsets = (ROOT / "EagleSources/kexploit/offsets.m").read_text()
+for bits, name, symbol in setters:
+    if name != "t1sz_boot":
+        assert f"OFFSET{bits}({symbol})" in native_offsets, (name, symbol)
+assert 'offkey("t1sz_boot")' in native_offsets
 
 globals_source = "\n".join(
     f"var {symbol}: UInt{bits} = {0x11 if name == 't1sz_boot' else 0x10}"
