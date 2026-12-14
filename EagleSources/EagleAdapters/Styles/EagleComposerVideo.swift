@@ -9,9 +9,13 @@ import UniformTypeIdentifiers
 /// bounded copy until the last importer owner goes away, including cancellation.
 nonisolated final class EagleComposerImportLease: Sendable {
     let url: URL
+    private let identity: EagleOwnedFileIdentity?
 
-    init(_ url: URL) { self.url = url }
-    deinit { try? FileManager.default.removeItem(at: url) }
+    init(_ url: URL) {
+        self.url = url
+        identity = EagleOwnedFileIdentity(regularFileAt: url)
+    }
+    deinit { identity?.removeIfOwned(at: url) }
 }
 
 nonisolated struct EagleComposerMovie: Transferable, Sendable {

@@ -20,8 +20,12 @@ nonisolated struct EagleCustomMediaPrepared: Sendable {
 
 nonisolated final class EagleCustomMediaTemporaryFile: @unchecked Sendable {
     let url: URL
-    init(_ url: URL) { self.url = url }
-    deinit { try? FileManager.default.removeItem(at: url) }
+    private let identity: EagleOwnedFileIdentity?
+    init(_ url: URL) {
+        self.url = url
+        identity = EagleOwnedFileIdentity(regularFileAt: url)
+    }
+    deinit { identity?.removeIfOwned(at: url) }
 }
 
 /// Only completed imports from this process remain live. Previous-process

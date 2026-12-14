@@ -1,6 +1,35 @@
 import Darwin
 import Foundation
 
+/// Identity of a direct file in Eagle's private temporary storage. A lease
+/// must never unlink a later occupant of the same pathname.
+nonisolated struct EagleOwnedFileIdentity: Sendable {
+    private let device: dev_t
+    private let inode: ino_t
+
+    init?(regularFileAt url: URL) {
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_nlink == 1 else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    init(_ info: stat) {
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    func removeIfOwned(at url: URL) {
+        var current = stat()
+        guard Darwin.lstat(url.path, &current) == 0,
+              current.st_dev == device,
+              current.st_ino == inode else { return }
+        _ = Darwin.unlink(url.path)
+    }
+}
+
 /// Reads or copies an untrusted regular file without allocating from its claimed length.
 nonisolated enum EagleBoundedDownloadedData {
     private final class DownloadLimit: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
@@ -270,10 +299,6 @@ nonisolated enum EagleBoundedDownloadedData {
     /// Only remove the inode created by this copy. The lstat/unlink gap cannot
     /// be made atomic here, but an already replaced path is left untouched.
     static func removeOwnedFile(_ output: URL, matching owned: stat) {
-        var current = stat()
-        guard Darwin.lstat(output.path, &current) == 0,
-              current.st_dev == owned.st_dev,
-              current.st_ino == owned.st_ino else { return }
-        _ = Darwin.unlink(output.path)
+        EagleOwnedFileIdentity(owned).removeIfOwned(at: output)
     }
 }

@@ -67,6 +67,21 @@ enum OffsetVideoChecks {
         precondition(!FileManager.default.fileExists(atPath: active.path))
         precondition(EagleCustomMediaImportDrafts.pruneOrphans(in: drafts, excluding: pickerSource) == 0)
 
+        let changedPath = EagleCustomMediaImportDrafts.destination(in: drafts, format: .mov)
+        let movedLeaseFile = drafts.appendingPathComponent("moved-lease-file.mov")
+        try Data([0xAA]).write(to: changedPath)
+        var changedLease: EagleCustomMediaTemporaryFile? = EagleCustomMediaTemporaryFile(changedPath)
+        precondition(changedLease?.url == changedPath)
+        try FileManager.default.moveItem(at: changedPath, to: movedLeaseFile)
+        try Data([0xBB]).write(to: changedPath)
+        changedLease = nil
+        let replacementBytes = try Data(contentsOf: changedPath)
+        precondition(replacementBytes == Data([0xBB]),
+                     "Media lease removed a replacement file")
+        precondition(FileManager.default.fileExists(atPath: movedLeaseFile.path))
+        try FileManager.default.removeItem(at: changedPath)
+        try FileManager.default.removeItem(at: movedLeaseFile)
+
         // A crowded tmp must bound work even when most names are unrelated.
         // Twenty old drafts ensure some candidates lie beyond a ten-entry
         // scan regardless of filesystem enumeration order.

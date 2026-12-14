@@ -46,6 +46,21 @@ enum ComposerPhotoChecks {
         precondition(panoramaImage.width == 4_096, "Wide panorama lost support")
         acceptedPanorama = nil
 
+        var replacedPhoto: EagleComposerPhoto? = try EagleComposerPhoto.importedCopy(
+            from: panorama, in: root
+        )
+        let changedPath = replacedPhoto!.url
+        let movedOwned = root.appendingPathComponent("moved-owned.img")
+        try fm.moveItem(at: changedPath, to: movedOwned)
+        let marker = Data([0xca, 0xfe])
+        try marker.write(to: changedPath)
+        replacedPhoto = nil
+        let replacement = try Data(contentsOf: changedPath)
+        precondition(replacement == marker && fm.fileExists(atPath: movedOwned.path),
+                     "Photo lease removed a replacement file")
+        try fm.removeItem(at: changedPath)
+        try fm.removeItem(at: movedOwned)
+
         let invalidDimensions = root.appendingPathComponent("too-wide.png")
         try makePNG(at: invalidDimensions, width: 40_000, height: 1)
         var wide: EagleComposerPhoto? = try EagleComposerPhoto.importedCopy(from: invalidDimensions, in: root)

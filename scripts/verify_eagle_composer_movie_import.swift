@@ -24,6 +24,20 @@ enum ComposerMovieChecks {
         movie = nil
         precondition(!fm.fileExists(atPath: copy.path), "Released movie lease retained its copy")
 
+        try bytes.write(to: source)
+        var replacedMovie: EagleComposerMovie? = try EagleComposerMovie.importedCopy(from: source, in: root)
+        let changedPath = replacedMovie!.url
+        let movedOwned = root.appendingPathComponent("moved-owned.mov")
+        try fm.moveItem(at: changedPath, to: movedOwned)
+        let marker = Data([0xca, 0xfe])
+        try marker.write(to: changedPath)
+        replacedMovie = nil
+        let replacement = try Data(contentsOf: changedPath)
+        precondition(replacement == marker && fm.fileExists(atPath: movedOwned.path),
+                     "Movie lease removed a replacement file")
+        try fm.removeItem(at: changedPath)
+        try fm.removeItem(at: movedOwned)
+
         let tooLarge = root.appendingPathComponent("too-large.mov")
         precondition(fm.createFile(atPath: tooLarge.path, contents: Data([1])))
         let handle = try FileHandle(forWritingTo: tooLarge)

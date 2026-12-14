@@ -27,10 +27,14 @@ nonisolated enum EagleWallpaperMovieError: LocalizedError {
 /// The file is removed when the last owner releases this lease.
 nonisolated final class EagleWallpaperDraftLease: Sendable {
     let url: URL
+    private let identity: EagleOwnedFileIdentity?
 
-    init(url: URL) { self.url = url }
+    init(url: URL) {
+        self.url = url
+        identity = EagleOwnedFileIdentity(regularFileAt: url)
+    }
 
-    deinit { try? FileManager.default.removeItem(at: url) }
+    deinit { identity?.removeIfOwned(at: url) }
 }
 
 nonisolated struct EagleWallpaperMovie: Transferable, Sendable {

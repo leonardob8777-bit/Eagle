@@ -46,6 +46,21 @@ import Foundation
         installerOwner = nil
         precondition(!fm.fileExists(atPath: secondURL.path))
 
+        var replacedLease: EagleWallpaperMovie? = try EagleWallpaperMovie.importedCopy(
+            from: source, draftsDirectory: drafts, legacyDirectory: legacy
+        )
+        let replacedPath = replacedLease!.url
+        let movedOwned = drafts.appendingPathComponent("moved-owned.mov")
+        try fm.moveItem(at: replacedPath, to: movedOwned)
+        try Data([0xEE]).write(to: replacedPath)
+        replacedLease = nil
+        let replacementBytes = try Data(contentsOf: replacedPath)
+        precondition(replacementBytes == Data([0xEE]),
+                     "A draft lease removed a replacement file")
+        precondition(fm.fileExists(atPath: movedOwned.path))
+        try fm.removeItem(at: replacedPath)
+        try fm.removeItem(at: movedOwned)
+
         let empty = root.appendingPathComponent("empty.mov")
         try Data().write(to: empty)
         do {
