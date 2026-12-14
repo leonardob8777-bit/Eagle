@@ -76,7 +76,6 @@ struct ContentView: View {
             }) {
                 Button("Run Exploit", action: {
                     guard !isunsupported(), !isdebugged() else { return }
-                    offsets_init()
                     mgr.run()
                 })
                 .disabled(
@@ -90,12 +89,15 @@ struct ContentView: View {
                     dlingkcache = true
 
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let loaded = EagleKernelCacheOperation.tryRun {
-                            fetchkcache() && dlkcache()
-                        } ?? false
+                        guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+                            DispatchQueue.main.async { dlingkcache = false }
+                            return
+                        }
+                        let loaded = fetchkcache() && dlkcache()
                         DispatchQueue.main.async {
                             mgr.hasOffsets = loaded
                             dlingkcache = false
+                            EagleKernelCacheOperation.finish(cacheReservation)
                         }
                     }
                 } label: {

@@ -104,9 +104,15 @@ struct EagleApp: App {
                 // The first launch does not report a change to .active, so the heartbeat starts here too.
                 EagleLikes.shared.startPresence()
                 if !isunsupported() {
-                    init_offsets()
-                    offsets_init()
-                    mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
+                    // WindowGroup can appear again while a native worker is
+                    // active. Cached XPF resolution writes shared offsets.
+                    if let cachedOffsets = EagleKernelCacheOperation.tryRun({
+                        init_offsets()
+                        offsets_init()
+                        return emergencyfixfunctiontobereplacedlateronquestionmark()
+                    }) {
+                        mgr.hasOffsets = cachedOffsets
+                    }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                     if !showingStableUpdate {

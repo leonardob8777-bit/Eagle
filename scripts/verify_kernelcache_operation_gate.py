@@ -16,9 +16,10 @@ def main() -> None:
     source = SOURCE.read_text()
     gate = declaration(source, "nonisolated enum EagleKernelCacheOperation")
     callsites = (
-        ("EagleSources/views/app/ContentView.swift", 1),
-        ("EagleSources/views/app/settings/LaboratoryToolsView.swift", 3),
-        ("EagleSources/views/new/EagleAccessView.swift", 1),
+        ("EagleSources/EagleApp.swift", 1),
+        ("EagleSources/views/app/ContentView.swift", 0),
+        ("EagleSources/views/app/settings/LaboratoryToolsView.swift", 1),
+        ("EagleSources/views/new/EagleAccessView.swift", 0),
     )
     for relative, expected in callsites:
         actual = (ROOT / relative).read_text().count("EagleKernelCacheOperation.tryRun")
@@ -49,7 +50,19 @@ import Foundation
         release.signal()
         precondition(finished.wait(timeout: .now() + 3) == .success)
         precondition(EagleKernelCacheOperation.tryRun { 8 } == 8)
-        print("PASS: concurrent kernelcache operation rejected; gate reopens after completion")
+        let reservation = EagleKernelCacheOperation.tryBegin()
+        precondition(reservation != nil)
+        precondition(EagleKernelCacheOperation.tryRun { 9 } == nil)
+        precondition(EagleKernelCacheOperation.tryBegin() == nil)
+        precondition(EagleKernelCacheOperation.owns(reservation!))
+        precondition(!EagleKernelCacheOperation.owns(UUID()))
+        EagleKernelCacheOperation.finish(UUID())
+        precondition(EagleKernelCacheOperation.tryRun { 10 } == nil,
+                     "A stale reservation cleared the active Prepare")
+        EagleKernelCacheOperation.finish(reservation!)
+        precondition(!EagleKernelCacheOperation.owns(reservation!))
+        precondition(EagleKernelCacheOperation.tryRun { 11 } == 11)
+        print("PASS: kernelcache and Prepare reservations exclude each other until completion")
     }
 }
 '''

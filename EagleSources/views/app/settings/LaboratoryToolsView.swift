@@ -98,18 +98,17 @@ struct LaboratoryToolsView: View {
                             }
                         }
                         let outcome: EagleKernelCachePublication.ImportResult
-                        if let docs = FileManager.default.urls(
+                        let cacheReservation = EagleKernelCacheOperation.tryBegin()
+                        if let cacheReservation, let docs = FileManager.default.urls(
                             for: .documentDirectory, in: .userDomainMask
                         ).first {
-                            outcome = EagleKernelCacheOperation.tryRun {
-                                EagleKernelCachePublication.importFile(
-                                    from: url,
-                                    to: docs.appendingPathComponent("kernelcache").path,
-                                    validatePublished: { dlkcache() }
-                                )
-                            } ?? .busy
+                            outcome = EagleKernelCachePublication.importFile(
+                                from: url,
+                                to: docs.appendingPathComponent("kernelcache").path,
+                                validatePublished: { dlkcache() }
+                            )
                         } else {
-                            outcome = .rejected
+                            outcome = cacheReservation == nil ? .busy : .rejected
                         }
                         if case .recoveryFailed = outcome {
                             eagle_clear_cached_kernelcache_preferences()
@@ -153,6 +152,9 @@ struct LaboratoryToolsView: View {
                                 )
                             }
                             importingkcache = false
+                            if let cacheReservation {
+                                EagleKernelCacheOperation.finish(cacheReservation)
+                            }
                         }
                     }
                 case .failure:
@@ -216,12 +218,15 @@ struct LaboratoryToolsView: View {
                         dlingkcache = true
 
                         DispatchQueue.global(qos: .userInitiated).async {
-                            let loaded = EagleKernelCacheOperation.tryRun {
-                                fetchkcache() && dlkcache()
-                            } ?? false
+                            guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+                                DispatchQueue.main.async { dlingkcache = false }
+                                return
+                            }
+                            let loaded = fetchkcache() && dlkcache()
                             DispatchQueue.main.async {
                                 mgr.hasOffsets = loaded
                                 dlingkcache = false
+                                EagleKernelCacheOperation.finish(cacheReservation)
                             }
                         }
                     } label: {

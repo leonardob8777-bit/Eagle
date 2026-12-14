@@ -2,12 +2,17 @@
 """Run the production Prepare orchestration with a suspended fake old session."""
 from pathlib import Path
 from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
+cache_gate = declaration(
+    (root / app_source_path("funcs/fetchkcache.swift")).read_text(),
+    "nonisolated enum EagleKernelCacheOperation",
+)
 
 def block(marker):
     start = source.index(marker)
@@ -20,6 +25,7 @@ def block(marker):
 
 swift = r'''
 import Foundation
+func offsets_init() { Events.shared.append("offsets.init") }
 final class Events {
     static let shared = Events()
     private let lock = NSLock()
@@ -404,6 +410,7 @@ engine_sources = "\n".join(
         app_source_path("EagleAdapters/Access/EaglePrepareStartCoordinator.swift"),
     )
 )
+engine_sources += "\n" + cache_gate
 swift = swift.replace("final class EagleAccessManager {", engine_sources + "\n@MainActor\nfinal class EagleAccessManager: EaglePrepareStartHost {")
 install_engine = block("func installPrepareEngine(")
 assert install_engine.count("prepareEngine = engine") == 1
@@ -414,8 +421,9 @@ swift += install_engine.replace(
 ) + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
 swift += block("func run(completion:") + "\n"
+swift += block("func runAfterOffsetInit(cacheReservation:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"
-swift += block("func sbxescape(completion:") + "\n"
+swift += block("func sbxescape(cacheReservation existingReservation:") + "\n"
 swift += block("func vfslistdir(path:") + "\n"
 swift += block("func vfsread(path:") + "\n"
 swift += block("func vfssize(path:") + "\n"
@@ -450,6 +458,40 @@ if scenario == "journal-unavailable" { journalAvailable = false }
 if scenario == "build-trimmed" { systemBuildInput = " 22F76\n " }
 if scenario == "build-empty" { systemBuildInput = " \n " }
 if scenario == "build-nil" { systemBuildInput = nil }
+if scenario == "host-disappeared-vfs" || scenario == "host-disappeared-sandbox" {
+    var transient: EagleAccessManager? = EagleAccessManager()
+    transient!.dsready = true
+    transient!.hasOffsets = true
+    let sandboxStage = scenario == "host-disappeared-sandbox"
+    suspendVFS = !sandboxStage
+    suspendSandbox = sandboxStage
+    var completions = 0
+    var completion: Bool?
+    if sandboxStage {
+        transient!.sbxescape { result in completions += 1; completion = result }
+    } else {
+        transient!.vfsinit { result in completions += 1; completion = result }
+    }
+    require(stageEntered.wait(timeout: .now() + 2) == .success,
+            "Native subsystem worker did not reach checkpoint")
+    require(EagleKernelCacheOperation.tryRun { true } == nil,
+            "Subsystem worker released cache admission before native return")
+    weak var releasedHost: EagleAccessManager?
+    releasedHost = transient
+    transient = nil
+    require(releasedHost == nil, "Subsystem worker retained a disappeared host")
+    stageProceed.signal()
+    let deadline = Date().addingTimeInterval(3)
+    while completion == nil && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    require(completion == false && completions == 1,
+            "Disappeared subsystem host must report failure once")
+    require(EagleKernelCacheOperation.tryRun { true } == true,
+            "Disappeared subsystem host retained cache admission")
+    print("PASS: \(scenario)")
+    return
+}
 if scenario.hasPrefix("host-disappeared-") {
     var transient: EagleAccessManager? = EagleAccessManager()
     let remote = RemoteCall()
@@ -561,11 +603,24 @@ if scenario == "vfs-not-ready" { vfsReady = false }
 if scenario == "sandbox-failure" { sandboxResult = -1 }
 suspendVFS = scenario == "vfs-pending"
 suspendSandbox = scenario == "sandbox-pending" || scenario == "sandbox-journal"
+let cacheBlocker = scenario == "cache-busy" ? EagleKernelCacheOperation.tryBegin() : nil
 var completions = 0
 manager.run {
     precondition(Thread.isMainThread, "Prepare completion must run on the main thread")
     completions += 1
     completion = $0
+}
+if scenario == "cache-busy" {
+    require(cacheBlocker != nil && completion == false && completions == 1,
+            "An active kernelcache owner must reject Prepare")
+    require(!Events.shared.all.contains("offsets.init") &&
+            !Events.shared.all.contains("armed") && !Events.shared.all.contains("ds_run"),
+            "Rejected cache admission must not initialize offsets or enter native work")
+    require(manager.sbProc === remote && manager.remoteSessions.generation == 0,
+            "Rejected cache admission must preserve the current session")
+    EagleKernelCacheOperation.finish(cacheBlocker!)
+    print("PASS: cache-busy")
+    return
 }
 if blockedRoute || scenario.hasPrefix("admission-") || scenario == "lease-reject" {
     require(completion == false && completions == 1, "Rejected request must complete synchronously once")
@@ -588,6 +643,8 @@ if blockedRoute || scenario.hasPrefix("admission-") || scenario == "lease-reject
                 !Events.shared.all.contains("lease.prepare.begin"),
                 "Native lease rejection must occur before changing attempt state")
     }
+    require(EagleKernelCacheOperation.tryRun { true } == true,
+            "Rejected Prepare retained its kernelcache reservation")
     print("PASS: \(scenario)")
     return
 }
@@ -601,6 +658,8 @@ if scenario == "state-reset" {
 }
 if scenario != "no-session" && !blockedRoute {
     require(remote.entered.wait(timeout: .now() + 2) == .success, "Old session cleanup must start")
+    require(EagleKernelCacheOperation.tryRun { true } == nil,
+            "Kernelcache work entered while Prepare still owns native state")
     require(manager.dsrunning && !manager.dsready, "Prepare must stay pending with readiness cleared during cleanup")
     require(Events.shared.all.contains("lease.prepare.begin") && !nativeLease.canConstruct,
             "Native reservation must reject a new RemoteCall during cleanup")
@@ -623,6 +682,8 @@ let deadline = Date().addingTimeInterval(3)
 while completion == nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
 require(completion != nil && !manager.dsrunning, "Completion must leave no running flag")
 require(completions == 1, "Prepare must complete once")
+require(EagleKernelCacheOperation.tryRun { true } == true,
+        "Completed Prepare did not release kernelcache admission")
 let events = Events.shared.all
 if scenario == "lab-journal" || scenario == "journal-unavailable" {
     require(completion == true && manager.dsready && manager.prepareAttemptID == nil, "Nil journal ID must preserve execution behavior")
@@ -733,6 +794,35 @@ if blockedRoute {
         require(Events.shared.all.contains("write64") && Events.shared.all.contains("write32"), "Verified writes use engine")
         rejectUnpreparedStages()
         manager.hasOffsets = true
+        if scenario == "sandbox-handoff" || scenario == "sandbox-handoff-rejected" {
+            let reservation = EagleKernelCacheOperation.tryBegin()!
+            let rejected = scenario == "sandbox-handoff-rejected"
+            if rejected { manager.hasOffsets = false }
+            suspendSandbox = !rejected
+            var sandboxCompletion: Bool?
+            var sandboxCompletions = 0
+            manager.sbxescape(cacheReservation: reservation) { result in
+                sandboxCompletions += 1
+                sandboxCompletion = result
+            }
+            if !rejected {
+                require(stageEntered.wait(timeout: .now() + 2) == .success,
+                        "Borrowed-token sandbox worker did not reach checkpoint")
+                require(EagleKernelCacheOperation.tryRun { true } == nil,
+                        "Borrowed token was released during sandbox work")
+                stageProceed.signal()
+            }
+            let sandboxDeadline = Date().addingTimeInterval(3)
+            while sandboxCompletion == nil && Date() < sandboxDeadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            }
+            require(sandboxCompletion == !rejected && sandboxCompletions == 1,
+                    "Borrowed-token sandbox completion changed")
+            require(EagleKernelCacheOperation.tryRun { true } == true,
+                    "Borrowed-token sandbox did not release admission")
+            print("PASS: \(scenario)")
+            return
+        }
         if scenario == "vfs-pending" { manager.vfsready = true }
         var vfsCompletion: Bool?
         var vfsCompletions = 0
@@ -742,6 +832,8 @@ if blockedRoute {
         }
         if suspendVFS {
             require(stageEntered.wait(timeout: .now() + 2) == .success, "VFS worker did not reach checkpoint")
+            require(EagleKernelCacheOperation.tryRun { true } == nil,
+                    "Kernelcache operation entered during VFS native work")
             require(!manager.vfsready, "Pending VFS init must clear prior ready state")
             var rival: Bool?
             manager.vfsinit { rival = $0 }
@@ -764,6 +856,8 @@ if blockedRoute {
         require(vfsCompletion == expectVFS && manager.vfsready == expectVFS && manager.vfsfailed != expectVFS, "VFS return code and readiness both matter")
         require(vfsCompletions == 1 && !manager.vfsrunning && manager.vfsprogress == 1,
                 "VFS must finish once and clear its running status")
+        require(EagleKernelCacheOperation.tryRun { true } == true,
+                "VFS completion did not release kernelcache admission")
         require(Events.shared.all.filter { $0 == "vfs_init" }.count == 1, "Only one VFS worker may enter")
         require(Events.shared.all.contains("vfs_init"), "VFS native entry is reached")
         require(manager.vfsinitlog.contains("(vfs) vfs callback"), "VFS log reaches Eagle")
@@ -807,6 +901,8 @@ if blockedRoute {
             }
             if suspendSandbox {
                 require(stageEntered.wait(timeout: .now() + 2) == .success, "Sandbox worker did not reach checkpoint")
+                require(EagleKernelCacheOperation.tryRun { true } == nil,
+                        "Kernelcache operation entered during sandbox native work")
                 require(!manager.sbxready, "Pending sandbox open must clear prior ready state")
                 var rival: Bool?
                 manager.sbxescape { rival = $0 }
@@ -829,6 +925,8 @@ if blockedRoute {
             let expectSandbox = scenario != "sandbox-failure"
             require(sandboxCompletion == expectSandbox && manager.sbxready == expectSandbox && manager.sbxfailed != expectSandbox, "Sandbox result controls readiness")
             require(sandboxCompletions == 1 && !manager.sbxrunning, "Sandbox must complete once and clear running status")
+            require(EagleKernelCacheOperation.tryRun { true } == true,
+                    "Sandbox completion did not release kernelcache admission")
             let stageEvents = Events.shared.all
             require(stageEvents.filter { $0 == "sbx_escape" }.count == 1, "Only one sandbox worker may enter")
             require(!stageEvents.contains("journal-owner:replacement"), "Sandbox completion must keep its original attempt ID")
@@ -859,11 +957,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-cleanup-qa-") as director
         "invalid-primitive", "vfs-failure", "vfs-not-ready", "sandbox-failure",
         "unknown-engine", "kernel-stage", "lab-scope-rejected", "journal-ownership",
         "vfs-pending", "sandbox-pending", "sandbox-journal", "no-route",
+        "sandbox-handoff", "sandbox-handoff-rejected",
         "admission-busy", "admission-file", "admission-vfs", "admission-sandbox",
+        "cache-busy",
         "admission-remote", "admission-fresh", "admission-native", "admission-locked",
         "state-reset", "build-trimmed", "build-empty", "build-nil", "lab-journal",
         "journal-unavailable", "host-disappeared-cleanup",
         "host-disappeared-failed-cleanup", "host-disappeared-native",
+        "host-disappeared-vfs", "host-disappeared-sandbox",
         "lease-reject", "lease-old-close-failure", "lease-bind-failure",
         "lease-finish-failure",
     ])

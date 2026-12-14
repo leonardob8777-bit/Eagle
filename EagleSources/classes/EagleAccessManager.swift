@@ -213,10 +213,29 @@ final class EagleAccessManager: ObservableObject {
     #endif
 
     func run(completion: ((Bool) -> Void)? = nil) {
+        guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+            completion?(false)
+            return
+        }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
-            host: self, completion: completion
-        )
+            host: self, onAdmitted: { offsets_init() }
+        ) { result in
+            EagleKernelCacheOperation.finish(cacheReservation)
+            completion?(result)
+        }
+    }
+
+    /// The private one-shot lab owns its journal before entering Prepare. It
+    /// reserves the cache first, initializes offsets, then hands off ownership.
+    func runAfterOffsetInit(cacheReservation: UUID, completion: ((Bool) -> Void)? = nil) {
+        EaglePrepareStartCoordinator().start(
+            admission: remoteCallAdmission, store: remoteSessions,
+            host: self
+        ) { result in
+            EagleKernelCacheOperation.finish(cacheReservation)
+            completion?(result)
+        }
     }
 
     func installPrepareEngine(_ engine: any EaglePrepareEngine) {
@@ -307,16 +326,41 @@ final class EagleAccessManager: ObservableObject {
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
+        guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+            completion?(false)
+            return
+        }
         EaglePrepareSubsystemCoordinator().initializeVFS(
-            engine: prepareEngine, host: self, completion: completion
-        )
+            engine: prepareEngine, host: self
+        ) { result in
+            EagleKernelCacheOperation.finish(cacheReservation)
+            completion?(result)
+        }
     }
 
-    func sbxescape(completion: ((Bool) -> Void)? = nil) {
+    func sbxescape(cacheReservation existingReservation: UUID? = nil,
+                   completion: ((Bool) -> Void)? = nil) {
+        let cacheReservation: UUID
+        if let existingReservation {
+            guard EagleKernelCacheOperation.owns(existingReservation) else {
+                completion?(false)
+                return
+            }
+            cacheReservation = existingReservation
+        } else {
+            guard let newReservation = EagleKernelCacheOperation.tryBegin() else {
+                completion?(false)
+                return
+            }
+            cacheReservation = newReservation
+        }
         EaglePrepareSubsystemCoordinator().openSandbox(
             engine: prepareEngine, attemptID: prepareAttemptID,
-            host: self, completion: completion
-        )
+            host: self
+        ) { result in
+            EagleKernelCacheOperation.finish(cacheReservation)
+            completion?(result)
+        }
     }
 
     func vfslistdir(path: String) -> [(name: String, isDir: Bool)]? {

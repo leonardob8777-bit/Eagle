@@ -24,6 +24,7 @@ struct EaglePrepareStartCoordinator {
         admission: EagleRemoteCallAdmission,
         store: EagleRemoteCallSessionStore,
         host: any EaglePrepareStartHost,
+        onAdmitted: () -> Void = {},
         completion: ((Bool) -> Void)?
     ) {
         // A previous VFS or sandbox worker still owns native state until its
@@ -69,6 +70,9 @@ struct EaglePrepareStartCoordinator {
         let nativeLeaseToken: UInt64 = 0
         #endif
 
+        // Native admission and route selection must precede writes to the
+        // global C offset table, including a rejected or foreign lease.
+        onAdmitted()
         resetSubsystemState(host: host)
         #if !DISABLE_REMOTECALL
         let previousRemoteCallSession = detachRemoteState(store: store, host: host)

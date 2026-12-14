@@ -8,14 +8,37 @@
 import Darwin
 import Foundation
 
-/// XPF and the app-owned cache pathname are shared across the fetch and
-/// import screens. Reject a second operation instead of racing their writes.
+/// XPF, offset initialization, and the app-owned cache pathname share native
+/// state. Keep the reservation through an asynchronous Prepare attempt rather
+/// than releasing it after offsets_init returns.
 nonisolated enum EagleKernelCacheOperation {
     private static let lock = NSLock()
+    nonisolated(unsafe) private static var owner: UUID?
+
+    static func tryBegin() -> UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard owner == nil else { return nil }
+        let token = UUID()
+        owner = token
+        return token
+    }
+
+    static func finish(_ token: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        if owner == token { owner = nil }
+    }
+
+    static func owns(_ token: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return owner == token
+    }
 
     static func tryRun<T>(_ operation: () -> T) -> T? {
-        guard lock.try() else { return nil }
-        defer { lock.unlock() }
+        guard let token = tryBegin() else { return nil }
+        defer { finish(token) }
         return operation()
     }
 }

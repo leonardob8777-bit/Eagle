@@ -338,10 +338,17 @@ struct EagleAccessView: View {
             en: "Checking compatibility",
             es: "Comprobando compatibilidad"
         ), nil)
-        offsets_init()
 
         if mgr.dsready {
-            resolveOffsetsAndOpenSandbox()
+            guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+                state = .failed(EagleLocalization.text(
+                    en: "Compatibility data is busy. Try again after the current operation finishes.",
+                    es: "Los datos de compatibilidad están ocupados. Inténtalo al terminar la operación actual."
+                ))
+                return
+            }
+            offsets_init()
+            resolveOffsetsAndOpenSandbox(cacheReservation: cacheReservation)
             return
         }
 
@@ -377,6 +384,15 @@ struct EagleAccessView: View {
             ))
             return
         }
+        // A rejected cache reservation must not consume this lab's one-shot
+        // journal record. Retain it through the native Prepare completion.
+        guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
+            state = .failed(EagleLocalization.text(
+                en: "Compatibility data is busy. Try again after the current operation finishes.",
+                es: "Los datos de compatibilidad están ocupados. Inténtalo al terminar la operación actual."
+            ))
+            return
+        }
         let beginResult = EaglePrepareAttemptJournal.begin(
             route: route.rawValue,
             machine: machine,
@@ -387,6 +403,7 @@ struct EagleAccessView: View {
         case .started(let identifier):
             attemptID = identifier
         case .alreadyRecorded:
+            EagleKernelCacheOperation.finish(cacheReservation)
             labAttemptLocked = true
             state = .failed(EagleLocalization.text(
                 en: "This private lab already recorded an attempt for this iPhone and build.",
@@ -394,6 +411,7 @@ struct EagleAccessView: View {
             ))
             return
         case .unavailable:
+            EagleKernelCacheOperation.finish(cacheReservation)
             state = .failed(EagleLocalization.text(
                 en: "Eagle could not create the durable test record, so the kernel stage was not started.",
                 es: "Eagle no pudo crear el registro duradero de la prueba, por lo que no inició la etapa del kernel."
@@ -409,6 +427,7 @@ struct EagleAccessView: View {
         EaglePrepareAttemptJournal.mark(attemptID, stage: .offsetsInitialized)
 
         if mgr.dsready {
+            EagleKernelCacheOperation.finish(cacheReservation)
             guard hasVerifiedA18LabPrimitive else {
                 EaglePrepareAttemptJournal.finish(
                     attemptID,
@@ -440,7 +459,7 @@ struct EagleAccessView: View {
         }
 
         EaglePrepareAttemptJournal.mark(attemptID, stage: .darkSwordRunning)
-        mgr.run { success in
+        mgr.runAfterOffsetInit(cacheReservation: cacheReservation) { success in
             guard success, hasVerifiedA18LabPrimitive else {
                 EaglePrepareAttemptJournal.finish(
                     attemptID,
@@ -507,9 +526,9 @@ struct EagleAccessView: View {
     }
 #endif
 
-    private func resolveOffsetsAndOpenSandbox() {
+    private func resolveOffsetsAndOpenSandbox(cacheReservation existingReservation: UUID? = nil) {
         if mgr.hasOffsets {
-            openSandbox()
+            openSandbox(cacheReservation: existingReservation)
             return
         }
 
@@ -518,14 +537,24 @@ struct EagleAccessView: View {
             es: "Obteniendo compatibilidad para tu iPhone"
         ), nil)
         DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = EagleKernelCacheOperation.tryRun {
-                fetchkcache() && dlkcache()
-            } ?? false
+            guard let cacheReservation = existingReservation ?? EagleKernelCacheOperation.tryBegin() else {
+                DispatchQueue.main.async {
+                    state = .failed(EagleLocalization.text(
+                        en: "Compatibility data is busy. Try again after the current operation finishes.",
+                        es: "Los datos de compatibilidad están ocupados. Inténtalo al terminar la operación actual."
+                    ))
+                }
+                return
+            }
+            let loaded = fetchkcache() && dlkcache()
             DispatchQueue.main.async {
                 mgr.hasOffsets = loaded
                 if loaded {
-                    openSandbox()
+                    // Transfer the same reservation through sandbox rather
+                    // than leave a window for Clear between these stages.
+                    openSandbox(cacheReservation: cacheReservation)
                 } else {
+                    EagleKernelCacheOperation.finish(cacheReservation)
                     state = .failed(EagleLocalization.text(
                         en: "Compatibility data could not be prepared.",
                         es: "No fue posible preparar los datos de compatibilidad."
@@ -535,12 +564,12 @@ struct EagleAccessView: View {
         }
     }
 
-    private func openSandbox() {
+    private func openSandbox(cacheReservation: UUID? = nil) {
         state = .preparing(EagleLocalization.text(
             en: "Opening temporary access",
             es: "Abriendo acceso temporal"
         ), nil)
-        mgr.sbxescape { success in
+        mgr.sbxescape(cacheReservation: cacheReservation) { success in
             if success {
                 state = .ready
                 onReady?()

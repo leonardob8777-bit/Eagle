@@ -50,7 +50,10 @@ struct EaglePrepareSubsystemCoordinator {
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
             let r = engine.initializeVFS()
             DispatchQueue.main.async {
-                guard let host else { return }
+                guard let host else {
+                    completion?(false)
+                    return
+                }
                 host.vfsready = engine.verifyVFS(returnCode: r)
                 if host.vfsready {
                     host.vfsfailed = false
@@ -93,7 +96,15 @@ struct EaglePrepareSubsystemCoordinator {
         DispatchQueue.global(qos: .userInitiated).async { [weak host] in
             let r = engine.openSandbox()
             DispatchQueue.main.async {
-                guard let host else { return }
+                guard let host else {
+                    EaglePrepareAttemptJournal.finish(
+                        attemptID,
+                        succeeded: false,
+                        detail: "sandbox host disappeared before verification"
+                    )
+                    completion?(false)
+                    return
+                }
                 host.sbxready = engine.verifySandbox(returnCode: r)
                 if host.sbxready {
                     host.sbxfailed = false

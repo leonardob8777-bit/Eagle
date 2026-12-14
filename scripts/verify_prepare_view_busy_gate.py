@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from verify_eagle_core_module_build import declaration
 
 
 root = Path(__file__).resolve().parents[1]
@@ -19,9 +20,15 @@ prepare_end = source.index(
 )
 busy = source[busy_start:busy_end]
 prepare = source[prepare_start:prepare_end]
+gate = declaration(
+    (root / app_source_path("funcs/fetchkcache.swift")).read_text(),
+    "nonisolated enum EagleKernelCacheOperation",
+)
 
 fixture = r'''
 import Foundation
+
+/* ACTUAL_CACHE_GATE */
 
 enum State {
     case idle
@@ -40,7 +47,13 @@ final class Manager {
     var dsready = false
     var runCount = 0
     func run(completion: @escaping (Bool) -> Void) {
+        guard let reservation = EagleKernelCacheOperation.tryBegin() else {
+            completion(false)
+            return
+        }
         runCount += 1
+        offsets_init()
+        EagleKernelCacheOperation.finish(reservation)
         completion(true)
     }
 }
@@ -67,7 +80,10 @@ func offsets_init() { offsetCalls += 1 }
     let mgr = Manager()
     @StateBox var state = State.idle
     @StateBox var sandboxCalls = 0
-    func resolveOffsetsAndOpenSandbox() { sandboxCalls += 1 }
+    func resolveOffsetsAndOpenSandbox(cacheReservation: UUID? = nil) {
+        sandboxCalls += 1
+        if let cacheReservation { EagleKernelCacheOperation.finish(cacheReservation) }
+    }
     func tap() { prepare() }
     func busy() -> Bool { isBusy }
 ''' + busy + prepare + r'''
@@ -110,7 +126,18 @@ func offsets_init() { offsetCalls += 1 }
         fresh.tap()
         precondition(offsetCalls == 1 && fresh.mgr.runCount == 1 && fresh.sandboxCalls == 1,
                      "An idle new session no longer enters Prepare")
-        print("PASS: active VFS/file/remote work blocks Prepare before offsets; idle paths remain available")
+        offsetCalls = 0
+        let reservation = EagleKernelCacheOperation.tryBegin()!
+        let busyReady = PrepareViewFixture()
+        busyReady.mgr.dsready = true
+        busyReady.tap()
+        let busyFresh = PrepareViewFixture()
+        busyFresh.tap()
+        precondition(offsetCalls == 0 && busyReady.sandboxCalls == 0 &&
+                     busyFresh.sandboxCalls == 0 && busyFresh.mgr.runCount == 0,
+                     "Active cache work reached offsets or sandbox")
+        EagleKernelCacheOperation.finish(reservation)
+        print("PASS: active native/cache work blocks Prepare before offsets; idle paths remain available")
     }
 }
 '''
@@ -118,7 +145,7 @@ func offsets_init() { offsetCalls += 1 }
 with tempfile.TemporaryDirectory(prefix="eagle-prepare-view-gate-") as folder:
     source_file = Path(folder) / "Check.swift"
     binary = Path(folder) / "check"
-    source_file.write_text(fixture)
+    source_file.write_text(fixture.replace("/* ACTUAL_CACHE_GATE */", gate))
     for flags in [[], ["-D", "DISABLE_REMOTECALL"]]:
         subprocess.run(
             ["swiftc", "-swift-version", "5", "-parse-as-library", *flags,
