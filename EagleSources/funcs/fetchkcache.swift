@@ -48,7 +48,9 @@ func syskcpath() -> String? {
     return "/private/preboot/\(hash)/System/Library/Caches/com.apple.kernelcaches/kernelcache"
 }
 
-func eagleKernelCachePath() -> String? {
+// Resolves an app-owned URL without accessing UI or mutable native state.
+// Kernelcache capture calls this from its reserved background worker.
+nonisolated func eagleKernelCachePath() -> String? {
     guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
     return docs.appendingPathComponent("kernelcache").path
 }
