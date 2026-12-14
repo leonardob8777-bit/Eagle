@@ -18,6 +18,7 @@ def main() -> None:
     video = VIDEO.read_text()
     assert "generateCGImagesAsynchronously(forTimes: times) { [weak batch]" in video
     assert "batch?.receive(" in video
+    assert "batch.armWatchdog(afterNanoseconds: 90_000_000_000)" in video
     with tempfile.TemporaryDirectory(prefix="eagle-composer-frame-batch-") as temporary:
         binary = Path(temporary) / "check"
         subprocess.run([

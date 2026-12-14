@@ -36,7 +36,9 @@ private enum FrameBatchChecks {
             batch?.receive(key: key, frame: frame, error: nil)
         }
         let frames = try await withCheckedThrowingContinuation { continuation in
-            batch.start(continuation) { generator.emit(1, 7) }
+            batch.start(continuation) { }
+            batch.armWatchdog(afterNanoseconds: 300_000_000)
+            generator.emit(1, 7)
         }
         precondition(frames == [7])
         return (weakBox, generator)
@@ -57,6 +59,7 @@ private enum FrameBatchChecks {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
                     batch.start(continuation) { counter.markStarted() }
+                    batch.armWatchdog(afterNanoseconds: 300_000_000)
                 }
             } onCancel: { batch.cancel() }
         }
@@ -76,6 +79,14 @@ private enum FrameBatchChecks {
             try await Task.sleep(nanoseconds: 100_000)
         }
         preconditionFailure("Frame request was never scheduled")
+    }
+
+    static func waitForCancellation(_ counter: FixtureCounter) async throws {
+        for _ in 0..<2_000 {
+            if counter.cancellations > 0 { return }
+            try await Task.sleep(nanoseconds: 100_000)
+        }
+        preconditionFailure("Timed-out frame generation was not cancelled")
     }
 
     static func main() async throws {
@@ -151,6 +162,63 @@ private enum FrameBatchChecks {
             preconditionFailure("All-failed request returned frames")
         } catch FixtureError.noFrames { }
 
+        let silentCounter = FixtureCounter()
+        let silent = EagleComposerFrameBatch<Int>(
+            expectedKeys: [1], fallbackError: FixtureError.noFrames,
+            cancelGeneration: { silentCounter.markCancelled() }
+        )
+        do {
+            let _: [Int] = try await withCheckedThrowingContinuation { continuation in
+                silent.start(continuation) { silentCounter.markStarted() }
+                silent.armWatchdog(afterNanoseconds: 5_000_000)
+            }
+            preconditionFailure("Silent generator returned frames")
+        } catch FixtureError.noFrames { }
+        try await waitForCancellation(silentCounter)
+        precondition(silentCounter.started == 1 && silentCounter.cancellations == 1)
+        silent.receive(key: 1, frame: 9, error: nil) // late callback
+
+        let partialCounter = FixtureCounter()
+        let partial = EagleComposerFrameBatch<Int>(
+            expectedKeys: [1, 2], fallbackError: FixtureError.noFrames,
+            cancelGeneration: { partialCounter.markCancelled() }
+        )
+        let partialFrames = try await withCheckedThrowingContinuation { continuation in
+            partial.start(continuation) {
+                partial.receive(key: 1, frame: 7, error: nil)
+            }
+            partial.armWatchdog(afterNanoseconds: 5_000_000)
+        }
+        try await waitForCancellation(partialCounter)
+        precondition(partialFrames == [7] && partialCounter.cancellations == 1)
+        partial.receive(key: 2, frame: 8, error: nil) // late callback
+
+        // A final callback may arrive at the watchdog boundary. Exactly one
+        // result must win, with at most one generator cancellation.
+        for index in 0..<64 {
+            let counter = FixtureCounter()
+            let batch = EagleComposerFrameBatch<Int>(
+                expectedKeys: [1], fallbackError: FixtureError.noFrames,
+                cancelGeneration: { counter.markCancelled() }
+            )
+            let task = Task { () throws -> [Int] in
+                try await withCheckedThrowingContinuation { continuation in
+                    batch.start(continuation) { counter.markStarted() }
+                    batch.armWatchdog(afterNanoseconds: 1_000_000)
+                }
+            }
+            let callback = Task.detached {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+                batch.receive(key: 1, frame: index, error: nil)
+            }
+            do {
+                let result = try await task.value
+                precondition(result == [index])
+            } catch FixtureError.noFrames { }
+            await callback.value
+            precondition(counter.cancellations <= 1)
+        }
+
         // The last callback and cancellation can race on separate queues.
         // The checked continuation must still be resolved exactly once.
         for index in 0..<64 {
@@ -190,6 +258,6 @@ private enum FrameBatchChecks {
         precondition(cancelledBox.value == nil,
                      "Cancelled frame request stayed retained by its generator callback")
         cancelledGenerator.emit(1, 100)
-        print("PASS: Composer frame batches handle normal inputs, duplicate/late callbacks, cancellation once and retained-callback release")
+        print("PASS: Composer frame batches handle normal inputs, duplicate/late callbacks, cancellation, silent or partial timeout, races and retained-callback release")
     }
 }

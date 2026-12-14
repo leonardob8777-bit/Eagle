@@ -204,24 +204,33 @@ nonisolated enum EagleComposerVideo {
             fallbackError: EagleComposerError.videoFrameFailed,
             cancelGeneration: { cancellation.cancel() }
         )
-        let frames = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                batch.start(continuation) {
-                    generator.generateCGImagesAsynchronously(forTimes: times) { [weak batch]
-                        requested, image, _, result, error in
-                        let key = CMTimeConvertScale(
-                            requested, timescale: 600, method: .roundHalfAwayFromZero
-                        ).value
-                        batch?.receive(
-                            key: key,
-                            frame: result == .succeeded ? image.map(CandidateFrame.init) : nil,
-                            error: error
-                        )
+        let frames: [CandidateFrame]
+        do {
+            frames = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    batch.start(continuation) {
+                        generator.generateCGImagesAsynchronously(forTimes: times) { [weak batch]
+                            requested, image, _, result, error in
+                            let key = CMTimeConvertScale(
+                                requested, timescale: 600, method: .roundHalfAwayFromZero
+                            ).value
+                            batch?.receive(
+                                key: key,
+                                frame: result == .succeeded ? image.map(CandidateFrame.init) : nil,
+                                error: error
+                            )
+                        }
                     }
+                    // Bound a missing AVFoundation callback. Preserve any frames
+                    // already decoded when the deadline expires.
+                    batch.armWatchdog(afterNanoseconds: 90_000_000_000)
                 }
+            } onCancel: {
+                batch.cancel()
             }
-        } onCancel: {
-            batch.cancel()
+        } catch {
+            try Task.checkCancellation()
+            throw error
         }
         try Task.checkCancellation()
         var best: (image: UIImage, score: Double)?
