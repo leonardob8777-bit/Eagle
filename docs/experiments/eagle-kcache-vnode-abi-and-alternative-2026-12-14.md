@@ -69,11 +69,13 @@ actual y que sigue siendo el archivo registrado en el recibo.
 
 Esta sección analiza el fallback de la base auditada. Una
 [integración posterior](eagle-kcache-no-implicit-download-2026-12-14.md)
-retiró su llamada implícita desde `dlkcache()`; la comparación sigue siendo
-relevante para una futura descarga explícita con recibo.
+retiró su llamada implícita desde `dlkcache()` y otra retiró la biblioteca del
+producto. La comparación sigue siendo relevante para una futura descarga
+explícita con recibo. Las afirmaciones en presente de la tabla describen la
+base auditada, no el producto integrado actual.
 
-Eagle ya enlaza `libgrabkernel2.dylib`; `dlkcache()` llama
-`grab_kernelcache(outpath)` si no existe cache activo. Según el
+La base auditada enlazaba `libgrabkernel2.dylib`; `dlkcache()` llamaba
+`grab_kernelcache(outpath)` si no existía cache activo. Según el
 [upstream](https://github.com/alfiecg24/libgrabkernel2), usa AppleDB para
 encontrar un IPSW/OTA y el `BuildManifest.plist` para seleccionar el
 KernelCache por `DeviceClass`. Sin embargo, los tres flujos normales hacen
@@ -91,7 +93,7 @@ no está vinculado por un hash reproducible al dylib incluido
 
 | Ruta | Qué aprovecha | Bloqueo actual |
 | --- | --- | --- |
-| `grab_kernelcache(outpath)` actual de `dlkcache()` | Descarga existente, sin tocar vnode. | Escribe el pathname activo antes de un recibo de archivo y no coteja explícitamente la imagen con la build antes de persistir offsets. |
+| `grab_kernelcache(outpath)` de la base auditada | Descarga existente, sin tocar vnode. | Escribía el pathname activo antes de un recibo de archivo y no cotejaba explícitamente la imagen con la build antes de persistir offsets. |
 | `grab_kernelcache(staging)` y después el publicador existente | Separa el archivo activo y permite `fsync`, magic, park y rename. | El `NSData` interno y la descarga ocurren antes de poder aplicar el límite; una publicación o rollback por pathname tras cerrar el descriptor sigue expuesta a sustitución. |
 | Transporte remoto acotado + publicador existente | Puede imponer tamaño, memoria, cancelación y rollback antes de publicar. | Requiere código auditado para rangos HTTP, ZIP/OTA, manifiesto, digest, board/build y fallos; no está implementado. |
 
@@ -105,13 +107,13 @@ funcionar con fallo de red sin dejar un nombre activo parcial. Eso requiere
 un transporte acotado propio o ampliar la biblioteca de manera auditada;
 su implementación actual no ofrece esa garantía.
 
-Procedencia: `libgrabkernel2` declara MIT en Eagle. Su Makefile upstream
-enlaza `libpartial.a`; el dylib incluido contiene la clase `Partial` y no
+Procedencia histórica: `libgrabkernel2` declaraba MIT en Eagle. Su Makefile upstream
+enlaza `libpartial.a`; el dylib que se incluía contenía la clase `Partial` y no
 declara dependencia dinámica de esa biblioteca. El proyecto
 [`dhinakg/partial`](https://github.com/dhinakg/partial/blob/main/LICENSE) tiene
-otro aviso MIT (copyright Dhinak G), ausente de `EagleSources/licenses`.
-Antes de incorporar o redistribuir una variante, fijar la procedencia del
-binario y conservar ambos avisos pertinentes.
+otro aviso MIT (copyright Dhinak G), ausente de `EagleSources/licenses` en la
+base auditada. Antes de incorporar o redistribuir una variante, fijar la
+procedencia del binario y conservar ambos avisos pertinentes.
 
 ## Puerta antes de conectar producción
 

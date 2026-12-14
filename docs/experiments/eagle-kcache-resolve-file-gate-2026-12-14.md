@@ -80,5 +80,5 @@ vnode y backup de la captura automática descritos en
 [corte sin descarga implícita](eagle-kcache-no-implicit-download-2026-12-14.md)
 retiró la llamada de `dlkcache()` a `grab_kernelcache` cuando falta el nombre
 activo. Los párrafos anteriores describen la base auditada antes de ese corte.
-La biblioteca sigue empaquetada mientras se revisa por separado su enlace y
-procedencia; no se añadió un nuevo descargador.
+La revisión posterior retiró además la biblioteca del enlace y del bundle,
+conservando `libxpf`; no se añadió un nuevo descargador.

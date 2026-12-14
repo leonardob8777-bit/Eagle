@@ -170,8 +170,8 @@ documenta que retener ambos vnodes requiere identidad, ABI y referencias
 comprobadas por build. El
 [preflight de archivo integrado](eagle-kcache-resolve-file-gate-2026-12-14.md)
 rechaza archivos no regulares antes de XPF y evita tratar un enlace colgante
-como ruta ausente. La descarga directa de `libgrabkernel2` aún puede dejar un
-archivo parcial y no acota el pico de memoria;
+como ruta ausente. En esa revisión, la descarga directa de `libgrabkernel2`
+podía dejar un archivo parcial y no acotaba el pico de memoria;
 Eagle tampoco coteja el IMG4 con la build antes de persistir offsets. En
 `experiment/eagle-pac-disposable-exception`, un fixture ejecutó
 `exc.m` en procesos macOS descartables y verificó mensaje, respuesta única y
@@ -203,6 +203,14 @@ reserva vigente en sus tres puntos de uso. Un motor sin esa capacidad falla
 antes de tocar el kernelcache. El inventario directo baja a 378 llamadas
 `ds_*` fuera del adaptador en 13 archivos; el contexto KRW global y
 RemoteCall aún impiden la independencia total.
+
+La [resolución sin descarga implícita](eagle-kcache-no-implicit-download-2026-12-14.md)
+falla antes de XPF si desaparece el kernelcache publicado. La biblioteca
+`libgrabkernel2` quedó sin llamadores y se retiró del enlace y del bundle;
+`libxpf` permanece. Un build limpio normal y otro privado A18 pasaron en la
+rama aislada; el verificador del Eagle.app confirmó la ausencia de la
+biblioteca y de su `LC_LOAD_DYLIB`. Esto no elimina la ventana entre el
+preflight y la apertura de XPF por pathname.
 
 ## Código que falta antes de poder decir «solo queda probar»
 

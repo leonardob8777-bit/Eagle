@@ -22,22 +22,22 @@ llegan a XPF; FAT y Mach-O legados conservan su admisión. También pasaron las
 pruebas enfocadas de arranque, importación, publicación, reserva y limpieza de
 preferencias. Estas pruebas no ejecutan XPF sobre un iPhone.
 
-`libgrabkernel2.dylib` y su encabezado permanecen en el repositorio; el
-proyecto aún configura su copia y firma en el bundle. No queda una llamada
-ejecutable a `grab_kernelcache()` en los fuentes de Eagle. No se retira la
-biblioteca en este cambio: comprobar el enlace del binario final, el paquete
-y la procedencia de la copia incluida corresponde a una revisión separada.
-El código público de la biblioteca obtiene la entrada remota completa como
-`NSData`; darle otro pathname no habría acotado su pico de memoria.
+En el primer corte, `libgrabkernel2.dylib` y su encabezado permanecían en el
+repositorio aunque ya no quedaba una llamada ejecutable a
+`grab_kernelcache()` en los fuentes de Eagle. El código público de la
+biblioteca obtiene la entrada remota completa como `NSData`; darle otro
+pathname no habría acotado su pico de memoria.
 
-**Seguimiento del 14 de diciembre:** la rama aislada
-`experiment/eagle-remove-libgrabkernel2` retira el binario y encabezado
+**Seguimiento del 14 de diciembre:** el cambio probado primero en
+`experiment/eagle-remove-libgrabkernel2` retiró el binario y encabezado
 huérfanos, su enlace, copia y firma en Xcode, y su requisito de firma en el
 empaquetador. Conserva `libxpf.dylib` y los avisos de procedencia. El
 empaquetador rechaza una copia antigua o un `LC_LOAD_DYLIB` residual; el
-verificador `verify_no_grabkernel_dependency.py` comprueba el proyecto y puede
-inspeccionar un `Eagle.app` recién compilado con `--app`. Pasó la revisión
-estática; aún falta construir y comprobar el producto de esta rama.
+verificador `verify_no_grabkernel_dependency.py` comprueba el proyecto y un
+`Eagle.app` recién compilado con `--app`. Pasaron builds limpios Release normal
+y privado A18, ambos `arm64e`; el verificador encontró `libxpf` y no encontró
+`libgrabkernel2` ni en el bundle ni en los comandos de carga. El script de IPA
+se comprobó estáticamente, pero no se creó un IPA ni se probó su firma final.
 
 La descarga explícita por firmware necesitaría selección y comprobación de
 board/build, límite de red y memoria, publicación con recibo y validación de
