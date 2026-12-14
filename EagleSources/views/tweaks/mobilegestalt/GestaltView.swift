@@ -193,19 +193,22 @@ struct GestaltView: View {
                 
                 Section(header: HeaderLabel(text: "iPadOS Features", icon: "ipad")) {
                     let cacheExtra = mgCurrentDict["CacheExtra"] as? NSMutableDictionary
+                    let trollPadBinding = mgTrollPadBinding()
                     
                     PlainToggle(text: "Allow Installing iPadOS Apps", icon: "plus.app", isOn: mgKeyBinding(["9MZ5AdH43csAUajl/dU+IQ"], type: [Int].self, defaultValue: [1], enableValue: [1, 2]))
                     PlainToggle(text: "Apple Pencil Settings", icon: "pencil", isOn: mgKeyBinding(["yhHcB0iH0d1XzPO/CFd3ow"]))
                     if UIDevice.current.userInterfaceIdiom == .pad {
                         PlainToggle(text: "Stage Manager", icon: "squares.leading.rectangle", isOn: mgKeyBinding(["qeaj75wk3HF4DwQ8qbIi7g"]))
                     }
-                    PlainToggle(text: "iPadOS UI", icon: "ipad", infoType: .warning, infoMessage: "This is a very dangerous tweak to use! If you use an alphanumeric passcode, DO NOT USE THIS TWEAK AT ALL! Please do not turn off \"Show Dock In Stage Manager\" or your device will BOOTLOOP when rotating to landscape! With these two things in mind, you may experience general instability, or other major issues such as app data randomly disappearing. But I guess some funny multitasking features that still make the device relatively unusable are cool? Whatever dude, I'm not here to tell you how to use your own device.", isOn: mgTrollPadBinding())
-                        .disabled(cacheExtra?["+3Uf0Pm5F8Xy7Onyvko0vA"] as? String != "iPhone")
+                    PlainToggle(text: "iPadOS UI", icon: "ipad", infoType: .warning, infoMessage: "This is a very dangerous tweak to use! If you use an alphanumeric passcode, DO NOT USE THIS TWEAK AT ALL! Please do not turn off \"Show Dock In Stage Manager\" or your device will BOOTLOOP when rotating to landscape! With these two things in mind, you may experience general instability, or other major issues such as app data randomly disappearing. But I guess some funny multitasking features that still make the device relatively unusable are cool? Whatever dude, I'm not here to tell you how to use your own device.", isOn: trollPadBinding ?? .constant(false))
+                        .disabled(trollPadBinding == nil || cacheExtra?["+3Uf0Pm5F8Xy7Onyvko0vA"] as? String != "iPhone")
                 }
                 
                 Section(header: HeaderLabel(text: "Internal", icon: "ant")) {
+                    let internalStuffBinding = mgInternalStuffBinding()
                     PlainToggle(text: "Internal Storage", icon: "externaldrive", isOn: mgKeyBinding(["LBJfwOEzExRxzlAnSuI7eg"]))
-                    PlainToggle(text: "Internal Features", icon: "gearshape", isOn: mgInternalStuffBinding())
+                    PlainToggle(text: "Internal Features", icon: "gearshape", isOn: internalStuffBinding ?? .constant(false))
+                        .disabled(internalStuffBinding == nil)
                     PlainToggle(text: "Metal HUD in All Apps", icon: "terminal", isOn: mgKeyBinding(["EqrsVvjcYDdxHBiQmGhAWw"]))
                 }
                 
@@ -553,12 +556,26 @@ struct GestaltView: View {
         })
     }
     
-    private func mgTrollPadBinding() -> Binding<Bool> {
+    private func cacheDataOffset(_ key: String, in data: NSMutableData) -> Int? {
+        let offset = findcachedataoff(key)
+        guard cacheDataContains(offset, in: data) else { return nil }
+        return offset
+    }
+
+    private func cacheDataContains(_ offset: Int, in data: NSMutableData) -> Bool {
+        let valueSize = MemoryLayout<Int>.size
+        return offset >= 0 && data.length >= valueSize &&
+            offset <= data.length - valueSize
+    }
+
+    private func mgTrollPadBinding() -> Binding<Bool>? {
         guard let cacheData = mgCurrentDict["CacheData"] as? NSMutableData,
                 let cacheExtra = mgCurrentDict["CacheExtra"] as? NSMutableDictionary else {
-            return State(initialValue: false).projectedValue
+            return nil
         }
-        let valueOffset = findcachedataoff("mtrAoWJ3gsq+I90ZnQ0vQw")
+        guard let valueOffset = cacheDataOffset("mtrAoWJ3gsq+I90ZnQ0vQw", in: cacheData) else {
+            return nil
+        }
         let keys = [
             "uKc7FPnEO++lVhHWHFlGbQ", // ipad
             "mG0AnH/Vy1veoqoLRAIgTA", // MedusaFloatingLiveAppCapability
@@ -574,6 +591,7 @@ struct GestaltView: View {
             }
             return false
         }, set: { enabled in
+            guard cacheDataContains(valueOffset, in: cacheData) else { return }
             if enabled {
                 Alertinator.shared.alert(title: "Warning!", body: "This is a very dangerous tweak to use! If you use an alphanumeric passcode, DO NOT USE THIS TWEAK AT ALL! Please do not turn off \"Show Dock In Stage Manager\" or your device will BOOTLOOP when rotating to landscape! With these two things in mind, you may experience general instability, or other major issues such as app data randomly disappearing. But I guess some funny multitasking features that still make the device relatively unusable are cool? Whatever dude, I'm not here to tell you how to use your own device.")
             }
@@ -611,20 +629,28 @@ struct GestaltView: View {
         )
     }
     
-    func mgInternalStuffBinding() -> Binding<Bool> {
+    func mgInternalStuffBinding() -> Binding<Bool>? {
         guard let cacheData = mgCurrentDict["CacheData"] as? NSMutableData else {
-            return State(initialValue: false).projectedValue
+            return nil
         }
         
-        let off_appleInternalInstall = findcachedataoff("EqrsVvjcYDdxHBiQmGhAWw")
-        let off_HasInternalSettingsBundle = findcachedataoff("Oji6HRoPi7rH7HPdWVakuw")
-        let off_InternalBuild = findcachedataoff("LBJfwOEzExRxzlAnSuI7eg")
+        guard let off_appleInternalInstall = cacheDataOffset("EqrsVvjcYDdxHBiQmGhAWw", in: cacheData),
+              let off_HasInternalSettingsBundle = cacheDataOffset("Oji6HRoPi7rH7HPdWVakuw", in: cacheData),
+              let off_InternalBuild = cacheDataOffset("LBJfwOEzExRxzlAnSuI7eg", in: cacheData) else {
+            return nil
+        }
         
         return Binding(
             get: {
+                guard cacheDataContains(off_appleInternalInstall, in: cacheData) else {
+                    return false
+                }
                 return cacheData.bytes.load(fromByteOffset: off_appleInternalInstall, as: Int.self) == 1
             },
             set: { enabled in
+                guard cacheDataContains(off_appleInternalInstall, in: cacheData),
+                      cacheDataContains(off_HasInternalSettingsBundle, in: cacheData),
+                      cacheDataContains(off_InternalBuild, in: cacheData) else { return }
                 cacheData.mutableBytes.storeBytes(of: enabled ? 1 : 0, toByteOffset: off_appleInternalInstall, as: Int.self)
                 cacheData.mutableBytes.storeBytes(of: enabled ? 1 : 0, toByteOffset: off_HasInternalSettingsBundle, as: Int.self)
                 cacheData.mutableBytes.storeBytes(of: enabled ? 1 : 0, toByteOffset: off_InternalBuild, as: Int.self)
