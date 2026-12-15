@@ -8,17 +8,28 @@ final class EagleStyleResourceCache {
     private let legacyDirectory: URL
     private let defaults: UserDefaults
     private let fm: FileManager
+    private let retirement: EagleStyleLegacyRetirement
     private let clearedKey = "eagle.completeStyles.cacheMigration.cleared"
     private let handledPrefix = "eagle.completeStyles.cacheMigration.handled."
     private let recordPrefix = Data("EagleStyleCacheV2\n".utf8)
     private var handledKeys = Set<String>()
     private var legacyCleared = false
+    private var retirementBackfilled = false
 
-    init(cachesDirectory: URL, defaults: UserDefaults, fileManager: FileManager = .default) {
+    init(
+        cachesDirectory: URL,
+        defaults: UserDefaults,
+        fileManager: FileManager = .default,
+        retirementDirectory: URL? = nil
+    ) {
         directory = cachesDirectory.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
         legacyDirectory = cachesDirectory.appendingPathComponent("LaraCompleteStyles", isDirectory: true)
         self.defaults = defaults
         fm = fileManager
+        retirement = EagleStyleLegacyRetirement(
+            directory: retirementDirectory ??
+                FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        )
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -34,9 +45,14 @@ final class EagleStyleResourceCache {
             markHandled(key)
             return verifiedData(at: current, maximumSize: maximumSize)
         }
+        let defaultsCleared = defaults.object(forKey: clearedKey) != nil
+        if defaultsCleared && !retirementBackfilled {
+            retirementBackfilled = retirement.establish()
+        }
         guard !legacyCleared, !handledKeys.contains(key),
-              defaults.object(forKey: clearedKey) == nil,
-              defaults.object(forKey: handledPrefix + key) == nil else { return nil }
+              !defaultsCleared,
+              defaults.object(forKey: handledPrefix + key) == nil,
+              retirement.status() == .absent else { return nil }
         // One lazy import per resource. Removal, refresh and cache eviction must
         // not bring an older copy back after this resource has been handled.
         markHandled(key)
@@ -85,6 +101,11 @@ final class EagleStyleResourceCache {
 
     @discardableResult
     func clear() -> Bool {
+        // The durable marker is committed before any cache entry is removed.
+        // If it cannot be synced, leave existing entries in place and report
+        // an incomplete clear instead of allowing legacy data to reappear.
+        guard retirement.establish() else { return false }
+        retirementBackfilled = true
         legacyCleared = true
         defaults.set(true, forKey: clearedKey)
         var complete = true
@@ -256,5 +277,89 @@ final class EagleStyleResourceCache {
 
     private func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// A zero-byte tombstone outside Caches. iOS may evict the cache directory,
+/// so preferences alone cannot retire the old Lara cache after a clear.
+private struct EagleStyleLegacyRetirement {
+    enum Status { case absent, present, blocked }
+    private enum Directory { case opened(Int32), missing, blocked }
+
+    let directory: URL
+    private let name = ".eagle-complete-styles-legacy-retired.v1"
+    private let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    func status() -> Status {
+        switch openDirectory(create: false) {
+        case .missing: return .absent
+        case .blocked: return .blocked
+        case .opened(let directoryFD):
+            defer { Darwin.close(directoryFD) }
+            let descriptor = name.withCString {
+                Darwin.openat(directoryFD, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            }
+            guard descriptor >= 0 else { return errno == ENOENT ? .absent : .blocked }
+            defer { Darwin.close(descriptor) }
+            return isValid(descriptor, in: directoryFD) ? .present : .blocked
+        }
+    }
+
+    func establish() -> Bool {
+        guard case .opened(let directoryFD) = openDirectory(create: true) else { return false }
+        defer { Darwin.close(directoryFD) }
+        var descriptor = name.withCString {
+            Darwin.openat(
+                directoryFD, $0,
+                O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                mode_t(0o600)
+            )
+        }
+        if descriptor < 0 {
+            guard errno == EEXIST else { return false }
+            descriptor = name.withCString {
+                Darwin.openat(directoryFD, $0, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            }
+        }
+        guard descriptor >= 0 else { return false }
+        let valid = isValid(descriptor, in: directoryFD)
+        let synced = valid && Darwin.fsync(descriptor) == 0
+        let closed = Darwin.close(descriptor) == 0
+        guard synced, closed, Darwin.fsync(directoryFD) == 0 else { return false }
+        return status() == .present
+    }
+
+    private func openDirectory(create: Bool) -> Directory {
+        let parentPath = directory.deletingLastPathComponent().path
+        let parent = parentPath.withCString { Darwin.open($0, directoryFlags) }
+        guard parent >= 0 else { return .blocked }
+        defer { Darwin.close(parent) }
+
+        let component = directory.lastPathComponent
+        var descriptor = component.withCString { Darwin.openat(parent, $0, directoryFlags) }
+        if descriptor < 0 {
+            guard errno == ENOENT else { return .blocked }
+            guard create else { return .missing }
+            let made = component.withCString { Darwin.mkdirat(parent, $0, mode_t(0o700)) }
+            guard made == 0 || errno == EEXIST else { return .blocked }
+            if made == 0 && Darwin.fsync(parent) != 0 { return .blocked }
+            descriptor = component.withCString { Darwin.openat(parent, $0, directoryFlags) }
+        }
+        return descriptor >= 0 ? .opened(descriptor) : .blocked
+    }
+
+    private func isValid(_ descriptor: Int32, in directoryFD: Int32) -> Bool {
+        var opened = stat()
+        var named = stat()
+        let namedResult = name.withCString {
+            Darwin.fstatat(directoryFD, $0, &named, AT_SYMLINK_NOFOLLOW)
+        }
+        return Darwin.fstat(descriptor, &opened) == 0 &&
+            namedResult == 0 &&
+            opened.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            named.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            opened.st_mode & mode_t(0o077) == 0 &&
+            opened.st_nlink == 1 && opened.st_size == 0 &&
+            named.st_dev == opened.st_dev && named.st_ino == opened.st_ino
     }
 }

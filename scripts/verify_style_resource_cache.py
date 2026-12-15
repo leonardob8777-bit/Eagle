@@ -66,6 +66,15 @@ enum CompleteStyleEngineError: Error { case cacheWriteFailed }
                 subprocess.run([str(binary), stage, str(process_root), suite], check=True, timeout=30)
         finally:
             subprocess.run([str(binary), "cleanup", str(process_root), suite], check=True, timeout=30)
+        dropped_suite = "eagle.style-resource-cache.fixture.process." + uuid.uuid4().hex
+        dropped_root = work / "process-dropped-defaults"
+        try:
+            for stage in ("clear-drop", "reload-drop"):
+                subprocess.run([str(binary), stage, str(dropped_root), dropped_suite],
+                               check=True, timeout=30)
+        finally:
+            subprocess.run([str(binary), "cleanup", str(dropped_root), dropped_suite],
+                           check=True, timeout=30)
 
 
 if __name__ == "__main__":

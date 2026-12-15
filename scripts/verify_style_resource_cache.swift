@@ -40,6 +40,14 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
     static let prefix = "eagle.completeStyles.cacheMigration.handled."
     static let suitePrefix = "eagle.style-resource-cache.fixture."
     static var cases = 0
+    static func makeCache(
+        _ root: URL, _ defaults: UserDefaults, fileManager: FileManager = .default
+    ) -> EagleStyleResourceCache {
+        EagleStyleResourceCache(
+            cachesDirectory: root, defaults: defaults, fileManager: fileManager,
+            retirementDirectory: root.appendingPathComponent("ApplicationSupport", isDirectory: true)
+        )
+    }
     nonisolated static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
@@ -88,11 +96,23 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
     }
     static func run(_ base: URL) throws {
         try scratch(base) { root, defaults in
+            let support = root.appendingPathComponent("ApplicationSupport")
+            try fm.removeItem(at: support)
+            try pair(root)
+            let cache = makeCache(root, defaults)
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "fresh install without Application Support could not import legacy cache")
+            require(!fm.fileExists(atPath: support.path),
+                    "legacy lookup created a retirement directory on a fresh install")
+            try put(neighbor, at: support.appendingPathComponent("LaraCompleteStyles/OriginalPasscode.plist"))
+            try preserved(root)
+        }
+        try scratch(base) { root, defaults in
             let reference = try ReferenceCache(directory: root.appendingPathComponent("LaraCompleteStyles"))
             try reference.save(payload, for: url)
             let expected = reference.paths(url)
             require(expected.data == paths(root, legacy: true).data, "URL key changed")
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             require(cache.verifiedData(for: url, maximumSize: payload.count) == reference.read(url), "verified import differs from frozen lookup")
             let current = paths(root, legacy: false)
             require(try Data(contentsOf: current.data) == payload && Data(contentsOf: current.digest) == Data(hash(payload).utf8), "migration changed payload/digest bytes")
@@ -116,7 +136,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                     try fm.removeItem(at: old.data); try fm.createSymbolicLink(at: old.data, withDestinationURL: backing)
                 default: break
                 }
-                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+                let cache = makeCache(root, defaults)
                 require(cache.verifiedData(for: url, maximumSize: kind == "oversized" ? 1 : 100) == nil, "invalid legacy pair became a cache hit")
                 require(!fm.fileExists(atPath: paths(root, legacy: false).data.path), "invalid pair was published")
             }
@@ -133,27 +153,27 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                     try fm.createDirectory(at: current.data.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try fm.createSymbolicLink(at: current.data, withDestinationURL: root.appendingPathComponent("absent.bin"))
                 }
-                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+                let cache = makeCache(root, defaults)
                 require(cache.verifiedData(for: url, maximumSize: 100) == (kind == "valid" ? Data([6]) : nil), "canonical authority fell back to legacy")
                 try preserved(root)
                 try fm.removeItem(at: current.data.deletingLastPathComponent())
-                require(EagleStyleResourceCache(cachesDirectory: root, defaults: defaults).verifiedData(for: url, maximumSize: 100) == nil, "eviction revived handled legacy cache")
+                require(makeCache(root, defaults).verifiedData(for: url, maximumSize: 100) == nil, "eviction revived handled legacy cache")
             }
         }
         for clearing in [false, true] {
             try scratch(base) { root, defaults in
                 try pair(root); try pair(root, url: otherURL)
-                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+                let cache = makeCache(root, defaults)
                 if clearing { cache.clear() } else { cache.remove(url) }
                 require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove/clear before first lookup revived legacy")
                 require(cache.verifiedData(for: otherURL, maximumSize: 100) == (clearing ? nil : payload), "per-resource removal retired unrelated resources or global clear failed")
                 try? fm.removeItem(at: root.appendingPathComponent("EagleCompleteStyles"))
-                require(EagleStyleResourceCache(cachesDirectory: root, defaults: defaults).verifiedData(for: url, maximumSize: 100) == nil, "recreated cache forgot retirement")
+                require(makeCache(root, defaults).verifiedData(for: url, maximumSize: 100) == nil, "recreated cache forgot retirement")
                 try preserved(root); try preserved(root, url: otherURL)
             }
         }
         try scratch(base) { root, defaults in
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             let current = paths(root, legacy: false)
             let occupied = [record(root), current.data, current.digest]
             for path in occupied {
@@ -168,7 +188,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                     "directory occupant became a cache hit")
         }
         try scratch(base) { root, defaults in
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             try cache.store(payload, for: url)
             try pair(root, legacy: false, url: otherURL)
             let folder = root.appendingPathComponent("EagleCompleteStyles")
@@ -199,7 +219,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                     "clear prevented new cache writes")
         }
         try scratch(base) { root, defaults in
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             try cache.store(payload, for: url)
             let folder = root.appendingPathComponent("EagleCompleteStyles")
             try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
@@ -212,18 +232,91 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             require(cache.verifiedData(for: url, maximumSize: 100) == nil,
                     "retry left the previous cache entry readable")
         }
+        try scratch(base) { root, defaults in
+            let cache = makeCache(root, defaults)
+            try pair(root)
+            try cache.store(payload, for: url)
+            let marker = root.appendingPathComponent("ApplicationSupport/.eagle-complete-styles-legacy-retired.v1")
+            let neighborFile = root.appendingPathComponent("neighbor.bin")
+            try fm.createSymbolicLink(at: marker, withDestinationURL: neighborFile)
+            require(!cache.clear(), "clear accepted a linked retirement marker")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "failed marker creation removed a current download")
+            require(try Data(contentsOf: neighborFile) == neighbor,
+                    "linked marker altered an unrelated file")
+            try fm.removeItem(at: marker)
+            require(cache.clear(), "clear could not retry after removing a linked marker")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "retry after linked marker revived legacy data")
+            try cache.store(Data([7]), for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
+                    "retirement marker blocked later downloads")
+        }
+        try scratch(base) { root, defaults in
+            let cache = makeCache(root, defaults)
+            try pair(root)
+            try cache.store(payload, for: url)
+            let support = root.appendingPathComponent("ApplicationSupport")
+            try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path) }
+            require(!cache.clear(), "clear reported success without a durable marker")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "failed marker creation removed a current download")
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path)
+            require(cache.clear(), "clear could not retry after storage became writable")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "retry after marker failure left the previous download")
+        }
+        try scratch(base) { root, defaults in
+            try pair(root)
+            let support = root.appendingPathComponent("ApplicationSupport")
+            try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: support.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path) }
+            let cache = makeCache(root, defaults)
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "blocked marker directory allowed legacy import")
+            require(!cache.clear(), "blocked marker directory allowed clear to report success")
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path)
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "legacy import did not recover when marker directory became readable")
+            try preserved(root)
+        }
+        try scratch(base) { root, defaults in
+            let cache = makeCache(root, defaults)
+            try pair(root)
+            try cache.store(payload, for: url)
+            let support = root.appendingPathComponent("ApplicationSupport")
+            let retained = root.appendingPathComponent("retained-support")
+            try fm.moveItem(at: support, to: retained)
+            try fm.createSymbolicLink(at: support, withDestinationURL: retained)
+            require(!cache.clear(), "linked Application Support was accepted as marker owner")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "linked marker directory caused current cache deletion")
+            require(!fm.fileExists(atPath: retained.appendingPathComponent(
+                ".eagle-complete-styles-legacy-retired.v1").path),
+                "linked marker directory wrote outside its intended location")
+            try fm.removeItem(at: support)
+            try fm.moveItem(at: retained, to: support)
+            require(cache.clear(), "clear could not retry after restoring Application Support")
+            try preserved(root)
+        }
         for marker in [global, prefix + key(url)] {
             try scratch(base, seed: [marker: "malformed-but-present"]) { root, defaults in
                 try pair(root)
-                require(EagleStyleResourceCache(cachesDirectory: root, defaults: defaults).verifiedData(for: url, maximumSize: 100) == nil, "present migration marker was ignored")
+                require(makeCache(root, defaults).verifiedData(for: url, maximumSize: 100) == nil, "present migration marker was ignored")
                 require(defaults.string(forKey: marker) == "malformed-but-present", "marker was rewritten")
+                if marker == global {
+                    require(fm.fileExists(atPath: root.appendingPathComponent(
+                        "ApplicationSupport/.eagle-complete-styles-legacy-retired.v1").path),
+                        "old global clear preference was not backfilled durably")
+                }
                 try preserved(root)
             }
         }
         try scratch(base) { root, defaults in
             try pair(root); try pair(root, url: otherURL)
             defaults.dropWrites = true
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             require(cache.verifiedData(for: url, maximumSize: 100) == payload, "discarded marker write hid a verified import")
             cache.remove(url)
             require(cache.verifiedData(for: url, maximumSize: 100) == nil, "discarded marker write revived a removed resource in-process")
@@ -235,7 +328,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             try scratch(base) { root, defaults in
                 try pair(root)
                 let injected = CacheFiles(); injected.mode = mode
-                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults, fileManager: injected)
+                let cache = makeCache(root, defaults, fileManager: injected)
                 let value = cache.verifiedData(for: url, maximumSize: 100)
                 switch mode {
                 case .winner: require(value == Data([4, 5]), "competing valid pair was overwritten or ignored")
@@ -243,17 +336,17 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                 }
                 try preserved(root)
                 try? fm.removeItem(at: root.appendingPathComponent("EagleCompleteStyles"))
-                require(EagleStyleResourceCache(cachesDirectory: root, defaults: defaults).verifiedData(for: url, maximumSize: 100) == nil, "failed/competing import remained eligible later")
+                require(makeCache(root, defaults).verifiedData(for: url, maximumSize: 100) == nil, "failed/competing import remained eligible later")
             }
         }
         try scratch(base) { root, defaults in
             try pair(root, legacy: false)
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             let replacement = Data([9, 8, 7])
             try cache.store(replacement, for: url)
             require(cache.verifiedData(for: url, maximumSize: 100) == replacement, "replacement record did not become authoritative")
             require(try Data(contentsOf: paths(root, legacy: false).data) == payload, "replacement changed the previous pair")
-            let reloaded = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let reloaded = makeCache(root, defaults)
             require(reloaded.verifiedData(for: url, maximumSize: 100) == replacement, "new record did not survive reinitialization")
             let second = Data([6, 5, 4, 3])
             try cache.store(second, for: url)
@@ -268,7 +361,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
         }
         for existingRecord in [false, true] {
             try scratch(base) { root, defaults in
-                let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+                let cache = makeCache(root, defaults)
                 if existingRecord { try cache.store(payload, for: url) }
                 else { try pair(root, legacy: false) }
                 let folder = root.appendingPathComponent("EagleCompleteStyles")
@@ -281,7 +374,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
         }
         try scratch(base) { root, defaults in
             try pair(root)
-            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let cache = makeCache(root, defaults)
             let folder = root.appendingPathComponent("EagleCompleteStyles")
             try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
             defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
@@ -292,9 +385,16 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
     }
     static func process(_ stage: String, root: URL, suite: String) throws {
         require(suite.hasPrefix(suitePrefix), "refusing nonfixture defaults")
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults: UserDefaults
+        if stage == "clear-drop" {
+            let lossy = CacheDefaults(suiteName: suite)!
+            lossy.dropWrites = true
+            defaults = lossy
+        } else {
+            defaults = UserDefaults(suiteName: suite)!
+        }
         if stage == "cleanup" { defaults.removePersistentDomain(forName: suite); return }
-        let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+        let cache = makeCache(root, defaults)
         if stage == "import" {
             try put(neighbor, at: root.appendingPathComponent("neighbor.bin"))
             try put(neighbor, at: root.appendingPathComponent("ApplicationSupport/LaraCompleteStyles/OriginalPasscode.plist"))
@@ -309,6 +409,29 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             require(cache.verifiedData(for: url, maximumSize: 100) == nil && cache.verifiedData(for: otherURL, maximumSize: 100) == nil, "process restart/eviction revived legacy cache")
             try cache.store(Data([7]), for: url)
             require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]), "clear prevented new downloads from being cached")
+        } else if stage == "clear-drop" {
+            try put(neighbor, at: root.appendingPathComponent("neighbor.bin"))
+            try put(neighbor, at: root.appendingPathComponent("ApplicationSupport/LaraCompleteStyles/OriginalPasscode.plist"))
+            try pair(root); try pair(root, url: otherURL)
+            require(cache.clear(), "clear failed before a preferences write was dropped")
+            require(defaults.object(forKey: global) == nil, "fixture did not drop preferences writes")
+            let marker = root.appendingPathComponent("ApplicationSupport/.eagle-complete-styles-legacy-retired.v1")
+            let markerAttributes = try fm.attributesOfItem(atPath: marker.path)
+            require(fm.fileExists(atPath: marker.path) &&
+                    (markerAttributes[.size] as? NSNumber)?.intValue == 0,
+                    "durable marker was not created in Application Support")
+            require(!fm.fileExists(atPath: root.appendingPathComponent(
+                "EagleCompleteStyles/.eagle-complete-styles-legacy-retired.v1").path),
+                "retirement marker was placed in evictable Caches")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "legacy data returned during the clear process")
+        } else if stage == "reload-drop" {
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil &&
+                    cache.verifiedData(for: otherURL, maximumSize: 100) == nil,
+                    "legacy cache reappeared after preferences lost the clear marker")
+            try cache.store(Data([7]), for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
+                    "durable retirement blocked a new download")
         } else { preconditionFailure("Unknown fixture stage") }
         try preserved(root); try preserved(root, url: otherURL)
         require(defaults.synchronize(), "fixture preferences failed to synchronize")
