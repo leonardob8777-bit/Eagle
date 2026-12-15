@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Characterize the current Dock Restore false success without a native call.
+"""Check Dock Restore transport status without a native SpringBoard call.
 
 The fixture extracts the production remove/reset helpers and the early restore
-branch of eagle_aura_install_dock. A fake main-thread transport can acknowledge
-or drop removeFromSuperview while leaving Eagle's tagged views attached.
+branch of eagle_aura_install_dock. A fake main-thread transport can acknowledge,
+drop, or fail to read the existing lookup. Acknowledged no-op removal remains
+outside this transport-only test's guarantee.
 """
 
 from pathlib import Path
@@ -16,6 +17,13 @@ from verify_eagle_core_module_build import declaration
 
 root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("kexploit/pe/rc.m")).read_text()
+main_msg = declaration(source, "static uint64_t eagle_main_msg(")
+assert main_msg.index("lastMainDispatchSucceeded = false;") < main_msg.index(
+    "if (!proc || !proc.creatingExtraThread")
+assert main_msg.index("lastMainReturnReadSucceeded = false;") < main_msg.index(
+    "if (!proc || !proc.creatingExtraThread")
+assert "[proc remoteRead:scratch to:&result size:sizeof(result)]" in main_msg
+assert "lastMainReturnReadSucceeded =" in main_msg
 remove_marker = next(marker for marker in (
     "static void eagle_aura_remove_dock_overlay(",
     "static bool eagle_aura_remove_dock_overlay(",
@@ -49,8 +57,18 @@ fixture = r'''#import <Foundation/Foundation.h>
 static const NSInteger kEagleDockAuraTag = 1001;
 static const NSInteger kEagleDockAuraGlowTag = 1002;
 static bool present[2];
+static bool lookupSucceeds;
+static bool lookupReadSucceeds;
 static bool sendSucceeds;
 static bool removeMutates;
+static unsigned lookupCount;
+static unsigned removeCount;
+
+static struct {
+    RemoteCall *proc;
+    bool lastMainDispatchSucceeded;
+    bool lastMainReturnReadSucceeded;
+} gEagleRuntimeCache;
 
 static void eagle_aura_trace(const char *stage, const char *format, ...) {
     (void)stage; (void)format;
@@ -64,8 +82,15 @@ static bool eagle_is_dock_gallery_mode(int mode) {
 static uint64_t eagle_main_msg(RemoteCall *proc, uint64_t object,
                                const char *selectorName, uint64_t a0,
                                uint64_t a1, uint64_t a2, uint64_t a3) {
-    (void)proc; (void)object; (void)a1; (void)a2; (void)a3;
+    (void)object; (void)a1; (void)a2; (void)a3;
+    gEagleRuntimeCache.proc = proc;
+    gEagleRuntimeCache.lastMainDispatchSucceeded = false;
+    gEagleRuntimeCache.lastMainReturnReadSucceeded = false;
     if (strcmp(selectorName, "viewWithTag:") == 0) {
+        lookupCount++;
+        gEagleRuntimeCache.lastMainDispatchSucceeded = lookupSucceeds;
+        gEagleRuntimeCache.lastMainReturnReadSucceeded = lookupReadSucceeds;
+        if (!lookupSucceeds || !lookupReadSucceeds) return 0;
         if (a0 == (uint64_t)kEagleDockAuraTag) return present[0] ? 1001 : 0;
         if (a0 == (uint64_t)kEagleDockAuraGlowTag) return present[1] ? 1002 : 0;
     }
@@ -75,10 +100,12 @@ static bool eagle_main_send(RemoteCall *proc, uint64_t object,
                             const char *selectorName, uint64_t a0,
                             uint64_t a1, uint64_t a2, uint64_t a3) {
     (void)proc; (void)a0; (void)a1; (void)a2; (void)a3;
-    if (strcmp(selectorName, "removeFromSuperview") == 0 &&
-        sendSucceeds && removeMutates) {
-        if (object == 1001) present[0] = false;
-        if (object == 1002) present[1] = false;
+    if (strcmp(selectorName, "removeFromSuperview") == 0) {
+        removeCount++;
+        if (sendSucceeds && removeMutates) {
+            if (object == 1001) present[0] = false;
+            if (object == 1002) present[1] = false;
+        }
     }
     return sendSucceeds;
 }
@@ -100,25 +127,49 @@ int main(void) {
     @autoreleasepool {
         RemoteCall *proc = [RemoteCall new];
         proc.healthy = YES;
+        lookupSucceeds = true;
+        lookupReadSucceeds = true;
         present[0] = present[1] = true;
         sendSucceeds = true;
         removeMutates = true;
         check(eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
               "ordinary restore succeeds");
         check(!present[0] && !present[1], "ordinary restore detaches both overlays");
+        check(lookupCount == 2 && removeCount == 2,
+              "ordinary restore preserves two lookups and two removals");
 
         present[0] = present[1] = true;
         sendSucceeds = false;
         removeMutates = false;
-        check(eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
-              "current branch reports success after failed remove");
+        lookupCount = removeCount = 0;
+        check(!eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
+              "failed removal is not reported as Restore success");
         check(present[0] && present[1], "failed transport left overlays attached");
+        check(lookupCount == 2 && removeCount == 2,
+              "failed removals still attempt both tags");
+
+        sendSucceeds = true;
+        lookupSucceeds = false;
+        lookupCount = removeCount = 0;
+        check(!eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
+              "failed lookup is not treated as absent overlay");
+        check(lookupCount == 2 && removeCount == 0,
+              "failed lookups do not attempt removal");
+
+        lookupSucceeds = true;
+        lookupReadSucceeds = false;
+        lookupCount = removeCount = 0;
+        check(!eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
+              "failed return read is not treated as absent overlay");
+        check(lookupCount == 2 && removeCount == 0,
+              "failed return reads do not attempt removal");
 
         present[0] = present[1] = true;
+        lookupReadSucceeds = true;
         sendSucceeds = true;
         removeMutates = false;
         check(eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
-              "current branch reports success after no-op remove");
+              "acknowledged no-op still reports transport success");
         check(present[0] && present[1], "acknowledged no-op left overlays attached");
 
         for (int remaining = 0; remaining < 2; remaining++) {
@@ -127,15 +178,18 @@ int main(void) {
             sendSucceeds = true;
             removeMutates = false;
             check(eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
-                  "current branch reports success with either tag still attached");
+                  "acknowledged no-op remains outside transport verification");
         }
 
         present[0] = present[1] = false;
         sendSucceeds = true;
         removeMutates = true;
+        lookupCount = removeCount = 0;
         check(eagle_aura_install_dock(proc, 99, 0, 0, 0, NULL, 0, 0, 0),
               "idempotent Restore succeeds when tags already absent");
-        printf("PASS: characterized current false Restore success under failed/no-op removal; no SpringBoard call\n");
+        check(lookupCount == 2 && removeCount == 0,
+              "idempotent Restore performs no removals");
+        printf("PASS: Dock Restore rejects transport failures and preserves idempotence; acknowledged no-op unverified\n");
     }
     return 0;
 }
