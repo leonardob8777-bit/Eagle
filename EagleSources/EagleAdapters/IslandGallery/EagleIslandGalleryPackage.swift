@@ -89,7 +89,12 @@ nonisolated struct EagleIslandLiveFrameReceipt: Sendable {
 nonisolated enum EagleIslandGalleryPackage {
     enum CacheCommitError: Error {
         case recoveryFailed(backup: URL, original: Error, recovery: Error)
+        case preservationLimitReached
+        case cacheEnumerationLimitReached
+        case occupiedPathChanged(preserved: URL)
     }
+
+    private static let cacheCommitLock = NSLock()
 
     static func prepare(
         theme: EagleIslandGalleryTheme? = nil,
@@ -192,49 +197,145 @@ nonisolated enum EagleIslandGalleryPackage {
             }
             guard validFrames(in: staging, manifest: manifest) else { throw URLError(.cannotDecodeContentData) }
             try Task.checkCancellation()
-            // Keep the old cache recoverable until the staged frames are in
-            // place. A failed move must not turn an offline Gallery into an
-            // empty one. The backup stays intact if recovery itself fails.
-            var backup: URL?
-            if fm.fileExists(atPath: destination.path) {
-                let previous = root.appendingPathComponent(
-                    ".previous-\(themeID)-\(UUID().uuidString)", isDirectory: true
-                )
-                try fm.moveItem(at: destination, to: previous)
-                backup = previous
-            }
-            do {
-                try fm.moveItem(at: staging, to: destination)
-            } catch {
-                if let previous = backup {
-                    do {
-                        try fm.moveItem(at: previous, to: destination)
-                    } catch let recovery {
-                        throw CacheCommitError.recoveryFailed(
-                            backup: previous, original: error, recovery: recovery
-                        )
-                    }
+            return try cacheCommitLock.withLock {
+                try Task.checkCancellation()
+                // Another preparation may have published the same verified cache
+                // while this package was downloading. Keep that cache and let the
+                // staged duplicate be removed by its deferred cleanup.
+                if validFrames(in: destination, manifest: manifest) {
+                    return EagleIslandLiveFrameReceipt(directory: destination,
+                                                       frameSHA256: manifest.frameSHA256)
                 }
-                throw error
-            }
-            do {
-                try manifestData.write(to: savedManifest, options: .atomic)
-            } catch {
-                if let previous = backup {
-                    do {
-                        try fm.moveItem(at: destination, to: staging)
-                        try fm.moveItem(at: previous, to: destination)
-                    } catch let recovery {
-                        throw CacheCommitError.recoveryFailed(
-                            backup: previous, original: error, recovery: recovery
-                        )
-                    }
+                // Keep any occupied canonical path recoverable. It may be a
+                // foreign file, directory or symlink, not an Eagle cache. A
+                // successful replacement therefore retains it instead of
+                // deleting it after publishing the verified frames.
+                var backup: URL?
+                var occupant = stat()
+                func backupStillMatches(_ url: URL) -> Bool {
+                    var current = stat()
+                    return url.path.withCString({ Darwin.lstat($0, &current) }) == 0 &&
+                        current.st_dev == occupant.st_dev &&
+                        current.st_ino == occupant.st_ino &&
+                        current.st_mode & mode_t(S_IFMT) == occupant.st_mode & mode_t(S_IFMT)
                 }
-                throw error
+                let occupied = destination.path.withCString { Darwin.lstat($0, &occupant) }
+                if occupied == 0 {
+                    // Bound retained cache growth without reading any occupant.
+                    // The root is in Caches, but it can contain user data through
+                    // another writer with access to this app's container.
+                    let rootFD = root.path.withCString {
+                        Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    }
+                    guard rootFD >= 0 else { throw CocoaError(.fileReadUnknown) }
+                    defer { _ = Darwin.close(rootFD) }
+                    var openedRoot = stat()
+                    guard Darwin.fstat(rootFD, &openedRoot) == 0,
+                          openedRoot.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    let scanFD = Darwin.dup(rootFD)
+                    guard scanFD >= 0 else { throw CocoaError(.fileReadUnknown) }
+                    guard let stream = Darwin.fdopendir(scanFD) else {
+                        _ = Darwin.close(scanFD)
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    defer { _ = Darwin.closedir(stream) }
+                    let preservedPrefix = ".preserved-\(themeID)-v\(manifest.version)-"
+                    let previousPrefix = ".previous-\(themeID)-"
+                    var scanned = 0
+                    var retained = 0
+                    while true {
+                        errno = 0
+                        guard let entry = Darwin.readdir(stream) else {
+                            guard errno == 0 else { throw CocoaError(.fileReadUnknown) }
+                            break
+                        }
+                        scanned += 1
+                        guard scanned <= 4096 else {
+                            log("(island) cache scan limit reached; occupied destination unchanged")
+                            throw CacheCommitError.cacheEnumerationLimitReached
+                        }
+                        let name = withUnsafePointer(to: &entry.pointee.d_name.0) { String(cString: $0) }
+                        let preservedSuffix = name.hasPrefix(preservedPrefix)
+                            ? String(name.dropFirst(preservedPrefix.count)) : nil
+                        let previousSuffix = name.hasPrefix(previousPrefix)
+                            ? String(name.dropFirst(previousPrefix.count)) : nil
+                        if let suffix = preservedSuffix ?? previousSuffix,
+                           UUID(uuidString: suffix)?.uuidString == suffix {
+                            retained += 1
+                        }
+                        guard retained < 8 else {
+                            log("(island) preserved cache limit reached; occupied destination unchanged")
+                            throw CacheCommitError.preservationLimitReached
+                        }
+                    }
+                    try Task.checkCancellation()
+                    var namedRoot = stat()
+                    guard root.path.withCString({ Darwin.lstat($0, &namedRoot) }) == 0,
+                          namedRoot.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                          namedRoot.st_dev == openedRoot.st_dev,
+                          namedRoot.st_ino == openedRoot.st_ino else {
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    let previous = root.appendingPathComponent(
+                        ".preserved-\(themeID)-v\(manifest.version)-\(UUID().uuidString)",
+                        isDirectory: true
+                    )
+                    try fm.moveItem(at: destination, to: previous)
+                    guard backupStillMatches(previous) else {
+                        // A different object was moved. Do not move it again or
+                        // publish over the now empty canonical path. Eagle
+                        // leaves the named path alone and reports it for review.
+                        log("(island) occupied cache identity changed during preservation")
+                        throw CacheCommitError.occupiedPathChanged(preserved: previous)
+                    }
+                    backup = previous
+                } else if errno != ENOENT {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                do {
+                    try fm.moveItem(at: staging, to: destination)
+                } catch {
+                    if let previous = backup {
+                        guard backupStillMatches(previous) else {
+                            log("(island) preserved cache identity changed before publish rollback")
+                            throw CacheCommitError.occupiedPathChanged(preserved: previous)
+                        }
+                        do {
+                            try fm.moveItem(at: previous, to: destination)
+                        } catch let recovery {
+                            throw CacheCommitError.recoveryFailed(
+                                backup: previous, original: error, recovery: recovery
+                            )
+                        }
+                    }
+                    throw error
+                }
+                do {
+                    try manifestData.write(to: savedManifest, options: .atomic)
+                } catch {
+                    if let previous = backup {
+                        guard backupStillMatches(previous) else {
+                            log("(island) preserved cache identity changed before manifest rollback")
+                            throw CacheCommitError.occupiedPathChanged(preserved: previous)
+                        }
+                        do {
+                            try fm.moveItem(at: destination, to: staging)
+                            try fm.moveItem(at: previous, to: destination)
+                        } catch let recovery {
+                            throw CacheCommitError.recoveryFailed(
+                                backup: previous, original: error, recovery: recovery
+                            )
+                        }
+                    }
+                    throw error
+                }
+                // A successful publish leaves the old occupant under .preserved.
+                // Caches can be purged by iOS; Eagle never silently deletes it.
+                return EagleIslandLiveFrameReceipt(directory: destination,
+                                                   frameSHA256: manifest.frameSHA256)
             }
-            if let backup { try? fm.removeItem(at: backup) }
-            return EagleIslandLiveFrameReceipt(directory: destination,
-                                               frameSHA256: manifest.frameSHA256)
         }
         return try await withTaskCancellationHandler {
             try await worker.value

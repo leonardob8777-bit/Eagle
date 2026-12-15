@@ -91,28 +91,48 @@ def verify_texts(media, package):
     # deliberately recoverable cache swap. Its failure paths run below.
     declaration = '''    enum CacheCommitError: Error {
         case recoveryFailed(backup: URL, original: Error, recovery: Error)
+        case preservationLimitReached
+        case cacheEnumerationLimitReached
+        case occupiedPathChanged(preserved: URL)
     }
+
+    private static let cacheCommitLock = NSLock()
 
 '''
     try:
-        start = package.index("            // Keep the old cache recoverable")
-        end = package.index("            return EagleIslandLiveFrameReceipt(", start)
+        start = package.index("            return try cacheCommitLock.withLock {")
+        end_marker = "            }\n        }\n        return try await withTaskCancellationHandler"
+        end = package.index(end_marker, start) + len("            }\n")
     except ValueError as error:
         raise AssertionError("Package publication boundary changed") from error
     swap = package[start:end]
+    assert hashlib.sha256(swap.encode()).hexdigest() == (
+        "0a28c86f5df4676ea53260c7c6ae5b9f11ff6005a8b95e0012cfb7413b525901"
+    ), "Occupied cache preservation changed outside its reviewed boundary"
     for required in [
+        "if validFrames(in: destination, manifest: manifest)",
+        "Darwin.lstat($0, &occupant)",
+        "Darwin.fstat(rootFD, &openedRoot)",
+        "scanned <= 4096",
+        "retained < 8",
+        ".preserved-\\(themeID)-v\\(manifest.version)-",
+        "backupStillMatches(previous)",
+        "CacheCommitError.occupiedPathChanged(preserved: previous)",
         "try fm.moveItem(at: destination, to: previous)",
         "try fm.moveItem(at: staging, to: destination)",
         "try fm.moveItem(at: previous, to: destination)",
         "try manifestData.write(to: savedManifest, options: .atomic)",
         "CacheCommitError.recoveryFailed(",
-        "if let backup { try? fm.removeItem(at: backup) }",
     ]:
         assert required in swap, f"Cache recovery lost: {required}"
+    assert "removeItem(at: backup)" not in swap
     baseline_swap = '''            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.moveItem(at: staging, to: destination)
             try manifestData.write(to: savedManifest, options: .atomic)
+            return EagleIslandLiveFrameReceipt(directory: destination,
+                                               frameSHA256: manifest.frameSHA256)
 '''
+    package = package[:start] + baseline_swap + package[end:]
     # The production preparer now returns the manifest's verified frame
     # receipt to Apply. Normalize only that additional return value when
     # comparing the preexisting package/cache behavior to the public source.
@@ -172,7 +192,6 @@ def verify_texts(media, package):
     canonical = canonical.replace(
         "                  EagleIslandPNGHeader.isExpectedFrame(data),\n", "", 1
     )
-    canonical = canonical[:canonical.index("            // Keep the old cache recoverable")] + baseline_swap + canonical[canonical.index("            return destination", canonical.index("            // Keep the old cache recoverable")):]
     assert canonical == PREFIX + injected_block() + "\n}\n", "Package differs beyond intentional cache swap"
 
 

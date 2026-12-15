@@ -39,17 +39,32 @@ nonisolated final class TestFiles: FileManager {
             events.append("move.stage")
         }
         if scenario == "move-fails" { throw CocoaError(.fileWriteNoPermission) }
-        if ["stage-publish-fails", "recovery-fails"].contains(scenario) &&
+        if ["stage-publish-fails", "recovery-fails", "occupied-file-stage-fails"].contains(scenario) &&
            srcURL.lastPathComponent.hasPrefix(".island-") &&
            dstURL.lastPathComponent == "singularity-live-v1" {
             throw CocoaError(.fileWriteNoPermission)
         }
         if scenario == "recovery-fails" &&
-           srcURL.lastPathComponent.hasPrefix(".previous-singularity-live-") &&
+           srcURL.lastPathComponent.hasPrefix(".preserved-singularity-live-v1-") &&
            dstURL.lastPathComponent == "singularity-live-v1" {
             throw CocoaError(.fileWriteNoPermission)
         }
         try super.moveItem(at: srcURL, to: dstURL)
+        if scenario == "occupied-identity-swap" &&
+           srcURL.lastPathComponent == "singularity-live-v1" &&
+           dstURL.lastPathComponent.hasPrefix(".preserved-singularity-live-v1-") {
+            try super.moveItem(at: dstURL, to: root.appendingPathComponent("spare-original"))
+            try Data("replacement".utf8).write(to: dstURL)
+        }
+        if scenario == "occupied-manifest-identity-swap" &&
+           srcURL.lastPathComponent.hasPrefix(".island-") &&
+           dstURL.lastPathComponent == "singularity-live-v1" {
+            let retained = try super.contentsOfDirectory(
+                at: dstURL.deletingLastPathComponent(), includingPropertiesForKeys: nil
+            ).first { $0.lastPathComponent.hasPrefix(".preserved-singularity-live-v1-") }!
+            try super.moveItem(at: retained, to: root.appendingPathComponent("spare-manifest-original"))
+            try Data("replacement".utf8).write(to: retained)
+        }
     }
 }
 
@@ -120,6 +135,39 @@ nonisolated struct Result: Equatable {
                 try Data("foreign".utf8).write(to: destination)
             }
         }
+        if ["occupied-file", "occupied-file-stage-fails", "occupied-cap", "occupied-cap-legacy",
+            "occupied-identity-swap",
+            "occupied-manifest-identity-swap",
+            "occupied-cancel-download"].contains(scenario) {
+            try Data("foreign file".utf8).write(to: destination)
+        }
+        if ["occupied-directory", "occupied-directory-manifest-fails"].contains(scenario) {
+            try fm.createDirectory(at: destination, withIntermediateDirectories: false)
+            try Data("foreign directory".utf8).write(to: destination.appendingPathComponent("foreign.txt"))
+        }
+        if ["occupied-symlink", "occupied-dangling-symlink"].contains(scenario) {
+            let outside = cache.appendingPathComponent("outside", isDirectory: true)
+            if scenario == "occupied-symlink" {
+                try fm.createDirectory(at: outside, withIntermediateDirectories: false)
+                try Data("foreign target".utf8).write(to: outside.appendingPathComponent("foreign.txt"))
+            }
+            try fm.createSymbolicLink(at: destination, withDestinationURL: outside)
+        }
+        if scenario == "occupied-cap" || scenario == "occupied-cap-legacy" {
+            for index in 0..<(scenario == "occupied-cap" ? 8 : 7) {
+                let retained = cache.appendingPathComponent(
+                    ".preserved-singularity-live-v1-00000000-0000-0000-0000-\(String(format: "%012d", index))"
+                )
+                try fm.createDirectory(at: retained, withIntermediateDirectories: false)
+            }
+            if scenario == "occupied-cap-legacy" {
+                try fm.createDirectory(
+                    at: cache.appendingPathComponent(
+                        ".previous-singularity-live-00000000-0000-0000-0000-000000000001"
+                    ), withIntermediateDirectories: false
+                )
+            }
+        }
         if scenario == "cache-oversize" {
             var oversized = fixtureManifest
             oversized.append(Data(repeating: 32, count: 32 * 1024 + 1 - oversized.count))
@@ -129,7 +177,8 @@ nonisolated struct Result: Equatable {
             try fm.createSymbolicLink(at: saved, withDestinationURL: fixture.appendingPathComponent("manifest.json"))
         }
         if scenario == "bad-cache" { try Data("bad".utf8).write(to: saved) }
-        if ["save-fails", "save-fails-with-cache"].contains(scenario) {
+        if ["save-fails", "save-fails-with-cache", "occupied-directory-manifest-fails",
+            "occupied-manifest-identity-swap"].contains(scenario) {
             try fm.createDirectory(at: saved, withIntermediateDirectories: false)
         }
         if ["cache-hit", "cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace", "move-fails", "stage-publish-fails", "recovery-fails", "save-fails-with-cache"].contains(scenario) {
@@ -165,7 +214,13 @@ nonisolated struct Result: Equatable {
             if scenario == "download-fails" || scenario.hasPrefix("recover-") { throw URLError(.notConnectedToInternet) }
             let file = root.appendingPathComponent("download.zip")
             try FileManager.default.copyItem(at: fixture.appendingPathComponent("package.zip"), to: file)
-            if scenario == "cancel-download" { withUnsafeCurrentTask { $0?.cancel() } }
+            if scenario == "late-valid-cache" {
+                try FileManager.default.copyItem(at: fixture.appendingPathComponent("frames"),
+                                                 to: destination)
+            }
+            if scenario == "cancel-download" || scenario == "occupied-cancel-download" {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
             if scenario == "nonhttp-download" { return (file, URLResponse(url: request.url!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil)) }
             return (file, HTTPURLResponse(url: request.url!, statusCode: scenario == "http-download" ? 404 : 200, httpVersion: nil, headerFields: nil)!)
         }
@@ -214,8 +269,73 @@ nonisolated struct Result: Equatable {
             }
         }
         precondition(!snapshot.keys.contains { $0.contains(".island-") || $0 == "download.zip" }, "Temporary files leaked")
-        if scenario != "recovery-fails" && !scenario.hasPrefix("recover-") {
+        if scenario != "recovery-fails" && scenario != "occupied-cap-legacy" &&
+           !scenario.hasPrefix("recover-") {
             precondition(!snapshot.keys.contains { $0.contains(".previous-singularity-live-") }, "Successful recovery leaked a backup")
+        }
+        let retained = try fm.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix(".preserved-singularity-live-v1-") }
+        if owned && ["cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace"].contains(scenario) {
+            precondition(value.hasPrefix("ok:") && retained.count == 1,
+                         "A replaced cache must remain recoverable")
+            precondition(fm.fileExists(atPath: retained[0].appendingPathComponent("frame17.png").path))
+        }
+        if owned && ["occupied-file", "occupied-directory", "occupied-symlink",
+                     "occupied-dangling-symlink"].contains(scenario) {
+            precondition(value.hasPrefix("ok:") && retained.count == 1,
+                         "The new verified package must publish while preserving the occupant")
+            if scenario == "occupied-file" {
+                precondition((try? Data(contentsOf: retained[0])) == Data("foreign file".utf8))
+            } else if scenario == "occupied-directory" {
+                precondition((try? Data(contentsOf: retained[0].appendingPathComponent("foreign.txt"))) ==
+                             Data("foreign directory".utf8))
+            } else {
+                let target = try fm.destinationOfSymbolicLink(atPath: retained[0].path)
+                precondition(target == cache.appendingPathComponent("outside").path)
+                if scenario == "occupied-symlink" {
+                    precondition((try? Data(contentsOf: cache.appendingPathComponent("outside/foreign.txt"))) ==
+                                 Data("foreign target".utf8))
+                }
+            }
+        }
+        if owned && ["occupied-cap", "occupied-cap-legacy"].contains(scenario) {
+            precondition(value.hasPrefix("error:") &&
+                         retained.count == (scenario == "occupied-cap" ? 8 : 7) &&
+                         (try? Data(contentsOf: destination)) == Data("foreign file".utf8),
+                         "The preservation cap must stop before moving the occupant")
+        }
+        if owned && scenario == "occupied-identity-swap" {
+            precondition(value.hasPrefix("error:") && retained.count == 1 &&
+                         !fm.fileExists(atPath: destination.path) &&
+                         (try? Data(contentsOf: retained[0])) == Data("replacement".utf8) &&
+                         (try? Data(contentsOf: root.appendingPathComponent("spare-original"))) ==
+                             Data("foreign file".utf8),
+                         "Identity drift must leave both objects intact and stop publication")
+        }
+        if owned && scenario == "late-valid-cache" {
+            precondition(value.hasPrefix("ok:") && retained.isEmpty &&
+                         fm.fileExists(atPath: destination.appendingPathComponent("frame17.png").path) &&
+                         !fm.fileExists(atPath: saved.path),
+                         "A concurrently published valid cache must be reused without replacement")
+        }
+        if owned && scenario == "occupied-manifest-identity-swap" {
+            precondition(value.hasPrefix("error:") && retained.count == 1 &&
+                         fm.fileExists(atPath: destination.appendingPathComponent("frame17.png").path) &&
+                         (try? Data(contentsOf: retained[0])) == Data("replacement".utf8) &&
+                         (try? Data(contentsOf: root.appendingPathComponent("spare-manifest-original"))) ==
+                             Data("foreign file".utf8),
+                         "Manifest rollback identity drift must preserve both objects and report failure")
+        }
+        if owned && ["occupied-file-stage-fails", "occupied-directory-manifest-fails",
+                     "occupied-cancel-download"].contains(scenario) {
+            precondition(value.hasPrefix("error:") && retained.isEmpty,
+                         "Failure or cancellation must restore the occupant without retaining a duplicate")
+            if scenario == "occupied-directory-manifest-fails" {
+                precondition((try? Data(contentsOf: destination.appendingPathComponent("foreign.txt"))) ==
+                             Data("foreign directory".utf8))
+            } else {
+                precondition((try? Data(contentsOf: destination)) == Data("foreign file".utf8))
+            }
         }
         if scenario == "recover-valid-backup" {
             precondition(value == "ok:\(recoveryBackup.lastPathComponent)" && !events.snapshot.contains("download"),
@@ -291,7 +411,8 @@ nonisolated struct Result: Equatable {
             // event is absent. All other events and final files still match.
             let oldEvents = a.events.filter { $0 != "remove.singularity-live-v1" }
             let newEvents = b.events.filter { !$0.hasPrefix("remove..previous-singularity-live-") }
-            precondition(a.value == b.value && a.files == b.files && oldEvents == newEvents,
+            let comparableOwnedFiles = b.files.filter { !$0.key.contains("/.preserved-singularity-live-v1-") }
+            precondition(a.value == b.value && a.files == comparableOwnedFiles && oldEvents == newEvents,
                          "Parity: \(variant)/\(scenario)/\(supplied)\n\(a)\n\(b)")
             try FileManager.default.removeItem(at: caseRoot)
             cases += 1
@@ -322,6 +443,38 @@ nonisolated struct Result: Equatable {
                                    fixture: fixtures.appendingPathComponent("valid"),
                                    scenario: scenario, supplied: false, owned: true)
         }
+        for scenario in ["occupied-file", "occupied-directory", "occupied-symlink",
+                         "occupied-dangling-symlink", "occupied-cap", "occupied-cap-legacy",
+                         "occupied-identity-swap", "occupied-file-stage-fails",
+                         "occupied-manifest-identity-swap",
+                         "occupied-directory-manifest-fails", "occupied-cancel-download"] {
+            _ = try await exercise(root: runRoot.appendingPathComponent("owned-\(scenario)"),
+                                   fixture: fixtures.appendingPathComponent("valid"),
+                                   scenario: scenario, supplied: true, owned: true)
+        }
+        _ = try await exercise(root: runRoot.appendingPathComponent("owned-late-valid-cache"),
+                               fixture: fixtures.appendingPathComponent("valid"),
+                               scenario: "late-valid-cache", supplied: true, owned: true)
+        for scenario in ["occupied-file", "occupied-directory", "occupied-symlink"] {
+            let old = try await exercise(root: runRoot.appendingPathComponent("public-\(scenario)"),
+                                         fixture: fixtures.appendingPathComponent("valid"),
+                                         scenario: scenario, supplied: true, owned: false)
+            precondition(old.value.hasPrefix("ok:") &&
+                         !old.files.keys.contains { $0.contains("/.preserved-singularity-live-v1-") },
+                         "The public baseline unexpectedly retained an occupied cache path")
+            if scenario == "occupied-file" {
+                precondition(!old.files.values.contains(digest(Data("foreign file".utf8))),
+                             "The public baseline did not reproduce the file deletion")
+            } else if scenario == "occupied-directory" {
+                precondition(!old.files.values.contains(digest(Data("foreign directory".utf8))),
+                             "The public baseline did not reproduce the directory deletion")
+            } else {
+                precondition(!old.files.keys.contains { $0.hasSuffix("singularity-live-v1") &&
+                             old.files[$0] == "symlink" },
+                             "The public baseline did not remove the occupied symlink")
+            }
+        }
+        print("PASS: 11 occupied canonical states and late valid-cache reuse; retention, identity, rollback and cancellation")
         print("PASS: 9 selective backup/cancellation states preserve valid and rejected snapshots")
         print("PASS: \(cases) public/owned package scenarios with actual UIKit, CryptoKit, ZIP and temporary filesystem")
         print("PASS: manifest/network/cache paths, 17-frame validation, stored/deflated archives, corrupt inputs, cleanup, worker cancellation and failure ordering; no live network or native applying")
