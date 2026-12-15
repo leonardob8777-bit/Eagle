@@ -136,3 +136,23 @@ contexto sería un cambio cosmético con riesgo de estado antiguo. No hay un
 corte de diagnóstico nuevo que justifique código: el inventario estático y las
 pruebas de selección y cierre remoto simulado ya existen. La procedencia y las
 atribuciones del código derivado se conservan conforme al `LICENSE` local.
+
+## Actualización de enrutamiento, 2026-12-15
+
+En `a06010bb`, `verify_eagle_engine_native_boundary.py` mide **381 llamadas
+`ds_*` en 15 archivos** fuera de `EagleDarkSwordPrepareEngine.swift` y
+`darksword.h/m` (línea base: 390). De ellas, **378 en 13 archivos** siguen en
+consumidores genéricos: la cifra posterior indicada arriba sigue siendo válida
+para ese subconjunto. Las otras tres están en dos adaptadores DarkSword
+explícitos, `EagleDarkSwordAPFSOwnership.swift` (1) y
+`EagleDarkSwordFilePermissions.swift` (2). El verificador incluye los tres
+grupos; este corte de enrutamiento no reduce ninguno.
+
+`TendiesInstaller.install` ahora exige recibir `engine` de cada llamador.
+Styles pasa `EagleDarkSwordPosterBoardAccess()` en sus dos rutas, incluida la
+recarga de caché; Gallery conserva `EaglePosterBoardAccesses.selected`. El
+verificador `verify_tendies_explicit_route.py` comprueba las tres llamadas y
+ejecuta el instalador real con adaptadores de prueba. Esto evita una selección
+implícita accidental para nuevos llamadores. **No es independencia nativa**:
+no cambia efectos, compatibilidad, límites de iOS, KRW ni el recuento `ds_*`.
+La puerta de sesión nativa y validación física descritas arriba siguen vigentes.

@@ -39,9 +39,11 @@ enum CompletePasscodeStyleEngine {
     }
 }
 struct TendiesInstallResult { let data: Data }
+struct EagleDarkSwordPosterBoardAccess {}
 enum TendiesInstaller {
     static let maximumCompressedSize = 100
-    static func install(data: Data) throws -> TendiesInstallResult {
+    static func install(data: Data, engine: EagleDarkSwordPosterBoardAccess) throws -> TendiesInstallResult {
+        _ = engine
         if data == Data([1]) { throw FixtureError.corrupt }
         return TendiesInstallResult(data: data)
     }

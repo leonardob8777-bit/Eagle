@@ -1605,7 +1605,7 @@ final class CompleteStyleManager: ObservableObject {
             maximumSize: TendiesInstaller.maximumCompressedSize
         )
         do {
-            return (try TendiesInstaller.install(data: first.data), first.cameFromCache)
+            return (try TendiesInstaller.install(data: first.data, engine: EagleDarkSwordPosterBoardAccess()), first.cameFromCache)
         } catch where first.cameFromCache {
             if !cache.remove(pack.wallpaperURL) {
                 globallogger.log("(eagle.styles.cache) wallpaper retirement incomplete; refreshing from network")
@@ -1615,7 +1615,7 @@ final class CompleteStyleManager: ObservableObject {
                 maximumSize: TendiesInstaller.maximumCompressedSize,
                 forceRefresh: true
             )
-            return (try TendiesInstaller.install(data: refreshed.data), false)
+            return (try TendiesInstaller.install(data: refreshed.data, engine: EagleDarkSwordPosterBoardAccess()), false)
         }
     }
 

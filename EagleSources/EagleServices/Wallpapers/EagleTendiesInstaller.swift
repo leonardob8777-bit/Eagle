@@ -11,7 +11,7 @@ nonisolated enum TendiesInstaller {
 
     static func install(
         data: Data,
-        engine: any EaglePosterBoardAccess = EagleDarkSwordPosterBoardAccess()
+        engine: any EaglePosterBoardAccess
     ) throws -> TendiesInstallResult {
         do {
             return try EagleTendiesPackage.withDescriptors(
