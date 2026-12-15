@@ -578,6 +578,7 @@ nonisolated enum EagleChineseText {
         "Eagle found a protected state from an operation that did not finish. You can recover it or discard it after checking your phone.": "Eagle 发现一个未完成操作留下的受保护状态。检查手机后，你可以恢复或放弃它。",
         "Eagle found the Island controller, but iOS did not expose its live background. Start a timer or play music, then try again.": "Eagle 找到了灵动岛控制器，但 iOS 未公开其实时背景。请开启计时器或播放音乐后重试。",
         "Eagle found the passcode cache, but not all ten system digits.": "Eagle 找到了密码缓存，但没有找到全部十个系统数字。",
+        "The passcode cache changed while Eagle prepared this style. No digit images were written; try again.": "Eagle 准备此主题期间，密码缓存发生变化。尚未写入任何数字图像；请重试。",
         "Eagle found the real battery glyph but could not install its reversible color route. Nothing was reported as applied.": "Eagle 找到了真实的电池图标，但无法安装可还原的配色路径，未报告为已应用。",
         "Eagle found the status-bar battery container, but iOS did not expose its drawable battery glyph. Visit the Home Screen once, reopen Eagle, and try again.": "Eagle 找到了状态栏电池容器，但 iOS 未公开可绘制的电池图标。请打开一次主屏幕，重新打开 Eagle 后重试。",
         "Eagle imported the wallpaper, but Wallpapers could not be opened. Open Wallpapers manually and select the new item.": "Eagle 已导入壁纸，但无法打开“壁纸”。请手动打开“壁纸”并选择新项目。",

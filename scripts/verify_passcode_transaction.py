@@ -24,7 +24,7 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
 enum CompleteStyleEngineError: Error {
     case undoPreparationFailed(String), undoWriteFailed(String), passcodeUnavailable
     case passcodeVerificationFailed, passcodeTargetsIncomplete, incompletePasscode
-    case passcodePackageTooLarge
+    case passcodePackageTooLarge, passcodeSnapshotChanged
     case passcodeWriteFailed(String), passcodeOriginalBackupFailed, passcodeRecoveryUnverified
 }
 struct CompleteStyleFileSnapshot { let path: String; let data: Data }
@@ -95,6 +95,16 @@ func expectRecoveryUnverified(_ action: () throws -> Void) {
         fatalError("Wrong recovery error: \(error)")
     }
 }
+func expectSnapshotChanged(_ action: () throws -> Void) {
+    do {
+        try action()
+        fatalError("Expected stale passcode snapshot")
+    } catch CompleteStyleEngineError.passcodeSnapshotChanged {
+        return
+    } catch {
+        fatalError("Wrong stale snapshot error: \(error)")
+    }
+}
 let native = EagleAccessManager.shared
 var original: [String: Data] = [:]
 var images: [String: Data] = [:]
@@ -129,6 +139,23 @@ if let scenario = CommandLine.arguments.dropFirst().first {
         mustThrow { _ = try Engine.apply(images: images, rollbackFiles: snapshots.filter { $0.path != path }) }
     case "empty-restore":
         mustThrow { _ = try Engine.restoreSnapshot(emptyOriginal) }
+    case "changed-after-snapshot":
+        let external = Data("external change".utf8)
+        native.files[path] = external
+        expectSnapshotChanged { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
+        precondition(native.writes == 0 && native.files[path] == external,
+                     "Stale snapshot reached a native write or replaced the external change")
+        print("PASS: changed-after-snapshot rejected before any write")
+        exit(0)
+    case "new-variant-after-snapshot":
+        let variant = "/fake-cache/key-5@3x.png"
+        Engine.targets["5"]!.append(variant)
+        native.files[variant] = Data("new variant".utf8)
+        expectSnapshotChanged { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
+        precondition(native.writes == 0 && native.files[variant] != nil,
+                     "Late cache variant reached a native write")
+        print("PASS: new-variant-after-snapshot rejected before any write")
+        exit(0)
     default: fatalError("Unknown scenario")
     }
     precondition(native.writes == 0 && native.files == original, "Invalid input reached a native write")

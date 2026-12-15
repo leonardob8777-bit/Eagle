@@ -29,6 +29,7 @@ private enum CompleteStyleEngineError: LocalizedError {
     case incompletePasscode
     case passcodePackageTooLarge
     case passcodeTargetsIncomplete
+    case passcodeSnapshotChanged
     case passcodeUnavailable
     case passcodeWriteFailed(String)
     case passcodeVerificationFailed
@@ -58,6 +59,11 @@ private enum CompleteStyleEngineError: LocalizedError {
             )
         case .passcodeTargetsIncomplete:
             return EagleLocalization.text(en: "Eagle found the passcode cache, but not all ten system digits.", es: "Eagle encontró la caché del código, pero no los diez números del sistema.")
+        case .passcodeSnapshotChanged:
+            return EagleLocalization.text(
+                en: "The passcode cache changed while Eagle prepared this style. No digit images were written; try again.",
+                es: "La caché del código cambió mientras Eagle preparaba este estilo. No se escribieron imágenes de números; inténtalo de nuevo."
+            )
         case .passcodeUnavailable:
             return EagleLocalization.text(en: "The passcode cache was not found on this iPhone.", es: "No se encontró la caché del código en este iPhone.")
         case .passcodeWriteFailed(let message):
@@ -1837,8 +1843,13 @@ enum CompletePasscodeStyleEngine {
             throw CompleteStyleEngineError.passcodeOriginalBackupFailed
         }
         let rollbackByPath = Dictionary(uniqueKeysWithValues: rollbackFiles.map { ($0.path, $0.data) })
-        guard targets.values.joined().allSatisfy({ rollbackByPath[$0] != nil }) else {
-            throw CompleteStyleEngineError.passcodeOriginalBackupFailed
+        let targetPaths = targets.values.flatMap { $0 }
+        guard Set(targetPaths).count == targetPaths.count,
+              Set(targetPaths) == Set(rollbackByPath.keys),
+              targetPaths.allSatisfy({ path in
+                  fileAccess.read(path, maximumPasscodeImageBytes) == rollbackByPath[path]
+              }) else {
+            throw CompleteStyleEngineError.passcodeSnapshotChanged
         }
         var writtenPaths: [String] = []
         var applied = 0
