@@ -16,7 +16,12 @@ nonisolated struct EagleDarkSwordAPFSOwnership: EagleAPFSOwnershipAccess {
     }
 
     func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool {
-        path.withCString { pointer in
+        // Used by File Manager, icon themes and Three App Limit. All require
+        // the same native session through vnode lookup and verified mutation.
+        guard eagle_rc_lease_begin_operation() else { return false }
+        defer { eagle_rc_lease_end_operation() }
+        guard ds_is_ready() else { return false }
+        return path.withCString { pointer in
             apfs_own(pointer, uid_t(uid), gid_t(gid)) == 0
         }
     }

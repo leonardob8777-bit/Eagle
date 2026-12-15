@@ -57,7 +57,12 @@ enum EagleFilePermissionsServices {
 ''', "Permission composition or isolation changed"
     adapter = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordFilePermissions.swift")).read_text()
     assert declaration(adapter, "func changeMode(") == '''func changeMode(path: String, mode: UInt16) -> Bool {
-        path.withCString { pointer in
+        // APFS mode writes use the global DarkSword KRW transport. Reserve it
+        // before resolving the vnode so Prepare cannot replace it mid-call.
+        guard eagle_rc_lease_begin_operation() else { return false }
+        defer { eagle_rc_lease_end_operation() }
+        guard ds_is_ready() else { return false }
+        return path.withCString { pointer in
             apfs_mod(pointer, mode_t(mode)) == 0
         }
     }''', "Mode arguments or native success criteria changed"
@@ -65,6 +70,17 @@ enum EagleFilePermissionsServices {
         EagleDarkSwordAPFSOwnership().changeOwner(path: path, uid: uid, gid: gid)
     }''', "Ownership stopped using the existing adapter"
     assert "apfs_own" not in adapter, "Native ownership was duplicated"
+    ownership = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift")).read_text()
+    assert declaration(ownership, "func changeOwner(") == '''func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool {
+        // Used by File Manager, icon themes and Three App Limit. All require
+        // the same native session through vnode lookup and verified mutation.
+        guard eagle_rc_lease_begin_operation() else { return false }
+        defer { eagle_rc_lease_end_operation() }
+        guard ds_is_ready() else { return false }
+        return path.withCString { pointer in
+            apfs_own(pointer, uid_t(uid), gid_t(gid)) == 0
+        }
+    }''', "Ownership lost its native reservation or exact arguments"
     contract = (root / app_source_path("EagleCore/Access/EagleFilePermissionsAccess.swift")).read_text()
     assert contract == '''import Foundation
 

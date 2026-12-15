@@ -15,6 +15,11 @@ nonisolated enum Operation: Equatable {
     static var writeResult = true
     static var writeDifferentBytes = false
     static var selectedPath: String?
+    static var leaseAllowed = true
+    static var nativeReady = true
+    static var leaseBegins = 0
+    static var leaseEnds = 0
+    static var activeLeases = 0
     static let wrongBytes = Data("different bytes from the simulated writer".utf8)
 
     static func reset() {
@@ -24,7 +29,33 @@ nonisolated enum Operation: Equatable {
         writeResult = true
         writeDifferentBytes = false
         selectedPath = nil
+        leaseAllowed = true
+        nativeReady = true
+        leaseBegins = 0
+        leaseEnds = 0
+        activeLeases = 0
     }
+}
+
+nonisolated func eagle_rc_lease_begin_operation() -> Bool {
+    MainActor.assumeIsolated {
+        Fixture.leaseBegins += 1
+        guard Fixture.leaseAllowed else { return false }
+        Fixture.activeLeases += 1
+        return true
+    }
+}
+
+nonisolated func eagle_rc_lease_end_operation() {
+    MainActor.assumeIsolated {
+        precondition(Fixture.activeLeases > 0)
+        Fixture.activeLeases -= 1
+        Fixture.leaseEnds += 1
+    }
+}
+
+nonisolated func ds_is_ready() -> Bool {
+    MainActor.assumeIsolated { Fixture.nativeReady }
 }
 
 // These are controlled test functions, not the device's native operations.
@@ -32,6 +63,7 @@ nonisolated enum Operation: Equatable {
 nonisolated func apfs_mod(_ path: UnsafePointer<CChar>, _ mode: mode_t) -> Int32 {
     let value = String(cString: path)
     return MainActor.assumeIsolated {
+        precondition(Fixture.activeLeases > 0, "Mode mutation ran without a native lease")
         Fixture.operations.append(.mode(value, UInt16(mode)))
         return Fixture.modeResult
     }
@@ -40,6 +72,7 @@ nonisolated func apfs_mod(_ path: UnsafePointer<CChar>, _ mode: mode_t) -> Int32
 nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid_t) -> Int32 {
     let value = String(cString: path)
     return MainActor.assumeIsolated {
+        precondition(Fixture.activeLeases > 0, "Ownership mutation ran without a native lease")
         Fixture.operations.append(.owner(value, UInt32(uid), UInt32(gid)))
         return Fixture.ownerResults.isEmpty ? 0 : Fixture.ownerResults.removeFirst()
     }
@@ -91,6 +124,7 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
                 Fixture.modeResult = result
                 precondition(access.changeMode(path: nativePath, mode: mode) == (result == 0))
                 precondition(Fixture.operations == [.mode(nativePath, mode)])
+                precondition(Fixture.leaseBegins == 1 && Fixture.leaseEnds == 1 && Fixture.activeLeases == 0)
                 modeCases += 1
             }
         }
@@ -104,9 +138,25 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
                 precondition(access.changeOwner(path: nativePath, uid: uid, gid: gid) == (result == 0))
                 precondition(Fixture.operations == [.owner(nativePath, uid, gid)])
                 precondition(Fixture.ownerResults.isEmpty)
+                precondition(Fixture.leaseBegins == 1 && Fixture.leaseEnds == 1 && Fixture.activeLeases == 0)
                 ownerCases += 1
             }
         }
+
+        Fixture.reset()
+        Fixture.leaseAllowed = false
+        precondition(!access.changeMode(path: nativePath, mode: 0o755))
+        precondition(!access.changeOwner(path: nativePath, uid: 501, gid: 501))
+        precondition(Fixture.operations.isEmpty && Fixture.leaseBegins == 2 &&
+                     Fixture.leaseEnds == 0 && Fixture.activeLeases == 0,
+                     "Busy Prepare admitted an APFS mutation")
+        Fixture.reset()
+        Fixture.nativeReady = false
+        precondition(!access.changeMode(path: nativePath, mode: 0o755))
+        precondition(!access.changeOwner(path: nativePath, uid: 501, gid: 501))
+        precondition(Fixture.operations.isEmpty && Fixture.leaseBegins == 2 &&
+                     Fixture.leaseEnds == 2 && Fixture.activeLeases == 0,
+                     "Unprepared DarkSword admitted an APFS mutation")
 
         let selected = root.appendingPathComponent("Icône 🦅.png")
         let neighbor = root.appendingPathComponent("keep.txt")

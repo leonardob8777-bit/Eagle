@@ -6,7 +6,12 @@ import Foundation
 
 nonisolated struct EagleDarkSwordFilePermissions: EagleFilePermissionsAccess {
     func changeMode(path: String, mode: UInt16) -> Bool {
-        path.withCString { pointer in
+        // APFS mode writes use the global DarkSword KRW transport. Reserve it
+        // before resolving the vnode so Prepare cannot replace it mid-call.
+        guard eagle_rc_lease_begin_operation() else { return false }
+        defer { eagle_rc_lease_end_operation() }
+        guard ds_is_ready() else { return false }
+        return path.withCString { pointer in
             apfs_mod(pointer, mode_t(mode)) == 0
         }
     }
