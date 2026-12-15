@@ -10,6 +10,7 @@ protocol EaglePrepareRunHost: AnyObject, Sendable {
     var kernslide: UInt64 { get set }
     func logmsg(_ message: String)
     func installPrepareEngine(_ engine: any EaglePrepareEngine)
+    func flushPrepareDiagnostics()
     nonisolated func enqueueDSLog(_ message: String)
     nonisolated func enqueueDSProgress(_ progress: Double)
     #if !DISABLE_REMOTECALL
@@ -178,6 +179,7 @@ struct EaglePrepareRunCoordinator {
                     completion?(false)
                     return
                 }
+                host.flushPrepareDiagnostics()
                 #if !DISABLE_REMOTECALL
                 // Close the gate in the same main-actor callback that publishes
                 // the result. No observer sees tentative readiness if closure

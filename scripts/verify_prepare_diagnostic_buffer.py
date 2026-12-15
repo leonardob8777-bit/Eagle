@@ -17,10 +17,14 @@ let globallogger = Logger()
 @MainActor final class Host {
     nonisolated private let prepareDiagnostics = EaglePrepareDiagnosticBuffer()
     let logHistory = EagleLogHistory()
+    var dsrunning = true
     var dsprogress = 0.0
+    var prepareAttemptID: String?
 ''' + "\n".join(declaration(manager, marker) for marker in [
     "    nonisolated func enqueueDSLog(", "    nonisolated func enqueueDSProgress(",
     "    private func consumePrepareDiagnostics(",
+    "    func installPrepareAttempt(",
+    "    func flushPrepareDiagnostics(",
 ]) + "\n}\n"
 fixture = r'''
 import Foundation
@@ -88,6 +92,19 @@ import Foundation
     waitFor { reentrant.count == 2 }
     precondition(reentrant == ["first", "second"])
 
+    var staleTimerDeliveries = 0
+    var freshBatches: [EaglePrepareDiagnosticBatch] = []
+    buffer.enqueue(logLine: "previous", progress: 0.8) { _ in staleTimerDeliveries += 1 }
+    let pending = buffer.takePending()
+    precondition(pending.lines == ["previous"] && pending.progress == 0.8,
+                 "Attempt transition lost queued diagnostics")
+    buffer.enqueue(logLine: "fresh", progress: 0.2) { freshBatches.append($0) }
+    waitFor { freshBatches.count == 1 }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+    precondition(staleTimerDeliveries == 0 && freshBatches[0].lines == ["fresh"] &&
+                 freshBatches[0].progress == 0.2,
+                 "Previous attempt timer drained fresh diagnostics")
+
     var abandoned: EaglePrepareDiagnosticBuffer? = EaglePrepareDiagnosticBuffer()
     weak var weakBuffer = abandoned
     var deliveredAfterRelease = false
@@ -122,6 +139,34 @@ import Foundation
     host.enqueueDSProgress(0.35)
     waitFor { host.dsprogress == 0.35 }
     precondition(Int(host.dsprogress * 100) == 35)
+    // The native worker can finish before the 50 ms batch delivery. A late
+    // progress value must not overwrite terminal state or a fresh attempt.
+    host.enqueueDSProgress(0.91)
+    host.dsrunning = false
+    host.dsprogress = 1
+    RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+    precondition(host.dsprogress == 1, "Late diagnostics overwrote completed Prepare")
+
+    host.enqueueDSLog("previous tail")
+    host.enqueueDSProgress(0.82)
+    host.installPrepareAttempt("next-attempt")
+    precondition(globallogger.messages.last == "previous tail",
+                 "Pending lines were not preserved on retry")
+    host.dsrunning = true
+    host.dsprogress = 0
+    RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+    precondition(host.dsprogress == 0, "Previous attempt diagnostics leaked into retry")
+    host.enqueueDSProgress(0.44)
+    waitFor { host.dsprogress == 0.44 }
+    host.enqueueDSLog("completion tail")
+    host.enqueueDSProgress(0.93)
+    host.flushPrepareDiagnostics()
+    precondition(globallogger.messages.last == "completion tail" && host.dsprogress == 0.93,
+                 "Worker completion did not synchronously drain the final batch")
+    host.dsrunning = false
+    host.dsprogress = 1
+    RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+    precondition(host.dsprogress == 1, "Flushed completion timer overwrote terminal progress")
     print("PASS: bounded batching, concurrent producers, actual manager callbacks and finite UI progress")
 }
 MainActor.assumeIsolated { runScenarios() }

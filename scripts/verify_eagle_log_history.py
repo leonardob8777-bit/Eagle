@@ -150,6 +150,12 @@ def verify_manager_sources(repo):
         let lines = batch.lines
         let progress = batch.progress
 ''' + previous_flush[previous_flush.index("        if !lines.isEmpty {"):]
+    expected_consumer = expected_consumer.replace(
+        "        if let progress {\n",
+        "        // A native worker can finish before the 50 ms diagnostic batch is\n"
+        "        // delivered. Never let that late value replace terminal progress.\n"
+        "        if let progress, dsrunning {\n",
+    )
     assert declaration(current, "    private func consumePrepareDiagnostics(") == expected_consumer, "Prepare history/progress consumption changed"
     assert (repo / HISTORY_PATH).read_text() == EXPECTED_HISTORY, "History state/append policy changed"
     assert (repo / DELIVERY_PATH).read_text() == EXPECTED_DELIVERY, "Delivery order, lifetime or queue changed"
@@ -201,6 +207,7 @@ def host_source(source, name, owned):
 {storage}
 {shared}
     @Published var dsprogress: Double = 0
+    @Published var dsrunning: Bool = true
 {pending_state}
 {initialization}
 {methods}

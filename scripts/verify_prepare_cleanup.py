@@ -76,6 +76,13 @@ enum EagleAccessComposition {
 }
 final class Logger { func log(_ message: String) {}; func divider() {} }
 let globallogger = Logger()
+struct EaglePrepareDiagnosticBatch {
+    let lines: [String] = []
+    let progress: Double? = nil
+}
+struct EaglePrepareDiagnosticBuffer {
+    func takePending() -> EaglePrepareDiagnosticBatch { EaglePrepareDiagnosticBatch() }
+}
 var kernelResult: Int32 = 0
 var primitiveReady = true
 var nativeKernelBase: UInt64 = 1
@@ -346,6 +353,8 @@ struct EagleRemoteCallFactory {
     func destroy(_ session: RemoteCall?) -> Int32 { session?.destroy() ?? 0 }
 }
 final class EagleAccessManager {
+    private let prepareDiagnostics = EaglePrepareDiagnosticBuffer()
+    private func consumePrepareDiagnostics(_ batch: EaglePrepareDiagnosticBatch) {}
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
     private var prepareEngineGeneration = UUID()
     let remoteSessions = EagleRemoteCallSessionStore()
@@ -433,6 +442,7 @@ swift += install_engine.replace(
     'Events.shared.append("engine.install"); prepareEngine = engine',
 ) + "\n"
 swift += block("func installPrepareAttempt(") + "\n"
+swift += block("func flushPrepareDiagnostics(") + "\n"
 swift += "@discardableResult\n" + block("func run(completion:") + "\n"
 swift += block("func runLab(cacheReservation:") + "\n"
 swift += block("func vfsinit(completion:") + "\n"

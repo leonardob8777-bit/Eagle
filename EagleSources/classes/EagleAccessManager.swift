@@ -197,7 +197,9 @@ final class EagleAccessManager: ObservableObject {
             logHistory.append(batch)
             globallogger.log(batch)
         }
-        if let progress {
+        // A native worker can finish before the 50 ms diagnostic batch is
+        // delivered. Never let that late value replace terminal progress.
+        if let progress, dsrunning {
             dsprogress = progress
         }
     }
@@ -261,7 +263,19 @@ final class EagleAccessManager: ObservableObject {
     }
 
     func installPrepareAttempt(_ attemptID: String?) {
+        // Preserve queued lines in the persistent log, then invalidate the
+        // old timer before the next attempt resets its visible history.
+        flushPrepareDiagnostics()
         prepareAttemptID = attemptID
+    }
+
+    func flushPrepareDiagnostics() {
+        // The worker has returned before this is called at completion, so
+        // known native lines reach the logger before success/failure is shown.
+        let pending = prepareDiagnostics.takePending()
+        if !pending.lines.isEmpty || pending.progress != nil {
+            consumePrepareDiagnostics(pending)
+        }
     }
     
 
