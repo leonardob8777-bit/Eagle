@@ -33,8 +33,10 @@ def replace_method(source: str, marker: str, updated: str) -> str:
 
 def projected_logger() -> str:
     source = LOGGER.read_text()
-    declarations = '''@_silgen_name("eagle_candidate_install")
-nonisolated private func eagleCandidateInstall(_ borrowedFD: Int32) -> Int32
+    declarations = '''@_silgen_name("eagle_candidate_claim")
+nonisolated private func eagleCandidateClaim(_ owner: UInt64) -> Int32
+@_silgen_name("eagle_candidate_install")
+nonisolated private func eagleCandidateInstall(_ borrowedFD: Int32, _ owner: UInt64) -> Int32
 @_silgen_name("eagle_candidate_append")
 nonisolated private func eagleCandidateAppend(_ bytes: UnsafeRawPointer, _ length: Int,
                                               _ synchronize: Int32) -> Int32
@@ -50,8 +52,16 @@ nonisolated private func eagleCandidateState() -> Int32
     source = once(source, "class EagleDiagnosticLogger: ObservableObject {\n",
                   '''class EagleDiagnosticLogger: ObservableObject {
     @Published private(set) var filePersistenceNotice: String?
+    private let candidateOwnerToken = UInt64.random(in: 1...UInt64.max)
+    private var candidateOwnsSink = false
 
     private func refreshFilePersistenceNotice() {
+        if !candidateOwnsSink {
+            DispatchQueue.main.async {
+                self.filePersistenceNotice = "Another logger owns the diagnostic file"
+            }
+            return
+        }
         let notice: String?
         switch eagleCandidateState() {
         case 0: notice = nil
@@ -80,15 +90,21 @@ nonisolated private func eagleCandidateState() -> Int32
 ''' + presentation
     source = replace_method(source, "    func log(_ message: String)", log)
 
+    source = once(source, "        self.logDirectory = logDirectory\n        setuplogfile()",
+                  "        self.logDirectory = logDirectory\n"
+                  "        candidateOwnsSink = eagleCandidateClaim(candidateOwnerToken) == 0\n"
+                  "        if candidateOwnsSink { setuplogfile() }\n"
+                  "        else { refreshFilePersistenceNotice() }")
+
     flush = declaration(source, "    func flushToDisk()")
     flush = once(flush, "        try? logfilehandle?.synchronize()",
-                 "        _ = eagleCandidateSync()")
+                 "        if candidateOwnsSink { _ = eagleCandidateSync() }")
     source = replace_method(source, "    func flushToDisk()", flush)
 
     setup = declaration(source, "    private func setuplogfile()")
     setup = once(setup, "        if rotated { try? logfilehandle?.truncate(atOffset: 0) }",
                  "        if let handle = logfilehandle {\n"
-                 "            _ = eagleCandidateInstall(handle.fileDescriptor)\n"
+                 "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken)\n"
                  "        }\n"
                  "        if rotated { _ = eagleCandidateClear() }")
     setup = once(setup,
@@ -106,13 +122,17 @@ nonisolated private func eagleCandidateState() -> Int32
     reopen = declaration(source, "    private func reopenlogfileondemand()")
     reopen = once(reopen, "        _ = try? logfilehandle?.seekToEnd()",
                   "        if let handle = logfilehandle {\n"
-                  "            _ = eagleCandidateInstall(handle.fileDescriptor)\n"
+                  "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken)\n"
                   "        }\n"
                   "        _ = try? logfilehandle?.seekToEnd()\n"
                   "        refreshFilePersistenceNotice()")
+    reopen = once(reopen, "    private func reopenlogfileondemand() {",
+                  "    private func reopenlogfileondemand() {\n"
+                  "        guard candidateOwnsSink else { return }")
     source = replace_method(source, "    private func reopenlogfileondemand()", reopen)
 
     clear = '''    func clear() {
+        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return }
         fileLock.lock()
         defer { fileLock.unlock() }
         reopenlogfileondemand()
@@ -129,9 +149,15 @@ nonisolated private func eagleCandidateState() -> Int32
     }'''
     source = replace_method(source, "    func clear()", clear)
 
+    capture = declaration(source, "    func capture()")
+    capture = once(capture, "    func capture() {",
+                   "    func capture() {\n"
+                   "        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return }")
+    source = replace_method(source, "    func capture()", capture)
+
     stop = declaration(source, "    func stopcapture()")
     stop = once(stop, "            try? handle.synchronize()",
-                "            _ = eagleCandidateSync()")
+                "            if candidateOwnsSink { _ = eagleCandidateSync() }")
     source = replace_method(source, "    func stopcapture()", stop)
 
     append = declaration(source, "    private func appendtofile(_ lines: [String])")
@@ -146,6 +172,7 @@ nonisolated private func eagleCandidateState() -> Int32
                   "                _ = eagleCandidateSync()")
     append = once(append, "    private func appendtofile(_ lines: [String]) {",
                   "    private func appendtofile(_ lines: [String]) {\n"
+                  "        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return }\n"
                   "        defer { refreshFilePersistenceNotice() }")
     source = replace_method(source, "    private func appendtofile(_ lines: [String])", append)
 
@@ -218,7 +245,7 @@ def main() -> None:
             "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=90)
         for mode in ("normal", "replaced", "hardlink", "fault", "recovered", "recovered-clear",
-                     "recovery-fault", "overflow"):
+                     "recovery-fault", "overflow", "second-owner", "pending-second-owner"):
             directory = root / mode
             directory.mkdir()
             result = subprocess.run([str(binary), mode, str(directory)], cwd=ROOT,
@@ -229,6 +256,20 @@ def main() -> None:
                     print(file.name, repr(file.read_text()))
                 raise AssertionError((mode, result.returncode))
             print(result.stdout, end="")
+
+        crash_directory = root / "crash-pending"
+        crash_directory.mkdir()
+        crashed = subprocess.run([str(binary), "crash-pending", str(crash_directory)],
+                                 cwd=ROOT, capture_output=True, text=True, timeout=30)
+        assert crashed.returncode == 77, (crashed.returncode, crashed.stdout, crashed.stderr)
+        victim = crash_directory / "victim.txt"
+        assert victim.read_text() == "victim-content\n"
+        (crash_directory / "eagle.log").unlink()
+        after_crash = subprocess.run([str(binary), "crash-next-launch", str(crash_directory)],
+                                     cwd=ROOT, capture_output=True, text=True, timeout=30)
+        assert after_crash.returncode == 0, (after_crash.returncode,
+                                            after_crash.stdout, after_crash.stderr)
+        print(after_crash.stdout, end="")
 
         stress = root / "stress"
         subprocess.run([

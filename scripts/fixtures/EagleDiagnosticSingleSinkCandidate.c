@@ -14,6 +14,7 @@ static pthread_mutex_t sink_lock = PTHREAD_MUTEX_INITIALIZER;
 static int sink_fd = -1;
 static dev_t sink_dev = 0;
 static ino_t sink_ino = 0;
+static uint64_t sink_owner = 0;
 static bool sink_uncertain = false;
 static bool fail_before_write = false;
 static bool fail_after_first_byte = false;
@@ -49,8 +50,20 @@ static int write_locked(const uint8_t *cursor, size_t length) {
     return 0;
 }
 
-int eagle_candidate_install(int borrowed_fd) {
-    if (borrowed_fd < 0) return -1;
+// One Swift logger owns this process-wide sink, including the period before
+// the first safe file open. A second instance must not adopt queued bytes.
+int eagle_candidate_claim(uint64_t owner) {
+    if (owner == 0) return -1;
+    pthread_mutex_lock(&sink_lock);
+    int result = 0;
+    if (sink_owner == 0) sink_owner = owner;
+    else if (sink_owner != owner) result = -1;
+    pthread_mutex_unlock(&sink_lock);
+    return result;
+}
+
+int eagle_candidate_install(int borrowed_fd, uint64_t owner) {
+    if (borrowed_fd < 0 || owner == 0) return -1;
     int owned = fcntl(borrowed_fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
     if (owned < 0) return -1;
     struct stat opened;
@@ -62,7 +75,7 @@ int eagle_candidate_install(int borrowed_fd) {
         return -1;
     }
     pthread_mutex_lock(&sink_lock);
-    if (sink_uncertain) {
+    if (sink_uncertain || sink_owner != owner) {
         pthread_mutex_unlock(&sink_lock);
         close(owned);
         return -1;

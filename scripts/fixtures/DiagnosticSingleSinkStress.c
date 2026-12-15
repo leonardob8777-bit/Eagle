@@ -2,12 +2,14 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-int eagle_candidate_install(int borrowed_fd);
+int eagle_candidate_claim(uint64_t owner);
+int eagle_candidate_install(int borrowed_fd, uint64_t owner);
 int eagle_candidate_append(const void *bytes, size_t length, int synchronize);
 int eagle_candidate_clear(void);
 int eagle_candidate_sync(void);
@@ -29,8 +31,11 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     int fd = open(argv[1], O_RDWR | O_APPEND | O_CREAT | O_EXCL, 0600);
     assert(fd >= 0);
-    assert(eagle_candidate_install(fd) == 0);
-    assert(eagle_candidate_install(fd) == 0);
+    assert(eagle_candidate_claim(0xEA6E) == 0);
+    assert(eagle_candidate_install(fd, 0xEA6E) == 0);
+    assert(eagle_candidate_install(fd, 0xEA6E) == 0);
+    assert(eagle_candidate_claim(0xBEEF) == -1);
+    assert(eagle_candidate_install(fd, 0xBEEF) == -1);
     pthread_t workers[8];
     for (long index = 0; index < 8; ++index) {
         assert(pthread_create(&workers[index], NULL, writer, (void *)index) == 0);
@@ -70,7 +75,7 @@ int main(int argc, char **argv) {
 
     int other = open("/dev/null", O_WRONLY | O_APPEND);
     assert(other >= 0);
-    assert(eagle_candidate_install(other) == -1);
+    assert(eagle_candidate_install(other, 0xEA6E) == -1);
     close(other);
 
     eagle_candidate_fail_after_first_byte();

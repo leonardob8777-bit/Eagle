@@ -82,10 +82,11 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         let directory = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let current = directory.appendingPathComponent("eagle.log")
         let victim = directory.appendingPathComponent("victim.txt")
-        if ["recovered", "recovered-clear", "recovery-fault", "overflow"].contains(mode) {
+        if ["recovered", "recovered-clear", "recovery-fault", "overflow",
+            "pending-second-owner", "crash-pending"].contains(mode) {
             try Data("victim-content\n".utf8).write(to: victim)
             try FileManager.default.createSymbolicLink(at: current, withDestinationURL: victim)
-        } else {
+        } else if mode != "crash-next-launch" {
             try Data("previous-session\n".utf8).write(to: current)
         }
         let logger = EagleDiagnosticLogger(
@@ -94,7 +95,8 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         activeLogger = logger
         directory.path.withCString { nativeConfigure($0) }
 
-        if ["recovered", "recovered-clear", "recovery-fault", "overflow"].contains(mode) {
+        if ["recovered", "recovered-clear", "recovery-fault", "overflow",
+            "pending-second-owner", "crash-pending"].contains(mode) {
             let pendingNotice = "Log file unavailable; diagnostics pending in memory"
             waitForNotice(pendingNotice, logger: logger)
             if mode == "overflow" {
@@ -122,6 +124,29 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             waitForNotice(pendingNotice, logger: logger)
             precondition(sinkPendingBytes() > 0,
                          "native line was neither durable nor pending")
+            if mode == "crash-pending" {
+                precondition(logger.filePersistenceNotice == pendingNotice,
+                             "pending state was not visible before termination")
+                _exit(77)
+            }
+            if mode == "pending-second-owner" {
+                let otherDirectory = directory.appendingPathComponent("other", isDirectory: true)
+                try FileManager.default.createDirectory(at: otherDirectory,
+                                                        withIntermediateDirectories: true)
+                let second = EagleDiagnosticLogger(
+                    disableLogDividersKey: "test.diagnostic.single-sink",
+                    logDirectory: otherDirectory
+                )
+                waitForNotice("Another logger owns the diagnostic file", logger: second)
+                second.log("second-instance-line")
+                second.clear()
+                second.capture()
+                precondition(!FileManager.default.fileExists(
+                    atPath: otherDirectory.appendingPathComponent("eagle.log").path),
+                    "second logger created or changed a different log")
+                precondition(sinkPendingBytes() > 0,
+                             "second logger consumed the first owner's pending bytes")
+            }
             let victimText = try text(victim)
             precondition(victimText == "victim-content\n",
                          "initial symlink target was modified")
@@ -162,14 +187,52 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
                          "recovery lost or duplicated the pre-recovery line")
             precondition(afterCount == 1,
                          "recovery lost or duplicated the post-recovery line")
+            if mode == "pending-second-owner" {
+                precondition(!recoveredText.contains("second-instance-line"),
+                             "second logger polluted the first owner's log")
+            }
             let finalVictimText = try text(victim)
             precondition(finalVictimText == "victim-content\n",
                          "unsafe startup target changed during recovery")
             if mode == "recovered-clear" {
                 print("PASS: clear before safe recovery discards queued lines")
+            } else if mode == "pending-second-owner" {
+                print("PASS: second logger cannot adopt pending diagnostics")
             } else {
                 print("PASS: failed initial open reports pending and drains each native line once")
             }
+            return
+        }
+
+        if mode == "crash-next-launch" {
+            let nextLaunchText = try text(current)
+            precondition(!nextLaunchText.contains("before-safe-recovery"),
+                         "volatile queue unexpectedly survived process termination")
+            print("PASS: crash discards volatile pending bytes; product needs a durable warning")
+            return
+        }
+
+        if mode == "second-owner" {
+            let otherDirectory = directory.appendingPathComponent("other", isDirectory: true)
+            try FileManager.default.createDirectory(at: otherDirectory,
+                                                    withIntermediateDirectories: true)
+            let second = EagleDiagnosticLogger(
+                disableLogDividersKey: "test.diagnostic.single-sink",
+                logDirectory: otherDirectory
+            )
+            waitForNotice("Another logger owns the diagnostic file", logger: second)
+            second.log("second-instance-line")
+            second.clear()
+            second.capture()
+            logger.log("first-instance-line")
+            precondition(!FileManager.default.fileExists(
+                atPath: otherDirectory.appendingPathComponent("eagle.log").path),
+                "second logger created or changed a different log")
+            let firstText = try text(current)
+            precondition(firstText.contains("first-instance-line") &&
+                         !firstText.contains("second-instance-line"),
+                         "a second instance wrote through the first owner's sink")
+            print("PASS: second logger cannot adopt an active diagnostic sink")
             return
         }
 
