@@ -9,6 +9,56 @@ nonisolated struct FixtureReadEngine: EagleVFSReadAccess {
     func fileSize(path: String) -> Int64 { -1 }
 }
 
+nonisolated final class DisplayedVFSSession: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 1
+    private var active = 0
+
+    func snapshot() -> EagleFileBrowserReadSnapshot {
+        lock.lock()
+        let captured = generation
+        lock.unlock()
+        return EagleFileBrowserReadSnapshot(
+            engine: FixtureReadEngine(), isVFSReady: true,
+            nativeReservation: EagleFileBrowserReadReservation(
+                generation: captured,
+                begin: { [self] expected in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard generation == expected else { return false }
+                    active += 1
+                    return true
+                },
+                end: { [self] in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    precondition(active > 0)
+                    active -= 1
+                }
+            )
+        )
+    }
+
+    func completePrepare() {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(active == 0)
+        generation += 1
+    }
+
+    func prepareCanEnter() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active == 0
+    }
+
+    func activeCount() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return active
+    }
+}
+
 // Listings are simulated. A temporary directory exercises the real recursive search.
 nonisolated enum ListingFixture {
     struct Read: Sendable {
@@ -135,8 +185,54 @@ struct Checks {
             precondition(search.shownitems.map(\.path) == (readsSandbox ? [file.path] : []))
             precondition(search.emptymsg == (readsSandbox ? nil : "No matching items."))
         }
+
+        // A completed listing can arrive on the main queue after Prepare
+        // switched native sessions. It must not publish writable old rows.
+        let vfsSession = DisplayedVFSSession()
+        let vfsStore = EagleDirectoryStore(
+            item: EagleFileItem(path: "/fixture", isdir: true),
+            readsbx: false, writevfs: true,
+            readDirectory: { item, sandbox, _ in ListingFixture.read(item, sandbox) },
+            readSnapshot: { vfsSession.snapshot() }
+        )
+        let late = ListingFixture.enqueue([first])
+        vfsStore.load()
+        precondition(late.started.wait(timeout: .now() + 3) == .success)
+        vfsSession.completePrepare()
+        late.release.signal()
+        try await waitUntil { !vfsStore.loading }
+        precondition(vfsStore.shownitems.isEmpty && vfsStore.emptymsg == "VFS not ready.",
+                     "Old VFS rows were published after Prepare")
+
+        let fresh = ListingFixture.enqueue([last])
+        vfsStore.load()
+        precondition(fresh.started.wait(timeout: .now() + 3) == .success)
+        fresh.release.signal()
+        try await waitUntil { !vfsStore.loading }
+        precondition(vfsStore.shownitems == [last])
+        var writeCount = 0
+        let wrote = vfsStore.withDisplayedVFSWrite(for: last) {
+            precondition(!vfsSession.prepareCanEnter(),
+                         "Prepare entered during a displayed-row VFS write")
+            writeCount += 1
+            return true
+        }
+        precondition(wrote && writeCount == 1 && vfsSession.activeCount() == 0)
+        precondition(!vfsStore.withDisplayedVFSWrite(for: first) { writeCount += 1; return true })
+        precondition(writeCount == 1, "A row outside the current listing was written")
+        let refreshing = ListingFixture.enqueue([last])
+        vfsStore.load()
+        precondition(refreshing.started.wait(timeout: .now() + 3) == .success)
+        precondition(!vfsStore.withDisplayedVFSWrite(for: last) { writeCount += 1; return true })
+        precondition(writeCount == 1, "A row was written while its listing refreshed")
+        refreshing.release.signal()
+        try await waitUntil { !vfsStore.loading }
+        vfsSession.completePrepare()
+        precondition(!vfsStore.withDisplayedVFSWrite(for: last) { writeCount += 1; return true })
+        precondition(writeCount == 1, "An old displayed row wrote into the new VFS session")
+
         withExtendedLifetime(subscription) {}
-        print("PASS: latest directory results, pending spinner, failure messages, setting snapshots, recursive read gate and main-thread delivery")
+        print("PASS: latest directory results, pending spinner, stale VFS publication/write rejection, balanced write reservation, recursive read gate and main-thread delivery")
     }
 
     @MainActor

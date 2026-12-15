@@ -430,11 +430,14 @@ struct santanderdirview: View {
         guard let clipitem = clip.item else { return }
 
         if writevfs && !entry.isdir && !clipitem.isdir {
-            let ok = EagleFileManagerAccess.live.overwrite(at: entry.path, from: clipitem.path)
+            let ok = model.withDisplayedVFSWrite(for: entry) {
+                EagleFileManagerAccess.live.overwrite(at: entry.path, from: clipitem.path)
+            }
             if ok {
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
                 msg = EagleFileMessage(title: "Replace Failed", text: "VFS overwrite failed.")
+                model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             return
         }

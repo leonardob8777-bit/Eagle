@@ -24,6 +24,7 @@ final class EagleDirectoryStore: ObservableObject {
     var recsearch = false
     private var latestRequest: UUID?
     private var latestTicket: EagleFileBrowserReadTicket?
+    private var displayedSnapshot: EagleFileBrowserReadSnapshot?
     private let readDirectory: ReadDirectory
     private let readSnapshot: @MainActor () -> EagleFileBrowserReadSnapshot
 
@@ -78,18 +79,48 @@ final class EagleDirectoryStore: ObservableObject {
 
             DispatchQueue.main.async {
                 guard self.latestRequest == request, !ticket.isCancelled else { return }
-                self.allitems = listing.items
-                self.shownitems = shown
-                self.emptymsg = empty
-                self.loading = false
+                let publish = {
+                    self.allitems = listing.items
+                    self.shownitems = shown
+                    self.emptymsg = empty
+                    self.displayedSnapshot = self.writevfs ? snapshot : nil
+                    self.loading = false
+                }
+                if self.writevfs {
+                    // The rows and the VFS write target must belong to the
+                    // same native Prepare session. Hold that session until
+                    // the rows are published on the main actor.
+                    guard snapshot.withCurrentNativeSession(failure: false, operation: {
+                        publish()
+                        return true
+                    }) else {
+                        self.displayedSnapshot = nil
+                        self.allitems = []
+                        self.shownitems = []
+                        self.emptymsg = "VFS not ready."
+                        self.loading = false
+                        return
+                    }
+                } else {
+                    publish()
+                }
             }
         }
+    }
+
+    /// A menu action can outlive the listing that supplied its row. Reserve
+    /// that listing's native session through the entire synchronous overwrite.
+    func withDisplayedVFSWrite(for entry: EagleFileItem, operation: () -> Bool) -> Bool {
+        guard writevfs, !loading, shownitems.contains(entry),
+              let displayedSnapshot else { return false }
+        return displayedSnapshot.withCurrentNativeSession(failure: false, operation: operation)
     }
 
     func cancel() {
         latestTicket?.cancel()
         latestTicket = nil
         latestRequest = nil
+        displayedSnapshot = nil
         loading = false
     }
 }
