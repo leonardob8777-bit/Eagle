@@ -62,7 +62,9 @@ class SpringboardColorManager {
               size > 0, size <= 16 * 1024 * 1024 else {
             throw "SpringBoard recipe is empty or too large"
         }
-        let data = try Data(contentsOf: url)
+        let data = try EagleBoundedDownloadedData.read(
+            at: url, maximumBytes: 16 * 1024 * 1024
+        )
         guard data.count == Int(size) else { throw "SpringBoard recipe read was incomplete" }
         return data
     }
