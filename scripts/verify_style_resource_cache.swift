@@ -167,6 +167,37 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             require(cache.verifiedData(for: url, maximumSize: 100) == nil,
                     "directory occupant became a cache hit")
         }
+        try scratch(base) { root, defaults in
+            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            try cache.store(payload, for: url)
+            try pair(root, legacy: false, url: otherURL)
+            let folder = root.appendingPathComponent("EagleCompleteStyles")
+            let unrelated = folder.appendingPathComponent("unrelated.txt")
+            let nested = folder.appendingPathComponent("unrelated/nested.txt")
+            let occupied = folder.appendingPathComponent(key(otherURL) + ".entry/foreign.txt")
+            let interrupted = folder.appendingPathComponent(".migration-" + UUID().uuidString)
+            try put(neighbor, at: unrelated)
+            try put(neighbor, at: nested)
+            try put(neighbor, at: occupied)
+            try put(payload, at: interrupted.appendingPathComponent("resource"))
+            try put(Data(hash(payload).utf8), at: interrupted.appendingPathComponent("sha256"))
+            cache.clear()
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil &&
+                    cache.verifiedData(for: otherURL, maximumSize: 100) == nil,
+                    "clear kept a recognized cache resource")
+            require(!fm.fileExists(atPath: record(root).path) &&
+                    !fm.fileExists(atPath: paths(root, legacy: false, url: otherURL).data.path) &&
+                    !fm.fileExists(atPath: paths(root, legacy: false, url: otherURL).digest.path),
+                    "clear left recognized cache files")
+            for file in [unrelated, nested, occupied] {
+                require(try Data(contentsOf: file) == neighbor,
+                        "clear removed unrelated content or descended into a directory occupant")
+            }
+            require(!fm.fileExists(atPath: interrupted.path), "clear left an interrupted migration")
+            try cache.store(Data([7]), for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
+                    "clear prevented new cache writes")
+        }
         for marker in [global, prefix + key(url)] {
             try scratch(base, seed: [marker: "malformed-but-present"]) { root, defaults in
                 try pair(root)
