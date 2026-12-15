@@ -119,7 +119,7 @@ def verify_storage_source_changes(root):
         actual = declaration(current, marker)
         old = declaration(before_write_bounds, marker)
         method_markers = (
-            ("    func begin(", "    func commit(", "    func clear()", "    private func write(")
+            ("    func begin(", "    func commit(", "    func clear(", "    private func write(")
             if "UndoStore" in marker else ("    func saveIfNeeded(", "    func clear(")
         )
         projected = actual
@@ -143,7 +143,7 @@ def verify_storage_source_changes(root):
             ))
     assert current.count('EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved:') == 2
     restore = declaration(current, "    func restoreOriginals()")
-    assert restore.index("try wallpaperPathStorage.clear()") < restore.index("CompleteStyleUndoStore.shared.clear()"), (
+    assert restore.index("try wallpaperPathStorage.clear()") < restore.index("try CompleteStyleUndoStore.shared.clear()") < restore.index("setActiveStyle(name: nil"), (
         "Restore cleared Undo before verifying the wallpaper receipt"
     )
     assert current.count("var stoppedForUndo = false") == 2
@@ -319,7 +319,7 @@ def verify_passcode_cleanup_source(root):
     )
     assert manager.index("var failed = results.contains { $0.state == .failed }") < manager.index(
         "if !failed {"
-    ) < manager.index("CompleteStyleUndoStore.shared.clear()")
+    ) < manager.index("try CompleteStyleUndoStore.shared.clear()")
     messages = (
         "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
         "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
@@ -359,6 +359,10 @@ def main():
         assert "EagleLiveConfigurationController.shared.applyForScene(" in action
         assert "liveResults.contains { $0.state != .applied }" in action
         assert action.index("liveResults.contains { $0.state != .applied }") < action.index("if !failed {")
+    undo = declaration(view, "    func undoLastStyle()")
+    assert undo.index("try CompleteStyleUndoStore.shared.clear()") < undo.index("setActiveStyle(\n                    "), (
+        "Undo marked the previous style active before verified recovery cleanup"
+    )
     extracted = "import Darwin\nimport Foundation\n\n"
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
         block = declaration(view, marker).replace("private final class", "final class", 1)
@@ -370,6 +374,7 @@ def main():
             block = once(block, "        let url = try fileURL\n", "        let url = fileURL\n")
         if "UndoStore" in marker:
             block = once(block, "return try storage.hasLastChange()", "return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)")
+            block = once(block, "[try pendingURL, try finalURL]", "[pendingURL, finalURL]")
         init = declaration(block, "    private init()")
         if "UndoStore" in marker:
             replacement = '''    private init() {
@@ -404,19 +409,26 @@ def main():
     }
 }
 '''
+    restore_method = declaration(view, "    func restoreOriginals()")
+    restore_method = once(restore_method, "try CompleteStyleUndoStore.shared.clear()", "try clearUndo()")
     extracted += "@MainActor final class RestoreFlowHarness {\n" + '''
     var isWorking = false
     var progress = 0.0
     var stage = ""
     var lastResult: CompleteStyleRunResult?
     var canUndo = true
+    var failUndoClear = false
     let wallpaperPathStorage = FixtureWallpaperStorage()
     func reserveMutations(passcode: Bool, card: Bool) -> FixturePasscodeReservation? { FixturePasscodeReservation() }
     func forgetWallpaperPaths(_ paths: [String]) throws { try wallpaperPathStorage.forget(paths) }
+    func clearUndo() throws {
+        if failUndoClear { throw CocoaError(.fileWriteUnknown) }
+        try CompleteStyleUndoStore.shared.clear()
+    }
     func setActiveStyle(name: String?, packID: String?, visualPackID: String?) {
         Fixture.activeClears += 1
     }
-''' + declaration(view, "    func restoreOriginals()") + "\n}\n"
+''' + restore_method + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-recovery-read-fixture-") as directory:
         work = Path(directory)
         generated = work / "Stores.swift"; generated.write_text(extracted)

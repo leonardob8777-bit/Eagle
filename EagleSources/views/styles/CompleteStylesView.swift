@@ -238,14 +238,21 @@ final class CompleteStyleUndoStore {
         try? fm.removeItem(at: pendingURL)
     }
 
-    func clear() {
-        do {
-            _ = try CompleteStyleRecoveryReads.validateLatestUndo()
-        } catch {
-            return
+    func clear(removing: ((URL) throws -> Void)? = nil) throws {
+        _ = try CompleteStyleRecoveryReads.validateLatestUndo()
+        // Remove Pending first so a denied deletion leaves LastChange available
+        // for Undo. Check each pathname after the operation before reporting success.
+        for url in [try pendingURL, try finalURL] {
+            guard try EagleStyleRecoveryFileReader.hasEntry(at: url, fileManager: fm) else { continue }
+            if let removing {
+                try removing(url)
+            } else {
+                try fm.removeItem(at: url)
+            }
+            guard try !EagleStyleRecoveryFileReader.hasEntry(at: url, fileManager: fm) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
         }
-        try? fm.removeItem(at: finalURL)
-        try? fm.removeItem(at: pendingURL)
     }
 
     private func write(
@@ -1367,16 +1374,22 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
                 }
             }
-            let failed = results.contains { $0.state == .failed } ||
+            var failed = results.contains { $0.state == .failed } ||
                 liveResults.contains { $0.state != .applied }
+            var undoCleanupError: String?
             if !failed {
-                setActiveStyle(
-                    name: snapshot.previousActiveName,
-                    packID: snapshot.previousActivePackID,
-                    visualPackID: snapshot.previousVisualPackID
-                )
-                CompleteStyleUndoStore.shared.clear()
-                canUndo = false
+                do {
+                    try CompleteStyleUndoStore.shared.clear()
+                    setActiveStyle(
+                        name: snapshot.previousActiveName,
+                        packID: snapshot.previousActivePackID,
+                        visualPackID: snapshot.previousVisualPackID
+                    )
+                    canUndo = false
+                } catch {
+                    failed = true
+                    undoCleanupError = error.localizedDescription
+                }
             }
 
             progress = 1
@@ -1388,9 +1401,14 @@ final class CompleteStyleManager: ObservableObject {
                 title: failed
                     ? EagleLocalization.text(en: "Could not undo everything", es: "No se pudo deshacer todo")
                     : EagleLocalization.text(en: "Previous style restored", es: "Volviste al estilo anterior"),
-                message: (failed
+                message: (undoCleanupError.map { error in
+                    EagleLocalization.text(
+                        en: "The previous files were restored, but Eagle could not verify Undo cleanup. The active style remains recorded.",
+                        es: "Se restauraron los archivos anteriores, pero Eagle no pudo verificar la limpieza de Deshacer. El estilo activo sigue registrado."
+                    ) + " \(error)"
+                } ?? (failed
                     ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
-                    : EagleLocalization.text(en: "Eagle recovered the exact state from before the latest change.", es: "Eagle recuperó el estado exacto que existía antes del último cambio.")) +
+                    : EagleLocalization.text(en: "Eagle recovered the exact state from before the latest change.", es: "Eagle recuperó el estado exacto que existía antes del último cambio."))) +
                     (liveMessage.map { " \($0)" } ?? ""),
                 components: results
             )
@@ -1791,15 +1809,13 @@ final class CompleteStyleManager: ObservableObject {
                                      detail: wallpaperReadError ?? CocoaError(.fileReadCorruptFile).localizedDescription))
             }
             var failed = results.contains { $0.state == .failed }
+            var undoCleanupError: String?
             if !failed {
                 do {
                     guard try wallpaperPathStorage.load().isEmpty else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     try wallpaperPathStorage.clear()
-                    setActiveStyle(name: nil, packID: nil, visualPackID: nil)
-                    CompleteStyleUndoStore.shared.clear()
-                    canUndo = false
                 } catch {
                     failed = true
                     if let index = results.lastIndex(where: { $0.component == .wallpaper }) {
@@ -1807,6 +1823,18 @@ final class CompleteStyleManager: ObservableObject {
                                                detail: error.localizedDescription)
                     }
                 }
+            }
+            if !failed {
+                do {
+                    try CompleteStyleUndoStore.shared.clear()
+                } catch {
+                    failed = true
+                    undoCleanupError = error.localizedDescription
+                }
+            }
+            if !failed {
+                setActiveStyle(name: nil, packID: nil, visualPackID: nil)
+                canUndo = false
             }
 
             progress = 1
@@ -1820,6 +1848,11 @@ final class CompleteStyleManager: ObservableObject {
                     en: "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
                     es: "Se restauraron las imágenes de los números, pero el estado del registro de recuperación de Estilos es incierto. Detén los cambios de Estilos hasta revisar este estado. Los resultados de Tarjeta y fondos aparecen abajo."
                 )
+            } else if let undoCleanupError {
+                resultMessage = EagleLocalization.text(
+                    en: "Eagle could not verify Undo cleanup. The active style remains recorded.",
+                    es: "Eagle no pudo verificar la limpieza de Deshacer. El estilo activo sigue registrado."
+                ) + " \(undoCleanupError)"
             } else if failed {
                 resultMessage = EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
             } else {

@@ -122,6 +122,8 @@ nonisolated enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "The previous files were restored, but Eagle could not verify Undo cleanup. The active style remains recorded.": "Предыдущие файлы восстановлены, но Eagle не смог проверить очистку отмены. Активный стиль остаётся записанным.",
+        "Eagle could not verify Undo cleanup. The active style remains recorded.": "Eagle не смог проверить очистку отмены. Активный стиль остаётся записанным.",
         "Style partially applied": "Стиль применён частично",
         "Style needs review": "Стиль требует проверки",
         "Composition partially applied": "Композиция применена частично",

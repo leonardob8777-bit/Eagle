@@ -214,7 +214,7 @@ import Foundation
             taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
             taggedError { try CompleteStyleUndoStore.shared.commit(legacy) }
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
-            CompleteStyleUndoStore.shared.clear()
+            taggedError { try CompleteStyleUndoStore.shared.clear() }
             taggedError { try CompletePasscodeOriginalStore.shared.clear() }
             require(try Data(contentsOf: file("LastChange.plist")) == finalBytes &&
                     Data(contentsOf: file("PendingChange.plist")) == pendingBytes,
@@ -243,7 +243,7 @@ import Foundation
                 taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
                 taggedError { try CompleteStyleUndoStore.shared.commit(snapshot) }
                 taggedError { try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals) }
-                CompleteStyleUndoStore.shared.clear(); CompleteStyleUndoStore.shared.discardPending()
+                taggedError { try CompleteStyleUndoStore.shared.clear() }; CompleteStyleUndoStore.shared.discardPending()
                 taggedError { try CompletePasscodeOriginalStore.shared.clear() }
                 require(try bytes() == before && archived == 0, "failed read permitted a write, cleanup or archive")
             }
@@ -270,11 +270,43 @@ import Foundation
             try CompleteStyleUndoStore.shared.commit(snapshot)
             require(archived == 1 && !FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "commit sequence changed")
             require(try CompleteStyleUndoStore.shared.load()?.previousActivePackID == "neon", "commit did not preserve final snapshot")
-            CompleteStyleUndoStore.shared.clear()
+            try CompleteStyleUndoStore.shared.clear()
             require(!FileManager.default.fileExists(atPath: file("LastChange.plist").path), "valid clear failed")
             require(FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "Undo clear removed originals")
             try CompletePasscodeOriginalStore.shared.clear()
             require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "valid original clear failed")
+        }
+        try run {
+            try seedStores()
+            let before = try bytes()
+            do {
+                try CompleteStyleUndoStore.shared.clear(removing: { _ in throw CocoaError(.fileWriteUnknown) })
+                preconditionFailure("FAIL: denied Pending deletion was accepted")
+            } catch {}
+            require(try bytes() == before, "denied first deletion changed recovery records")
+        }
+        try run {
+            try seedStores()
+            let before = try bytes()
+            do {
+                try CompleteStyleUndoStore.shared.clear(removing: { _ in })
+                preconditionFailure("FAIL: dropped deletion was accepted")
+            } catch {}
+            require(try bytes() == before, "dropped deletion changed recovery records")
+        }
+        try run {
+            try seedStores()
+            let finalBytes = try Data(contentsOf: file("LastChange.plist"))
+            do {
+                try CompleteStyleUndoStore.shared.clear(removing: { url in
+                    if url.lastPathComponent == "LastChange.plist" { throw CocoaError(.fileWriteUnknown) }
+                    try FileManager.default.removeItem(at: url)
+                })
+                preconditionFailure("FAIL: denied LastChange deletion was accepted")
+            } catch {}
+            require(try Data(contentsOf: file("LastChange.plist")) == finalBytes &&
+                    !FileManager.default.fileExists(atPath: file("PendingChange.plist").path),
+                    "failed final deletion lost the valid Undo record or ignored Pending-first order")
         }
     }
     static func fallbackCases() throws {
@@ -473,6 +505,26 @@ import Foundation
             cases += 1
         }
     }
+
+    static func managerUndoClearFailureCase() async throws {
+        try reset()
+        try seedStores()
+        let manager = RestoreFlowHarness()
+        manager.failUndoClear = true
+        manager.restoreOriginals()
+        for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
+        require(!manager.isWorking && manager.lastResult?.title == "Restore incomplete",
+                "Undo cleanup failure was reported as completed Restore")
+        require(manager.lastResult?.message.contains("could not verify Undo cleanup") == true,
+                "Undo cleanup failure was hidden from the result")
+        require(activeClears == 0 && manager.canUndo &&
+                FileManager.default.fileExists(atPath: file("LastChange.plist").path),
+                "Undo cleanup failure cleared active state or its recovery record")
+        require(primaryRestores == 1 && cardRestores == 1 && wallpaperRestores == 1 &&
+                manager.wallpaperPathStorage.clears == 1,
+                "Undo cleanup failure skipped earlier verified restore work")
+        cases += 1
+    }
 }
 
 nonisolated final class DisappearingFileManager: FileManager, @unchecked Sendable {
@@ -607,6 +659,7 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
         try Fixture.passcodeCleanupCases()
         try await Fixture.managerCleanupCase()
         try await Fixture.managerWallpaperReceiptCases()
+        try await Fixture.managerUndoClearFailureCase()
         print("PASS: \(Fixture.cases) recovery read/store/fallback/cleanup cases; genuine absence, tagged errors, failed unlink, inode replacement, preservation and retry")
     }
 }

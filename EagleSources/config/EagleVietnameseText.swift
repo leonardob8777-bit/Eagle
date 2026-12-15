@@ -122,6 +122,8 @@ nonisolated enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "The previous files were restored, but Eagle could not verify Undo cleanup. The active style remains recorded.": "Các tệp trước đó đã được khôi phục, nhưng Eagle không thể xác minh việc dọn bản ghi Hoàn tác. Kiểu đang hoạt động vẫn được ghi nhận.",
+        "Eagle could not verify Undo cleanup. The active style remains recorded.": "Eagle không thể xác minh việc dọn bản ghi Hoàn tác. Kiểu đang hoạt động vẫn được ghi nhận.",
         "Style partially applied": "Kiểu chỉ được áp dụng một phần",
         "Style needs review": "Kiểu cần được kiểm tra",
         "Composition partially applied": "Bố cục chỉ được áp dụng một phần",

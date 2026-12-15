@@ -10,7 +10,7 @@ view = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_te
 engine = view.split("enum CompleteWallpaperStyleEngine {", 1)[1].split("\nstruct CompleteStylesView: View {", 1)[0]
 restore = view.split("    func restoreOriginals() {", 1)[1].split("    func clearResult()", 1)[0]
 assert "try forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })" in restore
-assert restore.index("try wallpaperPathStorage.clear()") < restore.index("CompleteStyleUndoStore.shared.clear()")
+assert restore.index("try wallpaperPathStorage.clear()") < restore.index("try CompleteStyleUndoStore.shared.clear()")
 assert "var failed = results.contains { $0.state == .failed }" in restore
 
 with tempfile.TemporaryDirectory(prefix="eagle-style-descriptor-removal-") as folder:

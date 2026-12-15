@@ -144,6 +144,8 @@ nonisolated enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "The previous files were restored, but Eagle could not verify Undo cleanup. The active style remains recorded.": "先前的文件已恢复，但 Eagle 无法验证撤销记录已清理。当前样式仍保留记录。",
+        "Eagle could not verify Undo cleanup. The active style remains recorded.": "Eagle 无法验证撤销记录已清理。当前样式仍保留记录。",
         "Style partially applied": "样式已部分应用",
         "Style needs review": "样式需要检查",
         "Composition partially applied": "组合已部分应用",
