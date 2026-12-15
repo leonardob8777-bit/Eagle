@@ -1137,6 +1137,7 @@ nonisolated enum EagleVietnameseText {
         "The passcode theme does not contain all ten digits.": "Chủ đề mật mã không có đủ mười chữ số.",
         "This passcode theme is too large or contains too many files to process safely.": "Chủ đề mã khóa này quá lớn hoặc có quá nhiều tệp để xử lý an toàn.",
         "Another passcode change is in progress. Wait for it to finish and try again.": "Một thay đổi giao diện mã khóa khác đang diễn ra. Hãy đợi hoàn tất rồi thử lại.",
+        "Another card design change is in progress. Wait for it to finish and try again.": "Một thay đổi thiết kế thẻ khác đang diễn ra. Hãy đợi hoàn tất rồi thử lại.",
         "The previous design was recovered": "Đã khôi phục thiết kế trước đó",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "Không thể xác minh kết quả được bảo vệ. Hãy đóng hẳn Eagle, mở lại, quay về đúng trang đó và dùng Khôi phục.",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Không thể xác minh kết quả được bảo vệ. Sẽ không thử lại. Hãy đóng hẳn Eagle, mở lại, quay về đúng trang đó và dùng Gỡ.",

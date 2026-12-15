@@ -44,6 +44,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+@MainActor enum EagleLocalization {
+    static func text(en: String, es: String) -> String { en }
+}
+
 func require(_ condition: Bool, _ message: String) {
     precondition(condition, message)
 }

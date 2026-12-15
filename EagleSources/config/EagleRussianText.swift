@@ -1140,6 +1140,7 @@ nonisolated enum EagleRussianText {
         "The passcode theme does not contain all ten digits.": "Тема код-пароля содержит не все десять цифр.",
         "This passcode theme is too large or contains too many files to process safely.": "Эта тема код-пароля слишком велика или содержит слишком много файлов для безопасной обработки.",
         "Another passcode change is in progress. Wait for it to finish and try again.": "Другое изменение оформления код-пароля уже выполняется. Дождитесь его завершения и попробуйте снова.",
+        "Another card design change is in progress. Wait for it to finish and try again.": "Другое изменение оформления карты уже выполняется. Дождитесь его завершения и попробуйте снова.",
         "The previous design was recovered": "Прежний дизайн восстановлен",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "Защищённый результат не удалось проверить. Полностью закройте Eagle, откройте снова, вернитесь на ту же страницу и нажмите «Восстановить».",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Защищённый результат не удалось проверить. Повтор не начнётся. Полностью закройте Eagle, откройте снова, вернитесь на ту же страницу и нажмите «Удалить».",

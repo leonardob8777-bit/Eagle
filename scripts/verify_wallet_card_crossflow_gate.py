@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Exercise the production Wallet Card gate and verify its two mutation flows."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+
+from eagle_project_paths import app_source_path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+safety_source = (ROOT / app_source_path("EagleServices/Wallet/EagleWalletCardSafety.swift")).read_text()
+card_source = (ROOT / app_source_path("views/tweaks/CardView.swift")).read_text()
+styles_source = (ROOT / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
+
+
+def declaration(source: str, marker: str) -> str:
+    start = source.index(marker)
+    opening = source.index("{", start)
+    depth = 1
+    end = opening + 1
+    while depth:
+        assert end < len(source), f"Unbalanced declaration: {marker}"
+        depth += (source[end] == "{") - (source[end] == "}")
+        end += 1
+    return source[start:end]
+
+
+gate = declaration(safety_source, "final class EagleWalletCardOperationGate")
+assert "@MainActor\nfinal class EagleWalletCardOperationGate" in safety_source
+assert "private var activeToken: UUID?" in gate
+assert "guard activeToken == token else { return }" in gate
+message = "Another card design change is in progress. Wait for it to finish and try again."
+for language in ("Chinese", "Russian", "Vietnamese"):
+    translations = (ROOT / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
+    assert f'"{message}":' in translations, f"Card busy message missing in {language}"
+
+for method in ("private func applyreplace(", "private func restoreimg("):
+    body = declaration(card_source, method)
+    assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(
+        "fileAccess.writePreferLocal("
+    ), f"{method} must reserve before writing Card artwork"
+    assert "defer { EagleWalletCardOperationGate.shared.end(cardToken) }" in body
+
+style_cases = (
+    ("func apply(selection: CompleteStyleSelection)", "card: selection.cardPack != nil"),
+    ("func apply(custom selection: CompleteCustomStyleSelection)", "card: selection.cardImage != nil"),
+    ("func undoLastStyle()", "card: snapshot.changedComponents.contains(CompleteStyleComponent.card.rawValue)"),
+    ("func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint)", "card: target.cardFile != nil"),
+    ("func restoreOriginals()", "card: true"),
+)
+for method, condition in style_cases:
+    body = declaration(styles_source, method)
+    assert condition in body, f"{method} lost its conditional Card reservation"
+    assert body.index("reserveMutations(") < body.index("isWorking = true") < body.index("Task {")
+    assert "defer { reservations.release() }" in body
+
+reservation = declaration(styles_source, "private func reserveMutations(")
+assert reservation.index("reservePasscode(if: passcode)") < reservation.index("reserveCard(if: card)")
+assert "passcodeReservation.release()" in reservation, "Card conflict must release Passcode"
+assert "reservations.release()\n            lastResult" in declaration(
+    styles_source, "func restoreOriginals()"
+), "Restore validation error must release both reservations"
+
+fixture = """import Foundation
+@MainActor enum EagleLocalization {
+    static func text(en: String, es: String) -> String { en }
+}
+""" + gate + "\n" + (ROOT / "scripts/verify_wallet_card_crossflow_gate.swift").read_text()
+
+with tempfile.TemporaryDirectory(prefix="eagle-wallet-card-crossflow-") as directory:
+    source = Path(directory) / "fixture.swift"
+    executable = Path(directory) / "verify"
+    source.write_text(fixture)
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(source), "-o", str(executable),
+    ], check=True, timeout=75)
+    subprocess.run([str(executable)], check=True, timeout=15)

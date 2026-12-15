@@ -3,6 +3,36 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+/// Holds the Wallet artwork transaction across Styles' asynchronous preparation
+/// and CardView's direct writes. The token belongs to one operation only.
+@MainActor
+final class EagleWalletCardOperationGate {
+    static let shared = EagleWalletCardOperationGate()
+
+    private var activeToken: UUID?
+
+    private init() {}
+
+    func begin() -> UUID? {
+        guard activeToken == nil else { return nil }
+        let token = UUID()
+        activeToken = token
+        return token
+    }
+
+    func end(_ token: UUID) {
+        guard activeToken == token else { return }
+        activeToken = nil
+    }
+
+    static var busyMessage: String {
+        EagleLocalization.text(
+            en: "Another card design change is in progress. Wait for it to finish and try again.",
+            es: "Hay otro cambio de diseño de tarjeta en curso. Espera a que termine e inténtalo de nuevo."
+        )
+    }
+}
+
 /// Decode only the dimensions needed for a Wallet card. A small compressed
 /// file can otherwise expand into a very large bitmap before PNG encoding.
 nonisolated enum EagleWalletCardArtworkDecoder {

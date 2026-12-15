@@ -64,6 +64,7 @@ import SwiftUI
 struct EagleWalletCard { let imgpath: String }
 enum EagleLaunchSplash { static let mark = Path() }
 enum EagleLanguage: String { case en }
+enum EagleGlassShape { case capsule }
 enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
     static var language: EagleLanguage { .en }
@@ -75,6 +76,7 @@ struct EaglePressableStyle: ButtonStyle {
 }
 extension View {
     func eagleSymbolPop<Trigger: Equatable>(_ trigger: Trigger) -> some View { self }
+    func eagleGlass(_ shape: EagleGlassShape = .capsule, shadow: Bool = true) -> some View { self }
 }
 extension View {
     func eagleScreenBackdrop() -> some View { self }

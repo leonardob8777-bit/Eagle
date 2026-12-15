@@ -40,18 +40,18 @@ for method in ("func applyTheme()", "func restoreTheme()"):
     assert body.count("EaglePasscodeOperationGate.shared.end(passcodeToken)") == 1
 
 style_cases = (
-    ("func apply(selection: CompleteStyleSelection)", "selection.passcodePack != nil"),
-    ("func apply(custom selection: CompleteCustomStyleSelection)", "selection.passcodeImages != nil"),
-    ("func undoLastStyle()", "snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)"),
-    ("func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint)", "!target.passcodeFiles.isEmpty"),
-    ("func restoreOriginals()", "reservePasscode(if: true)"),
+    ("func apply(selection: CompleteStyleSelection)", "passcode: selection.passcodePack != nil"),
+    ("func apply(custom selection: CompleteCustomStyleSelection)", "passcode: selection.passcodeImages != nil"),
+    ("func undoLastStyle()", "passcode: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)"),
+    ("func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint)", "passcode: !target.passcodeFiles.isEmpty"),
+    ("func restoreOriginals()", "passcode: true"),
 )
 for method, condition in style_cases:
     body = declaration(styles_source, method)
     assert condition in body, f"{method} lost its conditional Passcode reservation"
-    assert body.index("reservePasscode(") < body.index("isWorking = true") < body.index("Task {")
-    assert "defer { passcodeReservation.release() }" in body
-assert "passcodeReservation.release()\n            lastResult" in declaration(
+    assert body.index("reserveMutations(") < body.index("isWorking = true") < body.index("Task {")
+    assert "defer { reservations.release() }" in body
+assert "reservations.release()\n            lastResult" in declaration(
     styles_source, "func restoreOriginals()"
 ), "Restore validation error must release its reservation"
 

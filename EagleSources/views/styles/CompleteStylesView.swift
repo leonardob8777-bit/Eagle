@@ -509,6 +509,48 @@ final class CompleteStyleManager: ObservableObject {
         return PasscodeReservation(token: token)
     }
 
+    @MainActor
+    private struct CardReservation {
+        let token: UUID?
+
+        func release() {
+            if let token { EagleWalletCardOperationGate.shared.end(token) }
+        }
+    }
+
+    private func reserveCard(if needed: Bool) -> CardReservation? {
+        guard needed else { return CardReservation(token: nil) }
+        guard let token = EagleWalletCardOperationGate.shared.begin() else {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Card", es: "Tarjeta"),
+                message: EagleWalletCardOperationGate.busyMessage,
+                components: []
+            )
+            return nil
+        }
+        return CardReservation(token: token)
+    }
+
+    @MainActor
+    private struct MutationReservations {
+        let passcode: PasscodeReservation
+        let card: CardReservation
+
+        func release() {
+            card.release()
+            passcode.release()
+        }
+    }
+
+    private func reserveMutations(passcode: Bool, card: Bool) -> MutationReservations? {
+        guard let passcodeReservation = reservePasscode(if: passcode) else { return nil }
+        guard let cardReservation = reserveCard(if: card) else {
+            passcodeReservation.release()
+            return nil
+        }
+        return MutationReservations(passcode: passcodeReservation, card: cardReservation)
+    }
+
     private init() {
         let selection = activeStyleStorage.load()
         activePackID = selection.packID
@@ -572,7 +614,10 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let passcodeReservation = reservePasscode(if: selection.passcodePack != nil) else {
+        guard let reservations = reserveMutations(
+            passcode: selection.passcodePack != nil,
+            card: selection.cardPack != nil
+        ) else {
             return
         }
 
@@ -582,7 +627,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
-            defer { passcodeReservation.release() }
+            defer { reservations.release() }
             var completed = 0
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
@@ -848,7 +893,10 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let passcodeReservation = reservePasscode(if: selection.passcodeImages != nil) else {
+        guard let reservations = reserveMutations(
+            passcode: selection.passcodeImages != nil,
+            card: selection.cardImage != nil
+        ) else {
             return
         }
 
@@ -858,7 +906,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
-            defer { passcodeReservation.release() }
+            defer { reservations.release() }
             var completed = 0
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
@@ -1132,8 +1180,9 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let passcodeReservation = reservePasscode(
-            if: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)
+        guard let reservations = reserveMutations(
+            passcode: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue),
+            card: snapshot.changedComponents.contains(CompleteStyleComponent.card.rawValue)
         ) else { return }
 
         isWorking = true
@@ -1142,7 +1191,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
-            defer { passcodeReservation.release() }
+            defer { reservations.release() }
             let changed = Set(snapshot.changedComponents)
             var results: [CompleteStyleComponentResult] = []
 
@@ -1285,7 +1334,10 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let passcodeReservation = reservePasscode(if: !target.passcodeFiles.isEmpty) else {
+        guard let reservations = reserveMutations(
+            passcode: !target.passcodeFiles.isEmpty,
+            card: target.cardFile != nil
+        ) else {
             return
         }
 
@@ -1295,7 +1347,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
-            defer { passcodeReservation.release() }
+            defer { reservations.release() }
             var rescue = CompleteStyleUndoSnapshot(
                 createdAt: Date(),
                 previousActiveName: activeStyleName,
@@ -1508,12 +1560,12 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-        guard let passcodeReservation = reservePasscode(if: true) else { return }
+        guard let reservations = reserveMutations(passcode: true, card: true) else { return }
 
         do {
             _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
-            passcodeReservation.release()
+            reservations.release()
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
                 message: error.localizedDescription,
@@ -1527,7 +1579,7 @@ final class CompleteStyleManager: ObservableObject {
         stage = EagleLocalization.text(en: "Restoring originals", es: "Restaurando originales")
 
         Task {
-            defer { passcodeReservation.release() }
+            defer { reservations.release() }
             var results: [CompleteStyleComponentResult] = []
             var passcodeCleanupUncertain = false
 

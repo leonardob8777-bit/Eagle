@@ -408,7 +408,7 @@ def main():
     var lastResult: CompleteStyleRunResult?
     var canUndo = true
     let wallpaperPathStorage = FixtureWallpaperStorage()
-    func reservePasscode(if needed: Bool) -> FixturePasscodeReservation? { FixturePasscodeReservation() }
+    func reserveMutations(passcode: Bool, card: Bool) -> FixturePasscodeReservation? { FixturePasscodeReservation() }
     func forgetWallpaperPaths(_ paths: [String]) { Fixture.forgottenPaths += paths.count }
     func setActiveStyle(name: String?, packID: String?, visualPackID: String?) {
         Fixture.activeClears += 1

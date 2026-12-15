@@ -1162,6 +1162,7 @@ nonisolated enum EagleChineseText {
         "The passcode theme does not contain all ten digits.": "该密码主题不包含全部十个数字。",
         "This passcode theme is too large or contains too many files to process safely.": "此密码主题过大或包含过多文件，无法安全处理。",
         "Another passcode change is in progress. Wait for it to finish and try again.": "另一项密码样式更改正在进行。请等待完成后重试。",
+        "Another card design change is in progress. Wait for it to finish and try again.": "另一项卡片设计更改正在进行。请等待完成后重试。",
         "The previous design was recovered": "已恢复之前的设计",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "无法验证受保护的结果。请彻底关闭 Eagle 并重新打开，返回同一页面后使用“恢复”。",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "无法验证受保护的结果，不会自动重试。请彻底关闭 Eagle 并重新打开，返回同一页面后使用“移除”。",

@@ -578,6 +578,12 @@ struct CardView: View {
     }
 
     private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
+        guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
+            promptforrespring = false
+            status = EagleWalletCardOperationGate.busyMessage
+            return
+        }
+        defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         guard let decoded = EagleWalletCardArtworkDecoder.decode(imgdata) else {
             status = EagleLocalization.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
             return
@@ -682,6 +688,12 @@ struct CardView: View {
     }
 
     private func restoreimg(card: carditem) {
+        guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
+            promptforrespring = false
+            status = EagleWalletCardOperationGate.busyMessage
+            return
+        }
+        defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         let backuppath = card.imgpath + ".backup"
         guard backupService.backupExists(path: backuppath) else {
             status = EagleLocalization.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
