@@ -272,6 +272,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
 
         return """
         App: Eagle \(version) (\(build))
+        Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)
         Device: \(machine)
         iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(systemBuild))
         Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))

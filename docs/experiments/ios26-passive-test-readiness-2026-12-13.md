@@ -42,3 +42,19 @@ la separación de Prepare y renderer. Ninguno ejecuta SpringBoard ni un motor
 nativo. La compilación Release iOS sin firma terminó con salida cero y produjo
 un ejecutable `arm64e`. Falta validación física antes de usar este diagnóstico
 para ampliar compatibilidad; no se generó IPA.
+
+## Actualización: identidad del binario compartido
+
+El Resumen de soporte y el Reporte de preparación incluyen ahora el UUID
+`LC_UUID` del ejecutable principal cargado. Se lee de la cabecera Mach-O en
+memoria, con límite de 256 KiB, al compartir o crear el informe; si no puede
+leerse, aparece `unknown` y el informe continúa. Esto diferencia ejecutables
+de prueba que conservan la misma versión `1.0.7 (102)` sin iniciar Prepare,
+RemoteCall ni leer el archivo completo. `verify_eagle_executable_identity.py`
+compara el resultado con `dwarfdump` del binario de prueba y rechaza cabeceras
+malformadas.
+
+El UUID identifica el **binario cargado en ese momento**. No es el hash del IPA,
+no valida su firma ni sus recursos y puede diferir del ejecutable usado por
+un intento anterior si Eagle se actualizó antes de crear el reporte. Para
+identificar exactamente el paquete entregado, conservar además su SHA-256.

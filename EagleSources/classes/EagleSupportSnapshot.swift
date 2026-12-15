@@ -117,6 +117,7 @@ enum EagleSupportSnapshot {
         return [
             "Eagle Support Snapshot",
             "App: Eagle \(version) (\(build))",
+            "Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)",
             "Device: \(island.displayModel)",
             "iOS: \(systemVersion) (\(systemBuild))",
             "Prepare support: \(prepareSupport)",
