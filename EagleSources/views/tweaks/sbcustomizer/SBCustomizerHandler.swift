@@ -210,12 +210,12 @@ class SpringboardColorManager {
                             // save file to background directory
                             if newData.count == originalFileSize {
                                 if asTemp {
-                                    try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!))
+                                    try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                                 } else {
-                                    try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!))
+                                    try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                                 }
                             } else {
-                                print("NOT CORRECT SIZE")
+                                throw "Not the correct file size for item \(file+fileExt[forType]!)!"
                             }
                         } catch {
                             print(error.localizedDescription)
@@ -261,15 +261,9 @@ class SpringboardColorManager {
                         // save file to background directory
                         if newData.count == originalFileSize {
                             if asTemp {
-                                if FileManager.default.fileExists(atPath: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!).path) {
-                                    try FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!))
-                                }
-                                try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!))
+                                try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                             } else {
-                                if FileManager.default.fileExists(atPath: bgDir!.appendingPathComponent(file+fileExt[forType]!).path) {
-                                    try FileManager.default.removeItem(at: bgDir!.appendingPathComponent(file+fileExt[forType]!))
-                                }
-                                try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!))
+                                try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                             }
                         } else {
                             print("NOT CORRECT SIZE")
@@ -290,15 +284,9 @@ class SpringboardColorManager {
                     let newColor: CIColor = CIColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha*getAlphaMultiplier(forType: forType))
                     let newData = try ColorSwapManager.setColor(url: url!, color: newColor, blur: blur)
                     if asTemp {
-                        if FileManager.default.fileExists(atPath: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!).path) {
-                            try FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!))
-                        }
-                        try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!))
+                        try newData.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                     } else {
-                        if FileManager.default.fileExists(atPath: bgDir!.appendingPathComponent(file+fileExt[forType]!).path) {
-                            try FileManager.default.removeItem(at: bgDir!.appendingPathComponent(file+fileExt[forType]!))
-                        }
-                        try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!))
+                        try newData.write(to: bgDir!.appendingPathComponent(file+fileExt[forType]!), options: .atomic)
                     }
                 } else {
                     throw "Backup url could not be found!"
