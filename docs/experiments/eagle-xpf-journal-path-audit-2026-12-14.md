@@ -135,3 +135,9 @@ El bloqueo de hoy es **evidencia física y paridad de resultados**, no la
 ausencia de una posible arquitectura. Activar el diario o cambiar el dylib
 ahora podría impedir el uso de un backup válido o atribuir offsets a una
 imagen que XPF no leyó.
+
+Una [prueba posterior de la interfaz histórica](eagle-xpf-shipped-input-contract-2026-12-14.md)
+ejecuta `xpf_start_with_kernel_path` en macOS sobre un Mach-O sintético y
+verifica el FD retenido en los casos normal, A→B→A y clon privado. El dylib
+iOS empaquetado se examina y se enlaza, pero no puede ejecutarse en macOS;
+el resultado no cierra esta puerta de integración.
