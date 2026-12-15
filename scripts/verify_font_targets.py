@@ -24,14 +24,14 @@ assert manager == subprocess.check_output(['git', 'show', 'd281128:lara/classes/
     'Historical font removal cut changed'
 # Keep the historical font-removal cut above. Permit only the reviewed
 # engine-boundary delta over the previous manager safety baseline. The full
-# manager pin advances only after the selected-engine capture exposure is reviewed.
+# manager pin includes the reviewed Prepare diagnostic attempt-boundary change.
 reviewed_delta = subprocess.check_output([
     'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
 ], cwd=root)
 assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
     'Reviewed manager engine-boundary delta changed'
 reviewed = (root / manager_path).read_text()
-assert hashlib.sha256(reviewed.encode()).hexdigest() == '63b4bd606635d026445a507b51e9625b3efecff8b7990d246c949fdc7b0734ec', \
+assert hashlib.sha256(reviewed.encode()).hexdigest() == 'afd12a7bfed3b3301664afcd7a6fa4fd5047ec302cf07226a46535686235dc99', \
     'Manager changed since reviewed safety baseline'
 assert all(line.strip() not in reviewed for line in removed), 'Legacy font destinations returned to manager'
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'

@@ -73,8 +73,8 @@ def main():
         except AssertionError:
             continue
         raise AssertionError('Accepted status regression: ' + before)
-    # Keep the historical engine-boundary delta reviewed. The full manager pin
-    # advances only after the selected-engine capture exposure is reviewed.
+    # Keep the historical engine-boundary delta reviewed. The manager pin also
+    # covers the reviewed Prepare diagnostic attempt-boundary change.
     manager_path = app_source_path('classes/EagleAccessManager.swift')
     reviewed_delta = subprocess.check_output([
         'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
@@ -82,7 +82,7 @@ def main():
     assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
         'Reviewed manager engine-boundary delta changed'
     current_manager = (ROOT / manager_path).read_bytes()
-    assert hashlib.sha256(current_manager).hexdigest() == '63b4bd606635d026445a507b51e9625b3efecff8b7990d246c949fdc7b0734ec', \
+    assert hashlib.sha256(current_manager).hexdigest() == 'afd12a7bfed3b3301664afcd7a6fa4fd5047ec302cf07226a46535686235dc99', \
         'Reviewed manager snapshot changed'
     assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
