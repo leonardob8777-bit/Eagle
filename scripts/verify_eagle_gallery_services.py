@@ -134,14 +134,15 @@ def main():
             device = str(uuid.UUID(created)).upper()
             print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
             run(["xcrun", "simctl", "boot", device])
-            for attempt in range(3):
-                try:
-                    run(["xcrun", "simctl", "bootstatus", device, "-b"])
-                    break
-                except subprocess.TimeoutExpired:
-                    if attempt == 2:
-                        raise
-                    print("Temporary simulator still booting", flush=True)
+            # This fixture runs a headless CLI binary. BackBoard can remain
+            # pending after simctl spawn is usable; the real binary's exit and
+            # assertions below are still the pass/fail gate.
+            try:
+                subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"],
+                               check=True, timeout=30, capture_output=True, text=True)
+            except subprocess.TimeoutExpired:
+                print("Simulator boot status still pending after 30s; "
+                      "attempting headless fixture with simctl spawn", flush=True)
             result = run(["xcrun", "simctl", "spawn", device, str(binary)])
             print(result.stdout.strip(), flush=True)
         finally:
