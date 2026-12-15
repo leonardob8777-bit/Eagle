@@ -1663,5 +1663,18 @@ nonisolated enum EagleVietnameseText {
         "Wallpaper skipped": "Đã bỏ qua Hình nền",
         "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "Eagle đã dừng các phần còn lại sau khi không thể lưu bản sao Hoàn tác. Hãy xem kết quả của từng phần.",
         "This recovery transaction is no longer current. Eagle kept the existing backup.": "Giao dịch khôi phục này không còn là giao dịch hiện tại. Eagle đã giữ bản sao lưu hiện có.",
+        "saved Scenes": "các Scene đã lưu",
+        "Scene history": "lịch sử Scene",
+        "pending Scene": "Scene đang chờ",
+        "Eagle kept unreadable Scene data. Retry after reviewing the saved files.": "Eagle đã giữ dữ liệu Scene không đọc được. Hãy kiểm tra các tệp đã lưu rồi thử lại.",
+        "Review the saved pending Scene before starting another Scene.": "Hãy kiểm tra Scene đang chờ đã lưu trước khi bắt đầu Scene khác.",
+        "Pending Scene storage needs review before continuing.": "Hãy kiểm tra dữ liệu lưu của Scene đang chờ trước khi tiếp tục.",
+        "The pending Scene could not be verified on disk. Eagle kept its file for review.": "Không thể xác minh Scene đang chờ trên đĩa. Eagle đã giữ tệp để kiểm tra.",
+        "The pending Scene could not be cleared. Eagle kept it for review.": "Không thể xóa Scene đang chờ. Eagle đã giữ lại để kiểm tra.",
+        "Scene history could not be verified on disk. Eagle kept the file for review.": "Không thể xác minh lịch sử Scene trên đĩa. Eagle đã giữ tệp để kiểm tra.",
+        "Saved Scenes need review before changes can be saved.": "Hãy kiểm tra các Scene đã lưu trước khi lưu thay đổi.",
+        "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "Không thể xác minh các Scene đã lưu trên đĩa. Eagle giữ nguyên nội dung hiển thị trước đó; hãy kiểm tra tệp rồi thử lại.",
+        "Scene data needs review": "Cần kiểm tra dữ liệu Scene",
+        "Scene could not be saved": "Không thể lưu Scene",
     ]
 }

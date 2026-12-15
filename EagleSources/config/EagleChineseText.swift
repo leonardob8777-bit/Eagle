@@ -1685,5 +1685,18 @@ nonisolated enum EagleChineseText {
         "Wallpaper skipped": "已跳过壁纸",
         "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "撤销备份保存失败后，Eagle 已停止其余部分。请查看各部分的结果。",
         "This recovery transaction is no longer current. Eagle kept the existing backup.": "此恢复事务已不是当前事务。Eagle 保留了现有备份。",
+        "saved Scenes": "已保存的场景",
+        "Scene history": "场景历史记录",
+        "pending Scene": "待处理的场景",
+        "Eagle kept unreadable Scene data. Retry after reviewing the saved files.": "Eagle 保留了无法读取的场景数据。检查已保存的文件后重试。",
+        "Review the saved pending Scene before starting another Scene.": "开始其他场景前，请检查已保存的待处理场景。",
+        "Pending Scene storage needs review before continuing.": "继续之前，请检查待处理场景的存储数据。",
+        "The pending Scene could not be verified on disk. Eagle kept its file for review.": "无法验证磁盘上的待处理场景。Eagle 已保留文件供检查。",
+        "The pending Scene could not be cleared. Eagle kept it for review.": "无法清除待处理场景。Eagle 已保留文件供检查。",
+        "Scene history could not be verified on disk. Eagle kept the file for review.": "无法验证磁盘上的场景历史记录。Eagle 已保留文件供检查。",
+        "Saved Scenes need review before changes can be saved.": "保存更改前，请检查已保存的场景。",
+        "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "无法验证磁盘上的已保存场景。Eagle 保留了先前显示的内容；检查文件后重试。",
+        "Scene data needs review": "请检查场景数据",
+        "Scene could not be saved": "无法保存场景",
     ]
 }

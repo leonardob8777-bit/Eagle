@@ -1663,5 +1663,18 @@ nonisolated enum EagleRussianText {
         "Wallpaper skipped": "Обои пропущены",
         "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "После сбоя сохранения копии для отмены Eagle остановил оставшиеся части. Проверьте результат каждой части.",
         "This recovery transaction is no longer current. Eagle kept the existing backup.": "Эта операция восстановления больше не является текущей. Eagle сохранил существующую резервную копию.",
+        "saved Scenes": "сохранённые сцены",
+        "Scene history": "история сцен",
+        "pending Scene": "ожидающая сцена",
+        "Eagle kept unreadable Scene data. Retry after reviewing the saved files.": "Eagle сохранил нечитаемые данные сцен. Проверьте сохранённые файлы и повторите попытку.",
+        "Review the saved pending Scene before starting another Scene.": "Проверьте сохранённую ожидающую сцену перед запуском другой.",
+        "Pending Scene storage needs review before continuing.": "Перед продолжением проверьте данные ожидающей сцены.",
+        "The pending Scene could not be verified on disk. Eagle kept its file for review.": "Не удалось проверить ожидающую сцену на диске. Eagle сохранил файл для проверки.",
+        "The pending Scene could not be cleared. Eagle kept it for review.": "Не удалось очистить ожидающую сцену. Eagle сохранил её для проверки.",
+        "Scene history could not be verified on disk. Eagle kept the file for review.": "Не удалось проверить историю сцен на диске. Eagle сохранил файл для проверки.",
+        "Saved Scenes need review before changes can be saved.": "Проверьте сохранённые сцены перед сохранением изменений.",
+        "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "Не удалось проверить сохранённые сцены на диске. Eagle сохранил прежнее отображение; проверьте файл и повторите попытку.",
+        "Scene data needs review": "Проверьте данные сцен",
+        "Scene could not be saved": "Не удалось сохранить сцену",
     ]
 }

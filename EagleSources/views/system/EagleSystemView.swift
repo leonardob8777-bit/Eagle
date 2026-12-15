@@ -1508,6 +1508,158 @@ private final class EagleRemoteCallBox: @unchecked Sendable {
     }
 }
 
+/// Scenes contain names and selected component identifiers, never artwork.
+/// Read the exact bounded regular file and retain damaged entries for review.
+nonisolated enum EagleSceneRecordFile {
+    static let maximumBytes = 16 * 1024 * 1024
+
+    struct Stamp: Equatable {
+        let device: UInt64
+        let inode: UInt64
+        let size: Int64
+        let modifiedSeconds: Int64
+        let modifiedNanoseconds: Int64
+        let changedSeconds: Int64
+        let changedNanoseconds: Int64
+
+        init?(_ info: stat) {
+            guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  info.st_nlink == 1,
+                  info.st_size > 0,
+                  info.st_size <= EagleSceneRecordFile.maximumBytes else { return nil }
+            device = UInt64(info.st_dev)
+            inode = UInt64(info.st_ino)
+            size = Int64(info.st_size)
+            modifiedSeconds = Int64(info.st_mtimespec.tv_sec)
+            modifiedNanoseconds = Int64(info.st_mtimespec.tv_nsec)
+            changedSeconds = Int64(info.st_ctimespec.tv_sec)
+            changedNanoseconds = Int64(info.st_ctimespec.tv_nsec)
+        }
+    }
+
+    struct Record {
+        let data: Data
+        let stamp: Stamp
+    }
+
+    static func read(at url: URL, afterOpening: () -> Void = {}) throws -> Data? {
+        try readRecord(at: url, afterOpening: afterOpening)?.data
+    }
+
+    static func readRecord(at url: URL, afterOpening: () -> Void = {}) throws -> Record? {
+        let parent = url.deletingLastPathComponent()
+        let directory = Darwin.open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { throw CocoaError(.fileReadUnknown) }
+        defer { _ = Darwin.close(directory) }
+        var parentBefore = stat()
+        var parentNamed = stat()
+        guard Darwin.fstat(directory, &parentBefore) == 0,
+              Darwin.lstat(parent.path, &parentNamed) == 0,
+              parentNamed.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              parentNamed.st_dev == parentBefore.st_dev,
+              parentNamed.st_ino == parentBefore.st_ino else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let descriptor = url.lastPathComponent.withCString {
+            Darwin.openat(directory, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        if descriptor < 0 {
+            if errno == ENOENT { return nil }
+            throw CocoaError(.fileReadUnknown)
+        }
+        defer { _ = Darwin.close(descriptor) }
+
+        var before = stat()
+        guard Darwin.fstat(descriptor, &before) == 0,
+              let openedStamp = Stamp(before) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        afterOpening()
+        let expected = Int(before.st_size)
+        var data = Data()
+        data.reserveCapacity(expected)
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while data.count < expected {
+            let remaining = min(buffer.count, expected - data.count)
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, remaining)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw CocoaError(.fileReadUnknown)
+            }
+            guard count > 0 else { throw CocoaError(.fileReadCorruptFile) }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+        var extra: UInt8 = 0
+        var extraCount: Int
+        repeat { extraCount = Darwin.read(descriptor, &extra, 1) }
+            while extraCount < 0 && errno == EINTR
+        var after = stat()
+        var named = stat()
+        var parentAfter = stat()
+        guard extraCount == 0,
+              Darwin.fstat(descriptor, &after) == 0,
+              Darwin.fstatat(directory, url.lastPathComponent, &named, AT_SYMLINK_NOFOLLOW) == 0,
+              Darwin.lstat(parent.path, &parentAfter) == 0,
+              Stamp(after) == openedStamp,
+              Stamp(named) == openedStamp,
+              parentAfter.st_dev == parentBefore.st_dev,
+              parentAfter.st_ino == parentBefore.st_ino else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return Record(data: data, stamp: openedStamp)
+    }
+
+    static func write(_ data: Data, to url: URL, expected: Stamp? = nil) throws -> Stamp {
+        guard !data.isEmpty, data.count <= maximumBytes else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        let parent = url.deletingLastPathComponent()
+        var parentInfo = stat()
+        guard Darwin.lstat(parent.path, &parentInfo) == 0,
+              parentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var existing = stat()
+        let currentStamp: Stamp?
+        if Darwin.lstat(url.path, &existing) == 0 {
+            guard let stamp = Stamp(existing) else { throw CocoaError(.fileWriteUnknown) }
+            currentStamp = stamp
+        } else if errno != ENOENT {
+            throw CocoaError(.fileWriteUnknown)
+        } else {
+            currentStamp = nil
+        }
+        guard currentStamp == expected else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: url, options: .atomic)
+        guard let written = try readRecord(at: url), written.data == data else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return written.stamp
+    }
+
+    static func removeIfPresent(at url: URL, expected: Stamp?) throws {
+        let parent = url.deletingLastPathComponent()
+        let directory = Darwin.open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(directory) }
+        var existing = stat()
+        let found = Darwin.fstatat(directory, url.lastPathComponent, &existing, AT_SYMLINK_NOFOLLOW)
+        if found != 0 {
+            if errno == ENOENT, expected == nil { return }
+            throw CocoaError(.fileWriteUnknown)
+        }
+        guard let stamp = Stamp(existing), stamp == expected,
+              Darwin.unlinkat(directory, url.lastPathComponent, 0) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var remaining = stat()
+        guard Darwin.fstatat(directory, url.lastPathComponent, &remaining, AT_SYMLINK_NOFOLLOW) != 0,
+              errno == ENOENT else { throw CocoaError(.fileWriteUnknown) }
+    }
+}
+
 @MainActor
 final class EagleSceneManager: ObservableObject {
     static let shared = EagleSceneManager()
@@ -1519,6 +1671,7 @@ final class EagleSceneManager: ObservableObject {
     @Published private(set) var progress: Double = 0
     @Published private(set) var lastRun: EagleSceneRunReport?
     @Published private(set) var pendingScene: EagleScene?
+    @Published private(set) var storageIssue: String?
     @Published var notice: EagleNotice?
 
     private let fm = FileManager.default
@@ -1526,6 +1679,12 @@ final class EagleSceneManager: ObservableObject {
     private let lastRunURL: URL
     private let pendingSceneURL: URL
     private let activeKey = "eagle.scenes.active"
+    private var libraryBlocked = false
+    private var historyBlocked = false
+    private var pendingBlocked = false
+    private var libraryStamp: EagleSceneRecordFile.Stamp?
+    private var historyStamp: EagleSceneRecordFile.Stamp?
+    private var pendingStamp: EagleSceneRecordFile.Stamp?
 
     private init() {
         let directory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -1534,19 +1693,49 @@ final class EagleSceneManager: ObservableObject {
         fileURL = directory.appendingPathComponent("Scenes.plist")
         lastRunURL = directory.appendingPathComponent("LastSceneRun.plist")
         pendingSceneURL = directory.appendingPathComponent("PendingScene.plist")
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? PropertyListDecoder().decode([EagleScene].self, from: data) {
-            customScenes = decoded.filter { !$0.isBuiltIn }
-        }
-        if let data = try? Data(contentsOf: lastRunURL) {
-            lastRun = try? PropertyListDecoder().decode(EagleSceneRunReport.self, from: data)
-        }
-        if let data = try? Data(contentsOf: pendingSceneURL) {
-            pendingScene = try? PropertyListDecoder().decode(EagleScene.self, from: data)
-        }
+        reloadStorage()
         if let raw = UserDefaults.standard.string(forKey: activeKey) {
             activeSceneID = UUID(uuidString: raw)
         }
+    }
+
+    func reloadStorage() {
+        var issues: [String] = []
+        do {
+            let record = try EagleSceneRecordFile.readRecord(at: fileURL)
+            let scenes = try record.map { try PropertyListDecoder().decode([EagleScene].self, from: $0.data) }
+            customScenes = (scenes ?? []).filter { !$0.isBuiltIn }
+            libraryStamp = record?.stamp
+            libraryBlocked = false
+        } catch {
+            libraryStamp = nil
+            libraryBlocked = true
+            issues.append(EagleLocalization.text(en: "saved Scenes", es: "Scenes guardadas"))
+        }
+        do {
+            let record = try EagleSceneRecordFile.readRecord(at: lastRunURL)
+            lastRun = try record.map { try PropertyListDecoder().decode(EagleSceneRunReport.self, from: $0.data) }
+            historyStamp = record?.stamp
+            historyBlocked = false
+        } catch {
+            historyStamp = nil
+            historyBlocked = true
+            issues.append(EagleLocalization.text(en: "Scene history", es: "historial de Scenes"))
+        }
+        do {
+            let record = try EagleSceneRecordFile.readRecord(at: pendingSceneURL)
+            pendingScene = try record.map { try PropertyListDecoder().decode(EagleScene.self, from: $0.data) }
+            pendingStamp = record?.stamp
+            pendingBlocked = false
+        } catch {
+            pendingStamp = nil
+            pendingBlocked = true
+            issues.append(EagleLocalization.text(en: "pending Scene", es: "Scene pendiente"))
+        }
+        storageIssue = issues.isEmpty ? nil : EagleLocalization.text(
+            en: "Eagle kept unreadable Scene data. Retry after reviewing the saved files.",
+            es: "Eagle conservó los datos de Scenes que no pudo leer. Reintenta después de revisar los archivos guardados."
+        ) + " " + issues.joined(separator: ", ") + "."
     }
 
     var allScenes: [EagleScene] { EagleScene.builtIns + customScenes }
@@ -1566,29 +1755,43 @@ final class EagleSceneManager: ObservableObject {
         pendingScene != nil
     }
 
-    func save(_ scene: EagleScene) {
+    @discardableResult
+    func save(_ scene: EagleScene) -> Bool {
         var value = scene
         value.isBuiltIn = false
-        if let index = customScenes.firstIndex(where: { $0.id == value.id }) {
-            customScenes[index] = value
+        var next = customScenes
+        if let index = next.firstIndex(where: { $0.id == value.id }) {
+            next[index] = value
         } else {
-            customScenes.append(value)
+            next.append(value)
         }
-        persist()
+        guard persistScenes(next) else { return false }
+        customScenes = next
+        return true
     }
 
-    func delete(_ scene: EagleScene) {
-        guard !scene.isBuiltIn else { return }
-        customScenes.removeAll { $0.id == scene.id }
+    @discardableResult
+    func delete(_ scene: EagleScene) -> Bool {
+        guard !scene.isBuiltIn else { return false }
+        let next = customScenes.filter { $0.id != scene.id }
+        guard persistScenes(next) else { return false }
+        customScenes = next
         if activeSceneID == scene.id {
             activeSceneID = nil
             UserDefaults.standard.removeObject(forKey: activeKey)
         }
-        persist()
+        return true
     }
 
     func applyPendingShortcutIfNeeded() {
         guard !isApplying else { return }
+        guard !pendingBlocked else {
+            reportStorageFailure(EagleLocalization.text(
+                en: "Review the saved pending Scene before starting another Scene.",
+                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
+            ))
+            return
+        }
         guard EagleFeaturePolicy.allows(.scenes) else {
             let hadPendingShortcut = UserDefaults.standard.string(
                 forKey: EagleSceneShortcutBridge.pendingSceneKey
@@ -1641,6 +1844,13 @@ final class EagleSceneManager: ObservableObject {
             return
         }
         guard !isApplying, !CompleteStyleManager.shared.isWorking else { return }
+        guard !pendingBlocked else {
+            reportStorageFailure(EagleLocalization.text(
+                en: "Review the saved pending Scene before starting another Scene.",
+                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
+            ))
+            return
+        }
         let wallpaperPack = scene.wallpaper ? scene.wallpaperPack : nil
         let passcodePack = scene.passcode ? scene.passcodePack : nil
         let cardPack = scene.card ? scene.cardPack : nil
@@ -1654,11 +1864,12 @@ final class EagleSceneManager: ObservableObject {
         }
 
         guard hasRequiredAccess(for: scene) else {
-            queuePending(scene, components: requestedComponents)
-            notice = EagleNotice(EagleLocalization.text(
-                en: "This Scene is saved as pending. Prepare Eagle once and it will continue in order from the first component.",
-                es: "Esta Scene quedó pendiente. Prepara Eagle una vez y continuará en orden desde el primer componente."
-            ))
+            if queuePending(scene, components: requestedComponents) {
+                notice = EagleNotice(EagleLocalization.text(
+                    en: "This Scene is saved as pending. Prepare Eagle once and it will continue in order from the first component.",
+                    es: "Esta Scene quedó pendiente. Prepara Eagle una vez y continuará en orden desde el primer componente."
+                ))
+            }
             return
         }
 
@@ -1680,9 +1891,9 @@ final class EagleSceneManager: ObservableObject {
             }
         }
 
+        guard clearPendingScene() else { return }
         isApplying = true
         progress = 0
-        clearPendingScene()
         let startedAt = Date()
         lastRun = EagleSceneRunReport(
             id: UUID(),
@@ -1770,11 +1981,8 @@ final class EagleSceneManager: ObservableObject {
                 finishedAt: remainsPending ? nil : Date(),
                 results: results
             )
-            if remainsPending {
-                persistPendingScene(scene)
-            } else {
-                clearPendingScene()
-            }
+            let pendingRecordReady = remainsPending
+                ? persistPendingScene(scene) : clearPendingScene()
             persistLastRun()
 
             if lastRun?.hasAppliedChanges == true {
@@ -1784,7 +1992,11 @@ final class EagleSceneManager: ObservableObject {
             }
             progress = 1
             isApplying = false
-            notice = EagleNotice(runSummary(for: scene, results: results))
+            let summary = runSummary(for: scene, results: results)
+            notice = EagleNotice(pendingRecordReady ? summary : summary + " " + EagleLocalization.text(
+                en: "Pending Scene storage needs review before continuing.",
+                es: "Debes revisar el almacenamiento de la Scene pendiente antes de continuar."
+            ))
             EagleGuardianStore.shared.refresh()
         }
     }
@@ -1844,8 +2056,8 @@ final class EagleSceneManager: ObservableObject {
         )
     }
 
-    private func queuePending(_ scene: EagleScene, components: [EagleSceneComponent]) {
-        persistPendingScene(scene)
+    private func queuePending(_ scene: EagleScene, components: [EagleSceneComponent]) -> Bool {
+        guard persistPendingScene(scene) else { return false }
         let version = ProcessInfo.processInfo.operatingSystemVersion
         lastRun = EagleSceneRunReport(
             id: UUID(),
@@ -1856,24 +2068,61 @@ final class EagleSceneManager: ObservableObject {
             results: components.map { queuedResult(for: $0, in: scene, version: version) }
         )
         persistLastRun()
+        return true
     }
 
-    private func persistPendingScene(_ scene: EagleScene) {
-        pendingScene = scene
-        if let data = try? PropertyListEncoder().encode(scene) {
-            try? data.write(to: pendingSceneURL, options: .atomic)
+    private func persistPendingScene(_ scene: EagleScene) -> Bool {
+        guard !pendingBlocked else {
+            reportStorageFailure(EagleLocalization.text(
+                en: "Review the saved pending Scene before starting another Scene.",
+                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
+            ))
+            return false
+        }
+        do {
+            let data = try PropertyListEncoder().encode(scene)
+            pendingStamp = try EagleSceneRecordFile.write(data, to: pendingSceneURL, expected: pendingStamp)
+            pendingScene = scene
+            return true
+        } catch {
+            pendingBlocked = true
+            reportStorageFailure(EagleLocalization.text(
+                en: "The pending Scene could not be verified on disk. Eagle kept its file for review.",
+                es: "No se pudo verificar la Scene pendiente en el disco. Eagle conservó el archivo para revisión."
+            ))
+            return false
         }
     }
 
-    private func clearPendingScene() {
-        pendingScene = nil
-        try? fm.removeItem(at: pendingSceneURL)
+    private func clearPendingScene() -> Bool {
+        guard !pendingBlocked else { return false }
+        do {
+            try EagleSceneRecordFile.removeIfPresent(at: pendingSceneURL, expected: pendingStamp)
+            pendingStamp = nil
+            pendingScene = nil
+            return true
+        } catch {
+            pendingBlocked = true
+            reportStorageFailure(EagleLocalization.text(
+                en: "The pending Scene could not be cleared. Eagle kept it for review.",
+                es: "No se pudo borrar la Scene pendiente. Eagle la conservó para revisión."
+            ))
+            return false
+        }
     }
 
     private func persistLastRun() {
-        guard let lastRun,
-              let data = try? PropertyListEncoder().encode(lastRun) else { return }
-        try? data.write(to: lastRunURL, options: .atomic)
+        guard let lastRun, !historyBlocked else { return }
+        do {
+            let data = try PropertyListEncoder().encode(lastRun)
+            historyStamp = try EagleSceneRecordFile.write(data, to: lastRunURL, expected: historyStamp)
+        } catch {
+            historyBlocked = true
+            reportStorageFailure(EagleLocalization.text(
+                en: "Scene history could not be verified on disk. Eagle kept the file for review.",
+                es: "No se pudo verificar el historial de Scenes en el disco. Eagle conservó el archivo para revisión."
+            ))
+        }
     }
 
     private func sceneComponent(for component: CompleteStyleComponent) -> EagleSceneComponent {
@@ -1910,12 +2159,33 @@ final class EagleSceneManager: ObservableObject {
         )
     }
 
-    private func persist() {
+    private func persistScenes(_ scenes: [EagleScene]) -> Bool {
+        guard !libraryBlocked else {
+            reportStorageFailure(EagleLocalization.text(
+                en: "Saved Scenes need review before changes can be saved.",
+                es: "Revisa las Scenes guardadas antes de guardar cambios."
+            ))
+            return false
+        }
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        if let data = try? encoder.encode(customScenes) {
-            try? data.write(to: fileURL, options: .atomic)
+        do {
+            let data = try encoder.encode(scenes)
+            libraryStamp = try EagleSceneRecordFile.write(data, to: fileURL, expected: libraryStamp)
+            return true
+        } catch {
+            libraryBlocked = true
+            reportStorageFailure(EagleLocalization.text(
+                en: "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.",
+                es: "No se pudieron verificar las Scenes guardadas en el disco. Eagle conservó la vista anterior; revisa el archivo y reintenta."
+            ))
+            return false
         }
+    }
+
+    private func reportStorageFailure(_ message: String) {
+        storageIssue = message
+        notice = EagleNotice(message)
     }
 }
 
@@ -2748,6 +3018,23 @@ struct EagleScenesView: View {
             VStack(alignment: .leading, spacing: 20) {
                 sceneHero
 
+                if let issue = manager.storageIssue {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(EagleLocalization.text(en: "Scene data needs review", es: "Revisa los datos de Scenes"),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                        Text(issue).font(.subheadline)
+                        Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
+                            manager.reloadStorage()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                }
+
                 if manager.hasPendingPreparation {
                     EagleAccessView(compact: true) {
                         manager.resumePendingIfReady()
@@ -2983,11 +3270,12 @@ struct EagleScenesView: View {
                 Menu {
                     Button {
                         let saved = moment.scene.importedCopy()
-                        manager.save(saved)
-                        manager.notice = EagleNotice(EagleLocalization.text(
-                            en: "\(saved.localizedName) was saved to Your Scenes.",
-                            es: "\(saved.localizedName) se guardó en Tus Scenes."
-                        ))
+                        if manager.save(saved) {
+                            manager.notice = EagleNotice(EagleLocalization.text(
+                                en: "\(saved.localizedName) was saved to Your Scenes.",
+                                es: "\(saved.localizedName) se guardó en Tus Scenes."
+                            ))
+                        }
                     } label: {
                         Label(EagleLocalization.text(en: "Save as Scene", es: "Guardar como Scene"), systemImage: "square.and.arrow.down")
                     }
@@ -3132,6 +3420,7 @@ private struct EagleSceneEditorView: View {
     @State private var includeDockAura = false
     @State private var dockAuraMode = EagleSceneAuraMode.glow
     @State private var dockAuraColor = EagleSceneAuraColorPreset.violet
+    @State private var saveError: String?
 
     private var channel: EagleReleaseChannel {
         EagleFeaturePolicy.channel(from: channelRaw)
@@ -3300,6 +3589,17 @@ private struct EagleSceneEditorView: View {
                         .disabled(trimmedName.isEmpty || (![wallpaper, passcode, card].contains(true) && dockCapacity == 4 && !includeCurrentIcons))
                 }
             }
+            .alert(
+                EagleLocalization.text(en: "Scene could not be saved", es: "No se pudo guardar la Scene"),
+                isPresented: Binding(
+                    get: { saveError != nil },
+                    set: { if !$0 { saveError = nil } }
+                )
+            ) {
+                Button(EagleLocalization.text(en: "OK", es: "Aceptar")) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
+            }
         }
     }
 
@@ -3328,8 +3628,13 @@ private struct EagleSceneEditorView: View {
             isBuiltIn: false,
             createdAt: Date()
         )
-        EagleSceneManager.shared.save(newScene)
-        dismiss()
+        if EagleSceneManager.shared.save(newScene) {
+            dismiss()
+        } else {
+            saveError = EagleSceneManager.shared.storageIssue ?? EagleLocalization.text(
+                en: "Scene data needs review", es: "Revisa los datos de Scenes"
+            )
+        }
     }
 }
 
@@ -3500,7 +3805,12 @@ struct EagleCapsulesView: View {
                 throw EagleCapsuleError.tooLarge
             }
             let scene = try EagleCapsuleCodec.decode(Data(contentsOf: url, options: .mappedIfSafe))
-            scenes.save(scene)
+            guard scenes.save(scene) else {
+                notice = EagleNotice(scenes.storageIssue ?? EagleLocalization.text(
+                    en: "Scene data needs review", es: "Revisa los datos de Scenes"
+                ))
+                return
+            }
             notice = EagleNotice(EagleLocalization.text(
                 en: "\(scene.localizedName) was verified and added to Your Scenes. Nothing was applied automatically.",
                 es: "\(scene.localizedName) fue verificada y añadida a Tus Scenes. Nada se aplicó automáticamente."
