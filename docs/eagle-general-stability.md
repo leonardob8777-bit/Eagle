@@ -641,11 +641,12 @@ comprobación física.
   que modifique Documentos. La reserva cubre las rutas conocidas dentro de
   Eagle, no cambios hechos por Files u otra herramienta. Queda pendiente una
   prueba física de captura, importación, Apply y Restore por dispositivo.
-- El creador ZIP aún carga todos los archivos de la exportación en memoria y
-  conserva sus `Data` hasta terminar. También escribe tamaños y offsets ZIP32
-  sin una validación explícita de sus rangos. Una corrección completa exige
-  escritura por bloques, límites o ZIP64 y pruebas de archivos grandes; la
-  propagación de error de esta pasada no resuelve ese consumo de memoria.
+- El creador ZIP actual escribe por bloques de 64 KiB, rechaza tamaños,
+  offsets y entradas fuera de ZIP32 y pasó una exportación local de 128 MiB.
+  [El temporal de salida](experiments/eagle-zip-exclusive-output-2026-12-14.md)
+  se abre exclusivamente y se comprueba antes de publicarlo. Estas pruebas
+  no miden una exportación física ni cierran la carrera final de pathname
+  frente a un escritor concurrente del directorio privado.
 - El lector de `disabled.plist` conserva la interpretación heredada de una
   etiqueta ausente como habilitada. Un plist sin ninguna etiqueta consultada
   puede significar valores por defecto o nombres cambiados en otra versión;

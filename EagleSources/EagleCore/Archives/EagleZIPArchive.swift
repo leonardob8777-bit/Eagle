@@ -740,12 +740,34 @@ public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: UR
     let temporary = destinationURL.deletingLastPathComponent().appendingPathComponent(
         ".EagleZIP-" + UUID().uuidString + ".tmp"
     )
-    guard fm.createFile(atPath: temporary.path, contents: nil) else {
+    let descriptor = temporary.path.withCString {
+        Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                    S_IRUSR | S_IWUSR)
+    }
+    guard descriptor >= 0 else {
         throw zipWriterFailure("cannot create output file", log: log)
     }
+    var owned = stat()
+    guard Darwin.fstat(descriptor, &owned) == 0,
+          (owned.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+          owned.st_nlink == 1 else {
+        Darwin.close(descriptor)
+        throw zipWriterFailure("cannot validate output file", log: log)
+    }
+    let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     var published = false
-    defer { if !published { try? fm.removeItem(at: temporary) } }
-    let output = try FileHandle(forWritingTo: temporary)
+    defer {
+        if !published {
+            var named = stat()
+            if temporary.path.withCString({ Darwin.lstat($0, &named) }) == 0,
+               (named.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+               named.st_nlink == 1,
+               named.st_dev == owned.st_dev,
+               named.st_ino == owned.st_ino {
+                _ = temporary.path.withCString { Darwin.unlink($0) }
+            }
+        }
+    }
     var outputOpen = true
     defer { if outputOpen { try? output.close() } }
     var central: [(entry: ZIPWriterEntry, offset: UInt32)] = []
@@ -780,8 +802,20 @@ public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: UR
     writeLE32(centralOffset, to: &eocd)
     writeLE16(0, to: &eocd)
     try output.write(contentsOf: eocd)
+    let completedSize = try output.offset()
     try output.close()
     outputOpen = false
+
+    var named = stat()
+    guard temporary.path.withCString({ Darwin.lstat($0, &named) }) == 0,
+          (named.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+          named.st_nlink == 1,
+          named.st_dev == owned.st_dev,
+          named.st_ino == owned.st_ino,
+          named.st_size >= 0,
+          UInt64(named.st_size) == completedSize else {
+        throw zipWriterFailure("output file changed before publication", log: log)
+    }
 
     let moved = temporary.path.withCString { from in
         destinationURL.path.withCString { to in Darwin.rename(from, to) }
