@@ -259,7 +259,18 @@ final class EagleAccessManager: ObservableObject {
     }
 
     func fileBrowserReadSnapshot() -> EagleFileBrowserReadSnapshot {
-        EagleFileBrowserReadSnapshot(engine: prepareEngine, isVFSReady: vfsready && !fileopinprogress)
+        var generation: UInt64 = 0
+        let generationAvailable = eagle_rc_lease_snapshot_generation(&generation)
+        let nativeReservation = generationAvailable ? EagleFileBrowserReadReservation(
+            generation: generation,
+            begin: { eagle_rc_lease_begin_operation_if_generation($0) },
+            end: { eagle_rc_lease_end_operation() }
+        ) : nil
+        return EagleFileBrowserReadSnapshot(
+            engine: prepareEngine,
+            isVFSReady: vfsready && !fileopinprogress && generationAvailable,
+            nativeReservation: nativeReservation
+        )
     }
 
     func installPrepareAttempt(_ attemptID: String?) {

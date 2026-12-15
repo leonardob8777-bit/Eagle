@@ -22,6 +22,95 @@ nonisolated struct InjectedDirectoryEngine: EagleVFSReadAccess {
     func fileSize(path: String) -> Int64 { -1 }
 }
 
+/// Models the native lease's generation and operation count without a device.
+nonisolated final class BrowserSessionFixture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+    private var preparing = false
+    private var operations = 0
+    private var nativeCalls = 0
+
+    func capture() -> EagleFileBrowserReadReservation {
+        lock.lock()
+        let captured = generation
+        precondition(!preparing)
+        lock.unlock()
+        return EagleFileBrowserReadReservation(
+            generation: captured,
+            begin: { [self] candidate in begin(candidate) },
+            end: { [self] in end() }
+        )
+    }
+
+    private func begin(_ expected: UInt64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !preparing, generation == expected else { return false }
+        operations += 1
+        return true
+    }
+
+    func beginOrdinary() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !preparing else { return false }
+        operations += 1
+        return true
+    }
+
+    func end() {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(operations > 0)
+        operations -= 1
+    }
+
+    func beginPrepare() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !preparing, operations == 0 else { return false }
+        generation &+= 1
+        preparing = true
+        return true
+    }
+
+    func finishPrepare() {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(preparing && operations == 0)
+        preparing = false
+    }
+
+    func recordNativeCall() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(operations > 0 && !preparing)
+        nativeCalls += 1
+        return generation
+    }
+
+    func counts() -> (operations: Int, nativeCalls: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (operations, nativeCalls)
+    }
+}
+
+nonisolated struct SessionDirectoryEngine: EagleVFSReadAccess {
+    let session: BrowserSessionFixture
+
+    func listDirectory(path: String) -> EagleVFSListResult {
+        guard session.beginOrdinary() else { return .failed(-1) }
+        defer { session.end() }
+        return .listed([EagleVFSDirectoryEntry(
+            name: "session-\(session.recordNativeCall())", isDirectory: false
+        )])
+    }
+    func readFile(path: String, maxSize: Int) -> Data? { nil }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? { nil }
+    func fileSize(path: String) -> Int64 { -1 }
+}
+
 @main struct Checks {
     static func main() throws {
         let directory = EagleFileItem(path: "/parent", isdir: true)
@@ -78,6 +167,61 @@ nonisolated struct InjectedDirectoryEngine: EagleVFSReadAccess {
             EagleFileItem(path: "/parent/subfolder", isdir: true),
         ] && injected.empty == nil)
 
+        let session = BrowserSessionFixture()
+        let sessionEngine = SessionDirectoryEngine(session: session)
+        let queued = EagleFileBrowserReadSnapshot(
+            engine: sessionEngine, isVFSReady: true, nativeReservation: session.capture()
+        )
+        let workerEntered = DispatchSemaphore(value: 0)
+        let releaseWorker = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        EagleFileBrowserReadWorker.queue.async {
+            workerEntered.signal()
+            releaseWorker.wait()
+        }
+        precondition(workerEntered.wait(timeout: .now() + 5) == .success)
+        EagleFileBrowserReadWorker.queue.async {
+            let result = EagleDirectoryListingSource.browser(
+                item: directory, readsSandbox: false, snapshot: queued
+            )
+            precondition(result.items.isEmpty && result.empty == "Unable to list directory.")
+            finished.signal()
+        }
+        precondition(session.beginPrepare())
+        session.finishPrepare()
+        releaseWorker.signal()
+        precondition(finished.wait(timeout: .now() + 5) == .success)
+        precondition(session.counts().nativeCalls == 0 && session.counts().operations == 0)
+
+        let busy = EagleFileBrowserReadSnapshot(
+            engine: sessionEngine, isVFSReady: true, nativeReservation: session.capture()
+        )
+        precondition(session.beginPrepare())
+        let busyResult = EagleDirectoryListingSource.browser(
+            item: directory, readsSandbox: false, snapshot: busy
+        )
+        precondition(busyResult.items.isEmpty && busyResult.empty == "Unable to list directory.")
+        session.finishPrepare()
+        precondition(session.counts().nativeCalls == 0)
+
+        let current = EagleFileBrowserReadSnapshot(
+            engine: sessionEngine, isVFSReady: true, nativeReservation: session.capture()
+        )
+        let accepted = EagleDirectoryListingSource.browser(
+            item: directory, readsSandbox: false, snapshot: current
+        )
+        precondition(accepted.items == [EagleFileItem(path: "/parent/session-2", isdir: false)])
+        precondition(session.counts().nativeCalls == 1 && session.counts().operations == 0)
+
+        let notReady = EagleFileBrowserReadSnapshot(
+            engine: sessionEngine, isVFSReady: false, nativeReservation: session.capture()
+        )
+        let unavailable = EagleDirectoryListingSource.browser(
+            item: directory, readsSandbox: false, snapshot: notReady
+        )
+        precondition(unavailable.items.isEmpty && unavailable.empty == "VFS not ready.")
+        precondition(session.counts().nativeCalls == 1)
+
         let scratch = URL(fileURLWithPath: CommandLine.arguments[1])
             .appendingPathComponent("direct", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
@@ -103,6 +247,6 @@ nonisolated struct InjectedDirectoryEngine: EagleVFSReadAccess {
             item: EagleFileItem(path: child.path, isdir: true), readsSandbox: true
         )
         precondition(missing.items.isEmpty && missing.empty == "Directory no longer exists.")
-        print("PASS: \(scenarios.count) directory routes, lazy readiness and callbacks, preserved results and paths; live \(mode) preference uses only the scratch directory")
+        print("PASS: \(scenarios.count) directory routes, queued stale/busy/current VFS generations, balanced nested leases, live \(mode) preference")
     }
 }

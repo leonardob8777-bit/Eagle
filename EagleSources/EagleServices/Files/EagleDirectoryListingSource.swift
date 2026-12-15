@@ -26,7 +26,7 @@ nonisolated enum EagleDirectoryListingSource {
             listSandbox: sandbox,
             isVFSReady: { snapshot.isVFSReady },
             listVFS: { path in
-                switch snapshot.engine.listDirectory(path: path) {
+                switch snapshot.listDirectory(path: path) {
                 case .listed(let entries):
                     return entries.map { (name: $0.name, isDir: $0.isDirectory) }
                 case .failed:

@@ -100,6 +100,41 @@ static void successful_handoff(void) {
     assert(pthread_mutex_destroy(&worker.lock) == 0);
 }
 
+static void browser_generation(void) {
+    uint64_t observed = UINT64_MAX;
+    assert(!eagle_rc_lease_snapshot_generation(NULL));
+    // Zero is a valid generation before the first Prepare admission.
+    assert(eagle_rc_lease_snapshot_generation(&observed) && observed == 0);
+    assert(eagle_rc_lease_begin_operation_if_generation(observed));
+    assert(!eagle_rc_lease_try_prepare(NULL));
+    // DarkSword's existing adapter takes an ordinary nested lease.
+    assert(eagle_rc_lease_begin_operation());
+    eagle_rc_lease_end_operation();
+    eagle_rc_lease_end_operation();
+
+    uint64_t first = eagle_rc_lease_try_prepare(NULL);
+    assert(first != 0);
+    assert(!eagle_rc_lease_snapshot_generation(&observed));
+    assert(!eagle_rc_lease_begin_operation_if_generation(0));
+    assert(!eagle_rc_lease_begin_operation_if_generation(first));
+    eagle_rc_lease_abort_prepare(first);
+
+    // Even an admitted attempt aborted before native entry invalidates an old
+    // snapshot, because its offsets could already have changed.
+    assert(eagle_rc_lease_snapshot_generation(&observed) && observed == first);
+    assert(!eagle_rc_lease_begin_operation_if_generation(0));
+    assert(eagle_rc_lease_begin_operation_if_generation(first));
+    assert(!eagle_rc_lease_try_prepare(NULL));
+    eagle_rc_lease_end_operation();
+
+    uint64_t next = eagle_rc_lease_try_prepare(NULL);
+    assert(next != 0 && next != first);
+    eagle_rc_lease_abort_prepare(next);
+    assert(eagle_rc_lease_snapshot_generation(&observed) && observed == next);
+    assert(!eagle_rc_lease_begin_operation_if_generation(first));
+    puts("PASS: browser generation rejects stale and busy reads with balanced nested leases");
+}
+
 typedef struct {
     pthread_mutex_t lock;
     pthread_cond_t changed;
@@ -168,6 +203,9 @@ int main(int argc, char **argv) {
         assert(!eagle_rc_lease_try_prepare(&old_session));
         assert(!eagle_rc_lease_register_session(&other_session));
         assert(!eagle_rc_lease_begin_operation());
+        uint64_t generation = 0;
+        assert(!eagle_rc_lease_snapshot_generation(&generation));
+        assert(!eagle_rc_lease_begin_operation_if_generation(0));
         puts("PASS: failed remote cleanup poisons future admission");
     } else if (strcmp(argv[1], "invalid-finish") == 0) {
         uint64_t token = eagle_rc_lease_try_prepare(NULL);
@@ -177,6 +215,8 @@ int main(int argc, char **argv) {
         puts("PASS: incomplete Prepare poisons future admission");
     } else if (strcmp(argv[1], "race") == 0) {
         simultaneous_admission();
+    } else if (strcmp(argv[1], "browser-generation") == 0) {
+        browser_generation();
     } else {
         assert(false);
     }
@@ -194,5 +234,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-native-remote-lease-") as directo
          "-o", str(binary)],
         check=True, timeout=55,
     )
-    for scenario in ("handoff", "failed-session", "invalid-finish", "race"):
+    for scenario in ("handoff", "failed-session", "invalid-finish", "race", "browser-generation"):
         subprocess.run([str(binary), scenario], check=True, timeout=20)

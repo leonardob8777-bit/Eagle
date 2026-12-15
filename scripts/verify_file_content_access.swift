@@ -57,6 +57,77 @@ nonisolated final class SyntheticMutatingEngine: EagleVFSReadAccess, @unchecked 
     var readCount: Int { lock.lock(); defer { lock.unlock() }; return reads }
 }
 
+nonisolated final class BrowserLeaseProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+    private var preparing = false
+    private var active = 0
+    private var starts = 0
+    private var ends = 0
+
+    func reservation() -> EagleFileBrowserReadReservation {
+        lock.lock()
+        let captured = generation
+        lock.unlock()
+        return EagleFileBrowserReadReservation(
+            generation: captured,
+            begin: { [self] candidate in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !preparing, generation == candidate else { return false }
+                active += 1
+                starts += 1
+                return true
+            },
+            end: { [self] in
+                lock.lock()
+                defer { lock.unlock() }
+                precondition(active > 0)
+                active -= 1
+                ends += 1
+            }
+        )
+    }
+
+    func completePrepare() {
+        lock.lock()
+        precondition(active == 0)
+        generation &+= 1
+        lock.unlock()
+    }
+
+    func setPreparing(_ value: Bool) {
+        lock.lock()
+        preparing = value
+        lock.unlock()
+    }
+
+    func counts() -> (active: Int, starts: Int, ends: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (active, starts, ends)
+    }
+}
+
+nonisolated final class BrowserReadProbe: EagleVFSReadAccess, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+    func listDirectory(path: String) -> EagleVFSListResult { .failed(-1) }
+    func readFile(path: String, maxSize: Int) -> Data? {
+        lock.lock(); calls += 1; lock.unlock()
+        return Data("abcd".utf8.prefix(maxSize))
+    }
+    func fileSize(path: String) -> Int64 {
+        lock.lock(); calls += 1; lock.unlock()
+        return 4
+    }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
+        lock.lock(); calls += 1; lock.unlock()
+        return offset == 0 ? Data("abcd".utf8.prefix(count)) : nil
+    }
+    var callCount: Int { lock.lock(); defer { lock.unlock() }; return calls }
+}
+
 nonisolated final class Backend {
     var calls: [String] = []
     var writes: [(String, Data)] = []
@@ -332,6 +403,59 @@ nonisolated final class Backend {
         precondition(Set(copyNames) == Set([unrelated.lastPathComponent, largeURL.lastPathComponent]),
                      "Invalidated export left a partial temporary file")
 
-        print("PASS: local/outside reads, VFS write priority, temporary-copy limits and cleanup, 128 MiB injected-engine export, mutation invalidation, complete/limited/unknown previews; scratch neighbors preserved")
+        let lease = BrowserLeaseProbe()
+        let readProbe = BrowserReadProbe()
+        let oldSnapshot = EagleFileBrowserReadSnapshot(
+            engine: readProbe, isVFSReady: true, nativeReservation: lease.reservation()
+        )
+        let oldAccess = EagleFileBrowserContentAccess.make(
+            snapshot: oldSnapshot, ticket: EagleFileBrowserReadTicket()
+        )
+        let probePath = "/simulated/browser.txt"
+        precondition(oldAccess.read(path: probePath, readsSandbox: false, maximumSize: 4) == Data("abcd".utf8))
+        let probeItem = EagleFileItem(path: probePath, isdir: false)
+        guard let probeCopy = oldAccess.prepareTemporary(
+            item: probeItem, readsSandbox: false, maximumSize: 4, temporaryDirectory: copies
+        ) else { preconditionFailure("Current-session export failed") }
+        let copiedProbe = try Data(contentsOf: probeCopy)
+        precondition(copiedProbe == Data("abcd".utf8))
+        try fm.removeItem(at: probeCopy)
+        precondition(readProbe.callCount == 3)
+
+        lease.completePrepare()
+        let callsBeforeStale = readProbe.callCount
+        precondition(oldAccess.read(path: probePath, readsSandbox: false, maximumSize: 4) == nil)
+        precondition(oldAccess.prepareTemporary(
+            item: probeItem, readsSandbox: false, maximumSize: 4, temporaryDirectory: copies
+        ) == nil)
+        precondition(readProbe.callCount == callsBeforeStale)
+        precondition(!oldSnapshot.withCurrentNativeSession(failure: false) { true })
+        let injectedSnapshot = EagleFileBrowserReadSnapshot(engine: readProbe, isVFSReady: true)
+        precondition(!injectedSnapshot.withCurrentNativeSession(failure: false) { true })
+
+        let busySnapshot = EagleFileBrowserReadSnapshot(
+            engine: readProbe, isVFSReady: true, nativeReservation: lease.reservation()
+        )
+        let busyAccess = EagleFileBrowserContentAccess.make(
+            snapshot: busySnapshot, ticket: EagleFileBrowserReadTicket()
+        )
+        lease.setPreparing(true)
+        precondition(busyAccess.read(path: probePath, readsSandbox: false, maximumSize: 4) == nil)
+        lease.setPreparing(false)
+        precondition(readProbe.callCount == callsBeforeStale)
+        precondition(busySnapshot.withCurrentNativeSession(failure: false) { true })
+
+        let cancelledTicket = EagleFileBrowserReadTicket()
+        cancelledTicket.cancel()
+        let cancelledAccess = EagleFileBrowserContentAccess.make(
+            snapshot: busySnapshot, ticket: cancelledTicket
+        )
+        let startsBeforeCancel = lease.counts().starts
+        precondition(cancelledAccess.read(path: probePath, readsSandbox: false, maximumSize: 4) == nil)
+        precondition(lease.counts().starts == startsBeforeCancel)
+        let counts = lease.counts()
+        precondition(counts.active == 0 && counts.starts == counts.ends)
+
+        print("PASS: local/outside reads, VFS write priority, bounded export and cleanup, stale/busy/cancelled browser leases, complete/limited/unknown previews; scratch neighbors preserved")
     }
 }
