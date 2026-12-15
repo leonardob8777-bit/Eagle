@@ -99,7 +99,7 @@ struct PasscodeView: View {
             .padding(.bottom, 24)
         }
         // Keep Restore visible beside Apply so a user can return to Eagle's saved
-        // originals without hunting through the overflow menu.
+        // digit images without hunting through the overflow menu.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             EagleApplyBar(ready: access.isReady) {
                 if !selectedKeys.isEmpty {
@@ -121,7 +121,7 @@ struct PasscodeView: View {
                     showRestoreConfirmation = true
                 } label: {
                     Label(
-                        EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales"),
+                        EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"),
                         systemImage: "arrow.uturn.backward"
                     )
                     .frame(maxWidth: .infinity)
@@ -165,8 +165,8 @@ struct PasscodeView: View {
                     } label: {
                         Label(
                             EagleLocalization.text(
-                                en: "Restore original digits",
-                                es: "Restaurar números originales"
+                                en: "Restore saved digit images",
+                                es: "Restaurar imágenes guardadas"
                             ),
                             systemImage: "arrow.uturn.backward"
                         )
@@ -187,14 +187,14 @@ struct PasscodeView: View {
             titleVisibility: .visible
         ) {
             Button(
-                EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales"),
+                EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"),
                 role: .destructive
             ) { restoreTheme() }
             Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
         } message: {
             Text(EagleLocalization.text(
-                en: "Return to the digit images Eagle saved before its first change. Your passcode number stays the same.",
-                es: "Vuelve a las imágenes que Eagle guardó antes del primer cambio. El número de tu código no cambia."
+                en: "This restores the saved image for each digit. If you used Styles before those backups were made, a Styles theme may reappear. Your passcode number stays the same.",
+                es: "Esto restaura la imagen guardada de cada número. Si usaste Estilos antes de crear esas copias, puede volver a aparecer un tema de Estilos. El número de tu código no cambia."
             ))
         }
         .sheet(item: $openedStyle) { theme in
@@ -550,7 +550,7 @@ struct PasscodeView: View {
         statusMessage = ""
         passcodeThemeManager.isApplying = true
         passcodeThemeManager.progress = 0
-        passcodeThemeManager.message = EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales")
+        passcodeThemeManager.message = EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas")
 
         DispatchQueue.global(qos: .userInitiated).async {
             defer {
@@ -575,7 +575,7 @@ struct PasscodeView: View {
                     passcodeThemeManager.progress = 1
                     selectedKeys.removeAll()
                     loadedStyleName = nil
-                    showStatus(EagleLocalization.text(en: "The original digits were restored.", es: "Se restauraron los números originales."), keepVisible: true)
+                    showStatus(EagleLocalization.text(en: "Saved digit images restored.", es: "Se restauraron las imágenes guardadas de los números."), keepVisible: true)
                 }
             } catch {
                 DispatchQueue.main.async {

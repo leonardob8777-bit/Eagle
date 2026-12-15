@@ -24,7 +24,7 @@ def between(source: str, start: str, end: str) -> str:
 bar = between(view, ".safeAreaInset(edge: .bottom, spacing: 0)", ".eagleScreenBackdrop()")
 assert "EagleApplyBar(ready: access.isReady)" in bar
 assert "if !selectedKeys.isEmpty" in bar  # Apply may be hidden; Restore stays visible once prepared.
-assert 'en: "Restore original digits"' in bar
+assert 'en: "Restore saved digit images"' in bar
 assert "showRestoreConfirmation = true" in bar
 assert ".disabled(processing || passcodeThemeManager.isApplying)" in bar
 assert '.accessibilityIdentifier("eagle-passcode-restore-original")' in bar
@@ -36,7 +36,8 @@ assert "isPresented: $showRestoreConfirmation" in dialog
 assert "titleVisibility: .visible" in dialog
 assert "role: .destructive" in dialog
 assert ") { restoreTheme() }" in dialog
-assert 'en: "Return to the digit images Eagle saved before its first change. Your passcode number stays the same."' in dialog
+assert 'en: "Restore saved digit images"' in dialog
+assert 'en: "This restores the saved image for each digit. If you used Styles before those backups were made, a Styles theme may reappear. Your passcode number stays the same."' in dialog
 assert view.count("restoreTheme()") == 2  # Declaration and confirmed action only.
 
 restore = between(view, "    func restoreTheme() {", "    private func showStatus(")
@@ -44,7 +45,8 @@ assert "guard !processing && !passcodeThemeManager.isApplying else { return }" i
 assert "styleLoadID = UUID()" in restore  # Invalidate an earlier gallery download.
 assert "guard access.isReady else" in restore
 assert "passcodeThemeManager.restoreAll(basePath: basePath)" in restore
-assert 'en: "The original digits were restored."' in restore
+assert 'en: "Restore saved digit images"' in restore
+assert 'en: "Saved digit images restored."' in restore
 assert "keepVisible: true" in restore
 assert "failed: true, keepVisible: true" in restore
 
@@ -65,15 +67,19 @@ assert "EagleNotifications.shared.result(!failed," in status
 assert 'statusMessage = keepVisible || message.contains("\\n") || message.hasSuffix("…") ? message : ""' in status
 assert status.index("EagleNotifications.shared.result(!failed,") < status.index("statusMessage = keepVisible")
 assert "PasscodeStatusBanner(message: statusMessage, isError: statusIsError)" in view
-assert "showStatus(EagleLocalization.text(en: \"The original digits were restored.\"" in restore
+assert "showStatus(EagleLocalization.text(en: \"Saved digit images restored.\"" in restore
 assert "keepVisible: true" in restore
 assert 'hasPrefix("Error")' not in view
+assert '"Restore original digits"' not in view
+assert '"The original digits were restored."' not in view
 
 for language in ("Chinese", "Russian", "Vietnamese"):
     translations = (ROOT / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
     for key in (
         "Restore saved digit images?",
-        "Return to the digit images Eagle saved before its first change. Your passcode number stays the same.",
+        "Restore saved digit images",
+        "This restores the saved image for each digit. If you used Styles before those backups were made, a Styles theme may reappear. Your passcode number stays the same.",
+        "Saved digit images restored.",
         "Error:",
     ):
         assert f'"{key}": "' in translations, (language, key)
