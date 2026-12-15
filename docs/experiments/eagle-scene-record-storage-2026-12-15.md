@@ -20,6 +20,8 @@ This is a generous metadata ceiling; an older Scene file above 16 MiB is preserv
 
 `python3 scripts/verify_eagle_scene_aura_pending_gate.py` covers the existing iOS 17/18 Prepare and iOS 26 Aura Scene admission routes. `python3 scripts/verify_eagle_vietnamese.py` checks coverage of all new literal UI messages in Vietnamese, Chinese, and Russian.
 
+An isolated unsigned Release build for generic iPhoneOS with `ARCHS=arm64e` finished `BUILD SUCCEEDED`. `file` identified `Eagle.app/Eagle` as a Mach-O arm64e executable. This establishes compilation, not installation or effects on a device.
+
 ## Remaining limit
 
 The Scene executor already clears a previous Pending record immediately before starting a new sequence, including when resuming that same Scene. If the app exits during that sequence, it cannot reconstruct every unfinished component from the cleared record. Simply retaining Pending would restart components already applied and needs an idempotence analysis. Fixing this requires a Scene transaction protocol and a device-backed recovery test; this storage gate does not claim to provide that. Filesystem operations in the app-private directory are checked before write/remove and after readback, but a cooperating external writer can still race a pathname replacement between checks. The exact last-seen stamp and a visible blocked state limit unintended overwrite; they are not a cross-process transaction.
