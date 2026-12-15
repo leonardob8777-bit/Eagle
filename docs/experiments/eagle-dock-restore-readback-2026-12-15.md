@@ -53,3 +53,15 @@ acotada y fallo cerrado ante estado incierto, sin recorrer el Dock privado.
 Hasta probar ese protocolo en dispositivo, no se declara Restore totalmente
 verificado por el resultado cero del motor. Las propiedades de la capa base y
 el aspecto visible requieren validación separada.
+
+## Revisión del candidato de lectura posterior
+
+El candidato aislado `f7a3a4d3` añade dos consultas `viewWithTag:` tras
+retirar los overlays. Además del cuelgue físico conocido de ese selector, su
+fixture modela el fallo de lectura del retorno como `succeededOut = false`.
+El `eagle_main_read` real puede dejar `succeededOut = true` cuando el dispatch
+y la salud del canal pasan aunque `lastMainReturnReadSucceeded` sea falso.
+En ese caso un retorno no leído podría parecer `nil` y certificar
+incorrectamente la ausencia del overlay. El helper integrado sí comprueba
+ese indicador en el lookup que ya existía. El candidato permanece aislado;
+su fixture no prueba este fallo del contrato real.

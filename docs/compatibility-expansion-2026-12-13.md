@@ -77,6 +77,11 @@ añade dos lecturas remotas que pueden agotar el presupuesto o fallar por el
 host, y necesita medir Restore en un iPhone real antes de afectar la ruta
 estable. No amplía iOS 26.
 
+Una revisión posterior encontró además que su fixture no reproduce un fallo
+del retorno de `eagle_main_read` con `succeededOut = true`: podría interpretar
+un valor no leído como ausencia. Véase la
+[revisión de Dock Restore](experiments/eagle-dock-restore-readback-2026-12-15.md).
+
 ## Puertas para ampliar Dock e Island a iOS 26
 
 1. Registrar modelo exacto, versión y build de iOS, versión/build de Eagle y
