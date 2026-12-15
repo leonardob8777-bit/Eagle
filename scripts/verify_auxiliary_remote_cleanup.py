@@ -30,9 +30,30 @@ st_patch = function(
     "                                     bool killFamilycircled,\n"
     "                                     bool disable)",
 )
-assert ota_apply.count("ota_finish_remote_call(proc)") == 2
+
+
+def assert_read_failure_cleanup(apply: str, reader: str, finish: str, buffer_size: str) -> None:
+    """The new nil read path must unmap and finish before returning false."""
+    read_call = f"NSMutableDictionary *plist = {reader}(proc, fileBuf);"
+    branch = function(apply, "if (!plist)")
+    mmap_failure = function(apply, "if (!proc.isHealthy || !fileBuf || (int64_t)fileBuf == -1)")
+    unmap = f"RemoteArbCall(proc, munmap, fileBuf, {buffer_size});"
+    cleanup = f"{finish}(proc);"
+    assert apply.count(read_call) == 1
+    assert apply.count(f"{finish}(proc)") == 3
+    assert apply.count(cleanup) == 2
+    assert mmap_failure.count(cleanup) == mmap_failure.count("return false;") == 1
+    assert branch.count(unmap) == branch.count(cleanup) == 1
+    assert branch.count("return false;") == 1
+    assert branch.index(unmap) < branch.index(cleanup) < branch.index("return false;")
+    assert apply.index(read_call) < apply.index(branch) < apply.index("int changed =")
+
+
+assert_read_failure_cleanup(ota_apply, "ota_rc_read_plist", "ota_finish_remote_call", "kOTABufSize")
 assert "ok = ota_finish_remote_call(proc) && ok;" in ota_apply
-assert st_patch.count("st_finish_remote_call(proc)") == 2
+assert_read_failure_cleanup(
+    st_patch, "st_rc_read_disabled_plist", "st_finish_remote_call", "kSTBufSize"
+)
 assert "return st_finish_remote_call(proc) && ok;" in st_patch
 
 helpers = "\n".join((
