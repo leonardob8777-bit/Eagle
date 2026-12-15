@@ -14,6 +14,14 @@ import Foundation
     static var cardRestores = 0
     static var wallpaperRestores = 0
     static var gateReleases = 0
+    static var syncFailure = false
+    static var failOnSyncCall = 0
+    static var syncCalls = 0
+    static func fsync(_ descriptor: Int32) -> Int32 {
+        syncCalls += 1
+        if syncFailure || syncCalls == failOnSyncCall { return -1 }
+        return Darwin.fsync(descriptor)
+    }
     static var names: [String] { ["LastChange.plist", "PendingChange.plist", "OriginalPasscode.plist"] }
     static func file(_ name: String) -> URL { root.appendingPathComponent(name) }
     static let originals = [CompleteStyleFileSnapshot(path: "/cache/東京/0.png", data: Data([0, 1, 255]))]
@@ -43,6 +51,9 @@ import Foundation
         }
         baseCalls = 0; primaryRestores = 0; fallbackChecks = 0; fallbackRestores = 0; archived = 0
         forgottenPaths = 0; activeClears = 0; cardRestores = 0; wallpaperRestores = 0; gateReleases = 0
+        syncFailure = false
+        failOnSyncCall = 0
+        syncCalls = 0
         EagleStylePasscodeMutationJournal.shared.reset()
     }
     static func run(_ action: () throws -> Void) throws { try reset(); try action(); cases += 1 }
@@ -278,6 +289,59 @@ import Foundation
             require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "valid original clear failed")
         }
         try run {
+            syncFailure = true
+            do {
+                try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+                preconditionFailure("FAIL: failed original fsync was accepted")
+            } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+            do {
+                try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+                preconditionFailure("FAIL: unsynced leftover used the ordinary Apply fast path")
+            } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+            syncFailure = false
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+            require(try CompletePasscodeOriginalStore.shared.load()?.first?.data == originals[0].data,
+                    "retry after original sync failure lost the verified backup")
+        }
+        try run {
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+            let synced = syncCalls
+            syncFailure = true
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+            require(syncCalls == synced,
+                    "ordinary Apply repeated sync for an unchanged proven backup")
+            do {
+                try CompletePasscodeOriginalStore.shared.saveIfNeeded(
+                    originals, requireDurableExisting: true
+                )
+                preconditionFailure("FAIL: re-arm accepted an unsynced existing original")
+            } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+            syncFailure = false
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(
+                originals, requireDurableExisting: true
+            )
+            require(try CompletePasscodeOriginalStore.shared.load()?.first?.data == originals[0].data,
+                    "re-arm sync retry lost the original")
+        }
+        try run {
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
+            let before = try Data(contentsOf: file("OriginalPasscode.plist"))
+            let variant = CompleteStyleFileSnapshot(path: "/cache/東京/1.png", data: Data([2, 3, 4]))
+            failOnSyncCall = syncCalls + 2 // file sync succeeds; directory sync fails
+            var writerStarted = false
+            do {
+                try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals + [variant])
+                writerStarted = true
+            } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+            require(!writerStarted, "failed backup merge permitted a system writer")
+            require(try Data(contentsOf: file("OriginalPasscode.plist")) == before,
+                    "failed backup merge did not restore previous bytes")
+            failOnSyncCall = 0
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals + [variant])
+            require(try CompletePasscodeOriginalStore.shared.load()?.count == 2,
+                    "backup merge could not retry after directory sync failure")
+        }
+        try run {
             try seedStores()
             let before = try bytes()
             do {
@@ -486,8 +550,8 @@ import Foundation
         require(!manager.isWorking && manager.lastResult?.title == "Restore incomplete",
                 "post-effect cleanup failure did not produce a partial Styles result")
         require(manager.lastResult?.message ==
-                "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
-                "partial Styles result suggested a blind retry or hid uncertain cleanup")
+                "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.",
+                "partial Styles result hid retry or Undo preservation")
         let components = manager.lastResult?.components ?? []
         require(components.count == 3 && components[0].component == .passcode && components[0].state == .failed &&
                 components[1].component == .card && components[1].state == .applied &&
@@ -511,6 +575,28 @@ import Foundation
                 "complete retry retained original backup or Undo")
         require(manager.wallpaperPathStorage.clears == 1 && activeClears == 1,
                 "complete retry did not clear completed top-level recovery state")
+        cases += 1
+    }
+
+    static func managerAlreadyRestoredCase() async throws {
+        try reset()
+        let digit = file("0.png")
+        let original = Data([0, 1, 255])
+        try original.write(to: digit)
+        EagleStylePasscodeMutationJournal.shared.state = .released([
+            .init(path: digit.path, data: original)
+        ])
+        let manager = RestoreFlowHarness()
+        manager.restoreOriginals()
+        for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
+        require(!manager.isWorking && manager.lastResult?.title == "Restore complete",
+                "verified released receipt became a Restore failure")
+        let passcode = manager.lastResult?.components.first
+        require(passcode?.component == .passcode && passcode?.state == .skipped &&
+                passcode?.detail == "Passcode was already restored and verified",
+                "verified released receipt was reported as missing backup")
+        require(primaryRestores == 0 && fallbackRestores == 0,
+                "already restored state called a Passcode writer")
         cases += 1
     }
 
@@ -718,6 +804,7 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
         try Fixture.readerCases(); try Fixture.storeCases(); try Fixture.fallbackCases()
         try Fixture.passcodeCleanupCases()
         try await Fixture.managerCleanupCase()
+        try await Fixture.managerAlreadyRestoredCase()
         try await Fixture.managerWallpaperReceiptCases()
         try await Fixture.managerUndoClearFailureCase()
         print("PASS: \(Fixture.cases) recovery read/store/fallback/cleanup cases; genuine absence, tagged errors, failed unlink, inode replacement, preservation and retry")

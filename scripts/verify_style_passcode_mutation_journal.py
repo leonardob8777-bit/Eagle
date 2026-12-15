@@ -27,9 +27,9 @@ apply = block(source, "    static func apply(\n        images:")
 restore_snapshot = block(source, "    static func restoreSnapshot(_ files:")
 restore_originals = block(source, "    static func restoreOriginals() throws -> Bool")
 assert apply.index("EagleStylePasscodeMutationJournal.shared.markActive()") < apply.index("fileAccess.write(path, image)")
-assert restore_snapshot.index("files.allSatisfy({ currentTargets.contains($0.path) })") < restore_snapshot.index("EagleStylePasscodeMutationJournal.shared.markActive()")
-assert restore_snapshot.index("EagleStylePasscodeMutationJournal.shared.markActive()") < restore_snapshot.index("EagleAccessManager.shared.overwriteFile")
-assert restore_originals.index("CompletePasscodeOriginalStore.shared.clear()") < restore_originals.index("EagleStylePasscodeMutationJournal.shared.markReleased")
+assert restore_snapshot.index("files.allSatisfy({ currentTargets.contains($0.path) })") < restore_snapshot.index("rearmReleasedOriginalsIfNeeded(currentTargets: currentTargets)")
+assert restore_snapshot.index("rearmReleasedOriginalsIfNeeded(currentTargets: currentTargets)") < restore_snapshot.index("journal.markActive()") < restore_snapshot.index("EagleAccessManager.shared.overwriteFile")
+assert restore_originals.index("EagleStylePasscodeMutationJournal.shared.markReleased") < restore_originals.index("CompletePasscodeOriginalStore.shared.clear()")
 assert restore_originals.index("EagleStylePasscodeMutationJournal.shared.load()") < restore_originals.index("EaglePasscodeThemeManager.shared.restoreAll")
 
 with tempfile.TemporaryDirectory(prefix="eagle-style-passcode-mutation-") as temporary:

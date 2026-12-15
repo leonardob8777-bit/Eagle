@@ -1,6 +1,7 @@
 # Registro prospectivo de cambios de Passcode en Styles
 
-Rama aislada: `experiment/eagle-passcode-provenance-20261215`. Este cambio
+Ramas aisladas: `experiment/eagle-passcode-provenance-20261215` y
+`experiment/eagle-passcode-generation-recovery-20261215`. Este cambio
 protege operaciones nuevas y evita un falso éxito de Restore; **no acredita
 imágenes de fábrica ni recupera historia anterior sin recibos**.
 
@@ -17,10 +18,11 @@ imágenes de fábrica ni recupera historia anterior sin recibos**.
    no resolvía el falso éxito.
 
 `characterize_passcode_guardian_after_restore.py --production-gate` ejecuta
-el almacén real de originales y el despachador de Restore extraídos de
-producción sobre archivos temporales. Simula el escritor de dígitos, Guardian
-y la acción posterior de Card. Exige que el segundo Restore marque Passcode
-como fallido, conserve Undo y no use una copia directa de procedencia incierta.
+el almacén real de originales y los escritores de Restore extraídos de
+producción sobre archivos temporales. Simula Guardian, Undo, una modificación
+posterior directa y la acción de Card. La ruta nueva exige restaurar de nuevo
+los originales verificados después de Guardian y Undo; el estado histórico
+`active` sin original continúa detenido y conserva Undo.
 
 ## Contrato nuevo
 
@@ -33,14 +35,38 @@ llama al escritor. El registro pequeño se escribe en un temporal con
 relee antes de autorizar efectos. Una entrada malformada o simbólica bloquea
 una nueva publicación.
 
-Después de restaurar y leer todos los originales y de confirmar la limpieza
-de `OriginalPasscode.plist`, Styles publica `released` con ruta exacta, tamaño
-y SHA-256 de cada imagen restaurada. Si esta publicación falla, comunica
-Restore incompleto y conserva Undo. Un Restore posterior con el original
-ausente solo comunica que Passcode ya está restaurado si **el conjunto
-completo de rutas actuales** coincide con el recibo y todos los bytes siguen
-iguales. Una variante nueva, un cambio de iOS o un archivo cambiado producen
-un fallo explícito; no se usa automáticamente una copia directa histórica.
+Después de restaurar y leer todos los originales, Styles publica `released`
+con ruta exacta, tamaño y SHA-256 de cada imagen restaurada **antes** de
+eliminar `OriginalPasscode.plist`. Si la publicación falla, el respaldo
+permanece para reintentar. Si la eliminación falla o el proceso termina en
+ese intervalo, un Restore posterior valida el respaldo retenido contra el
+recibo y puede terminar la restauración y limpieza. También puede hacerlo si
+una acción directa posterior cambió los dígitos; no usa el respaldo directo
+para este resultado.
+
+Guardian y Undo comparten `restoreSnapshot`. Cuando encuentran `released`,
+comprueban el conjunto completo de rutas actuales. Si el respaldo de Styles
+permanece, sus rutas, tamaños y hashes deben coincidir con el recibo. Si ya
+fue eliminado, solo pueden reconstruirlo mientras **todos** los bytes
+actuales coinciden con los hashes de `released`. El respaldo nuevo se relee,
+se sincronizan su archivo y el directorio y se confirma la identidad de la
+entrada antes de marcar `active` y escribir un dígito. Un fallo en cualquiera
+de esos pasos detiene la escritura. Una variante nueva o un respaldo distinto
+no se reclasifica como original. La comparación de entradas es por ruta y
+hash, independiente del orden del arreglo.
+
+Para un respaldo sin cambios, Styles evita repetir esa sincronización en cada
+Apply solo mientras conserva en el proceso la prueba de la misma ruta, inode,
+tamaño, tiempos de modificación y cambio, y SHA-256 de los bytes leídos. El
+cache se inicia vacío y se invalida al escribir, fallar o limpiar. Por eso
+una instalación anterior o un archivo publicado antes de un fallo de `fsync`
+deben sincronizarse antes de un nuevo escritor. El rearmado desde `released`
+exige sincronización incluso con un respaldo ya conocido.
+
+Un Restore posterior con el original ausente comunica «ya restaurado y
+verificado» solo si el conjunto completo de rutas actuales coincide con el
+recibo y todos los bytes siguen iguales. Un cambio no explicado produce un
+fallo explícito; no se usa automáticamente una copia directa histórica.
 
 El gestor de Passcode directo comprueba el registro antes de crear una copia
 nueva. Un registro `active`, malformado o una copia de Styles antigua presente
@@ -59,7 +85,17 @@ imágenes del sistema en esa selección.
 
 - `verify_style_passcode_mutation_journal.py`: publicación, reapertura en
   otro proceso, detección de bytes cambiados, registro corrupto y enlace
-  simbólico; además congela el orden de publicación antes de los escritores.
+  simbólico; además congela el orden de publicación antes de los escritores
+  y la publicación de `released` antes de retirar el respaldo.
+- `characterize_passcode_guardian_after_restore.py --production-gate`: reintento
+  después de una eliminación interrumpida y un cambio directo, Guardian,
+  Undo, cambios de hash/layout, respaldo discordante, recibo corrupto,
+  entradas reordenadas y el estado histórico ambiguo.
+- `verify_style_recovery_reads.py`: inyección de fallo de sincronización del
+  respaldo nuevo o retenido, segundo Apply tras el fallo, reintento y mensaje
+  «ya restaurado»; el respaldo ordinario sin cambios conserva su ruta rápida.
+  Un merge con variante nueva falla antes del escritor si falla `fsync` del
+  directorio; el fixture comprueba readback del respaldo previo y el reintento.
 - `verify_passcode_style_provenance_guard.py`: bloqueo focal de la primera
   copia ambigua, selección mixta sin escritura, conservación de copias
   directas válidas, `released` verificado y variante nueva.
@@ -80,13 +116,22 @@ obligatoria, hay que probar en un iPhone la admisión de Apply, Undo, Guardian
 y Restore, sus efectos y sus errores antes de entregar un IPA como equivalente
 a la versión anterior.
 
-El registro no contiene los bytes originales. Si Guardian reaplica un tema
-después de que se eliminó la única copia de Styles, Eagle ahora **detecta**
-la pérdida de recuperación y conserva el checkpoint, pero no puede
-reconstruir una imagen inexistente. El diseño de generaciones y propiedad
-de [Styles Passcode](eagle-passcode-style-ownership-design-2026-12-15.md)
-continúa pendiente para resolver esa recuperación sin duplicar hasta 1 GiB
-ni llamar «fábrica» a una imagen histórica.
+El merge de una variante nueva reemplaza el archivo de respaldo de forma
+atómica antes de sincronizarlo. Si falla la sincronización, el writer nuevo
+queda bloqueado y Eagle intenta reponer los bytes previos, pero esa reposición
+es best effort y no constituye una transacción duradera ante corte eléctrico.
+Un nuevo intento vuelve a leer y sincronizar el registro. Cerrar totalmente
+esa ventana requeriría un almacén con generaciones y recibos propios, más
+prueba física de su publicación y recuperación.
+
+El registro contiene hashes, no las imágenes originales. El rearmado solo
+recupera imágenes que todavía están en el sistema y coinciden con el recibo,
+o un respaldo de Styles retenido y verificado. Si ambos desaparecieron o
+cambiaron, no puede reconstruir una imagen inexistente. El historial anterior
+sin recibo permanece ambiguo. [El diseño de propiedad de
+Styles](eagle-passcode-style-ownership-design-2026-12-15.md) sigue delimitando
+el tratamiento de ese historial; «original» significa imagen previa al
+cambio verificado por Eagle, no necesariamente imagen de fábrica.
 
 Después de Undo, el registro permanece `active` incluso si los bytes
 coinciden con el estado anterior: Undo no confirma la limpieza del respaldo

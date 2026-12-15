@@ -135,6 +135,10 @@ def verify_storage_source_changes(root):
             historical = "    func clear()" if method == "    func clear(" else method
             projected = once(projected, declaration(actual, method), declaration(old, historical))
         if "UndoStore" not in marker:
+            projected = once(projected, declaration(actual, "    private struct DurableIdentity: Equatable {") + "\n\n", "")
+            projected = once(projected, "    private var durableIdentity: DurableIdentity?\n", "")
+            projected = once(projected, "\n\n" + declaration(actual, "    private func cachedIdentityMatches("), "")
+            projected = once(projected, "\n\n" + declaration(actual, "    private func syncPublishedOriginal("), "")
             projected = once(projected, declaration(actual, "    private func hasRecord(") + "\n\n", "")
             projected = once(projected, "\n\n" + declaration(actual, "    private func verifyDirectory("), "")
         assert projected == declaration(expected, marker), \
@@ -321,8 +325,9 @@ def verify_passcode_cleanup_source(root):
         "if !failed {"
     ) < manager.index("try CompleteStyleUndoStore.shared.clear()")
     messages = (
-        "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
-        "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
+        "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
+        "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.",
+        "Passcode was already restored and verified",
     )
     assert all(message in current for message in messages)
     for language in ("Chinese", "Russian", "Vietnamese"):
@@ -363,7 +368,7 @@ def main():
     assert undo.index("try CompleteStyleUndoStore.shared.clear()") < undo.index("setActiveStyle(\n                    "), (
         "Undo marked the previous style active before verified recovery cleanup"
     )
-    extracted = "import Darwin\nimport Foundation\n\n"
+    extracted = "import CryptoKit\nimport Darwin\nimport Foundation\n\n"
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
         block = declaration(view, marker).replace("private final class", "final class", 1)
         block = once(block, "    private let storage = EagleStyleRecoveryStorage.shared\n", "")
@@ -371,7 +376,12 @@ def main():
         for name in fields:
             block = once(block, declaration(block, "    private var " + name + ":"), "    private let " + name + ": URL")
         if "PasscodeOriginalStore" in marker:
-            block = once(block, "        let url = try fileURL\n", "        let url = fileURL\n")
+            block = block.replace("        let url = try fileURL\n", "        let url = fileURL\n")
+            block = block.replace(
+                "guard let durableIdentity, let url = try? fileURL else { return false }",
+                "guard let durableIdentity else { return false }\n        let url = fileURL"
+            )
+            block = block.replace("Darwin.fsync(", "Fixture.fsync(")
         if "UndoStore" in marker:
             block = once(block, "return try storage.hasLastChange()", "return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)")
             block = once(block, "[try pendingURL, try finalURL]", "[pendingURL, finalURL]")

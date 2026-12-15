@@ -79,8 +79,8 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
         case .passcodeOriginalCleanupFailed:
             return EagleLocalization.text(
-                en: "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
-                es: "Eagle verificó las imágenes restauradas de los números, pero no pudo confirmar el estado del registro de recuperación de Estilos. No apliques otro estilo ni repitas Restaurar hasta revisar este estado."
+                en: "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
+                es: "Se verificaron las imágenes originales de los números, pero no terminó la limpieza del registro de recuperación. Repite Restaurar antes de aplicar otro estilo."
             )
         case .unsafeRecoveryTarget:
             return EagleLocalization.text(
@@ -299,8 +299,33 @@ final class CompleteStyleUndoStore {
 private final class CompletePasscodeOriginalStore {
     static let shared = CompletePasscodeOriginalStore()
 
+    private struct DurableIdentity: Equatable {
+        let path: String
+        let device: UInt64
+        let inode: UInt64
+        let size: Int64
+        let modifiedSeconds: Int64
+        let modifiedNanoseconds: Int64
+        let changedSeconds: Int64
+        let changedNanoseconds: Int64
+        let sha256: [UInt8]
+
+        init(path: String, info: stat, data: Data) {
+            self.path = path
+            device = UInt64(info.st_dev)
+            inode = UInt64(info.st_ino)
+            size = Int64(info.st_size)
+            modifiedSeconds = Int64(info.st_mtimespec.tv_sec)
+            modifiedNanoseconds = Int64(info.st_mtimespec.tv_nsec)
+            changedSeconds = Int64(info.st_ctimespec.tv_sec)
+            changedNanoseconds = Int64(info.st_ctimespec.tv_nsec)
+            sha256 = Array(SHA256.hash(data: data))
+        }
+    }
+
     private let fm = FileManager.default
     private let storage = EagleStyleRecoveryStorage.shared
+    private var durableIdentity: DurableIdentity?
 
     private var fileURL: URL {
         get throws { try storage.url(for: .originalPasscode) }
@@ -308,7 +333,9 @@ private final class CompletePasscodeOriginalStore {
 
     private init() {}
 
-    func saveIfNeeded(_ files: [CompleteStyleFileSnapshot]) throws {
+    func saveIfNeeded(
+        _ files: [CompleteStyleFileSnapshot], requireDurableExisting: Bool = false
+    ) throws {
         let incoming = try validatedOriginals(files)
         try CompleteStyleRecoveryReads.validatePendingBeforeNewAction()
         let previousData: Data?
@@ -328,7 +355,17 @@ private final class CompletePasscodeOriginalStore {
         for (path, data) in incoming where originals[path] == nil {
             originals[path] = data
         }
-        if previousData != nil, originals.count == previousCount { return }
+        if let previousData, originals.count == previousCount {
+            if requireDurableExisting || !cachedIdentityMatches(previousData) {
+                do {
+                    durableIdentity = try syncPublishedOriginal(previousData)
+                } catch {
+                    durableIdentity = nil
+                    throw CompleteStyleEngineError.passcodeOriginalBackupFailed
+                }
+            }
+            return
+        }
         let data: Data
         do {
             try EagleStyleRecoveryFileReader.requirePayloadFits(originals.values)
@@ -344,15 +381,70 @@ private final class CompletePasscodeOriginalStore {
         }
 
         do {
+            durableIdentity = nil
             try data.write(to: fileURL, options: .atomic)
-
-            guard try EagleStyleRecoveryFileReader.readDataIfPresent(at: fileURL) == data else {
-                throw CompleteStyleEngineError.passcodeOriginalBackupFailed
-            }
+            durableIdentity = try syncPublishedOriginal(data)
         } catch {
+            durableIdentity = nil
             if let previousData { try? previousData.write(to: fileURL, options: .atomic) }
             throw CompleteStyleEngineError.passcodeOriginalBackupFailed
         }
+    }
+
+    private func cachedIdentityMatches(_ data: Data) -> Bool {
+        guard let durableIdentity, let url = try? fileURL else { return false }
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_nlink == 1 else { return false }
+        return durableIdentity == DurableIdentity(path: url.path, info: info, data: data)
+    }
+
+    private func syncPublishedOriginal(_ expectedData: Data) throws -> DurableIdentity {
+        let url = try fileURL
+        let parent = url.deletingLastPathComponent()
+        let directory = parent.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return Darwin.open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        }
+        guard directory >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(directory) }
+        try verifyDirectory(directory, at: parent)
+
+        let name = url.lastPathComponent
+        let descriptor = name.withCString {
+            Darwin.openat(directory, $0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(descriptor) }
+        var opened = stat()
+        var named = stat()
+        guard Darwin.fstat(descriptor, &opened) == 0,
+              opened.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              opened.st_nlink == 1,
+              opened.st_size == expectedData.count,
+              name.withCString({ Darwin.fstatat(directory, $0, &named, AT_SYMLINK_NOFOLLOW) }) == 0,
+              named.st_dev == opened.st_dev, named.st_ino == opened.st_ino,
+              try EagleStyleRecoveryFileReader.readDataIfPresent(at: url) == expectedData,
+              Darwin.fsync(descriptor) == 0,
+              Darwin.fsync(directory) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var final = stat()
+        var finalName = stat()
+        guard Darwin.fstat(descriptor, &final) == 0,
+              name.withCString({ Darwin.fstatat(directory, $0, &finalName, AT_SYMLINK_NOFOLLOW) }) == 0,
+              final.st_dev == opened.st_dev, final.st_ino == opened.st_ino,
+              final.st_size == opened.st_size,
+              final.st_mtimespec.tv_sec == opened.st_mtimespec.tv_sec,
+              final.st_mtimespec.tv_nsec == opened.st_mtimespec.tv_nsec,
+              final.st_ctimespec.tv_sec == opened.st_ctimespec.tv_sec,
+              final.st_ctimespec.tv_nsec == opened.st_ctimespec.tv_nsec,
+              finalName.st_dev == opened.st_dev, finalName.st_ino == opened.st_ino else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try verifyDirectory(directory, at: parent)
+        return DurableIdentity(path: url.path, info: final, data: expectedData)
     }
 
     private func validatedOriginals(_ files: [CompleteStyleFileSnapshot]) throws -> [String: Data] {
@@ -372,6 +464,7 @@ private final class CompletePasscodeOriginalStore {
     }
 
     func clear(removing: ((Int32, String) throws -> Void)? = nil) throws {
+        durableIdentity = nil
         _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         let url = try fileURL
         let parent = url.deletingLastPathComponent()
@@ -1761,12 +1854,20 @@ final class CompleteStyleManager: ObservableObject {
 
             do {
                 let restored = try CompletePasscodeStyleEngine.restoreOriginals()
+                let alreadyRestored: Bool
+                if !restored, case .released = try EagleStylePasscodeMutationJournal.shared.load() {
+                    alreadyRestored = true
+                } else {
+                    alreadyRestored = false
+                }
                 results.append(.init(
                     component: .passcode,
                     state: restored ? .applied : .skipped,
                     detail: restored
                         ? EagleLocalization.text(en: "Original digits restored", es: "Números originales restaurados")
-                        : EagleLocalization.text(en: "No passcode backup was available", es: "No había respaldo del código")
+                        : (alreadyRestored
+                            ? EagleLocalization.text(en: "Passcode was already restored and verified", es: "El código ya estaba restaurado y verificado")
+                            : EagleLocalization.text(en: "No passcode backup was available", es: "No había respaldo del código"))
                 ))
             } catch let error as EagleStyleRecoveryReadError {
                 lastResult = CompleteStyleRunResult(
@@ -1863,8 +1964,8 @@ final class CompleteStyleManager: ObservableObject {
             let resultMessage: String
             if passcodeCleanupUncertain {
                 resultMessage = EagleLocalization.text(
-                    en: "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
-                    es: "Se restauraron las imágenes de los números, pero el estado del registro de recuperación de Estilos es incierto. Detén los cambios de Estilos hasta revisar este estado. Los resultados de Tarjeta y fondos aparecen abajo."
+                    en: "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.",
+                    es: "Se restauraron las imágenes de los números, pero la limpieza del registro de recuperación necesita otro intento. Eagle conservó Deshacer. Los resultados de Tarjeta y fondos aparecen abajo."
                 )
             } else if let undoCleanupError {
                 resultMessage = EagleLocalization.text(
@@ -2085,11 +2186,13 @@ enum CompletePasscodeStyleEngine {
               files.allSatisfy({ currentTargets.contains($0.path) }) else {
             throw CompleteStyleEngineError.unsafeRecoveryTarget
         }
+        try rearmReleasedOriginalsIfNeeded(currentTargets: currentTargets)
         // Undo, Guardian and Restore all use this writer. Publish the mutation
         // receipt before the first attempted overwrite, including rollback
         // paths reached through an earlier Apply.
+        let journal = EagleStylePasscodeMutationJournal.shared
         do {
-            try EagleStylePasscodeMutationJournal.shared.markActive()
+            try journal.markActive()
         } catch {
             throw CompleteStyleEngineError.passcodeSafetyRecordFailed
         }
@@ -2105,6 +2208,58 @@ enum CompletePasscodeStyleEngine {
             restored += 1
         }
         return restored
+    }
+
+    private static func rearmReleasedOriginalsIfNeeded(currentTargets: Set<String>) throws {
+        // A completed Styles Restore removes its original file after recording
+        // the restored hashes. Guardian or Undo may later reintroduce a prior
+        // theme. A retained backup must match the release receipt. If no
+        // backup remains, only matching current digits may seed a new one.
+        // Complete this verification before publishing an active mutation.
+        let journal = EagleStylePasscodeMutationJournal.shared
+        do {
+            guard case .released(let entries) = try journal.load() else { return }
+            guard Set(entries.map(\.path)) == currentTargets else {
+                throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+            }
+            let originals: [CompleteStyleFileSnapshot]
+            let savedOriginalWasAbsent: Bool
+            if let saved = try CompletePasscodeOriginalStore.shared.load() {
+                originals = saved
+                savedOriginalWasAbsent = false
+            } else {
+                savedOriginalWasAbsent = true
+                guard journal.matchesReleased(entries, read: { read($0, maximumSize: $1) }) else {
+                    throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+                }
+                originals = try entries.map { entry in
+                    guard let data = read(entry.path, maximumSize: entry.byteCount),
+                          data.count == entry.byteCount else {
+                        throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+                    }
+                    return CompleteStyleFileSnapshot(path: entry.path, data: data)
+                }
+            }
+            guard Set(try journal.validateReleasePayload(originals: originals)) == Set(entries) else {
+                throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+            }
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded(
+                originals, requireDurableExisting: true
+            )
+            guard try CompletePasscodeOriginalStore.shared.load().map({
+                Set(try journal.validateReleasePayload(originals: $0)) == Set(entries)
+            }) == true else {
+                throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+            }
+            if savedOriginalWasAbsent,
+               !journal.matchesReleased(entries, read: { read($0, maximumSize: $1) }) {
+                throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+            }
+        } catch let error as CompleteStyleEngineError {
+            throw error
+        } catch {
+            throw CompleteStyleEngineError.passcodeSafetyRecordFailed
+        }
     }
 
     static func apply(
@@ -2197,12 +2352,12 @@ enum CompletePasscodeStyleEngine {
             }
             _ = try restoreSnapshot(originals)
             do {
-                try CompletePasscodeOriginalStore.shared.clear()
                 try EagleStylePasscodeMutationJournal.shared.markReleased(entries: releaseEntries)
+                try CompletePasscodeOriginalStore.shared.clear()
             } catch {
-                // Digit writes already passed readback. The record may have
-                // been removed; keep Undo and report uncertain cleanup while
-                // Card and wallpaper restoration continue.
+                // Digit writes already passed readback. The original file may
+                // remain or have been removed; keep Undo and report uncertain
+                // cleanup while Card and wallpaper restoration continue.
                 throw CompleteStyleEngineError.passcodeOriginalCleanupFailed
             }
             return true

@@ -53,7 +53,11 @@ store = store.replace(
     1,
 )
 assert "let url = try fileURL" in store
-store = store.replace("let url = try fileURL", "let url = fileURL", 1)
+store = store.replace("let url = try fileURL", "let url = fileURL")
+store = store.replace(
+    "guard let durableIdentity, let url = try? fileURL else { return false }",
+    "guard let durableIdentity else { return false }\n        let url = fileURL"
+)
 assert "EagleStyleRecoveryStorage" not in store
 manager = block(passcode, "final class EaglePasscodeThemeManager").replace("@Published ", "")
 

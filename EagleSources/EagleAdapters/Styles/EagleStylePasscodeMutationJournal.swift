@@ -5,7 +5,7 @@ import Foundation
 /// Records that Styles has attempted to change Passcode images. This is an
 /// operation receipt, not evidence that any image came from the iOS factory.
 nonisolated struct EagleStylePasscodeMutationJournal {
-    nonisolated struct Entry: Codable, Equatable {
+    nonisolated struct Entry: Codable, Hashable {
         let path: String
         let byteCount: Int
         let sha256: String

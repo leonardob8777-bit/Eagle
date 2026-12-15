@@ -31,6 +31,7 @@ guardian = "\n".join(declaration(SYSTEM, marker) for marker in (
     "enum EagleIntegrity {",
 ))
 passcode_restore = declaration(STYLES, "    static func restoreSnapshot(_ files:")
+assert passcode_restore.index("files.allSatisfy({ currentTargets.contains($0.path) })") < passcode_restore.index("rearmReleasedOriginalsIfNeeded(currentTargets: currentTargets)") < passcode_restore.index("journal.markActive()") < passcode_restore.index("EagleAccessManager.shared.overwriteFile")
 passcode_restore = passcode_restore.replace(
     "EagleStylePasscodeMutationJournal.shared", "Fixture.journal"
 )
@@ -89,6 +90,7 @@ swift += guardian + "\n"
 swift += r'''
 enum CompletePasscodeStyleEngine {
     static let maximumPasscodeImageBytes = 8 * 1024 * 1024
+    static func rearmReleasedOriginalsIfNeeded(currentTargets: Set<String>) throws {}
     static func basePath() -> String? { Fixture.allowedPasscode.deletingLastPathComponent().path }
     static func targetPaths(in basePath: String) -> [String: [String]] {
         ["0": [Fixture.allowedPasscode.path]]
