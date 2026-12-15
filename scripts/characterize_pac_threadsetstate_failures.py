@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Run the current native methods with injected failures before changing callers.
+"""Run the current native methods with injected failures.
 
-This is a characterization fixture: a PASS confirms the unsafe production
-behavior still exists. It is not a compatibility or recovery approval gate.
+The option-bit fixture verifies threadsetstate cleanup. The production gate
+stays red while signState can answer exceptions with raw PC/LR. This is not a
+compatibility or recovery approval gate.
 """
 from pathlib import Path
 import re
@@ -258,18 +259,22 @@ typedef int kern_return_t;
 typedef uint32_t *thread_state_t;
 typedef struct { uint64_t words[34]; } arm_thread_state64_internal;
 static uint16_t options;
-static unsigned writes;
+static unsigned writes, stateCalls, dropWrite;
 static kern_return_t stateResult;
+static bool mutateDuringCall;
 static uint16_t thread_get_options(uint64_t address) {
     assert(address == 0x1000); return options;
 }
 static void thread_set_options(uint64_t address, uint16_t value) {
-    assert(address == 0x1000); writes++; options = value;
+    assert(address == 0x1000); writes++;
+    if (writes != dropWrite) options = value;
 }
 static kern_return_t thread_set_state(mach_port_t thread, int flavor,
                                       thread_state_t state, int count) {
     assert(thread == 7 && flavor == ARM_THREAD_STATE64 && state &&
            count == ARM_THREAD_STATE64_COUNT);
+    stateCalls++;
+    if (mutateDuringCall) options |= 0x4000;
     return stateResult;
 }
 static const char *mach_error_string(kern_return_t result) {
@@ -278,15 +283,33 @@ static const char *mach_error_string(kern_return_t result) {
 /* ACTUAL_THREADSETSTATE */
 int main(void) {
     arm_thread_state64_internal state = {0};
-    options = 0x0123; writes = 0; stateResult = 1;
+    options = 0x0123; writes = stateCalls = dropWrite = 0;
+    mutateDuringCall = false; stateResult = 1;
     assert(!threadsetstate(7, 0x1000, &state));
-    assert(options == 0x8123 && writes == 1); // Failure leaves bit set.
+    assert(options == 0x0123 && writes == 2 && stateCalls == 1);
 
-    options = 0x8123; writes = 0; stateResult = KERN_SUCCESS;
+    options = 0x8123; writes = stateCalls = 0; stateResult = KERN_SUCCESS;
     assert(threadsetstate(7, 0x1000, &state));
-    assert(options == 0x0123 && writes == 2); // Preexisting bit is lost.
+    assert(options == 0x8123 && writes == 0 && stateCalls == 1);
 
-    puts("CHARACTERIZED: threadsetstate leaks or clears the preexisting option bit");
+    options = 0x0123; writes = stateCalls = 0;
+    assert(threadsetstate(7, 0x1000, &state));
+    assert(options == 0x0123 && writes == 2 && stateCalls == 1);
+
+    options = 0x0123; writes = stateCalls = 0; dropWrite = 1;
+    assert(!threadsetstate(7, 0x1000, &state));
+    assert(options == 0x0123 && writes == 1 && stateCalls == 0);
+
+    options = 0x0123; writes = stateCalls = 0; dropWrite = 2;
+    assert(!threadsetstate(7, 0x1000, &state));
+    assert(options == 0x8123 && writes == 2 && stateCalls == 1);
+
+    options = 0x0123; writes = stateCalls = dropWrite = 0;
+    mutateDuringCall = true;
+    assert(!threadsetstate(7, 0x1000, &state));
+    assert(options == 0xC123 && writes == 1 && stateCalls == 1);
+
+    puts("PASS: threadsetstate preserves the prior option on success and failure, verifies writes and detects concurrent mutation");
     return 0;
 }
 '''.replace("/* ACTUAL_THREADSETSTATE */", set_state)
@@ -299,6 +322,6 @@ if __name__ == "__main__":
         raise SystemExit("usage: characterize_pac_threadsetstate_failures.py [--production-gate]")
     main()
     if sys.argv[1:]:
-        print("BLOCKED: this fixture reproduced unsafe production paths; "
+        print("BLOCKED: signState still has raw PC/LR reply paths; "
               "caller recovery and target-specific thread lifetime remain unverified")
         raise SystemExit(2)
