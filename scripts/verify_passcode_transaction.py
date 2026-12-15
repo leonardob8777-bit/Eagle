@@ -213,4 +213,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transaction-") as direct
     code.write_text(swift)
     binary = directory / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
-    subprocess.run([str(binary), *sys.argv[1:]], check=True)
+    cases = [sys.argv[1:]] if len(sys.argv) > 1 else [
+        [], ["duplicate-original"], ["changed-after-snapshot"],
+        ["new-variant-after-snapshot"],
+    ]
+    for case in cases:
+        subprocess.run([str(binary), *case], check=True)
