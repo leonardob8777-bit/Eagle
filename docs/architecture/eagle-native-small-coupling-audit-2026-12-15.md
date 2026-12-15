@@ -1,41 +1,41 @@
-# Small native DarkSword coupling review
+# Auditoría de un posible desacoplamiento nativo pequeño
 
-Date: 15 December 2026. Base `95ff25a5`; isolated branch
-`experiment/eagle-native-small-coupling-20261215`. This is a source audit,
-not a change to Prepare, RemoteCall, PAC, EXC_GUARD or any effect.
+Fecha: 15 de diciembre de 2026. Base `95ff25a5`; rama aislada
+`experiment/eagle-native-small-coupling-20261215`. Esta es una auditoría de
+fuente. No cambia Prepare, RemoteCall, PAC, EXC_GUARD ni los efectos.
 
-`python3 scripts/verify_eagle_engine_native_boundary.py` passes with 376 direct
-`ds_*` calls in 14 files outside the designated Prepare adapter. The 14 files
-include two other DarkSword adapters (three calls total); the rest are native
-`kexploit` implementation files. The largest concentrations are
-`TaskRop/RemoteCall.m` (154), `utils.m` (56), `pe/sbx.m` (53), `pe/vfs.m` (40),
-`pe/vnode.m` (22) and `TaskRop/thread.m` (16). The inventory counts source
-references, not runtime calls or equivalent replacement capabilities.
+`python3 scripts/verify_eagle_engine_native_boundary.py` pasa con 376
+llamadas directas `ds_*` en 14 archivos fuera del adaptador designado de
+Prepare. Dos de esos archivos son otros adaptadores DarkSword (tres llamadas
+en total); el resto forma parte de `kexploit`. Las concentraciones mayores
+están en `TaskRop/RemoteCall.m` (154), `utils.m` (56), `pe/sbx.m` (53),
+`pe/vfs.m` (40), `pe/vnode.m` (22) y `TaskRop/thread.m` (16). El inventario
+cuenta referencias en fuente, no ejecuciones ni capacidades equivalentes.
 
-The smallest candidates were checked individually:
+Se revisaron los candidatos más pequeños:
 
-| File | Direct call | Why an isolated wrapper would not decouple a capability |
+| Archivo | Llamada directa | Por qué un adaptador aislado no desacopla la capacidad |
 | --- | --- | --- |
-| `kexploit/ota.m` | `ds_is_ready()` before APFS ownership and mode changes | The write path still uses the same native APFS service and engine state. Changing the predicate alone could change when ownership is attempted. |
-| `kexploit/screentime.m` | Two `ds_is_ready()` checks before APFS changes | Same dependency and ordering; the second also controls validation of a staged preferences file. |
-| `kexploit/pe/rc.m` | `ds_is_ready()` before a SpringBoard effect | The effect still uses RemoteCall and its DarkSword transport. A renamed readiness check gives no alternative provider. |
-| `kexploit/persistence.m` | Three `ds_kread*` calls during recovered kernel primitive validation | This is part of the Prepare transfer/recovery path. Replacing only the reads without a provider for its sockets, RemoteCall and process recovery does not make the path independent. |
+| `kexploit/ota.m` | `ds_is_ready()` antes de cambiar dueño y modo APFS | La escritura sigue usando el mismo servicio APFS y estado del motor. Cambiar solo la condición podría alterar cuándo se intenta modificar el archivo. |
+| `kexploit/screentime.m` | Dos `ds_is_ready()` antes de cambios APFS | Conserva la misma dependencia y el orden de operaciones; la segunda condición también controla la validación de un archivo de preferencias preparado. |
+| `kexploit/pe/rc.m` | `ds_is_ready()` antes de un efecto SpringBoard | El efecto todavía usa RemoteCall y su transporte DarkSword. Renombrar la condición no crea otro proveedor. |
+| `kexploit/persistence.m` | Tres `ds_kread*` al validar primitivas de kernel recuperadas | Pertenece a la transferencia y recuperación de Prepare. Sustituir solo las lecturas sin proveedor de sockets, RemoteCall y recuperación de proceso no independiza esa ruta. |
 
-The Swift `EagleKernelPrimitiveAccess` protocol and DarkSword implementation
-already place direct reads and writes in a provider. Moving a few native calls
-to a thin function that still invokes `ds_*` would reduce the textual count
-without changing ownership, ABI, error behavior or the available engine. A
-real native capability adapter needs an injected provider with equivalent
-read/write, readiness, APFS/VFS/sandbox and RemoteCall semantics, plus a
-defined lifetime and failure contract. No small group above has such a
-provider or effect-level parity tests today.
+El protocolo Swift `EagleKernelPrimitiveAccess` y su implementación DarkSword
+ya sitúan las lecturas y escrituras directas en un proveedor. Mover unas
+llamadas nativas a una función que siga invocando `ds_*` solo reduciría el
+conteo textual, sin cambiar propietario, ABI, errores ni motor disponible.
+Un adaptador nativo real necesita un proveedor inyectado con semántica
+equivalente para lectura/escritura, disponibilidad, APFS/VFS/sandbox y
+RemoteCall, además de ciclo de vida y fallos definidos. Ningún grupo pequeño
+anterior tiene hoy ese proveedor ni pruebas de paridad del efecto.
 
-The strict production gates also remain red on this base:
-`characterize_pac_threadsetstate_failures.py --production-gate` exits 2,
-`lab_guard_cleanup_observation.py --require-clean` exits 1, and
-`characterize_pac_helper_lifetime.py --production-gate` exits 2. They
-reproduce unsafe recovery paths; wrapping calls does not resolve them.
+Las puertas estrictas continúan rojas en esta base:
+`characterize_pac_threadsetstate_failures.py --production-gate` sale con 2,
+`lab_guard_cleanup_observation.py --require-clean` con 1 y
+`characterize_pac_helper_lifetime.py --production-gate` con 2. Reproducen
+rutas de recuperación inseguras; envolver llamadas no las resuelve.
 
-Decision: retain the current native implementation and its compatibility
-admission. Do not count a renamed `ds_*` call as independence. No IPA or
-device validation was performed in this audit.
+Decisión: conservar la implementación nativa y su admisión de
+compatibilidad. No contar un `ds_*` renombrado como independencia. Esta
+auditoría no generó IPA ni realizó una prueba en dispositivo.
