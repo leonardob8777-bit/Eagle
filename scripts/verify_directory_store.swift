@@ -210,26 +210,42 @@ struct Checks {
         fresh.release.signal()
         try await waitUntil { !vfsStore.loading }
         precondition(vfsStore.shownitems == [last])
+        guard let oldReplaceRow = vfsStore.displayedNativeRow(for: last) else {
+            preconditionFailure("VFS row lost its captured listing")
+        }
         var writeCount = 0
-        let wrote = vfsStore.withDisplayedVFSWrite(for: last) {
+        let wrote = vfsStore.withDisplayedVFSWrite(for: oldReplaceRow) {
             precondition(!vfsSession.prepareCanEnter(),
                          "Prepare entered during a displayed-row VFS write")
             writeCount += 1
             return true
         }
         precondition(wrote && writeCount == 1 && vfsSession.activeCount() == 0)
-        precondition(!vfsStore.withDisplayedVFSWrite(for: first) { writeCount += 1; return true })
+        precondition(vfsStore.displayedNativeRow(for: first) == nil)
         precondition(writeCount == 1, "A row outside the current listing was written")
         let refreshing = ListingFixture.enqueue([last])
         vfsStore.load()
         precondition(refreshing.started.wait(timeout: .now() + 3) == .success)
-        precondition(!vfsStore.withDisplayedVFSWrite(for: last) { writeCount += 1; return true })
+        precondition(!vfsStore.withDisplayedVFSWrite(for: oldReplaceRow) { writeCount += 1; return true })
         precondition(writeCount == 1, "A row was written while its listing refreshed")
         refreshing.release.signal()
         try await waitUntil { !vfsStore.loading }
+        // A retained context menu can fire after the same path is published
+        // again. Its old publication ID must not rebind to the new snapshot.
+        precondition(vfsStore.shownitems == [last])
+        precondition(!vfsStore.withDisplayedVFSWrite(for: oldReplaceRow) { writeCount += 1; return true })
+        guard let freshReplaceRow = vfsStore.displayedNativeRow(for: last) else {
+            preconditionFailure("Refreshed VFS row lost its captured listing")
+        }
+        precondition(vfsStore.withDisplayedVFSWrite(for: freshReplaceRow) {
+            precondition(!vfsSession.prepareCanEnter())
+            writeCount += 1
+            return true
+        })
+        precondition(writeCount == 2 && vfsSession.activeCount() == 0)
         vfsSession.completePrepare()
-        precondition(!vfsStore.withDisplayedVFSWrite(for: last) { writeCount += 1; return true })
-        precondition(writeCount == 1, "An old displayed row wrote into the new VFS session")
+        precondition(!vfsStore.withDisplayedVFSWrite(for: freshReplaceRow) { writeCount += 1; return true })
+        precondition(writeCount == 2, "An old displayed row wrote into the new VFS session")
 
         // APFS permissions also work in SBX mode, where the VFS readiness
         // bit is false. The shown row still carries the native generation.

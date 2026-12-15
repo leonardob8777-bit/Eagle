@@ -96,7 +96,7 @@ struct santanderdirview: View {
                             .disabled(!readsbx)
 
                             Button {
-                                replace(entry)
+                                replace(entry, nativeRow: nativeRow)
                             } label: {
                                 Label("Replace With Clipboard", systemImage: "doc.on.clipboard")
                             }
@@ -437,13 +437,16 @@ struct santanderdirview: View {
         }
     }
 
-    private func replace(_ entry: santanderitem) {
+    private func replace(_ entry: santanderitem, nativeRow: EagleDirectoryNativeRow?) {
         guard let clipitem = clip.item else { return }
 
         if writevfs && !entry.isdir && !clipitem.isdir {
-            let ok = model.withDisplayedVFSWrite(for: entry) {
-                EagleFileManagerAccess.live.overwrite(at: entry.path, from: clipitem.path)
-            }
+            let ok = nativeRow.map { row in
+                guard row.item == entry else { return false }
+                return model.withDisplayedVFSWrite(for: row) {
+                    EagleFileManagerAccess.live.overwrite(at: row.item.path, from: clipitem.path)
+                }
+            } ?? false
             if ok {
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {

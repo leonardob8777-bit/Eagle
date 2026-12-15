@@ -130,10 +130,10 @@ final class EagleDirectoryStore: ObservableObject {
 
     /// A menu action can outlive the listing that supplied its row. Reserve
     /// that listing's native session through the entire synchronous overwrite.
-    func withDisplayedVFSWrite(for entry: EagleFileItem, operation: () -> Bool) -> Bool {
-        guard writevfs, !loading, shownitems.contains(entry),
-              let displayedSnapshot else { return false }
-        return displayedSnapshot.withCurrentNativeSession(failure: false, operation: operation)
+    func withDisplayedVFSWrite(for row: EagleDirectoryNativeRow, operation: () -> Bool) -> Bool {
+        guard writevfs, !loading, displayedPublicationID == row.publicationID,
+              shownitems.contains(row.item) else { return false }
+        return row.snapshot.withCurrentNativeSession(failure: false, operation: operation)
     }
 
     func displayedNativeRow(for entry: EagleFileItem) -> EagleDirectoryNativeRow? {
