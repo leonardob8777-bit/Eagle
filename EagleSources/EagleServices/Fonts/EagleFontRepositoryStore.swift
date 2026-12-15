@@ -1,5 +1,89 @@
 import Combine
+import Darwin
 import Foundation
+
+nonisolated enum EagleFontCachePublisher {
+    private static func ensureDirectoryWithoutFollowingLink(_ directory: URL) throws {
+        var info = stat()
+        let status = directory.path.withCString { Darwin.lstat($0, &info) }
+        if status == 0 {
+            guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            return
+        }
+        guard errno == ENOENT else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        guard directory.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+    }
+
+    static func publish(
+        source: URL, destination: URL,
+        validateStaged: (URL) throws -> Void,
+        replace: (URL, URL) throws -> Void = { staged, destination in
+            let status = staged.path.withCString { from in
+                destination.path.withCString { to in Darwin.rename(from, to) }
+            }
+            guard status == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
+        }
+    ) throws {
+        let fm = FileManager.default
+        let parent = destination.deletingLastPathComponent()
+        // FontRepos/EmojiRepos and the repo directory must be real directories.
+        // createDirectory(withIntermediateDirectories:) would follow an existing
+        // symlink and stage the download outside Eagle's cache.
+        try ensureDirectoryWithoutFollowingLink(parent.deletingLastPathComponent())
+        try ensureDirectoryWithoutFollowingLink(parent)
+        let stagingDirectory = parent.appendingPathComponent(
+            ".eagle-font-stage-" + UUID().uuidString, isDirectory: true
+        )
+        try fm.createDirectory(at: stagingDirectory, withIntermediateDirectories: false)
+        let stageDirectoryFD = stagingDirectory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard stageDirectoryFD >= 0 else {
+            let openError = errno
+            _ = stagingDirectory.path.withCString { Darwin.rmdir($0) }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(openError))
+        }
+        defer {
+            _ = Darwin.unlinkat(stageDirectoryFD, "payload", 0)
+            _ = Darwin.close(stageDirectoryFD)
+            _ = stagingDirectory.path.withCString { Darwin.rmdir($0) }
+        }
+        let staged = stagingDirectory.appendingPathComponent("payload")
+        try fm.copyItem(at: source, to: staged)
+        try validateStaged(staged)
+
+        var stagedInfo = stat()
+        guard staged.path.withCString({ Darwin.lstat($0, &stagedInfo) }) == 0,
+              stagedInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              stagedInfo.st_nlink == 1 else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+
+        // A rename replaces a symlink entry, not its target. A directory or
+        // special file at the cache name is never an acceptable font cache.
+        var existing = stat()
+        let status = destination.path.withCString { Darwin.lstat($0, &existing) }
+        if status == 0 {
+            let kind = existing.st_mode & mode_t(S_IFMT)
+            guard kind == mode_t(S_IFREG) || kind == mode_t(S_IFLNK) else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+        } else if errno != ENOENT {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        try replace(staged, destination)
+    }
+}
 
 struct EagleFontRepoState: Identifiable {
     let id: String
@@ -101,7 +185,7 @@ final class EagleFontRepositoryStore: ObservableObject {
     private let settings: EagleFontRepositorySettings
     private let defaults: UserDefaults
     private let transport: EagleFontRepositoryTransport
-    private let publishDownloadedFile: (URL, URL) throws -> Void
+    private let publishDownloadedFile: (URL, URL, (URL) throws -> Void) throws -> Void
     private var repourls: [String]
     private var pendingdownload: Set<String> = []
     private var refreshGeneration = 0
@@ -127,13 +211,11 @@ final class EagleFontRepositoryStore: ObservableObject {
         settings: EagleFontRepositorySettings = .current,
         defaults: UserDefaults = .standard,
         transport: EagleFontRepositoryTransport = .live,
-        publishDownloadedFile: @escaping (URL, URL) throws -> Void = { source, destination in
-            let fm = FileManager.default
-            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: destination.path) {
-                try fm.removeItem(at: destination)
-            }
-            try fm.moveItem(at: source, to: destination)
+        publishDownloadedFile: @escaping (URL, URL, (URL) throws -> Void) throws -> Void = {
+            source, destination, validateStaged in
+            try EagleFontCachePublisher.publish(
+                source: source, destination: destination, validateStaged: validateStaged
+            )
         }
     ) {
         self.settings = settings
@@ -315,7 +397,9 @@ final class EagleFontRepositoryStore: ObservableObject {
             guard mayPublishDownload(epoch) else { return }
             try transport.validateFile(tempurl, remoteurl)
             guard mayPublishDownload(epoch) else { return }
-            try publishDownloadedFile(tempurl, localurl)
+            try publishDownloadedFile(tempurl, localurl) { staged in
+                try transport.validateFile(staged, remoteurl)
+            }
         } catch {
             await MainActor.run {
                 recordDownloadFailure(error, in: originalRepositories,
@@ -348,7 +432,9 @@ final class EagleFontRepositoryStore: ObservableObject {
             guard mayPublishDownload(epoch) else { return }
             try transport.validateFile(tempurl, remoteurl)
             guard mayPublishDownload(epoch) else { return }
-            try publishDownloadedFile(tempurl, localurl)
+            try publishDownloadedFile(tempurl, localurl) { staged in
+                try transport.validateFile(staged, remoteurl)
+            }
         } catch {
             await MainActor.run {
                 recordDownloadFailure(error, in: originalRepositories,

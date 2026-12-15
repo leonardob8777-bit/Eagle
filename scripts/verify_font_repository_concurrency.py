@@ -227,7 +227,7 @@ func waitForDownloads(_ downloads: ControlledDownloads, _ count: Int) async thro
         var published: [String] = []
         let removable = EagleFontRepositoryStore(
             settings: removableSettings, defaults: defaults, transport: staleTransport,
-            publishDownloadedFile: { source, destination in
+            publishDownloadedFile: { source, destination, _ in
                 precondition(FileManager.default.fileExists(atPath: source.path))
                 published.append(destination.lastPathComponent)
             }
@@ -261,7 +261,7 @@ func waitForDownloads(_ downloads: ControlledDownloads, _ count: Int) async thro
         )
         let fontStore = EagleFontRepositoryStore(
             settings: fontSettings, defaults: defaults, transport: staleTransport,
-            publishDownloadedFile: { source, destination in
+            publishDownloadedFile: { source, destination, _ in
                 precondition(FileManager.default.fileExists(atPath: source.path))
                 published.append(destination.lastPathComponent)
             }

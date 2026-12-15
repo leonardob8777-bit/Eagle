@@ -91,6 +91,11 @@ def project_catalog_store(source):
 
 def assert_catalog_store_boundary(current, projected):
     """Keep catalog/model/cache policy exact around the async stability changes."""
+    current = once(current, 'import Darwin\n', '')
+    publisher_start = 'nonisolated enum EagleFontCachePublisher {'
+    model_start = 'struct EagleFontRepoState: Identifiable {'
+    assert current.count(publisher_start) == current.count(model_start) == 1
+    current = current[:current.index(publisher_start)] + current[current.index(model_start):]
     # The Store stamps its own source URL after decoding. A catalog cannot
     # supply this provenance through JSON; compare the remaining model exactly.
     current = once(current,
@@ -98,7 +103,7 @@ def assert_catalog_store_boundary(current, projected):
         '\t\tvar repositoryURL: String?\n', '')
     current = once(current, '\t\trepositoryURL = nil\n', '')
     current = once(current,
-        '    private let publishDownloadedFile: (URL, URL) throws -> Void\n', '')
+        '    private let publishDownloadedFile: (URL, URL, (URL) throws -> Void) throws -> Void\n', '')
     property_anchor = '    private var pendingdownload: Set<String> = []\n'
     decode_anchor = '    private func fetchrepo('
     assert current.count(property_anchor) == projected.count(property_anchor) == 1
