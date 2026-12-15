@@ -22,6 +22,14 @@ identity-failure, allocation-failure and process-cache fixtures passed.
 An unsigned Release iOS arm64e build succeeded and produced an arm64e Eagle
 executable. Its 33 warnings matched the existing Prepare actor-isolation
 warnings. This host fixture and build do not establish a physical Prepare
-result or an iOS 26 SpringBoard effect. `find_and_corrupt_socket()` still has
-its own static scan progress bucket, so a retry can omit some fine-grained
-scan updates even though attempt-level progress now resets.
+result or an iOS 26 SpringBoard effect.
+
+A follow-up fixed the scan phase's own state: `find_and_corrupt_socket()` kept
+its last 0.51–0.59 progress bucket in a function-static variable. It is now
+local to each scan invocation. The attempt-wide `ds_progress()` filter still
+prevents a later scan from moving the displayed progress backward. The new
+`verify_darksword_scan_progress_retry.py` compiles and executes the exact scan
+progress block and native callback twice. The source at `7bb21919` failed
+with `retry scan inherited its previous invocation's bucket`; the changed
+source passed, including iOS arm64e syntax. The incremental unsigned Release
+arm64e build passed after this follow-up.
