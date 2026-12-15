@@ -3804,7 +3804,12 @@ struct EagleCapsulesView: View {
             guard (values.fileSize ?? 0) <= EagleCapsuleCodec.maximumSize else {
                 throw EagleCapsuleError.tooLarge
             }
-            let scene = try EagleCapsuleCodec.decode(Data(contentsOf: url, options: .mappedIfSafe))
+            // The picker URL may change after its metadata is queried. Read the
+            // opened file with the capsule limit before decoding it.
+            let data = try EagleBoundedDownloadedData.read(
+                at: url, maximumBytes: EagleCapsuleCodec.maximumSize
+            )
+            let scene = try EagleCapsuleCodec.decode(data)
             guard scenes.save(scene) else {
                 notice = EagleNotice(scenes.storageIssue ?? EagleLocalization.text(
                     en: "Scene data needs review", es: "Revisa los datos de Scenes"
