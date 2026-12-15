@@ -24,8 +24,10 @@ def block(text, marker):
 swift = r'''
 import Foundation
 import Darwin
+import CryptoKit
 protocol ObservableObject {}
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
+setbuf(stdout, nil)
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
@@ -112,7 +114,22 @@ let locations = EaglePasscodeBackupLocations(
     currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir
 )
 let savedOriginal = locations.currentURL(for: protected.path)
+let receiptRoot = passcodeBackupDir.deletingLastPathComponent()
+    .appendingPathComponent("OriginalReceipts", isDirectory: true)
+func receiptURL(for targetPath: String) -> URL {
+    let backupName = locations.currentURL(for: targetPath).lastPathComponent
+    let name = SHA256.hash(data: Data(backupName.utf8))
+        .map { String(format: "%02x", $0) }.joined()
+    return receiptRoot.appendingPathComponent(name).appendingPathExtension("json")
+}
+let savedReceipt = receiptURL(for: protected.path)
 require(try! Data(contentsOf: savedOriginal) == factory, "First Apply saves factory bytes")
+let receipt = try! JSONSerialization.jsonObject(with: Data(contentsOf: savedReceipt)) as! [String: Any]
+require(receipt["path"] as? String == protected.path, "Receipt binds the exact target path")
+require(receipt["byteCount"] as? Int == factory.count, "Receipt records original size")
+require(receipt["sha256"] as? String ==
+    SHA256.hash(data: factory).map { String(format: "%02x", $0) }.joined(),
+    "Receipt records original digest")
 try fm.removeItem(at: savedOriginal)
 let afterFirstApply = native.writes
 let relaunched = EaglePasscodeThemeManager(
@@ -129,6 +146,80 @@ try relaunched.restoreAll(basePath: cache.path)
 require(try! Data(contentsOf: protected) == factory, "Recovered original remains restorable")
 print("PASS: lost original blocks Apply and incomplete Restore across manager instances")
 
+try fm.removeItem(at: savedOriginal)
+let afterVerifiedRestore = native.writes
+let afterRestoreRelaunch = EaglePasscodeThemeManager(
+    backupLocations: locations, defaults: testDefaults
+)
+try afterRestoreRelaunch.restoreAll(basePath: cache.path)
+require(native.writes == afterVerifiedRestore &&
+        (try! Data(contentsOf: savedOriginal)) == factory,
+        "Restore recreates only a matching original without writing the current digit")
+try fm.removeItem(at: savedOriginal)
+try afterRestoreRelaunch.applyImage(data: secondStyle, to: protected.path)
+require(native.writes == afterVerifiedRestore + 1,
+        "A verified original can be recaptured after its backup disappears")
+require(try! Data(contentsOf: savedOriginal) == factory,
+        "The recaptured backup equals the receipted original")
+require(try! Data(contentsOf: protected) == secondStyle,
+        "Apply continues after safe backup recovery")
+try afterRestoreRelaunch.restoreBackup(targetPath: protected.path)
+require(try! Data(contentsOf: protected) == factory,
+        "Recovered original remains restorable")
+print("PASS: a matching original recovers after verified Restore and relaunch")
+
+let tamperedTarget = cache.appendingPathComponent("other-2-7--dark.png")
+try factory.write(to: tamperedTarget)
+try afterRestoreRelaunch.applyImage(data: firstStyle, to: tamperedTarget.path)
+let tamperedBackup = locations.currentURL(for: tamperedTarget.path)
+try Data(repeating: 88, count: factory.count).write(to: tamperedBackup)
+let afterTamper = native.writes
+let tamperRelaunch = EaglePasscodeThemeManager(
+    backupLocations: locations, defaults: testDefaults
+)
+require(tamperRelaunch.originalDataIfAvailable(targetPath: tamperedTarget.path) == nil,
+        "Same-size backup modification fails its digest")
+mustThrow { try tamperRelaunch.applyImage(data: secondStyle, to: tamperedTarget.path) }
+mustThrow { try tamperRelaunch.restoreBackup(targetPath: tamperedTarget.path) }
+require(native.writes == afterTamper && (try! Data(contentsOf: tamperedTarget)) == firstStyle,
+        "Corrupted backup never reaches native writes")
+try factory.write(to: tamperedBackup)
+try tamperRelaunch.restoreBackup(targetPath: tamperedTarget.path)
+print("PASS: same-size corrupted backup rejected across relaunch")
+
+let lostReceiptTarget = cache.appendingPathComponent("other-2-8--dark.png")
+try factory.write(to: lostReceiptTarget)
+try tamperRelaunch.applyImage(data: firstStyle, to: lostReceiptTarget.path)
+try fm.removeItem(at: receiptURL(for: lostReceiptTarget.path))
+let afterReceiptLoss = native.writes
+let lostReceiptRelaunch = EaglePasscodeThemeManager(
+    backupLocations: locations, defaults: testDefaults
+)
+require(lostReceiptRelaunch.originalDataIfAvailable(targetPath: lostReceiptTarget.path) == nil,
+        "A new backup does not become legacy when its receipt disappears")
+mustThrow { try lostReceiptRelaunch.applyImage(data: secondStyle, to: lostReceiptTarget.path) }
+mustThrow { try lostReceiptRelaunch.restoreBackup(targetPath: lostReceiptTarget.path) }
+require(native.writes == afterReceiptLoss,
+        "Missing receipt blocks new Apply and Restore before native writes")
+print("PASS: lost receipt fails closed across relaunch")
+
+let corruptReceiptTarget = cache.appendingPathComponent("other-2-9--dark.png")
+try factory.write(to: corruptReceiptTarget)
+try lostReceiptRelaunch.applyImage(data: firstStyle, to: corruptReceiptTarget.path)
+let corruptReceiptURL = receiptURL(for: corruptReceiptTarget.path)
+try Data("{\"version\":1}".utf8).write(to: corruptReceiptURL)
+let afterReceiptCorruption = native.writes
+let corruptReceiptRelaunch = EaglePasscodeThemeManager(
+    backupLocations: locations, defaults: testDefaults
+)
+require(corruptReceiptRelaunch.originalDataIfAvailable(targetPath: corruptReceiptTarget.path) == nil,
+        "A malformed receipt cannot validate its backup")
+mustThrow { try corruptReceiptRelaunch.restoreBackup(targetPath: corruptReceiptTarget.path) }
+mustThrow { try corruptReceiptRelaunch.applyImage(data: secondStyle, to: corruptReceiptTarget.path) }
+require(native.writes == afterReceiptCorruption,
+        "Corrupt receipt blocks writes across relaunch")
+print("PASS: corrupt receipt fails closed across relaunch")
+
 let legacyTarget = cache.appendingPathComponent("other-2-6--dark.png")
 try factory.write(to: legacyTarget)
 try fm.createDirectory(at: legacyPasscodeBackupDir, withIntermediateDirectories: true)
@@ -141,6 +232,66 @@ let afterLegacyApply = native.writes
 mustThrow { try relaunched.applyImage(data: secondStyle, to: legacyTarget.path) }
 require(native.writes == afterLegacyApply, "Missing legacy original cannot be recreated from a theme")
 print("PASS: legacy original remains readable and is protected after the first new Apply")
+try factory.write(to: legacyOriginal)
+
+let linkedBase = rootURL.appendingPathComponent("linked-receipts", isDirectory: true)
+let redirectedReceipts = rootURL.appendingPathComponent("redirected-receipts", isDirectory: true)
+try fm.createDirectory(at: linkedBase, withIntermediateDirectories: true)
+try fm.createDirectory(at: redirectedReceipts, withIntermediateDirectories: true)
+try fm.createSymbolicLink(
+    at: linkedBase.appendingPathComponent("OriginalReceipts"),
+    withDestinationURL: redirectedReceipts
+)
+let linkedLocations = EaglePasscodeBackupLocations(
+    currentDirectory: linkedBase.appendingPathComponent("Originals", isDirectory: true),
+    legacyDirectory: legacyPasscodeBackupDir
+)
+let linkedManager = EaglePasscodeThemeManager(
+    backupLocations: linkedLocations, defaults: testDefaults
+)
+require(linkedManager.originalDataIfAvailable(targetPath: legacyTarget.path) == factory,
+        "A redirected receipt root does not hide an unreceipted Lara original")
+let linkedNewTarget = cache.appendingPathComponent("other-2-3--dark.png")
+try factory.write(to: linkedNewTarget)
+let beforeRedirectedApply = native.writes
+mustThrow { try linkedManager.applyImage(data: firstStyle, to: linkedNewTarget.path) }
+require(native.writes == beforeRedirectedApply &&
+        !fm.fileExists(atPath: linkedLocations.currentURL(for: linkedNewTarget.path).path),
+        "A redirected receipt root cannot authorize a new original")
+print("PASS: redirected receipt root preserves Lara reads and blocks new receipts")
+
+let oldCurrentTarget = cache.appendingPathComponent("other-2-4--dark.png")
+try firstStyle.write(to: oldCurrentTarget)
+let oldCurrentBackup = locations.currentURL(for: oldCurrentTarget.path)
+try factory.write(to: oldCurrentBackup)
+require(!fm.fileExists(atPath: receiptURL(for: oldCurrentTarget.path).path),
+        "The prior Eagle backup has no new receipt")
+try corruptReceiptRelaunch.applyImage(data: secondStyle, to: oldCurrentTarget.path)
+require(try! Data(contentsOf: oldCurrentBackup) == factory,
+        "Prior Eagle original stays untouched")
+try corruptReceiptRelaunch.restoreBackup(targetPath: oldCurrentTarget.path)
+require(try! Data(contentsOf: oldCurrentTarget) == factory,
+        "Prior Eagle original remains restorable without a receipt")
+print("PASS: existing unreceipted Eagle backups retain their restore behavior")
+
+let firstCollisionFolder = rootURL.appendingPathComponent("a_b", isDirectory: true)
+let secondCollisionFolder = rootURL.appendingPathComponent("a", isDirectory: true)
+try fm.createDirectory(at: firstCollisionFolder, withIntermediateDirectories: true)
+try fm.createDirectory(at: secondCollisionFolder, withIntermediateDirectories: true)
+let firstCollision = firstCollisionFolder.appendingPathComponent("c.png")
+let secondCollision = secondCollisionFolder.appendingPathComponent("b_c.png")
+require(locations.currentURL(for: firstCollision.path) ==
+        locations.currentURL(for: secondCollision.path),
+        "The legacy filename mapping has a real slash/underscore collision")
+try factory.write(to: firstCollision)
+try Data("another factory".utf8).write(to: secondCollision)
+try corruptReceiptRelaunch.applyImage(data: firstStyle, to: firstCollision.path)
+let beforeCollision = native.writes
+mustThrow { try corruptReceiptRelaunch.applyImage(data: secondStyle, to: secondCollision.path) }
+require(native.writes == beforeCollision &&
+        (try! Data(contentsOf: secondCollision)) == Data("another factory".utf8),
+        "A second path cannot adopt a colliding first path's original")
+print("PASS: receipt target binding rejects a colliding backup filename")
 testDefaults.removePersistentDomain(forName: defaultsDomain)
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-write-qa-") as directory:

@@ -20,6 +20,7 @@ def block(marker):
 swift = r'''
 import Foundation
 import Darwin
+import CryptoKit
 protocol ObservableObject {}
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")

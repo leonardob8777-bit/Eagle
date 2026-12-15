@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import Darwin
+import CryptoKit
 
 /// Reserves the Passcode cache across snapshots, downloads, writes and rollback.
 /// Callers acquire and release on the main actor before starting background work.
@@ -46,6 +47,21 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private let backupLocations: EaglePasscodeBackupLocations
     private let defaults: UserDefaults
     private static let previouslyAppliedKey = "eagle.passcode.appliedOriginalPaths"
+    private static let receiptRequiredKey = "eagle.passcode.receiptRequiredPaths"
+    private static let maximumReceiptBytes = 1024
+
+    private struct OriginalReceipt: Codable, Equatable {
+        let version: Int
+        let path: String
+        let byteCount: Int
+        let sha256: String
+    }
+
+    private enum ReceiptState {
+        case absent
+        case valid(OriginalReceipt)
+        case invalid
+    }
 
     init(
         fileAccess: EaglePasscodeFileAccess = .live,
@@ -72,6 +88,118 @@ final class EaglePasscodeThemeManager: ObservableObject {
         return previouslyAppliedPaths()?.contains(targetPath) == true
     }
 
+    private func receiptRequiredPaths() -> Set<String>? {
+        guard let saved = defaults.object(forKey: Self.receiptRequiredKey) else { return [] }
+        guard let paths = saved as? [String], paths.count <= 4096 else { return nil }
+        return Set(paths)
+    }
+
+    private func markReceiptRequired(_ targetPath: String) -> Bool {
+        guard var paths = receiptRequiredPaths() else { return false }
+        if paths.contains(targetPath) { return true }
+        guard paths.count < 4096 else { return false }
+        paths.insert(targetPath)
+        defaults.set(paths.sorted(), forKey: Self.receiptRequiredKey)
+        return receiptRequiredPaths()?.contains(targetPath) == true
+    }
+
+    private func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private var receiptRoot: URL {
+        backupLocations.currentDirectory.deletingLastPathComponent()
+            .appendingPathComponent("OriginalReceipts", isDirectory: true)
+    }
+
+    private func receiptURL(for targetPath: String) -> URL {
+        // The existing backup filename is not injective: a slash and an
+        // underscore can map to the same name. Share a receipt slot for that
+        // destination, then require its exact target path when reading.
+        let backupName = backupURLFor(targetPath: targetPath).lastPathComponent
+        return receiptRoot.appendingPathComponent(digest(Data(backupName.utf8)))
+            .appendingPathExtension("json")
+    }
+
+    private func receiptState(for targetPath: String) -> ReceiptState {
+        // Do not accept a receipt supplied through a relocated directory.
+        for directory in [receiptRoot.deletingLastPathComponent(), receiptRoot] {
+            var info = stat()
+            guard Darwin.lstat(directory.path, &info) == 0 else {
+                return errno == ENOENT ? .absent : .invalid
+            }
+            let kind = info.st_mode & mode_t(S_IFMT)
+            // A redirected receipt directory supplies no trusted evidence.
+            // Existing Lara copies without a receipt remain readable.
+            if kind == mode_t(S_IFLNK) { return .absent }
+            guard kind == mode_t(S_IFDIR) else { return .invalid }
+        }
+        let url = receiptURL(for: targetPath)
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0 else {
+            return errno == ENOENT ? .absent : .invalid
+        }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_nlink == 1,
+              info.st_size > 0, info.st_size <= Self.maximumReceiptBytes,
+              let data = readCompleteBackup(at: url, maximumBytes: Self.maximumReceiptBytes),
+              let receipt = try? JSONDecoder().decode(OriginalReceipt.self, from: data),
+              receipt.version == 1, receipt.path == targetPath,
+              receipt.byteCount > 0, receipt.byteCount <= 8 * 1024 * 1024,
+              receipt.sha256.utf8.count == 64,
+              receipt.sha256.utf8.allSatisfy({
+                  (48...57).contains($0) || (97...102).contains($0)
+              }) else {
+            return .invalid
+        }
+        return .valid(receipt)
+    }
+
+    private func persistReceipt(_ data: Data, for targetPath: String) -> Bool {
+        let expected = OriginalReceipt(
+            version: 1, path: targetPath, byteCount: data.count, sha256: digest(data)
+        )
+        do {
+            let parent = receiptRoot.deletingLastPathComponent()
+            var initialParent = stat()
+            guard Darwin.lstat(parent.path, &initialParent) == 0,
+                  initialParent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }
+            if !fm.fileExists(atPath: receiptRoot.path) {
+                try fm.createDirectory(
+                    at: receiptRoot, withIntermediateDirectories: false,
+                    attributes: [.posixPermissions: 0o700]
+                )
+            }
+            var finalParent = stat()
+            var rootInfo = stat()
+            guard Darwin.lstat(parent.path, &finalParent) == 0,
+                  finalParent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  finalParent.st_dev == initialParent.st_dev,
+                  finalParent.st_ino == initialParent.st_ino,
+                  Darwin.lstat(receiptRoot.path, &rootInfo) == 0,
+                  rootInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }
+            switch receiptState(for: targetPath) {
+            case .valid(let prior):
+                return prior == expected
+            case .invalid:
+                return false
+            case .absent:
+                break
+            }
+            let encoded = try JSONEncoder().encode(expected)
+            guard encoded.count <= Self.maximumReceiptBytes else { return false }
+            try encoded.write(to: receiptURL(for: targetPath), options: .atomic)
+            if case .valid(let saved) = receiptState(for: targetPath) {
+                return saved == expected
+            }
+        } catch {}
+        return false
+    }
+
+    private func matchesReceipt(_ data: Data, _ receipt: OriginalReceipt) -> Bool {
+        data.count == receipt.byteCount && digest(data) == receipt.sha256
+    }
+
     func createDirectoriesIfNeeded() {
         try? fm.createDirectory(
             at: backupLocations.currentDirectory,
@@ -85,17 +213,30 @@ final class EaglePasscodeThemeManager: ObservableObject {
         let backupURL = backupURLFor(targetPath: targetPath)
 
         if hasBackup(targetPath: targetPath) { return true }
-        // After an earlier Apply, the current cache can contain themed bytes.
-        // A missing backup must not be recreated from those bytes.
-        guard previouslyAppliedPaths()?.contains(targetPath) == false else { return false }
         let original = fileAccess.read(targetPath, 8 * 1024 * 1024)
         guard let original, !original.isEmpty else { return false }
+        switch receiptState(for: targetPath) {
+        case .valid(let receipt):
+            // Recreate a lost copy only when the current digit is byte-for-byte
+            // the original recorded before Eagle's first write.
+            guard matchesReceipt(original, receipt),
+                  markReceiptRequired(targetPath) else { return false }
+        case .invalid:
+            return false
+        case .absent:
+            // Earlier direct/legacy originals have no receipt. Preserve their
+            // read path, but never infer a new original after an Apply.
+            guard previouslyAppliedPaths()?.contains(targetPath) == false,
+                  receiptRequiredPaths()?.contains(targetPath) == false,
+                  persistReceipt(original, for: targetPath),
+                  markReceiptRequired(targetPath) else { return false }
+        }
         do {
             try original.write(to: backupURL, options: .atomic)
         } catch {
             return false
         }
-        return readCompleteBackup(at: backupURL) == original
+        return originalDataIfAvailable(targetPath: targetPath) == original
     }
 
     func hasBackup(targetPath: String) -> Bool {
@@ -104,13 +245,23 @@ final class EaglePasscodeThemeManager: ObservableObject {
     }
 
     func originalDataIfAvailable(targetPath: String) -> Data? {
-        if let current = readCompleteBackup(at: backupURLFor(targetPath: targetPath)) {
+        switch receiptState(for: targetPath) {
+        case .valid(let receipt):
+            guard let current = readCompleteBackup(at: backupURLFor(targetPath: targetPath)),
+                  matchesReceipt(current, receipt) else { return nil }
             return current
+        case .invalid:
+            return nil
+        case .absent:
+            guard receiptRequiredPaths()?.contains(targetPath) == false else { return nil }
+            if let current = readCompleteBackup(at: backupURLFor(targetPath: targetPath)) {
+                return current
+            }
+            return readCompleteBackup(at: legacyBackupURLFor(targetPath: targetPath))
         }
-        return readCompleteBackup(at: legacyBackupURLFor(targetPath: targetPath))
     }
 
-    private func readCompleteBackup(at url: URL) -> Data? {
+    private func readCompleteBackup(at url: URL, maximumBytes: Int = 8 * 1024 * 1024) -> Data? {
         // Opening the backup itself with O_NOFOLLOW prevents an imported or
         // damaged symlink from redirecting an apply/restore to unrelated data.
         // O_NONBLOCK also keeps a substituted pipe from blocking this path.
@@ -124,7 +275,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         guard Darwin.fstat(descriptor, &initial) == 0,
               initial.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               initial.st_nlink == 1,
-              initial.st_size > 0, initial.st_size <= 8 * 1024 * 1024 else {
+              initial.st_size > 0, initial.st_size <= maximumBytes else {
             return nil
         }
 
@@ -243,14 +394,14 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 ])
             }
         }
-        let allTargets = currentTargets.filter { hasBackup(targetPath: $0) }
-
         // A lost backup for an already changed digit cannot disappear from
-        // Restore's work list and make the remaining digits look complete.
+        // Restore's work list. A receipted copy may be rebuilt only when the
+        // current digit still matches its recorded original bytes.
         let cachePrefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
         guard let appliedPaths = previouslyAppliedPaths(),
-              appliedPaths.filter({ $0.hasPrefix(cachePrefix) }).allSatisfy({
-                  currentTargets.contains($0) && hasBackup(targetPath: $0)
+              appliedPaths.filter({ $0.hasPrefix(cachePrefix) }).sorted().allSatisfy({
+                  currentTargets.contains($0) &&
+                      (hasBackup(targetPath: $0) || backupIfNeeded(targetPath: $0))
               }) else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
@@ -259,6 +410,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
+        let allTargets = currentTargets.filter { hasBackup(targetPath: $0) }
 
         guard !allTargets.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 5, userInfo: [
