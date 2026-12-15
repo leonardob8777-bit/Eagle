@@ -70,6 +70,13 @@ import Foundation
     }
 }
 func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
+nonisolated final class DroppedMarkerDefaults: UserDefaults, @unchecked Sendable {
+    var dropMarkerWrites = false
+    override func set(_ value: Any?, forKey key: String) {
+        if dropMarkerWrites && key == "eagle.wallet.invalidBackups" { return }
+        super.set(value, forKey: key)
+    }
+}
 @main struct Tests {
     @MainActor static func main() throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -129,9 +136,25 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "A new backup with a lost receipt must not fall back to legacy trust")
         require(service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 4096) == .failed,
                 "A lost receipt blocks later edits until exact evidence is recovered")
+        defaults.set("malformed marker", forKey: "eagle.wallet.invalidBackups")
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == nil,
+                "A malformed marker cannot admit a backup with a lost receipt as legacy")
+        let blockedBackup = root.appendingPathComponent("blocked-while-marker-malformed.backup")
+        require(service.saveIfMissing(
+            source: source.path, backup: blockedBackup.path, maximumSize: 4096
+        ) == .failed, "A malformed marker blocks a new Wallet backup before its write")
+        require(!FileManager.default.fileExists(atPath: blockedBackup.path),
+                "Malformed marker did not create a new backup")
+        require(defaults.string(forKey: "eagle.wallet.invalidBackups") == "malformed marker",
+                "Failed backup overwrote the malformed marker")
+        defaults.set([backup.path], forKey: "eagle.wallet.invalidBackups")
         try receiptBytes.write(to: receiptURL)
         require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
                 "Returning the exact receipt restores backup availability")
+        defaults.set("malformed marker", forKey: "eagle.wallet.invalidBackups")
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
+                "Exact receipt still verifies an existing backup despite malformed marker")
+        defaults.set([backup.path], forKey: "eagle.wallet.invalidBackups")
         // A substituted Application Support parent must not relocate the
         // receipt directory outside its intended path.
         let redirectedParent = root.appendingPathComponent("redirected-support")
@@ -300,6 +323,26 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(safeCleanup.saveIfMissing(source: source.path, backup: unexpectedDirectory.path, maximumSize: 4096) == .failed,
                 "A directory at the failed backup destination cannot become an original")
         require(FileManager.default.fileExists(atPath: sentinel.path), "Cleanup must not remove an unexpected directory")
+
+        let droppedDomain = "wallet-backup-dropped-\(UUID().uuidString)"
+        let droppedDefaults = DroppedMarkerDefaults(suiteName: droppedDomain)!
+        defer { droppedDefaults.removePersistentDomain(forName: droppedDomain) }
+        let droppedBackup = root.appendingPathComponent("dropped-marker.backup")
+        droppedDefaults.dropMarkerWrites = true
+        let droppedService = EagleWalletCardBackupService(
+            files: files, defaults: droppedDefaults, receiptRoot: receiptRoot
+        )
+        require(droppedService.saveIfMissing(
+            source: source.path, backup: droppedBackup.path, maximumSize: 4096
+        ) == .failed, "Dropped receipt-required marker blocks the backup write")
+        require(!FileManager.default.fileExists(atPath: droppedBackup.path),
+                "No backup is written after a dropped marker update")
+        droppedDefaults.dropMarkerWrites = false
+        require(droppedService.saveIfMissing(
+            source: source.path, backup: droppedBackup.path, maximumSize: 4096
+        ) == .created, "A verified marker retry can create the original backup")
+        require(droppedService.readVerifiedBackup(path: droppedBackup.path, maximumSize: 4096) == Data([4, 5]),
+                "Verified retry reads its exact backup bytes")
         print("PASS: first-copy bytes, preserved existing backups, read/write failures, unverified retry and restore rejection, verified retry and VFS fallback")
     }
 }

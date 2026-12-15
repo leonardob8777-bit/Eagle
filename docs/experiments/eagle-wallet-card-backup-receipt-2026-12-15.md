@@ -65,3 +65,21 @@ validar la cadena de padres. No se probó un contenedor de iPhone en esta ronda.
 Si se pierde la marca protectora de una copia nueva y además el padre queda
 redirigido, esa copia sería indistinguible de una heredada sin recibo; este
 límite conserva la compatibilidad de restauración de las copias antiguas.
+
+## Marca protectora malformada
+
+La lectura anterior convertía un valor presente pero malformado de
+`eagle.wallet.invalidBackups` en una lista vacía. Si además faltaba el recibo,
+podía aceptar una copia parcial nueva como si fuese un backup heredado. Ahora
+solo un valor ausente representa la lista histórica vacía; un valor presente
+de tipo incorrecto bloquea la lectura sin sobrescribirlo. Una copia con recibo
+íntegro sigue disponible porque su tamaño y SHA256 se comprueban directamente.
+
+Al crear una copia nueva, Eagle comprueba la marca antes de publicar el recibo,
+añade la ruta, relee la preferencia y detiene la operación antes del write del
+backup si la marca es inválida o su actualización no aparece. El fixture del
+servicio real cubre recibo perdido con marca malformada, bloqueo de copia nueva,
+conservación del valor inválido, escritura de preferencia descartada y reintento
+después de recuperar la escritura. Esto reduce una vía de pérdida de original;
+no convierte `UserDefaults` en almacenamiento durable ante pérdida física de
+energía ni resuelve la pérdida simultánea del recibo y la marca.

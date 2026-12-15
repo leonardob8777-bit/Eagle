@@ -134,10 +134,20 @@ struct EagleWalletCardBackupService {
         return false
     }
 
-    private func markReceiptRequired(_ backup: String) {
-        var paths = Set(defaults.stringArray(forKey: Self.invalidBackupsKey) ?? [])
+    private func receiptRequiredPaths() -> Set<String>? {
+        // A present but malformed marker is uncertain, not an empty legacy
+        // list. Treating it as [] could admit a partial new backup whose
+        // receipt disappeared as an unreceipted original.
+        guard defaults.object(forKey: Self.invalidBackupsKey) != nil else { return [] }
+        guard let paths = defaults.stringArray(forKey: Self.invalidBackupsKey) else { return nil }
+        return Set(paths)
+    }
+
+    private func markReceiptRequired(_ backup: String) -> Bool {
+        guard var paths = receiptRequiredPaths() else { return false }
         paths.insert(backup)
         defaults.set(Array(paths).sorted(), forKey: Self.invalidBackupsKey)
+        return receiptRequiredPaths() == paths
     }
 
     private func discardNewBackup(_ backup: String) {
@@ -161,7 +171,8 @@ struct EagleWalletCardBackupService {
         case .absent:
             // A legacy pending marker without a receipt cannot prove that an
             // interrupted write finished. Preserve its fail-closed behavior.
-            guard !(defaults.stringArray(forKey: Self.invalidBackupsKey) ?? []).contains(path) else {
+            guard let requiredPaths = receiptRequiredPaths(),
+                  !requiredPaths.contains(path) else {
                 return nil
             }
             return files.readCompletePreferLocal(path: path, maximumSize: maximumSize)
@@ -182,11 +193,12 @@ struct EagleWalletCardBackupService {
             return readVerifiedBackup(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
         }
         guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize) else { return .failed }
+        guard receiptRequiredPaths() != nil else { return .failed }
         // The receipt must be published before the backup can be written. Keep
         // the marker afterward: if the receipt later disappears, the new
         // backup must not be mistaken for an unreceipted legacy backup.
         guard persistReceipt(data, for: backup) else { return .failed }
-        markReceiptRequired(backup)
+        guard markReceiptRequired(backup) else { return .failed }
         guard files.writePreferLocal(path: backup, data: data),
               files.readCompletePreferLocal(path: backup, maximumSize: maximumSize) == data else {
             discardNewBackup(backup)
