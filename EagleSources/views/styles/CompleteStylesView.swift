@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import CryptoKit
+import Darwin
 import UIKit
 
 struct CompleteCustomStyleSelection {
@@ -2091,33 +2092,57 @@ enum CompleteWallpaperStyleEngine {
     }
 
     static func snapshotDescriptors(paths: [String]) throws -> [CompleteStyleFileSnapshot] {
+        guard let containerID = EaglePosterBoardUUID.discoverAndSave() else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
         var result: [CompleteStyleFileSnapshot] = []
         var totalBytes = 0
 
-        for path in paths where isSafeDescriptorRoot(path) {
-            let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-            guard FileManager.default.fileExists(atPath: root.path),
-                  let enumerator = FileManager.default.enumerator(
+        for path in paths {
+            guard let safeRoot = safeDescriptorRootPath(path, containerID: containerID) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            let root = URL(fileURLWithPath: safeRoot, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: safeRoot) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            var enumerationFailed = false
+            guard let enumerator = FileManager.default.enumerator(
                     at: root,
-                    includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                    options: []
-                  ) else { continue }
+                    includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                    options: [],
+                    errorHandler: { _, _ in enumerationFailed = true; return false }
+                  ) else { throw EagleGuardianError.unsafeSnapshot }
 
             for case let fileURL as URL in enumerator {
-                let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-                let normalized = fileURL.standardizedFileURL.path
-                guard normalized.hasPrefix(root.path + "/"), result.count < 512 else {
+                let values = try fileURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
+                )
+                guard values.isSymbolicLink != true,
+                      let actualPath = canonicalDescriptorPath(fileURL.path),
+                      actualPath.hasPrefix(safeRoot + "/"),
+                      hasNoSymbolicLinkComponents(
+                        actualPath,
+                        leaf: values.isDirectory == true ? .directory : .regularFile
+                      ) else {
+                    throw EagleGuardianError.unsafeSnapshot
+                }
+                if values.isDirectory == true { continue }
+                guard values.isRegularFile == true, result.count < 512,
+                      let size = values.fileSize,
+                      size > 0, size <= 64 * 1024 * 1024,
+                      totalBytes <= 192 * 1024 * 1024 - size else {
                     throw EagleGuardianError.unsafeSnapshot
                 }
                 let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-                totalBytes += data.count
                 guard !data.isEmpty, data.count <= 64 * 1024 * 1024,
-                      totalBytes <= 192 * 1024 * 1024 else {
+                      totalBytes <= 192 * 1024 * 1024 - data.count else {
                     throw EagleGuardianError.unsafeSnapshot
                 }
-                result.append(.init(path: normalized, data: data))
+                totalBytes += data.count
+                result.append(.init(path: fileURL.standardizedFileURL.path, data: data))
             }
+            guard !enumerationFailed else { throw EagleGuardianError.unsafeSnapshot }
         }
         return result
     }
@@ -2126,25 +2151,59 @@ enum CompleteWallpaperStyleEngine {
         directories: [String],
         files: [CompleteStyleFileSnapshot]
     ) throws -> Int {
-        var safeRoots: [String] = []
-        for directory in directories where isSafeDescriptorRoot(directory) {
-            safeRoots.append(
-                URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL.path
-            )
+        guard directories.count <= 512, files.count <= 512 else {
+            throw EagleGuardianError.unsafeSnapshot
         }
-        guard safeRoots.count == directories.count,
-              files.count <= 512,
-              files.allSatisfy({ file in
-                  !file.data.isEmpty && safeRoots.contains(where: {
-                      URL(fileURLWithPath: file.path).standardizedFileURL.path.hasPrefix($0 + "/")
-                  })
+        guard let containerID = EaglePosterBoardUUID.discoverAndSave() else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
+        var safeRoots: [String] = []
+        for directory in directories {
+            guard let safeRoot = safeDescriptorRootPath(directory, containerID: containerID) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            safeRoots.append(safeRoot)
+        }
+        guard Set(safeRoots).count == safeRoots.count,
+              !safeRoots.contains(where: { root in
+                safeRoots.contains(where: { other in other != root && root.hasPrefix(other + "/") })
               }) else {
             throw EagleGuardianError.unsafeSnapshot
         }
+        var safeFiles: [String] = []
+        var seenFiles: Set<String> = []
+        var totalBytes = 0
+        for file in files {
+            guard let safePath = canonicalDescriptorPath(file.path),
+                  safeRoots.contains(where: { safePath.hasPrefix($0 + "/") }),
+                  hasNoSymbolicLinkComponents(safePath, leaf: .regularFile),
+                  !file.data.isEmpty,
+                  file.data.count <= 64 * 1024 * 1024,
+                  totalBytes <= 192 * 1024 * 1024 - file.data.count,
+                  seenFiles.insert(safePath).inserted else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            totalBytes += file.data.count
+            safeFiles.append(safePath)
+        }
+        guard !safeFiles.contains(where: { path in
+            safeFiles.contains(where: { other in other != path && path.hasPrefix(other + "/") })
+        }) else { throw EagleGuardianError.unsafeSnapshot }
+
+        guard safeRoots.allSatisfy({
+            safeDescriptorRootPath($0, containerID: containerID) != nil && hasNoSymbolicLinksBelowRoot($0)
+        }) else { throw EagleGuardianError.unsafeSnapshot }
 
         for root in safeRoots {
+            guard safeDescriptorRootPath(root, containerID: containerID) != nil,
+                  hasNoSymbolicLinksBelowRoot(root) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
             if FileManager.default.fileExists(atPath: root) {
                 try FileManager.default.removeItem(atPath: root)
+            }
+            guard safeDescriptorRootPath(root, containerID: containerID) != nil else {
+                throw EagleGuardianError.unsafeSnapshot
             }
             try FileManager.default.createDirectory(
                 at: URL(fileURLWithPath: root, isDirectory: true),
@@ -2153,15 +2212,21 @@ enum CompleteWallpaperStyleEngine {
         }
 
         var restored = 0
-        for file in files {
-            let normalized = URL(fileURLWithPath: file.path).standardizedFileURL.path
-            let url = URL(fileURLWithPath: normalized)
+        for (file, safePath) in zip(files, safeFiles) {
+            guard hasNoSymbolicLinkComponents(safePath, leaf: .regularFile) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            let url = URL(fileURLWithPath: safePath)
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
+            guard hasNoSymbolicLinkComponents(safePath, leaf: .regularFile) else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
             try file.data.write(to: url, options: .atomic)
-            guard let verification = try? Data(contentsOf: url), verification == file.data else {
+            guard hasNoSymbolicLinkComponents(safePath, leaf: .regularFile),
+                  let verification = try? Data(contentsOf: url), verification == file.data else {
                 throw EagleGuardianError.integrity
             }
             restored += 1
@@ -2173,14 +2238,18 @@ enum CompleteWallpaperStyleEngine {
         paths: [String],
         remove: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
     ) -> RemovalReport {
+        guard let containerID = EaglePosterBoardUUID.discoverAndSave() else {
+            return RemovalReport(removed: 0, unresolvedPaths: paths)
+        }
         var removed = 0
         var unresolvedPaths: [String] = []
         for path in paths {
-            let url = URL(fileURLWithPath: path, isDirectory: true)
-            guard isSafeDescriptorRoot(path) else {
+            guard let safeRoot = safeDescriptorRootPath(path, containerID: containerID),
+                  hasNoSymbolicLinksBelowRoot(safeRoot) else {
                 unresolvedPaths.append(path)
                 continue
             }
+            let url = URL(fileURLWithPath: safeRoot, isDirectory: true)
             do {
                 try remove(url)
                 removed += 1
@@ -2195,14 +2264,98 @@ enum CompleteWallpaperStyleEngine {
         return RemovalReport(removed: removed, unresolvedPaths: unresolvedPaths)
     }
 
-    private static func isSafeDescriptorRoot(_ path: String) -> Bool {
-        let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-        let normalized = url.path
-        return normalized.contains("/Library/Application Support/PRBPosterExtensionDataStore/") &&
-            normalized.contains("/Extensions/") &&
-            normalized.contains("/descriptors/") &&
-            url.lastPathComponent.lowercased() != "descriptors" &&
-            !normalized.contains("../")
+    private enum DescriptorLeaf {
+        case directory
+        case regularFile
+    }
+
+    private static func canonicalDescriptorPath(_ path: String) -> String? {
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard components.count > 1, components[0].isEmpty,
+              components.dropFirst().allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+              !path.utf8.contains(0) else { return nil }
+        // Foundation may serialize an existing /private/var path as /var.
+        // Operate through the physical prefix so that historical receipts still work.
+        return path.hasPrefix("/var/") ? "/private" + path : path
+    }
+
+    private static func safeDescriptorRootPath(_ path: String, containerID: String) -> String? {
+        guard let canonical = canonicalDescriptorPath(path),
+              hasExpectedDescriptorShape(canonical, containerID: containerID),
+              hasNoSymbolicLinkComponents(canonical, leaf: .directory) else { return nil }
+        return canonical
+    }
+
+    private static func hasExpectedDescriptorShape(_ canonical: String, containerID: String) -> Bool {
+        let base = "/private/var/mobile/Containers/Data/Application/"
+        guard canonical.hasPrefix(base) else { return false }
+        let parts = canonical.dropFirst(base.count).split(separator: "/")
+        guard parts.count == 9,
+              UUID(uuidString: String(parts[0])) != nil,
+              parts[0] == Substring(containerID),
+              parts[1] == "Library",
+              parts[2] == "Application Support",
+              parts[3] == "PRBPosterExtensionDataStore",
+              !parts[4].isEmpty && parts[4].allSatisfy(\.isNumber),
+              parts[5] == "Extensions",
+              parts[7] == "descriptors" else { return false }
+        return true
+    }
+
+    private static func hasNoSymbolicLinkComponents(_ path: String, leaf: DescriptorLeaf) -> Bool {
+        guard let canonical = canonicalDescriptorPath(path) else { return false }
+        let components = canonical.split(separator: "/")
+        var current = ""
+        for (index, component) in components.enumerated() {
+            current += "/" + component
+            var metadata = Darwin.stat()
+            let result = current.withCString { Darwin.lstat($0, &metadata) }
+            if result == 0 {
+                let kind = metadata.st_mode & mode_t(S_IFMT)
+                if index == components.count - 1 {
+                    guard kind == (leaf == .directory ? mode_t(S_IFDIR) : mode_t(S_IFREG)) else {
+                        return false
+                    }
+                } else if kind != mode_t(S_IFDIR) {
+                    return false
+                }
+            } else if errno == ENOENT {
+                // A missing ancestor has no entry to follow. Recheck at each mutation.
+                return true
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func hasNoSymbolicLinksBelowRoot(_ root: String) -> Bool {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: root) else { return true }
+        var enumerationFailed = false
+        guard let enumerator = manager.enumerator(
+            at: URL(fileURLWithPath: root, isDirectory: true),
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+            options: [],
+            errorHandler: { _, _ in enumerationFailed = true; return false }
+        ) else { return false }
+        var entries = 0
+        for case let url as URL in enumerator {
+            entries += 1
+            guard entries <= 4096,
+                  let values = try? url.resourceValues(
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+                  ),
+                  values.isSymbolicLink != true,
+                  let canonical = canonicalDescriptorPath(url.path),
+                  canonical.hasPrefix(root + "/"),
+                  values.isRegularFile == true || values.isDirectory == true,
+                  hasNoSymbolicLinkComponents(
+                    canonical,
+                    leaf: values.isDirectory == true ? .directory : .regularFile
+                  ) else { return false }
+        }
+        return !enumerationFailed
     }
 }
 

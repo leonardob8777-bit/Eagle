@@ -5,23 +5,23 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from verify_eagle_core_module_build import declaration
-
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
-method_start = view.index("    static func removeTrackedDescriptors(")
-method_end = view.index("    private static func isSafeDescriptorRoot(", method_start)
-engine = "\n\n".join((
-    declaration(view, "    struct RemovalReport {"),
-    view[method_start:method_end].rstrip(),
-    declaration(view, "    private static func isSafeDescriptorRoot("),
-))
+engine = view.split("enum CompleteWallpaperStyleEngine {", 1)[1].split("\nstruct CompleteStylesView: View {", 1)[0]
 assert "forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })" in view
 assert "if !failed {\n                wallpaperPathStorage.clear()" in view
 
 with tempfile.TemporaryDirectory(prefix="eagle-style-descriptor-removal-") as folder:
     source = Path(folder) / "Production.swift"
-    source.write_text("import Foundation\n\nenum CompleteWallpaperStyleEngine {\n" + engine + "\n}\n")
+    source.write_text(
+        "import Darwin\nimport Foundation\n"
+        "struct CompleteStyleFileSnapshot { let path: String; let data: Data }\n"
+        "enum EagleGuardianError: Error { case unsafeSnapshot, integrity }\n"
+        "enum EaglePosterBoardUUID {\n"
+        "    static func discoverAndSave() -> String? { \"00000000-0000-0000-0000-000000000001\" }\n"
+        "}\n"
+        "enum CompleteWallpaperStyleEngine {\n" + engine
+    )
     binary = Path(folder) / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
