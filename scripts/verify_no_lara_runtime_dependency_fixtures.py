@@ -31,6 +31,14 @@ class PackagedLaraGuardTests(unittest.TestCase):
         path.write_bytes(MACHO)
         return path
 
+    def test_rejects_lara_import_in_cpp_source(self):
+        source_root = self.root / "EagleSources"
+        source_root.mkdir()
+        (source_root / "Bridge.cpp").write_text("#include <Lara/Manager.h>\n")
+        with patch.object(guard, "ROOT", self.root), patch.object(guard, "SOURCES", source_root):
+            with self.assertRaisesRegex(AssertionError, "Lara module import"):
+                guard.verify_sources()
+
     def check_with_loads(self, linked_by_path=None):
         linked_by_path = linked_by_path or {}
         checked = []

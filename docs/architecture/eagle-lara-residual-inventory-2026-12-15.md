@@ -95,3 +95,11 @@ caché de recursos, composiciones, respaldos de Passcode e iconos, catálogo de
 fuentes e historial de logs. Se ejecutaron sobre archivos/preferencias aislados
 o como verificaciones de fuentes. No se hizo IPA ni prueba física en esta
 auditoría.
+
+La guarda `scripts/verify_eagle_lara_residual_surface.py` fija los 29
+literales Lara presentes en 18 archivos de producción. Falla si aparece un
+literal nuevo o desaparece una lectura heredada sin actualizar este inventario
+y la prueba de migración correspondiente. Ignora coincidencias casuales como
+`declarations`. Es una guarda de revisión de fuentes, no un análisis semántico
+de escrituras o cadenas construidas en tiempo de ejecución; tampoco acredita
+autoría independiente del motor.
