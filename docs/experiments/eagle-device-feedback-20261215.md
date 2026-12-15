@@ -15,6 +15,11 @@ como verificado por separado. El resultado tampoco se extiende a iOS 26 ni a
 otro modelo. La ruta experimental KAMUI no puede validarse con ese IPA porque
 su firma no tiene App Group efectivo.
 
+El ejecutable **dentro del IPA archivado** tiene `LC_UUID`
+`05E95960-CAA1-3B76-8DD8-C1BDD6FF4AF4`, extraído localmente con
+`dwarfdump`. No se leyó el UUID del binario instalado en el iPhone; el dato
+del archivo no sustituye esa comprobación ni identifica sus recursos o firma.
+
 El informe contrasta con los episodios de congelamiento de Aura Studio/Island
 documentados en [el informe del 10 de noviembre](eagle-device-feedback-20261110.md).
 No se reprodujeron durante esta sesión comunicada. Sin una traza comparable no
