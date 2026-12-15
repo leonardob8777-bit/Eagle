@@ -39,6 +39,43 @@ enum MediaStoreChecks {
         try FileManager.default.removeItem(at: media)
         try Data([1, 2, 3]).write(to: media)
 
+        // A hardlink has no symlink bit, but lets another name mutate the
+        // supposed private copy. Reject it without deleting either name.
+        let externalMedia = root.appendingPathComponent("external-media.png")
+        try Data([1, 2, 3]).write(to: externalMedia)
+        try FileManager.default.removeItem(at: media)
+        precondition(Darwin.link(externalMedia.path, media.path) == 0)
+        precondition((try? store.load()) == nil, "Hardlinked media must be rejected")
+        precondition((try? store.verifiedMediaURL(for: first)) == nil)
+        try FileManager.default.removeItem(at: media)
+        try Data([1, 2, 3]).write(to: media)
+        let recoveredMediaCount = try store.load().count
+        precondition(recoveredMediaCount == 1)
+
+        let thumbnailPath = store.thumbnailURL(for: first)
+        let externalThumbnail = root.appendingPathComponent("external-thumbnail.jpg")
+        try thumbnail.write(to: externalThumbnail)
+        try FileManager.default.removeItem(at: thumbnailPath)
+        precondition(Darwin.link(externalThumbnail.path, thumbnailPath.path) == 0)
+        precondition((try? store.load()) == nil, "Hardlinked thumbnail must be rejected")
+        try FileManager.default.removeItem(at: thumbnailPath)
+        try thumbnail.write(to: thumbnailPath)
+        let recoveredThumbnailCount = try store.load().count
+        precondition(recoveredThumbnailCount == 1)
+
+        let indexPath = root.appendingPathComponent("Library.json")
+        let indexBytes = try Data(contentsOf: indexPath)
+        let externalIndex = root.appendingPathComponent("external-index.json")
+        try indexBytes.write(to: externalIndex)
+        try FileManager.default.removeItem(at: indexPath)
+        precondition(Darwin.link(externalIndex.path, indexPath.path) == 0)
+        precondition((try? store.load()) == nil, "Hardlinked index must be rejected")
+        try FileManager.default.removeItem(at: indexPath)
+        try indexBytes.write(to: indexPath)
+        let recoveredIndexCount = try store.load().count
+        let externalIndexBytes = try Data(contentsOf: externalIndex)
+        precondition(recoveredIndexCount == 1 && externalIndexBytes == indexBytes)
+
         let second = try store.save(
             data: Data([4, 5, 6]), temporaryFile: nil, thumbnail: thumbnail,
             format: .jpeg, pixelWidth: 20, pixelHeight: 20,

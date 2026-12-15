@@ -47,20 +47,8 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         defer { Self.operationLock.unlock() }
         let fm = FileManager.default
         try ensureDirectories(fm)
-        guard let size = try regularFileSizeIfPresent(indexURL) else { return [] }
-        guard size <= Self.maximumIndexBytes else { throw EagleCustomMediaError.libraryUnavailable }
-        // A pathname may be replaced after the size precheck. Open once with
-        // O_NOFOLLOW and enforce the same cap on the descriptor actually read.
-        let data: Data
-        do {
-            data = try EagleBoundedDownloadedData.read(
-                at: indexURL, maximumBytes: Self.maximumIndexBytes
-            )
-        } catch {
-            throw EagleCustomMediaError.libraryUnavailable
-        }
-        guard data.count == size,
-              let index = try? JSONDecoder().decode(Index.self, from: data),
+        guard let data = try readIndexIfPresent() else { return [] }
+        guard let index = try? JSONDecoder().decode(Index.self, from: data),
               index.version == 1,
               index.assets.count <= EagleCustomMediaPolicy.maxAssetsPerSurface * EagleCustomMediaSurface.allCases.count else {
             throw EagleCustomMediaError.libraryUnavailable
@@ -343,16 +331,54 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
     }
 
     private func regularFileSizeIfPresent(_ url: URL) throws -> Int64? {
-        let fm = FileManager.default
-        if (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil {
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else {
+            if errno == ENOENT { return nil }
             throw EagleCustomMediaError.libraryUnavailable
         }
-        guard fm.fileExists(atPath: url.path) else { return nil }
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true,
-              let size = values.fileSize, size > 0 else {
+        defer { _ = Darwin.close(descriptor) }
+        var info = stat()
+        guard Darwin.fstat(descriptor, &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_nlink == 1, info.st_size > 0 else {
             throw EagleCustomMediaError.libraryUnavailable
         }
-        return Int64(size)
+        return Int64(info.st_size)
+    }
+
+    private func readIndexIfPresent() throws -> Data? {
+        let descriptor = indexURL.path.withCString {
+            Darwin.open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else {
+            if errno == ENOENT { return nil }
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        defer { _ = Darwin.close(descriptor) }
+        var before = stat()
+        guard Darwin.fstat(descriptor, &before) == 0,
+              before.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              before.st_nlink == 1,
+              before.st_size > 0, before.st_size <= Self.maximumIndexBytes else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        do {
+            let data = try EagleBoundedDownloadedData.read(
+                descriptor: descriptor, maximumBytes: Self.maximumIndexBytes
+            )
+            var after = stat()
+            guard data.count == before.st_size,
+                  Darwin.fstat(descriptor, &after) == 0,
+                  after.st_dev == before.st_dev,
+                  after.st_ino == before.st_ino,
+                  after.st_nlink == 1, after.st_size == before.st_size else {
+                throw EagleCustomMediaError.libraryUnavailable
+            }
+            return data
+        } catch {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
     }
 }
