@@ -165,9 +165,9 @@ class SpringboardColorManager {
             // get the files
             let url = Bundle.main.url(forResource: "replacement", withExtension: ".materialrecipe")
             // set the colors
-            if url != nil {
+            if let url {
                 do {
-                    let plistData = try readRecipe(url!)
+                    let plistData = try readRecipe(url)
                     guard var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any] else {
                         throw "Invalid SpringBoard recipe"
                     }
@@ -225,6 +225,8 @@ class SpringboardColorManager {
                 } catch {
                     throw error.localizedDescription
                 }
+            } else {
+                throw "Backup url could not be found!"
             }
         } else {
             throw "Could not find the background files directory!"
