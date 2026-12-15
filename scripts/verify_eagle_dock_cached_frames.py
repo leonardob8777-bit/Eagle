@@ -36,24 +36,23 @@ reference = (
     ") -> Bool {\n" + body + "\n}\n"
 )
 production = helper.read_text()
-expected = '''@MainActor
-enum EagleDockGalleryCachedFrames {
-    typealias Read = @MainActor @Sendable (URL, Data.ReadingOptions) throws -> Data
-    typealias ValidateFrame = @MainActor @Sendable (Data, EagleDockGalleryTheme) -> Bool
-
-    static func areValid(
+expected_injected = '''    static func areValid(
         in directory: URL,
         theme: EagleDockGalleryTheme,
-        read: Read = { url, options in
-            try Data(contentsOf: url, options: options)
-        },
+        read: Read,
         validateFrame: ValidateFrame
     ) -> Bool {
 ''' + body + '''
     }
 }'''
-assert production[production.index("@MainActor\nenum "):].strip() == expected, "Actor, injected callbacks/default read or public traversal changed"
-assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
+assert production.count("    static func areValid(") == 2, "Production and injected paths must remain distinct"
+assert "@MainActor\nenum EagleDockGalleryCachedFrames {" in production
+assert "typealias Read = @MainActor @Sendable (URL, Data.ReadingOptions) throws -> Data" in production
+assert "typealias ValidateFrame = @MainActor @Sendable (Data, EagleDockGalleryTheme) -> Bool" in production
+assert production[production.rindex("    static func areValid("):].strip() == expected_injected.strip(), \
+    "Injected callbacks or public traversal changed"
+assert "Data(contentsOf:" not in production, "Production cache hit must not use pathname Data reads"
+assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Darwin", "import Foundation"]
 assert all(name not in production for name in [
     "laramgr", "EagleAccessManager", "LaraL10n", "UIKit", "SwiftUI", "UIImage", "CGImage", "URLSession",
     "FileManager", "Task", "DispatchQueue", "@unchecked",
@@ -62,7 +61,7 @@ flags = ["-swift-version", "5", "-default-isolation", "MainActor",
          "-strict-concurrency=complete", "-warnings-as-errors"]
 sources = [str(core / "EagleDockGalleryTheme.swift"), str(helper)]
 subprocess.run(["swiftc", *flags, "-typecheck", *sources], check=True)
-print("PASS: counted independent public projections, exact actor/callback/default-read contracts and strict standalone Core compilation", flush=True)
+print("PASS: counted independent public projections, exact injected callback contract and strict standalone Core compilation", flush=True)
 with tempfile.TemporaryDirectory(prefix="eagle-dock-cached-frames-") as directory:
     work = Path(directory)
     public = work / "PublicCachedFrames.swift"
