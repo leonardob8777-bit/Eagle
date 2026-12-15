@@ -39,6 +39,7 @@ enum EagleSupportReason: String, Equatable {
     case ios26After2601 = "ios26.after-26.0.1.unsupported"
     case futureMajor = "ios.after-26.unsupported"
     case memoryIntegrityEnforcement = "device.mie.unsupported"
+    case unverifiedHardware = "device.hardware.unverified"
 }
 
 struct EagleSupportAssessment: Equatable {
@@ -106,6 +107,10 @@ struct EagleSupportAssessment: Equatable {
             return spanish
                 ? "Este modelo usa protecciones de memoria que el motor actual no admite."
                 : "This model uses memory protections that the current engine does not support."
+        case .unverifiedHardware:
+            return spanish
+                ? "Este dispositivo todavía no tiene una ruta de preparación comprobada. Las vistas previas locales siguen disponibles."
+                : "This device does not yet have a verified Prepare route. Local previews remain available."
         }
     }
 }
@@ -139,6 +144,26 @@ func hasmie(machine: String) -> Bool {
 
 func hasmie() -> Bool {
     hasmie(machine: devicemachine())
+}
+
+/// The current native engine reaches the iPhone 16 and M4 iPad generations.
+/// iPhone18,* and iPad17,* have their own MIE rejection above this check.
+/// Do not infer that a future family, a Mac, or a simulator runtime has the
+/// same kernel route just because its iOS version is in an admitted range.
+private func hasEngineEraDeviceIdentifier(_ machine: String) -> Bool {
+    func isInFamily(_ prefix: String, through lastFamily: Int) -> Bool {
+        guard machine.hasPrefix(prefix) else { return false }
+        let parts = machine.dropFirst(prefix.count).split(
+            separator: ",", omittingEmptySubsequences: false
+        )
+        guard parts.count == 2,
+              let family = Int(parts[0]),
+              let variant = Int(parts[1]) else { return false }
+        return family > 0 && family <= lastFamily && variant > 0
+    }
+
+    return isInFamily("iPhone", through: 17) ||
+        isInFamily("iPad", through: 16)
 }
 
 /// Darwin build identifier for the running OS (for example, `22G100`).
@@ -222,6 +247,13 @@ func eagleSupportAssessment(
         return EagleSupportAssessment(
             status: .unsupported,
             reason: .memoryIntegrityEnforcement
+        )
+    }
+
+    if !hasEngineEraDeviceIdentifier(machine) {
+        return EagleSupportAssessment(
+            status: .unsupported,
+            reason: .unverifiedHardware
         )
     }
 

@@ -25,6 +25,30 @@ del ejecutor está en `EagleDockGalleryExecutor.swift`,
 `EagleIslandGalleryExecutor.swift` y `EagleSpringBoardEffectIdentity.swift`;
 el límite nativo está en `EagleSources/kexploit/pe/rc.m`. Una compilación o una
 vista previa en Simulator no demuestra aplicación ni restauración física.
+
+### Identidad de hardware en Prepare (revisión del 15 de diciembre)
+
+La versión de iOS por sí sola no demuestra que el motor pueda ejecutarse en el
+hardware. La evaluación anterior admitía identificadores ajenos a iPhone/iPad
+(`arm64` del Simulator o `Mac14,2`) y familias futuras desconocidas (`iPhone19,*`
+o `iPad18,*`) cuando la versión estaba en rango. Prepare rechaza ahora esos
+identificadores como `device.hardware.unverified` antes de iniciar DarkSword.
+La familia iPhone 18 y la iPad 17 conservan su rechazo separado por MIE. Los
+identificadores de iPhone hasta la familia 17 y de iPad hasta la familia 16
+mantienen la admisión anterior; esto describe el alcance de la ruta actual,
+no prueba que cada modelo o efecto funcione físicamente. Una familia futura
+necesita evidencia y una ruta del motor propia antes de ampliar la matriz.
+
+Las dos matrices automatizadas de Prepare pasan ahora 62/62 casos. Incluyen
+regresiones positivas para iPhone 16 Pro con iOS 18.6.2, iPad13,1 e iPad16,3;
+negativas para M5, versiones excluidas, Simulator, Mac e identificadores
+futuros; y conservan la variante privada de laboratorio para iPhone 16 con
+iOS 18.5. La Galería Card, Styles y Custom Media siguen permitiendo vistas
+previas locales sin Prepare. Sus operaciones de Apply requieren después las
+comprobaciones de acceso, archivo y ejecutor de cada función. Las pruebas de
+matriz no ejecutaron Prepare, escritura de archivos, Apply ni Restore en un
+dispositivo físico.
+
 La opción separada de ocultar Island usa una preferencia del sistema y no debe
 confundirse con el renderer de Island Gallery; su resultado visual en iOS 26
 tampoco está verificado aquí.

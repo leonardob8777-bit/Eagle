@@ -152,6 +152,46 @@ private enum VerifyPrepareSupportMatrix {
                 expectedReason: .memoryIntegrityEnforcement
             ),
             MatrixCase(
+                name: "future iPhone family needs its own engine proof",
+                version: .init(majorVersion: 26, minorVersion: 0, patchVersion: 0),
+                machine: "iPhone19,1",
+                build: nil,
+                expectedStatus: .unsupported,
+                expectedReason: .unverifiedHardware
+            ),
+            MatrixCase(
+                name: "future iPad family needs its own engine proof",
+                version: .init(majorVersion: 26, minorVersion: 0, patchVersion: 0),
+                machine: "iPad18,1",
+                build: nil,
+                expectedStatus: .unsupported,
+                expectedReason: .unverifiedHardware
+            ),
+            MatrixCase(
+                name: "simulator runtime is not an iPhone Prepare target",
+                version: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2),
+                machine: "arm64",
+                build: nil,
+                expectedStatus: .unsupported,
+                expectedReason: .unverifiedHardware
+            ),
+            MatrixCase(
+                name: "Mac runtime is not an iPad Prepare target",
+                version: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2),
+                machine: "Mac14,2",
+                build: nil,
+                expectedStatus: .unsupported,
+                expectedReason: .unverifiedHardware
+            ),
+            MatrixCase(
+                name: "malformed current-family identifier is not admitted",
+                version: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2),
+                machine: "iPhone17,unknown",
+                build: nil,
+                expectedStatus: .unsupported,
+                expectedReason: .unverifiedHardware
+            ),
+            MatrixCase(
                 name: "iPadOS 16.7.2 does not inherit the iPhone exception",
                 version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
                 machine: "iPad13,1",
@@ -258,6 +298,12 @@ private enum VerifyPrepareSupportMatrix {
                 name: "M5 iPad remains blocked on an engine release",
                 version: .init(majorVersion: 18, minorVersion: 7, patchVersion: 1),
                 machine: "iPad17,1",
+                expectedAllowsPrepare: false
+            ),
+            PrepareGateCase(
+                name: "future iPad remains blocked even on an admitted iPadOS release",
+                version: .init(majorVersion: 26, minorVersion: 0, patchVersion: 1),
+                machine: "iPad18,1",
                 expectedAllowsPrepare: false
             ),
         ]
