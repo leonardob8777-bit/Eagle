@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// User-owned media stays in Eagle's app container until a separate, verified
