@@ -792,7 +792,7 @@ final class CompleteStyleManager: ObservableObject {
 
             if let wallpaperImage = selection.wallpaperImage {
                 stage = EagleLocalization.text(en: "Building your wallpaper", es: "Creando tu fondo")
-                var workingRoot: URL?
+                var completedBuild: AnimatedWallpaperBuilder.BuildResult?
                 do {
                     let build = try AnimatedWallpaperBuilder.build(
                         stillImage: wallpaperImage,
@@ -800,7 +800,7 @@ final class CompleteStyleManager: ObservableObject {
                         name: selection.title,
                         targetSize: AnimatedWallpaperBuilder.recommendedPixelSize()
                     )
-                    workingRoot = build.workingRoot
+                    completedBuild = build
                     let install = try PosterBoardWriter.install(descriptor: build.descriptorURL)
                     installedWallpaperPaths = install.wasCreated ? [install.destination.path] : []
                     undoSnapshot.installedWallpaperPaths = installedWallpaperPaths
@@ -824,9 +824,7 @@ final class CompleteStyleManager: ObservableObject {
                 } catch {
                     results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
                 }
-                if let workingRoot {
-                    try? FileManager.default.removeItem(at: workingRoot)
-                }
+                _ = completedBuild?.cleanup()
                 advance(EagleLocalization.text(en: "Wallpaper complete", es: "Fondo terminado"))
             }
 

@@ -24,6 +24,14 @@ expected = expected.replace(
 ).replace(
     "video: video,", "video: movie.url,", 1
 )
+expected = expected.replace(
+    "var buildRoot: URL?", "var completedBuild: AnimatedWallpaperBuilder.BuildResult?", 1
+).replace(
+    "buildRoot = build.workingRoot", "completedBuild = build", 1
+).replace(
+    "if let buildRoot {\n                try? FileManager.default.removeItem(at: buildRoot)\n            }",
+    "_ = completedBuild?.cleanup()", 1
+)
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
 view = (repo / view_path).read_text()
 assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1

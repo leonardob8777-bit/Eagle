@@ -55,7 +55,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
 
         let cancellation = cancellation
         Task.detached(priority: .userInitiated) { [self, cancellation, movie] in
-            var buildRoot: URL?
+            var completedBuild: AnimatedWallpaperBuilder.BuildResult?
             do {
                 let build = try await AnimatedWallpaperBuilder.build(
                     video: movie.url,
@@ -69,7 +69,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
                         }
                     }
                 )
-                buildRoot = build.workingRoot
+                completedBuild = build
 
                 if cancellation.isCancelled { throw AnimatedWallpaperError.cancelled }
                 await MainActor.run {
@@ -111,9 +111,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
                 }
             }
 
-            if let buildRoot {
-                try? FileManager.default.removeItem(at: buildRoot)
-            }
+            _ = completedBuild?.cleanup()
         }
     }
 

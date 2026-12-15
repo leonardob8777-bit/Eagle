@@ -41,7 +41,7 @@ import UIKit
         let still = try AnimatedWallpaperBuilder.build(
             stillImage: image, floatingImage: image, name: "Fixture", targetSize: size
         )
-        defer { try? FileManager.default.removeItem(at: still.workingRoot) }
+        defer { _ = still.cleanup() }
         let files = FileManager.default.enumerator(at: still.descriptorURL, includingPropertiesForKeys: nil)!
             .allObjects.compactMap { $0 as? URL }
         precondition(files.contains { $0.lastPathComponent == "subject.png" })
@@ -86,7 +86,7 @@ import UIKit
         let animated = try await AnimatedWallpaperBuilder.build(
             video: video, autoReverses: true, targetSize: size, isCancelled: { false }, progress: { _, _ in }
         )
-        defer { try? FileManager.default.removeItem(at: animated.workingRoot) }
+        defer { _ = animated.cleanup() }
         let animationFiles = FileManager.default.enumerator(
             at: animated.descriptorURL, includingPropertiesForKeys: nil
         )!.allObjects.compactMap { $0 as? URL }
@@ -110,6 +110,10 @@ import UIKit
         } catch AnimatedWallpaperError.cancelled {}
         let after = try workDirectories()
         precondition(before == after)
+        precondition(still.cleanup() && animated.cleanup())
+        precondition(!FileManager.default.fileExists(atPath: still.workingRoot.path) &&
+                     !FileManager.default.fileExists(atPath: animated.workingRoot.path))
+        precondition(!still.cleanup() && !animated.cleanup())
         print("PASS: prior-session draft pruning, active source preservation, still/depth descriptor, video conversion and cancellation cleanup")
     }
 }

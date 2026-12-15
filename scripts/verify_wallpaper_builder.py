@@ -18,20 +18,12 @@ marker = "nonisolated enum AnimatedWallpaperBuilder"
 start = previous.index(marker)
 builder_path = app_source_path("EagleServices/Wallpapers/EagleWallpaperBuilder.swift")
 builder = (repo / builder_path).read_text()
-helper_start = builder.index("/// Removes only completed names from older Eagle builder sessions.")
-helper_end = builder.index(marker)
-builder = builder[:helper_start] + builder[helper_end:]
-builder = builder.replace("import Darwin\n", "")
-builder = builder.replace(
-    "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory, preserving: video)\n"
-    "        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .poster)",
-    '        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EaglePoster-\\(UUID().uuidString)", isDirectory: true)',
-)
-builder = builder.replace(
-    "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory)\n"
-    "        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .still)",
-    '        let workingRoot = fm.temporaryDirectory.appendingPathComponent("EagleStill-\\(UUID().uuidString)", isDirectory: true)',
-)
+assert marker in builder
+assert builder.count("EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory") == 2
+assert builder.count("EagleWallpaperBuildDrafts.createOwnedDirectory(at: workingRoot)") == 2
+assert builder.count("EagleWallpaperBuildDrafts.removeOwnedDirectory(at: workingRoot, identity: identity)") == 3
+assert "func cleanup() -> Bool" in builder
+assert "let renderer = UIGraphicsImageRenderer(size: size, format: format)" in builder
 jpeg_renderer = (
     "        // targetSize is already in pixels. Avoid multiplying JPEG frame\n"
     "        // dimensions by the display scale (and the corresponding memory cost).\n"
@@ -41,11 +33,48 @@ jpeg_renderer = (
     "        let renderer = UIGraphicsImageRenderer(size: size, format: format)"
 )
 assert builder.count(jpeg_renderer) == 1
-builder = builder.replace(jpeg_renderer, "        let renderer = UIGraphicsImageRenderer(size: size)", 1)
-assert builder == (
-    "import AVFoundation\nimport Foundation\nimport UIKit\n\n"
-    + previous[start:].replace("LaraL10n", "EagleLocalization")
+# Keep the historical builder parity gate. Only the audited ownership and
+# cleanup changes, plus the pre-existing 1x JPEG renderer, are normalized.
+normalized = builder[builder.index(marker):]
+identity_block = (
+    "        let identity: EagleWallpaperDraftIdentity\n\n"
+    "        @discardableResult\n"
+    "        func cleanup() -> Bool {\n"
+    "            EagleWallpaperBuildDrafts.removeOwnedDirectory(at: workingRoot, identity: identity)\n"
+    "        }\n"
 )
+assert normalized.count(identity_block) == 1
+normalized = normalized.replace(identity_block, "", 1)
+for kind, source in [("poster", "video"), ("still", None)]:
+    prefix = "EaglePoster" if kind == "poster" else "EagleStill"
+    prune = (
+        "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory, preserving: video)\n"
+        if source else "        EagleWallpaperBuildDrafts.pruneOrphans(in: fm.temporaryDirectory)\n"
+    )
+    current_prolog = (
+        prune
+        + f"        let workingRoot = EagleWallpaperBuildDrafts.newDirectory(in: fm.temporaryDirectory, kind: .{kind})\n"
+        + "        let descriptorURL = workingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)\n"
+        + "        let identity = try EagleWallpaperBuildDrafts.createOwnedDirectory(at: workingRoot)\n\n"
+        + "        do {\n"
+        + "            try fm.createDirectory(at: descriptorURL, withIntermediateDirectories: false)"
+    )
+    legacy_prolog = (
+        f'        let workingRoot = fm.temporaryDirectory.appendingPathComponent("{prefix}-\\(UUID().uuidString)", isDirectory: true)\n'
+        + "        let descriptorURL = workingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)\n"
+        + "        try fm.createDirectory(at: descriptorURL, withIntermediateDirectories: true)\n\n"
+        + "        do {"
+    )
+    assert normalized.count(current_prolog) == 1
+    normalized = normalized.replace(current_prolog, legacy_prolog, 1)
+new_return = "return BuildResult(workingRoot: workingRoot, descriptorURL: descriptorURL, identity: identity)"
+old_return = "return BuildResult(workingRoot: workingRoot, descriptorURL: descriptorURL)"
+new_cleanup = "_ = EagleWallpaperBuildDrafts.removeOwnedDirectory(at: workingRoot, identity: identity)"
+old_cleanup = "try? fm.removeItem(at: workingRoot)"
+assert normalized.count(new_return) == 2 and normalized.count(new_cleanup) == 2
+normalized = normalized.replace(new_return, old_return).replace(new_cleanup, old_cleanup)
+normalized = normalized.replace(jpeg_renderer, "        let renderer = UIGraphicsImageRenderer(size: size)", 1)
+assert normalized == previous[start:].replace("LaraL10n", "EagleLocalization")
 error_start = previous.index("enum AnimatedWallpaperError:")
 error_end = previous.index("nonisolated enum PosterBoardWriter", error_start)
 error_path = app_source_path("EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift")
@@ -55,6 +84,11 @@ assert (repo / error_path).read_text() == "import Foundation\n\n" + previous[err
 view = (repo / view_path).read_text()
 assert "enum AnimatedWallpaperBuilder" not in view and "enum AnimatedWallpaperError" not in view
 assert "AnimatedWallpaperBuilder.maximumDuration" in view
+installer = (repo / app_source_path("EagleServices/Wallpapers/EagleAnimatedWallpaperInstaller.swift")).read_text()
+styles = (repo / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
+assert "completedBuild?.cleanup()" in installer and "completedBuild?.cleanup()" in styles
+assert "removeItem(at: buildRoot)" not in installer
+assert "removeItem(at: workingRoot)" not in styles
 
 def run(*args, timeout=60):
     return subprocess.check_output(list(args), text=True, timeout=timeout).strip()

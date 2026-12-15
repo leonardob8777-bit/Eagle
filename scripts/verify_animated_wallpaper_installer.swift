@@ -25,14 +25,17 @@ actor BuildGate {
     func release() { released = true }
     func reset() { entered = false; released = false }
 }
-nonisolated struct FixtureBuild: Sendable {
-    let workingRoot: URL
-    let descriptorURL: URL
-}
 nonisolated struct EagleWallpaperMovie: Sendable {
     let url: URL
 }
 nonisolated enum AnimatedWallpaperBuilder {
+    struct BuildResult: Sendable {
+        let workingRoot: URL
+        let descriptorURL: URL
+        @discardableResult func cleanup() -> Bool {
+            (try? FileManager.default.removeItem(at: workingRoot)) != nil
+        }
+    }
     static func recommendedPixelSize() -> CGSize { CGSize(width: 400, height: 800) }
     static func build(
         video: URL,
@@ -40,7 +43,7 @@ nonisolated enum AnimatedWallpaperBuilder {
         targetSize: CGSize,
         isCancelled: @escaping @Sendable () -> Bool,
         progress: @escaping @Sendable (Double, String) -> Void
-    ) async throws -> FixtureBuild {
+    ) async throws -> BuildResult {
         precondition(video.lastPathComponent == "fixture.mov" && autoReverses)
         precondition(targetSize.width == 400 && targetSize.height == 800)
         progress(0.5, "half")
@@ -48,7 +51,7 @@ nonisolated enum AnimatedWallpaperBuilder {
         if isCancelled() { throw AnimatedWallpaperError.cancelled }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        return FixtureBuild(workingRoot: root, descriptorURL: root.appendingPathComponent("descriptor"))
+        return BuildResult(workingRoot: root, descriptorURL: root.appendingPathComponent("descriptor"))
     }
 }
 nonisolated final class FixtureWrites: @unchecked Sendable {
