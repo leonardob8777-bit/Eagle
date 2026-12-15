@@ -85,7 +85,41 @@ nonisolated struct Result: Equatable {
         if scenario == "malformed" { responseData = Data("bad JSON".utf8) }
         if scenario == "manifest-limit" { responseData.append(Data(repeating: 32, count: 32 * 1024 - responseData.count)) }
         if scenario == "manifest-oversize" { responseData.append(Data(repeating: 32, count: 32 * 1024 + 1 - responseData.count)) }
-        if ["offline", "http-manifest", "nonhttp-manifest", "manifest-oversize"].contains(scenario) { try fixtureManifest.write(to: saved) }
+        if ["offline", "http-manifest", "nonhttp-manifest", "manifest-oversize"].contains(scenario) ||
+           scenario.hasPrefix("recover-") { try fixtureManifest.write(to: saved) }
+        let recoveryBackup = cache.appendingPathComponent(
+            scenario == "recover-wrong-name"
+                ? ".previous-singularity-live-not-a-uuid"
+                : ".previous-singularity-live-00000000-0000-0000-0000-000000000001",
+            isDirectory: true
+        )
+        if scenario.hasPrefix("recover-") {
+            if scenario == "recover-symlink-backup" {
+                try fm.createSymbolicLink(at: recoveryBackup,
+                                          withDestinationURL: fixture.appendingPathComponent("frames"))
+            } else {
+                try fm.copyItem(at: fixture.appendingPathComponent("frames"), to: recoveryBackup)
+            }
+            if scenario == "recover-wrong-hash" {
+                try Data("foreign".utf8).write(to: recoveryBackup.appendingPathComponent("frame01.png"))
+            }
+            if scenario == "recover-extra" {
+                try Data("foreign".utf8).write(to: recoveryBackup.appendingPathComponent("unrelated.txt"))
+            }
+            if scenario == "recover-symlink-frame" || scenario == "recover-hardlink-frame" {
+                let frame = recoveryBackup.appendingPathComponent("frame01.png")
+                try fm.removeItem(at: frame)
+                let original = fixture.appendingPathComponent("frames/frame01.png")
+                if scenario == "recover-symlink-frame" {
+                    try fm.createSymbolicLink(at: frame, withDestinationURL: original)
+                } else {
+                    try fm.linkItem(at: original, to: frame)
+                }
+            }
+            if scenario == "recover-occupied" {
+                try Data("foreign".utf8).write(to: destination)
+            }
+        }
         if scenario == "cache-oversize" {
             var oversized = fixtureManifest
             oversized.append(Data(repeating: 32, count: 32 * 1024 + 1 - oversized.count))
@@ -116,7 +150,9 @@ nonisolated struct Result: Equatable {
             events.append("fetch")
             precondition(request.timeoutInterval == 20 && request.cachePolicy == .useProtocolCachePolicy)
             precondition(request.url!.lastPathComponent == "island-live-v1.json")
-            if ["offline", "no-cache", "bad-cache", "cache-oversize", "cache-symlink"].contains(scenario) { throw URLError(.notConnectedToInternet) }
+            if scenario == "recover-cancel" { withUnsafeCurrentTask { $0?.cancel() } }
+            if ["offline", "no-cache", "bad-cache", "cache-oversize", "cache-symlink"].contains(scenario) ||
+               scenario.hasPrefix("recover-") { throw URLError(.notConnectedToInternet) }
             if scenario == "cancel-manifest" { throw CancellationError() }
             if scenario == "nonhttp-manifest" { return (manifestResponse, URLResponse(url: request.url!, mimeType: nil, expectedContentLength: manifestResponse.count, textEncodingName: nil)) }
             return (manifestResponse, HTTPURLResponse(url: request.url!, statusCode: scenario == "http-manifest" ? 500 : 200, httpVersion: nil, headerFields: nil)!)
@@ -126,7 +162,7 @@ nonisolated struct Result: Equatable {
             precondition(request.timeoutInterval == 90 && request.cachePolicy == .reloadIgnoringLocalCacheData)
             precondition(request.url == theme.manifest.packageURL)
             precondition(maximumBytes == theme.manifest.byteCount)
-            if scenario == "download-fails" { throw URLError(.notConnectedToInternet) }
+            if scenario == "download-fails" || scenario.hasPrefix("recover-") { throw URLError(.notConnectedToInternet) }
             let file = root.appendingPathComponent("download.zip")
             try FileManager.default.copyItem(at: fixture.appendingPathComponent("package.zip"), to: file)
             if scenario == "cancel-download" { withUnsafeCurrentTask { $0?.cancel() } }
@@ -151,7 +187,7 @@ nonisolated struct Result: Equatable {
                                                      fetch: fetch, downloadPackage: download, log: { _ in })
             }
             value = "ok:\(url.lastPathComponent)"
-            precondition(url == destination)
+            precondition(url == (scenario == "recover-valid-backup" ? recoveryBackup : destination))
         } catch {
             if scenario == "recovery-fails" {
                 guard case EagleIslandGalleryPackage.CacheCommitError.recoveryFailed(let backup, _, _) = error else {
@@ -166,7 +202,9 @@ nonisolated struct Result: Equatable {
         var snapshot: [String: String] = [:]
         for file in fileURLs(root) {
             let relative = String(file.path.dropFirst(root.path.count + 1))
-            if (try file.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true { snapshot[relative] = "directory" }
+            let type = try file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if type.isSymbolicLink == true { snapshot[relative] = "symlink" }
+            else if type.isDirectory == true { snapshot[relative] = "directory" }
             else {
                 let data = try Data(contentsOf: file)
                 if file == saved, let json = try? JSONSerialization.jsonObject(with: data),
@@ -176,8 +214,25 @@ nonisolated struct Result: Equatable {
             }
         }
         precondition(!snapshot.keys.contains { $0.contains(".island-") || $0 == "download.zip" }, "Temporary files leaked")
-        if scenario != "recovery-fails" {
+        if scenario != "recovery-fails" && !scenario.hasPrefix("recover-") {
             precondition(!snapshot.keys.contains { $0.contains(".previous-singularity-live-") }, "Successful recovery leaked a backup")
+        }
+        if scenario == "recover-valid-backup" {
+            precondition(value == "ok:\(recoveryBackup.lastPathComponent)" && !events.snapshot.contains("download"),
+                         "Valid backup was not recovered before downloading")
+            precondition((try? Data(contentsOf: recoveryBackup.appendingPathComponent("frame01.png"))) ==
+                         (try? Data(contentsOf: fixture.appendingPathComponent("frames/frame01.png"))) &&
+                         !fm.fileExists(atPath: destination.path), "Verified backup was not preserved exactly")
+        }
+        if ["recover-wrong-hash", "recover-extra", "recover-occupied",
+            "recover-symlink-backup", "recover-symlink-frame", "recover-hardlink-frame",
+            "recover-wrong-name", "recover-cancel"].contains(scenario) {
+            precondition(value.hasPrefix("error:") && fm.fileExists(atPath: recoveryBackup.path),
+                         "Invalid or occupied backup case changed the backup")
+            if scenario == "recover-occupied" {
+                precondition((try? Data(contentsOf: destination)) == Data("foreign".utf8),
+                             "Recovery overwrote an occupied destination")
+            }
         }
         if scenario == "cache-hit" {
             precondition(value.hasPrefix("ok:") && !events.snapshot.contains("download"))
@@ -260,6 +315,14 @@ nonisolated struct Result: Equatable {
         let manifestRoot = runRoot.appendingPathComponent("owned-manifest-fails")
         _ = try await exercise(root: manifestRoot, fixture: fixtures.appendingPathComponent("valid"),
                                scenario: "save-fails-with-cache", supplied: true, owned: true)
+        for scenario in ["recover-valid-backup", "recover-wrong-hash", "recover-extra", "recover-occupied",
+                         "recover-symlink-backup", "recover-symlink-frame", "recover-hardlink-frame",
+                         "recover-wrong-name", "recover-cancel"] {
+            _ = try await exercise(root: runRoot.appendingPathComponent("owned-\(scenario)"),
+                                   fixture: fixtures.appendingPathComponent("valid"),
+                                   scenario: scenario, supplied: false, owned: true)
+        }
+        print("PASS: 9 selective backup/cancellation states preserve valid and rejected snapshots")
         print("PASS: \(cases) public/owned package scenarios with actual UIKit, CryptoKit, ZIP and temporary filesystem")
         print("PASS: manifest/network/cache paths, 17-frame validation, stored/deflated archives, corrupt inputs, cleanup, worker cancellation and failure ordering; no live network or native applying")
     }

@@ -73,6 +73,20 @@ def injected_block():
 
 def verify_texts(media, package):
     assert hashlib.sha256(inline_package(media).encode()).hexdigest() == "d2cb9a8b5defb58465e8bb0e4d397f108a861ea2e7196a6db6612e39bc1ee680", "Unrelated media/catalog edit"
+    recovery_call = '''            if let backup = try verifiedBackup(in: root, for: destination, manifest: manifest) {
+                return EagleIslandLiveFrameReceipt(directory: backup,
+                                                   frameSHA256: manifest.frameSHA256)
+            }
+'''
+    assert package.count(recovery_call) == 1, "Backup recovery must follow the canonical cache check"
+    recovery_start = package.index("    /// After a failed rollback")
+    recovery = package[recovery_start:package.rindex("\n}")]
+    assert hashlib.sha256(recovery.encode()).hexdigest() == (
+        "e7d4395b932c85d94655be273e09f061181cded9653a4893000353b0c63a65b3"
+    ), "Selective backup recovery changed outside its reviewed boundary"
+    assert all(value not in recovery for value in ("removeItem", "Darwin.unlink", "renameatx_np", "moveItem"))
+    package = package[:recovery_start].rstrip() + "\n}\n"
+    package = package.replace(recovery_call, "", 1)
     # Keep the whole public package pipeline identical except for the
     # deliberately recoverable cache swap. Its failure paths run below.
     declaration = '''    enum CacheCommitError: Error {
@@ -194,7 +208,13 @@ def verify_sources(repo):
     ]
     for index, old, new in cases:
         values = [media, package]
-        if index == 1 and values[index].count(old) > 1:
+        if index == 1 and old in (
+            "digest(data) == manifest.frameSHA256[index - 1]",
+            "image.width == 1200 && image.height == 500",
+        ):
+            assert values[index].count(old) == 2, "Frame guard was not mirrored in recovery"
+            values[index] = values[index].replace(old, new, 1)
+        elif index == 1 and values[index].count(old) > 1:
             verified = values[index].index("    static func prepareVerified(")
             values[index] = values[index][:verified] + replace_once(
                 values[index][verified:], old, new

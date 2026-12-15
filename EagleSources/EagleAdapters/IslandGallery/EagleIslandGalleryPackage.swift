@@ -156,6 +156,10 @@ nonisolated enum EagleIslandGalleryPackage {
                 return EagleIslandLiveFrameReceipt(directory: destination,
                                                    frameSHA256: manifest.frameSHA256)
             }
+            if let backup = try verifiedBackup(in: root, for: destination, manifest: manifest) {
+                return EagleIslandLiveFrameReceipt(directory: backup,
+                                                   frameSHA256: manifest.frameSHA256)
+            }
 
             request = URLRequest(url: manifest.packageURL)
             request.timeoutInterval = 90
@@ -260,5 +264,132 @@ nonisolated enum EagleIslandGalleryPackage {
             return image.width == 1200 && image.height == 500
             }
         }
+    }
+
+    /// After a failed rollback, use a verified previous cache without moving
+    /// or deleting it. The native reader checks these hashes again at Apply.
+    private static func verifiedBackup(
+        in root: URL, for destination: URL, manifest: EagleIslandGalleryManifest
+    ) throws -> URL? {
+        guard manifest.isSupported,
+              destination.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
+              destination.lastPathComponent == "\(manifest.id)-v\(manifest.version)" else {
+            return nil
+        }
+        let rootFD = root.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootFD >= 0 else { throw URLError(.badURL) }
+        defer { _ = Darwin.close(rootFD) }
+        var rootInfo = stat()
+        guard Darwin.fstat(rootFD, &rootInfo) == 0,
+              rootInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw URLError(.badURL)
+        }
+        let destinationName = destination.lastPathComponent
+        var occupant = stat()
+        let destinationStatus = destinationName.withCString {
+            Darwin.fstatat(rootFD, $0, &occupant, AT_SYMLINK_NOFOLLOW)
+        }
+        if destinationStatus == 0 { return nil }
+        guard errno == ENOENT else { throw CocoaError(.fileReadUnknown) }
+
+        let scanFD = Darwin.dup(rootFD)
+        guard scanFD >= 0 else { throw CocoaError(.fileReadUnknown) }
+        guard let stream = Darwin.fdopendir(scanFD) else {
+            _ = Darwin.close(scanFD)
+            throw CocoaError(.fileReadUnknown)
+        }
+        defer { _ = Darwin.closedir(stream) }
+        let prefix = ".previous-\(manifest.id)-"
+        var scanned = 0
+        var candidates = 0
+        while scanned < 256 {
+            try Task.checkCancellation()
+            errno = 0
+            guard let entry = Darwin.readdir(stream) else {
+                guard errno == 0 else { throw CocoaError(.fileReadUnknown) }
+                break
+            }
+            scanned += 1
+            let name = withUnsafePointer(to: &entry.pointee.d_name.0) { String(cString: $0) }
+            guard name.hasPrefix(prefix) else { continue }
+            let suffix = String(name.dropFirst(prefix.count))
+            guard UUID(uuidString: suffix)?.uuidString == suffix else { continue }
+            candidates += 1
+            if candidates > 8 { break }
+
+            let backupFD = name.withCString {
+                Darwin.openat(rootFD, $0, O_RDONLY | O_DIRECTORY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+            }
+            guard backupFD >= 0 else { continue }
+            defer { _ = Darwin.close(backupFD) }
+            var identity = stat()
+            guard Darwin.fstat(backupFD, &identity) == 0,
+                  identity.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  identity.st_dev == rootInfo.st_dev,
+                  try validRecoveryFrames(in: backupFD, manifest: manifest) else { continue }
+            var named = stat()
+            let stillOwned = name.withCString {
+                Darwin.fstatat(rootFD, $0, &named, AT_SYMLINK_NOFOLLOW)
+            }
+            guard stillOwned == 0,
+                  named.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  named.st_dev == identity.st_dev, named.st_ino == identity.st_ino else {
+                continue
+            }
+            let available = destinationName.withCString {
+                Darwin.fstatat(rootFD, $0, &occupant, AT_SYMLINK_NOFOLLOW)
+            }
+            if available == 0 { throw CocoaError(.fileWriteFileExists) }
+            guard errno == ENOENT else { throw CocoaError(.fileReadUnknown) }
+            var namedRoot = stat()
+            guard root.path.withCString({ Darwin.lstat($0, &namedRoot) }) == 0,
+                  namedRoot.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  namedRoot.st_dev == rootInfo.st_dev,
+                  namedRoot.st_ino == rootInfo.st_ino else { throw URLError(.badURL) }
+            return root.appendingPathComponent(name, isDirectory: true)
+        }
+        return nil
+    }
+
+    private static func validRecoveryFrames(
+        in directoryFD: Int32, manifest: EagleIslandGalleryManifest
+    ) throws -> Bool {
+        let expected = Set((1...17).map { String(format: "frame%02d.png", $0) })
+        let scanFD = Darwin.dup(directoryFD)
+        guard scanFD >= 0 else { return false }
+        guard let stream = Darwin.fdopendir(scanFD) else {
+            _ = Darwin.close(scanFD)
+            return false
+        }
+        defer { _ = Darwin.closedir(stream) }
+        var found = Set<String>()
+        while true {
+            try Task.checkCancellation()
+            errno = 0
+            guard let entry = Darwin.readdir(stream) else {
+                guard errno == 0 else { return false }
+                break
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name.0) { String(cString: $0) }
+            if name == "." || name == ".." { continue }
+            guard expected.contains(name), found.insert(name).inserted else { return false }
+        }
+        guard found == expected else { return false }
+        for index in 1...17 {
+            try Task.checkCancellation()
+            let valid = autoreleasepool {
+                guard let data = EagleIslandVerifiedFrameReader.readFrame(
+                          directoryFD: directoryFD, index: index
+                      ),
+                      digest(data) == manifest.frameSHA256[index - 1],
+                      EagleIslandPNGHeader.isExpectedFrame(data),
+                      let image = UIImage(data: data)?.cgImage else { return false }
+                return image.width == 1200 && image.height == 500
+            }
+            if !valid { return false }
+        }
+        return true
     }
 }
