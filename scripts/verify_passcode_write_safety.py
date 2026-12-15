@@ -3,6 +3,7 @@
 import argparse
 from eagle_project_paths import app_source_path
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -11,6 +12,7 @@ parser.add_argument("--case", default="all")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("EagleCore/Passcode/EaglePasscodeDigitFilename.swift")).read_text() + "\n" + (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
+styles_source = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 
 def block(text, marker):
     start = text.index(marker)
@@ -20,6 +22,21 @@ def block(text, marker):
         depth += (text[end] == "{") - (text[end] == "}")
         end += 1
     return text[start:end]
+
+style_map_marker = "let originalFiles = try undoSnapshot.passcodeFiles.map"
+style_map_positions = [match.start() for match in re.finditer(
+    re.escape(style_map_marker), styles_source
+)]
+assert len(style_map_positions) == 2, "Both Styles entry points must validate originals"
+style_maps = [block(styles_source[position:], style_map_marker)
+              for position in style_map_positions]
+for position in style_map_positions:
+    section = styles_source[position:]
+    assert (section.index("saveIfNeeded(originalFiles)") <
+            section.index("begin(undoSnapshot)") <
+            section.index("CompletePasscodeStyleEngine.apply(")), (
+        "Styles must validate originals before saving Undo or changing a digit"
+    )
 
 swift = r'''
 import Foundation
@@ -61,6 +78,19 @@ manager = manager.replace(
     "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir), defaults: testDefaults)",
 )
 swift += manager
+swift += r'''
+struct CompleteStyleFileSnapshot { let path: String; let data: Data }
+struct StyleUndoSnapshot { let passcodeFiles: [CompleteStyleFileSnapshot] }
+enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+func firstStyleOriginals(_ files: [CompleteStyleFileSnapshot]) throws -> [CompleteStyleFileSnapshot] {
+    let undoSnapshot = StyleUndoSnapshot(passcodeFiles: files)
+'''
+swift += style_maps[0] + "\n    return originalFiles\n}\n"
+swift += r'''
+func secondStyleOriginals(_ files: [CompleteStyleFileSnapshot]) throws -> [CompleteStyleFileSnapshot] {
+    let undoSnapshot = StyleUndoSnapshot(passcodeFiles: files)
+'''
+swift += style_maps[1] + "\n    return originalFiles\n}\n"
 swift += r'''
 func require(_ ok: @autoclosure () -> Bool, _ message: String) {
     if !ok() { print("FAIL: \(message)"); exit(1) }
@@ -139,6 +169,12 @@ mustThrow { try relaunched.applyImage(data: secondStyle, to: protected.path) }
 require(native.writes == afterFirstApply, "Lost original stops next Apply before native writes")
 require(try! Data(contentsOf: protected) == firstStyle, "Themed target remains unchanged")
 require(!fm.fileExists(atPath: savedOriginal.path), "Themed bytes were not re-seeded as original")
+let protectedSnapshot = CompleteStyleFileSnapshot(path: protected.path, data: firstStyle)
+mustThrow { _ = try firstStyleOriginals([protectedSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([protectedSnapshot]) }
+require(native.writes == afterFirstApply &&
+        !fm.fileExists(atPath: savedOriginal.path),
+        "Neither Styles flow may adopt a themed current digit as an original")
 mustThrow { try relaunched.restoreAll(basePath: cache.path) }
 require(native.writes == afterFirstApply, "Restore cannot silently skip a previously changed digit")
 try factory.write(to: savedOriginal)
@@ -151,6 +187,15 @@ let afterVerifiedRestore = native.writes
 let afterRestoreRelaunch = EaglePasscodeThemeManager(
     backupLocations: locations, defaults: testDefaults
 )
+let restoredSnapshot = CompleteStyleFileSnapshot(path: protected.path, data: factory)
+let firstRecoveredOriginals = try firstStyleOriginals([restoredSnapshot])
+require(firstRecoveredOriginals[0].data == factory,
+        "First Styles flow recovers a lost backup only from receipted original bytes")
+try fm.removeItem(at: savedOriginal)
+let secondRecoveredOriginals = try secondStyleOriginals([restoredSnapshot])
+require(secondRecoveredOriginals[0].data == factory,
+        "Second Styles flow also recovers only a matching original")
+try fm.removeItem(at: savedOriginal)
 try afterRestoreRelaunch.restoreAll(basePath: cache.path)
 require(native.writes == afterVerifiedRestore &&
         (try! Data(contentsOf: savedOriginal)) == factory,
@@ -181,8 +226,13 @@ require(tamperRelaunch.originalDataIfAvailable(targetPath: tamperedTarget.path) 
         "Same-size backup modification fails its digest")
 mustThrow { try tamperRelaunch.applyImage(data: secondStyle, to: tamperedTarget.path) }
 mustThrow { try tamperRelaunch.restoreBackup(targetPath: tamperedTarget.path) }
+let tamperedStyleSnapshot = CompleteStyleFileSnapshot(
+    path: tamperedTarget.path, data: firstStyle
+)
+mustThrow { _ = try firstStyleOriginals([tamperedStyleSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([tamperedStyleSnapshot]) }
 require(native.writes == afterTamper && (try! Data(contentsOf: tamperedTarget)) == firstStyle,
-        "Corrupted backup never reaches native writes")
+        "Corrupted backup never reaches direct or Styles native writes")
 try factory.write(to: tamperedBackup)
 try tamperRelaunch.restoreBackup(targetPath: tamperedTarget.path)
 print("PASS: same-size corrupted backup rejected across relaunch")
@@ -199,8 +249,13 @@ require(lostReceiptRelaunch.originalDataIfAvailable(targetPath: lostReceiptTarge
         "A new backup does not become legacy when its receipt disappears")
 mustThrow { try lostReceiptRelaunch.applyImage(data: secondStyle, to: lostReceiptTarget.path) }
 mustThrow { try lostReceiptRelaunch.restoreBackup(targetPath: lostReceiptTarget.path) }
+let lostReceiptStyleSnapshot = CompleteStyleFileSnapshot(
+    path: lostReceiptTarget.path, data: firstStyle
+)
+mustThrow { _ = try firstStyleOriginals([lostReceiptStyleSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([lostReceiptStyleSnapshot]) }
 require(native.writes == afterReceiptLoss,
-        "Missing receipt blocks new Apply and Restore before native writes")
+        "Missing receipt blocks direct and Styles changes before native writes")
 print("PASS: lost receipt fails closed across relaunch")
 
 let corruptReceiptTarget = cache.appendingPathComponent("other-2-9--dark.png")
@@ -216,8 +271,13 @@ require(corruptReceiptRelaunch.originalDataIfAvailable(targetPath: corruptReceip
         "A malformed receipt cannot validate its backup")
 mustThrow { try corruptReceiptRelaunch.restoreBackup(targetPath: corruptReceiptTarget.path) }
 mustThrow { try corruptReceiptRelaunch.applyImage(data: secondStyle, to: corruptReceiptTarget.path) }
+let corruptStyleSnapshot = CompleteStyleFileSnapshot(
+    path: corruptReceiptTarget.path, data: firstStyle
+)
+mustThrow { _ = try firstStyleOriginals([corruptStyleSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([corruptStyleSnapshot]) }
 require(native.writes == afterReceiptCorruption,
-        "Corrupt receipt blocks writes across relaunch")
+        "Corrupt receipt blocks direct and both Styles flows across relaunch")
 print("PASS: corrupt receipt fails closed across relaunch")
 
 let legacyTarget = cache.appendingPathComponent("other-2-6--dark.png")
@@ -225,6 +285,12 @@ try factory.write(to: legacyTarget)
 try fm.createDirectory(at: legacyPasscodeBackupDir, withIntermediateDirectories: true)
 let legacyOriginal = locations.legacyURL(for: legacyTarget.path)
 try factory.write(to: legacyOriginal)
+let legacySnapshot = CompleteStyleFileSnapshot(path: legacyTarget.path, data: firstStyle)
+let firstLegacyOriginals = try firstStyleOriginals([legacySnapshot])
+let secondLegacyOriginals = try secondStyleOriginals([legacySnapshot])
+require(firstLegacyOriginals[0].data == factory &&
+        secondLegacyOriginals[0].data == factory,
+        "Both Styles flows preserve a valid inherited Lara original")
 try relaunched.applyImage(data: firstStyle, to: legacyTarget.path)
 require(try! Data(contentsOf: legacyOriginal) == factory, "Legacy original is preserved")
 try fm.removeItem(at: legacyOriginal)
@@ -273,6 +339,42 @@ try corruptReceiptRelaunch.restoreBackup(targetPath: oldCurrentTarget.path)
 require(try! Data(contentsOf: oldCurrentTarget) == factory,
         "Prior Eagle original remains restorable without a receipt")
 print("PASS: existing unreceipted Eagle backups retain their restore behavior")
+
+let untouchedTarget = cache.appendingPathComponent("other-2-1--dark.png")
+try factory.write(to: untouchedTarget)
+let untouchedSnapshot = CompleteStyleFileSnapshot(path: untouchedTarget.path, data: factory)
+let firstUntouchedOriginals = try firstStyleOriginals([untouchedSnapshot])
+let secondUntouchedOriginals = try secondStyleOriginals([untouchedSnapshot])
+require(firstUntouchedOriginals[0].data == factory &&
+        secondUntouchedOriginals[0].data == factory,
+        "Styles may use current bytes for a target with no backup, receipt or direct Apply")
+require(!fm.fileExists(atPath: locations.currentURL(for: untouchedTarget.path).path),
+        "Capturing a first Styles snapshot does not create a direct backup")
+let appliedKey = "eagle.passcode.appliedOriginalPaths"
+let requiredKey = "eagle.passcode.receiptRequiredPaths"
+let savedAppliedPaths = testDefaults.stringArray(forKey: appliedKey) ?? []
+let savedRequiredPaths = testDefaults.stringArray(forKey: requiredKey) ?? []
+testDefaults.set(savedAppliedPaths + [untouchedTarget.path], forKey: appliedKey)
+mustThrow { _ = try firstStyleOriginals([untouchedSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([untouchedSnapshot]) }
+testDefaults.set(savedAppliedPaths, forKey: appliedKey)
+testDefaults.set(savedRequiredPaths + [untouchedTarget.path], forKey: requiredKey)
+mustThrow { _ = try firstStyleOriginals([untouchedSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([untouchedSnapshot]) }
+testDefaults.set(savedRequiredPaths, forKey: requiredKey)
+testDefaults.set("malformed", forKey: appliedKey)
+mustThrow { _ = try firstStyleOriginals([legacySnapshot]) }
+testDefaults.set(savedAppliedPaths, forKey: appliedKey)
+testDefaults.set("malformed", forKey: requiredKey)
+mustThrow { _ = try secondStyleOriginals([legacySnapshot]) }
+testDefaults.set(savedRequiredPaths, forKey: requiredKey)
+try fm.removeItem(at: oldCurrentBackup)
+try fm.createSymbolicLink(at: oldCurrentBackup, withDestinationURL: untouchedTarget)
+let oldCurrentSnapshot = CompleteStyleFileSnapshot(path: oldCurrentTarget.path, data: factory)
+mustThrow { _ = try firstStyleOriginals([oldCurrentSnapshot]) }
+mustThrow { _ = try secondStyleOriginals([oldCurrentSnapshot]) }
+try fm.removeItem(at: oldCurrentBackup)
+print("PASS: both Styles maps validate protected originals and preserve first use")
 
 let firstCollisionFolder = rootURL.appendingPathComponent("a_b", isDirectory: true)
 let secondCollisionFolder = rootURL.appendingPathComponent("a", isDirectory: true)

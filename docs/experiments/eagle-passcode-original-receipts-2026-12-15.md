@@ -26,6 +26,21 @@ reconstruye cuando el dígito actual coincide exactamente con los bytes
 registrados. Esto permite repetir Apply o Restore después de una restauración
 verificada, sin convertir un tema todavía aplicado en un supuesto original.
 
+La revisión cruzada detectó otro flujo: las dos entradas de Styles hacían
+`originalDataIfAvailable(...) ?? file.data`. Con un recibo inválido,
+`originalDataIfAvailable` devolvía `nil` y Styles podía guardar el dígito
+actual, ya tematizado, como supuesto original. Un fixture con el gestor real
+del commit anterior reprodujo
+`OLD_STYLES_SAVES_THEME_AS_ORIGINAL=true`. Ahora ambas entradas llaman a
+`originalDataForStyleSnapshot` y exigen un resultado antes de guardar
+`CompletePasscodeOriginalStore`, iniciar Undo o aplicar efectos. El gestor
+devuelve la copia verificada; si hay recibo válido y la copia desapareció,
+solo la reconstruye desde bytes que coincidan con su hash. Un recibo inválido,
+una copia presente pero ilegible o marcas protectoras malformadas bloquean la
+captura. Con una copia ausente sin recibo ni marca, Styles conserva su
+comportamiento de primer uso y captura los bytes actuales; eso no constituye
+una prueba de fábrica.
+
 El nombre del recibo deriva del nombre de la copia heredada. Dos rutas que
 colisionen bajo el mapeo histórico de barras a guiones bajos comparten así
 ranura de recibo; la comprobación de ruta exacta rechaza la segunda. Las
@@ -38,7 +53,10 @@ bloqueada: no se deduce el original de los bytes actuales.
 `verify_passcode_write_safety.py` pasó con escritura parcial, rollback,
 pérdida de copia antes y después de Restore, relanzamiento, alteración del
 mismo tamaño, recibo perdido/corrupto, directorio de recibos redirigido,
-colisión de nombre y copias heredadas. `verify_passcode_recovery.py` pasó
+colisión de nombre y copias heredadas. El fixture compila además los dos
+bloques reales de Styles: rechaza el tema actual con copia/recibo inválido,
+conserva un original Lara legible y admite el primer uso sin historial.
+`verify_passcode_recovery.py` pasó
 con los diez dígitos, rollback y preflight de restauración. También pasaron
 los verificadores de ubicación de copias, entrada de Restore y coordinación
 con Styles. No se compiló la app ni se generó IPA en esta rama.

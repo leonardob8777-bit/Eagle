@@ -485,12 +485,13 @@ final class CompleteStyleManager: ObservableObject {
                 if selection.passcodePack != nil,
                    CompletePasscodeStyleEngine.basePath() != nil {
                     undoSnapshot.passcodeFiles = try CompletePasscodeStyleEngine.snapshot()
-                    let originalFiles = undoSnapshot.passcodeFiles.map { file in
-                        CompleteStyleFileSnapshot(
-                            path: file.path,
-                            data: EaglePasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
-                                ?? file.data
-                        )
+                    let originalFiles = try undoSnapshot.passcodeFiles.map { file -> CompleteStyleFileSnapshot in
+                        guard let original = EaglePasscodeThemeManager.shared.originalDataForStyleSnapshot(
+                            targetPath: file.path, currentData: file.data
+                        ) else {
+                            throw CompleteStyleEngineError.passcodeOriginalBackupFailed
+                        }
+                        return CompleteStyleFileSnapshot(path: file.path, data: original)
                     }
                     try CompletePasscodeOriginalStore.shared.saveIfNeeded(originalFiles)
                 }
@@ -738,12 +739,13 @@ final class CompleteStyleManager: ObservableObject {
                 if selection.passcodeImages != nil,
                    CompletePasscodeStyleEngine.basePath() != nil {
                     undoSnapshot.passcodeFiles = try CompletePasscodeStyleEngine.snapshot()
-                    let originalFiles = undoSnapshot.passcodeFiles.map { file in
-                        CompleteStyleFileSnapshot(
-                            path: file.path,
-                            data: EaglePasscodeThemeManager.shared.originalDataIfAvailable(targetPath: file.path)
-                                ?? file.data
-                        )
+                    let originalFiles = try undoSnapshot.passcodeFiles.map { file -> CompleteStyleFileSnapshot in
+                        guard let original = EaglePasscodeThemeManager.shared.originalDataForStyleSnapshot(
+                            targetPath: file.path, currentData: file.data
+                        ) else {
+                            throw CompleteStyleEngineError.passcodeOriginalBackupFailed
+                        }
+                        return CompleteStyleFileSnapshot(path: file.path, data: original)
                     }
                     try CompletePasscodeOriginalStore.shared.saveIfNeeded(originalFiles)
                 }

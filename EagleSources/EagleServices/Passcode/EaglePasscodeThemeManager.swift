@@ -261,6 +261,47 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
     }
 
+    /// Styles may use its current snapshot only for a target with no known
+    /// original and no history of a direct Apply. An unreadable known original
+    /// must stop Styles before it saves Undo or writes any digit.
+    func originalDataForStyleSnapshot(targetPath: String, currentData: Data) -> Data? {
+        guard !targetPath.isEmpty,
+              !currentData.isEmpty, currentData.count <= 8 * 1024 * 1024,
+              let appliedPaths = previouslyAppliedPaths(),
+              let requiredPaths = receiptRequiredPaths() else { return nil }
+
+        let currentURL = backupURLFor(targetPath: targetPath)
+        let legacyURL = legacyBackupURLFor(targetPath: targetPath)
+        switch receiptState(for: targetPath) {
+        case .valid:
+            if let original = originalDataIfAvailable(targetPath: targetPath) {
+                return original
+            }
+            // A present but damaged copy cannot be replaced. When the copy
+            // vanished, backupIfNeeded still requires the current target to
+            // match the receipt before rebuilding it.
+            guard !backupCouldExist(at: currentURL),
+                  !backupCouldExist(at: legacyURL),
+                  backupIfNeeded(targetPath: targetPath) else { return nil }
+            return originalDataIfAvailable(targetPath: targetPath)
+        case .invalid:
+            return nil
+        case .absent:
+            if backupCouldExist(at: currentURL) || backupCouldExist(at: legacyURL) {
+                return originalDataIfAvailable(targetPath: targetPath)
+            }
+            guard !appliedPaths.contains(targetPath),
+                  !requiredPaths.contains(targetPath) else { return nil }
+            return currentData
+        }
+    }
+
+    private func backupCouldExist(at url: URL) -> Bool {
+        var info = stat()
+        if Darwin.lstat(url.path, &info) == 0 { return true }
+        return errno != ENOENT
+    }
+
     private func readCompleteBackup(at url: URL, maximumBytes: Int = 8 * 1024 * 1024) -> Data? {
         // Opening the backup itself with O_NOFOLLOW prevents an imported or
         // damaged symlink from redirecting an apply/restore to unrelated data.
