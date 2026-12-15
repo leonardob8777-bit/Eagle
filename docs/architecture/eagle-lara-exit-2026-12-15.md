@@ -21,6 +21,8 @@ Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSw
 
 [ClearSword](https://github.com/TheRealClarity/ClearSword/blob/master/README.md) es un puerto del exploit de kernel que anuncia hasta iOS 26.0.1; esa cifra no amplía por sí sola la versión superior admitida por la ruta DarkSword actual de Eagle. Su [implementación A18 está comentada](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.c#L238-L253), y su [API](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.h) no proporciona RemoteCall ni los servicios de aplicación de Eagle. El repositorio público no declara licencia. La [integración en Dopamine 3.x](https://github.com/opa334/Dopamine/tree/3.x/Application/Dopamine/Exploits/ClearSword) tampoco presenta una ruta completa de Eagle para A18; el [soporte iOS 26 de Dopamine](https://github.com/opa334/Dopamine/blob/3.x/README.md) está limitado a A12/A13. No se incorpora ClearSword a producción con esta evidencia.
 
+La [comparación fijada de W0lfSword y Cyanide](eagle-engine-alternatives-2026-12-15.md#comparación-fijada-de-w0lfsword-y-cyanide) tampoco encontró un reemplazo completo y probado de Prepare, VFS/APFS, RemoteCall y Restore de Eagle. Ambos conservan componentes o referencias de procedencia externa; sus licencias raíz no bastan para atribuir derechos a cada archivo heredado. Se mantiene la ruta DarkSword ya integrada mientras se valida cualquier alternativa en un laboratorio separado.
+
 ## Ruta de implementación sin regresión
 
 1. Mantener la ruta DarkSword actual como referencia para combinaciones de dispositivo, sistema y función ya probadas. Registrar por separado Prepare, lectura/escritura real, efecto visible y restauración.
