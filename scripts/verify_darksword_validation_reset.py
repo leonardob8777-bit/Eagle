@@ -28,6 +28,7 @@ fixture = r'''
 #define pe_log(...) ((void)0)
 
 static bool g_ds_ready;
+static double g_max_progress;
 static uint64_t our_proc, our_task, kernel_base, kernel_slide;
 static uint64_t random_marker, wired_page_marker, target_file_size;
 static char *default_file_content;

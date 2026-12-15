@@ -35,6 +35,7 @@ fixture = r'''
 #define off_protosw_pr_input 0x70ULL
 
 static bool g_ds_ready, is_a18_devices;
+static double g_max_progress;
 static uint64_t our_proc, our_task, kernel_base, kernel_slide;
 static uint64_t random_marker, wired_page_marker, target_file_size;
 static uint64_t rw_socket_pcb = 0x1000, control_socket_pcb;
