@@ -304,27 +304,30 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         // leave an orphan; this ordering alone is not a power-loss journal.
         try persist(remaining)
         afterIndexCommit()
-        mediaIdentity?.removeIfOwned(at: media)
-        thumbnailIdentity?.removeIfOwned(at: thumbnail)
+        let removedMedia = mediaIdentity?.removeIfOwned(at: media) == true
+        let removedThumbnail = thumbnailIdentity?.removeIfOwned(at: thumbnail) == true
+        let mediaNoLongerAtPath = oldFileNoLongerAtPath(media, identity: mediaIdentity)
+        let thumbnailNoLongerAtPath = oldFileNoLongerAtPath(thumbnail, identity: thumbnailIdentity)
         return DeleteResult(
             assets: remaining,
-            storageCleanupVerified: oldFileAbsentOrReplaced(at: media, identity: mediaIdentity) &&
-                oldFileAbsentOrReplaced(at: thumbnail, identity: thumbnailIdentity)
+            storageCleanupVerified: removedMedia && removedThumbnail &&
+                mediaNoLongerAtPath && thumbnailNoLongerAtPath
         )
     }
 
-    private func oldFileAbsentOrReplaced(
-        at url: URL, identity: EagleOwnedFileIdentity?
+    private func oldFileNoLongerAtPath(
+        _ url: URL, identity: EagleOwnedFileIdentity?
     ) -> Bool {
         // A missing identity after load() means an external replacement raced
-        // the commit; never claim that cleanup was confirmed in that case.
+        // the commit. A different inode at this pathname also cannot prove
+        // that the old file was freed; the caller requires a successful unlink.
         guard let identity else { return false }
         var current = stat()
         guard Darwin.lstat(url.path, &current) == 0 else {
             return errno == ENOENT
         }
-        // The old inode may remain when unlink was denied. A new occupant at
-        // the pathname is not ours and must never be removed by this action.
+        // The old inode may remain when unlink was denied. A different
+        // occupant here is not evidence that the old bytes were removed.
         return EagleOwnedFileIdentity(current) != identity
     }
 

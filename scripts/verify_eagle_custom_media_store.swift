@@ -263,9 +263,9 @@ enum MediaStoreChecks {
                 )
             }
             let storedAfterDelete = try deleteStore.load()
-            precondition(afterDelete.assets.isEmpty && afterDelete.storageCleanupVerified &&
+            precondition(afterDelete.assets.isEmpty && !afterDelete.storageCleanupVerified &&
                          storedAfterDelete.isEmpty,
-                         "Delete did not commit the index removal")
+                         "A replacement was mislabeled as confirmed storage cleanup")
             let committedIndex = try Data(contentsOf:
                 deleteRoot.appendingPathComponent("Library.json"))
             precondition(!String(decoding: committedIndex, as: UTF8.self)
@@ -280,6 +280,29 @@ enum MediaStoreChecks {
             precondition(foreignData == Data([42]),
                          "Delete modified a replacement symlink target")
         }
+        // Renaming the original inode before cleanup leaves its bytes on
+        // disk even though the original pathname has a different occupant.
+        // An inode mismatch alone must not report freed storage.
+        let movedRoot = root.appendingPathComponent("delete-moved-inode", isDirectory: true)
+        let movedStore = EagleCustomMediaDiskStore(root: movedRoot)
+        let movedAsset = try movedStore.save(
+            data: Data([7, 8, 9]), temporaryFile: nil, thumbnail: thumbnail,
+            format: .png, pixelWidth: 10, pixelHeight: 10,
+            duration: nil, for: .dock
+        )
+        let movedMedia = movedStore.mediaURL(for: movedAsset)
+        let retainedMedia = movedMedia.deletingLastPathComponent()
+            .appendingPathComponent("retained-original.png")
+        let movedResult = try movedStore.delete(id: movedAsset.id) {
+            try! FileManager.default.moveItem(at: movedMedia, to: retainedMedia)
+            try! Data([99]).write(to: movedMedia)
+        }
+        let retainedBytes = try Data(contentsOf: retainedMedia)
+        let replacementBytes = try Data(contentsOf: movedMedia)
+        precondition(movedResult.assets.isEmpty && !movedResult.storageCleanupVerified &&
+                     retainedBytes == Data([7, 8, 9]) &&
+                     replacementBytes == Data([99]),
+                     "Moved original bytes were mislabeled as freed or replacement was removed")
         let index = root.appendingPathComponent("Library.json")
         let validIndex = try Data(contentsOf: index)
         let laterOrphan = assets.appendingPathComponent("\(UUID().uuidString).png")

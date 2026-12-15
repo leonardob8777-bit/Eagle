@@ -1,8 +1,9 @@
 import Darwin
 import Foundation
 
-/// Identity of a direct file in Eagle's private temporary storage. A lease
-/// must never unlink a later occupant of the same pathname.
+/// Identity of a direct file in Eagle's private storage. A lease checks the
+/// pathname before unlinking; an external swap between lstat and unlink is
+/// still possible because POSIX does not make that pair atomic.
 nonisolated struct EagleOwnedFileIdentity: Sendable, Equatable {
     private let device: dev_t
     private let inode: ino_t
