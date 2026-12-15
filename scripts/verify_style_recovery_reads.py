@@ -27,7 +27,7 @@ STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
         if invalidCheckpointCount > 0 || hasPendingIssue {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
-        return EagleLocalization.text(en: "Protection verified", es: "Protección verificada")
+        return EagleLocalization.text(en: "Recovery points available", es: "Puntos de recuperación disponibles")
     }'''
 
 
@@ -42,7 +42,7 @@ def verify_guardian_source(root):
     guardian_hero = declaration(source, "    private func guardianHero(")
     for snippet in (
         "let needsAttention = guardian.invalidCheckpointCount > 0 || pendingIssue != nil",
-        'Text(!needsAttention ? "SHA-256" : "BLOCKED")',
+        'Text(needsAttention ? "BLOCKED" : hasDeferred',
         "guardian.statusTitle(hasPendingIssue: pendingIssue != nil)",
         "Text(pendingIssue ?? (!needsAttention",
     ):

@@ -1,5 +1,6 @@
 import CryptoKit
 import Combine
+import Darwin
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -122,6 +123,29 @@ struct EagleGuardianCheckpoint: Codable, Identifiable {
     }
 }
 
+/// Timeline metadata never retains a checkpoint's image and wallpaper bytes.
+struct EagleGuardianCheckpointReference: Identifiable {
+    let id: String
+    let url: URL
+    let identity: EagleOwnedFileIdentity
+    let title: String
+    let createdAt: Date
+    let components: [String]
+    let manifestCount: Int?
+    let verifiedByteCount: Int64?
+    let fileByteCount: Int64
+    let fileModifiedSeconds: Int64
+    let fileModifiedNanoseconds: Int64
+    let verifiedAtRefresh: Bool
+
+    var componentTitles: String {
+        let values = components.compactMap { CompleteStyleComponent(rawValue: $0)?.title }
+        return values.isEmpty
+            ? EagleLocalization.text(en: "System state", es: "Estado del sistema")
+            : values.joined(separator: " · ")
+    }
+}
+
 enum EagleIntegrity {
     static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -149,12 +173,17 @@ final class EagleGuardianTransactionContext {
 final class EagleGuardianStore: ObservableObject {
     static let shared = EagleGuardianStore()
 
-    @Published private(set) var checkpoints: [EagleGuardianCheckpoint] = []
+    @Published private(set) var checkpoints: [EagleGuardianCheckpointReference] = []
     @Published private(set) var invalidCheckpointCount = 0
+    @Published private(set) var additionalCheckpointCount = 0
 
     private let fm = FileManager.default
     private let directory: URL
     private let maximumCheckpoints = 12
+    private let maximumScannedFiles = 64
+    private let maximumEncodedCheckpointBytes = 196 * 1024 * 1024
+    private let maximumEagerVerificationBytes = 8 * 1024 * 1024
+    private var eligibleReferences: [EagleGuardianCheckpointReference] = []
 
     private init() {
         directory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -179,7 +208,7 @@ final class EagleGuardianStore: ObservableObject {
         if invalidCheckpointCount > 0 || hasPendingIssue {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
-        return EagleLocalization.text(en: "Protection verified", es: "Protección verificada")
+        return EagleLocalization.text(en: "Recovery points available", es: "Puntos de recuperación disponibles")
     }
 
     func archive(_ snapshot: CompleteStyleUndoSnapshot) throws {
@@ -189,16 +218,25 @@ final class EagleGuardianStore: ObservableObject {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         let data = try encoder.encode(checkpoint)
+        guard data.count <= maximumEncodedCheckpointBytes else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
         try data.write(to: url, options: .atomic)
-
-        guard let written = try? Data(contentsOf: url),
-              let decoded = try? PropertyListDecoder().decode(EagleGuardianCheckpoint.self, from: written) else {
-            try? fm.removeItem(at: url)
+        guard let publishedIdentity = EagleOwnedFileIdentity(regularFileAt: url) else {
             throw EagleGuardianError.unreadable
         }
-        _ = try decoded.verifiedSnapshot()
+
+        do {
+            _ = try readVerifiedCheckpoint(at: url)
+            guard EagleOwnedFileIdentity(regularFileAt: url) == publishedIdentity else {
+                throw EagleGuardianError.unreadable
+            }
+        }
+        catch {
+            _ = publishedIdentity.removeIfOwned(at: url)
+            throw error
+        }
         pruneIfNeeded()
-        refresh()
     }
 
     func protectLiveChange(named title: String) throws {
@@ -232,31 +270,137 @@ final class EagleGuardianStore: ObservableObject {
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: [.skipsHiddenFiles]
         )) ?? []
-
-        var valid: [EagleGuardianCheckpoint] = []
+        let candidates = urls.filter { $0.pathExtension == "guardian" }.sorted {
+            let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            return (left ?? .distantPast) > (right ?? .distantPast)
+        }
+        var valid: [EagleGuardianCheckpointReference] = []
         var invalid = 0
-        for url in urls where url.pathExtension == "guardian" {
-            guard let data = try? Data(contentsOf: url),
-                  let checkpoint = try? PropertyListDecoder().decode(
-                    EagleGuardianCheckpoint.self,
-                    from: data
-                  ) else {
+        for url in candidates.prefix(maximumScannedFiles) {
+            var info = stat()
+            guard let namedID = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+                  Darwin.lstat(url.path, &info) == 0,
+                  info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  info.st_nlink == 1,
+                  info.st_size > 0,
+                  info.st_size <= maximumEncodedCheckpointBytes,
+                  let identity = EagleOwnedFileIdentity(regularFileAt: url) else {
                 invalid += 1
                 continue
             }
-            do {
-                _ = try checkpoint.verifiedSnapshot()
-                valid.append(checkpoint)
-            } catch {
-                invalid += 1
+            let modifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            if info.st_size > maximumEagerVerificationBytes {
+                valid.append(.init(
+                    id: url.lastPathComponent, url: url, identity: identity,
+                    title: EagleLocalization.text(en: "Large recovery point", es: "Punto de recuperación grande"),
+                    createdAt: modifiedAt, components: [], manifestCount: nil,
+                    verifiedByteCount: nil, fileByteCount: info.st_size,
+                    fileModifiedSeconds: Int64(info.st_mtimespec.tv_sec),
+                    fileModifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                    verifiedAtRefresh: false
+                ))
+                continue
             }
+            do {
+                let checkpoint = try readVerifiedCheckpoint(at: url)
+                guard checkpoint.id == namedID else { throw EagleGuardianError.integrity }
+                valid.append(.init(
+                    id: url.lastPathComponent, url: url, identity: identity,
+                    title: checkpoint.title, createdAt: checkpoint.createdAt,
+                    components: checkpoint.components,
+                    manifestCount: checkpoint.manifest.count,
+                    verifiedByteCount: Int64(checkpoint.verifiedByteCount),
+                    fileByteCount: info.st_size,
+                    fileModifiedSeconds: Int64(info.st_mtimespec.tv_sec),
+                    fileModifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                    verifiedAtRefresh: true
+                ))
+            } catch { invalid += 1 }
         }
-        checkpoints = valid.sorted { $0.createdAt > $1.createdAt }
+        eligibleReferences = valid.sorted { $0.createdAt > $1.createdAt }
+        checkpoints = Array(eligibleReferences.prefix(maximumCheckpoints))
+        additionalCheckpointCount = max(0, eligibleReferences.count - maximumCheckpoints) +
+            max(0, candidates.count - maximumScannedFiles)
         invalidCheckpointCount = invalid
     }
 
-    func delete(_ checkpoint: EagleGuardianCheckpoint) {
-        try? fm.removeItem(at: fileURL(for: checkpoint.id))
+    func loadForRestore(_ reference: EagleGuardianCheckpointReference) throws -> EagleGuardianCheckpoint {
+        guard let namedID = UUID(uuidString: reference.url.deletingPathExtension().lastPathComponent),
+              reference.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+              matchesListedFile(reference) else {
+            throw EagleGuardianError.unreadable
+        }
+        let checkpoint = try readVerifiedCheckpoint(at: reference.url, expected: reference)
+        guard matchesListedFile(reference) else { throw EagleGuardianError.unreadable }
+        if checkpoint.id != namedID {
+            throw EagleGuardianError.integrity
+        }
+        return checkpoint
+    }
+
+    private func matchesListedFile(_ reference: EagleGuardianCheckpointReference) -> Bool {
+        var info = stat()
+        return Darwin.lstat(reference.url.path, &info) == 0 &&
+            info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            info.st_nlink == 1 &&
+            info.st_size == reference.fileByteCount &&
+            Int64(info.st_mtimespec.tv_sec) == reference.fileModifiedSeconds &&
+            Int64(info.st_mtimespec.tv_nsec) == reference.fileModifiedNanoseconds &&
+            EagleOwnedFileIdentity(info) == reference.identity
+    }
+
+    private func readVerifiedCheckpoint(
+        at url: URL, expected: EagleGuardianCheckpointReference? = nil
+    ) throws -> EagleGuardianCheckpoint {
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { throw EagleGuardianError.unreadable }
+        defer { _ = Darwin.close(descriptor) }
+        var before = stat()
+        guard Darwin.fstat(descriptor, &before) == 0,
+              before.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              before.st_nlink == 1,
+              before.st_size > 0,
+              before.st_size <= maximumEncodedCheckpointBytes else {
+            throw EagleGuardianError.unreadable
+        }
+        if let expected {
+            guard EagleOwnedFileIdentity(before) == expected.identity,
+                  before.st_size == expected.fileByteCount,
+                  Int64(before.st_mtimespec.tv_sec) == expected.fileModifiedSeconds,
+                  Int64(before.st_mtimespec.tv_nsec) == expected.fileModifiedNanoseconds else {
+                throw EagleGuardianError.unreadable
+            }
+        }
+        // A mapped file can SIGBUS if another process truncates it during
+        // decoding. Copy through the bounded descriptor reader instead.
+        let data = try EagleBoundedDownloadedData.read(
+            descriptor: descriptor, maximumBytes: maximumEncodedCheckpointBytes
+        )
+        var after = stat()
+        guard Darwin.fstat(descriptor, &after) == 0,
+              EagleOwnedFileIdentity(after) == EagleOwnedFileIdentity(before),
+              after.st_size == before.st_size,
+              after.st_mtimespec.tv_sec == before.st_mtimespec.tv_sec,
+              after.st_mtimespec.tv_nsec == before.st_mtimespec.tv_nsec,
+              after.st_nlink == 1 else { throw EagleGuardianError.unreadable }
+        guard let checkpoint = try? PropertyListDecoder().decode(
+            EagleGuardianCheckpoint.self, from: data
+        ) else { throw EagleGuardianError.unreadable }
+        _ = try checkpoint.verifiedSnapshot()
+        return checkpoint
+    }
+
+    func delete(_ reference: EagleGuardianCheckpointReference) {
+        guard reference.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+              matchesListedFile(reference) else {
+            refresh()
+            return
+        }
+        _ = reference.identity.removeIfOwned(at: reference.url)
         refresh()
     }
 
@@ -310,9 +454,25 @@ final class EagleGuardianStore: ObservableObject {
 
     private func pruneIfNeeded() {
         refresh()
-        for checkpoint in checkpoints.dropFirst(maximumCheckpoints) {
-            try? fm.removeItem(at: fileURL(for: checkpoint.id))
+        // Pruning is only part of a successful new archive, never refresh.
+        // Large points use filesystem mtime as display metadata until they are
+        // opened; comparing that with a decoded createdAt could delete the
+        // wrong original. Keep them and all unscanned files for manual review.
+        guard additionalCheckpointCount > 0,
+              eligibleReferences.allSatisfy(\.verifiedAtRefresh),
+              additionalCheckpointCount == eligibleReferences.count - maximumCheckpoints else {
+            return
         }
+        var examined = 0
+        for reference in eligibleReferences.dropFirst(maximumCheckpoints) {
+            guard examined < 8 else { break }
+            examined += 1
+            guard matchesListedFile(reference),
+                  (try? readVerifiedCheckpoint(at: reference.url, expected: reference)) != nil,
+                  matchesListedFile(reference) else { continue }
+            _ = reference.identity.removeIfOwned(at: reference.url)
+        }
+        refresh()
     }
 }
 
@@ -1667,7 +1827,8 @@ struct EagleGuardianView: View {
     @ObservedObject private var guardian = EagleGuardianStore.shared
     @ObservedObject private var styleManager = CompleteStyleManager.shared
     @State private var restoreCandidate: EagleGuardianCheckpoint?
-    @State private var deleteCandidate: EagleGuardianCheckpoint?
+    @State private var deleteCandidate: EagleGuardianCheckpointReference?
+    @State private var loadError: String?
 
     var body: some View {
         let pending = guardian.pendingRecovery
@@ -1752,6 +1913,17 @@ struct EagleGuardianView: View {
                 deleteCandidate = nil
             }
         }
+        .alert(
+            EagleLocalization.text(en: "Recovery point unavailable", es: "Punto de recuperación no disponible"),
+            isPresented: Binding(
+                get: { loadError != nil },
+                set: { if !$0 { loadError = nil } }
+            )
+        ) {
+            Button(EagleLocalization.text(en: "OK", es: "Aceptar")) { loadError = nil }
+        } message: {
+            Text(loadError ?? "")
+        }
         .eagleNotice(item: $styleManager.lastResult, title: "Eagle Styles") { $0.message }
         .overlay {
             if styleManager.isWorking {
@@ -1765,15 +1937,18 @@ struct EagleGuardianView: View {
 
     private func guardianHero(pendingIssue: String?) -> some View {
         let needsAttention = guardian.invalidCheckpointCount > 0 || pendingIssue != nil
+        let hasDeferred = guardian.checkpoints.contains { !$0.verifiedAtRefresh }
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
-                Image(systemName: !needsAttention
-                      ? "checkmark.shield.fill"
-                      : "exclamationmark.shield.fill")
+                Image(systemName: needsAttention
+                      ? "exclamationmark.shield.fill"
+                      : hasDeferred ? "shield.lefthalf.filled" : "checkmark.shield.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(!needsAttention ? .green : .orange)
+                    .foregroundStyle(needsAttention ? .orange : hasDeferred ? .blue : .green)
                 Spacer()
-                Text(!needsAttention ? "SHA-256" : "BLOCKED")
+                Text(needsAttention ? "BLOCKED" : hasDeferred
+                     ? EagleLocalization.text(en: "On restore", es: "Al restaurar")
+                     : "SHA-256")
                     .font(.caption2.monospaced().bold())
                     .padding(.horizontal, 9)
                     .frame(height: 27)
@@ -1784,12 +1959,12 @@ struct EagleGuardianView: View {
                 Text(guardian.statusTitle(hasPendingIssue: pendingIssue != nil)).font(.title2.bold())
                 Text(pendingIssue ?? (!needsAttention
                      ? EagleLocalization.text(
-                        en: "Every visible recovery point passed payload and per-file verification.",
-                        es: "Cada punto visible pasó la verificación del paquete y de cada archivo."
+                        en: "Eagle verifies every recovery point before restoring it. Large points load only when selected.",
+                        es: "Eagle verifica cada punto antes de restaurarlo. Los puntos grandes se cargan solo al elegirlos."
                      )
                      : EagleLocalization.text(
-                        en: "\(guardian.invalidCheckpointCount) damaged point(s) are hidden and can never be restored.",
-                        es: "\(guardian.invalidCheckpointCount) punto(s) dañados están ocultos y nunca se podrán restaurar."
+                        en: "\(guardian.invalidCheckpointCount) unreadable point(s) remain on disk for review.",
+                        es: "\(guardian.invalidCheckpointCount) punto(s) ilegibles permanecen en el disco para revisión."
                      )))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -1797,8 +1972,19 @@ struct EagleGuardianView: View {
 
             HStack(spacing: 10) {
                 guardianMetric(value: "\(guardian.checkpoints.count)", label: EagleLocalization.text(en: "Points", es: "Puntos"))
-                guardianMetric(value: "12", label: EagleLocalization.text(en: "Rolling limit", es: "Límite"))
-                guardianMetric(value: "2×", label: EagleLocalization.text(en: "Verified", es: "Verificado"))
+                guardianMetric(value: "12", label: EagleLocalization.text(en: "Visible limit", es: "Límite visible"))
+                guardianMetric(
+                    value: "\(guardian.checkpoints.filter(\.verifiedAtRefresh).count)",
+                    label: EagleLocalization.text(en: "Verified now", es: "Verificados ahora")
+                )
+            }
+            if guardian.additionalCheckpointCount > 0 {
+                Text(EagleLocalization.text(
+                    en: "\(guardian.additionalCheckpointCount) additional file(s) remain on disk. Remove visible points or review the files to reach them.",
+                    es: "\(guardian.additionalCheckpointCount) archivo(s) adicionales permanecen en el disco. Elimina puntos visibles o revisa los archivos para acceder a ellos."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .padding(20)
@@ -1872,7 +2058,7 @@ struct EagleGuardianView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private func checkpointRow(_ checkpoint: EagleGuardianCheckpoint) -> some View {
+    private func checkpointRow(_ checkpoint: EagleGuardianCheckpointReference) -> some View {
         HStack(alignment: .top, spacing: 13) {
             VStack(spacing: 0) {
                 Circle()
@@ -1897,16 +2083,29 @@ struct EagleGuardianView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
-                    Label("\(checkpoint.manifest.count)", systemImage: "doc.fill")
-                    Label(ByteCountFormatter.string(fromByteCount: Int64(checkpoint.verifiedByteCount), countStyle: .file), systemImage: "externaldrive.fill")
-                    Label(EagleLocalization.text(en: "Verified", es: "Verificado"), systemImage: "checkmark.seal.fill")
-                        .foregroundStyle(.green)
+                    if let count = checkpoint.manifestCount {
+                        Label("\(count)", systemImage: "doc.fill")
+                    }
+                    Label(ByteCountFormatter.string(
+                        fromByteCount: checkpoint.verifiedByteCount ?? checkpoint.fileByteCount,
+                        countStyle: .file
+                    ), systemImage: "externaldrive.fill")
+                    Label(checkpoint.verifiedAtRefresh
+                          ? EagleLocalization.text(en: "Verified", es: "Verificado")
+                          : EagleLocalization.text(en: "Verify on restore", es: "Verificar al restaurar"),
+                          systemImage: checkpoint.verifiedAtRefresh ? "checkmark.seal.fill" : "shield.lefthalf.filled")
+                        .foregroundStyle(checkpoint.verifiedAtRefresh ? .green : .orange)
                 }
                 .font(.caption2)
 
                 HStack {
                     Button(EagleLocalization.text(en: "Restore", es: "Restaurar")) {
-                        restoreCandidate = checkpoint
+                        do {
+                            restoreCandidate = try guardian.loadForRestore(checkpoint)
+                        } catch {
+                            loadError = error.localizedDescription
+                            guardian.refresh()
+                        }
                     }
                     .buttonStyle(.bordered)
                     .disabled(styleManager.isWorking)
@@ -1931,8 +2130,8 @@ struct EagleGuardianView: View {
             Label(EagleLocalization.text(en: "Guardian rules", es: "Reglas de Guardian"), systemImage: "lock.fill")
                 .font(.headline)
             Text(EagleLocalization.text(
-                en: "• A new restore never starts until the current files are protected.\n• A damaged checksum is blocked, not ignored.\n• Only Eagle-owned wallpaper additions are removed.\n• The newest 12 points are kept automatically.",
-                es: "• Una restauración no comienza hasta proteger los archivos actuales.\n• Un checksum dañado se bloquea, no se ignora.\n• Solo se retiran fondos agregados por Eagle.\n• Se conservan automáticamente los 12 puntos más recientes."
+                en: "• A new restore never starts until the current files are protected.\n• A damaged checksum is blocked, not ignored.\n• Only Eagle-owned wallpaper additions are removed.\n• Up to 12 points appear here; other files remain on disk.",
+                es: "• Una restauración no comienza hasta proteger los archivos actuales.\n• Un checksum dañado se bloquea, no se ignora.\n• Solo se retiran fondos agregados por Eagle.\n• Aquí aparecen hasta 12 puntos; los demás archivos permanecen en el disco."
             ))
                 .font(.footnote)
                 .foregroundStyle(.secondary)

@@ -65,7 +65,7 @@ import Foundation
             let guardian = GuardianReadHarness()
             require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage == nil,
                     "absent pending recovery became a Guardian error")
-            require(guardian.statusTitle(hasPendingIssue: false) == "Protection verified", "clean Guardian status changed")
+            require(guardian.statusTitle(hasPendingIssue: false) == "Recovery points available", "clean Guardian status changed")
             require(guardian.statusTitle(hasPendingIssue: true) == "Action needed", "Guardian hid pending error status")
             guardian.invalidCheckpointCount = 1
             require(guardian.statusTitle(hasPendingIssue: false) == "Action needed", "Guardian hid invalid checkpoint status")
