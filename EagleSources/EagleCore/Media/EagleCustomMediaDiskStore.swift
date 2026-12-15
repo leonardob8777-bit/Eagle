@@ -8,6 +8,7 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
     // The index and asset files form one transaction. Every store instance in
     // this process must serialize reads, writes and orphan reclamation.
     private static let operationLock = NSRecursiveLock()
+    private static let maximumIndexBytes = 256 * 1024
     let root: URL
 
     init(root: URL = EagleCustomMediaPolicy.defaultRoot) {
@@ -47,8 +48,17 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         let fm = FileManager.default
         try ensureDirectories(fm)
         guard let size = try regularFileSizeIfPresent(indexURL) else { return [] }
-        guard size <= 256 * 1024 else { throw EagleCustomMediaError.libraryUnavailable }
-        let data = try Data(contentsOf: indexURL)
+        guard size <= Self.maximumIndexBytes else { throw EagleCustomMediaError.libraryUnavailable }
+        // A pathname may be replaced after the size precheck. Open once with
+        // O_NOFOLLOW and enforce the same cap on the descriptor actually read.
+        let data: Data
+        do {
+            data = try EagleBoundedDownloadedData.read(
+                at: indexURL, maximumBytes: Self.maximumIndexBytes
+            )
+        } catch {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
         guard data.count == size,
               let index = try? JSONDecoder().decode(Index.self, from: data),
               index.version == 1,
@@ -289,7 +299,7 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
 
     private func persist(_ assets: [EagleCustomMediaAsset]) throws {
         let data = try JSONEncoder().encode(Index(version: 1, assets: assets))
-        guard data.count <= 256 * 1024 else { throw EagleCustomMediaError.libraryFull }
+        guard data.count <= Self.maximumIndexBytes else { throw EagleCustomMediaError.libraryFull }
         try data.write(to: indexURL, options: .atomic)
     }
 
