@@ -15,6 +15,7 @@ struct santanderfileview: View {
 
     @State private var preview: EagleFilePreview = .loading
     @State private var resources = EagleFilePreviewResources()
+    @StateObject private var mediaPlayback = EagleVideoPreviewPlayback()
     @State private var editor = EagleFileEditor()
     @State private var query = ""
     @State private var msg: EagleFileMessage?
@@ -56,8 +57,7 @@ struct santanderfileview: View {
                 }
 
             case let .media(url):
-                VideoPlayer(player: AVPlayer(url: url))
-                    .ignoresSafeArea(edges: .bottom)
+                EagleFileVideoPreview(url: url, playback: mediaPlayback).id(url)
 
             case let .error(err):
                 ScrollView {
@@ -123,6 +123,8 @@ struct santanderfileview: View {
     }
 
     private func load() {
+        // A refreshed preview may replace and delete its prior temporary URL.
+        mediaPlayback.disappear()
         readTicket?.cancel()
         loadedSnapshot = nil
         let ticket = EagleFileBrowserReadTicket()
@@ -238,6 +240,7 @@ struct santanderfileview: View {
     private func cleanup() {
         readTicket?.cancel()
         readTicket = nil
+        mediaPlayback.disappear()
         resources.close()
     }
 }

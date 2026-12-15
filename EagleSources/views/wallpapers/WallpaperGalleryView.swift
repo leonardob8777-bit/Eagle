@@ -663,21 +663,24 @@ private struct EagleRoundAction: View {
 private struct EagleWallpaperVideoPreview: View {
     let url: URL
     let title: String
-    @State private var player: AVPlayer
-
-    init(url: URL, title: String) {
-        self.url = url
-        self.title = title
-        _player = State(initialValue: AVPlayer(url: url))
-    }
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var playback = EagleVideoPreviewPlayback()
 
     var body: some View {
-        VideoPlayer(player: player)
-            .background(Color.black)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear { player.play() }
-            .onDisappear { player.pause() }
+        VideoPlayer(player: playback.player)
+        .background(Color.black)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            playback.appear(url: url, autoplay: true, active: scenePhase == .active)
+        }
+        .onChange(of: url) { nextURL in
+            playback.appear(url: nextURL, autoplay: true, active: scenePhase == .active)
+        }
+        .onChange(of: scenePhase) { phase in
+            playback.sceneChanged(active: phase == .active, background: phase == .background)
+        }
+        .onDisappear { playback.disappear() }
     }
 }
 

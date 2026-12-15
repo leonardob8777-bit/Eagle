@@ -140,7 +140,7 @@ struct AnimatedWallpapersView: View {
             selectionTask = nil
             loadingSelection = false
             pickerItem = nil
-            player?.pause()
+            releasePreviewPlayback()
         }
         .onChange(of: message) { value in
             guard let value else { return }
@@ -416,10 +416,27 @@ struct AnimatedWallpapersView: View {
             currentTab: tabIsCurrent,
             activeScene: scenePhase == .active
         ) {
+            preparePreviewPlaybackIfNeeded()
             player?.play()
         } else {
             player?.pause()
+            if scenePhase == .background || mode != .create || !tabIsCurrent || !selectionGate.isVisible {
+                releasePreviewPlayback()
+            }
         }
+    }
+
+    private func preparePreviewPlaybackIfNeeded() {
+        guard player == nil, let movie else { return }
+        let prepared = AVPlayer(url: movie.url)
+        prepared.isMuted = true
+        player = prepared
+    }
+
+    private func releasePreviewPlayback() {
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
     }
 
     private func load(_ item: PhotosPickerItem) {
@@ -442,10 +459,8 @@ struct AnimatedWallpapersView: View {
                     throw AnimatedWallpaperError.videoTooLong
                 }
 
-                player?.pause()
+                releasePreviewPlayback()
                 self.movie = movie
-                player = AVPlayer(url: movie.url)
-                player?.isMuted = true
                 loadingSelection = false
                 pickerItem = nil
                 selectionTask = nil

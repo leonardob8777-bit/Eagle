@@ -14,6 +14,14 @@ assert "selectionGate.disappear()" in view
 assert view.count("selectionGate.accepts(selection)") == 3
 assert "selectionTask?.cancel()" in view
 assert "updatePlayback()" in view
+playback = declaration(view, "    private func updatePlayback()")
+assert "preparePreviewPlaybackIfNeeded()" in playback
+assert "scenePhase == .background" in playback and "releasePreviewPlayback()" in playback
+release = declaration(view, "    private func releasePreviewPlayback()")
+assert release.index("player?.pause()") < release.index("player?.replaceCurrentItem(with: nil)")
+assert release.index("player?.replaceCurrentItem(with: nil)") < release.index("player = nil")
+disappear = view[view.index("        .onDisappear {"):view.index("        .onChange(of: message)")]
+assert "releasePreviewPlayback()" in disappear
 
 with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-selection-") as folder:
     source = Path(folder) / "Gate.swift"
