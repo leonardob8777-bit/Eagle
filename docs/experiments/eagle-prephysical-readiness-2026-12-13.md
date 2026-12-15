@@ -943,9 +943,9 @@ vuelve a usar una copia `.previous-...` sólo si el destino canónico falta y
 el lector nativo comprueba nuevamente los hashes y ya abre FIFO sin bloqueo.
 Pasaron 70 escenarios anteriores, nueve de recuperación/cancelación, la
 sustitución por otro PNG válido y el flujo Apply/Restore en fixtures. Si el
-destino canónico está ocupado, esta ruta se omite y queda el flujo anterior
-de descarga, que puede mover ese ocupante tras descargar; no se promete
-preservarlo por la nueva recuperación.
+destino canónico está ocupado, esta recuperación se omite y continúa el flujo
+de descarga. La revisión posterior de publicación ya conserva ese ocupante en
+vez de borrarlo, según el corte descrito más abajo.
 
 La [limpieza de borradores de fondos](eagle-wallpaper-draft-fd-cleanup-2026-12-15.md)
 ya captura la identidad del directorio creado y la comprueba durante la poda,
@@ -970,6 +970,165 @@ simulador; el ajuste posterior sólo restauró el pin textual Python y su parte
 estática pasó sin repetir el simulador. El build Release iOS combinado sin
 firma terminó con código 0, ejecutable `arm64e`, `libxpf` enlazado y sin
 `libgrabkernel2` incluido o enlazado. No se generó IPA.
+
+## Sexta revisión de estabilidad del 15 de diciembre
+
+La [reserva nativa de VFS](eagle-vfs-native-lease-2026-12-15.md) inscribe los
+siete métodos de datos del adaptador DarkSword antes del lock VFS. Una lectura
+retenida impedía el inicio de Prepare en el fixture nuevo; en la base anterior
+Prepare podía entrar durante esa lectura. Los retornos ocupados y el contador
+de mutación siguen su contrato; pasaron los gates de Prepare, reserva nativa,
+VFS y lectura de archivos. No se modificaron los offsets, la inicialización
+ni las puertas por versión. En ese corte, un snapshot viejo del explorador
+todavía podía iniciar su worker después de un Prepare completo y leer la
+sesión nueva; las dos closures legacy fuera del adaptador y el laboratorio
+`DISABLE_REMOTECALL` tampoco quedan cubiertos por este corte.
+
+La [publicación Island con destino ocupado](eagle-island-occupied-cache-preservation-2026-12-15.md)
+ya conserva bajo `.preserved-*` el archivo, directorio o enlace inválido que
+ocupaba el nombre canónico. En la base, una publicación correcta podía borrarlo
+al eliminar la copia `.previous-*`. El commit serializa publicaciones del
+proceso, revalida una caché válida aparecida durante la descarga, limita a
+ocho copias por tema y rechaza identidades cambiadas antes de restaurar.
+Pasaron 11 casos nuevos de ocupación/concurrencia, nueve de recuperación y
+70 escenarios del paquete con UIKit/ZIP en simulador, más identidad nativa,
+respaldo y 640 acciones enfocadas. Los retenidos siguen en Caches y iOS puede
+purgarlos; `FileManager` deja una carrera entre procesos. El cupo es por
+objetos, no por bytes, y su error conserva el mensaje genérico de la galería.
+Si falla el manifiesto tras publicar frames y cambia la identidad del
+respaldo, la caché nueva puede quedar presente, pero el executor recibe error
+y no inicia Apply físico.
+
+Después de integrar ambas revisiones pasaron los fixtures enfocados de
+recuperación e identidad Island, el flujo Island de 640 casos y la reserva VFS.
+El build Release iOS combinado sin firma terminó con código 0: ejecutable
+`arm64e`, `libxpf.dylib` en el bundle y ninguna copia de `libgrabkernel2`.
+Estas comprobaciones no prueban Apply/Restore en un teléfono. No se generó IPA.
+
+## Séptima revisión de estabilidad del 15 de diciembre
+
+El [snapshot del explorador VFS](eagle-vfs-browser-session-generation-2026-12-15.md)
+ahora captura la generación nativa de Prepare y reserva esa generación para
+cada listado, lectura, consulta de tamaño y chunk. El fixture rojo reprodujo
+que un trabajo en cola de la sesión anterior leyera la nueva; el verde rechaza
+esa lectura. Pasaron los fixtures de reserva nativa, listado y contenido en la
+rama aislada y tras integrarla, más una compilación Release `arm64e` sin firma.
+El navegador no mezcla bytes nativos de sesiones distintas por esa ruta.
+El [guardado de FileView](../../EagleSources/views/fm/FileView.swift) ahora
+rechaza la publicación tardía de una vista previa VFS/híbrida y libera su
+temporal. Save reserva la sesión capturada hasta terminar la escritura; si ya
+cambió, falla y recarga. Los fixtures de Save y de preview pasaron después de
+integrarlos, junto a 80 casos del editor. [Replace VFS](eagle-directory-replace-session-2026-12-15.md)
+también conserva la generación de las filas publicadas, rechaza un callback
+tardío y reserva esa sesión durante la escritura. Su fixture de carrera falló
+en la base y pasó tras integrar; dos builds Release `arm64e` aislados pasaron.
+El [token de publicación del menú](eagle-directory-replace-publication-2026-12-15.md)
+cierra además el caso donde una fila vieja vuelve a aparecer con la misma
+ruta tras recargar: el menú conserva el snapshot de su propia fila y falla si
+el token ya no coincide. Store y bindings pasaron tras integrar. La
+[fuente del portapapeles VFS](eagle-vfs-clipboard-source-generation-2026-12-15.md)
+conserva ahora la generación de la fila copiada. Replace VFS reserva tanto
+destino como fuente; Paste y Replace SBX también reservan una fuente VFS
+durante la copia. Si Prepare cambió, fallan antes de tocar el destino.
+Pasaron los fixtures de sesión y acciones del portapapeles, Store, rutas y
+bindings tras integrar. La identidad de la ruta y sus bytes dentro de una
+misma generación siguen sin fijarse. El guard de Chmod/Chown se añadió en
+el corte posterior.
+
+La [expansión Dock](eagle-dock-package-expansion-limit-2026-12-15.md) ahora
+rechaza un frame declarado mayor de 16 MiB o más de 64 MiB expandidos en el
+paquete antes de descomprimir. El [límite de entradas ZIP](eagle-dock-package-entry-limit-2026-12-15.md)
+rechaza más de 4096 registros antes de analizarlos. Se conservaron el orden y
+la regla de nombres, incluidos duplicados dentro del presupuesto. Pasaron
+1.060 casos de inventario, 18 ZIP reales y el fixture 4096/4097 tras integrar;
+la rama aislada también pasó Store en simulador iOS 26.5 y Release `arm64e`.
+Una revisión independiente abrió 498 ZIP locales distintos presentes en 595
+rutas, todos dentro de los nuevos límites. La preparación completa sigue
+siendo síncrona en MainActor y no se ha medido latencia física ni todo el
+catálogo remoto futuro.
+
+Las dos callbacks VFS sin uso en la carga normal de FileView que aún llamaban
+`vfs_filesize`/`vfs_read` directamente ahora pasan por el
+[motor seleccionado](eagle-file-content-live-vfs-routing-2026-12-15.md).
+El manager rechaza tamaño/chunk sin VFS listo, count fuera de 1 MiB, offset
+inválido y respuestas vacías o excesivas. Su fixture rojo/verde y bindings
+pasaron tras integrar; la rama aislada compiló Release `arm64e` sin firma.
+
+El [adaptador de permisos APFS](eagle-apfs-permission-native-lease-2026-12-15.md)
+ahora reserva la sesión nativa antes de `apfs_mod`/`apfs_own` y exige
+`ds_is_ready()`. Así falla limpio durante Prepare o antes de tener KRW listo;
+la reserva permanece hasta terminar la lectura posterior de comprobación.
+Pasaron 9 casos de modo, 15 de propietario, cinco del pipeline de iconos y el
+fixture de lease APFS tras integrar. La [hoja de Chmod/Chown](eagle-apfs-permission-sheet-generation-2026-12-15.md)
+ahora captura la fila, su publicación y su generación al abrir el menú; falla
+antes de `clearImmutable` o de APFS si Prepare cambió la sesión, incluso si
+la misma ruta reaparece. En SBX sin VFS listo mantiene esta capacidad cuando
+el motor nativo está preparado. Los fixtures de Store y permisos pasaron tras
+integrar y la rama aislada compiló Release `arm64e`. El lease no fija el
+destino de un symlink ni serializa escrituras APFS al mismo nodo por sí solo.
+
+La [identidad del destino APFS](eagle-apfs-pinned-path-identity-2026-12-15.md)
+mantiene abierto un descriptor no bloqueante de archivo o carpeta durante la
+mutación y su comprobación. Conserva el seguimiento de un symlink estable,
+pero rechaza FIFO, punteros nulos y una ruta que cambia de inode antes de
+devolver éxito. El fixture con `apfs.m` real reprodujo en la base el bloqueo
+por FIFO y falsos éxitos tras sustituir ruta/enlace; pasó tras integrar. La
+rama aislada compiló Release `arm64e`. Un cambio de ruta anterior al `open`
+todavía puede alterar la selección; si cambia después de empezar, puede
+haberse mutado el objeto original y devolver fallo sin rollback. No se ha
+verificado el efecto en dispositivo físico.
+
+El [modo Chmod](eagle-apfs-chmod-preserve-type-2026-12-15.md) introducido como
+`755` antes se escribía sin los bits de tipo y podía devolver fallo tras la
+mutación. El código nativo ahora toma el tipo del descriptor fijado para una
+solicitud de solo permisos, conserva el contrato de modo completo usado por
+OTA/Screen Time y rechaza un tipo explícito incompatible antes de escribir.
+El fixture mostró el fallo previo en archivo y carpeta y pasó tras integrar;
+el commit aislado compiló Release `arm64e`. No se infiere de ello un Chmod
+físico correcto en todas las versiones.
+
+En [OTA y Screen Time](eagle-system-plist-metadata-failures-2026-12-15.md),
+un fallo de `apfs_own` o `apfs_mod` después de escribir el plist ya no devuelve
+éxito completo; la salida advierte que puede haber cambios parciales. La
+[lectura de `disabled.plist`](eagle-launchd-plist-read-failclosed-2026-12-15.md)
+ahora aborta antes de `O_TRUNC` si falla la ruta remota, el transporte,
+`mmap`, la lectura, el cierre, el tamaño o el parseo. El fixture rojo reprodujo
+que un error se convirtiera en diccionario vacío y el verde preserva claves
+ajenas. Pasaron los fixtures de lectura, metadata, lease y UI de ambas
+funciones tras integrar. Un plist ausente o de 65.536 bytes o más falla
+explícitamente; todavía existe una carrera entre la lectura y la apertura
+posterior para escribir. Las
+[preferencias de Screen Time](eagle-screentime-prefs-staging-2026-12-15.md)
+ahora exigen un backup regular y válido antes de borrar, usan `unlink` para
+evitar eliminación recursiva y restauran desde un archivo preparado y validado
+antes del `rename`. Enable sigue intentando reactivar los servicios aunque
+falle esa restauración, pero devuelve fallo parcial. El fixture rojo mostró
+que un backup fallido antes borraba las preferencias y devolvía éxito; el
+verde, el lease nativo y las comprobaciones OTA/ST pasaron tras integrar.
+Prefs y launchd no son una transacción conjunta; un backup antiguo se conserva
+como punto de restauración, incluso si las preferencias cambiaron después.
+
+El [bypass de tres apps](eagle-three-app-verified-result-2026-12-15.md)
+conserva el intento de quitar el xattr aunque falle `setOwner`, pero solo
+cuenta una app si `getxattr` confirma `ENOATTR`. El fixture incluyó ese fallo
+de propietario, el caso de xattr persistente y el xattr previamente ausente;
+pasó tras integrar. Las [descargas de fuentes](eagle-font-repository-stale-download-2026-12-15.md)
+ya no publican un archivo que termina después de eliminar su repositorio.
+El temporal se limpia y no se borra la caché anterior. El fixture reprodujo
+el fallo previo y pasó con descarga normal, eliminación durante una descarga
+y eliminación seguida de volver a añadir la misma URL; los tests de Store,
+transporte, catálogo y límites pasaron en la integración.
+La [publicación de caché](eagle-font-cache-atomic-publish-2026-12-15.md)
+prepara y valida una copia junto al destino y usa `rename` para publicarla:
+un fallo de copia, validación o sustitución conserva el archivo anterior.
+El [confinamiento de nombres](eagle-font-cache-atomic-publish-2026-12-15.md)
+rechaza un nombre con `%2F`/`%5C` decodificado, componentes `.` o `..` y
+rutas que no queden directamente dentro del repositorio previsto. El fixture
+rojo mostró un escape de ruta y una caché anterior perdida; los verdes para
+fuente y emoji, catálogo, guía, transporte y límites pasaron tras integrar.
+Persisten sustituciones de ruta entre comprobación y uso, un posible temporal
+tras un cierre abrupto y latencia física sin medir al copiar y validar hasta
+64 MiB en MainActor.
 
 ## Versiones y criterio de apertura
 

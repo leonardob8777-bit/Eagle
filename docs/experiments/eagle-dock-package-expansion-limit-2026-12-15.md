@@ -17,9 +17,12 @@ frame larger than 16 MiB, or selected frame entries totaling more than 64 MiB,
 before any extraction. It subtracts each accepted `UInt64` size from a fixed
 remaining budget, so ZIP64 values cannot overflow an aggregate sum. Every
 selected entry counts, including repeated names. The public filename rule and
-the original order of accepted entries remain intact. Existing cache-hit and
-Apply limits already reject these oversized packages later; this moves the
-failure ahead of decompression and transient allocation.
+the original order of accepted entries remain intact. For packages with one
+entry per frame name, existing cache-hit and Apply limits already reject these
+oversized packages later; this moves the failure ahead of decompression and
+transient allocation. With repeated frame names, the earlier writer could
+overwrite a frame and leave a final package below 64 MiB even after expanding
+more data along the way. The aggregate bound intentionally rejects that case.
 
 The historical filename rule accepts duplicate `frameNN.png` entries. This
 change does not reject them: their expanded sizes consume the same budget, and
@@ -39,6 +42,10 @@ retained old cache. The UIKit frame contract compiled, and the isolated Core
 module built in Debug and Release. These tests exercise package metadata and
 real small archives. The unsigned iOS Release app built as an `arm64e` Mach-O.
 They do not measure MainActor latency or physical Apply.
+An independent scan of `Eagle-Gallery-Builds/**/packages/*.zip` opened 498
+distinct name/size pairs across 595 local paths: at most 17 entries per ZIP,
+932,863 bytes in one frame, 15,474,032 bytes total, no duplicate names and no
+crossing of the new limits. This does not audit a future remote catalog.
 
 The complete Dock preparation path still hashes the download, extracts,
 decodes and writes frames synchronously on MainActor after the network await;
