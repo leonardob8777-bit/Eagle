@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 nonisolated final class CacheFiles: FileManager, @unchecked Sendable {
@@ -164,7 +165,8 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             try scratch(base) { root, defaults in
                 try pair(root); try pair(root, url: otherURL)
                 let cache = makeCache(root, defaults)
-                if clearing { cache.clear() } else { cache.remove(url) }
+                if clearing { require(cache.clear(), "global clear failed") }
+                else { require(cache.remove(url), "individual remove failed") }
                 require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove/clear before first lookup revived legacy")
                 require(cache.verifiedData(for: otherURL, maximumSize: 100) == (clearing ? nil : payload), "per-resource removal retired unrelated resources or global clear failed")
                 try? fm.removeItem(at: root.appendingPathComponent("EagleCompleteStyles"))
@@ -179,7 +181,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             for path in occupied {
                 try put(neighbor, at: path.appendingPathComponent("foreign.txt"))
             }
-            cache.remove(url)
+            require(!cache.remove(url), "directory occupant removal reported success")
             for path in occupied {
                 require(try Data(contentsOf: path.appendingPathComponent("foreign.txt")) == neighbor,
                         "per-resource remove descended into a directory occupant")
@@ -253,6 +255,70 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                     "retirement marker blocked later downloads")
         }
         try scratch(base) { root, defaults in
+            try pair(root); try pair(root, url: otherURL)
+            let cache = makeCache(root, defaults)
+            try cache.store(payload, for: url)
+            let support = root.appendingPathComponent("ApplicationSupport")
+            for index in 0..<1024 {
+                let retiredURL = URL(string: "https://example.invalid/retired/\(index)")!
+                let marker = support.appendingPathComponent(
+                    ".eagle-complete-styles-item-" + key(retiredURL) + ".v1"
+                )
+                try Data().write(to: marker, options: .withoutOverwriting)
+            }
+            require(!cache.remove(url), "bounded item retirement silently exceeded its limit")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "full retirement index removed a current download")
+            require(cache.verifiedData(for: otherURL, maximumSize: 100) == payload,
+                    "full retirement index blocked another legacy resource")
+            require(!fm.fileExists(atPath: support.appendingPathComponent(
+                ".eagle-complete-styles-legacy-retired.v1").path),
+                "full retirement index silently retired all legacy resources")
+            try cache.store(Data([7]), for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
+                    "full retirement index blocked a new download")
+            try preserved(root); try preserved(root, url: otherURL)
+        }
+        for occupant in ["item", "lock"] {
+            for hardlink in [false, true] {
+                try scratch(base) { root, defaults in
+                    try pair(root)
+                    let cache = makeCache(root, defaults)
+                    try cache.store(payload, for: url)
+                    let markerName = occupant == "item"
+                        ? ".eagle-complete-styles-item-" + key(url) + ".v1"
+                        : ".eagle-complete-styles-item.lock"
+                    let marker = root.appendingPathComponent("ApplicationSupport/" + markerName)
+                    let neighborFile = root.appendingPathComponent("neighbor.bin")
+                    let linkedFile = root.appendingPathComponent("empty-hardlink-neighbor.bin")
+                    if hardlink { try Data().write(to: linkedFile) }
+                    let target = hardlink ? linkedFile : neighborFile
+                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+                    if hardlink {
+                        try fm.linkItem(at: target, to: marker)
+                        var linked = stat()
+                        let result = target.path.withCString {
+                            Darwin.fstatat(AT_FDCWD, $0, &linked, AT_SYMLINK_NOFOLLOW)
+                        }
+                        require(result == 0 && linked.st_nlink == 2 && linked.st_size == 0,
+                                "hardlink fixture did not isolate link count")
+                    } else {
+                        try fm.createSymbolicLink(at: marker, withDestinationURL: target)
+                    }
+                    require(!cache.remove(url), "linked \(occupant) marker allowed removal")
+                    require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                            "linked \(occupant) marker removed a current download")
+                    require(try Data(contentsOf: target) == (hardlink ? Data() : neighbor),
+                            "linked \(occupant) marker altered another file")
+                    try fm.removeItem(at: marker)
+                    require(cache.remove(url), "remove did not recover after linked \(occupant) marker")
+                    require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                            "retry after linked \(occupant) marker revived legacy data")
+                    try preserved(root)
+                }
+            }
+        }
+        try scratch(base) { root, defaults in
             let cache = makeCache(root, defaults)
             try pair(root)
             try cache.store(payload, for: url)
@@ -318,7 +384,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             defaults.dropWrites = true
             let cache = makeCache(root, defaults)
             require(cache.verifiedData(for: url, maximumSize: 100) == payload, "discarded marker write hid a verified import")
-            cache.remove(url)
+            require(cache.remove(url), "individual retirement failed when preferences were dropped")
             require(cache.verifiedData(for: url, maximumSize: 100) == nil, "discarded marker write revived a removed resource in-process")
             cache.clear()
             require(cache.verifiedData(for: otherURL, maximumSize: 100) == nil, "discarded clear marker revived an untouched resource in-process")
@@ -355,7 +421,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             damaged[damaged.count - 1] ^= 1
             try damaged.write(to: record(root), options: .atomic)
             require(reloaded.verifiedData(for: url, maximumSize: 100) == nil, "corrupt record revived older pair")
-            cache.remove(url)
+            require(cache.remove(url), "corrupt record removal failed")
             require(!fm.fileExists(atPath: record(root).path), "remove left the record behind")
             require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove revived older bytes")
         }
@@ -386,7 +452,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
     static func process(_ stage: String, root: URL, suite: String) throws {
         require(suite.hasPrefix(suitePrefix), "refusing nonfixture defaults")
         let defaults: UserDefaults
-        if stage == "clear-drop" {
+        if stage == "clear-drop" || stage == "remove-drop" {
             let lossy = CacheDefaults(suiteName: suite)!
             lossy.dropWrites = true
             defaults = lossy
@@ -402,7 +468,8 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             require(cache.verifiedData(for: url, maximumSize: 100) == payload, "process import failed")
         } else if stage == "remove-clear" {
             require(cache.verifiedData(for: url, maximumSize: 100) == payload, "process cache readback failed")
-            cache.remove(url); require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove revived old bytes")
+            require(cache.remove(url), "process remove failed")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil, "remove revived old bytes")
             cache.clear()
             try fm.removeItem(at: root.appendingPathComponent("EagleCompleteStyles"))
         } else if stage == "reload" {
@@ -432,6 +499,66 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             try cache.store(Data([7]), for: url)
             require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
                     "durable retirement blocked a new download")
+        } else if stage == "remove-drop" {
+            try put(neighbor, at: root.appendingPathComponent("neighbor.bin"))
+            try put(neighbor, at: root.appendingPathComponent("ApplicationSupport/LaraCompleteStyles/OriginalPasscode.plist"))
+            try pair(root); try pair(root, url: otherURL)
+            require(cache.remove(url), "individual marker was not committed before removal")
+            let marker = root.appendingPathComponent(
+                "ApplicationSupport/.eagle-complete-styles-item-" + key(url) + ".v1"
+            )
+            require(fm.fileExists(atPath: marker.path),
+                    "individual retirement marker was not stored in Application Support")
+            require(!fm.fileExists(atPath: root.appendingPathComponent(
+                "ApplicationSupport/.eagle-complete-styles-legacy-retired.v1").path),
+                "individual removal retired all legacy resources")
+            require(defaults.object(forKey: prefix + key(url)) == nil,
+                    "fixture did not discard the individual preference write")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "removed resource reappeared in the first process")
+        } else if stage == "reload-removed" {
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "removed legacy resource reappeared after preferences lost its marker")
+            require(cache.verifiedData(for: otherURL, maximumSize: 100) == payload,
+                    "individual removal blocked migration of an unrelated legacy resource")
+            try cache.store(Data([7]), for: url)
+            require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
+                    "individual retirement blocked a new download")
+        } else if stage == "lock-seed" {
+            try put(neighbor, at: root.appendingPathComponent("neighbor.bin"))
+            try put(neighbor, at: root.appendingPathComponent("ApplicationSupport/LaraCompleteStyles/OriginalPasscode.plist"))
+            try pair(root); try pair(root, url: otherURL)
+            try cache.store(payload, for: url)
+        } else if stage == "hold-item-lock" {
+            let lockPath = root.appendingPathComponent(
+                "ApplicationSupport/.eagle-complete-styles-item.lock"
+            )
+            let fd = lockPath.path.withCString {
+                Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+            }
+            require(fd >= 0, "fixture could not create item lock")
+            var advisoryLock = flock()
+            advisoryLock.l_type = Int16(F_WRLCK)
+            advisoryLock.l_whence = Int16(SEEK_SET)
+            require(Darwin.fcntl(fd, F_SETLK, &advisoryLock) == 0,
+                    "fixture could not hold item lock")
+            try Data().write(to: root.appendingPathComponent("lock-ready"))
+            let deadline = Date().addingTimeInterval(10)
+            while !fm.fileExists(atPath: root.appendingPathComponent("lock-release").path) &&
+                    Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            require(fm.fileExists(atPath: root.appendingPathComponent("lock-release").path),
+                    "fixture lock was not released")
+            Darwin.close(fd)
+        } else if stage == "remove-while-locked" {
+            require(!cache.remove(url), "individual removal ignored another process lock")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "busy lock removed a current download")
+        } else if stage == "remove-after-lock" {
+            require(cache.remove(url), "individual removal did not recover after lock release")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "individual removal after lock release retained the resource")
         } else { preconditionFailure("Unknown fixture stage") }
         try preserved(root); try preserved(root, url: otherURL)
         require(defaults.synchronize(), "fixture preferences failed to synchronize")

@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import uuid
 
 from eagle_project_paths import app_source_path
@@ -74,6 +75,40 @@ enum CompleteStyleEngineError: Error { case cacheWriteFailed }
                                check=True, timeout=30)
         finally:
             subprocess.run([str(binary), "cleanup", str(dropped_root), dropped_suite],
+                           check=True, timeout=30)
+        removed_suite = "eagle.style-resource-cache.fixture.process." + uuid.uuid4().hex
+        removed_root = work / "process-removed-dropped-defaults"
+        try:
+            for stage in ("remove-drop", "reload-removed"):
+                subprocess.run([str(binary), stage, str(removed_root), removed_suite],
+                               check=True, timeout=30)
+        finally:
+            subprocess.run([str(binary), "cleanup", str(removed_root), removed_suite],
+                           check=True, timeout=30)
+        lock_suite = "eagle.style-resource-cache.fixture.process." + uuid.uuid4().hex
+        lock_root = work / "process-item-lock"
+        try:
+            subprocess.run([str(binary), "lock-seed", str(lock_root), lock_suite],
+                           check=True, timeout=30)
+            holder = subprocess.Popen([str(binary), "hold-item-lock", str(lock_root), lock_suite],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 8
+                while not (lock_root / "lock-ready").exists():
+                    assert holder.poll() is None, "item lock holder exited before ready"
+                    assert time.monotonic() < deadline, "item lock holder did not become ready"
+                    time.sleep(0.01)
+                subprocess.run([str(binary), "remove-while-locked", str(lock_root), lock_suite],
+                               check=True, timeout=30)
+            finally:
+                (lock_root / "lock-release").touch()
+                output, errors = holder.communicate(timeout=15)
+                assert holder.returncode == 0, (holder.returncode, output, errors)
+                print(output, end="")
+            subprocess.run([str(binary), "remove-after-lock", str(lock_root), lock_suite],
+                           check=True, timeout=30)
+        finally:
+            subprocess.run([str(binary), "cleanup", str(lock_root), lock_suite],
                            check=True, timeout=30)
 
 

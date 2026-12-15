@@ -132,7 +132,7 @@ private final class CompleteStyleResourceCache {
         throw lastError
     }
 
-    func remove(_ url: URL) {
+    func remove(_ url: URL) -> Bool {
         disk.remove(url)
     }
 
@@ -1407,7 +1407,9 @@ final class CompleteStyleManager: ObservableObject {
         do {
             return (try CompletePasscodeStyleEngine.images(from: first.data), first.cameFromCache)
         } catch where first.cameFromCache {
-            cache.remove(pack.passcodeURL)
+            if !cache.remove(pack.passcodeURL) {
+                globallogger.log("(eagle.styles.cache) passcode retirement incomplete; refreshing from network")
+            }
             let refreshed = try await cache.resource(
                 at: pack.passcodeURL,
                 maximumSize: 50 * 1024 * 1024,
@@ -1428,7 +1430,9 @@ final class CompleteStyleManager: ObservableObject {
         do {
             return (try TendiesInstaller.install(data: first.data), first.cameFromCache)
         } catch where first.cameFromCache {
-            cache.remove(pack.wallpaperURL)
+            if !cache.remove(pack.wallpaperURL) {
+                globallogger.log("(eagle.styles.cache) wallpaper retirement incomplete; refreshing from network")
+            }
             let refreshed = try await cache.resource(
                 at: pack.wallpaperURL,
                 maximumSize: TendiesInstaller.maximumCompressedSize,

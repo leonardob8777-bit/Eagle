@@ -52,7 +52,8 @@ final class EagleStyleResourceCache {
         guard !legacyCleared, !handledKeys.contains(key),
               !defaultsCleared,
               defaults.object(forKey: handledPrefix + key) == nil,
-              retirement.status() == .absent else { return nil }
+              retirement.status() == .absent,
+              retirement.itemStatus(for: key) == .absent else { return nil }
         // One lazy import per resource. Removal, refresh and cache eviction must
         // not bring an older copy back after this resource has been handled.
         markHandled(key)
@@ -84,19 +85,26 @@ final class EagleStyleResourceCache {
         try encoded.write(to: record, options: .atomic)
     }
 
-    func remove(_ url: URL) {
+    func remove(_ url: URL) -> Bool {
         let key = resourceKey(url)
+        // Persist the per-resource retirement before removing current files.
+        // A dropped preferences write must not import the old Lara copy later.
+        guard retirement.establishItem(for: key) else { return false }
         markHandled(key)
         let descriptor = directory.path.withCString {
             Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else { return errno == ENOENT }
         defer { Darwin.close(descriptor) }
         // These names represent cache files. unlinkat never descends into a
         // directory substituted at one of the names, even if it changes now.
+        var complete = true
         for name in [key + ".entry", key + ".resource", key + ".sha256"] {
-            _ = name.withCString { Darwin.unlinkat(descriptor, $0, 0) }
+            if name.withCString({ Darwin.unlinkat(descriptor, $0, 0) }) != 0 && errno != ENOENT {
+                complete = false
+            }
         }
+        return complete
     }
 
     @discardableResult
@@ -288,27 +296,48 @@ private struct EagleStyleLegacyRetirement {
 
     let directory: URL
     private let name = ".eagle-complete-styles-legacy-retired.v1"
+    private let lockName = ".eagle-complete-styles-item.lock"
+    private let itemPrefix = ".eagle-complete-styles-item-"
+    private let itemSuffix = ".v1"
+    private let maximumItemMarkers = 1024
     private let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
 
     func status() -> Status {
+        markerStatus(name)
+    }
+
+    func itemStatus(for key: String) -> Status {
+        guard validKey(key) else { return .blocked }
+        return markerStatus(itemName(for: key))
+    }
+
+    private func markerStatus(_ markerName: String) -> Status {
         switch openDirectory(create: false) {
         case .missing: return .absent
         case .blocked: return .blocked
         case .opened(let directoryFD):
             defer { Darwin.close(directoryFD) }
-            let descriptor = name.withCString {
-                Darwin.openat(directoryFD, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            }
-            guard descriptor >= 0 else { return errno == ENOENT ? .absent : .blocked }
-            defer { Darwin.close(descriptor) }
-            return isValid(descriptor, in: directoryFD) ? .present : .blocked
+            return markerStatus(markerName, in: directoryFD)
         }
+    }
+
+    private func markerStatus(_ markerName: String, in directoryFD: Int32) -> Status {
+        let descriptor = markerName.withCString {
+            Darwin.openat(directoryFD, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return errno == ENOENT ? .absent : .blocked }
+        defer { Darwin.close(descriptor) }
+        return isValid(descriptor, named: markerName, in: directoryFD) ? .present : .blocked
     }
 
     func establish() -> Bool {
         guard case .opened(let directoryFD) = openDirectory(create: true) else { return false }
         defer { Darwin.close(directoryFD) }
-        var descriptor = name.withCString {
+        return establishMarker(name, in: directoryFD)
+    }
+
+    private func establishMarker(_ markerName: String, in directoryFD: Int32) -> Bool {
+        var descriptor = markerName.withCString {
             Darwin.openat(
                 directoryFD, $0,
                 O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
@@ -317,16 +346,80 @@ private struct EagleStyleLegacyRetirement {
         }
         if descriptor < 0 {
             guard errno == EEXIST else { return false }
-            descriptor = name.withCString {
+            descriptor = markerName.withCString {
                 Darwin.openat(directoryFD, $0, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             }
         }
         guard descriptor >= 0 else { return false }
-        let valid = isValid(descriptor, in: directoryFD)
+        let valid = isValid(descriptor, named: markerName, in: directoryFD)
         let synced = valid && Darwin.fsync(descriptor) == 0
         let closed = Darwin.close(descriptor) == 0
         guard synced, closed, Darwin.fsync(directoryFD) == 0 else { return false }
-        return status() == .present
+        return markerStatus(markerName, in: directoryFD) == .present
+    }
+
+    func establishItem(for key: String) -> Bool {
+        guard validKey(key) else { return false }
+        switch status() {
+        case .present: return true
+        case .blocked: return false
+        case .absent: break
+        }
+        guard case .opened(let directoryFD) = openDirectory(create: true) else { return false }
+        defer { Darwin.close(directoryFD) }
+        // Two app processes must not both pass the bounded count and publish
+        // different markers. A busy lock fails the removal without deleting.
+        guard establishMarker(lockName, in: directoryFD) else { return false }
+        let lockFD = lockName.withCString {
+            Darwin.openat(directoryFD, $0, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard lockFD >= 0 else { return false }
+        defer { Darwin.close(lockFD) }
+        var advisoryLock = flock()
+        advisoryLock.l_type = Int16(F_WRLCK)
+        advisoryLock.l_whence = Int16(SEEK_SET)
+        guard isValid(lockFD, named: lockName, in: directoryFD),
+              Darwin.fcntl(lockFD, F_SETLK, &advisoryLock) == 0 else { return false }
+
+        let item = itemName(for: key)
+        switch markerStatus(item, in: directoryFD) {
+        case .present: return establishMarker(item, in: directoryFD)
+        case .blocked: return false
+        case .absent: break
+        }
+        guard let count = countItemMarkers(in: directoryFD),
+              count < maximumItemMarkers else { return false }
+        return establishMarker(item, in: directoryFD)
+    }
+
+    private func countItemMarkers(in directoryFD: Int32) -> Int? {
+        let duplicate = Darwin.fcntl(directoryFD, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)
+        guard duplicate >= 0 else { return nil }
+        guard let stream = Darwin.fdopendir(duplicate) else {
+            Darwin.close(duplicate)
+            return nil
+        }
+        defer { Darwin.closedir(stream) }
+        var count = 0
+        while true {
+            errno = 0
+            guard let entry = Darwin.readdir(stream) else { return errno == 0 ? count : nil }
+            let entryName = withUnsafePointer(to: &entry.pointee.d_name.0) {
+                String(cString: $0)
+            }
+            guard entryName.hasPrefix(itemPrefix), entryName.hasSuffix(itemSuffix) else { continue }
+            let key = String(entryName.dropFirst(itemPrefix.count).dropLast(itemSuffix.count))
+            if validKey(key) { count += 1 }
+        }
+    }
+
+    private func itemName(for key: String) -> String { itemPrefix + key + itemSuffix }
+
+    private func validKey(_ key: String) -> Bool {
+        let bytes = key.utf8
+        return bytes.count == 64 && bytes.allSatisfy {
+            ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102)
+        }
     }
 
     private func openDirectory(create: Bool) -> Directory {
@@ -348,10 +441,10 @@ private struct EagleStyleLegacyRetirement {
         return descriptor >= 0 ? .opened(descriptor) : .blocked
     }
 
-    private func isValid(_ descriptor: Int32, in directoryFD: Int32) -> Bool {
+    private func isValid(_ descriptor: Int32, named markerName: String, in directoryFD: Int32) -> Bool {
         var opened = stat()
         var named = stat()
-        let namedResult = name.withCString {
+        let namedResult = markerName.withCString {
             Darwin.fstatat(directoryFD, $0, &named, AT_SYMLINK_NOFOLLOW)
         }
         return Darwin.fstat(descriptor, &opened) == 0 &&
