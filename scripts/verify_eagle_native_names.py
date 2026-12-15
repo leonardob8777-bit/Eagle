@@ -52,6 +52,13 @@ REVIEWED_SBX_PROBES = {
 # Re-reviewed after rc_ios16_propagate_guard_ast_to_observed_cpu began returning
 # its observed AST bit; the four injection and seven clear paths are unchanged.
 REVIEWED_REMOTE_CALL_SHA256 = "5be3f363640f7bee98a703ce222c893b5a6538b9be9c7f2de47372973e64d8d2"
+REVIEWED_REMOTE_CALL_QUARANTINE_SHA256 = "ef0fc4cff5a0e47919099bd8c9afa821426c795dc9634c867989efcf7049eb97"
+OLD_THREAD_LIST_RELEASE = "    self.threadList = [NSMutableArray new];\n    _trojanMem = 0;"
+QUARANTINED_THREAD_LIST_RELEASE = """    // A quarantined exception port may still refer to one of these threads.
+    // Keep their identities with the retained session as evidence; any later
+    // recovery must revalidate them. Clean teardown can discard the list.
+    if (!retainExceptionPorts) self.threadList = [NSMutableArray new];
+    _trojanMem = 0;"""
 
 
 def verify_sources(root):
@@ -102,8 +109,21 @@ def verify_sources(root):
                 "if (![self.remoteCall remoteRead:", "free(buf);",
             )), "Remote string length/read gate changed"
             expected = expected.replace(original_getter, bounded_getter, 1)
-            assert sha256(actual.encode()).hexdigest() == REVIEWED_REMOTE_CALL_SHA256, \
-                f"Reviewed RemoteCall source changed: {path}"
+            # Revert only this reviewed quarantine cut and require the prior
+            # whole-file pin as well as the new whole-file pin. A new digest
+            # alone would hide unrelated changes in this sensitive method.
+            assert actual.count(QUARANTINED_THREAD_LIST_RELEASE) == 1
+            previous = actual.replace(
+                QUARANTINED_THREAD_LIST_RELEASE, OLD_THREAD_LIST_RELEASE, 1
+            )
+            assert sha256(previous.encode()).hexdigest() == REVIEWED_REMOTE_CALL_SHA256, \
+                f"RemoteCall changed beyond the reviewed thread-list retention: {path}"
+            assert sha256(actual.encode()).hexdigest() == REVIEWED_REMOTE_CALL_QUARANTINE_SHA256, \
+                f"Reviewed RemoteCall quarantine cut changed: {path}"
+            teardown = declaration(actual, "- (int)destroyRemoteCall {")
+            assert teardown.index("BOOL retainExceptionPorts =") < teardown.index(
+                QUARANTINED_THREAD_LIST_RELEASE
+            ) < teardown.index("_destroyResult = retainExceptionPorts ? -1 : 0;")
         else:
             assert actual == expected, f"Native logic changed beyond the counted names: {path}"
         sources[path] = actual

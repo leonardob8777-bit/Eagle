@@ -371,10 +371,13 @@ int main(void) {
         first->_taskAddr = 0xA;
         first->_firstExceptionPort = 11;
         first->_secondExceptionPort = 12;
+        NSMutableArray *firstThreads = [NSMutableArray arrayWithObjects:@(0x1000), @(0x1001), nil];
+        first.threadList = firstThreads;
         FixtureEntry *firstThread = fixture_add_thread(0x1000, 0xAA);
         assert([first rememberIOS16ExceptionActionsForThread:firstThread->thread]);
         firstThread->actions = OWN_ACTIONS;
         assert([first destroyRemoteCall] == 0);
+        assert(first.threadList != firstThreads && first.threadList.count == 0);
         assert(effects.remoteCalls == 1 && effects.portDestructs == 2);
         assert(effects.leaseFinishes == 1 && effects.leaseFailures == 0);
         assert(effects.localMappingSweeps == 1);
@@ -387,6 +390,7 @@ int main(void) {
         secondThread->actions = OWN_ACTIONS;
         Effects afterSuccess = effects;
         assert([first destroyRemoteCall] == 0);
+        assert(first.threadList.count == 0);
         assert_no_more_effects(afterSuccess);
         __weak RemoteCall *releasedFirst = first;
         first = nil; // The extracted dealloc calls destroyRemoteCall again.
@@ -399,7 +403,12 @@ int main(void) {
         second->_originalThreadNeedsRestore = true;
         second->_firstExceptionPort = 21;
         second->_secondExceptionPort = 22;
+        NSMutableArray *quarantinedThreads = [NSMutableArray arrayWithObjects:@(0x2000), @(0x2001), nil];
+        second.threadList = quarantinedThreads;
         assert([second destroyRemoteCall] == -1);
+        assert(second.threadList == quarantinedThreads && second.threadList.count == 2);
+        assert([second.threadList[0] unsignedLongLongValue] == 0x2000);
+        assert([second.threadList[1] unsignedLongLongValue] == 0x2001);
         assert(effects.handlerRemovals == 1 && effects.threadRestores == 2);
         assert(effects.leaseFinishes == 2 && effects.leaseFailures == 1);
         assert(effects.localMappingSweeps == 1);
@@ -407,6 +416,7 @@ int main(void) {
         assert(writeAddresses[1] == 0x2058 && writeValues[1] == 0xBB);
         Effects afterFailure = effects;
         assert([second destroyRemoteCall] == -1);
+        assert(second.threadList == quarantinedThreads && second.threadList.count == 2);
         assert_no_more_effects(afterFailure);
         __weak RemoteCall *releasedSecond = second;
         second = nil;
