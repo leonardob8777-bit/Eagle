@@ -13,16 +13,6 @@ STORAGE_REFERENCE = "397c8c9"
 VIEW = app_source_path("views/styles/CompleteStylesView.swift")
 GUARDIAN = app_source_path("views/system/EagleSystemView.swift")
 
-PENDING_RECOVERY = '''    var pendingRecovery: (checkpoint: EagleGuardianCheckpoint?, errorMessage: String?) {
-        do {
-            guard let snapshot = try CompleteStyleUndoStore.shared.loadPending() else {
-                return (nil, nil)
-            }
-            return (try makeCheckpoint(from: snapshot, allowEmptyComponents: true), nil)
-        } catch {
-            return (nil, error.localizedDescription)
-        }
-    }'''
 STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
         if invalidCheckpointCount > 0 || hasPendingIssue {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
@@ -33,38 +23,33 @@ STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
 
 def verify_guardian_source(root):
     source = (root / GUARDIAN).read_text()
-    assert declaration(source, "    var pendingRecovery:") == PENDING_RECOVERY
+    assert "var pendingRecovery:" not in source, "Guardian decodes Pending during view rendering"
+    refresh_pending = declaration(source, "    func refreshPending()")
+    assert "EagleGuardianIO.shared.inspectPending(at: url)" in refresh_pending
+    assert "pendingInspectionID == inspectionID" in refresh_pending
+    inspection = declaration(source, "    func inspectPending(at url:")
+    assert "pendingReference(at: url)" in inspection
+    assert "maximumEagerPendingBytes" in inspection
+    assert "return .failure(error.localizedDescription)" in inspection
     assert declaration(source, "    func statusTitle(") == STATUS_TITLE
     assert "pendingCheckpoint" not in source, "Guardian regained silent pending recovery errors"
     hero = declaration(source, "    private var systemHero:")
-    assert hero.count("let needsAttention = guardian.invalidCheckpointCount > 0 || guardian.pendingRecovery.errorMessage != nil") == 1
-    assert '!needsAttention\n                        ? EagleLocalization.text(en: "Verified", es: "Verificado")' in hero
+    assert "guardian.pendingStatus.errorMessage != nil" in hero
+    assert "let fullyChecked = !needsAttention && !checkingPending && !hasDeferred" in hero
     guardian_hero = declaration(source, "    private func guardianHero(")
     for snippet in (
-        "let needsAttention = guardian.invalidCheckpointCount > 0 || pendingIssue != nil",
-        'Text(needsAttention ? "BLOCKED" : hasDeferred',
-        "guardian.statusTitle(hasPendingIssue: pendingIssue != nil)",
-        "Text(pendingIssue ?? (!needsAttention",
+        "pendingIssue != nil || pendingPresent",
+        'Text(pendingIssue != nil || guardian.invalidCheckpointCount > 0',
+        "guardian.statusTitle(hasPendingIssue: pendingIssue != nil || pendingPresent)",
+        "Text(pendingIssue ?? (pendingPresent",
     ):
         assert snippet in guardian_hero, "Guardian badge no longer exposes pending read errors: " + snippet
-    visible_error = '''                guardianHero(pendingIssue: pending.errorMessage)
-
-                if let issue = pending.errorMessage {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(EagleLocalization.text(en: "Action needed", es: "Requiere atención"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.orange)
-                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                } else if let checkpoint = pending.checkpoint {
-                    pendingCard(checkpoint)
-                }'''
-    assert source.count("let pending = guardian.pendingRecovery") == 1
-    assert source.count(visible_error) == 1, "Guardian no longer renders the pending read error"
+    view = declaration(source, "struct EagleGuardianView: View {")
+    assert "let pendingIssue = guardian.pendingStatus.errorMessage" in view
+    assert "if let issue = pendingIssue" in view
+    assert "else if case .present(let reference) = guardian.pendingStatus" in view
+    assert "else if case .checking = guardian.pendingStatus" in view
+    assert "verifyForConfirmation(.pending(reference))" in view
     return source
 
 
@@ -359,7 +344,7 @@ def main():
     verify_source_changes(root)
     verify_passcode_cleanup_source(root)
     view = (root / VIEW).read_text()
-    for marker in ("    func undoLastStyle()", "    func restoreGuardianCheckpoint("):
+    for marker in ("    func undoLastStyle()", "    private func beginVerifiedGuardianRestore("):
         action = declaration(view, marker)
         assert "EagleLiveConfigurationController.shared.applyForScene(" in action
         assert "liveResults.contains { $0.state != .applied }" in action
@@ -401,16 +386,8 @@ def main():
     helper = declaration(view, "private enum CompleteStyleRecoveryReads {")
     extracted += "@MainActor\n" + once(helper, "private enum", "enum") + "\n\n"
     guardian = verify_guardian_source(root)
-    extracted += "@MainActor final class GuardianReadHarness {\n    var invalidCheckpointCount = 0\n    var checkpointFailure = false\n"
-    extracted += declaration(guardian, "    var pendingRecovery:") + "\n"
-    extracted += declaration(guardian, "    func statusTitle(") + '''
-    func makeCheckpoint(from snapshot: CompleteStyleUndoSnapshot, allowEmptyComponents: Bool) throws -> EagleGuardianCheckpoint {
-        Fixture.require(allowEmptyComponents, "pending checkpoint rejects an empty component list")
-        if checkpointFailure { throw CocoaError(.fileReadCorruptFile) }
-        return EagleGuardianCheckpoint(previousName: snapshot.previousActiveName)
-    }
-}
-'''
+    extracted += "@MainActor final class GuardianReadHarness {\n    var invalidCheckpointCount = 0\n"
+    extracted += declaration(guardian, "    func statusTitle(") + "\n}\n"
     extracted += "@MainActor enum RecoveryEngine {\n" + declaration(view, "    static func restoreOriginals() throws -> Bool") + '''
     static func basePath() -> String? { Fixture.baseCalls += 1; return Fixture.root.path }
     static func targetPaths(in path: String) -> [String: [String]] { ["0": [Fixture.file("0.png").path]] }

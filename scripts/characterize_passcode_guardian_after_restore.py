@@ -32,7 +32,10 @@ def main() -> None:
     production_gate = sys.argv[1:] == ["--production-gate"]
     assert not sys.argv[1:] or production_gate
     source = VIEW.read_text()
-    guardian_flow = declaration(source, "    func restoreGuardianCheckpoint(")
+    guardian_entry = declaration(source, "    func restoreGuardianCheckpoint(")
+    guardian_flow = declaration(source, "    private func beginVerifiedGuardianRestore(")
+    assert "await EagleGuardianIO.shared.verify(source)" in guardian_entry
+    assert "beginVerifiedGuardianRestore(verified.snapshot" in guardian_entry
     restore_flow = declaration(source, "    func restoreOriginals()")
     assert "CompletePasscodeStyleEngine.restoreSnapshot(target.passcodeFiles)" in guardian_flow
     assert "try CompletePasscodeStyleEngine.restoreOriginals()" in restore_flow

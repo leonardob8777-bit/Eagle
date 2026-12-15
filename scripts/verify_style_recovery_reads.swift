@@ -74,8 +74,6 @@ import Foundation
             require(try EagleStyleRecoveryFileReader.readDataIfPresent(at: file("missing/child.plist")) == nil,
                     "genuine missing directory did not return nil")
             let guardian = GuardianReadHarness()
-            require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage == nil,
-                    "absent pending recovery became a Guardian error")
             require(guardian.statusTitle(hasPendingIssue: false) == "Recovery points available", "clean Guardian status changed")
             require(guardian.statusTitle(hasPendingIssue: true) == "Action needed", "Guardian hid pending error status")
             guardian.invalidCheckpointCount = 1
@@ -246,11 +244,6 @@ import Foundation
                 try seedStores(); try Data("preserve-corrupt-evidence".utf8).write(to: file(corruptName))
                 let before = try bytes()
                 taggedError { _ = try CompleteStyleRecoveryReads.validate() }
-                if corruptName == "PendingChange.plist" {
-                    let pending = GuardianReadHarness().pendingRecovery
-                    require(pending.checkpoint == nil && pending.errorMessage?.isEmpty == false,
-                            "Guardian hid a corrupt pending recovery as absence")
-                }
                 require(CompleteStyleUndoStore.shared.hasSnapshot, "existing final snapshot disappeared from Undo availability")
                 taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
                 taggedError { try CompleteStyleUndoStore.shared.commit(snapshot) }
@@ -265,13 +258,6 @@ import Foundation
             try encode(emptyComponents).write(to: file("PendingChange.plist"))
             require(try CompleteStyleRecoveryReads.validate() == nil, "pending-only state pretended to be LastChange")
             require(try CompleteStyleUndoStore.shared.loadPending()?.previousActiveName == "Old", "pending-only record became unavailable")
-            let guardian = GuardianReadHarness()
-            let pending = guardian.pendingRecovery
-            require(pending.checkpoint?.previousName == "Old" && pending.errorMessage == nil,
-                    "valid empty-component pending checkpoint became a Guardian error")
-            guardian.checkpointFailure = true
-            require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage?.isEmpty == false,
-                    "Guardian hid checkpoint validation failure as absence")
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "valid pending-only discard was blocked by nil LastChange")
         }

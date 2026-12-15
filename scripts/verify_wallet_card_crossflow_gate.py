@@ -66,7 +66,6 @@ style_cases = (
     ("func apply(selection: CompleteStyleSelection)", "card: selection.cardPack != nil"),
     ("func apply(custom selection: CompleteCustomStyleSelection)", "card: selection.cardImage != nil"),
     ("func undoLastStyle()", "card: snapshot.changedComponents.contains(CompleteStyleComponent.card.rawValue)"),
-    ("func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint)", "card: target.cardFile != nil"),
     ("func restoreOriginals()", "card: true"),
 )
 for method, condition in style_cases:
@@ -74,6 +73,14 @@ for method, condition in style_cases:
     assert condition in body, f"{method} lost its conditional Card reservation"
     assert body.index("reserveMutations(") < body.index("isWorking = true") < body.index("Task {")
     assert "defer { reservations.release() }" in body
+guardian_entry = declaration(styles_source, "func restoreGuardianCheckpoint(_ source: EagleGuardianRestoreSource)")
+guardian_restore = declaration(styles_source, "private func beginVerifiedGuardianRestore(")
+assert guardian_entry.index("await EagleGuardianIO.shared.verify(source)") < guardian_entry.index(
+    "beginVerifiedGuardianRestore(verified.snapshot"
+)
+assert "card: target.cardFile != nil" in guardian_restore
+assert guardian_restore.index("reserveMutations(") < guardian_restore.index("Task {")
+assert "defer { reservations.release() }" in guardian_restore
 
 reservation = declaration(styles_source, "private func reserveMutations(")
 assert reservation.index("reservePasscode(if: passcode)") < reservation.index("reserveCard(if: card)")

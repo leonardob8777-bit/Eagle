@@ -43,7 +43,6 @@ style_cases = (
     ("func apply(selection: CompleteStyleSelection)", "passcode: selection.passcodePack != nil"),
     ("func apply(custom selection: CompleteCustomStyleSelection)", "passcode: selection.passcodeImages != nil"),
     ("func undoLastStyle()", "passcode: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)"),
-    ("func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint)", "passcode: !target.passcodeFiles.isEmpty"),
     ("func restoreOriginals()", "passcode: true"),
 )
 for method, condition in style_cases:
@@ -51,6 +50,14 @@ for method, condition in style_cases:
     assert condition in body, f"{method} lost its conditional Passcode reservation"
     assert body.index("reserveMutations(") < body.index("isWorking = true") < body.index("Task {")
     assert "defer { reservations.release() }" in body
+guardian_entry = declaration(styles_source, "func restoreGuardianCheckpoint(_ source: EagleGuardianRestoreSource)")
+guardian_restore = declaration(styles_source, "private func beginVerifiedGuardianRestore(")
+assert guardian_entry.index("await EagleGuardianIO.shared.verify(source)") < guardian_entry.index(
+    "beginVerifiedGuardianRestore(verified.snapshot"
+)
+assert "passcode: !target.passcodeFiles.isEmpty" in guardian_restore
+assert guardian_restore.index("reserveMutations(") < guardian_restore.index("Task {")
+assert "defer { reservations.release() }" in guardian_restore
 assert "reservations.release()\n            lastResult" in declaration(
     styles_source, "func restoreOriginals()"
 ), "Restore validation error must release its reservation"

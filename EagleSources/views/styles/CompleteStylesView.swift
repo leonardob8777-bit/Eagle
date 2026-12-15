@@ -1527,7 +1527,7 @@ final class CompleteStyleManager: ObservableObject {
         }
     }
 
-    func restoreGuardianCheckpoint(_ checkpoint: EagleGuardianCheckpoint) {
+    func restoreGuardianCheckpoint(_ source: EagleGuardianRestoreSource) {
         guard !isWorking else { return }
         guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
@@ -1540,18 +1540,31 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
-
-        let target: CompleteStyleUndoSnapshot
-        do {
-            target = try checkpoint.verifiedSnapshot()
-        } catch {
-            lastResult = CompleteStyleRunResult(
-                title: EagleLocalization.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
-                message: error.localizedDescription,
-                components: []
-            )
-            return
+        isWorking = true
+        progress = 0
+        stage = EagleLocalization.text(en: "Verifying recovery point", es: "Verificando punto de recuperación")
+        lastResult = nil
+        Task {
+            do {
+                let verified = try await EagleGuardianIO.shared.verify(source)
+                guard EagleGuardianRecoveryCodec.matchesSource(source) else {
+                    throw EagleGuardianError.unreadable
+                }
+                beginVerifiedGuardianRestore(verified.snapshot, title: verified.title)
+            } catch {
+                isWorking = false
+                lastResult = CompleteStyleRunResult(
+                    title: EagleLocalization.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
+                    message: error.localizedDescription,
+                    components: []
+                )
+            }
         }
+    }
+
+    private func beginVerifiedGuardianRestore(
+        _ target: CompleteStyleUndoSnapshot, title checkpointTitle: String
+    ) {
         let wallpaperReadError: String?
         if !target.installedWallpaperPaths.isEmpty ||
            !(target.wallpaperDirectoriesToRestore ?? []).isEmpty {
@@ -1574,16 +1587,17 @@ final class CompleteStyleManager: ObservableObject {
                 message: wallpaperReadError,
                 components: [.init(component: .wallpaper, state: .failed, detail: wallpaperReadError)]
             )
+            isWorking = false
             return
         }
         guard let reservations = reserveMutations(
             passcode: !target.passcodeFiles.isEmpty,
             card: target.cardFile != nil
         ) else {
+            isWorking = false
             return
         }
 
-        isWorking = true
         progress = 0
         stage = EagleLocalization.text(en: "Creating a recovery point", es: "Creando un punto de recuperación")
         lastResult = nil
@@ -1602,8 +1616,8 @@ final class CompleteStyleManager: ObservableObject {
             )
             rescue.transactionID = UUID()
             rescue.displayName = EagleLocalization.text(
-                en: "Before restoring \(checkpoint.title)",
-                es: "Antes de restaurar \(checkpoint.title)"
+                en: "Before restoring \(checkpointTitle)",
+                es: "Antes de restaurar \(checkpointTitle)"
             )
             rescue.previousDockCapacity = UserDefaults.standard.object(
                 forKey: "eagle.dock.capacity"

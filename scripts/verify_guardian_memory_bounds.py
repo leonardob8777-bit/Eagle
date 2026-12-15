@@ -27,7 +27,13 @@ types = "\n".join(declaration(marker) for marker in (
     "struct EagleGuardianManifestEntry:",
     "struct EagleGuardianCheckpoint:",
     "struct EagleGuardianCheckpointReference:",
+    "struct EagleGuardianFileStamp:",
+    "struct EagleGuardianPendingReference:",
+    "enum EagleGuardianPendingStatus:",
+    "enum EagleGuardianRestoreSource:",
+    "struct EagleGuardianVerifiedRestore:",
     "enum EagleIntegrity {",
+    "enum EagleGuardianRecoveryCodec {",
 ))
 assert "snapshotPayload" not in declaration("struct EagleGuardianCheckpointReference:")
 archive = declaration("    func archive(_ snapshot:")
@@ -35,7 +41,6 @@ assert "data.count <= maximumEncodedCheckpointBytes" in archive
 assert "publishedIdentity.removeIfOwned(at: url)" in archive
 methods = "\n".join(declaration(marker) for marker in (
     "    func refresh()",
-    "    func loadForRestore(_ reference:",
     "    private func matchesListedFile(",
     "    private func readVerifiedCheckpoint(",
     "    func delete(_ reference:",
@@ -47,10 +52,11 @@ import CryptoKit
 import Darwin
 import Foundation
 
-enum EagleLocalization {
+nonisolated enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
+    static func localized(_ key: String) -> String { key }
 }
-enum CompleteStyleComponent: String {
+nonisolated enum CompleteStyleComponent: String {
     case passcode, card, wallpaper
     var title: String { rawValue }
 }
@@ -67,9 +73,16 @@ final class GuardianStore {
     private let maximumScannedFiles = 64
     private let maximumEncodedCheckpointBytes = 196 * 1024 * 1024
     private let maximumEagerVerificationBytes = 8 * 1024 * 1024
+    private let maximumEagerRefreshBytes = 16 * 1024 * 1024
+    private let maximumEagerRefreshCount = 16
     private var eligibleReferences: [EagleGuardianCheckpointReference] = []
     init(directory: URL) { self.directory = directory }
+    func refreshPending() {}
     func testPruneAfterArchive() { pruneIfNeeded() }
+    var verifiedAcrossScan: Int { eligibleReferences.filter(\.verifiedAtRefresh).count }
+    var verifiedBytesAcrossScan: Int64 {
+        eligibleReferences.filter(\.verifiedAtRefresh).reduce(0) { $0 + $1.fileByteCount }
+    }
 '''
 swift += methods + "\n}\n"
 swift += r'''
@@ -155,12 +168,13 @@ Fixture.require(FileManager.default.fileExists(atPath: written[0].path) &&
                 Fixture.store.additionalCheckpointCount == 1,
                 "prune compared unverified mtime with checkpoint createdAt and removed an original")
 let largeReference = Fixture.store.checkpoints.first { !$0.verifiedAtRefresh }!
-let verifiedLarge = try Fixture.store.loadForRestore(largeReference)
-let verifiedSnapshot = try verifiedLarge.verifiedSnapshot()
+let verifiedLarge = try EagleGuardianRecoveryCodec.readArchive(
+    at: largeReference.url, expected: largeReference.fileStamp)
+let verifiedSnapshot = verifiedLarge.snapshot
 Fixture.require(verifiedSnapshot.passcodeFiles.count == 2 &&
                 verifiedSnapshot.passcodeFiles.allSatisfy { $0.data.count <= 8 * 1024 * 1024 },
                 "large point was not verified when selected")
-Fixture.require(verifiedLarge.snapshotPayload.count > 8 * 1024 * 1024,
+Fixture.require(verifiedLarge.checkpoint.snapshotPayload.count > 8 * 1024 * 1024,
                 "large point did not load on demand")
 
 let smallReference = Fixture.store.checkpoints.first { $0.verifiedAtRefresh }!
@@ -179,7 +193,8 @@ let replacement = try Fixture.makeCheckpoint(
     id: small.id, createdAt: base.addingTimeInterval(30), bytes: 32)
 _ = try Fixture.write(replacement, modifiedAt: base.addingTimeInterval(30))
 var rejectedReplacement = false
-do { _ = try Fixture.store.loadForRestore(smallReference) }
+do { _ = try EagleGuardianRecoveryCodec.readArchive(
+    at: smallReference.url, expected: smallReference.fileStamp) }
 catch { rejectedReplacement = true }
 Fixture.require(rejectedReplacement, "replaced checkpoint changed after listing")
 Fixture.store.refresh()
@@ -219,7 +234,28 @@ Fixture.require(!FileManager.default.fileExists(atPath: smallWritten[0].path) &&
 Fixture.require(smallWritten.dropFirst().allSatisfy {
     FileManager.default.fileExists(atPath: $0.path)
 }, "post-archive prune removed an active small point")
-print("PASS: 12 large Guardian references, bounded sparse rejection, lazy verify, mutation/replacement, and safe small/large pruning")
+let manyRoot = Fixture.root.appendingPathComponent("many", isDirectory: true)
+try FileManager.default.createDirectory(at: manyRoot, withIntermediateDirectories: true)
+let manyStore = GuardianStore(directory: manyRoot)
+var manyWritten: [URL] = []
+for index in 0..<64 {
+    let checkpoint = try Fixture.makeCheckpoint(
+        id: UUID(), createdAt: base.addingTimeInterval(Double(index)),
+        bytes: 1 * 1024 * 1024)
+    manyWritten.append(try Fixture.write(
+        checkpoint, modifiedAt: base.addingTimeInterval(Double(index)), directory: manyRoot))
+}
+manyStore.refresh()
+Fixture.require(manyStore.checkpoints.count == 12 &&
+                manyStore.additionalCheckpointCount == 52,
+                "64 small points were not listed conservatively")
+Fixture.require(manyStore.verifiedAcrossScan <= 16 &&
+                manyStore.verifiedBytesAcrossScan <= 16 * 1024 * 1024,
+                "refresh exceeded eager count or byte budget")
+manyStore.testPruneAfterArchive()
+Fixture.require(manyWritten.allSatisfy { FileManager.default.fileExists(atPath: $0.path) },
+                "refresh/prune deleted an unverified point")
+print("PASS: Guardian 12 large / 64 small references, bounded eager scan and sparse rejection, lazy verify, mutation/replacement, safe pruning")
 '''
 
 with tempfile.TemporaryDirectory(prefix="eagle-guardian-memory-bounds-") as directory:
@@ -228,7 +264,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-guardian-memory-bounds-") as dire
     swift_path.write_text(swift)
     executable = work / "verify"
     subprocess.run([
-        "xcrun", "swiftc", "-swift-version", "5",
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors",
         str(ROOT / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
         str(ROOT / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(swift_path), "-o", str(executable),
