@@ -31,6 +31,9 @@ guardian = "\n".join(declaration(SYSTEM, marker) for marker in (
     "enum EagleIntegrity {",
 ))
 passcode_restore = declaration(STYLES, "    static func restoreSnapshot(_ files:")
+passcode_restore = passcode_restore.replace(
+    "EagleStylePasscodeMutationJournal.shared", "Fixture.journal"
+)
 card_restore = declaration(STYLES, "    static func restoreSnapshot(_ file:")
 card_target = declaration(STYLES, "    private static func cardTarget(forSnapshotPath")
 assert "EagleAccessManager.shared.overwriteFile(target: file.path" in passcode_restore
@@ -53,9 +56,13 @@ enum CompleteStyleEngineError: Error {
     case passcodeVerificationFailed
     case passcodeUnavailable
     case unsafeRecoveryTarget
+    case passcodeSafetyRecordFailed
 }
 enum Fixture {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+    static let journal = EagleStylePasscodeMutationJournal(
+        directory: root.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+    )
     static let allowedPasscode = root.appendingPathComponent("TelephonyUI-15/other-0.png")
     static let roguePasscode = root.appendingPathComponent("rogue-0.png")
     static let allowedCard = root.appendingPathComponent("Cards/wallet.pkpass/cardBackground@2x.png")
@@ -111,6 +118,9 @@ enum CompleteCardStyleEngine {
 swift += card_target + "\n" + card_restore + "\n}\n"
 swift += r'''
 try FileManager.default.createDirectory(
+    at: Fixture.root.appendingPathComponent("EagleCompleteStyles", isDirectory: true),
+    withIntermediateDirectories: true)
+try FileManager.default.createDirectory(
     at: Fixture.allowedPasscode.deletingLastPathComponent(), withIntermediateDirectories: true)
 try FileManager.default.createDirectory(
     at: Fixture.allowedCard.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -164,6 +174,7 @@ do {
     try CompleteCardStyleEngine.restoreSnapshot(accepted.cardFile!)
 } catch { cardRejected = true }
 guard passcodeRejected && cardRejected && Fixture.attempted.isEmpty,
+      try Fixture.journal.load() == .absent,
       try Data(contentsOf: Fixture.roguePasscode) == before,
       try Data(contentsOf: Fixture.rogueCard) == before else {
     print("RED: forged Guardian or Undo target reached a Styles writer")
@@ -198,6 +209,8 @@ let validCard = CompleteStyleFileSnapshot(path: Fixture.allowedCard.path, data: 
 let passcodeCount = try CompletePasscodeStyleEngine.restoreSnapshot([validPasscode])
 Fixture.require(passcodeCount == 1,
                 "legitimate Passcode snapshot was blocked")
+Fixture.require(try! Fixture.journal.load() == .active,
+                "legitimate Passcode write lacked an active mutation receipt")
 try CompleteCardStyleEngine.restoreSnapshot(validCard)
 try CompleteCardStyleEngine.restoreSnapshot(
     CompleteStyleFileSnapshot(path: olderCard.path, data: desired))
@@ -221,6 +234,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-guardian-target-boundary-") as di
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
         str(ROOT / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
+        str(ROOT / app_source_path("EagleAdapters/Styles/EagleStylePasscodeMutationJournal.swift")),
         str(source), "-o", str(binary),
     ], check=True, timeout=120)
     result = subprocess.run([str(binary), str(work)], check=False, timeout=60)
