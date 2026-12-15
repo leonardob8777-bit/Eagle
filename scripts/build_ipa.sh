@@ -64,6 +64,11 @@ if /usr/bin/grep -Fq 'libgrabkernel2.dylib' "$LOAD_COMMANDS"; then
   exit 1
 fi
 
+# Check the product that will be copied into the IPA. Historical preference
+# keys and the bundle identifier stay for existing users, but no Lara binary
+# or manager may become an executable dependency again.
+python3 "$PROJECT_ROOT/scripts/verify_no_lara_runtime_dependency.py" --app "$BUILT_APP"
+
 # An incremental Release build can extract the current intents while skipping
 # their SSU training phase. Generate from this build's metadata, never from an
 # older IPA, so Scenes/Moments retain their English and Spanish shortcuts.
