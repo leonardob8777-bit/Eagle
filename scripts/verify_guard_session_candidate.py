@@ -21,6 +21,10 @@ def main() -> None:
     assert 'strcmp(process, "launchd") == 0 ? 8 : 1' in remote
     assert "rc_ios16_propagate_guard_ast_to_observed_cpu" in remote
     assert "rc_ios16_clear_guard_ast_from_cpu" in remote
+    assert re.search(
+        r"#define\s+RC_IOS16_OFF_THREAD_MACHINE_CPUDATAP\s+0x140\b", remote
+    )
+    assert "ds_kread64(thread + RC_IOS16_OFF_THREAD_MACHINE_CPUDATAP)" in remote
     assert "EagleGuardSessionCandidate.h" not in remote + thread
     assert "EagleGuardReceiptCandidate.h" not in remote + thread
     assert "bool injectguardexc(uint64_t thread, uint64_t code)" in thread

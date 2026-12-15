@@ -19,6 +19,7 @@ typedef struct {
     bool change_identity_after_first;
     bool mismatch_cpu;
     bool change_cpu_after_first;
+    bool stale_thread_cpu_binding;
     int late_mutation_after_writes;
     uint64_t late_mutation_address;
     bool mutated_at_final_identity;
@@ -112,11 +113,21 @@ static bool byte_active(void *context, uint64_t cpu_data, uint64_t *thread) {
     return true;
 }
 
+static bool byte_thread_cpu_data(void *context, uint64_t thread,
+                                 uint64_t *cpu_data) {
+    ByteMock *mock = context;
+    if (thread != mock->plan.thread) return false;
+    *cpu_data = mock->plan.cpu_data +
+        (mock->stale_thread_cpu_binding ? UINT64_C(0x100) : 0);
+    return true;
+}
+
 static const EGOps byte_ops = {
     .read32 = byte_read32, .read64 = byte_read64,
     .read_write_span = byte_span,
     .write32_compare = byte_write32, .write64_compare = byte_write64,
-    .thread_identity = byte_identity, .cpu_active_thread = byte_active
+    .thread_identity = byte_identity, .thread_cpu_data = byte_thread_cpu_data,
+    .cpu_active_thread = byte_active
 };
 
 static void put32(ByteMock *mock, uint64_t address, uint32_t value) {
@@ -277,6 +288,14 @@ static void test_plan_constructor_rejections(void) {
                           mock.plan.cpu_data, mock.plan.guard_code,
                           &without_cpu, &mock));
     assert_empty_plan(&empty);
+
+    without_cpu = byte_ops;
+    without_cpu.thread_cpu_data = NULL;
+    memset(&empty, 0xa5, sizeof(empty));
+    assert(!eg_build_plan(&empty, &layout, mock.plan.thread,
+                          mock.plan.cpu_data, mock.plan.guard_code,
+                          &without_cpu, &mock));
+    assert_empty_plan(&empty);
 }
 
 static void test_legacy_constructor(void) {
@@ -303,6 +322,7 @@ static void test_legacy_constructor(void) {
     mock = make_bytes();
     memcpy(original, mock.bytes, sizeof(original));
     EGOps no_cpu = byte_ops;
+    no_cpu.thread_cpu_data = NULL;
     no_cpu.cpu_active_thread = NULL;
     memset(&built, 0, sizeof(built));
     assert(eg_build_plan(&built, &layout, mock.plan.thread, 0,
@@ -355,6 +375,40 @@ static void test_late_mutation_after_restore_write(bool cpu_field) {
     assert(mock.mutated_at_final_identity);
     assert(receipt.state == EG_UNCERTAIN_RETAINED);
     assert(memcmp(original, mock.bytes, sizeof(original)) != 0);
+}
+
+static void test_stale_thread_cpu_binding_is_rejected(void) {
+    ByteMock mock = make_bytes();
+    EGLayoutOffsets layout = make_layout(true);
+    EGPlan built = {0};
+    // The recorded CPU still reports this thread as active, but the thread
+    // has moved to another cpuData before the plan is constructed.
+    mock.stale_thread_cpu_binding = true;
+    assert(!eg_build_plan(&built, &layout, mock.plan.thread,
+                          mock.plan.cpu_data, mock.plan.guard_code,
+                          &byte_ops, &mock));
+    assert_empty_plan(&built);
+    assert(mock.writes == 0);
+
+    // Capture and Apply each recheck the pair. A migration after Capture
+    // must reject without touching the old CPU or thread fields.
+    mock = make_bytes();
+    EGReceipt receipt = {0};
+    assert(eg_capture(&receipt, &mock.plan, &byte_ops, &mock) == EG_CAPTURE_READY);
+    mock.stale_thread_cpu_binding = true;
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_REJECTED_CLEAN);
+    assert(receipt.state == EG_EMPTY && mock.writes == 0);
+
+    // Migration after Apply cannot authorize Restore against stale cpuData.
+    mock = make_bytes();
+    memset(&receipt, 0, sizeof(receipt));
+    assert(eg_capture(&receipt, &mock.plan, &byte_ops, &mock) == EG_CAPTURE_READY);
+    assert(eg_apply(&receipt, &byte_ops, &mock) == EG_APPLY_VERIFIED);
+    int writes_before_restore = mock.writes;
+    mock.stale_thread_cpu_binding = true;
+    assert(eg_restore(&receipt, &byte_ops, &mock) == EG_UNCERTAIN);
+    assert(receipt.state == EG_UNCERTAIN_RETAINED &&
+           mock.writes == writes_before_restore);
 }
 
 static void test_span_overflow(void) {
@@ -479,6 +533,7 @@ int main(int argc, char **argv) {
     test_reported_success_with_corruption();
     test_late_mutation_after_restore_write(false);
     test_late_mutation_after_restore_write(true);
+    test_stale_thread_cpu_binding_is_rejected();
     test_span_overflow();
     puts("PASS: modern/legacy plan builder, identity, overlapping spans, partial writes and overflow");
     return 0;

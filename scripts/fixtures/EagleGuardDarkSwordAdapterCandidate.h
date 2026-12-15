@@ -9,6 +9,7 @@
 typedef struct {
     uint32_t tro_offset;
     uint32_t ctid_offset;
+    uint32_t thread_cpu_data_offset;
     uint32_t cpu_active_thread_offset;
 } EGDarkSwordOffsets;
 
@@ -73,6 +74,17 @@ static inline bool egds_cpu_active_thread(void *context, uint64_t cpu_data,
     return true;
 }
 
+static inline bool egds_thread_cpu_data(void *context, uint64_t thread,
+                                        uint64_t *cpu_data) {
+    const EGDarkSwordOffsets *offsets = context;
+    uint64_t address = 0, value = 0;
+    if (!offsets || !cpu_data ||
+        !egds_address(thread, offsets->thread_cpu_data_offset, &address) ||
+        !ds_kread_checked(address, &value, sizeof(value)) || !value) return false;
+    *cpu_data = value;
+    return true;
+}
+
 static const EGOps egds_guard_ops = {
     .read32 = egds_read32,
     .read64 = egds_read64,
@@ -80,6 +92,7 @@ static const EGOps egds_guard_ops = {
     .write32_compare = egds_write32,
     .write64_compare = egds_write64,
     .thread_identity = egds_thread_identity,
+    .thread_cpu_data = egds_thread_cpu_data,
     .cpu_active_thread = egds_cpu_active_thread,
 };
 

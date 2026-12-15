@@ -257,6 +257,39 @@ static void test_clean_rejection_blocks_new_candidate_until_detach(void) {
     assert(egs_set_can_teardown(&set));
 }
 
+static void test_ios16_cpu_binding_migration_retains_owner(void) {
+    EGSessionSet set = {0};
+    ByteMock first = make_bytes();
+    ByteMock second;
+    make_launchd_thread(&second, 1);
+    first.plan.modern_layout = second.plan.modern_layout = false;
+    first.plan.reason_address = first.plan.type_address = 0;
+    second.plan.reason_address = second.plan.type_address = 0;
+
+    assert(egs_set_reserve(&set, 1101, first.plan.thread));
+    assert(egs_set_record_handler(&set, 1101, first.plan.thread,
+                                  EGS_HANDLER_ATTACHED));
+    first.stale_thread_cpu_binding = true;
+    assert(egs_set_inject(&set, 1101, &first.plan,
+                          &byte_ops, &first) == EGS_CLEAN_REJECTED);
+    assert(first.writes == 0 && !set.quarantined);
+    assert(!egs_set_reserve(&set, 1101, second.plan.thread));
+    assert(egs_set_release_after_detach(&set, 1101, first.plan.thread, true));
+
+    assert(egs_set_reserve(&set, 1101, second.plan.thread));
+    assert(egs_set_record_handler(&set, 1101, second.plan.thread,
+                                  EGS_HANDLER_ATTACHED));
+    assert(egs_set_inject(&set, 1101, &second.plan,
+                          &byte_ops, &second) == EGS_APPLIED_VERIFIED);
+    int writes_before_restore = second.writes;
+    second.stale_thread_cpu_binding = true;
+    assert(egs_set_restore(&set, 1101, second.plan.thread,
+                            &byte_ops, &second) == EGS_UNCERTAIN);
+    assert(set.quarantined && second.writes == writes_before_restore);
+    assert(!egs_set_release_after_detach(&set, 1101, second.plan.thread, true));
+    assert(!egs_set_reconcile(&set, 1101) && !egs_set_can_teardown(&set));
+}
+
 int main(void) {
     test_modern_cycle_and_stale_owner();
     test_ios16_cpu_cycle();
@@ -268,6 +301,7 @@ int main(void) {
     test_ios16_launchd_eight_receipts();
     test_group_quarantine_after_fifth_thread();
     test_clean_rejection_blocks_new_candidate_until_detach();
+    test_ios16_cpu_binding_migration_retains_owner();
     puts("PASS: EXC_GUARD session owner, iOS16 eight threads, quarantine and handler lifetime");
     return 0;
 }

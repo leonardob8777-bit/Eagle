@@ -108,10 +108,18 @@ static bool cpu_active_thread(void *context, uint64_t cpu_data, uint64_t *thread
     return true;
 }
 
+static bool thread_cpu_data(void *context, uint64_t thread, uint64_t *cpu_data) {
+    Mock *mock = context;
+    if (thread != mock->plan.thread) return false;
+    *cpu_data = mock->plan.cpu_data;
+    return true;
+}
+
 static const EGOps ops = {
     .read32 = read32, .read64 = read64, .read_write_span = read_write_span,
     .write32_compare = write32, .write64_compare = write64,
-    .thread_identity = thread_identity, .cpu_active_thread = cpu_active_thread
+    .thread_identity = thread_identity, .thread_cpu_data = thread_cpu_data,
+    .cpu_active_thread = cpu_active_thread
 };
 
 static Mock make_mock(bool modern, bool cpu) {

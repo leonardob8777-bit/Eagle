@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 static int reads, writes32, writes64, fail_read_at;
-static bool deny_writes, zero_ctid;
+static bool deny_writes, zero_ctid, stale_cpu_binding;
 
 bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
     reads++;
@@ -11,6 +11,8 @@ bool ds_kread_checked(uint64_t address, void *out, uint64_t size) {
     uint64_t value = 0;
     if (address == 0x1020 && size == 8) value = 0x3000;
     else if (address == 0x1028 && size == 4) value = zero_ctid ? 0 : 42;
+    else if (address == 0x1040 && size == 8)
+        value = stale_cpu_binding ? 0x2100 : 0x2000;
     else if (address == 0x2030 && size == 8) value = 0x1000;
     else if (address == 0x4000 && size == 4) value = 0;
     else if (address == 0x4000 && size == 8) value = 0x1122334455667788ULL;
@@ -36,20 +38,32 @@ bool ds_kwrite64_checked_compare(uint64_t address,
 
 static void reset(void) {
     reads = writes32 = writes64 = fail_read_at = 0;
-    deny_writes = zero_ctid = false;
+    deny_writes = zero_ctid = stale_cpu_binding = false;
 }
 
 int main(void) {
     EGDarkSwordOffsets offsets = {
         .tro_offset = 0x20, .ctid_offset = 0x28,
+        .thread_cpu_data_offset = 0x40,
         .cpu_active_thread_offset = 0x30
     };
-    uint64_t tro = 0, ctid = 0, active = 0;
+    uint64_t tro = 0, ctid = 0, cpu_data = 0, active = 0;
     reset();
     assert(egds_guard_ops.thread_identity(&offsets, 0x1000, &tro, &ctid));
     assert(tro == 0x3000 && ctid == 42 && reads == 2);
+    assert(egds_guard_ops.thread_cpu_data(&offsets, 0x1000, &cpu_data));
+    assert(cpu_data == 0x2000 && reads == 3);
     assert(egds_guard_ops.cpu_active_thread(&offsets, 0x2000, &active));
-    assert(active == 0x1000 && reads == 3);
+    assert(active == 0x1000 && reads == 4);
+    reset();
+    stale_cpu_binding = true;
+    assert(egds_guard_ops.thread_cpu_data(&offsets, 0x1000, &cpu_data));
+    assert(cpu_data == 0x2100);
+    reset();
+    offsets.thread_cpu_data_offset = 0;
+    assert(!egds_guard_ops.thread_cpu_data(&offsets, 0x1000, &cpu_data));
+    assert(reads == 0);
+    offsets.thread_cpu_data_offset = 0x40;
     reset();
     zero_ctid = true;
     assert(!egds_guard_ops.thread_identity(&offsets, 0x1000, &tro, &ctid));
