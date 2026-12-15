@@ -126,3 +126,11 @@ desaparecido tras la retirada y antes de la comprobación final. Véase
 [el análisis y las pruebas de limpieza](experiments/eagle-styles-passcode-restore-cleanup-2026-12-15.md).
 Esta corrección no demuestra todavía la restauración física de Styles Passcode
 ni cambia la compatibilidad de iOS 26.
+
+Antes de escribir un tema Passcode de Styles, Eagle relee ahora todas las
+variantes y exige que sus rutas y bytes coincidan con la instantánea guardada
+para Undo. Si la caché cambió durante la preparación o descarga, detiene los
+dígitos sin escribirlos. El preflight reduce esa ventana de carrera; no ofrece
+un bloqueo atómico frente a otra escritura externa entre la última lectura y
+el primer write. El fixture integrado prueba cambio de bytes y aparición de
+una variante nueva antes de Apply.
