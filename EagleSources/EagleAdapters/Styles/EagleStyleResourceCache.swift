@@ -83,9 +83,11 @@ final class EagleStyleResourceCache {
         }
     }
 
-    func clear() {
+    @discardableResult
+    func clear() -> Bool {
         legacyCleared = true
         defaults.set(true, forKey: clearedKey)
+        var complete = true
         let descriptor = directory.path.withCString {
             Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
@@ -94,7 +96,12 @@ final class EagleStyleResourceCache {
                 defer { Darwin.closedir(stream) }
                 var cacheNames = [String]()
                 var stagingNames = [String]()
-                while let entry = Darwin.readdir(stream) {
+                while true {
+                    errno = 0
+                    guard let entry = Darwin.readdir(stream) else {
+                        if errno != 0 { complete = false }
+                        break
+                    }
                     let name = withUnsafePointer(to: &entry.pointee.d_name.0) {
                         String(cString: $0)
                     }
@@ -105,26 +112,43 @@ final class EagleStyleResourceCache {
                     // The directory descriptor stays pinned for both passes.
                     // unlinkat removes files and links without descending into
                     // an unexpected directory at a cache entry name.
-                    _ = name.withCString { Darwin.unlinkat(descriptor, $0, 0) }
+                    if name.withCString({ Darwin.unlinkat(descriptor, $0, 0) }) != 0 && errno != ENOENT {
+                        complete = false
+                    }
                 }
                 for name in stagingNames {
                     let stagingDescriptor = name.withCString {
                         Darwin.openat(descriptor, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                     }
-                    guard stagingDescriptor >= 0 else { continue }
+                    guard stagingDescriptor >= 0 else {
+                        if errno != ENOENT { complete = false }
+                        continue
+                    }
                     for child in ["resource", "sha256"] {
-                        _ = child.withCString { Darwin.unlinkat(stagingDescriptor, $0, 0) }
+                        if child.withCString({ Darwin.unlinkat(stagingDescriptor, $0, 0) }) != 0 && errno != ENOENT {
+                            complete = false
+                        }
                     }
                     Darwin.close(stagingDescriptor)
                     // An unexpected child keeps the directory nonempty, so
                     // this removes only an interrupted migration we own.
-                    _ = name.withCString { Darwin.unlinkat(descriptor, $0, AT_REMOVEDIR) }
+                    if name.withCString({ Darwin.unlinkat(descriptor, $0, AT_REMOVEDIR) }) != 0 && errno != ENOENT {
+                        complete = false
+                    }
                 }
             } else {
+                complete = false
                 Darwin.close(descriptor)
             }
+        } else if errno != ENOENT {
+            complete = false
         }
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            complete = false
+        }
+        return complete
     }
 
     private func isCacheEntryName(_ name: String) -> Bool {

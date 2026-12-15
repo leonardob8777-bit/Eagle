@@ -181,7 +181,7 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             try put(neighbor, at: occupied)
             try put(payload, at: interrupted.appendingPathComponent("resource"))
             try put(Data(hash(payload).utf8), at: interrupted.appendingPathComponent("sha256"))
-            cache.clear()
+            require(!cache.clear(), "clear reported completion with a directory occupant")
             require(cache.verifiedData(for: url, maximumSize: 100) == nil &&
                     cache.verifiedData(for: otherURL, maximumSize: 100) == nil,
                     "clear kept a recognized cache resource")
@@ -197,6 +197,20 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
             try cache.store(Data([7]), for: url)
             require(cache.verifiedData(for: url, maximumSize: 100) == Data([7]),
                     "clear prevented new cache writes")
+        }
+        try scratch(base) { root, defaults in
+            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            try cache.store(payload, for: url)
+            let folder = root.appendingPathComponent("EagleCompleteStyles")
+            try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+            require(!cache.clear(), "clear reported completion after unlink was denied")
+            require(cache.verifiedData(for: url, maximumSize: 100) == payload,
+                    "failed clear damaged the previous cache entry")
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            require(cache.clear(), "retry after restoring directory access failed")
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "retry left the previous cache entry readable")
         }
         for marker in [global, prefix + key(url)] {
             try scratch(base, seed: [marker: "malformed-but-present"]) { root, defaults in

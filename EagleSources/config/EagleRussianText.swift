@@ -1310,6 +1310,8 @@ nonisolated enum EagleRussianText {
         "A design for your Wallet card": "Дизайн для карты Wallet",
         "Restore originals": "Восстановить оригиналы",
         "Clear downloads": "Очистить загрузки",
+        "Downloads not fully cleared": "Не все загрузки удалены",
+        "Some style files could not be removed. Try clearing downloads again.": "Не удалось удалить некоторые файлы стилей. Повторите очистку загрузок.",
         "Restore the originals?": "Восстановить оригиналы?",
         "Restore changes": "Восстановить изменения",
         "Eagle will restore the passcode and card backups and remove the wallpapers added from Styles.": "Eagle восстановит копии код-пароля и карты и удалит обои, добавленные из «Стилей».",

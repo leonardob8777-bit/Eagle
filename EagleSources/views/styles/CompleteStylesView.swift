@@ -136,8 +136,8 @@ private final class CompleteStyleResourceCache {
         disk.remove(url)
     }
 
-    func clear() {
-        disk.clear()
+    func clear() -> Bool {
+        return disk.clear()
     }
 
     private func store(_ data: Data, for url: URL) throws {
@@ -1383,7 +1383,17 @@ final class CompleteStyleManager: ObservableObject {
     }
 
     func clearDownloadedStyles() {
-        CompleteStyleResourceCache.shared.clear()
+        guard CompleteStyleResourceCache.shared.clear() else {
+            EagleNotifications.shared.show(
+                title: EagleLocalization.text(en: "Downloads not fully cleared", es: "No se vaciaron todas las descargas"),
+                message: EagleLocalization.text(
+                    en: "Some style files could not be removed. Try clearing downloads again.",
+                    es: "No se pudieron eliminar algunos archivos de Estilos. Intenta vaciar las descargas de nuevo."
+                ),
+                kind: .error
+            )
+            return
+        }
     }
 
     private func passcodeImages(

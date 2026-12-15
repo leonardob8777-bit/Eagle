@@ -1332,6 +1332,8 @@ nonisolated enum EagleChineseText {
         "A design for your Wallet card": "为你的钱包卡片设计外观",
         "Restore originals": "恢复原始文件",
         "Clear downloads": "清空下载",
+        "Downloads not fully cleared": "下载内容未完全清除",
+        "Some style files could not be removed. Try clearing downloads again.": "部分样式文件无法删除。请再次尝试清空下载内容。",
         "Restore the originals?": "要恢复原始文件吗？",
         "Restore changes": "恢复更改",
         "Eagle will restore the passcode and card backups and remove the wallpapers added from Styles.": "Eagle 将恢复密码和卡片的备份，并移除从样式中添加的壁纸。",

@@ -1308,6 +1308,8 @@ nonisolated enum EagleVietnameseText {
         "A design for your Wallet card": "Thiết kế cho thẻ Wallet của bạn",
         "Restore originals": "Khôi phục bản gốc",
         "Clear downloads": "Xóa bản tải về",
+        "Downloads not fully cleared": "Chưa xóa hết bản tải về",
+        "Some style files could not be removed. Try clearing downloads again.": "Không thể xóa một số tệp Kiểu. Hãy thử xóa bản tải về lần nữa.",
         "Restore the originals?": "Khôi phục bản gốc?",
         "Restore changes": "Khôi phục thay đổi",
         "Eagle will restore the passcode and card backups and remove the wallpapers added from Styles.": "Eagle sẽ khôi phục bản sao lưu mật mã và thẻ, đồng thời gỡ hình nền đã thêm từ Kiểu.",
