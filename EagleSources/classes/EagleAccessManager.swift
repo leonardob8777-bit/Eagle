@@ -369,7 +369,7 @@ final class EagleAccessManager: ObservableObject {
                 globallogger.log("panic cancelled: Prepare session changed")
                 return
             }
-            globallogger.log("writing to read-only memory at kernel base")
+            globallogger.log("attempting to write to read-only memory at kernel base")
             self.prepareEngine.write64(address: base, value: 0xDEADBEEF)
         }
     }
