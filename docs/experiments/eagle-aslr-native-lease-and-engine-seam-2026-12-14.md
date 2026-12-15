@@ -15,6 +15,9 @@ lock de ASLR. La reserva es no bloqueante: si Prepare la posee, ASLR devuelve
 `nil` y Tools muestra estado desconocido o un cambio no comprobado. Si ASLR
 la posee, Prepare se rechaza antes de reiniciar offsets, selección o estado.
 El `defer` libera la reserva tanto en éxito como en fallo de lectura/escritura.
+La configuración de laboratorio `DISABLE_REMOTECALL` omite la reserva de
+Prepare y queda fuera de esta exclusión; el proyecto iOS normal no define esa
+bandera.
 
 No cambió el algoritmo nativo: `getaslrstate` sigue leyendo el flag de
 launchd; `toggleaslr` sigue comparando antes de escribir y leyendo de vuelta.

@@ -880,6 +880,68 @@ de fuentes. El build combinado Release iOS sin firma volvió a terminar con
 código 0 y Mach-O `arm64e`; XPF permaneció enlazado y `libgrabkernel2`
 ausente. No se repitió la suite completa después de ese corte acotado.
 
+## Quinta revisión de estabilidad del 14 de diciembre
+
+La [reserva nativa de ASLR](eagle-aslr-native-lease-and-engine-seam-2026-12-14.md)
+ahora impide que su lectura o cambio se cruce con Prepare en el build iOS
+normal. Si Prepare ya posee la reserva, Tools recibe estado desconocido o
+cambio no verificado. El fixture del adaptador pasó, al igual que las pruebas
+de la reserva y el build aislado `arm64e`. El inventario actual conserva 378
+referencias `ds_*` en 13 archivos fuera del adaptador: este corte no completa
+la sustitución del KRW global.
+
+El [límite de actor de Prepare](eagle-prepare-actor-isolation-audit-2026-12-14.md)
+ya usa el logger Eagle desde el worker con escritura síncrona bajo sus locks;
+la publicación de UI sigue en MainActor. Un fixture del código anterior
+reprodujo `SIGTRAP` con comprobaciones de actor. El código nuevo pasó sin
+avisos de actor, con una entrega visual y 150 carreras entre registro y
+borrado sin divergencia observada. Si el borrado del archivo falla, Eagle
+conserva los registros visibles y muestra error. Si el truncado se realiza
+pero falla su sincronización, el archivo puede quedar vacío aunque la UI se
+conserve; el resultado se trata como fallo. El build aislado Release `arm64e`
+terminó sin los 33 avisos previos.
+
+El [lector Island](eagle-island-readtime-identity-2026-12-14.md) recibe los
+17 hashes de los fotogramas verificados y comprueba los mismos bytes que
+decodifica mediante FD, `openat` y `O_NOFOLLOW`. Rechaza una sustitución por
+otro PNG válido, enlaces y archivos demasiado grandes. El
+[preflight PNG](eagle-island-png-preflight-2026-12-14.md) comprueba firma,
+IHDR y 1200×500 antes de pedir a ImageIO la imagen. Las galerías Island y
+Dock retienen sus paquetes temporales hasta que termina la llamada nativa;
+una prueba optimizada mantuvo el fotograma disponible durante una pausa de
+Apply y comprobó su limpieza al terminar. Pasaron las pruebas enfocadas,
+70 escenarios del paquete Island y la animación en simulador iOS 26.5.
+Este resultado no demuestra Apply ni Restore en un dispositivo.
+
+La [lectura Swift de la caché Island](eagle-island-swift-frame-fd-read-2026-12-14.md)
+también fija el directorio y cada archivo antes de medir, hashear y decodificar.
+Rechaza FIFO, enlaces y sustituciones de ruta con un máximo de 2 MiB por
+fotograma; los 70 casos del paquete y el build aislado `arm64e` pasaron.
+
+El [lector Dock](eagle-dock-readtime-identity-2026-12-15.md) fija cada
+fotograma remoto o importado mediante FD, cabecera y SHA-256 al momento de
+Apply. El recibo por intento limita 16 MiB por frame y 64 MiB en total;
+los estilos incluidos siguen en `imageNamed`. La prueba nativa rechazó PNG
+sustituido, enlaces, FIFO y cabecera enorme; UIKit (81 casos), Store (23+9),
+Apply remoto y estilos internos pasaron tras corregir un caso de 1×1 que la
+revisión encontró. La [lectura del caché Dock](eagle-dock-cache-fd-read-2026-12-15.md)
+también fija el directorio y cada archivo mediante FD, limita 16 MiB por
+frame y 64 MiB por paquete, y rechaza enlaces, FIFO y sustituciones de ruta.
+Pasaron su fixture de 1/17 frames, los 21 casos del contrato inyectado, la
+compilación UIKit y la prueba de identidad nativa. La validación de un cache
+hit sigue siendo síncrona en MainActor; falta medir su latencia máxima en un
+dispositivo.
+
+La [recuperación selectiva de respaldo Island](eagle-island-backup-recovery-recheck-2026-12-14.md)
+vuelve a usar una copia `.previous-...` sólo si el destino canónico falta y
+17 archivos exactos coinciden con el manifiesto. No mueve ni borra esa copia;
+el lector nativo comprueba nuevamente los hashes y ya abre FIFO sin bloqueo.
+Pasaron 70 escenarios anteriores, nueve de recuperación/cancelación, la
+sustitución por otro PNG válido y el flujo Apply/Restore en fixtures. Si el
+destino canónico está ocupado, esta ruta se omite y queda el flujo anterior
+de descarga, que puede mover ese ocupante tras descargar; no se promete
+preservarlo por la nueva recuperación.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor

@@ -199,6 +199,10 @@ func ds_set_progress_callback(_ callback: @escaping (Double) -> Void) {
 var aslrstate = true
 func getaslrstate() -> Bool { true }
 func toggleaslr() -> Int32 { 0 }
+// ASLR's native lease is exercised by verify_aslr_native_lease.py; this
+// Prepare handoff fixture keeps it available without modeling that gate.
+func eagle_rc_lease_begin_operation() -> Bool { true }
+func eagle_rc_lease_end_operation() {}
 struct EagleDarkSwordSandboxTokens: EagleSandboxTokenAccess {
     func tokenAddress(pid: Int32) -> UInt64? { 0x11 }
     func copyToken(pid: Int32) -> String? { "legacy-token" }

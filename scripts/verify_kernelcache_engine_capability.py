@@ -25,7 +25,11 @@ original = subprocess.check_output(
     cwd=ROOT, text=True,
 )
 original_guard = original[original.index("guard ds_is_ready()"):original.index("guard let kcpath")]
-assert "".join(guard.replace("return .failed", "return false").split()) == "".join(original_guard.split()), "DarkSword capture admission changed"
+assert 'EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) exploit, self proc/task, or offsets not ready")' in guard
+guard_for_comparison = guard.replace("return .failed", "return false").replace(
+    "EaglePrepareDiagnosticBridge.shared.log", "globallogger.log"
+)
+assert "".join(guard_for_comparison.split()) == "".join(original_guard.split()), "DarkSword capture admission changed"
 assert capture.index("vn_fileredirect(") < capture.index("EagleKernelCachePublication.publishWithReceipt(")
 
 callsites = [
@@ -177,7 +181,7 @@ fixture = fixture.replace("/* DEFAULT_CAPABILITY */", declaration(core, "nonisol
 fixture = fixture.replace("/* MANAGER_CAPABILITY */", declaration(manager, "var kernelCacheCapture:"))
 fixture = fixture.replace("/* INSTALL_ENGINE */", declaration(manager, "func installPrepareEngine("))
 fixture = fixture.replace("/* FETCH_WRAPPER */", declaration(fetch, "func fetchkcache(capture:"))
-fixture = fixture.replace("/* DARKSWORD_GUARD */", guard.replace("return .failed", "return false"))
+fixture = fixture.replace("/* DARKSWORD_GUARD */", guard_for_comparison)
 
 with tempfile.TemporaryDirectory(prefix="eagle-kcache-capability-") as directory:
     source = Path(directory) / "Checks.swift"
