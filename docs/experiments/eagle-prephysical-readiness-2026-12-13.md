@@ -930,7 +930,12 @@ frame y 64 MiB por paquete, y rechaza enlaces, FIFO y sustituciones de ruta.
 Pasaron su fixture de 1/17 frames, los 21 casos del contrato inyectado, la
 compilación UIKit y la prueba de identidad nativa. La validación de un cache
 hit sigue siendo síncrona en MainActor; falta medir su latencia máxima en un
-dispositivo.
+dispositivo. La auditoría posterior detectó que, tras un cache miss, el hash
+del ZIP, la extracción, validación y publicación de frames también se ejecutan
+en MainActor después del `await` de descarga. La duración no se midió en un
+iPhone; mover solo el cache hit dejaría esa segunda pausa posible. Se requiere
+un worker que conserve cancelación, límites, recibos y commit reversible, con
+medición antes de cambiar Store/UI.
 
 La [recuperación selectiva de respaldo Island](eagle-island-backup-recovery-recheck-2026-12-14.md)
 vuelve a usar una copia `.previous-...` sólo si el destino canónico falta y
