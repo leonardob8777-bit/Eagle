@@ -110,6 +110,7 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/Files/EagleFileItem.swift",
     "EagleCore/Files/EagleFileInformation.swift",
     "EagleCore/Files/EagleFileModels.swift",
+    "EagleCore/Files/EagleFileBrowserReadReservation.swift",
     "EagleCore/Files/EagleFileContent.swift",
     "EagleCore/Files/EagleFileEditor.swift",
     "EagleCore/Files/EagleFileCollection.swift",

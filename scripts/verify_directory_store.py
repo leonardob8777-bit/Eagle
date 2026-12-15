@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-directory-store-") as temporary:
         str(root / "scripts/verify_directory_store.swift"),
         str(root / app_source_path("EagleServices/Files/EagleDirectoryStore.swift")),
         str(root / app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift")),
         str(root / app_source_path("EagleCore/Access/EagleVFSReadAccess.swift")),
         str(root / app_source_path("EagleCore/Files/EagleFileCollection.swift")),
         str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),

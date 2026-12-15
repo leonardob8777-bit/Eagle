@@ -1,13 +1,5 @@
 import Foundation
 
-/// Production binds each browser call to the native Prepare generation captured
-/// before dispatch. Injected engines in file-browser fixtures omit this lease.
-nonisolated struct EagleFileBrowserReadReservation: Sendable {
-    let generation: UInt64
-    let begin: @Sendable (UInt64) -> Bool
-    let end: @Sendable () -> Void
-}
-
 /// The selected engine and its readiness are captured on the main actor before
 /// a file browser read starts. Engines and native reservation callbacks are
 /// Sendable; manager state is not.

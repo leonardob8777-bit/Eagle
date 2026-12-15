@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-clipboard-session-") as temporary
         str(root / "scripts/verify_file_clipboard_session.swift"),
         str(root / app_source_path("EagleAdapters/Files/EagleFileClipboard.swift")),
         str(root / app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift")),
         str(root / app_source_path("EagleCore/Access/EagleVFSReadAccess.swift")),
         str(root / app_source_path("EagleCore/Files/EagleFileModels.swift")),
         str(root / app_source_path("EagleCore/Files/EagleFileItem.swift")),

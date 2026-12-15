@@ -210,6 +210,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-clipboard-actions-") as temporary
         str(source),
         str(root / app_source_path("EagleAdapters/Files/EagleFileClipboard.swift")),
         str(root / app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift")),
         str(root / app_source_path("EagleCore/Access/EagleVFSReadAccess.swift")),
         "-o", str(binary),
     ], cwd=root, check=True, timeout=70)

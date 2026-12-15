@@ -188,6 +188,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-fileview-save-generation-") as te
         str(source),
         str(ROOT / app_source_path("EagleCore/Access/EagleVFSReadAccess.swift")),
         str(ROOT / app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift")),
+        str(ROOT / app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift")),
         str(ROOT / app_source_path("EagleCore/Files/EagleFileEditor.swift")),
         str(ROOT / app_source_path("EagleCore/Files/EagleFileItem.swift")),
         "-o", str(binary),

@@ -19,6 +19,7 @@ def main():
         app_source_path("EagleCore/Preferences/EaglePreferenceTypes.swift"),
         app_source_path("EagleCore/Access/EagleVFSReadAccess.swift"),
         app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift"),
+        app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift"),
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-directory-source-") as temporary:
         work = Path(temporary)
