@@ -727,6 +727,46 @@ dos primeros cambios solo añaden scripts/documentación. La rama aislada del
 recibo compiló Release arm64e sin firma y confirmó que el header candidato no
 se empaqueta. No se generó IPA.
 
+## Segunda revisión de implementación del 14 de diciembre
+
+El [ciclo completo del logger](eagle-diagnostic-full-cycle-gate-2026-12-14.md)
+ejecuta el logger Swift productivo junto con los helpers nativos extraídos.
+Reproduce el duplicado del callback actual. Un callback solo visual evita ese
+duplicado en rotación, captura, borrado y reapertura, pero deja el historial
+dividido si el primer open nativo ocurre después de sustituir `eagle.log`.
+La revisión independiente aprobó el laboratorio y descartó promover esa
+solución parcial. Un sink único sigue pendiente.
+
+El [laboratorio de limpieza `EXC_GUARD`](eagle-guard-cleanup-observation-gate-2026-12-14.md)
+ejecuta los cuerpos productivos extraídos sobre ocho hilos simulados. Cuatro
+fallos inyectados dejan limpieza sin observar; su puerta estricta falla de
+forma intencional. La rama PACIA con `paciaResult=nil` expone una omisión si
+se habilitara, pero su bandera actual permanece en `NO`; no se declaró un
+fallo activo de esa rama. No se cambiaron `RemoteCall.m` ni `thread.m`.
+
+La [prueba de entrada XPF](eagle-xpf-shipped-input-contract-2026-12-14.md)
+enlaza un probe arm64e al dylib incluido y ejecuta una reconstrucción
+histórica en macOS. Esta última abrió B durante A→B→A y abrió una instantánea
+privada de A tras el mismo cambio de nombre. La imagen sintética no produjo
+offsets, y el dylib iOS incluido no se ejecutó. El uso de una instantánea
+necesita aún paridad del binario real, identidad de kernel/build, diario y
+prueba física antes de conectarse a Prepare.
+
+El único cambio productivo de esta segunda revisión está en el
+[creador ZIP](eagle-zip-exclusive-output-2026-12-14.md): abre su temporal con
+creación exclusiva, escribe por el descriptor y comprueba su identidad antes
+de publicar o borrar. Conserva el ZIP almacenado y sus límites ZIP32. Pasaron
+cinco pruebas enfocadas en la rama aislada; sobre la integración pasaron las
+pruebas de streaming, App Decrypt y frontera del archivo. La build Release
+iOS sin firma de la integración terminó con código cero, Mach-O `arm64e`,
+33 advertencias de aislamiento previas y ningún fixture en el bundle. La
+suite **369/369** corresponde a la base anterior a este corte; no se repitió
+tras las pruebas enfocadas y la revisión independiente. La carrera final
+entre `lstat` y `rename` permanece si otro escritor controla el directorio.
+
+No se generó IPA ni se ejecutaron Prepare, Apply, Restore o exportación de una
+app en iPhone en esta revisión. Las ramas originales siguen conservadas.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
