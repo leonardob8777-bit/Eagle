@@ -2,13 +2,13 @@
 """Run the production wallpaper builder in a temporary iOS Simulator."""
 from pathlib import Path
 import json
-import os
 import platform
 import subprocess
 import tempfile
 import uuid
 
 from eagle_project_paths import app_source_path
+from eagle_simulator_fixture_device import shared_simulator
 
 repo = Path(__file__).resolve().parents[1]
 historic_view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory
         "-default-isolation", "MainActor", "-target", f"{platform.machine()}-apple-ios16.0-simulator",
         "-sdk", sdk, *[str(repo / source) for source in sources], "-o", str(binary),
     ], check=True, timeout=60)
-    shared_device = os.environ.get("EAGLE_TEST_SIMULATOR")
+    shared_device = shared_simulator(runtime["identifier"])
     device = shared_device or run(
         "xcrun", "simctl", "create", f"Eagle-Builder-{uuid.uuid4().hex[:8]}",
         device_type, runtime["identifier"]

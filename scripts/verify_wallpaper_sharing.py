@@ -10,6 +10,7 @@ import tempfile
 import uuid
 
 from eagle_project_paths import app_source_path
+from eagle_simulator_fixture_device import shared_simulator
 
 repo = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
@@ -41,7 +42,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:
         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
         *[str(repo / source) for source in sources], "-o", str(binary),
     ], check=True, timeout=60)
-    booted_device = args.device or os.environ.get("EAGLE_TEST_BOOTED_SIMULATOR")
+    booted_device = (
+        args.device or shared_simulator(runtime["identifier"])
+        or os.environ.get("EAGLE_TEST_BOOTED_SIMULATOR")
+    )
     owned_device = booted_device is None
     device = booted_device or run("xcrun", "simctl", "create", f"Eagle-Share-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"])
     try:
