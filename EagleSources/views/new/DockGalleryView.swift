@@ -376,7 +376,8 @@ struct DockGalleryView: View {
                         animated: false,
                         contentMode: .fill,
                         showsRetry: false,
-                        compactPlaceholder: true
+                        compactPlaceholder: true,
+                        thumbnail: true
                     )
                         .aspectRatio(3.6, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))

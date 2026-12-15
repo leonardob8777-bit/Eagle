@@ -74,6 +74,60 @@ enum RemoteMediaGateChecks {
         guard case .failed = loader.state else {
             preconditionFailure("Local symlink was accepted")
         }
-        print("PASS: real Dock art loads; malformed, oversized, wide and symlink previews fail closed")
+
+        // A 20 MP image is intentionally much larger than a grid cell. Its
+        // compressed bytes fit the thumbnail input cap, and ImageIO must
+        // return a bitmap no wider than the grid's 512 px decode limit.
+        let largeContext = CGContext(
+            data: nil, width: 5_000, height: 4_000, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        largeContext.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+        largeContext.fill(CGRect(x: 0, y: 0, width: 5_000, height: 4_000))
+        let largePNG = NSMutableData()
+        let largeDestination = CGImageDestinationCreateWithData(
+            largePNG, "public.png" as CFString, 1, nil
+        )!
+        CGImageDestinationAddImage(largeDestination, largeContext.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(largeDestination))
+        let largeData = largePNG as Data
+        precondition(largeData.count < EagleRemoteMediaValidation.maximumThumbnailBytes)
+        let largeURL = root.appendingPathComponent("large.png")
+        try largeData.write(to: largeURL)
+        await loader.load(largeURL, profile: .thumbnail)
+        guard case .loadedThumbnail(let thumbnail, _) = loader.state,
+              thumbnail.width <= 512, thumbnail.height <= 512 else {
+            preconditionFailure("20 MP grid image was decoded at original size or rejected")
+        }
+        await loader.load(largeURL, profile: .full)
+        guard case .loaded(let fullData, _, _) = loader.state, fullData == largeData else {
+            preconditionFailure("Full preview changed after thumbnail cache population")
+        }
+        await loader.load(largeURL, profile: .thumbnail)
+        guard case .loadedThumbnail(let cachedThumbnail, _) = loader.state,
+              cachedThumbnail.width <= 512, cachedThumbnail.height <= 512 else {
+            preconditionFailure("Full-to-thumbnail profile switch bypassed downsampling")
+        }
+
+        // The full preview may cache a valid source larger than the grid's
+        // 4 MiB input cap. A later thumbnail must reject that cache hit before
+        // attempting any decode at the original resolution.
+        var paddedData = largeData
+        paddedData.append(Data(repeating: 0, count:
+            EagleRemoteMediaValidation.maximumThumbnailBytes + 1 - largeData.count))
+        precondition(EagleRemoteMediaValidation.imageDataIsWithinLimit(paddedData))
+        let paddedURL = root.appendingPathComponent("full-only.png")
+        try paddedData.write(to: paddedURL)
+        await loader.load(paddedURL, profile: .full)
+        guard case .loaded = loader.state else {
+            preconditionFailure("Valid full preview was rejected")
+        }
+        await loader.load(paddedURL, profile: .thumbnail)
+        guard case .failed = loader.state else {
+            preconditionFailure("Oversized full cache entry bypassed thumbnail input cap")
+        }
+
+        print("PASS: remote media gate and 20 MP thumbnail downsample; full cache cannot bypass 4 MiB grid cap")
     }
 }

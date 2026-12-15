@@ -22,6 +22,7 @@ extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner,
         contentMode: ContentMode = .fill,
         showsRetry: Bool = true,
         compactPlaceholder: Bool = false,
+        thumbnail: Bool = false,
         background: Color = Color(uiColor: .tertiarySystemFill),
         presentationMotion: Bool = false,
         onReady: ((Bool) -> Void)? = nil
@@ -32,6 +33,7 @@ extension EagleRemoteMediaPreview where LoadingIndicator == EagleRainbowSpinner,
             contentMode: contentMode,
             showsRetry: showsRetry,
             compactPlaceholder: compactPlaceholder,
+            thumbnail: thumbnail,
             background: background,
             presentationMotion: presentationMotion,
             onReady: onReady,
@@ -81,6 +83,38 @@ def expected_preview(public):
     return source
 
 
+def without_grid_thumbnail(preview):
+    """Project the new grid-only decode path out of the public view comparison."""
+    for current, previous in (
+        ("    var thumbnail = false\n", ""),
+        ('''                case .loadedThumbnail(let image, _):
+                    Image(uiImage: UIImage(cgImage: image))
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .modifier(imageMotion(presentationMotion && shouldLoad))
+                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+''', ""),
+        (r'.task(id: "\(url?.absoluteString ?? "missing")-\(retryID)-\(shouldLoad)-\(thumbnail)")',
+         r'.task(id: "\(url?.absoluteString ?? "missing")-\(retryID)-\(shouldLoad)")'),
+        ('''            await loader.load(
+                url, profile: thumbnail ? .thumbnail : .full, forceRefresh: retryID > 0
+            )''', "            await loader.load(url, forceRefresh: retryID > 0)"),
+        ('''            switch loader.state {
+            case .loaded, .loadedThumbnail:
+                onReady?(true)
+            case .loading, .failed:
+                onReady?(false)
+            }''', '''            if case .loaded = loader.state {
+                onReady?(true)
+            } else {
+                onReady?(false)
+            }'''),
+        ("        case .loaded, .loadedThumbnail: return 1", "        case .loaded: return 1"),
+    ):
+        preview = replace_counted(preview, current, previous)
+    return preview
+
+
 def verify_sources(repo, public=None):
     if public is None:
         public = subprocess.run(
@@ -89,8 +123,12 @@ def verify_sources(repo, public=None):
         ).stdout
     owned = (repo / OWNED_PATH).read_text()
     composition = (repo / GALLERY_PATH).read_text()
-    assert owned == expected_preview(public), "Owned preview rendering/lifecycle differs from public projection"
+    assert without_grid_thumbnail(owned) == expected_preview(public), (
+        "Full preview rendering/lifecycle differs from public projection"
+    )
     assert composition == EXPECTED_COMPOSITION, "Preview defaults or dependency binding changed"
+    grid = (repo / app_source_path("views/new/DockGalleryView.swift")).read_text()
+    assert "compactPlaceholder: true,\n                        thumbnail: true" in grid
     shell = (repo / app_source_path("views/new/EagleAppShellView.swift")).read_text()
     for section in ("access", "customize"):
         assert shell.count(

@@ -19,6 +19,7 @@ struct EagleRemoteMediaPreview<LoadingIndicator: View, ImageMotion: ViewModifier
     var contentMode: ContentMode = .fill
     var showsRetry = true
     var compactPlaceholder = false
+    var thumbnail = false
     var background = Color(uiColor: .tertiarySystemFill)
     var presentationMotion = false
     var onReady: ((Bool) -> Void)? = nil
@@ -46,6 +47,12 @@ struct EagleRemoteMediaPreview<LoadingIndicator: View, ImageMotion: ViewModifier
                     loadingView
                 case .loaded(let data, let mimeType, let contentID):
                     loadedView(data: data, mimeType: mimeType, contentID: contentID)
+                case .loadedThumbnail(let image, _):
+                    Image(uiImage: UIImage(cgImage: image))
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .modifier(imageMotion(presentationMotion && shouldLoad))
+                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 case .failed:
                     unavailableView
                 }
@@ -65,7 +72,7 @@ struct EagleRemoteMediaPreview<LoadingIndicator: View, ImageMotion: ViewModifier
             EagleRemoteMediaLoader.clearCache()
             if !shouldLoad { loader.release() }
         }
-        .task(id: "\(url?.absoluteString ?? "missing")-\(retryID)-\(shouldLoad)") {
+        .task(id: "\(url?.absoluteString ?? "missing")-\(retryID)-\(shouldLoad)-\(thumbnail)") {
             guard shouldLoad else {
                 loader.release()
                 return
@@ -75,11 +82,14 @@ struct EagleRemoteMediaPreview<LoadingIndicator: View, ImageMotion: ViewModifier
                 return
             }
             onReady?(false)
-            await loader.load(url, forceRefresh: retryID > 0)
+            await loader.load(
+                url, profile: thumbnail ? .thumbnail : .full, forceRefresh: retryID > 0
+            )
             guard !Task.isCancelled else { return }
-            if case .loaded = loader.state {
+            switch loader.state {
+            case .loaded, .loadedThumbnail:
                 onReady?(true)
-            } else {
+            case .loading, .failed:
                 onReady?(false)
             }
         }
@@ -110,7 +120,7 @@ struct EagleRemoteMediaPreview<LoadingIndicator: View, ImageMotion: ViewModifier
     private var previewPhase: Int {
         switch loader.state {
         case .loading: return 0
-        case .loaded: return 1
+        case .loaded, .loadedThumbnail: return 1
         case .failed: return 2
         }
     }
