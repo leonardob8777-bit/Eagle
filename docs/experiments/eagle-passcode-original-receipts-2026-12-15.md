@@ -73,3 +73,11 @@ Styles o una versión histórica los cambió antes. No se creó un puente con
 procedencia suficiente para declarar un original de fábrica. La
 publicación atómica fue probada ante fallos de proceso, no ante pérdida de
 energía ni en el contenedor real de iOS.
+
+## Aclaración de Restore directo
+
+La vista Passcode ahora describe su acción como restaurar las imágenes
+guardadas y avisa que, si Styles ya estaba activo cuando se hicieron las
+copias directas, puede reaparecer ese tema. Solo cambian el texto de la vista
+y sus traducciones; `restoreAll`, sus lecturas y escrituras permanecen iguales.
+La aclaración no convierte una copia histórica en un original de fábrica.
