@@ -304,18 +304,27 @@ def verify_passcode_cleanup_source(root):
     manager = declaration(current, "    func restoreOriginals()")
     assert manager.index("try CompleteStyleRecoveryReads.validateLatestUndo()") < manager.index("        Task {")
     assert manager.index("catch let error as EagleStyleRecoveryReadError") < manager.index(
+        "catch CompleteStyleEngineError.passcodeOriginalCleanupFailed"
+    ) < manager.index(
         "results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))"
     ) < manager.index("CompleteCardStyleEngine.restoreOriginal()")
+    assert "passcodeCleanupUncertain = true" in manager
+    assert "if passcodeCleanupUncertain {" in manager
+    assert "message: resultMessage" in manager
     assert manager.index("CompleteCardStyleEngine.restoreOriginal()") < manager.index(
         "CompleteWallpaperStyleEngine.removeTrackedDescriptors"
     )
     assert manager.index("let failed = results.contains { $0.state == .failed }") < manager.index(
         "if !failed {"
     ) < manager.index("CompleteStyleUndoStore.shared.clear()")
-    english = "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style."
-    assert english in current
+    messages = (
+        "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
+        "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
+    )
+    assert all(message in current for message in messages)
     for language in ("Chinese", "Russian", "Vietnamese"):
-        assert f'"{english}":' in (root / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
+        translations = (root / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
+        assert all(f'"{message}":' in translations for message in messages)
 
 
 VALIDATE_GUARD = '''        do {

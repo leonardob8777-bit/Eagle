@@ -70,8 +70,8 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
         case .passcodeOriginalCleanupFailed:
             return EagleLocalization.text(
-                en: "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style.",
-                es: "Se restauraron las imágenes de los números, pero Eagle no pudo verificar la eliminación del respaldo de Estilos. Reintenta Restaurar originales en Estilos antes de aplicar otro estilo."
+                en: "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
+                es: "Eagle verificó las imágenes restauradas de los números, pero no pudo confirmar el estado del registro de recuperación de Estilos. No apliques otro estilo ni repitas Restaurar hasta revisar este estado."
             )
         case .cardUnavailable:
             return EagleLocalization.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
@@ -1523,6 +1523,7 @@ final class CompleteStyleManager: ObservableObject {
         Task {
             defer { passcodeReservation.release() }
             var results: [CompleteStyleComponentResult] = []
+            var passcodeCleanupUncertain = false
 
             do {
                 let restored = try CompletePasscodeStyleEngine.restoreOriginals()
@@ -1541,6 +1542,13 @@ final class CompleteStyleManager: ObservableObject {
                 )
                 isWorking = false
                 return
+            } catch CompleteStyleEngineError.passcodeOriginalCleanupFailed {
+                passcodeCleanupUncertain = true
+                results.append(.init(
+                    component: .passcode,
+                    state: .failed,
+                    detail: CompleteStyleEngineError.passcodeOriginalCleanupFailed.localizedDescription
+                ))
             } catch {
                 results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))
             }
@@ -1586,13 +1594,22 @@ final class CompleteStyleManager: ObservableObject {
                 ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
                 : EagleLocalization.text(en: "Originals restored", es: "Originales restaurados")
             isWorking = false
+            let resultMessage: String
+            if passcodeCleanupUncertain {
+                resultMessage = EagleLocalization.text(
+                    en: "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
+                    es: "Se restauraron las imágenes de los números, pero el estado del registro de recuperación de Estilos es incierto. Detén los cambios de Estilos hasta revisar este estado. Los resultados de Tarjeta y fondos aparecen abajo."
+                )
+            } else if failed {
+                resultMessage = EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+            } else {
+                resultMessage = EagleLocalization.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios.")
+            }
             lastResult = CompleteStyleRunResult(
                 title: failed
                     ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
                     : EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
-                message: failed
-                    ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
-                    : EagleLocalization.text(en: "Eagle restored the available backups. You can restart the interface to see every change.", es: "Eagle restauró los respaldos disponibles. Puedes reiniciar la interfaz para ver todos los cambios."),
+                message: resultMessage,
                 components: results
             )
             _ = PosterBoardWriter.refreshCollections()
@@ -1874,8 +1891,9 @@ enum CompletePasscodeStyleEngine {
             do {
                 try CompletePasscodeOriginalStore.shared.clear()
             } catch {
-                // Digit writes already passed readback. Keep the recovery
-                // record and Undo, and let Card/wallpaper restoration continue.
+                // Digit writes already passed readback. The record may have
+                // been removed; keep Undo and report uncertain cleanup while
+                // Card and wallpaper restoration continue.
                 throw CompleteStyleEngineError.passcodeOriginalCleanupFailed
             }
             return true

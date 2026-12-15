@@ -415,6 +415,9 @@ import Foundation
         for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
         require(!manager.isWorking && manager.lastResult?.title == "Restore incomplete",
                 "post-effect cleanup failure did not produce a partial Styles result")
+        require(manager.lastResult?.message ==
+                "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.",
+                "partial Styles result suggested a blind retry or hid uncertain cleanup")
         let components = manager.lastResult?.components ?? []
         require(components.count == 3 && components[0].component == .passcode && components[0].state == .failed &&
                 components[1].component == .card && components[1].state == .applied &&
