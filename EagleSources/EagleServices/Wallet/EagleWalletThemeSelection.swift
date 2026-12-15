@@ -33,6 +33,17 @@ struct EagleWalletThemeSelection {
         return id
     }
 
+    /// The gallery opened without a card may label a theme active only when
+    /// there is exactly one possible card. With several cards, an active ID
+    /// belongs to a specific card and must not imply a global selection.
+    func activeThemeID(
+        forOnlyCardIn cards: [EagleWalletCard],
+        currentArtwork: (EagleWalletCard) -> Data?
+    ) -> String? {
+        guard cards.count == 1, let card = cards.first else { return nil }
+        return activeThemeID(for: card, currentArtwork: currentArtwork(card))
+    }
+
     func markApplied(_ themeID: String, to card: EagleWalletCard, artwork: Data) {
         guard EagleWalletTheme.contains(themeID) else { return }
         var records = activeRecords()

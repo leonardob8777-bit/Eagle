@@ -358,7 +358,11 @@ struct CardView: View {
             } else {
                 CardThemeGalleryView(
                     currentImage: cards.count == 1 ? previewimg(for: cards[0]) : nil,
-                    activeThemeID: activeThemeIDs.count == 1 ? activeThemeIDs.first : nil,
+                    activeThemeID: themeSelection.activeThemeID(forOnlyCardIn: cards) { card in
+                        fileAccess.readCompletePreferLocal(
+                            path: card.imgpath, maximumSize: 16 * 1024 * 1024
+                        )
+                    },
                     hasOriginalBackup: false,
                     initialThemeID: session.initialThemeID,
                     // Wait for this sheet to finish closing before applying or
