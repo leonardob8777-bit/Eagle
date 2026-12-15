@@ -1200,31 +1200,69 @@ final class EagleSceneManager: ObservableObject {
 
     private func hasRequiredAccess(for scene: EagleScene) -> Bool {
         if scene.selectedPartCount > 0, !EagleAccessManager.shared.sbxready { return false }
+        let version = ProcessInfo.processInfo.operatingSystemVersion
         let needsProtectedLiveAccess = scene.dockCapacity != nil ||
             !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil ||
-            scene.islandAura != nil || scene.dockAura != nil
+            auraCanAttempt(scene, component: .islandAura, version: version) ||
+            auraCanAttempt(scene, component: .dockAura, version: version)
         if needsProtectedLiveAccess, !EagleAccessManager.shared.dsready { return false }
         return true
     }
 
+    private func auraCanAttempt(
+        _ scene: EagleScene,
+        component: EagleSceneComponent,
+        version: OperatingSystemVersion
+    ) -> Bool {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else { return false }
+        switch component {
+        case .islandAura:
+            guard let profile = scene.islandAura else { return false }
+            return EagleFeaturePolicy.allowsSceneAura(
+                profile.mode, target: .island, operatingSystemVersion: version
+            ) && EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
+        case .dockAura:
+            guard let profile = scene.dockAura else { return false }
+            return EagleFeaturePolicy.allowsSceneAura(
+                profile.mode, target: .dock, operatingSystemVersion: version
+            )
+        default:
+            return false
+        }
+    }
+
+    private func queuedResult(
+        for component: EagleSceneComponent,
+        in scene: EagleScene,
+        version: OperatingSystemVersion
+    ) -> EagleSceneComponentResult {
+        let unavailableAura = (component == .islandAura || component == .dockAura) &&
+            !auraCanAttempt(scene, component: component, version: version)
+        return EagleSceneComponentResult(
+            component: component,
+            state: unavailableAura ? .skipped : .pending,
+            detail: unavailableAura
+                ? EagleLocalization.text(
+                    en: "Aura is unavailable for this iOS version, feature channel, or Island hardware. Nothing was sent.",
+                    es: "Aura no está disponible para esta versión de iOS, canal o hardware Island. No se envió nada."
+                )
+                : EagleLocalization.text(
+                    en: "Waiting for one explicit Prepare attempt.",
+                    es: "Esperando un intento explícito de Preparar."
+                )
+        )
+    }
+
     private func queuePending(_ scene: EagleScene, components: [EagleSceneComponent]) {
         persistPendingScene(scene)
+        let version = ProcessInfo.processInfo.operatingSystemVersion
         lastRun = EagleSceneRunReport(
             id: UUID(),
             sceneID: scene.id,
             sceneName: scene.localizedName,
             startedAt: Date(),
             finishedAt: nil,
-            results: components.map {
-                EagleSceneComponentResult(
-                    component: $0,
-                    state: .pending,
-                    detail: EagleLocalization.text(
-                        en: "Waiting for one explicit Prepare attempt.",
-                        es: "Esperando un intento explícito de Preparar."
-                    )
-                )
-            }
+            results: components.map { queuedResult(for: $0, in: scene, version: version) }
         )
         persistLastRun()
     }

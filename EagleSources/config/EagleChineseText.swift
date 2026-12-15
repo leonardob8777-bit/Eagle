@@ -235,6 +235,7 @@ nonisolated enum EagleChineseText {
         "Acid Green": "酸性绿",
         "Aura Studio caught a system exception and stopped without reporting success.": "光环工作室捕获到系统异常并已停止，未报告为成功。",
         "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.": "光环工作室目前面向已验证的 iOS 17 和 18 SpringBoard 界面。",
+        "Aura is unavailable for this iOS version, feature channel, or Island hardware. Nothing was sent.": "此 iOS 版本、功能通道或灵动岛硬件不支持光环。未发送任何更改。",
         "Aura Studio detected a stale surface selection and sent nothing to SpringBoard. Reopen Aura Studio and choose Dock again.": "光环工作室检测到过期的界面选择，未向 SpringBoard 发送任何内容。请重新打开光环工作室并再次选择程序坞。",
         "Aura Studio is safety locked after the previous unverified attempt. Export the report, fully close Eagle, and reopen it before testing again.": "由于上次尝试未通过验证，光环工作室已安全锁定。请导出报告，彻底关闭 Eagle 并重新打开后再测试。",
         "Aura Studio is still finishing the previous system update.": "光环工作室仍在完成上一次系统更新。",

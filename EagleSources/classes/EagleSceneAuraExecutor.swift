@@ -54,15 +54,7 @@ final class EagleSceneAuraExecutor {
         let component = target.component
         let version = ProcessInfo.processInfo.operatingSystemVersion
 
-        guard manager.dsready else {
-            return result(
-                component,
-                .pending,
-                en: "Waiting for Prepare access.",
-                es: "Esperando que prepares el acceso."
-            )
-        }
-        guard version.majorVersion == 17 || version.majorVersion == 18 else {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
             return result(
                 component,
                 .skipped,
@@ -98,6 +90,14 @@ final class EagleSceneAuraExecutor {
                 .skipped,
                 en: "Tint is not available for Dock Aura; the saved Dock profile was not sent.",
                 es: "Color no está disponible para Dock Aura; el perfil guardado no fue enviado."
+            )
+        }
+        guard manager.dsready else {
+            return result(
+                component,
+                .pending,
+                en: "Waiting for Prepare access.",
+                es: "Esperando que prepares el acceso."
             )
         }
 

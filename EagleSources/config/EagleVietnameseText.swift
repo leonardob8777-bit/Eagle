@@ -212,6 +212,7 @@ nonisolated enum EagleVietnameseText {
         "Acid Green": "Xanh axit",
         "Aura Studio caught a system exception and stopped without reporting success.": "Aura Studio đã bắt được một ngoại lệ hệ thống và dừng lại mà không báo thành công.",
         "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.": "Aura Studio hiện nhắm đến các bề mặt SpringBoard đã xác minh trên iOS 17 và 18.",
+        "Aura is unavailable for this iOS version, feature channel, or Island hardware. Nothing was sent.": "Aura không khả dụng với phiên bản iOS, kênh tính năng hoặc phần cứng Dynamic Island này. Không có thay đổi nào được gửi.",
         "Aura Studio detected a stale surface selection and sent nothing to SpringBoard. Reopen Aura Studio and choose Dock again.": "Aura Studio phát hiện lựa chọn bề mặt đã cũ và không gửi gì đến SpringBoard. Hãy mở lại Aura Studio và chọn Dock lần nữa.",
         "Aura Studio is safety locked after the previous unverified attempt. Export the report, fully close Eagle, and reopen it before testing again.": "Aura Studio bị khóa an toàn sau lần thử chưa xác minh trước đó. Hãy xuất báo cáo, đóng hẳn Eagle và mở lại trước khi thử tiếp.",
         "Aura Studio is still finishing the previous system update.": "Aura Studio vẫn đang hoàn tất bản cập nhật hệ thống trước đó.",
