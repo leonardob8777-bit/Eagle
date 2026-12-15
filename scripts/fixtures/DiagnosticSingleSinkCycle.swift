@@ -63,6 +63,20 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
                      "clear left an old UI line: \(message)")
     }
 
+    static func waitForDisk(_ expected: [String], at url: URL) throws {
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            let lines = try text(url).components(separatedBy: .newlines)
+            if expected.allSatisfy({ line in lines.filter { $0 == line }.count == 1 }) {
+                return
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        let lines = try text(url).components(separatedBy: .newlines)
+        precondition(expected.allSatisfy({ line in lines.filter { $0 == line }.count == 1 }),
+                     "UI received stdout/stderr before the file did")
+    }
+
     static func main() throws {
         let mode = CommandLine.arguments[1]
         let directory = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
@@ -237,7 +251,17 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         waitForUI("before-clear", logger: logger)
         waitForUI("captured-stdout", logger: logger)
         waitForUI("captured-stderr", logger: logger)
+        let beforeClearLines = ["(ds) before-clear", "(utils) utils-before-clear",
+                                "captured-stdout", "captured-stderr"]
+        try waitForDisk(beforeClearLines, at: current)
         logger.stopcapture()
+        logger.flushToDisk()
+        precondition(sinkUncertain() == 0,
+                     "pre-clear file synchronization failed")
+        let persistedBeforeClear = try text(current).components(separatedBy: .newlines)
+        precondition(beforeClearLines.allSatisfy { line in
+            persistedBeforeClear.filter { $0 == line }.count == 1
+        }, "stdout/stderr records were not persisted exactly once before clear")
         logger.clear()
         logger.log("swift-after-clear")
         callNative("after-clear")
