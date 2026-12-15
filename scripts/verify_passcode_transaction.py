@@ -24,6 +24,7 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
 enum CompleteStyleEngineError: Error {
     case undoPreparationFailed(String), undoWriteFailed(String), passcodeUnavailable
     case passcodeVerificationFailed, passcodeTargetsIncomplete, incompletePasscode
+    case passcodePackageTooLarge
     case passcodeWriteFailed(String), passcodeOriginalBackupFailed, passcodeRecoveryUnverified
 }
 struct CompleteStyleFileSnapshot { let path: String; let data: Data }
@@ -68,6 +69,7 @@ final class EagleAccessManager {
     }
 }
 enum Engine {
+    static let maximumPasscodeImageBytes = 8 * 1024 * 1024
     static var targets: [String: [String]] = [:]
     static func basePath() -> String? { "/fake-cache" }
     static func targetPaths(in: String) -> [String: [String]] { targets }
@@ -112,6 +114,13 @@ if let scenario = CommandLine.arguments.dropFirst().first {
     case "empty-image":
         var invalid = images; invalid["5"] = Data()
         mustThrow { _ = try Engine.apply(images: invalid, rollbackFiles: snapshots) }
+    case "oversize-image":
+        var invalid = images
+        invalid["5"] = Data(repeating: 1, count: Engine.maximumPasscodeImageBytes + 1)
+        do {
+            _ = try Engine.apply(images: invalid, rollbackFiles: snapshots)
+            fatalError("Accepted oversized passcode image")
+        } catch CompleteStyleEngineError.passcodePackageTooLarge {}
     case "empty-original":
         mustThrow { _ = try Engine.apply(images: images, rollbackFiles: emptyOriginal) }
     case "duplicate-original":

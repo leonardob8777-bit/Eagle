@@ -1126,6 +1126,7 @@ nonisolated enum EagleVietnameseText {
         "The page exceeded the safe call budget before mutation.": "Trang đã vượt giới hạn lệnh an toàn trước khi thay đổi.",
         "The passcode cache was not found on this iPhone.": "Không tìm thấy bộ nhớ đệm mật mã trên iPhone này.",
         "The passcode theme does not contain all ten digits.": "Chủ đề mật mã không có đủ mười chữ số.",
+        "This passcode theme is too large or contains too many files to process safely.": "Chủ đề mã khóa này quá lớn hoặc có quá nhiều tệp để xử lý an toàn.",
         "The previous design was recovered": "Đã khôi phục thiết kế trước đó",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "Không thể xác minh kết quả được bảo vệ. Hãy đóng hẳn Eagle, mở lại, quay về đúng trang đó và dùng Khôi phục.",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Không thể xác minh kết quả được bảo vệ. Sẽ không thử lại. Hãy đóng hẳn Eagle, mở lại, quay về đúng trang đó và dùng Gỡ.",

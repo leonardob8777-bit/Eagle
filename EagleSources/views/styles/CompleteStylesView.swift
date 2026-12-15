@@ -26,6 +26,7 @@ private struct CompleteStyleCachedResource: Sendable {
 private enum CompleteStyleEngineError: LocalizedError {
     case badDownload
     case incompletePasscode
+    case passcodePackageTooLarge
     case passcodeTargetsIncomplete
     case passcodeUnavailable
     case passcodeWriteFailed(String)
@@ -48,6 +49,11 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(en: "One of the style assets could not be downloaded.", es: "No se pudo descargar uno de los recursos del estilo.")
         case .incompletePasscode:
             return EagleLocalization.text(en: "The passcode theme does not contain all ten digits.", es: "El tema del código no contiene los diez números.")
+        case .passcodePackageTooLarge:
+            return EagleLocalization.text(
+                en: "This passcode theme is too large or contains too many files to process safely.",
+                es: "Este tema del código es demasiado grande o contiene demasiados archivos para procesarlo de forma segura."
+            )
         case .passcodeTargetsIncomplete:
             return EagleLocalization.text(en: "Eagle found the passcode cache, but not all ten system digits.", es: "Eagle encontró la caché del código, pero no los diez números del sistema.")
         case .passcodeUnavailable:
@@ -1459,6 +1465,7 @@ final class CompleteStyleManager: ObservableObject {
 @MainActor
 enum CompletePasscodeStyleEngine {
     private static let telephonyOptions = (8...15).reversed().map { "TelephonyUI-\($0)" }
+    private static let maximumPasscodeImageBytes = 8 * 1024 * 1024
 
     static func basePath() -> String? {
         for version in telephonyOptions {
@@ -1471,7 +1478,28 @@ enum CompletePasscodeStyleEngine {
     }
 
     static func images(from data: Data) throws -> [String: Data] {
-        let archive = try ZipArchive(data: data)
+        guard data.count <= 50 * 1024 * 1024 else {
+            throw CompleteStyleEngineError.passcodePackageTooLarge
+        }
+        let archive: ZipArchive
+        do {
+            archive = try ZipArchive(
+                data: data,
+                log: CurrentArchiveDiagnostics.log,
+                maximumEntries: 4096
+            )
+        } catch ZipError.corruptArchive(let reason)
+            where reason == "ZIP entry count exceeds the import limit" {
+            throw CompleteStyleEngineError.passcodePackageTooLarge
+        }
+        var expandedBytes: UInt64 = 0
+        for entry in archive.entries {
+            let (next, overflow) = expandedBytes.addingReportingOverflow(entry.uncompressedSize)
+            guard !overflow, next <= 128 * 1024 * 1024 else {
+                throw CompleteStyleEngineError.passcodePackageTooLarge
+            }
+            expandedBytes = next
+        }
         var result: [String: Data] = [:]
 
         for entry in archive.entries where !entry.isDirectory {
@@ -1480,6 +1508,9 @@ enum CompletePasscodeStyleEngine {
             guard !lower.contains("__macosx/"),
                   ["png", "jpg", "jpeg"].contains((path as NSString).pathExtension.lowercased()),
                   let digit = digit(in: lower) else { continue }
+            guard entry.uncompressedSize <= UInt64(maximumPasscodeImageBytes) else {
+                throw CompleteStyleEngineError.passcodePackageTooLarge
+            }
             result[digit] = try archive.extract(entry)
         }
 
@@ -1554,6 +1585,9 @@ enum CompletePasscodeStyleEngine {
         guard hasAllDigits(targets) else { throw CompleteStyleEngineError.passcodeTargetsIncomplete }
         guard (0...9).allSatisfy({ images[String($0)]?.isEmpty == false }) else {
             throw CompleteStyleEngineError.incompletePasscode
+        }
+        guard images.values.allSatisfy({ $0.count <= maximumPasscodeImageBytes }) else {
+            throw CompleteStyleEngineError.passcodePackageTooLarge
         }
 
         guard rollbackFiles.allSatisfy({ !$0.path.isEmpty && !$0.data.isEmpty }),

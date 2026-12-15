@@ -1151,6 +1151,7 @@ nonisolated enum EagleChineseText {
         "The page exceeded the safe call budget before mutation.": "修改前页面超出了安全调用预算。",
         "The passcode cache was not found on this iPhone.": "此 iPhone 上未找到密码缓存。",
         "The passcode theme does not contain all ten digits.": "该密码主题不包含全部十个数字。",
+        "This passcode theme is too large or contains too many files to process safely.": "此密码主题过大或包含过多文件，无法安全处理。",
         "The previous design was recovered": "已恢复之前的设计",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "无法验证受保护的结果。请彻底关闭 Eagle 并重新打开，返回同一页面后使用“恢复”。",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "无法验证受保护的结果，不会自动重试。请彻底关闭 Eagle 并重新打开，返回同一页面后使用“移除”。",

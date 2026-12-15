@@ -1129,6 +1129,7 @@ nonisolated enum EagleRussianText {
         "The page exceeded the safe call budget before mutation.": "Страница превысила безопасный лимит вызовов до изменения.",
         "The passcode cache was not found on this iPhone.": "Кэш код-пароля не найден на этом iPhone.",
         "The passcode theme does not contain all ten digits.": "Тема код-пароля содержит не все десять цифр.",
+        "This passcode theme is too large or contains too many files to process safely.": "Эта тема код-пароля слишком велика или содержит слишком много файлов для безопасной обработки.",
         "The previous design was recovered": "Прежний дизайн восстановлен",
         "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.": "Защищённый результат не удалось проверить. Полностью закройте Eagle, откройте снова, вернитесь на ту же страницу и нажмите «Восстановить».",
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Защищённый результат не удалось проверить. Повтор не начнётся. Полностью закройте Eagle, откройте снова, вернитесь на ту же страницу и нажмите «Удалить».",
