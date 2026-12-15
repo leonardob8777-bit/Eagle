@@ -8,8 +8,10 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 engine = view.split("enum CompleteWallpaperStyleEngine {", 1)[1].split("\nstruct CompleteStylesView: View {", 1)[0]
-assert "forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })" in view
-assert "if !failed {\n                wallpaperPathStorage.clear()" in view
+restore = view.split("    func restoreOriginals() {", 1)[1].split("    func clearResult()", 1)[0]
+assert "try forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })" in restore
+assert restore.index("try wallpaperPathStorage.clear()") < restore.index("CompleteStyleUndoStore.shared.clear()")
+assert "var failed = results.contains { $0.state == .failed }" in restore
 
 with tempfile.TemporaryDirectory(prefix="eagle-style-descriptor-removal-") as folder:
     source = Path(folder) / "Production.swift"

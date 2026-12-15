@@ -44,7 +44,7 @@ def main():
     for english, vietnamese in phrases.items():
         check(english, vietnamese)
     templates = re.findall(rf'Template\(english: (\[.*?\]), vietnamese: ({LITERAL})\)', source)
-    assert len(templates) == 83
+    assert len(templates) == 84
     for fragments, translated in templates:
         fragments, translated = json.loads(fragments), json.loads(translated)
         english = fragments[0]

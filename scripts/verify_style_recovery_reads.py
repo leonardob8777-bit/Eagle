@@ -142,7 +142,10 @@ def verify_storage_source_changes(root):
                 declaration(expected, marker).splitlines(keepends=True), projected.splitlines(keepends=True)
             ))
     assert current.count('EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved:') == 2
-    assert "CompleteStyleUndoStore.shared.clear()\n                    canUndo = false" not in current
+    restore = declaration(current, "    func restoreOriginals()")
+    assert restore.index("try wallpaperPathStorage.clear()") < restore.index("CompleteStyleUndoStore.shared.clear()"), (
+        "Restore cleared Undo before verifying the wallpaper receipt"
+    )
     assert current.count("var stoppedForUndo = false") == 2
     assert current.count('en: "Stopped because Eagle could not update Undo"') == 4
     assert current.count("discardPending(ownedBy: undoSnapshot.transactionID)") == 4
@@ -314,7 +317,7 @@ def verify_passcode_cleanup_source(root):
     assert manager.index("CompleteCardStyleEngine.restoreOriginal()") < manager.index(
         "CompleteWallpaperStyleEngine.removeTrackedDescriptors"
     )
-    assert manager.index("let failed = results.contains { $0.state == .failed }") < manager.index(
+    assert manager.index("var failed = results.contains { $0.state == .failed }") < manager.index(
         "if !failed {"
     ) < manager.index("CompleteStyleUndoStore.shared.clear()")
     messages = (
@@ -409,7 +412,7 @@ def main():
     var canUndo = true
     let wallpaperPathStorage = FixtureWallpaperStorage()
     func reserveMutations(passcode: Bool, card: Bool) -> FixturePasscodeReservation? { FixturePasscodeReservation() }
-    func forgetWallpaperPaths(_ paths: [String]) { Fixture.forgottenPaths += paths.count }
+    func forgetWallpaperPaths(_ paths: [String]) throws { try wallpaperPathStorage.forget(paths) }
     func setActiveStyle(name: String?, packID: String?, visualPackID: String?) {
         Fixture.activeClears += 1
     }

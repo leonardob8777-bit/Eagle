@@ -57,6 +57,7 @@ nonisolated enum EagleChineseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], chinese: "壁纸可能已安装，但 Eagle 无法验证其恢复记录。{0}"),
         Template(english: ["", " Home page recorded"], chinese: "已记录 {0} 个主屏幕页面"),
         Template(english: ["Applied and verified the selected color on ", " app name on this page. Dock, folders, App Library, Island, and Prepare were not changed."], chinese: "已在此页面的 {0} 个应用名称上应用并验证所选颜色。程序坞、文件夹、App 资源库、灵动岛和准备未被更改。"),
         Template(english: ["Restored the automatic system color for ", " app name on this page."], chinese: "已为此页面的 {0} 个应用名称恢复自动系统颜色。"),
@@ -143,6 +144,11 @@ nonisolated enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Style partially applied": "样式已部分应用",
+        "Style needs review": "样式需要检查",
+        "Composition partially applied": "组合已部分应用",
+        "Composition needs review": "组合需要检查",
+        "The wallpaper may be installed, but its recovery record could not be verified. Review the wallpaper result.": "壁纸可能已安装，但无法验证其恢复记录。请检查壁纸结果。",
         // Card Theme Gallery
         "Minimal": "极简",
         "Nature": "自然",

@@ -614,6 +614,17 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        if selection.wallpaperPack != nil {
+            do { _ = try wallpaperPathStorage.load() }
+            catch {
+                lastResult = CompleteStyleRunResult(
+                    title: EagleLocalization.text(en: "Style not applied", es: "No se aplicó el estilo"),
+                    message: error.localizedDescription,
+                    components: [.init(component: .wallpaper, state: .failed, detail: error.localizedDescription)]
+                )
+                return
+            }
+        }
         guard let reservations = reserveMutations(
             passcode: selection.passcodePack != nil,
             card: selection.cardPack != nil
@@ -816,22 +827,35 @@ final class CompleteStyleManager: ObservableObject {
                 advance(EagleLocalization.text(en: "Wallpaper skipped", es: "Fondo omitido"))
             }
 
-            let applied = results.filter { $0.state == .applied }.count
-            let failed = results.filter { $0.state == .failed }.count
-            if applied > 0 {
+            let changed = results.contains { $0.state == .applied }
+            var wallpaperReceiptFailed = false
+            if changed {
                 persistUndoProgress()
+                do { try rememberWallpaperPaths(installedWallpaperPaths) }
+                catch {
+                    wallpaperReceiptFailed = true
+                    if let index = results.firstIndex(where: { $0.component == .wallpaper }) {
+                        results[index] = .init(component: .wallpaper, state: .failed,
+                                               detail: EagleLocalization.text(
+                                                en: "The wallpaper may be installed, but Eagle could not verify its recovery record. \(error.localizedDescription)",
+                                                es: "El fondo puede estar instalado, pero Eagle no pudo verificar su registro de recuperación. \(error.localizedDescription)"))
+                    }
+                }
+            } else {
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
+            }
+            let applied = results.filter { $0.state == .applied }.count
+            if applied > 0 {
                 setActiveStyle(
                     name: selection.title,
                     packID: selection.uniformPackID,
                     visualPackID: selection.visualPack?.id
                 )
-                rememberWallpaperPaths(installedWallpaperPaths)
-            } else {
-                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
             }
+            let failed = results.filter { $0.state == .failed }.count
 
             var message: String
-            if applied == selectedCount {
+            if failed == 0 && applied == selectedCount {
                 message = EagleLocalization.text(en: "The selected parts were applied and verified successfully.", es: "Las partes elegidas se aplicaron y verificaron correctamente.")
             } else if applied > 0 {
                 message = stoppedForUndo
@@ -839,20 +863,29 @@ final class CompleteStyleManager: ObservableObject {
                     : failed > 0
                     ? EagleLocalization.text(en: "The style was partially applied. Review each result.", es: "El estilo se aplicó parcialmente. Revisa cada resultado.")
                     : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
+            } else if wallpaperReceiptFailed {
+                message = EagleLocalization.text(
+                    en: "The wallpaper may be installed, but its recovery record could not be verified. Review the wallpaper result.",
+                    es: "El fondo puede estar instalado, pero no se pudo verificar su registro de recuperación. Revisa el resultado del fondo."
+                )
             } else {
                 message = EagleLocalization.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
             }
-            if applied > 0, !undoSaved {
+            if changed, !undoSaved {
                 message += EagleLocalization.text(en: " The originals remain protected, but Undo is unavailable for this action.", es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción.")
             }
 
             lastResult = CompleteStyleRunResult(
                 title: applied > 0
-                    ? EagleLocalization.text(
+                    ? (failed > 0
+                        ? EagleLocalization.text(en: "Style partially applied", es: "Estilo aplicado parcialmente")
+                        : EagleLocalization.text(
                         en: "\(EagleLocalization.localized(selection.title)) is ready",
                         es: "\(EagleLocalization.localized(selection.title)) está listo"
-                    )
-                    : EagleLocalization.text(en: "Style not applied", es: "No se aplicó el estilo"),
+                    ))
+                    : (wallpaperReceiptFailed
+                        ? EagleLocalization.text(en: "Style needs review", es: "El estilo necesita revisión")
+                        : EagleLocalization.text(en: "Style not applied", es: "No se aplicó el estilo")),
                 message: message,
                 components: results
             )
@@ -861,7 +894,7 @@ final class CompleteStyleManager: ObservableObject {
             isWorking = false
             refreshCompatibility()
 
-            if results.contains(where: { $0.component == .wallpaper && $0.state == .applied }) {
+            if !installedWallpaperPaths.isEmpty {
                 _ = PosterBoardWriter.refreshCollections()
             }
         }
@@ -892,6 +925,17 @@ final class CompleteStyleManager: ObservableObject {
                 components: []
             )
             return
+        }
+        if selection.wallpaperImage != nil {
+            do { _ = try wallpaperPathStorage.load() }
+            catch {
+                lastResult = CompleteStyleRunResult(
+                    title: EagleLocalization.text(en: "Composition not applied", es: "No se aplicó la composición"),
+                    message: error.localizedDescription,
+                    components: [.init(component: .wallpaper, state: .failed, detail: error.localizedDescription)]
+                )
+                return
+            }
         }
         guard let reservations = reserveMutations(
             passcode: selection.passcodeImages != nil,
@@ -1100,18 +1144,31 @@ final class CompleteStyleManager: ObservableObject {
                 advance(EagleLocalization.text(en: "Wallpaper skipped", es: "Fondo omitido"))
             }
 
-            let applied = results.filter { $0.state == .applied }.count
-            let failed = results.filter { $0.state == .failed }.count
-            if applied > 0 {
+            let changed = results.contains { $0.state == .applied }
+            var wallpaperReceiptFailed = false
+            if changed {
                 persistUndoProgress()
-                setActiveStyle(name: selection.title, packID: nil, visualPackID: selection.visualPackID)
-                rememberWallpaperPaths(installedWallpaperPaths)
+                do { try rememberWallpaperPaths(installedWallpaperPaths) }
+                catch {
+                    wallpaperReceiptFailed = true
+                    if let index = results.firstIndex(where: { $0.component == .wallpaper }) {
+                        results[index] = .init(component: .wallpaper, state: .failed,
+                                               detail: EagleLocalization.text(
+                                                en: "The wallpaper may be installed, but Eagle could not verify its recovery record. \(error.localizedDescription)",
+                                                es: "El fondo puede estar instalado, pero Eagle no pudo verificar su registro de recuperación. \(error.localizedDescription)"))
+                    }
+                }
             } else {
                 CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
             }
+            let applied = results.filter { $0.state == .applied }.count
+            if applied > 0 {
+                setActiveStyle(name: selection.title, packID: nil, visualPackID: selection.visualPackID)
+            }
+            let failed = results.filter { $0.state == .failed }.count
 
             var message: String
-            if applied == selectedCount {
+            if failed == 0 && applied == selectedCount {
                 message = EagleLocalization.text(
                     en: "Your image now connects every selected part of the phone.",
                     es: "Tu imagen ahora conecta cada parte seleccionada del teléfono."
@@ -1122,10 +1179,15 @@ final class CompleteStyleManager: ObservableObject {
                     : failed > 0
                     ? EagleLocalization.text(en: "The composition was partially applied. Review each result.", es: "La composición se aplicó parcialmente. Revisa cada resultado.")
                     : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
+            } else if wallpaperReceiptFailed {
+                message = EagleLocalization.text(
+                    en: "The wallpaper may be installed, but its recovery record could not be verified. Review the wallpaper result.",
+                    es: "El fondo puede estar instalado, pero no se pudo verificar su registro de recuperación. Revisa el resultado del fondo."
+                )
             } else {
                 message = EagleLocalization.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
             }
-            if applied > 0, !undoSaved {
+            if changed, !undoSaved {
                 message += EagleLocalization.text(
                     en: " The originals remain protected, but Undo is unavailable for this action.",
                     es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción."
@@ -1134,8 +1196,12 @@ final class CompleteStyleManager: ObservableObject {
 
             lastResult = CompleteStyleRunResult(
                 title: applied > 0
-                    ? EagleLocalization.text(en: "Your composition is ready", es: "Tu composición está lista")
-                    : EagleLocalization.text(en: "Composition not applied", es: "No se aplicó la composición"),
+                    ? (failed > 0
+                        ? EagleLocalization.text(en: "Composition partially applied", es: "Composición aplicada parcialmente")
+                        : EagleLocalization.text(en: "Your composition is ready", es: "Tu composición está lista"))
+                    : (wallpaperReceiptFailed
+                        ? EagleLocalization.text(en: "Composition needs review", es: "La composición necesita revisión")
+                        : EagleLocalization.text(en: "Composition not applied", es: "No se aplicó la composición")),
                 message: message,
                 components: results
             )
@@ -1144,7 +1210,7 @@ final class CompleteStyleManager: ObservableObject {
             isWorking = false
             refreshCompatibility()
 
-            if results.contains(where: { $0.component == .wallpaper && $0.state == .applied }) {
+            if !installedWallpaperPaths.isEmpty {
                 _ = PosterBoardWriter.refreshCollections()
             }
         }
@@ -1179,6 +1245,17 @@ final class CompleteStyleManager: ObservableObject {
                 components: []
             )
             return
+        }
+        let wallpaperReadError: String?
+        if snapshot.changedComponents.contains(CompleteStyleComponent.wallpaper.rawValue) {
+            do {
+                _ = try wallpaperPathStorage.load()
+                wallpaperReadError = nil
+            } catch {
+                wallpaperReadError = error.localizedDescription
+            }
+        } else {
+            wallpaperReadError = nil
         }
         guard let reservations = reserveMutations(
             passcode: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue),
@@ -1229,37 +1306,41 @@ final class CompleteStyleManager: ObservableObject {
             progress = 0.67
 
             if changed.contains(CompleteStyleComponent.wallpaper.rawValue) {
-                do {
-                    let directories = snapshot.wallpaperDirectoriesToRestore ?? []
-                    let files = snapshot.wallpaperFilesToRestore ?? []
-                    let restored = directories.isEmpty ? 0 : try CompleteWallpaperStyleEngine.restoreDescriptors(
-                        directories: directories,
-                        files: files
-                    )
-                    rememberWallpaperPaths(directories)
-                    let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
-                        paths: snapshot.installedWallpaperPaths
-                    )
-                    forgetWallpaperPaths(snapshot.installedWallpaperPaths.filter {
-                        !removal.unresolvedPaths.contains($0)
-                    })
-                    results.append(.init(
-                        component: .wallpaper,
-                        state: !removal.unresolvedPaths.isEmpty ? .failed
-                            : (!directories.isEmpty || removal.removed > 0 ? .applied : .skipped),
-                        detail: !removal.unresolvedPaths.isEmpty
-                            ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
-                            : !directories.isEmpty
-                            ? EagleLocalization.text(
-                                en: "Rebuilt \(directories.count) previous wallpaper package(s) from \(restored) files",
-                                es: "Se reconstruyeron \(directories.count) fondo(s) anteriores desde \(restored) archivos"
-                            )
-                            : (removal.removed > 0
-                                ? EagleLocalization.text(en: "The wallpaper from the latest change was removed", es: "Se retiró el fondo del último cambio")
-                                : EagleLocalization.text(en: "That wallpaper already existed, so it was not removed", es: "Ese fondo ya existía; no fue necesario retirarlo"))
-                    ))
-                } catch {
-                    results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                if let wallpaperReadError {
+                    results.append(.init(component: .wallpaper, state: .failed, detail: wallpaperReadError))
+                } else {
+                    do {
+                        let directories = snapshot.wallpaperDirectoriesToRestore ?? []
+                        let files = snapshot.wallpaperFilesToRestore ?? []
+                        let restored = directories.isEmpty ? 0 : try CompleteWallpaperStyleEngine.restoreDescriptors(
+                            directories: directories,
+                            files: files
+                        )
+                        try rememberWallpaperPaths(directories)
+                        let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
+                            paths: snapshot.installedWallpaperPaths
+                        )
+                        try forgetWallpaperPaths(snapshot.installedWallpaperPaths.filter {
+                            !removal.unresolvedPaths.contains($0)
+                        })
+                        results.append(.init(
+                            component: .wallpaper,
+                            state: !removal.unresolvedPaths.isEmpty ? .failed
+                                : (!directories.isEmpty || removal.removed > 0 ? .applied : .skipped),
+                            detail: !removal.unresolvedPaths.isEmpty
+                                ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                                : !directories.isEmpty
+                                ? EagleLocalization.text(
+                                    en: "Rebuilt \(directories.count) previous wallpaper package(s) from \(restored) files",
+                                    es: "Se reconstruyeron \(directories.count) fondo(s) anteriores desde \(restored) archivos"
+                                )
+                                : (removal.removed > 0
+                                    ? EagleLocalization.text(en: "The wallpaper from the latest change was removed", es: "Se retiró el fondo del último cambio")
+                                    : EagleLocalization.text(en: "That wallpaper already existed, so it was not removed", es: "Ese fondo ya existía; no fue necesario retirarlo"))
+                        ))
+                    } catch {
+                        results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                    }
                 }
             }
 
@@ -1278,6 +1359,14 @@ final class CompleteStyleManager: ObservableObject {
                 "\($0.component.localizedName): \($0.state.localizedName) — \($0.detail)"
             }.joined(separator: ". ")
 
+            if changed.contains(CompleteStyleComponent.wallpaper.rawValue),
+               wallpaperReadError == nil,
+               !results.contains(where: { $0.component == .wallpaper && $0.state == .failed }) {
+                do { _ = try wallpaperPathStorage.load() }
+                catch {
+                    results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                }
+            }
             let failed = results.contains { $0.state == .failed } ||
                 liveResults.contains { $0.state != .applied }
             if !failed {
@@ -1334,6 +1423,30 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        let wallpaperReadError: String?
+        if !target.installedWallpaperPaths.isEmpty ||
+           !(target.wallpaperDirectoriesToRestore ?? []).isEmpty {
+            do {
+                _ = try wallpaperPathStorage.load()
+                wallpaperReadError = nil
+            }
+            catch {
+                wallpaperReadError = error.localizedDescription
+            }
+        } else {
+            wallpaperReadError = nil
+        }
+        if let wallpaperReadError,
+           target.passcodeFiles.isEmpty,
+           target.cardFile == nil,
+           target.changedLiveConfiguration != true {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
+                message: wallpaperReadError,
+                components: [.init(component: .wallpaper, state: .failed, detail: wallpaperReadError)]
+            )
+            return
+        }
         guard let reservations = reserveMutations(
             passcode: !target.passcodeFiles.isEmpty,
             card: target.cardFile != nil
@@ -1379,9 +1492,9 @@ final class CompleteStyleManager: ObservableObject {
                     rescue.cardFile = try CompleteCardStyleEngine.snapshot()
                     rescue.changedComponents.append(CompleteStyleComponent.card.rawValue)
                 }
-                let wallpaperTargets = Array(Set(
+                let wallpaperTargets = wallpaperReadError == nil ? Array(Set(
                     target.installedWallpaperPaths + (target.wallpaperDirectoriesToRestore ?? [])
-                ))
+                )) : []
                 if !wallpaperTargets.isEmpty {
                     let existing = wallpaperTargets.filter {
                         FileManager.default.fileExists(atPath: $0)
@@ -1417,6 +1530,10 @@ final class CompleteStyleManager: ObservableObject {
             }
 
             var results: [CompleteStyleComponentResult] = []
+            var wallpaperRecordReady = wallpaperReadError == nil
+            if let wallpaperReadError {
+                results.append(.init(component: .wallpaper, state: .failed, detail: wallpaperReadError))
+            }
             stage = EagleLocalization.text(en: "Restoring verified files", es: "Restaurando archivos verificados")
 
             if !target.passcodeFiles.isEmpty {
@@ -1455,13 +1572,13 @@ final class CompleteStyleManager: ObservableObject {
 
             if let directories = target.wallpaperDirectoriesToRestore,
                let files = target.wallpaperFilesToRestore,
-               !directories.isEmpty {
+               !directories.isEmpty && wallpaperRecordReady {
                 do {
                     let count = try CompleteWallpaperStyleEngine.restoreDescriptors(
                         directories: directories,
                         files: files
                     )
-                    rememberWallpaperPaths(directories)
+                    try rememberWallpaperPaths(directories)
                     results.append(.init(
                         component: .wallpaper,
                         state: .applied,
@@ -1471,34 +1588,39 @@ final class CompleteStyleManager: ObservableObject {
                         )
                     ))
                 } catch {
+                    wallpaperRecordReady = false
                     results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
                 }
             }
 
-            if !target.installedWallpaperPaths.isEmpty {
+            if !target.installedWallpaperPaths.isEmpty && wallpaperRecordReady {
                 let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(
                     paths: target.installedWallpaperPaths
                 )
-                forgetWallpaperPaths(target.installedWallpaperPaths.filter {
-                    !removal.unresolvedPaths.contains($0)
-                })
-                results.append(.init(
-                    component: .wallpaper,
-                    state: !removal.unresolvedPaths.isEmpty ? .failed
-                        : (removal.removed > 0 ? .applied : .skipped),
-                    detail: EagleLocalization.text(
-                        en: !removal.unresolvedPaths.isEmpty
-                            ? "Some parts need another attempt. Eagle kept the snapshot."
-                            : (removal.removed > 0
-                                ? "Removed \(removal.removed) wallpaper addition(s) from that change"
-                                : "Those wallpaper additions were already absent"),
-                        es: !removal.unresolvedPaths.isEmpty
-                            ? "Algunas partes necesitan otro intento. Eagle conservó la instantánea."
-                            : (removal.removed > 0
-                                ? "Se retiraron \(removal.removed) fondo(s) agregados por ese cambio"
-                                : "Esos fondos ya no estaban instalados")
-                    )
-                ))
+                do {
+                    try forgetWallpaperPaths(target.installedWallpaperPaths.filter {
+                        !removal.unresolvedPaths.contains($0)
+                    })
+                    results.append(.init(
+                        component: .wallpaper,
+                        state: !removal.unresolvedPaths.isEmpty ? .failed
+                            : (removal.removed > 0 ? .applied : .skipped),
+                        detail: EagleLocalization.text(
+                            en: !removal.unresolvedPaths.isEmpty
+                                ? "Some parts need another attempt. Eagle kept the snapshot."
+                                : (removal.removed > 0
+                                    ? "Removed \(removal.removed) wallpaper addition(s) from that change"
+                                    : "Those wallpaper additions were already absent"),
+                            es: !removal.unresolvedPaths.isEmpty
+                                ? "Algunas partes necesitan otro intento. Eagle conservó la instantánea."
+                                : (removal.removed > 0
+                                    ? "Se retiraron \(removal.removed) fondo(s) agregados por ese cambio"
+                                    : "Esos fondos ya no estaban instalados")
+                        )
+                    ))
+                } catch {
+                    results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                }
             }
 
             let liveResults: [EagleSceneComponentResult]
@@ -1521,6 +1643,15 @@ final class CompleteStyleManager: ObservableObject {
                 )
             }
 
+            if wallpaperReadError == nil,
+               (!target.installedWallpaperPaths.isEmpty ||
+                !(target.wallpaperDirectoriesToRestore ?? []).isEmpty),
+               !results.contains(where: { $0.component == .wallpaper && $0.state == .failed }) {
+                do { _ = try wallpaperPathStorage.load() }
+                catch {
+                    results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                }
+            }
             let failed = results.contains { $0.state == .failed } ||
                 liveResults.contains { $0.state != .applied }
             if !failed {
@@ -1562,6 +1693,8 @@ final class CompleteStyleManager: ObservableObject {
         }
         guard let reservations = reserveMutations(passcode: true, card: true) else { return }
 
+        let trackedWallpapers: [String]?
+        let wallpaperReadError: String?
         do {
             _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
@@ -1572,6 +1705,13 @@ final class CompleteStyleManager: ObservableObject {
                 components: []
             )
             return
+        }
+        do {
+            trackedWallpapers = try wallpaperPathStorage.load()
+            wallpaperReadError = nil
+        } catch {
+            trackedWallpapers = nil
+            wallpaperReadError = error.localizedDescription
         }
 
         isWorking = true
@@ -1626,25 +1766,47 @@ final class CompleteStyleManager: ObservableObject {
             }
             progress = 0.67
 
-            let trackedWallpapers = wallpaperPathStorage.load()
-            let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(paths: trackedWallpapers)
-            forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })
-            results.append(.init(
-                component: .wallpaper,
-                state: !removal.unresolvedPaths.isEmpty ? .failed
-                    : (removal.removed > 0 ? .applied : .skipped),
-                detail: !removal.unresolvedPaths.isEmpty
-                    ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
-                    : (removal.removed > 0
-                        ? EagleLocalization.text(en: "Removed \(removal.removed) wallpapers added by Styles", es: "Se retiraron \(removal.removed) fondos agregados por Estilos")
-                        : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados"))
-            ))
-            let failed = results.contains { $0.state == .failed }
+            if let trackedWallpapers {
+                do {
+                    guard try wallpaperPathStorage.load() == trackedWallpapers else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let removal = CompleteWallpaperStyleEngine.removeTrackedDescriptors(paths: trackedWallpapers)
+                    try forgetWallpaperPaths(trackedWallpapers.filter { !removal.unresolvedPaths.contains($0) })
+                    results.append(.init(
+                        component: .wallpaper,
+                        state: !removal.unresolvedPaths.isEmpty ? .failed
+                            : (removal.removed > 0 ? .applied : .skipped),
+                        detail: !removal.unresolvedPaths.isEmpty
+                            ? EagleLocalization.text(en: "Some parts need another attempt. Eagle kept the snapshot.", es: "Algunas partes necesitan otro intento. Eagle conservó la instantánea.")
+                            : (removal.removed > 0
+                                ? EagleLocalization.text(en: "Removed \(removal.removed) wallpapers added by Styles", es: "Se retiraron \(removal.removed) fondos agregados por Estilos")
+                                : EagleLocalization.text(en: "No wallpapers were recorded", es: "No había fondos registrados"))
+                    ))
+                } catch {
+                    results.append(.init(component: .wallpaper, state: .failed, detail: error.localizedDescription))
+                }
+            } else {
+                results.append(.init(component: .wallpaper, state: .failed,
+                                     detail: wallpaperReadError ?? CocoaError(.fileReadCorruptFile).localizedDescription))
+            }
+            var failed = results.contains { $0.state == .failed }
             if !failed {
-                wallpaperPathStorage.clear()
-                setActiveStyle(name: nil, packID: nil, visualPackID: nil)
-                CompleteStyleUndoStore.shared.clear()
-                canUndo = false
+                do {
+                    guard try wallpaperPathStorage.load().isEmpty else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    try wallpaperPathStorage.clear()
+                    setActiveStyle(name: nil, packID: nil, visualPackID: nil)
+                    CompleteStyleUndoStore.shared.clear()
+                    canUndo = false
+                } catch {
+                    failed = true
+                    if let index = results.lastIndex(where: { $0.component == .wallpaper }) {
+                        results[index] = .init(component: .wallpaper, state: .failed,
+                                               detail: error.localizedDescription)
+                    }
+                }
             }
 
             progress = 1
@@ -1753,12 +1915,12 @@ final class CompleteStyleManager: ObservableObject {
         activeStyleStorage.save(name: name, packID: packID, visualPackID: visualPackID)
     }
 
-    private func rememberWallpaperPaths(_ paths: [String]) {
-        wallpaperPathStorage.remember(paths)
+    private func rememberWallpaperPaths(_ paths: [String]) throws {
+        try wallpaperPathStorage.remember(paths)
     }
 
-    private func forgetWallpaperPaths(_ paths: [String]) {
-        wallpaperPathStorage.forget(paths)
+    private func forgetWallpaperPaths(_ paths: [String]) throws {
+        try wallpaperPathStorage.forget(paths)
     }
 }
 

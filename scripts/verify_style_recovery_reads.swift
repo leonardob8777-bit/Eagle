@@ -443,6 +443,36 @@ import Foundation
                 "complete retry did not clear completed top-level recovery state")
         cases += 1
     }
+
+    static func managerWallpaperReceiptCases() async throws {
+        for failure in 0..<3 {
+            try reset()
+            try seedStores()
+            let manager = RestoreFlowHarness()
+            if failure == 0 { manager.wallpaperPathStorage.failLoad = true }
+            if failure == 1 { manager.wallpaperPathStorage.failForget = true }
+            if failure == 2 { manager.wallpaperPathStorage.failClear = true }
+            manager.restoreOriginals()
+            for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
+            require(!manager.isWorking && manager.lastResult?.title == "Restore incomplete",
+                    "wallpaper receipt failure was reported as complete")
+            require(manager.lastResult?.components.last?.component == .wallpaper &&
+                    manager.lastResult?.components.last?.state == .failed,
+                    "wallpaper receipt failure was omitted from component results")
+            require(primaryRestores == 1 && cardRestores == 1 && gateReleases == 1,
+                    "wallpaper receipt failure blocked unrelated restore work")
+            require(FileManager.default.fileExists(atPath: file("LastChange.plist").path) &&
+                    manager.wallpaperPathStorage.clears == 0 && activeClears == 0,
+                    "wallpaper receipt failure discarded Undo or active recovery state")
+            require(wallpaperRestores == (failure == 0 ? 0 : 1),
+                    "wallpaper operation ignored preflight or later failure stage")
+            if failure == 1 {
+                require(manager.wallpaperPathStorage.paths == ["/poster/A"],
+                        "failed forget lost the wallpaper receipt")
+            }
+            cases += 1
+        }
+    }
 }
 
 nonisolated final class DisappearingFileManager: FileManager, @unchecked Sendable {
@@ -538,8 +568,24 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
 }
 @MainActor final class FixtureWallpaperStorage {
     var clears = 0
-    func load() -> [String] { ["/poster/A"] }
-    func clear() { clears += 1 }
+    var paths = ["/poster/A"]
+    var failLoad = false
+    var failForget = false
+    var failClear = false
+    func load() throws -> [String] {
+        if failLoad { throw CocoaError(.fileReadCorruptFile) }
+        return paths
+    }
+    func forget(_ removed: [String]) throws {
+        if failForget { throw CocoaError(.fileWriteUnknown) }
+        paths.removeAll { removed.contains($0) }
+        Fixture.forgottenPaths += removed.count
+    }
+    func clear() throws {
+        if failClear { throw CocoaError(.fileWriteUnknown) }
+        paths = []
+        clears += 1
+    }
 }
 @MainActor enum CompleteCardStyleEngine {
     static func restoreOriginal() throws -> Bool { Fixture.cardRestores += 1; return true }
@@ -560,6 +606,7 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
         try Fixture.readerCases(); try Fixture.storeCases(); try Fixture.fallbackCases()
         try Fixture.passcodeCleanupCases()
         try await Fixture.managerCleanupCase()
+        try await Fixture.managerWallpaperReceiptCases()
         print("PASS: \(Fixture.cases) recovery read/store/fallback/cleanup cases; genuine absence, tagged errors, failed unlink, inode replacement, preservation and retry")
     }
 }

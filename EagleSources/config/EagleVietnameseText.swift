@@ -35,6 +35,7 @@ nonisolated enum EagleVietnameseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], vietnamese: "Hình nền có thể đã được cài đặt, nhưng Eagle không thể xác minh bản ghi khôi phục. {0}"),
         Template(english: ["", " Home page recorded"], vietnamese: "Đã ghi lại {0} trang Màn hình chính"),
         Template(english: ["Applied and verified the selected color on ", " app name on this page. Dock, folders, App Library, Island, and Prepare were not changed."], vietnamese: "Đã áp dụng và xác minh màu đã chọn cho {0} tên ứng dụng trên trang này. Dock, thư mục, Thư viện ứng dụng, Island và Chuẩn bị không thay đổi."),
         Template(english: ["Restored the automatic system color for ", " app name on this page."], vietnamese: "Đã khôi phục màu hệ thống tự động cho {0} tên ứng dụng trên trang này."),
@@ -121,6 +122,11 @@ nonisolated enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Style partially applied": "Kiểu chỉ được áp dụng một phần",
+        "Style needs review": "Kiểu cần được kiểm tra",
+        "Composition partially applied": "Bố cục chỉ được áp dụng một phần",
+        "Composition needs review": "Bố cục cần được kiểm tra",
+        "The wallpaper may be installed, but its recovery record could not be verified. Review the wallpaper result.": "Hình nền có thể đã được cài đặt, nhưng bản ghi khôi phục chưa được xác minh. Hãy kiểm tra kết quả hình nền.",
         // Card Theme Gallery
         "Minimal": "Tối giản",
         "Nature": "Thiên nhiên",

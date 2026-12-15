@@ -13,38 +13,57 @@ struct EagleStyleWallpaperPathStorage {
         self.defaults = defaults
     }
 
-    func load() -> [String] {
-        if defaults.object(forKey: Key.paths) != nil {
-            return defaults.stringArray(forKey: Key.paths) ?? []
+    func load() throws -> [String] {
+        let state = try currentPaths()
+        if !state.hasCurrentValue {
+            try publish(state.paths)
         }
-        let paths = defaults.stringArray(forKey: Key.legacyPaths) ?? []
-        defaults.set(paths, forKey: Key.paths)
-        return paths
+        return state.paths
     }
 
-    func remember(_ paths: [String]) {
+    func remember(_ paths: [String]) throws {
         guard !paths.isEmpty else { return }
-        var stored = currentPaths()
+        var stored = try currentPaths().paths
         for path in paths where !stored.contains(path) {
             stored.append(path)
         }
-        defaults.set(stored, forKey: Key.paths)
+        try publish(stored)
     }
 
-    func forget(_ paths: [String]) {
+    func forget(_ paths: [String]) throws {
         guard !paths.isEmpty else { return }
-        var stored = currentPaths()
+        var stored = try currentPaths().paths
         stored.removeAll { paths.contains($0) }
-        defaults.set(stored, forKey: Key.paths)
+        try publish(stored)
     }
 
-    func clear() {
+    func clear() throws {
         // Keep an explicit empty value so an old receipt cannot return later.
-        defaults.set([String](), forKey: Key.paths)
+        _ = try currentPaths()
+        try publish([])
     }
 
-    private func currentPaths() -> [String] {
-        let key = defaults.object(forKey: Key.paths) == nil ? Key.legacyPaths : Key.paths
-        return defaults.stringArray(forKey: key) ?? []
+    private func currentPaths() throws -> (paths: [String], hasCurrentValue: Bool) {
+        if let current = defaults.object(forKey: Key.paths) {
+            guard let paths = current as? [String] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return (paths, true)
+        }
+        if let legacy = defaults.object(forKey: Key.legacyPaths) {
+            guard let paths = legacy as? [String] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return (paths, false)
+        }
+        return ([], false)
+    }
+
+    private func publish(_ paths: [String]) throws {
+        defaults.set(paths, forKey: Key.paths)
+        guard let saved = defaults.object(forKey: Key.paths) as? [String],
+              saved == paths else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }

@@ -35,6 +35,7 @@ nonisolated enum EagleRussianText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], russian: "Обои могут быть установлены, но Eagle не смог проверить запись восстановления. {0}"),
         Template(english: ["", " Home page recorded"], russian: "Записано страниц «Домой»: {0}"),
         Template(english: ["Applied and verified the selected color on ", " app name on this page. Dock, folders, App Library, Island, and Prepare were not changed."], russian: "Выбранный цвет применён и проверен на этой странице, названий приложений: {0}. Dock, папки, библиотека приложений, Island и подготовка не изменены."),
         Template(english: ["Restored the automatic system color for ", " app name on this page."], russian: "Автоматический системный цвет восстановлен на этой странице, названий приложений: {0}."),
@@ -121,6 +122,11 @@ nonisolated enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "Style partially applied": "Стиль применён частично",
+        "Style needs review": "Стиль требует проверки",
+        "Composition partially applied": "Композиция применена частично",
+        "Composition needs review": "Композиция требует проверки",
+        "The wallpaper may be installed, but its recovery record could not be verified. Review the wallpaper result.": "Обои могут быть установлены, но запись восстановления не проверена. Проверьте результат для обоев.",
         // Card Theme Gallery
         "Minimal": "Минимализм",
         "Nature": "Природа",
