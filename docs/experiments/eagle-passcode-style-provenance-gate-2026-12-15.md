@@ -66,3 +66,7 @@ de fábrica. No se debe reclasificar, sustituir ni borrar esos respaldos.
 
 No existe hoy una prueba fiable de que una caché histórica sin recibo sea de
 fábrica. Hasta que exista este contrato, el gate de procedencia queda rojo.
+
+El [diseño de propiedad para operaciones futuras](eagle-passcode-style-ownership-design-2026-12-15.md)
+recorre también Undo, Guardian, rollback y la limpieza de Restore. No es una
+implementación ni una autorización para reetiquetar respaldos históricos.
