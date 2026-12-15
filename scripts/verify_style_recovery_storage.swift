@@ -504,6 +504,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         var third = next
         third.transactionID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")
         tagged { try CompleteStyleUndoStore.shared.begin(third) }
+        tagged { try CompleteStyleUndoStore.shared.commit(third) }
         CompleteStyleUndoStore.shared.discardPending(ownedBy: third.transactionID)
         CompleteStyleUndoStore.shared.clear()
         CompletePasscodeOriginalStore.shared.clear()
@@ -521,6 +522,14 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         require(!fm.fileExists(atPath: pendingURL.path), "valid commit retained Pending")
         require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == committed.transactionID,
                 "valid commit lost its Undo")
+        let committedBytes = try Data(contentsOf: finalURL)
+        tagged { try CompleteStyleUndoStore.shared.commit(old) }
+        tagged { try CompleteStyleUndoStore.shared.commit(third) }
+        require(try Data(contentsOf: finalURL) == committedBytes && !fm.fileExists(atPath: pendingURL.path),
+                "late A or C commit replaced B after its Pending was removed")
+        try CompleteStyleUndoStore.shared.commit(committed)
+        require(try Data(contentsOf: finalURL) == committedBytes,
+                "same-transaction progress retry changed committed bytes")
 
         let originalURL = path(.originalPasscode, in: current)
         let savedOriginalBytes = try Data(contentsOf: originalURL)

@@ -40,6 +40,9 @@ Guardian discard action remains available. A matching transaction ID remains
 valid if Pending removal failed after a successful commit. Old records with no
 transaction ID cannot be matched reliably; while such a Pending exists, Undo,
 new actions and automatic clearing stop until the user resolves it in Guardian.
+`commit` also requires its own nonempty transaction ID to match Pending, or
+LastChange when Pending is absent. A late commit from an older action cannot
+replace the newer backup or remove its Pending.
 A transient storage failure can still leave an applied effect requiring manual
 recovery; the UI reports Undo unavailable rather than claiming a verified
 restore.
@@ -54,7 +57,8 @@ replacement races.
 Writer fixtures compile the production Stores and reader with a reduced cap.
 They verify that an oversized preflight does not publish a new Pending, a
 post-begin oversized commit preserves both Pending and the older LastChange,
-and transaction C cannot overwrite or automatically discard transaction B,
+and transaction C cannot begin, commit, overwrite or automatically discard
+transaction B. A late A commit after B finishes also leaves B's bytes intact,
 raw and encoded OriginalPasscode excess preserve first originals, and a valid
 smaller commit still produces Undo. Separate processes verify that transaction
 A's LastChange is rejected while transaction B remains pending, and that a

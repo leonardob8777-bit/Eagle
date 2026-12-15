@@ -243,7 +243,7 @@ final class CompleteStyleUndoStore {
             try CompleteStyleRecoveryReads.validatePendingBeforeNewAction()
             _ = try CompletePasscodeOriginalStore.shared.load()
         } else {
-            _ = try CompleteStyleRecoveryReads.validate()
+            try CompleteStyleRecoveryReads.validateCommitOwnership(of: snapshot.transactionID)
         }
         let reserve = reserveProgress ? EagleStyleRecoveryFileReader.pendingProgressReserveBytes : 0
         let payloads = snapshot.passcodeFiles.map(\.data) +
@@ -370,6 +370,23 @@ private enum CompleteStyleRecoveryReads {
         let final = try CompleteStyleUndoStore.shared.load()
         let pending = try CompleteStyleUndoStore.shared.loadPending()
         try rejectUnresolvedPending(final: final, pending: pending)
+    }
+
+    static func validateCommitOwnership(of transactionID: UUID?) throws {
+        let final = try CompleteStyleUndoStore.shared.load()
+        let pending = try CompleteStyleUndoStore.shared.loadPending()
+        _ = try CompletePasscodeOriginalStore.shared.load()
+        let owner = pending == nil ? final?.transactionID : pending?.transactionID
+        guard let transactionID,
+              owner == transactionID else {
+            throw EagleStyleRecoveryReadError(underlying: NSError(
+                domain: "EagleStyleRecovery", code: 2,
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
+                    en: "This recovery transaction is no longer current. Eagle kept the existing backup.",
+                    es: "Esta transacción de recuperación ya no está vigente. Eagle conservó el respaldo existente."
+                )]
+            ))
+        }
     }
 
     private static func rejectUnresolvedPending(

@@ -206,6 +206,7 @@ import Foundation
             try originalBytes.write(to: file("OriginalPasscode.plist"))
             taggedError { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
             taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
+            taggedError { try CompleteStyleUndoStore.shared.commit(legacy) }
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             CompleteStyleUndoStore.shared.clear()
             CompletePasscodeOriginalStore.shared.clear()
@@ -217,6 +218,10 @@ import Foundation
             CompleteStyleUndoStore.shared.discardPending()
             require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path),
                     "explicit Guardian discard could not resolve unknown legacy Pending")
+            try CompleteStyleUndoStore.shared.begin(snapshot)
+            try CompleteStyleUndoStore.shared.commit(snapshot)
+            require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == snapshot.transactionID,
+                    "valid new transaction could not replace legacy final after explicit discard")
         }
         for corruptName in names {
             try run {
