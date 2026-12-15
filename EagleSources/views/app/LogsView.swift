@@ -25,9 +25,14 @@ struct LogsView: View {
         NavigationStack {
             List {
                 if let notice = logger.filePersistenceNotice {
-                    Text(localizedPersistenceNotice(notice))
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                    Label {
+                        Text(localizedPersistenceNotice(notice))
+                            .foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .font(.footnote)
                 }
                 if filteredLogs.isEmpty {
                     VStack(spacing: 10) {
