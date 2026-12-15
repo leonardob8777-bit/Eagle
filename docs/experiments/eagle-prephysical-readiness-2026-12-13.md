@@ -1412,3 +1412,7 @@ de cierres durante esa sesión; activar y desactivar Aura Studio fue rápido.
 La prueba no se extiende a iOS 26 ni sustituye la lectura posterior de cada
 efecto en una matriz por modelo/build. La instalación y los logs del dispositivo
 no se inspeccionaron en esta actualización.
+
+El usuario también [comunicó Prepare exitoso en iOS 26](eagle-device-feedback-ios26-prepare-20261215.md).
+Todavía faltan modelo, versión/build exactas e identidad del IPA para fijar la
+combinación probada. El informe no valida efectos ni Restore en iOS 26.
