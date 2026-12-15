@@ -2,6 +2,7 @@
 """Source integration gates for the status-bar fix; runtime UI checks live with its IPA."""
 from pathlib import Path
 import hashlib
+import re
 import subprocess
 
 from eagle_project_paths import app_source_path
@@ -43,6 +44,14 @@ def verify(root, backdrop, notice):
     assert '.makeKey' not in notice
 
 
+def verify_manager_boundary(manager):
+    assert not re.search(
+        r'\b(?:EagleStatusBar|UIStatusBarStyle|statusBar\w*|StatusBar\w*|'
+        r'preferredStatusBarStyle|prefersStatusBarHidden)\b',
+        manager,
+    ), 'Access manager gained status-bar ownership'
+
+
 def main():
     paths = [app_source_path('EagleApp.swift'), app_source_path('views/new/EagleBackdrop.swift'), app_source_path('views/new/EagleDynamicNotification.swift')]
     values = [(ROOT / p).read_text() for p in paths]
@@ -73,23 +82,29 @@ def main():
         except AssertionError:
             continue
         raise AssertionError('Accepted status regression: ' + before)
-    # Keep the historical engine-boundary delta reviewed. The full manager pin
-    # includes the Prepare diagnostic attempt boundary and, since ce30a1e2,
-    # only 4a6384a0's generation-bound VFS browser snapshot and efab83a8's
-    # bounded VFS chunk callback. Neither edit changes status-bar ownership,
-    # probe selection, or refresh behavior checked above.
+    # Keep the historical engine-boundary delta reviewed. Later Prepare/VFS
+    # capability changes in the manager have no status-bar ownership: that
+    # boundary is checked directly, while the view/notification behavior is
+    # checked above.
     manager_path = app_source_path('classes/EagleAccessManager.swift')
     reviewed_delta = subprocess.check_output([
         'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
     ], cwd=ROOT)
     assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
         'Reviewed manager engine-boundary delta changed'
-    current_manager = (ROOT / manager_path).read_bytes()
-    assert hashlib.sha256(current_manager).hexdigest() == 'd7dfb33a68a4b1a0e6bd945f16fc79014838c32e0ba7a0c0f0dde8a27fd151ac', \
-        'Reviewed manager snapshot changed'
+    current_manager = (ROOT / manager_path).read_text()
+    verify_manager_boundary(current_manager)
+    for added_ownership in (
+        'EagleStatusBar.refresh()', 'statusBarActive = true', 'UIStatusBarStyle.default'
+    ):
+        try:
+            verify_manager_boundary(current_manager + '\n' + added_ownership)
+        except AssertionError:
+            continue
+        raise AssertionError('Accepted manager status-bar ownership: ' + added_ownership)
     assert hashlib.sha256((ROOT / 'Config/Eagle.entitlements').read_bytes()).hexdigest() == '4ef60cb88d3092dad8b2caeba0d842d03f3cb78bcca956eb330ad647f1ec80f9'
     print(f'PASS: one Updates/splash visibility owner, per-controller backdrop/sheet scope, notification forwarding; {len(mutations)} rejected mutations')
-    print('PASS: reviewed manager snapshot and entitlement hash are preserved; these checks do not replace rendering tests')
+    print('PASS: manager status-bar boundary and entitlement hash are preserved; these checks do not replace rendering tests')
 
 
 if __name__ == '__main__':
