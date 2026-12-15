@@ -98,13 +98,11 @@ struct AppsView: View {
                     let rc = removexattr(bundlepath, testkey, 0)
                     if rc == 0 {
                         engine.record("(sbx) removed xattr on: \(bundlepath)")
-                        processed += 1
                     } else {
                         let code = errno
 
                         if code == ENOATTR {
                             engine.record("(sbx) xattr already missing: \(bundlepath)")
-                            processed += 1
                         } else {
                             let err = String(cString: strerror(code))
                             engine.record("(sbx) removexattr failed \(bundlepath) | errno=\(code) | \(err)")
@@ -115,6 +113,7 @@ struct AppsView: View {
                     let size = getxattr(bundlepath, testkey, nil, 0, 0, 0)
                     if size < 0 && errno == ENOATTR {
                         engine.record("(sbx) verified removal: \(bundlepath)")
+                        processed += 1
                     } else {
                         engine.record("(sbx) xattr still exists on: \(bundlepath)")
                     }
@@ -125,7 +124,7 @@ struct AppsView: View {
         engine.record("(sbx) processed \(processed) app(s)")
 
         if processed == 0 {
-            engine.record("(sbx) no eligible app found for xattr test")
+            engine.record("(sbx) no app processed for xattr test")
         }
     }
     

@@ -23,7 +23,25 @@ expected = before.replace(
     "mgr.apfsown(path: bundlepath, uid: 501, gid: 501)",
     "engine.setOwner(path: bundlepath, uid: 501, gid: 501)"
 ).replace("mgr.logmsg(", "engine.record(")
-assert expected == project_previous_manager_name((root / path).read_text()), "app discovery, xattr or action flow changed"
+assert expected.count("processed += 1") == 2
+expected = expected.replace(
+    'engine.record("(sbx) removed xattr on: \\(bundlepath)")\n'
+    '                        processed += 1\n',
+    'engine.record("(sbx) removed xattr on: \\(bundlepath)")\n',
+).replace(
+    'engine.record("(sbx) xattr already missing: \\(bundlepath)")\n'
+    '                            processed += 1\n',
+    'engine.record("(sbx) xattr already missing: \\(bundlepath)")\n',
+).replace(
+    'engine.record("(sbx) verified removal: \\(bundlepath)")\n',
+    'engine.record("(sbx) verified removal: \\(bundlepath)")\n'
+    '                        processed += 1\n',
+).replace(
+    'engine.record("(sbx) no eligible app found for xattr test")',
+    'engine.record("(sbx) no app processed for xattr test")',
+)
+assert expected == project_previous_manager_name((root / path).read_text()), \
+    "app discovery or xattr flow changed beyond the verified-result counter"
 assert expected.count("access(mp, F_OK)") == 2, "Darwin access calls changed"
 host = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(["git", "show", "90cc723:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
