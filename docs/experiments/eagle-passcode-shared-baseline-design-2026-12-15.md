@@ -1,6 +1,6 @@
 # Passcode: propuesta de respaldo compartido para operaciones nuevas
 
-Estado: **diseño, sin cambio de producción**. Base `d334edcf`, rama
+Estado: **diseño en espera, sin preseed de producción**. Base `d334edcf`, rama
 `experiment/eagle-passcode-provenance-design-2026-12-15`. No se generó IPA ni
 se probó un dispositivo.
 
@@ -126,3 +126,24 @@ modelo exacto de Prepare en iOS 26 no prueban Passcode en esos dispositivos.
    por separado Apply/Restore de Styles Passcode en un dispositivo físico.
 
 No se propone abrir Passcode a nuevas versiones de iOS con este cambio.
+
+## Decisión de esta revisión
+
+No se integró la preparación obligatoria de copias directas. El registro
+`OriginalPasscode.plist` admite hasta 1 GiB y el caché puede incluir muchas
+variantes de hasta 8 MiB. Copiar cada original de Styles a `EaglePasscode/Originals`
+puede duplicar hasta cerca de 1 GiB de datos, agotar espacio y impedir Styles
+en dispositivos donde hoy funciona. Una comprobación previa de espacio evita
+una escritura de dígitos sin Undo, pero no elimina esa regresión de
+disponibilidad ni hace atómicos los dos almacenes. Un fallo después de guardar
+el registro de Styles también puede dejar respaldos locales sin haber escrito
+un dígito. El cruce Styles → Apply directo permanece reproducible y la vista
+Passcode debe seguir describiendo Restore como regreso a imágenes guardadas.
+
+Se separó una mejora segura: Styles relee todas las rutas contra su snapshot
+antes del primer write. Esto detecta cambios durante la preparación, pero un
+proceso externo aún puede cambiar el caché entre la última lectura y el write;
+Eagle no tiene un bloqueo exclusivo sobre esos archivos del sistema. Una
+solución de respaldo compartido necesita otro diseño de almacenamiento que
+evite duplicar imágenes y preserve la recuperación histórica. Ese rediseño
+requiere pruebas de migración y dispositivo antes de cambiar el flujo estable.
