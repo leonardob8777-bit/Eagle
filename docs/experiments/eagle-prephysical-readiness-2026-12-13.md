@@ -659,6 +659,42 @@ Apply o Restore en hardware durante esta ronda. El motor alternativo completo,
 el diario validado de kernelcache, los recibos nativos PAC/`EXC_GUARD` y el
 renderer iOS 26 permanecen como puertas pendientes.
 
+## Laboratorios y diagnóstico posteriores del 14 de diciembre
+
+El [fixture de limpieza iOS 16](eagle-ios16-guard-clear-characterization-2026-12-14.md)
+extrajo la función real de CPU AST y reprodujo escritura/lectura fallida y un
+cambio de CPU durante la búsqueda del hilo. Un `YES` o un bit limpio en la CPU
+consultada no demuestra que el estado del hilo original se restauró. El
+resultado caracteriza el hueco; no conecta un nuevo recibo a RemoteCall.
+
+El [diario de kernelcache](eagle-kcache-restart-journal-crash-lab-2026-12-14.md)
+ensayó diez cortes con procesos descartables, identidad de archivo y limpieza
+selectiva. Pasó la revisión como laboratorio aislado. Una modificación de
+bytes dentro del mismo inode todavía puede parecer un candidato válido; por
+ello no se conecta a Prepare ni al arranque hasta fijar la instantánea FD,
+comprobar XPF y probar durabilidad y vnodes en iPhone.
+
+El [logger de diagnósticos](eagle-diagnostic-reopen-identity-2026-12-14.md)
+fija el inode que abre y rechaza un archivo regular sustituto tras cerrar la
+captura. Un revisor reprodujo la truncación anterior en el logger productivo y
+verificó el parche, la rotación y la recuperación inicial. `stopcapture()` no
+tiene llamadores de producción hoy; la protección es defensiva. Los dos
+escritores nativos conservan aperturas independientes que aún pueden adoptar
+un sustituto. Tampoco está resuelto el cierre ambiguo ni el caso de reutilizar
+un inode; la migración a un único dueño del log sigue pendiente.
+
+Las pruebas locales de estos tres cambios no verifican Prepare, Apply ni
+Restore en un dispositivo. No se generó un IPA.
+
+En la rama integrada, la suite completa terminó **369/369** con ocho
+exclusiones declaradas y ningún fallo. Los dos laboratorios sin prefijo
+`verify_` pasaron por separado. La compilación Release iOS sin firma terminó
+con código 0 y el ejecutable es Mach-O `arm64e`. El verificador del bundle
+confirmó que XPF sigue enlazado y que `libgrabkernel2` no reapareció; los
+fixtures de laboratorio no están dentro de `Eagle.app`. El build aún emite
+33 advertencias de aislamiento de actor en Prepare. Esta evidencia no mide
+el efecto de Dock o Island ni la restauración en iOS 26.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor

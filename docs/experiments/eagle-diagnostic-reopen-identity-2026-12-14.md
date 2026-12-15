@@ -76,3 +76,11 @@ propio antes de la escritura; el registro puede quedar en el archivo movido.
 La ruta actual no informa al usuario si pierde persistencia por un fallo de
 archivo. Estos casos deben resolverse antes de declarar un dueño único del
 historial. La validación física de la captura y restauración sigue pendiente.
+
+La búsqueda de llamadores en `EagleSources` solo encontró la definición de
+`stopcapture()`, sin una llamada de producción: el caso stop/reopen queda
+cubierto como defensa y contrato futuro, no como regresión visible confirmada
+en la app actual. El pin `dev+ino` tampoco es una identidad permanente si un
+actor elimina el archivo y el sistema reutiliza ese inode (ABA); hace falta
+un propietario de descriptor/archivo para cerrar esa posibilidad y unificar
+los escritores nativos.
