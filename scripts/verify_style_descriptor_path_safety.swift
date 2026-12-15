@@ -47,6 +47,9 @@ import Foundation
         try Data("ORIGINAL".utf8).write(to: original)
         let snapshot = try CompleteWallpaperStyleEngine.snapshotDescriptors(paths: [validRoot.path])
         precondition(snapshot.count == 1 && snapshot[0].data == Data("ORIGINAL".utf8))
+        let historicalAlias = String(validRoot.path.dropFirst("/private".count))
+        let aliasSnapshot = try CompleteWallpaperStyleEngine.snapshotDescriptors(paths: [historicalAlias])
+        precondition(aliasSnapshot.count == 1 && aliasSnapshot[0].data == snapshot[0].data)
         try Data("CHANGED".utf8).write(to: original)
         let extra = validRoot.appendingPathComponent("extra.txt")
         try Data("EXTRA".utf8).write(to: extra)
@@ -57,6 +60,105 @@ import Foundation
         let restoredBytes = try Data(contentsOf: original)
         precondition(restoredBytes == Data("ORIGINAL".utf8))
         precondition(!fm.fileExists(atPath: extra.path))
+
+        let largeRoot = root("bounded-read")
+        try fm.createDirectory(at: largeRoot, withIntermediateDirectories: true)
+        let largeURL = largeRoot.appendingPathComponent("twenty-megabytes.bin")
+        let largeBytes = Data(repeating: 0x6a, count: 20 * 1024 * 1024)
+        try largeBytes.write(to: largeURL)
+        let largeSnapshot = try CompleteWallpaperStyleEngine.snapshotDescriptors(paths: [largeRoot.path])
+        precondition(largeSnapshot.count == 1 && largeSnapshot[0].data == largeBytes)
+        try Data("changed".utf8).write(to: largeURL)
+        let largeRestored = try CompleteWallpaperStyleEngine.restoreDescriptors(
+            directories: [largeRoot.path], files: largeSnapshot
+        )
+        precondition(largeRestored == 1)
+        let largeReadback = try Data(contentsOf: largeURL)
+        precondition(largeReadback == largeBytes)
+
+        let regularSwap = largeRoot.appendingPathComponent("regular-swap.bin")
+        try Data("OLD".utf8).write(to: regularSwap)
+        let observedSize = try regularSwap.resourceValues(forKeys: [.fileSizeKey]).fileSize!
+        try fm.removeItem(at: regularSwap)
+        try Data("NEW SIZE".utf8).write(to: regularSwap)
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: regularSwap.path, expectedBytes: observedSize,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        ) }
+
+        let sameSizeSwap = largeRoot.appendingPathComponent("same-size-before-observation.bin")
+        try Data("OLD".utf8).write(to: sameSizeSwap)
+        let sameSizeObserved = try sameSizeSwap.resourceValues(forKeys: [.fileSizeKey]).fileSize!
+        try fm.removeItem(at: sameSizeSwap)
+        try Data("NEW".utf8).write(to: sameSizeSwap)
+        let boundedReplacement = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: sameSizeSwap.path, expectedBytes: sameSizeObserved,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        )
+        precondition(boundedReplacement == Data("NEW".utf8))
+
+        let inodeRace = largeRoot.appendingPathComponent("same-size-after-observation.bin")
+        try Data("BASE".utf8).write(to: inodeRace)
+        var swappedAfterObservation = false
+        DescriptorReadHook.callback = { path in
+            guard path == inodeRace.path else { return }
+            do {
+                try fm.removeItem(at: inodeRace)
+                try Data("NEXT".utf8).write(to: inodeRace)
+                swappedAfterObservation = true
+            } catch {
+                preconditionFailure("could not replace observed inode: \(error)")
+            }
+        }
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: inodeRace.path, expectedBytes: 4,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        ) }
+        precondition(swappedAfterObservation)
+
+        let linkRace = largeRoot.appendingPathComponent("link-after-observation.bin")
+        try Data("LINK".utf8).write(to: linkRace)
+        var linkedAfterObservation = false
+        DescriptorReadHook.callback = { path in
+            guard path == linkRace.path else { return }
+            do {
+                try fm.removeItem(at: linkRace)
+                try fm.createSymbolicLink(at: linkRace, withDestinationURL: largeURL)
+                linkedAfterObservation = true
+            } catch {
+                preconditionFailure("could not link observed inode: \(error)")
+            }
+        }
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: linkRace.path, expectedBytes: 4,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        ) }
+        precondition(linkedAfterObservation)
+
+        let linkedSwap = largeRoot.appendingPathComponent("linked-swap.bin")
+        try Data("OLD".utf8).write(to: linkedSwap)
+        let linkedObservedSize = try linkedSwap.resourceValues(forKeys: [.fileSizeKey]).fileSize!
+        try fm.removeItem(at: linkedSwap)
+        try fm.createSymbolicLink(at: linkedSwap, withDestinationURL: largeURL)
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: linkedSwap.path, expectedBytes: linkedObservedSize,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        ) }
+
+        let oversizedSparse = largeRoot.appendingPathComponent("oversized-sparse.bin")
+        try Data().write(to: oversizedSparse)
+        let sparseHandle = try FileHandle(forWritingTo: oversizedSparse)
+        try sparseHandle.truncate(atOffset: 64 * 1024 * 1024 + 1)
+        try sparseHandle.close()
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: oversizedSparse.path, expectedBytes: 1,
+            maximumBytes: 64 * 1024 * 1024, mapped: true
+        ) }
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.readDescriptorFile(
+            at: oversizedSparse.path, expectedBytes: 1,
+            maximumBytes: 1, mapped: false
+        ) }
+        requireBlocked { _ = try CompleteWallpaperStyleEngine.snapshotDescriptors(paths: [largeRoot.path]) }
 
         let foreignRoot = foreignContainer.appendingPathComponent(
             "Library/Application Support/PRBPosterExtensionDataStore/61/Extensions/test/descriptors/foreign",
@@ -188,6 +290,6 @@ import Foundation
         let retainedOriginal = try Data(contentsOf: original)
         precondition(retainedOriginal == Data("ORIGINAL".utf8))
 
-        print("PASS: legitimate descriptor snapshot/restore; foreign container, missing metadata, symlinks, multiple roots, manipulated and conflicting paths blocked before deletion")
+        print("PASS: legitimate, /var alias and 20 MiB descriptor snapshot/restore; oversized sparse, size-changed and post-observation inode/link reads blocked; same-size pre-observation replacement remains bounded; foreign container, missing metadata, symlinks, multiple roots, manipulated and conflicting paths blocked before deletion")
     }
 }

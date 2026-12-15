@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-style-descriptor-removal-") as fo
     subprocess.run([
         "xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
         "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors",
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(source), str(root / "scripts/verify_style_descriptor_removal.swift"), "-o", str(binary),
     ], check=True, timeout=60)
     subprocess.run([str(binary)], check=True, timeout=20)

@@ -2263,7 +2263,15 @@ enum CompleteWallpaperStyleEngine {
                       totalBytes <= 192 * 1024 * 1024 - size else {
                     throw EagleGuardianError.unsafeSnapshot
                 }
-                let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+                // Resource values are only an early rejection. Read the same
+                // verified inode through directory descriptors in case the
+                // pathname changes before the payload is opened.
+                let data = try readDescriptorFile(
+                    at: fileURL.path,
+                    expectedBytes: size,
+                    maximumBytes: min(64 * 1024 * 1024, 192 * 1024 * 1024 - totalBytes),
+                    mapped: true
+                )
                 guard !data.isEmpty, data.count <= 64 * 1024 * 1024,
                       totalBytes <= 192 * 1024 * 1024 - data.count else {
                     throw EagleGuardianError.unsafeSnapshot
@@ -2355,7 +2363,12 @@ enum CompleteWallpaperStyleEngine {
             }
             try file.data.write(to: url, options: .atomic)
             guard hasNoSymbolicLinkComponents(safePath, leaf: .regularFile),
-                  let verification = try? Data(contentsOf: url), verification == file.data else {
+                  let verification = try? readDescriptorFile(
+                    at: url.path,
+                    expectedBytes: file.data.count,
+                    maximumBytes: file.data.count,
+                    mapped: false
+                  ), verification == file.data else {
                 throw EagleGuardianError.integrity
             }
             restored += 1
@@ -2396,6 +2409,59 @@ enum CompleteWallpaperStyleEngine {
     private enum DescriptorLeaf {
         case directory
         case regularFile
+    }
+
+    /// Open every directory component without following links, then read the
+    /// leaf from the same parent descriptor used to observe its identity.
+    private static func readDescriptorFile(
+        at path: String, expectedBytes: Int, maximumBytes: Int, mapped: Bool
+    ) throws -> Data {
+        guard let canonical = canonicalDescriptorPath(path),
+              expectedBytes > 0, maximumBytes > 0,
+              expectedBytes <= maximumBytes else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
+        let components = canonical.split(separator: "/")
+        guard let leaf = components.last else { throw EagleGuardianError.unsafeSnapshot }
+        var directory = Darwin.open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        guard directory >= 0 else { throw EagleGuardianError.unsafeSnapshot }
+        defer { _ = Darwin.close(directory) }
+        for component in components.dropLast() {
+            let next = String(component).withCString {
+                Darwin.openat(directory, $0, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+            }
+            guard next >= 0 else { throw EagleGuardianError.unsafeSnapshot }
+            _ = Darwin.close(directory)
+            directory = next
+        }
+
+        var observed = stat()
+        let observedResult = String(leaf).withCString {
+            Darwin.fstatat(directory, $0, &observed, AT_SYMLINK_NOFOLLOW)
+        }
+        guard observedResult == 0,
+              (observed.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              observed.st_size == expectedBytes else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
+        let descriptor = String(leaf).withCString {
+            Darwin.openat(directory, $0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { throw EagleGuardianError.unsafeSnapshot }
+        defer { _ = Darwin.close(descriptor) }
+        var opened = stat()
+        guard Darwin.fstat(descriptor, &opened) == 0,
+              (opened.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              opened.st_dev == observed.st_dev,
+              opened.st_ino == observed.st_ino,
+              opened.st_size == observed.st_size else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
+        let data = try mapped
+            ? EagleBoundedDownloadedData.readMapped(descriptor: descriptor, maximumBytes: maximumBytes)
+            : EagleBoundedDownloadedData.read(descriptor: descriptor, maximumBytes: maximumBytes)
+        guard data.count == expectedBytes else { throw EagleGuardianError.unsafeSnapshot }
+        return data
     }
 
     private static func canonicalDescriptorPath(_ path: String) -> String? {
