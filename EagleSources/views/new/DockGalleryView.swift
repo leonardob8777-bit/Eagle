@@ -371,7 +371,13 @@ struct DockGalleryView: View {
                     Color(red: 0.045, green: 0.047, blue: 0.06)
                     RadialGradient(colors: [theme.color.opacity(0.3), .clear], center: .center,
                                    startRadius: 0, endRadius: 100)
-                    EagleGalleryMediaPreview(url: theme.previewURL, animated: false, contentMode: .fill)
+                    EagleGalleryMediaPreview(
+                        url: theme.previewURL,
+                        animated: false,
+                        contentMode: .fill,
+                        showsRetry: false,
+                        compactPlaceholder: true
+                    )
                         .aspectRatio(3.6, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
                         .padding(.horizontal, 10)
