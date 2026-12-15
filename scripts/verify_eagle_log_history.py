@@ -150,6 +150,14 @@ def verify_manager_sources(repo):
         let lines = batch.lines
         let progress = batch.progress
 ''' + previous_flush[previous_flush.index("        if !lines.isEmpty {"):]
+    assert expected_consumer.count("            logHistory.append(batch)") == 1
+    expected_consumer = replace_once(
+        expected_consumer,
+        '            globallogger.log(batch)',
+        '            // pe_log already wrote through Eagle\'s file owner. Deliver the\n'
+        '            // callback to the visible history without appending it again.\n'
+        '            globallogger.presentNativeLog(batch)',
+    )
     expected_consumer = expected_consumer.replace(
         "        if let progress {\n",
         "        // A native worker can finish before the 50 ms diagnostic batch is\n"
@@ -157,6 +165,8 @@ def verify_manager_sources(repo):
         "        if let progress, dsrunning {\n",
     )
     assert declaration(current, "    private func consumePrepareDiagnostics(") == expected_consumer, "Prepare history/progress consumption changed"
+    assert "globallogger.log(batch)" not in current
+    assert current.count("globallogger.presentNativeLog(batch)") == 1
     assert (repo / HISTORY_PATH).read_text() == EXPECTED_HISTORY, "History state/append policy changed"
     assert (repo / DELIVERY_PATH).read_text() == EXPECTED_DELIVERY, "Delivery order, lifetime or queue changed"
     assert (repo / BINDING_PATH).read_text() == EXPECTED_BINDING, "Shared/private history or lazy logger wiring changed"
@@ -221,7 +231,7 @@ def host_source(source, name, owned):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public, current, icons = verify_manager_sources(repo)
-    print("PASS: exact history/delivery move, app/ZIP/Gallery bindings and validated icon/ZIP runtime extraction", flush=True)
+    print("PASS: exact history/delivery move, native callback presentation, app/ZIP/Gallery bindings and validated icon/ZIP runtime extraction", flush=True)
     fixture = "import Foundation\nimport Combine\n\n"
     fixture += "typealias CurrentArchiveDiagnostics = EagleAppDiagnostics\n\n"
     fixture += host_source(public, "PublicHistoryHost", owned=False)

@@ -13,6 +13,9 @@ import Combine
     var delivery: ((String) -> Void)?
     init() { Self.initializationCount += 1 }
     func log(_ message: String) { delivery?(message) }
+    // Models the observable callback only. The real native sink's single
+    // physical file write is exercised by verify_eagle_diagnostic_single_owner.
+    func presentNativeLog(_ message: String) { delivery?(message) }
 }
 let globallogger = HistoryRecordingSink()
 
@@ -116,7 +119,7 @@ let globallogger = HistoryRecordingSink()
     ) async -> [HistoryTrace.Event] {
         let trace = HistoryTrace()
         let observation = host.objectWillChange.sink { _ in trace.add("willChange", host) }
-        globallogger.delivery = { trace.add("file:\($0)", host) }
+        globallogger.delivery = { trace.add("sink:\($0)", host) }
         defer { globallogger.delivery = nil; observation.cancel() }
         host.log = seed
         trace.add("seed", host)
@@ -240,7 +243,7 @@ let globallogger = HistoryRecordingSink()
         await lifetime { OwnedHistoryHost() }
         await iconWriterLifetime { PublicHistoryHost() }
         await iconWriterLifetime { OwnedHistoryHost() }
-        print("PASS: \(seeds.count) public-reference scenarios / \(eventCount) ordered events, queue timing, batch/progress and icon/ZIP writes")
+        print("PASS: \(seeds.count) public-reference scenarios / \(eventCount) ordered events, queue timing, batch/progress and icon/ZIP sink delivery")
         print("PASS: limits/Unicode, direct writes, published values, instance isolation and queued-delivery lifetime")
     }
 }
