@@ -28,6 +28,23 @@ while context_depth:
     context_cursor += 1
 transaction_context = SOURCE[context_start:context_cursor]
 styles = (ROOT / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
+def style_declaration(marker: str) -> str:
+    start = styles.index(marker)
+    cursor = styles.index("{", start) + 1
+    depth = 1
+    while depth:
+        depth += (styles[cursor] == "{") - (styles[cursor] == "}")
+        cursor += 1
+    return styles[start:cursor]
+
+receipt_methods = "\n".join(style_declaration(marker) for marker in (
+    "    private func rememberSceneResult(",
+    "    func clearSceneResult(",
+    "    func consumeSceneResult(",
+))
+assert "private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?" in styles
+assert styles.count("rememberSceneResult(for: sceneToken)") >= 3
+assert "consumeSceneResult(for: sceneReservation)" in SOURCE
 reserve_styles = styles.split("    private func reserveMutations(", 1)[1].split(
     "    private init()", 1
 )[0]
@@ -111,6 +128,17 @@ require(crossflowAccess.0 && crossflowAccess.1,
 context.releaseScene(suspendedToken)
 require(context.permitsStyleMutation(sceneToken: nil),
         "direct Styles did not resume after Scene completion")
+let receipt = StyleResultReceiptHarness()
+let sceneResult = CompleteStyleRunResult(id: UUID())
+receipt.lastResult = sceneResult
+receipt.record(token)
+receipt.lastResult = nil // StylesView consumed its notification.
+require(receipt.consumeSceneResult(for: UUID()) == nil,
+        "another Scene consumed this result")
+require(receipt.consumeSceneResult(for: token)?.id == sceneResult.id,
+        "StylesView consumption erased Scene's own result")
+require(receipt.consumeSceneResult(for: token) == nil,
+        "Scene result was reused after consumption")
 struct PendingVisibility {
     var pendingScene: String?
     var pendingBlocked: Bool
@@ -235,13 +263,23 @@ try EagleSceneRecordFile.removeIfPresent(at: record, expected: mutatedStamp)
 require(!fm.fileExists(atPath: record.path), "verified removal left record")
 try EagleSceneRecordFile.removeIfPresent(at: record, expected: nil)
 require(fm.fileExists(atPath: neighbor.path), "neighbor removed during cleanup")
-print("PASS: Scene startup legacy/corrupt/empty, Pending visibility, bounded write, sparse, symlink, FIFO, cross-process replacement, mutation, cleanup")
+print("PASS: Scene records, crossflow reservation across await, private result receipt after UI consumption, mutation and cleanup")
 '''
 
 with tempfile.TemporaryDirectory(prefix="eagle-scene-record-") as directory:
     work = Path(directory)
     source = work / "main.swift"
-    source.write_text("import Darwin\nimport Foundation\n" + transaction_context + "\n" + record_file + "\n" +
+    receipt_harness = (
+        "@MainActor struct CompleteStyleRunResult { let id: UUID }\n"
+        "@MainActor final class StyleResultReceiptHarness {\n"
+        "    var lastResult: CompleteStyleRunResult?\n"
+        "    private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?\n"
+        + receipt_methods + "\n"
+        "    func record(_ token: UUID) { rememberSceneResult(for: token) }\n"
+        "}\n"
+    )
+    source.write_text("import Darwin\nimport Foundation\n" + transaction_context + "\n" +
+                      receipt_harness + record_file + "\n" +
                       fixture.replace("__PENDING_VISIBILITY__", pending_visibility))
     executable = work / "verify"
     subprocess.run([

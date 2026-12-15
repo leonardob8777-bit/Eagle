@@ -599,6 +599,9 @@ final class CompleteStyleManager: ObservableObject {
     @Published private(set) var passcodeAvailable = false
     @Published private(set) var cardAvailable = false
     @Published var lastResult: CompleteStyleRunResult?
+    // Scene owns this receipt until it reads the result. StylesView may consume
+    // lastResult for its notification while the Scene awaits completion.
+    private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?
     @Published private(set) var activePackID: String?
     @Published private(set) var activeStyleName: String?
     @Published private(set) var activeVisualPackID: String?
@@ -684,6 +687,21 @@ final class CompleteStyleManager: ObservableObject {
         return MutationReservations(passcode: passcodeReservation, card: cardReservation)
     }
 
+    private func rememberSceneResult(for token: UUID?) {
+        guard let token, let result = lastResult else { return }
+        sceneResultReceipt = (token, result)
+    }
+
+    func clearSceneResult(for token: UUID) {
+        if sceneResultReceipt?.token == token { sceneResultReceipt = nil }
+    }
+
+    func consumeSceneResult(for token: UUID) -> CompleteStyleRunResult? {
+        guard sceneResultReceipt?.token == token else { return nil }
+        defer { sceneResultReceipt = nil }
+        return sceneResultReceipt?.result
+    }
+
     private init() {
         let selection = activeStyleStorage.load()
         activePackID = selection.packID
@@ -729,6 +747,9 @@ final class CompleteStyleManager: ObservableObject {
 
     func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil) {
         guard !isWorking else { return }
+        defer {
+            if !isWorking { rememberSceneResult(for: sceneToken) }
+        }
         guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
@@ -843,6 +864,7 @@ final class CompleteStyleManager: ObservableObject {
                     message: EagleLocalization.text(en: "Eagle could not save the current state for Undo. Your files remain unchanged.", es: "Eagle no pudo guardar el estado actual para Deshacer. Tus archivos permanecen intactos."),
                     components: []
                 )
+                rememberSceneResult(for: sceneToken)
                 progress = 0
                 stage = EagleLocalization.text(en: "No changes", es: "Sin cambios")
                 isWorking = false
@@ -1029,6 +1051,7 @@ final class CompleteStyleManager: ObservableObject {
                 message: message,
                 components: results
             )
+            rememberSceneResult(for: sceneToken)
             progress = 1
             stage = EagleLocalization.text(en: "Done", es: "Listo")
             isWorking = false

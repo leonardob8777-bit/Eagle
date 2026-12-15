@@ -2249,6 +2249,7 @@ final class EagleSceneManager: ObservableObject {
 
             let hasValidStylePart = wallpaperPack != nil || passcodePack != nil || cardPack != nil
             if hasValidStylePart {
+                CompleteStyleManager.shared.clearSceneResult(for: sceneReservation)
                 CompleteStyleManager.shared.lastResult = nil
                 CompleteStyleManager.shared.apply(selection: CompleteStyleSelection(
                     title: scene.localizedName,
@@ -2264,7 +2265,7 @@ final class EagleSceneManager: ObservableObject {
             }
 
             let completedStyleComponents = hasValidStylePart
-                ? (CompleteStyleManager.shared.lastResult?.components ?? [])
+                ? (CompleteStyleManager.shared.consumeSceneResult(for: sceneReservation)?.components ?? [])
                 : []
             let styleResults = Dictionary(
                 uniqueKeysWithValues: completedStyleComponents.map {

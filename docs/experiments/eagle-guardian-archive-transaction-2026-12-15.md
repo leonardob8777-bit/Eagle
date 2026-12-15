@@ -44,7 +44,9 @@ Scene reserves the shared Styles recovery transaction synchronously before its
 task starts. A mixed Scene passes its token only to its own Styles call; direct
 Styles, Undo and Restore wait until the Scene finishes. This prevents an async
 live-only archive or queued mixed Scene from sharing Pending/LastChange with a
-separate Styles action.
+separate Styles action. Scene also keeps a token-bound result receipt because
+the Styles screen can consume its notification while Scene awaits completion.
+The receipt is consumed once when Scene builds its component report.
 
 ## Verification
 
@@ -56,7 +58,7 @@ destination, three concurrent archives, quota and stage cleanup. The companion
 `verify_guardian_memory_bounds.py` exercises listing, late verification and
 pruning, including equal publication times. `verify_style_recovery_storage.py` and
 `verify_style_recovery_reads.py` exercise the actual Undo store's await path and
-legacy authority. A host fixture sampled a 9 MiB archive at 0.07 seconds on
+legacy authority. Host fixtures sampled a 9 MiB archive at 0.07–0.13 seconds on
 this Mac; that is not an iPhone latency or battery measurement. These are host
 fixtures, not an iPhone effect test.
 
