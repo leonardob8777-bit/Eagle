@@ -5,6 +5,10 @@ import CryptoKit
 /// Owns Island package preparation, verified frame caching and staged extraction.
 /// Keeps the detached worker and forwards cancellation without changing native applying.
 nonisolated enum EagleIslandGalleryPackage {
+    enum CacheCommitError: Error {
+        case recoveryFailed(backup: URL, original: Error, recovery: Error)
+    }
+
     static func prepare(
         theme: EagleIslandGalleryTheme? = nil,
         fileManager: @escaping @Sendable () -> FileManager = { .default },
@@ -82,9 +86,47 @@ nonisolated enum EagleIslandGalleryPackage {
             }
             guard validFrames(in: staging, manifest: manifest) else { throw URLError(.cannotDecodeContentData) }
             try Task.checkCancellation()
-            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-            try fm.moveItem(at: staging, to: destination)
-            try manifestData.write(to: savedManifest, options: .atomic)
+            // Keep the old cache recoverable until the staged frames are in
+            // place. A failed move must not turn an offline Gallery into an
+            // empty one. The backup stays intact if recovery itself fails.
+            var backup: URL?
+            if fm.fileExists(atPath: destination.path) {
+                let previous = root.appendingPathComponent(
+                    ".previous-\(themeID)-\(UUID().uuidString)", isDirectory: true
+                )
+                try fm.moveItem(at: destination, to: previous)
+                backup = previous
+            }
+            do {
+                try fm.moveItem(at: staging, to: destination)
+            } catch {
+                if let previous = backup {
+                    do {
+                        try fm.moveItem(at: previous, to: destination)
+                    } catch let recovery {
+                        throw CacheCommitError.recoveryFailed(
+                            backup: previous, original: error, recovery: recovery
+                        )
+                    }
+                }
+                throw error
+            }
+            do {
+                try manifestData.write(to: savedManifest, options: .atomic)
+            } catch {
+                if let previous = backup {
+                    do {
+                        try fm.moveItem(at: destination, to: staging)
+                        try fm.moveItem(at: previous, to: destination)
+                    } catch let recovery {
+                        throw CacheCommitError.recoveryFailed(
+                            backup: previous, original: error, recovery: recovery
+                        )
+                    }
+                }
+                throw error
+            }
+            if let backup { try? fm.removeItem(at: backup) }
             return destination
         }
         return try await withTaskCancellationHandler {

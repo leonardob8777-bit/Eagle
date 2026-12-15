@@ -72,7 +72,35 @@ def injected_block():
 
 def verify_texts(media, package):
     assert hashlib.sha256(inline_package(media).encode()).hexdigest() == "d2cb9a8b5defb58465e8bb0e4d397f108a861ea2e7196a6db6612e39bc1ee680", "Unrelated media/catalog edit"
-    assert package == PREFIX + injected_block() + "\n}\n", "Package differs from complete public implementation"
+    # Keep the whole public package pipeline identical except for the
+    # deliberately recoverable cache swap. Its failure paths run below.
+    declaration = '''    enum CacheCommitError: Error {
+        case recoveryFailed(backup: URL, original: Error, recovery: Error)
+    }
+
+'''
+    try:
+        start = package.index("            // Keep the old cache recoverable")
+        end = package.index("            return destination", start)
+    except ValueError as error:
+        raise AssertionError("Package publication boundary changed") from error
+    swap = package[start:end]
+    for required in [
+        "try fm.moveItem(at: destination, to: previous)",
+        "try fm.moveItem(at: staging, to: destination)",
+        "try fm.moveItem(at: previous, to: destination)",
+        "try manifestData.write(to: savedManifest, options: .atomic)",
+        "CacheCommitError.recoveryFailed(",
+        "if let backup { try? fm.removeItem(at: backup) }",
+    ]:
+        assert required in swap, f"Cache recovery lost: {required}"
+    baseline_swap = '''            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+            try fm.moveItem(at: staging, to: destination)
+            try manifestData.write(to: savedManifest, options: .atomic)
+'''
+    canonical = package.replace(declaration, "", 1)
+    canonical = canonical[:canonical.index("            // Keep the old cache recoverable")] + baseline_swap + canonical[canonical.index("            return destination", canonical.index("            // Keep the old cache recoverable")):]
+    assert canonical == PREFIX + injected_block() + "\n}\n", "Package differs beyond intentional cache swap"
 
 
 def verify_sources(repo):

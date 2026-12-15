@@ -34,8 +34,21 @@ nonisolated final class TestFiles: FileManager {
         try super.removeItem(at: url)
     }
     override func moveItem(at srcURL: URL, to dstURL: URL) throws {
-        events.append("move.stage")
+        if srcURL.lastPathComponent.hasPrefix(".island-") &&
+           dstURL.lastPathComponent == "singularity-live-v1" {
+            events.append("move.stage")
+        }
         if scenario == "move-fails" { throw CocoaError(.fileWriteNoPermission) }
+        if ["stage-publish-fails", "recovery-fails"].contains(scenario) &&
+           srcURL.lastPathComponent.hasPrefix(".island-") &&
+           dstURL.lastPathComponent == "singularity-live-v1" {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        if scenario == "recovery-fails" &&
+           srcURL.lastPathComponent.hasPrefix(".previous-singularity-live-") &&
+           dstURL.lastPathComponent == "singularity-live-v1" {
+            throw CocoaError(.fileWriteNoPermission)
+        }
         try super.moveItem(at: srcURL, to: dstURL)
     }
 }
@@ -82,8 +95,10 @@ nonisolated struct Result: Equatable {
             try fm.createSymbolicLink(at: saved, withDestinationURL: fixture.appendingPathComponent("manifest.json"))
         }
         if scenario == "bad-cache" { try Data("bad".utf8).write(to: saved) }
-        if scenario == "save-fails" { try fm.createDirectory(at: saved, withIntermediateDirectories: false) }
-        if ["cache-hit", "cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace", "move-fails"].contains(scenario) {
+        if ["save-fails", "save-fails-with-cache"].contains(scenario) {
+            try fm.createDirectory(at: saved, withIntermediateDirectories: false)
+        }
+        if ["cache-hit", "cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace", "move-fails", "stage-publish-fails", "recovery-fails", "save-fails-with-cache"].contains(scenario) {
             try fm.copyItem(at: fixture.appendingPathComponent("frames"), to: destination)
             let first = destination.appendingPathComponent("frame01.png")
             switch scenario {
@@ -131,6 +146,13 @@ nonisolated struct Result: Equatable {
             value = "ok:\(url.lastPathComponent)"
             precondition(url == destination)
         } catch {
+            if scenario == "recovery-fails" {
+                guard case EagleIslandGalleryPackage.CacheCommitError.recoveryFailed(let backup, _, _) = error else {
+                    preconditionFailure("Recovery failure must identify the recoverable backup")
+                }
+                precondition((try? Data(contentsOf: backup.appendingPathComponent("frame01.png"))) == oldDestination,
+                             "Failed recovery must retain the prior cache in its backup")
+            }
             let error = error as NSError
             value = "error:\(error.domain):\(error.code)"
         }
@@ -147,6 +169,9 @@ nonisolated struct Result: Equatable {
             }
         }
         precondition(!snapshot.keys.contains { $0.contains(".island-") || $0 == "download.zip" }, "Temporary files leaked")
+        if scenario != "recovery-fails" {
+            precondition(!snapshot.keys.contains { $0.contains(".previous-singularity-live-") }, "Successful recovery leaked a backup")
+        }
         if scenario == "cache-hit" {
             precondition(value.hasPrefix("ok:") && !events.snapshot.contains("download"))
             precondition(!fm.fileExists(atPath: saved.path), "Fast path must not newly save manifest")
@@ -167,6 +192,21 @@ nonisolated struct Result: Equatable {
         if scenario == "save-fails" {
             precondition(value.hasPrefix("error:") && fm.fileExists(atPath: destination.appendingPathComponent("frame17.png").path))
         }
+        if scenario == "save-fails-with-cache" {
+            precondition(value.hasPrefix("error:"), "The injected manifest publication must fail")
+            precondition((try? Data(contentsOf: destination.appendingPathComponent("frame01.png"))) == oldDestination,
+                         "Failed manifest publication must restore the prior cache")
+        }
+        if scenario == "stage-publish-fails" {
+            precondition(value.hasPrefix("error:"), "The injected staging move must fail")
+            precondition((try? Data(contentsOf: destination.appendingPathComponent("frame01.png"))) == oldDestination,
+                         "A failed staging move must preserve the prior cache")
+        }
+        if scenario == "move-fails" && owned {
+            precondition(value.hasPrefix("error:"), "The injected cache move must fail")
+            precondition((try? Data(contentsOf: destination.appendingPathComponent("frame01.png"))) == oldDestination,
+                         "A failed cache move must preserve the prior cache")
+        }
         return Result(value: value, events: events.snapshot, files: snapshot)
     }
 
@@ -177,14 +217,20 @@ nonisolated struct Result: Equatable {
         defer { try? FileManager.default.removeItem(at: runRoot) }
         let variants = ["valid", "deflated", "missing", "extra", "path", "directory", "empty", "huge", "badpng", "dimensions", "framehash", "badzip"]
         let scenarios = ["normal", "cache-hit", "cache-corrupt", "cache-missing", "cache-empty", "cache-huge", "replace",
-                         "root-fails", "mkdir-fails", "stage-fails", "move-fails", "save-fails", "unsupported", "bad-hash", "bad-size",
+                         "root-fails", "mkdir-fails", "stage-fails", "save-fails", "unsupported", "bad-hash", "bad-size",
                          "download-fails", "http-download", "nonhttp-download", "cancel-download"]
         var cases = 0
         func check(_ variant: String, _ scenario: String, _ supplied: Bool) async throws {
             let caseRoot = runRoot.appendingPathComponent("case-\(cases)")
             let a = try await exercise(root: caseRoot.appendingPathComponent("public"), fixture: fixtures.appendingPathComponent(variant), scenario: scenario, supplied: supplied, owned: false)
             let b = try await exercise(root: caseRoot.appendingPathComponent("owned"), fixture: fixtures.appendingPathComponent(variant), scenario: scenario, supplied: supplied, owned: true)
-            precondition(a == b, "Parity: \(variant)/\(scenario)/\(supplied)\n\(a)\n\(b)")
+            // The intentional cache swap retains the old destination until
+            // publication, so the public implementation's recursive removal
+            // event is absent. All other events and final files still match.
+            let oldEvents = a.events.filter { $0 != "remove.singularity-live-v1" }
+            let newEvents = b.events.filter { !$0.hasPrefix("remove..previous-singularity-live-") }
+            precondition(a.value == b.value && a.files == b.files && oldEvents == newEvents,
+                         "Parity: \(variant)/\(scenario)/\(supplied)\n\(a)\n\(b)")
             try FileManager.default.removeItem(at: caseRoot)
             cases += 1
         }
@@ -195,6 +241,18 @@ nonisolated struct Result: Equatable {
         for scenario in ["offline", "no-cache", "bad-cache", "cache-oversize", "cache-symlink", "http-manifest", "nonhttp-manifest", "manifest-limit", "manifest-oversize", "malformed", "wrong-id", "cancel-manifest"] {
             try await check("valid", scenario, false)
         }
+        let ownedRoot = runRoot.appendingPathComponent("owned-stage-publish-fails")
+        _ = try await exercise(root: ownedRoot, fixture: fixtures.appendingPathComponent("valid"),
+                               scenario: "stage-publish-fails", supplied: true, owned: true)
+        let preSwapRoot = runRoot.appendingPathComponent("owned-before-swap-fails")
+        _ = try await exercise(root: preSwapRoot, fixture: fixtures.appendingPathComponent("valid"),
+                               scenario: "move-fails", supplied: true, owned: true)
+        let recoveryRoot = runRoot.appendingPathComponent("owned-recovery-fails")
+        _ = try await exercise(root: recoveryRoot, fixture: fixtures.appendingPathComponent("valid"),
+                               scenario: "recovery-fails", supplied: true, owned: true)
+        let manifestRoot = runRoot.appendingPathComponent("owned-manifest-fails")
+        _ = try await exercise(root: manifestRoot, fixture: fixtures.appendingPathComponent("valid"),
+                               scenario: "save-fails-with-cache", supplied: true, owned: true)
         print("PASS: \(cases) public/owned package scenarios with actual UIKit, CryptoKit, ZIP and temporary filesystem")
         print("PASS: manifest/network/cache paths, 17-frame validation, stored/deflated archives, corrupt inputs, cleanup, worker cancellation and failure ordering; no live network or native applying")
     }
