@@ -942,6 +942,30 @@ destino canónico está ocupado, esta ruta se omite y queda el flujo anterior
 de descarga, que puede mover ese ocupante tras descargar; no se promete
 preservarlo por la nueva recuperación.
 
+La [limpieza de borradores de fondos](eagle-wallpaper-draft-fd-cleanup-2026-12-15.md)
+ya captura la identidad del directorio creado y la comprueba durante la poda,
+los fallos del builder y la limpieza posterior a la instalación. Un fixture
+reprodujo en el código anterior el borrado de un directorio sustituto; la
+limpieza por FD, cuarentena y lista de archivos propios rechazó las
+sustituciones antes y después del movimiento. Los escenarios de 300 frames,
+fuente activa, enlace y fallo parcial pasaron. La limpieza es conservadora y
+puede dejar restos; el builder todavía escribe el contenido por rutas después
+de crear la raíz. No se declara seguro frente a un escritor adversarial dentro
+del mismo contenedor durante toda la construcción.
+
+La suite de esta revisión pasó 381/383 controles en la primera pasada. Los dos
+fallos eran fixtures desactualizados: el de kernelcache comparaba el logger
+anterior y el de Prepare no modelaba la nueva reserva ASLR. Ambos se
+corrigieron sin modificar admisión ni motor y pasaron 2/2 en la repetición.
+Este recuento precede a la integración de la limpieza de borradores. Después
+de integrarla pasaron su fixture de sustitución rojo/verde, el installer, el
+ciclo de vida del borrador y 147 casos de rutas de fondos. El builder Swift
+del mismo commit pasó imagen fija, profundidad, video y cancelación en
+simulador; el ajuste posterior sólo restauró el pin textual Python y su parte
+estática pasó sin repetir el simulador. El build Release iOS combinado sin
+firma terminó con código 0, ejecutable `arm64e`, `libxpf` enlazado y sin
+`libgrabkernel2` incluido o enlazado. No se generó IPA.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
