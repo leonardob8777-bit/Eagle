@@ -1395,3 +1395,20 @@ probarán por separado Prepare, Dock, Island, Card, video y Restore en un contro
 iOS 18 y en cada combinación nueva de modelo/build. Hasta entonces no hay una
 base técnica para declarar compatibilidad universal ni independencia nativa
 total.
+
+## Actualización: IPA y prueba comunicada en iOS 18.6.2
+
+Después de los builds sin firma anteriores se generó el IPA de prueba desde
+`a06010bb`, con versión 1.0.7 (102), bundle
+`com.leonardobaptiste.laracustom` y SHA-256
+`973e3f12b86e1a0dd434ad31e555358f3ea4ca38ff97e7b42de006233a286afb`.
+ZIP, firma ad hoc de app/`libxpf`, ejecutable `arm64e` y ausencia de
+`libgrabkernel2` se verificaron localmente. La firma ad hoc necesita la firma
+del método de instalación del tester y no incluye App Group para KAMUI.
+
+El usuario [comunicó una prueba física](eagle-device-feedback-20261215.md)
+en iPhone 16 Pro con iOS 18.6.2, incluido Restore. Informó fluidez y ausencia
+de cierres durante esa sesión; activar y desactivar Aura Studio fue rápido.
+La prueba no se extiende a iOS 26 ni sustituye la lectura posterior de cada
+efecto en una matriz por modelo/build. La instalación y los logs del dispositivo
+no se inspeccionaron en esta actualización.
