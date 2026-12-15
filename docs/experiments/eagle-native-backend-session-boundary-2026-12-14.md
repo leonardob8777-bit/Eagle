@@ -156,3 +156,14 @@ ejecuta el instalador real con adaptadores de prueba. Esto evita una selección
 implícita accidental para nuevos llamadores. **No es independencia nativa**:
 no cambia efectos, compatibilidad, límites de iOS, KRW ni el recuento `ds_*`.
 La puerta de sesión nativa y validación física descritas arriba siguen vigentes.
+
+## Referencia de dependencias actualizada, 2026-12-15
+
+El inventario quedó en **381 referencias `ds_*` en 15 archivos** fuera de
+`darksword.h/m` y del adaptador de Prepare: 378 en 13 consumidores genéricos
+y tres en dos adaptadores DarkSword explícitos. El verificador usa ahora ese
+estado como límite por archivo. Así rechaza también la reintroducción de las
+nueve referencias ya retiradas de `fetchkcache.swift`, las vistas Access/Tools
+y `RemoteCall.m` desde la referencia anterior de 390. Esta actualización
+solo endurece la puerta de regresión; no cambia el motor ni demuestra
+independencia o comportamiento físico.

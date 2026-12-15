@@ -1,8 +1,7 @@
 {
   "EagleSources/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift": 1,
   "EagleSources/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift": 2,
-  "EagleSources/funcs/fetchkcache.swift": 3,
-  "EagleSources/kexploit/TaskRop/RemoteCall.m": 155,
+  "EagleSources/kexploit/TaskRop/RemoteCall.m": 154,
   "EagleSources/kexploit/TaskRop/thread.m": 16,
   "EagleSources/kexploit/TaskRop/vm.m": 12,
   "EagleSources/kexploit/decrypt.m": 5,
@@ -14,7 +13,5 @@
   "EagleSources/kexploit/pe/vnode.m": 22,
   "EagleSources/kexploit/persistence.m": 3,
   "EagleSources/kexploit/screentime.m": 2,
-  "EagleSources/kexploit/utils.m": 56,
-  "EagleSources/views/new/EagleAccessView.swift": 3,
-  "EagleSources/views/tweaks/ToolsView.swift": 2
+  "EagleSources/kexploit/utils.m": 56
 }

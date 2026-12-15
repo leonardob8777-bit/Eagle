@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Keep direct DarkSword calls outside its adapter from growing unnoticed.
 
-The baseline was taken from d98adf11. This is a dependency inventory, not a
-native engine or device test. Decreasing the recorded counts is allowed. Any
-new call site needs a deliberate review of the backend boundary before its
+The baseline was refreshed at f784a8c1 after verified routing cuts. This is a
+dependency inventory, not a native engine or device test. Decreasing the
+counts is allowed. Any new call site needs a deliberate review before its
 baseline is changed.
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = ROOT / "EagleSources"
-BASELINE = ROOT / "scripts/fixtures/engine_direct_calls_20261213.json"
+BASELINE = ROOT / "scripts/fixtures/engine_direct_calls_20261215.json"
 CALL = re.compile(r"\bds_[A-Za-z_][A-Za-z_0-9]*\s*\(")
 SOURCE_SUFFIXES = {".swift", ".m", ".mm", ".c", ".h"}
 ENGINE_FILES = {
