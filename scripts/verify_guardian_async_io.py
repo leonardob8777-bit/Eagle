@@ -29,6 +29,7 @@ blocks = "\n".join("nonisolated " + declaration(SOURCE, marker) for marker in (
     "struct EagleGuardianCheckpointReference:",
     "struct EagleGuardianFileStamp:",
     "struct EagleGuardianPendingReference:",
+    "struct EagleGuardianDiscardPreflight:",
     "enum EagleGuardianPendingStatus:",
     "enum EagleGuardianRestoreSource:",
     "struct EagleGuardianVerifiedRestore:",
@@ -62,6 +63,7 @@ codec = codec.replace(
     1,
 )
 actor = declaration(SOURCE, "actor EagleGuardianIO {")
+discard = declaration(SOURCE, "    func discardPendingRecovery(")
 assert "maximumPendingBytes = 1_024 * 1_024 * 1_024" in codec
 assert "maximumEagerPendingBytes = 8 * 1024 * 1024" in codec
 assert "try Task.checkCancellation()" in codec
@@ -69,6 +71,8 @@ assert "Darwin.mmap(nil, expectedCount, PROT_READ, MAP_PRIVATE, scratch, 0)" in 
 assert "await EagleGuardianIO.shared.verify(source)" in SOURCE
 assert "verificationToken == token" in SOURCE
 assert "restoreCandidate = nil" in declaration(SOURCE, "struct EagleGuardianView: View {")
+assert "discardPending(reference)" in SOURCE
+assert "await EagleGuardianIO.shared.verifyDiscardPending(reference)" in SOURCE
 
 swift = r'''
 import CryptoKit
@@ -85,6 +89,12 @@ nonisolated enum CompleteStyleComponent: String {
 }
 '''
 swift += blocks + "\n" + codec + "\n" + actor + "\n"
+swift += "@MainActor final class EagleStyleRecoveryStorage {\n"
+swift += "    enum Record { case pendingChange }\n"
+swift += "    static let shared = EagleStyleRecoveryStorage()\n"
+swift += "    func url(for record: Record) throws -> URL { Fixture.pendingURL }\n}\n"
+swift += "@MainActor final class GuardianDiscardHarness {\n    func refresh() {}\n"
+swift += discard + "\n}\n"
 swift += r'''
 nonisolated enum Fixture {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -166,6 +176,116 @@ nonisolated enum Fixture {
                         "binary Pending lost bytes")
         Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
                         "Pending verification deleted its source")
+        let firstPreflight = try await EagleGuardianIO.shared.verifyDiscardPending(smallReference)
+        try Fixture.writePending(small)
+        let discardHarness = GuardianDiscardHarness()
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            smallReference, preflight: firstPreflight) },
+                                    "stale Discard removed a replacement Pending")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "stale Discard deleted the new Pending generation")
+        guard let freshDiscard = try EagleGuardianRecoveryCodec.pendingReference(at: Fixture.pendingURL) else {
+            Fixture.require(false, "new Pending generation was not listed")
+            return
+        }
+        let inPlacePreflight = try await EagleGuardianIO.shared.verifyDiscardPending(freshDiscard)
+        let pendingFD = Darwin.open(Fixture.pendingURL.path, O_WRONLY | O_APPEND | O_CLOEXEC)
+        Fixture.require(pendingFD >= 0, "could not open Pending for in-place mutation")
+        var extra: UInt8 = 88
+        Fixture.require(Darwin.write(pendingFD, &extra, 1) == 1, "could not mutate Pending in place")
+        _ = Darwin.close(pendingFD)
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            freshDiscard, preflight: inPlacePreflight) },
+                                    "in-place Pending mutation was discarded")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "in-place Pending mutation was deleted")
+
+        try Fixture.writePending(small)
+        let sameSizeFD = Darwin.open(Fixture.pendingURL.path, O_WRONLY | O_CLOEXEC)
+        Fixture.require(sameSizeFD >= 0, "could not open Pending for fixed-size mutation")
+        var fixedTime = [timeval(tv_sec: 1_800_000_000, tv_usec: 0),
+                         timeval(tv_sec: 1_800_000_000, tv_usec: 0)]
+        Fixture.require(Darwin.futimes(sameSizeFD, &fixedTime) == 0,
+                        "could not fix Pending modification time")
+        _ = Darwin.close(sameSizeFD)
+        guard let sameSizeReference = try EagleGuardianRecoveryCodec.pendingReference(at: Fixture.pendingURL) else {
+            Fixture.require(false, "same-size Pending was not listed")
+            return
+        }
+        let sameSizePreflight = try await EagleGuardianIO.shared.verifyDiscardPending(sameSizeReference)
+        try await Task.sleep(nanoseconds: 10_000_000)
+        let rewriteFD = Darwin.open(Fixture.pendingURL.path, O_WRONLY | O_CLOEXEC)
+        Fixture.require(rewriteFD >= 0, "could not reopen Pending for fixed-size mutation")
+        var changedByte: UInt8 = 88
+        Fixture.require(Darwin.pwrite(rewriteFD, &changedByte, 1, 0) == 1,
+                        "could not rewrite Pending without changing size")
+        Fixture.require(Darwin.futimes(rewriteFD, &fixedTime) == 0,
+                        "could not restore Pending modification time")
+        _ = Darwin.close(rewriteFD)
+        var sameSizeInfo = stat()
+        Fixture.require(Darwin.lstat(Fixture.pendingURL.path, &sameSizeInfo) == 0,
+                        "same-size Pending disappeared")
+        let changedStamp = EagleGuardianFileStamp(info: sameSizeInfo)!
+        Fixture.require(changedStamp.identity == sameSizeReference.fileStamp.identity &&
+                        changedStamp.byteCount == sameSizeReference.fileStamp.byteCount &&
+                        changedStamp.modifiedSeconds == sameSizeReference.fileStamp.modifiedSeconds &&
+                        changedStamp.modifiedNanoseconds == sameSizeReference.fileStamp.modifiedNanoseconds &&
+                        changedStamp != sameSizeReference.fileStamp,
+                        "fixed-size fixture did not isolate ctime change")
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            sameSizeReference, preflight: sameSizePreflight) },
+                                    "same-size Pending rewrite with restored mtime was discarded")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "same-size Pending rewrite was deleted")
+
+        try Fixture.writePending(small)
+        guard let guarded = try EagleGuardianRecoveryCodec.pendingReference(at: Fixture.pendingURL) else {
+            Fixture.require(false, "guarded Pending was not listed")
+            return
+        }
+        let lastURL = Fixture.pendingRoot.appendingPathComponent("LastChange.plist")
+        let originalURL = Fixture.pendingRoot.appendingPathComponent("OriginalPasscode.plist")
+        try Data("bad LastChange".utf8).write(to: lastURL, options: .atomic)
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.verifyDiscardPending(guarded) },
+                                    "corrupt LastChange permitted Discard")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "corrupt LastChange deleted Pending")
+        try FileManager.default.removeItem(at: lastURL)
+        try Data("bad OriginalPasscode".utf8).write(to: originalURL, options: .atomic)
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.verifyDiscardPending(guarded) },
+                                    "corrupt OriginalPasscode permitted Discard")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "corrupt OriginalPasscode deleted Pending")
+        try FileManager.default.removeItem(at: originalURL)
+
+        let absentCompanions = try await EagleGuardianIO.shared.verifyDiscardPending(guarded)
+        let companionEncoder = PropertyListEncoder()
+        companionEncoder.outputFormat = .binary
+        try companionEncoder.encode(small).write(to: lastURL, options: .atomic)
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            guarded, preflight: absentCompanions) },
+                                    "new LastChange after preflight permitted Discard")
+        let presentCompanion = try await EagleGuardianIO.shared.verifyDiscardPending(guarded)
+        try FileManager.default.removeItem(at: lastURL)
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            guarded, preflight: presentCompanion) },
+                                    "removed LastChange after preflight permitted Discard")
+        try companionEncoder.encode(small).write(to: lastURL, options: .atomic)
+        let alteredCompanion = try await EagleGuardianIO.shared.verifyDiscardPending(guarded)
+        let lastFD = Darwin.open(lastURL.path, O_WRONLY | O_APPEND | O_CLOEXEC)
+        Fixture.require(lastFD >= 0, "could not open LastChange for in-place mutation")
+        Fixture.require(Darwin.write(lastFD, &extra, 1) == 1, "could not mutate LastChange in place")
+        _ = Darwin.close(lastFD)
+        await Fixture.expectFailure({ try discardHarness.discardPendingRecovery(
+            guarded, preflight: alteredCompanion) },
+                                    "mutated LastChange after preflight permitted Discard")
+        Fixture.require(FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "changed companion deleted Pending")
+        try FileManager.default.removeItem(at: lastURL)
+        let finalPreflight = try await EagleGuardianIO.shared.verifyDiscardPending(guarded)
+        try discardHarness.discardPendingRecovery(guarded, preflight: finalPreflight)
+        Fixture.require(!FileManager.default.fileExists(atPath: Fixture.pendingURL.path),
+                        "matching Pending generation was not discarded")
 
         try Data("corrupt pending".utf8).write(to: Fixture.pendingURL, options: .atomic)
         let corrupt = await EagleGuardianIO.shared.inspectPending(at: Fixture.pendingURL)
@@ -272,11 +392,37 @@ nonisolated enum Fixture {
             fileByteCount: stamp.byteCount,
             fileModifiedSeconds: stamp.modifiedSeconds,
             fileModifiedNanoseconds: stamp.modifiedNanoseconds,
+            fileChangedSeconds: stamp.changedSeconds,
+            fileChangedNanoseconds: stamp.changedNanoseconds,
             verifiedAtRefresh: false
         )
         let archiveRestore = try await EagleGuardianIO.shared.verify(.archive(reference))
         Fixture.require(archiveRestore.snapshot.passcodeFiles.count == 2,
                         "large Guardian archive failed actor verification")
+        let wrongExtension = Fixture.archiveRoot.appendingPathComponent(checkpoint.id.uuidString)
+            .appendingPathExtension("plist")
+        try encoder.encode(checkpoint).write(to: wrongExtension, options: .atomic)
+        var wrongInfo = stat()
+        Fixture.require(Darwin.lstat(wrongExtension.path, &wrongInfo) == 0,
+                        "could not stat wrong-extension archive")
+        let wrongStamp = EagleGuardianFileStamp(info: wrongInfo)!
+        let wrongReference = EagleGuardianCheckpointReference(
+            id: wrongExtension.lastPathComponent, url: wrongExtension,
+            identity: wrongStamp.identity, title: reference.title,
+            createdAt: reference.createdAt, components: reference.components,
+            manifestCount: reference.manifestCount,
+            verifiedByteCount: reference.verifiedByteCount,
+            fileByteCount: wrongStamp.byteCount,
+            fileModifiedSeconds: wrongStamp.modifiedSeconds,
+            fileModifiedNanoseconds: wrongStamp.modifiedNanoseconds,
+            fileChangedSeconds: wrongStamp.changedSeconds,
+            fileChangedNanoseconds: wrongStamp.changedNanoseconds,
+            verifiedAtRefresh: false
+        )
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.verify(.archive(wrongReference)) },
+                                    "wrong archive extension was accepted")
+        Fixture.require(FileManager.default.fileExists(atPath: wrongExtension.path),
+                        "wrong-extension rejection deleted source")
         let cancelled = Task { () throws -> EagleGuardianVerifiedRestore in
             withUnsafeCurrentTask { $0?.cancel() }
             return try await EagleGuardianIO.shared.verify(.archive(reference))
@@ -289,7 +435,7 @@ nonisolated enum Fixture {
         }
         Fixture.require(FileManager.default.fileExists(atPath: archiveURL.path),
                         "cancellation deleted Guardian archive")
-        print("PASS: Guardian async Pending binary/XML, corruption, symlink, replacement, mutation, cancellation and large archive")
+        print("PASS: Guardian async Pending binary/XML, corruption, symlink, guarded Discard, replacement, mutation, cancellation and large archive")
     }
 }
 '''

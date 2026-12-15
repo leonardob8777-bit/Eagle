@@ -50,6 +50,12 @@ def verify_guardian_source(root):
     assert "else if case .present(let reference) = guardian.pendingStatus" in view
     assert "else if case .checking = guardian.pendingStatus" in view
     assert "verifyForConfirmation(.pending(reference))" in view
+    assert "discardPending(reference)" in view
+    discard = declaration(source, "    func discardPendingRecovery(")
+    assert "matchesSource(.pending(reference))" in discard
+    assert "EagleStyleRecoveryStorage.shared.url(for: .pendingChange)" in discard
+    assert "matchesDiscardCompanions(preflight)" in discard
+    assert "reference.fileStamp.identity.removeIfOwned(at: reference.url)" in discard
     return source
 
 

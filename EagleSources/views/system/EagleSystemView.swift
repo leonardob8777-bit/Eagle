@@ -136,6 +136,8 @@ nonisolated struct EagleGuardianCheckpointReference: Identifiable, Sendable {
     let fileByteCount: Int64
     let fileModifiedSeconds: Int64
     let fileModifiedNanoseconds: Int64
+    let fileChangedSeconds: Int64
+    let fileChangedNanoseconds: Int64
     let verifiedAtRefresh: Bool
 
     var componentTitles: String {
@@ -148,7 +150,9 @@ nonisolated struct EagleGuardianCheckpointReference: Identifiable, Sendable {
     var fileStamp: EagleGuardianFileStamp {
         .init(identity: identity, byteCount: fileByteCount,
               modifiedSeconds: fileModifiedSeconds,
-              modifiedNanoseconds: fileModifiedNanoseconds)
+              modifiedNanoseconds: fileModifiedNanoseconds,
+              changedSeconds: fileChangedSeconds,
+              changedNanoseconds: fileChangedNanoseconds)
     }
 }
 
@@ -157,27 +161,40 @@ nonisolated struct EagleGuardianFileStamp: Sendable, Equatable {
     let byteCount: Int64
     let modifiedSeconds: Int64
     let modifiedNanoseconds: Int64
+    let changedSeconds: Int64
+    let changedNanoseconds: Int64
 
     init?(info: stat) {
         guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               info.st_nlink == 1, info.st_size > 0 else { return nil }
         self.init(identity: EagleOwnedFileIdentity(info), byteCount: info.st_size,
                   modifiedSeconds: Int64(info.st_mtimespec.tv_sec),
-                  modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec))
+                  modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                  changedSeconds: Int64(info.st_ctimespec.tv_sec),
+                  changedNanoseconds: Int64(info.st_ctimespec.tv_nsec))
     }
 
     init(identity: EagleOwnedFileIdentity, byteCount: Int64,
-         modifiedSeconds: Int64, modifiedNanoseconds: Int64) {
+         modifiedSeconds: Int64, modifiedNanoseconds: Int64,
+         changedSeconds: Int64, changedNanoseconds: Int64) {
         self.identity = identity
         self.byteCount = byteCount
         self.modifiedSeconds = modifiedSeconds
         self.modifiedNanoseconds = modifiedNanoseconds
+        self.changedSeconds = changedSeconds
+        self.changedNanoseconds = changedNanoseconds
     }
 }
 
 nonisolated struct EagleGuardianPendingReference: Sendable {
     let url: URL
     let fileStamp: EagleGuardianFileStamp
+}
+
+nonisolated struct EagleGuardianDiscardPreflight: Sendable {
+    let directoryIdentity: EagleOwnedFileIdentity
+    let lastChangeStamp: EagleGuardianFileStamp?
+    let originalPasscodeStamp: EagleGuardianFileStamp?
 }
 
 nonisolated enum EagleGuardianPendingStatus: Sendable {
@@ -242,6 +259,7 @@ nonisolated enum EagleGuardianRecoveryCodec {
         case .archive(let reference):
             return reference.url.deletingLastPathComponent().standardizedFileURL ==
                 archiveDirectory.standardizedFileURL &&
+                reference.url.pathExtension == "guardian" &&
                 UUID(uuidString: reference.url.deletingPathExtension().lastPathComponent) != nil &&
                 matchesFile(at: reference.url, stamp: reference.fileStamp)
         case .pending(let reference):
@@ -256,6 +274,61 @@ nonisolated enum EagleGuardianRecoveryCodec {
             EagleGuardianFileStamp(info: info) == stamp
     }
 
+    static func validateDiscardCompanions() throws -> EagleGuardianDiscardPreflight {
+        let parent = pendingURL.deletingLastPathComponent()
+        var directory = stat()
+        guard Darwin.lstat(parent.path, &directory) == 0,
+              directory.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw EagleGuardianError.unreadable
+        }
+        let preflight = EagleGuardianDiscardPreflight(
+            directoryIdentity: EagleOwnedFileIdentity(directory),
+            lastChangeStamp: try validatedCompanionStamp(
+                CompleteStyleUndoSnapshot.self,
+                at: parent.appendingPathComponent("LastChange.plist")
+            ),
+            originalPasscodeStamp: try validatedCompanionStamp(
+                [CompleteStyleFileSnapshot].self,
+                at: parent.appendingPathComponent("OriginalPasscode.plist")
+            )
+        )
+        guard matchesDiscardCompanions(preflight) else { throw EagleGuardianError.unreadable }
+        return preflight
+    }
+
+    static func matchesDiscardCompanions(_ preflight: EagleGuardianDiscardPreflight) -> Bool {
+        let parent = pendingURL.deletingLastPathComponent()
+        var directory = stat()
+        guard Darwin.lstat(parent.path, &directory) == 0,
+              directory.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              EagleOwnedFileIdentity(directory) == preflight.directoryIdentity else { return false }
+        return matchesOptionalCompanion(at: parent.appendingPathComponent("LastChange.plist"),
+                                        stamp: preflight.lastChangeStamp) &&
+            matchesOptionalCompanion(at: parent.appendingPathComponent("OriginalPasscode.plist"),
+                                     stamp: preflight.originalPasscodeStamp)
+    }
+
+    private static func validatedCompanionStamp<Value: Decodable>(
+        _ type: Value.Type, at url: URL
+    ) throws -> EagleGuardianFileStamp? {
+        guard let (data, stamp) = try readFileWithStamp(
+            at: url, expected: nil, maximumBytes: maximumPendingBytes,
+            allowAbsent: true
+        ) else { return nil }
+        try Task.checkCancellation()
+        guard (try? PropertyListDecoder().decode(type, from: data)) != nil,
+              matchesFile(at: url, stamp: stamp) else { throw EagleGuardianError.unreadable }
+        return stamp
+    }
+
+    private static func matchesOptionalCompanion(
+        at url: URL, stamp: EagleGuardianFileStamp?
+    ) -> Bool {
+        if let stamp { return matchesFile(at: url, stamp: stamp) }
+        var info = stat()
+        return Darwin.lstat(url.path, &info) != 0 && errno == ENOENT
+    }
+
     static func readArchive(
         at url: URL, expected: EagleGuardianFileStamp? = nil
     ) throws -> (checkpoint: EagleGuardianCheckpoint, snapshot: CompleteStyleUndoSnapshot) {
@@ -264,7 +337,8 @@ nonisolated enum EagleGuardianRecoveryCodec {
             throw EagleGuardianError.unreadable
         }
         try Task.checkCancellation()
-        guard let namedID = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+        guard url.pathExtension == "guardian",
+              let namedID = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
               let checkpoint = try? PropertyListDecoder().decode(
                 EagleGuardianCheckpoint.self, from: data
               ), checkpoint.id == namedID else { throw EagleGuardianError.unreadable }
@@ -550,6 +624,19 @@ actor EagleGuardianIO {
         try Task.checkCancellation()
         return result
     }
+
+    func verifyDiscardPending(
+        _ reference: EagleGuardianPendingReference
+    ) throws -> EagleGuardianDiscardPreflight {
+        _ = try verify(.pending(reference))
+        let preflight = try EagleGuardianRecoveryCodec.validateDiscardCompanions()
+        guard EagleGuardianRecoveryCodec.matchesSource(.pending(reference)),
+              EagleGuardianRecoveryCodec.matchesDiscardCompanions(preflight) else {
+            throw EagleGuardianError.unreadable
+        }
+        try Task.checkCancellation()
+        return preflight
+    }
 }
 
 @MainActor
@@ -722,6 +809,8 @@ final class EagleGuardianStore: ObservableObject {
                     verifiedByteCount: nil, fileByteCount: info.st_size,
                     fileModifiedSeconds: Int64(info.st_mtimespec.tv_sec),
                     fileModifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                    fileChangedSeconds: Int64(info.st_ctimespec.tv_sec),
+                    fileChangedNanoseconds: Int64(info.st_ctimespec.tv_nsec),
                     verifiedAtRefresh: false
                 ))
                 continue
@@ -740,6 +829,8 @@ final class EagleGuardianStore: ObservableObject {
                     fileByteCount: info.st_size,
                     fileModifiedSeconds: Int64(info.st_mtimespec.tv_sec),
                     fileModifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                    fileChangedSeconds: Int64(info.st_ctimespec.tv_sec),
+                    fileChangedNanoseconds: Int64(info.st_ctimespec.tv_nsec),
                     verifiedAtRefresh: true
                 ))
             } catch { invalid += 1 }
@@ -774,9 +865,18 @@ final class EagleGuardianStore: ObservableObject {
         refresh()
     }
 
-    func discardPendingRecovery() {
-        CompleteStyleUndoStore.shared.discardPending()
-        refresh()
+    func discardPendingRecovery(
+        _ reference: EagleGuardianPendingReference,
+        preflight: EagleGuardianDiscardPreflight
+    ) throws {
+        defer { refresh() }
+        guard try EagleStyleRecoveryStorage.shared.url(for: .pendingChange)
+                .standardizedFileURL == reference.url.standardizedFileURL,
+              EagleGuardianRecoveryCodec.matchesDiscardCompanions(preflight),
+              EagleGuardianRecoveryCodec.matchesSource(.pending(reference)),
+              reference.fileStamp.identity.removeIfOwned(at: reference.url) else {
+            throw EagleGuardianError.unreadable
+        }
     }
 
     private func fileURL(for id: UUID) -> URL {
@@ -2448,7 +2548,7 @@ struct EagleGuardianView: View {
                     .disabled(styleManager.isWorking || verificationToken != nil)
                 }
                 Button(EagleLocalization.text(en: "Discard", es: "Descartar"), role: .destructive) {
-                    guardian.discardPendingRecovery()
+                    discardPending(reference)
                 }
                 .buttonStyle(.bordered)
                 .disabled(styleManager.isWorking || verificationToken != nil)
@@ -2591,6 +2691,34 @@ struct EagleGuardianView: View {
                 restoreCandidate = source
             } catch is CancellationError {
                 // Cancellation is a UI decision; every recovery file stays on disk.
+            } catch {
+                guard !Task.isCancelled, verificationToken == token else { return }
+                loadError = error.localizedDescription
+                guardian.refresh()
+            }
+        }
+    }
+
+    private func discardPending(_ reference: EagleGuardianPendingReference) {
+        guard verificationToken == nil, !styleManager.isWorking else { return }
+        let token = UUID()
+        verificationToken = token
+        verifyingID = reference.url.path
+        verificationTask = Task {
+            defer {
+                if verificationToken == token {
+                    verificationToken = nil
+                    verifyingID = nil
+                    verificationTask = nil
+                }
+            }
+            do {
+                let preflight = try await EagleGuardianIO.shared.verifyDiscardPending(reference)
+                try Task.checkCancellation()
+                guard verificationToken == token else { return }
+                try guardian.discardPendingRecovery(reference, preflight: preflight)
+            } catch is CancellationError {
+                // Cancellation leaves the Pending file available for recovery.
             } catch {
                 guard !Task.isCancelled, verificationToken == token else { return }
                 loadError = error.localizedDescription

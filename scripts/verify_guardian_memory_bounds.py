@@ -29,6 +29,7 @@ types = "\n".join(declaration(marker) for marker in (
     "struct EagleGuardianCheckpointReference:",
     "struct EagleGuardianFileStamp:",
     "struct EagleGuardianPendingReference:",
+    "struct EagleGuardianDiscardPreflight:",
     "enum EagleGuardianPendingStatus:",
     "enum EagleGuardianRestoreSource:",
     "struct EagleGuardianVerifiedRestore:",
