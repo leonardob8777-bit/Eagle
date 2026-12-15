@@ -256,6 +256,7 @@ APP_ADAPTER_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleAdapters/Diagnostics/EagleDiagnosticDelivery.swift",
     "EagleAdapters/Diagnostics/EagleLogHistory.swift",
     "EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift",
+    "EagleAdapters/DockGallery/EagleDockGalleryFrameReceipt.swift",
     "EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift",
     "EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift",
     "EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift",

@@ -6,13 +6,15 @@ import UIKit
 @MainActor
 enum EagleDockGalleryFrameImage {
     static func validate(_ data: Data, theme: EagleDockGalleryTheme) throws {
-        guard let image = UIImage(data: data), matches(image, theme: theme) else {
+        guard EagleDockGalleryPNGHeader.matches(data, width: theme.width, height: theme.height),
+              let image = UIImage(data: data), matches(image, theme: theme) else {
             throw URLError(.cannotDecodeContentData)
         }
     }
 
     static func isValid(_ data: Data, theme: EagleDockGalleryTheme) -> Bool {
-        guard let image = UIImage(data: data) else { return false }
+        guard EagleDockGalleryPNGHeader.matches(data, width: theme.width, height: theme.height),
+              let image = UIImage(data: data) else { return false }
         return matches(image, theme: theme)
     }
 

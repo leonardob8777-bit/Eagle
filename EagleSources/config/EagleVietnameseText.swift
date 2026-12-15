@@ -1533,6 +1533,8 @@ nonisolated enum EagleVietnameseText {
         "Choose a Dock photo or video.": "Chọn ảnh hoặc video cho Dock.",
         "Choose an Island photo or video.": "Chọn ảnh hoặc video cho Island.",
         "The custom Dock media could not be prepared. Your Dock was not changed.": "Không thể chuẩn bị tệp Dock tùy chỉnh. Dock không thay đổi.",
+        "The Dock frames could not be verified. Your Dock was not changed.": "Không thể xác minh các khung hình Dock. Dock không thay đổi.",
+        "Dock frame identity could not be configured. Nothing changed.": "Không thể thiết lập thông tin nhận dạng khung hình Dock. Không có gì thay đổi.",
         "The custom Island media could not be prepared. Your Island was not changed.": "Không thể chuẩn bị tệp Island tùy chỉnh. Island không thay đổi.",
         "Up to the first 2.83 seconds of the video loop after Apply.": "Sau khi áp dụng, tối đa 2,83 giây đầu của video sẽ lặp lại.",
         "The current card design could not be read. No changes were made.": "Không thể đọc thiết kế thẻ hiện tại. Không có thay đổi nào.",

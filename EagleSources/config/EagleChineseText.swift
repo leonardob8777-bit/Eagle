@@ -1495,6 +1495,8 @@ nonisolated enum EagleChineseText {
         "Choose a Dock photo or video.": "请选择 Dock 照片或视频。",
         "Choose an Island photo or video.": "请选择 Island 照片或视频。",
         "The custom Dock media could not be prepared. Your Dock was not changed.": "无法准备自定义 Dock 媒体。Dock 未更改。",
+        "The Dock frames could not be verified. Your Dock was not changed.": "无法验证 Dock 画面帧。Dock 未更改。",
+        "Dock frame identity could not be configured. Nothing changed.": "无法配置 Dock 画面帧的身份信息。未进行任何更改。",
         "The custom Island media could not be prepared. Your Island was not changed.": "无法准备自定义 Island 媒体。Island 未更改。",
         "Up to the first 2.83 seconds of the video loop after Apply.": "应用后将循环播放视频开头最多 2.83 秒。",
         "The current card design could not be read. No changes were made.": "无法读取当前卡片设计。未进行任何更改。",

@@ -20,6 +20,7 @@ def store_sources(repo, *, localized=False):
         app_source_path(f"EagleAdapters/DockGallery/{name}.swift") for name in (
             "EagleDockGalleryStore", "EagleDockGalleryPackagePreparation", "EagleDockGalleryPackagePreparer",
             "EagleDockGalleryPackageCache", "EagleDockGalleryFrameImage",
+            "EagleDockGalleryFrameReceipt",
         )
     ]
     if localized:

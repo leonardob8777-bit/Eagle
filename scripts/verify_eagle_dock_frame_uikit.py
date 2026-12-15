@@ -186,14 +186,20 @@ def verify_image_adapter(image_source, dimensions_source, parts):
     assert public_validate.count(raw_guard) == 1
     expected_validate = public_validate.replace(raw_guard, compact("matches(image, theme: theme)"))
     validate = declaration(image_source, "static func validate(_ data: Data, theme: EagleDockGalleryTheme) throws")
-    assert compact(body(image_source, "static func validate(_ data: Data, theme: EagleDockGalleryTheme) throws")) == expected_validate
+    validate_body = compact(body(image_source, "static func validate(_ data: Data, theme: EagleDockGalleryTheme) throws"))
+    preflight = compact("EagleDockGalleryPNGHeader.matches(data, width: theme.width, height: theme.height),")
+    assert validate_body.startswith("guard" + preflight)
+    assert validate_body.replace(preflight, "", 1) == expected_validate
 
     cache_guard_start = cache.index("let image = UIImage(data: data)")
     cache_guard_end = cache.index("else { return false }", cache_guard_start) + len("else { return false }")
     cache_guard = cache[cache_guard_start:cache_guard_end]
     expected_is_valid = f"guard {cache_guard}\nreturn matches(image, theme: theme)"
     is_valid = declaration(image_source, "static func isValid(_ data: Data, theme: EagleDockGalleryTheme) -> Bool")
-    assert compact(body(image_source, "static func isValid(_ data: Data, theme: EagleDockGalleryTheme) -> Bool")) == compact(expected_is_valid)
+    is_valid_body = compact(body(image_source, "static func isValid(_ data: Data, theme: EagleDockGalleryTheme) -> Bool"))
+    assert is_valid_body.startswith("guard" + preflight)
+    assert is_valid_body.replace(preflight, "", 1) == compact(expected_is_valid)
+    assert image_source.count("EagleDockGalleryPNGHeader.matches(data, width: theme.width, height: theme.height)") == 2
 
     matches = declaration(image_source, "static func matches(_ image: UIImage, theme: EagleDockGalleryTheme) -> Bool")
     assert compact(body(image_source, "static func matches(_ image: UIImage, theme: EagleDockGalleryTheme) -> Bool")) == compact("""
@@ -238,6 +244,7 @@ def main():
         "git", "show", "823ab22c60ac6289314577034085784b8fdc24a4:lara/views/new/DockGalleryView.swift"
     ], cwd=repo, text=True)
     image_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryFrameImage.swift")
+    receipt_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryFrameReceipt.swift")
     package_preparer_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparer.swift")
     package_preparation_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackagePreparation.swift")
     package_cache_path = repo / app_source_path("EagleAdapters/DockGallery/EagleDockGalleryPackageCache.swift")
@@ -287,6 +294,7 @@ def main():
             "xcrun", "--sdk", "iphonesimulator", "swiftc", *flags,
             str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryTheme.swift")),
             str(dimensions_path),
+            str(receipt_path),
             str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCachedFrames.swift")),
             str(repo / app_source_path("EagleCore/DockGallery/EagleDockGalleryCacheDirectory.swift")),
             str(image_path),

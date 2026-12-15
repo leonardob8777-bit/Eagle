@@ -222,7 +222,10 @@ enum CustomFrameChecks {
             asset: dock, source: source, maskImage: nil
         )
         precondition(dockPackage.frameCount == 1)
-        precondition(dockPackage.frameSHA256.isEmpty)
+        let dockBytes = try Data(contentsOf: dockPackage.directory.appendingPathComponent("frame01.png"))
+        let dockHash = SHA256.hash(data: dockBytes).map { String(format: "%02x", $0) }.joined()
+        precondition(dockPackage.frameSHA256 == [dockHash],
+                     "Custom Dock receipt must match the generated frame bytes")
         let dockFrame = try decode(dockPackage.directory.appendingPathComponent("frame01.png"))
         precondition(dockFrame.width == 1146 && dockFrame.height == 318)
         precondition(alpha(dockFrame, x: 0, y: 0) == 0)

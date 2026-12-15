@@ -465,11 +465,9 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                 ownedFrames.append(EagleCustomMediaFrameFileIdentity(
                     name: frameURL.lastPathComponent, identity: frameIdentity
                 ))
-                if asset.surface == .island {
-                    frameSHA256.append(
-                        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-                    )
-                }
+                frameSHA256.append(
+                    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+                )
                 guard let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
                       currentDirectory == identity else {
                     throw EagleCustomMediaError.invalidImage

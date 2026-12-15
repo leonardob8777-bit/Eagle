@@ -1473,6 +1473,8 @@ nonisolated enum EagleRussianText {
         "Choose a Dock photo or video.": "Выберите фото или видео для Dock.",
         "Choose an Island photo or video.": "Выберите фото или видео для острова.",
         "The custom Dock media could not be prepared. Your Dock was not changed.": "Не удалось подготовить медиа для Dock. Dock не изменён.",
+        "The Dock frames could not be verified. Your Dock was not changed.": "Не удалось проверить кадры Dock. Dock не изменён.",
+        "Dock frame identity could not be configured. Nothing changed.": "Не удалось настроить проверку кадров Dock. Ничего не изменилось.",
         "The custom Island media could not be prepared. Your Island was not changed.": "Не удалось подготовить медиа для острова. Остров не изменён.",
         "Up to the first 2.83 seconds of the video loop after Apply.": "После применения повторяются до первых 2,83 секунды видео.",
         "The current card design could not be read. No changes were made.": "Не удалось прочитать текущий дизайн карты. Изменений нет.",

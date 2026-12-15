@@ -37,9 +37,11 @@ valid_frames = SWIFT[SWIFT.index("    private static func validFrames("):]
 assert (valid_frames.index("EagleIslandPNGHeader.isExpectedFrame(data)") <
         valid_frames.index("UIImage(data: data)")), "Swift header gate must precede UIImage"
 assert "eagle_island_has_expected_png_header" in NATIVE, "RED: native reader lacks a PNG header gate"
-reader = NATIVE[NATIVE.index("static NSData *eagle_island_read_verified_frame("):]
-assert reader.index("eagle_island_has_expected_png_header(bytes)") < reader.index("return bytes;"), \
+reader = NATIVE[NATIVE.index("static NSData *eagle_read_verified_gallery_frame("):]
+assert reader.index("eagle_gallery_has_expected_png_header(bytes, width, height)") < reader.index("return bytes;"), \
     "Native header gate must precede UIImage's input"
+assert "return eagle_gallery_has_expected_png_header(data, 1200, 500);" in NATIVE
+assert "2 * 1024 * 1024, 1200, 500" in NATIVE
 
 with tempfile.TemporaryDirectory(prefix="eagle-island-png-preflight-") as directory:
     root = Path(directory)

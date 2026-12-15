@@ -37,7 +37,7 @@ def block(marker):
 
 
 configuration = '\n'.join(block(marker) for marker in (
-    'static int eagle_island_hex_digit(',
+    'static int eagle_gallery_hex_digit(',
     'bool eagle_configure_island_live_gallery('
 ))
 

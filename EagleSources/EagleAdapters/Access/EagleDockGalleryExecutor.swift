@@ -140,6 +140,34 @@ final class DockGalleryExecutor {
                 es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
             )
         }
+        let frameReceipt: EagleDockGalleryFrameReceipt?
+        if let mediaDirectory = custom?.directory ?? directory {
+            let frameCount = custom?.frameCount ?? remote?.frameCount ?? 0
+            let expectedSHA256 = custom?.frameSHA256
+            let worker = Task.detached(priority: .userInitiated) {
+                try EagleDockGalleryFrameReceipt.prepare(
+                    directory: mediaDirectory, frameCount: frameCount,
+                    expectedSHA256: expectedSHA256
+                )
+            }
+            do {
+                frameReceipt = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+            } catch {
+                return failure(
+                    en: "The Dock frames could not be verified. Your Dock was not changed.",
+                    es: "No se pudieron verificar los fotogramas del Dock. El Dock no se cambió."
+                )
+            }
+        } else {
+            frameReceipt = nil
+        }
+        guard !Task.isCancelled else {
+            return failure(en: "The Dock action was canceled.", es: "Se canceló la acción del Dock.")
+        }
         let preparation: (RemoteCall?, String?) = await withCheckedContinuation { continuation in
             manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
                 continuation.resume(returning: (process, error))
@@ -176,8 +204,7 @@ final class DockGalleryExecutor {
         let processBox = DockGalleryRemoteCallBox(process)
         let rgb = style?.rgb ?? remote?.rgb ?? (0, 0, 0)
         let mode = Int32(remote == nil && custom == nil ? (style?.rawValue ?? 0) : 35)
-        let remoteDirectory = custom?.directory.path ?? directory?.path
-        let remoteFrameCount = custom?.frameCount ?? remote?.frameCount ?? 0
+        let remoteFrameCount = frameReceipt?.frameCount ?? 0
         let remoteDuration = custom?.duration ?? remote?.duration ?? 0
         let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
         let response: DockGalleryNativeResponse = await withCheckedContinuation { continuation in
@@ -193,17 +220,21 @@ final class DockGalleryExecutor {
                     )
                     defer { eagle_configure_gallery_position(0, 0, 0) }
                     eagle_set_dock_gallery_intensity(Int32((appliedIntensity * 100).rounded()))
-                    if let remoteDirectory {
-                        return remoteDirectory.withCString { path in
-                            eagle_configure_remote_dock_gallery(path, Int32(remoteFrameCount), remoteDuration)
-                            defer { eagle_configure_remote_dock_gallery(nil, 0, 0) }
-                            return eagle_set_aura_studio(
-                                processBox.value, rgb.0, rgb.1, rgb.2,
-                                mode, self.dockFlag
-                            )
+                    if let frameReceipt {
+                        return frameReceipt.directory.path.withCString { path in
+                            frameReceipt.digestString.withCString { hashes in
+                                guard eagle_configure_remote_dock_gallery(
+                                    path, Int32(remoteFrameCount), remoteDuration, hashes
+                                ) else { return Int32(-29) }
+                                defer { _ = eagle_configure_remote_dock_gallery(nil, 0, 0, nil) }
+                                return eagle_set_aura_studio(
+                                    processBox.value, rgb.0, rgb.1, rgb.2,
+                                    mode, self.dockFlag
+                                )
+                            }
                         }
                     }
-                    eagle_configure_remote_dock_gallery(nil, 0, 0)
+                    _ = eagle_configure_remote_dock_gallery(nil, 0, 0, nil)
                     return eagle_set_aura_studio(
                         processBox.value, rgb.0, rgb.1, rgb.2,
                         mode, self.dockFlag
@@ -240,6 +271,12 @@ final class DockGalleryExecutor {
             return failure(
                 en: "The protected Dock call became unhealthy. Fully close and reopen Eagle.",
                 es: "La llamada protegida del Dock dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo."
+            )
+        }
+        if response.result == -29 {
+            return failure(
+                en: "Dock frame identity could not be configured. Nothing changed.",
+                es: "No se pudo configurar la identidad de los fotogramas del Dock. Nada cambió."
             )
         }
         guard response.result >= 0 else {
