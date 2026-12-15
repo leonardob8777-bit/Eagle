@@ -15,6 +15,33 @@ private nonisolated func sinkPendingBytes() -> Int
 private nonisolated func failNextWrite()
 @_silgen_name("eagle_candidate_fail_before_write")
 private nonisolated func failBeforeWrite()
+#if EAGLE_PRODUCT_SINK
+@_silgen_name("eagle_diagnostic_sink_fail_snapshot_after_first_byte")
+private nonisolated func failSnapshotAfterFirstByte()
+@_silgen_name("eagle_diagnostic_sink_test_pause_next_snapshot")
+private nonisolated func pauseNextSnapshot()
+@_silgen_name("eagle_diagnostic_sink_test_wait_snapshot_pause")
+private nonisolated func waitSnapshotPause()
+@_silgen_name("eagle_diagnostic_sink_test_resume_snapshot")
+private nonisolated func resumeSnapshot()
+
+nonisolated private final class SnapshotResultBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Result<URL, Error>?
+
+    func save(_ result: Result<URL, Error>) {
+        lock.lock()
+        stored = result
+        lock.unlock()
+    }
+
+    func take() -> Result<URL, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}
+#endif
 
 private var activeLogger: EagleDiagnosticLogger?
 
@@ -83,11 +110,17 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         let current = directory.appendingPathComponent("eagle.log")
         let victim = directory.appendingPathComponent("victim.txt")
         if ["recovered", "recovered-clear", "recovery-fault", "overflow",
-            "pending-second-owner", "crash-pending"].contains(mode) {
+            "pending-second-owner", "crash-pending", "snapshot-pending"].contains(mode) {
             try Data("victim-content\n".utf8).write(to: victim)
             try FileManager.default.createSymbolicLink(at: current, withDestinationURL: victim)
         } else if mode != "crash-next-launch" {
             try Data("previous-session\n".utf8).write(to: current)
+        }
+        if mode == "pre-owner" {
+            directory.path.withCString { nativeConfigure($0) }
+            callNative("queued-before-owner")
+            precondition(sinkPendingBytes() > 0,
+                         "native diagnostic was lost before logger initialization")
         }
         if mode == "bridge" {
             // Exercise the real Prepare bridge and getbmhash worker route
@@ -96,6 +129,8 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             activeLogger = logger
             logger.capture()
             waitForNotice(nil, logger: logger)
+            let ownedHandle = Mirror(reflecting: logger).descendant("logfilehandle") as? FileHandle
+            precondition(ownedHandle != nil, "logger did not retain its file owner")
             let hash = String(repeating: "a", count: 64)
             try Data((hash + "\n").utf8).write(to: directory.appendingPathComponent("active"))
             let worker = DispatchGroup()
@@ -111,8 +146,11 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             waitForUI("bridge-worker-line", logger: logger)
             waitForUI("active boot manifest hash found", logger: logger)
             logger.stopcapture()
-            // stopcapture closes Swift's FileHandle. The candidate's own
-            // descriptor must still accept both worker and no-host records.
+            let retainedHandle = Mirror(reflecting: logger).descendant("logfilehandle") as? FileHandle
+            precondition(retainedHandle === ownedHandle &&
+                         fcntl(retainedHandle!.fileDescriptor, F_GETFD) >= 0,
+                         "stopcapture closed or replaced the process file owner")
+            // Stopping capture cannot close the process-owned diagnostic file.
             let stoppedWorker = DispatchGroup()
             stoppedWorker.enter()
             DispatchQueue.global().async {
@@ -132,7 +170,7 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             precondition(lines.filter { $0 == "bridge-after-stop" }.count == 1 &&
                          lines.filter { $0 == "(ds) native-without-host-after-stop" }.count == 1,
                          "stopcapture lost or duplicated worker/native records")
-            print("PASS: real Prepare bridge and getbmhash worker persist once through stop/close and no-host logging")
+            print("PASS: real Prepare bridge and getbmhash worker persist once through stop and no-host logging")
             return
         }
         let logger = EagleDiagnosticLogger(
@@ -140,6 +178,152 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         )
         activeLogger = logger
         directory.path.withCString { nativeConfigure($0) }
+
+        #if EAGLE_PRODUCT_SINK
+        if mode.hasPrefix("snapshot-") {
+            if mode == "snapshot-pending" {
+                callNative("pending-snapshot")
+                precondition((try? logger.makeShareSnapshot()) == nil,
+                             "pending diagnostics were shared as a complete file")
+                let victimText = try text(victim)
+                precondition(victimText == "victim-content\n",
+                             "snapshot followed an unsafe symlink")
+                print("PASS: pending log cannot be shared")
+                return
+            }
+            logger.log("snapshot-swift")
+            callNative("snapshot-native")
+            if mode == "snapshot-concurrent" || mode == "snapshot-replaced-during" {
+                pauseNextSnapshot()
+                let box = SnapshotResultBox()
+                let snapshotGroup = DispatchGroup()
+                snapshotGroup.enter()
+                DispatchQueue.global().async {
+                    box.save(Result { try logger.makeShareSnapshot() })
+                    snapshotGroup.leave()
+                }
+                waitSnapshotPause()
+                if mode == "snapshot-concurrent" {
+                    let writer = DispatchGroup()
+                    writer.enter()
+                    DispatchQueue.global().async {
+                        "while-snapshot-paused".withCString { nativeDS($0) }
+                        writer.leave()
+                    }
+                    precondition(writer.wait(timeout: .now() + .seconds(1)) == .success,
+                                 "native writer waited behind snapshot copy")
+                    precondition(!logger.clearWithResult(),
+                                 "clear raced a snapshot and erased its prefix")
+                } else {
+                    let retained = directory.appendingPathComponent("retained.log")
+                    try FileManager.default.moveItem(at: current, to: retained)
+                    try Data("unrelated-occupant\n".utf8).write(to: current)
+                }
+                resumeSnapshot()
+                precondition(snapshotGroup.wait(timeout: .now() + .seconds(5)) == .success,
+                             "snapshot did not finish after resuming")
+                guard let result = box.take() else { preconditionFailure("missing snapshot result") }
+                if mode == "snapshot-replaced-during" {
+                    precondition((try? result.get()) == nil,
+                                 "snapshot shared a path replaced while copying")
+                    print("PASS: name replacement during snapshot rejects the export")
+                    return
+                }
+                let exported = try result.get()
+                let snapshotText = try text(exported)
+                let currentText = try text(current)
+                precondition(snapshotText.contains("(ds) snapshot-native\n") &&
+                             !snapshotText.contains("while-snapshot-paused") &&
+                             currentText.contains("(ds) while-snapshot-paused\n"),
+                             "concurrent append changed the fixed snapshot prefix")
+                try FileManager.default.removeItem(at: exported.deletingLastPathComponent())
+                print("PASS: native append stays responsive; concurrent clear rejects while snapshot copies")
+                return
+            }
+            if mode == "snapshot-replaced" || mode == "snapshot-symlink" ||
+               mode == "snapshot-fifo" {
+                let retained = directory.appendingPathComponent("retained.log")
+                try FileManager.default.moveItem(at: current, to: retained)
+                if mode == "snapshot-replaced" {
+                    try Data("unrelated-occupant\n".utf8).write(to: current)
+                } else if mode == "snapshot-symlink" {
+                    try FileManager.default.createSymbolicLink(
+                        at: current, withDestinationURL: retained
+                    )
+                } else {
+                    precondition(Darwin.mkfifo(current.path, 0o600) == 0)
+                }
+                precondition((try? logger.makeShareSnapshot()) == nil,
+                             "snapshot shared a replacement pathname")
+                let oldText = try text(retained)
+                precondition(oldText.contains("(ds) snapshot-native\n"),
+                             "snapshot failure changed the owned inode")
+                print("PASS: replacement path cannot substitute a diagnostic export")
+                return
+            }
+            if mode == "snapshot-hardlink" {
+                try FileManager.default.linkItem(
+                    at: current, to: directory.appendingPathComponent("alias.log")
+                )
+                precondition((try? logger.makeShareSnapshot()) == nil,
+                             "snapshot accepted a multiply linked inode")
+                print("PASS: hardlinked diagnostic file cannot be shared")
+                return
+            }
+            if mode == "snapshot-large" {
+                let fd = Darwin.open(current.path, O_WRONLY | O_NOFOLLOW)
+                precondition(fd >= 0 && Darwin.ftruncate(fd, 65 * 1024 * 1024) == 0)
+                _ = Darwin.close(fd)
+                precondition((try? logger.makeShareSnapshot()) == nil,
+                             "oversize diagnostic file bypassed the export limit")
+                print("PASS: oversized diagnostic snapshot is rejected")
+                return
+            }
+            if mode == "snapshot-fault" {
+                let previousExports = Set(try FileManager.default.contentsOfDirectory(
+                    at: FileManager.default.temporaryDirectory,
+                    includingPropertiesForKeys: nil
+                ).filter { $0.lastPathComponent.hasPrefix("EagleLogExport-") })
+                failSnapshotAfterFirstByte()
+                precondition((try? logger.makeShareSnapshot()) == nil,
+                             "partial snapshot was shared")
+                let leftovers = try FileManager.default.contentsOfDirectory(
+                    at: FileManager.default.temporaryDirectory,
+                    includingPropertiesForKeys: nil
+                ).filter { $0.lastPathComponent.hasPrefix("EagleLogExport-") }
+                precondition(Set(leftovers) == previousExports,
+                             "partial snapshot file was not removed")
+                print("PASS: partial destination write removes the export")
+                return
+            }
+            let exported = try logger.makeShareSnapshot()
+            let snapshot = try text(exported)
+            precondition(snapshot.contains("snapshot-swift\n") &&
+                         snapshot.contains("(ds) snapshot-native\n"),
+                         "snapshot lost a Swift or native record")
+            logger.clear()
+            let snapshotAfterClear = try text(exported)
+            precondition(snapshotAfterClear == snapshot,
+                         "clear changed an already prepared share snapshot")
+            try FileManager.default.removeItem(at: exported.deletingLastPathComponent())
+            print("PASS: immutable share snapshot survives later log clear")
+            return
+        }
+        #endif
+
+        if mode == "pre-owner" {
+            let previous = try text(directory.appendingPathComponent("eagle.previous.log"))
+            let currentText = try text(current)
+            precondition(previous == "previous-session\n",
+                         "startup rotation lost the preceding session")
+            precondition(currentText.components(separatedBy: .newlines)
+                .filter { $0 == "(ds) queued-before-owner" }.count == 1,
+                         "rotation lost or duplicated the pre-owner native diagnostic")
+            precondition(sinkPendingBytes() == 0,
+                         "pre-owner queue was not drained")
+            print("PASS: startup rotation preserves a native line queued before the owner")
+            return
+        }
 
         if ["recovered", "recovered-clear", "recovery-fault", "overflow",
             "pending-second-owner", "crash-pending"].contains(mode) {
@@ -197,11 +381,20 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             precondition(victimText == "victim-content\n",
                          "initial symlink target was modified")
             if mode == "recovered-clear" {
+                #if EAGLE_PRODUCT_SINK
+                precondition(!logger.clearWithResult(),
+                             "clear without an owned file reported complete success")
+                precondition(sinkPendingBytes() > 0,
+                             "failed clear discarded native diagnostics pending in memory")
+                precondition(logger.logs.contains(where: { $0.contains("before-safe-recovery") }),
+                             "failed clear hid the only visible diagnostic")
+                #else
                 logger.clear()
                 waitForUIRemoval("before-safe-recovery", logger: logger)
                 precondition(sinkPendingBytes() == 0,
                              "clear retained diagnostics pending without a file")
                 waitForNotice(pendingNotice, logger: logger)
+                #endif
             }
             try FileManager.default.removeItem(at: current)
             if mode == "recovery-fault" { failBeforeWrite() }
@@ -229,7 +422,12 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             let recoveredLines = recoveredText.components(separatedBy: .newlines)
             let beforeCount = recoveredLines.filter { $0 == "(ds) before-safe-recovery" }.count
             let afterCount = recoveredLines.filter { $0 == "(ds) after-safe-recovery" }.count
-            precondition(beforeCount == (mode == "recovered-clear" ? 0 : 1),
+            #if EAGLE_PRODUCT_SINK
+            let expectedBeforeCount = 1
+            #else
+            let expectedBeforeCount = mode == "recovered-clear" ? 0 : 1
+            #endif
+            precondition(beforeCount == expectedBeforeCount,
                          "recovery lost or duplicated the pre-recovery line")
             precondition(afterCount == 1,
                          "recovery lost or duplicated the post-recovery line")
@@ -241,7 +439,11 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             precondition(finalVictimText == "victim-content\n",
                          "unsafe startup target changed during recovery")
             if mode == "recovered-clear" {
+                #if EAGLE_PRODUCT_SINK
+                print("PASS: failed clear without a file preserves visible and pending diagnostics")
+                #else
                 print("PASS: clear before safe recovery discards queued lines")
+                #endif
             } else if mode == "pending-second-owner" {
                 print("PASS: second logger cannot adopt pending diagnostics")
             } else {
@@ -282,26 +484,51 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
             return
         }
 
-        if mode == "replaced" {
+        if mode == "replaced" || mode == "replaced-state" {
             let retained = directory.appendingPathComponent("retained.log")
             try FileManager.default.moveItem(at: current, to: retained)
             try Data("unrelated-occupant\n".utf8).write(to: current)
+            #if EAGLE_PRODUCT_SINK
+            if mode == "replaced-state" {
+                logger.refreshFilePersistenceNotice()
+                waitForNotice("Log filename changed; diagnostics remain in the original file",
+                              logger: logger)
+                precondition(!logger.clearWithResult(),
+                             "clear accepted a replaced pathname before native append")
+            }
+            #endif
             callNative("after-name-replacement")
             waitForUI("after-name-replacement", logger: logger)
             let replacementText = try text(current)
             let retainedText = try text(retained)
             precondition(replacementText == "unrelated-occupant\n",
                          "native sink wrote a replacement inode")
+            #if EAGLE_PRODUCT_SINK
+            precondition(!retainedText.contains("after-name-replacement"),
+                         "native writer appended to an orphaned inode")
+            waitForNotice("Log file failed; diagnostics may be incomplete", logger: logger)
+            #else
             precondition(retainedText.contains("(ds) after-name-replacement\n"),
                          "owned inode lost the native line")
+            #endif
+            #if EAGLE_PRODUCT_SINK
+            precondition(!logger.clearWithResult(),
+                         "clear reported success after the log filename changed")
+            #else
             logger.clear()
+            #endif
             let afterClearReplacement = try text(current)
             precondition(afterClearReplacement == "unrelated-occupant\n",
                          "clear truncated unrelated occupant")
             callNative("after-clear")
             let afterClearRetained = try text(retained)
+            #if EAGLE_PRODUCT_SINK
+            precondition(afterClearRetained == retainedText,
+                         "quarantined writer changed the original inode")
+            #else
             precondition(afterClearRetained.contains("(ds) after-clear\n"),
                          "native writer changed inode after clear")
+            #endif
             print("PASS: path replacement does not split native and Swift file ownership")
             return
         }

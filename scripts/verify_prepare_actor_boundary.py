@@ -12,6 +12,8 @@ import signal
 import subprocess
 import tempfile
 
+from verify_eagle_diagnostic_single_owner import sink_bindings
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGGER = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift"
@@ -19,6 +21,7 @@ FILES = ROOT / "EagleSources/EagleAdapters/Diagnostics/EagleLogFiles.swift"
 BRIDGE = ROOT / "EagleSources/classes/Logger.swift"
 KEYS = ROOT / "EagleSources/EagleCore/Preferences/EaglePreferenceKeys.swift"
 FIXTURE = ROOT / "scripts/verify_prepare_actor_boundary.swift"
+SINK = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticSink.c"
 BASE = "7f1e6051a82a6d033e30504ff994bbe27890949c"
 
 
@@ -40,7 +43,19 @@ def compile_logger(logger: Path, binary: Path, *, strict: bool) -> str:
     ]
     if strict:
         args.append("-warnings-as-errors")
-    args += [str(FILES), str(logger), str(BRIDGE), str(KEYS), str(FIXTURE), "-o", str(binary)]
+    args += [str(FILES), str(logger), str(BRIDGE), str(KEYS), str(FIXTURE)]
+    if strict:
+        # The current logger calls the production C owner; the historical
+        # actor-trap reference predates it and remains compiled unchanged.
+        bindings = binary.parent / "SinkBindings.swift"
+        bindings.write_text(sink_bindings())
+        sink_object = binary.parent / "DiagnosticSink.o"
+        subprocess.run([
+            "xcrun", "clang", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+            "-c", str(SINK), "-o", str(sink_object),
+        ], cwd=ROOT, check=True, capture_output=True, text=True, timeout=60)
+        args += [str(bindings), str(sink_object)]
+    args += ["-o", str(binary)]
     result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stderr
     return result.stderr

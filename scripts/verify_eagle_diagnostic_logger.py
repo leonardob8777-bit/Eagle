@@ -26,6 +26,7 @@ SEARCH_PATH = app_source_path("EagleCore/Diagnostics/EagleLogSearch.swift")
 
 PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_LOGGER_PATH = "lara/classes/Logger.swift"
+PRE_SINGLE_OWNER_REFERENCE = "444f04bbe1939acc37c66e22478c78e457bc2e91"
 LOGGER_BRIDGE_PATH = app_source_path("classes/Logger.swift")
 OWNED_PATH = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
 EXPECTED_BRIDGE = '''import Foundation
@@ -510,7 +511,12 @@ def project_prepare_admission_label(previous):
 
 def verify_sources(repo):
     public = public_source(repo, PUBLIC_LOGGER_PATH)
-    owned = (repo / OWNED_PATH).read_text()
+    # Preserve the historical public parity fixture. The current product uses
+    # a different C owner and is exercised by verify_eagle_diagnostic_single_owner.py.
+    owned = subprocess.check_output(
+        ["git", "show", f"{PRE_SINGLE_OWNER_REFERENCE}:{OWNED_PATH}"],
+        cwd=repo, text=True,
+    )
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
@@ -596,7 +602,11 @@ def verify_sources(repo):
     assert previous_source(repo, LOGS_VIEW) == expected_view, "Frozen log-view reference changed"
     expected_view = once(expected_view, 'return docs.appendingPathComponent("lara.log")',
         "return EagleLogFiles(directory: docs).current")
-    assert (repo / LOGS_VIEW).read_text() == expected_view
+    historical_view = subprocess.check_output(
+        ["git", "show", f"{PRE_SINGLE_OWNER_REFERENCE}:{LOGS_VIEW}"],
+        cwd=repo, text=True,
+    )
+    assert historical_view == expected_view
     content = (repo / app_source_path("views/app/ContentView.swift")).read_text()
     assert "if !logger.clearWithResult()" in content, "Inline log clear hides persistence failure"
 
@@ -646,6 +656,8 @@ def verify_sources(repo):
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
     assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH, LOG_FILES_PATH))
+    from verify_eagle_diagnostic_single_owner import native_unit
+    native_unit()
     return public
 
 
@@ -656,18 +668,23 @@ def run(command, **kwargs):
 def main():
     repo = Path(__file__).resolve().parents[1]
     public = verify_sources(repo)
-    print("PASS: frozen public logger projection with bounded file-I/O changes, exact app bridge, logger lifecycle and log-view bindings", flush=True)
+    print("PASS: frozen pre-single-owner public logger parity and current native single-owner source gate", flush=True)
     with tempfile.TemporaryDirectory(prefix="eagle-diagnostic-logger-") as directory:
         work = Path(directory)
         reference = work / "PublicDiagnosticLogger.swift"
         reference.write_text(projected_source(public, "PublicDiagnosticLogger"))
+        historical_logger = work / "EagleDiagnosticLogger.swift"
+        historical_logger.write_text(subprocess.check_output(
+            ["git", "show", f"{PRE_SINGLE_OWNER_REFERENCE}:{OWNED_PATH}"],
+            cwd=repo, text=True,
+        ))
         # Match the app's concurrency mode without changing its capture behavior.
         # Complete strict-concurrency checking of the inherited FileHandle
         # callback is a separate, still-unresolved baseline limitation.
         flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-parse-as-library"]
         executable = work / "logger-checks"
         run([
-            "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / LOG_FILES_PATH), str(repo / OWNED_PATH),
+            "xcrun", "--sdk", "macosx", "swiftc", *flags, str(repo / LOG_FILES_PATH), str(historical_logger),
             str(repo / LOGGER_BRIDGE_PATH), str(repo / KEYS_PATH), str(repo / MIGRATION_PATH),
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
@@ -688,7 +705,7 @@ def main():
                 "-target", "arm64-apple-ios16.0", "-sdk", sdk, "-emit-module",
                 "-emit-library", "-static", "-module-name", module,
                 "-emit-module-path", str(work / (module + ".swiftmodule")),
-                str(repo / LOG_FILES_PATH), str(repo / OWNED_PATH), "-o", str(output),
+                str(repo / LOG_FILES_PATH), str(historical_logger), "-o", str(output),
             ])
             symbols = run(["xcrun", "nm", "-u", str(output)], capture_output=True, text=True).stdout
             assert all(name not in symbols for name in ("laramgr", "EagleAccessManager", "RemoteCall", "DarkSword", "EaglePreferenceKeys"))

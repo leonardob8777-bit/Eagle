@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Try one FD/lock for Eagle's real logger and projected native writers.
+"""Try one FD/lock against the pre-integration logger/native baseline.
 
 This is a candidate projection. It does not replace Eagle's production logger
-or run Prepare. The projection is pinned to the current method bodies.
+or run Prepare. The current product has a separate exact-source gate in
+verify_eagle_diagnostic_single_owner.py; this historical lab remains pinned
+to the reviewed source from which the candidate was developed.
 """
 
 from pathlib import Path
@@ -13,6 +15,7 @@ from verify_eagle_core_module_build import declaration
 
 
 ROOT = Path(__file__).resolve().parents[1]
+BASELINE = "444f04bbe1939acc37c66e22478c78e457bc2e91"
 LOGGER = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift"
 BRIDGE = ROOT / "EagleSources/classes/Logger.swift"
 BOOT_HASH = ROOT / "EagleSources/funcs/getbmhash.swift"
@@ -30,16 +33,24 @@ def once(source: str, old: str, new: str) -> str:
     return source.replace(old, new, 1)
 
 
+def baseline_source(path: Path) -> str:
+    relative = path.relative_to(ROOT)
+    return subprocess.check_output(
+        ["git", "show", f"{BASELINE}:{relative}"], cwd=ROOT, text=True
+    )
+
+
 def replace_method(source: str, marker: str, updated: str) -> str:
     return once(source, declaration(source, marker), updated)
 
 
 def projected_logger() -> str:
-    source = LOGGER.read_text()
+    source = baseline_source(LOGGER)
     declarations = '''@_silgen_name("eagle_candidate_claim")
 nonisolated private func eagleCandidateClaim(_ owner: UInt64) -> Int32
 @_silgen_name("eagle_candidate_install")
-nonisolated private func eagleCandidateInstall(_ borrowedFD: Int32, _ owner: UInt64) -> Int32
+nonisolated private func eagleCandidateInstall(_ borrowedFD: Int32, _ owner: UInt64,
+                                              _ resetForNewSession: Int32) -> Int32
 @_silgen_name("eagle_candidate_append")
 nonisolated private func eagleCandidateAppend(_ bytes: UnsafeRawPointer, _ length: Int,
                                               _ synchronize: Int32) -> Int32
@@ -104,9 +115,9 @@ nonisolated private func eagleCandidateState() -> Int32
     setup = declaration(source, "    private func setuplogfile()")
     setup = once(setup, "        if rotated { try? logfilehandle?.truncate(atOffset: 0) }",
                  "        if let handle = logfilehandle {\n"
-                 "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken)\n"
-                 "        }\n"
-                 "        if rotated { _ = eagleCandidateClear() }")
+                 "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken,\n"
+                 "                                      rotated ? 1 : 0)\n"
+                 "        }")
     setup = once(setup,
                  "            try? logfilehandle?.write(contentsOf: data)\n"
                  "            try? logfilehandle?.synchronize()",
@@ -122,7 +133,7 @@ nonisolated private func eagleCandidateState() -> Int32
     reopen = declaration(source, "    private func reopenlogfileondemand()")
     reopen = once(reopen, "        _ = try? logfilehandle?.seekToEnd()",
                   "        if let handle = logfilehandle {\n"
-                  "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken)\n"
+                  "            _ = eagleCandidateInstall(handle.fileDescriptor, candidateOwnerToken, 0)\n"
                   "        }\n"
                   "        _ = try? logfilehandle?.seekToEnd()\n"
                   "        refreshFilePersistenceNotice()")
@@ -158,8 +169,15 @@ nonisolated private func eagleCandidateState() -> Int32
     source = replace_method(source, "    func capture()", capture)
 
     stop = declaration(source, "    func stopcapture()")
-    stop = once(stop, "            try? handle.synchronize()",
-                "            if candidateOwnsSink { _ = eagleCandidateSync() }")
+    stop = once(stop,
+                "        if let handle = logfilehandle {\n"
+                "            try? handle.synchronize()\n"
+                "            try? handle.close()\n"
+                "            logfilehandle = nil\n"
+                "        }",
+                "        // The file owner lives for this process, independent of\n"
+                "        // whether stdout/stderr capture is currently enabled.\n"
+                "        if candidateOwnsSink { _ = eagleCandidateSync() }")
     source = replace_method(source, "    func stopcapture()", stop)
 
     append = declaration(source, "    nonisolated private func appendtofile(_ lines: [String])")
@@ -200,8 +218,8 @@ def projected_bridge() -> str:
 
 
 def projected_native() -> str:
-    ds = DS.read_text()
-    utils = UTILS.read_text()
+    ds = baseline_source(DS)
+    utils = baseline_source(UTILS)
     pe = declaration(ds, "static void pe_log(const char *fmt, ...) {")
     pe_write = declaration(ds, "static void pe_log_file_write(const char *message) {")
     pe_write = once(pe_write, "    int fd = pe_log_file_fd();\n    if (fd < 0) return;\n\n", "")
@@ -263,7 +281,7 @@ def main() -> None:
             "-framework", "Foundation",
             "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=90)
-        for mode in ("bridge", "normal", "replaced", "hardlink", "fault", "recovered", "recovered-clear",
+        for mode in ("pre-owner", "bridge", "normal", "replaced", "hardlink", "fault", "recovered", "recovered-clear",
                      "recovery-fault", "overflow", "second-owner", "pending-second-owner"):
             directory = root / mode
             directory.mkdir()

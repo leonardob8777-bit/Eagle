@@ -62,7 +62,7 @@ int eagle_candidate_claim(uint64_t owner) {
     return result;
 }
 
-int eagle_candidate_install(int borrowed_fd, uint64_t owner) {
+int eagle_candidate_install(int borrowed_fd, uint64_t owner, int reset_for_new_session) {
     if (borrowed_fd < 0 || owner == 0) return -1;
     int owned = fcntl(borrowed_fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
     if (owned < 0) return -1;
@@ -84,11 +84,19 @@ int eagle_candidate_install(int borrowed_fd, uint64_t owner) {
         bool same = sink_dev == opened.st_dev && sink_ino == opened.st_ino;
         pthread_mutex_unlock(&sink_lock);
         close(owned);
-        return same ? 0 : -1;
+        return same && !reset_for_new_session ? 0 : -1;
     }
     sink_fd = owned;
     sink_dev = opened.st_dev;
     sink_ino = opened.st_ino;
+    // Rotation may have preserved the previous session, but native messages
+    // may already be queued. Reset the new session before draining that queue.
+    if (reset_for_new_session &&
+        (ftruncate(sink_fd, 0) != 0 || fsync(sink_fd) != 0)) {
+        sink_uncertain = true;
+        pthread_mutex_unlock(&sink_lock);
+        return -1;
+    }
     if (pending_length != 0) {
         if (write_locked(pending, pending_length) != 0 || fsync(sink_fd) != 0) {
             sink_uncertain = true;

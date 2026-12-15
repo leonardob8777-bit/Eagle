@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Characterize DarkSword's two native log FDs and its Swift callback echo.
+"""Characterize the pre-single-owner native FDs and Swift callback echo.
 
-This runs extracted production log helpers in a disposable Objective-C process.
+This runs the frozen 444f04bb helpers in a disposable Objective-C process.
+The current product is checked by verify_eagle_diagnostic_single_owner.py.
 It never initializes DarkSword, Prepare, RemoteCall, or device resources.
 """
 
@@ -10,6 +11,7 @@ import subprocess
 import tempfile
 
 from verify_eagle_core_module_build import declaration
+from lab_diagnostic_single_sink_candidate import baseline_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +23,10 @@ MANAGER = ROOT / "EagleSources/classes/EagleAccessManager.swift"
 
 
 def native_unit() -> str:
-    ds = DS.read_text()
-    utils = UTILS.read_text()
+    ds = baseline_source(DS)
+    utils = baseline_source(UTILS)
     prepare = PREPARE.read_text()
-    manager = MANAGER.read_text()
+    manager = baseline_source(MANAGER)
     # Confirm that the test still models the production delivery chain:
     # native file write, callback to Prepare, then globallogger's file write.
     pe = declaration(ds, "static void pe_log(const char *fmt, ...) {")

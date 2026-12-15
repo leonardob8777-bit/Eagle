@@ -5,6 +5,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct LogsView: View {
     @ObservedObject var logger: EagleDiagnosticLogger
@@ -13,17 +14,21 @@ struct LogsView: View {
     private var combinesLogEntries = true
     @State private var searchText = ""
     @State private var copied = false
+    @State private var exporting = false
+    @State private var exportError = false
+    @State private var shareExport: EagleLogShareExport?
+    @State private var viewVisible = false
     
-    let logsURL: URL = {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return EagleLogFiles(directory: docs).current
-    }()
-
     var body: some View {
         let filteredLogs = EagleLogSearch.matches(in: logger.logs, query: searchText)
 
         NavigationStack {
             List {
+                if let notice = logger.filePersistenceNotice {
+                    Text(localizedPersistenceNotice(notice))
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
                 if filteredLogs.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: searchText.isEmpty ? "terminal" : "magnifyingglass")
@@ -77,9 +82,10 @@ struct LogsView: View {
                 }
 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    ShareLink(item: logsURL) {
-                        Image(systemName: "square.and.arrow.up")
+                    Button(action: prepareShare) {
+                        Image(systemName: exporting ? "hourglass" : "square.and.arrow.up")
                     }
+                    .disabled(exporting)
                     .accessibilityLabel(EagleLocalization.text(en: "Share log file", es: "Compartir archivo de logs"))
 
                     Button {
@@ -94,6 +100,67 @@ struct LogsView: View {
                     
                 }
             }
+            .onAppear {
+                viewVisible = true
+                logger.refreshFilePersistenceNotice()
+            }
+            .onDisappear { viewVisible = false }
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                logger.refreshFilePersistenceNotice()
+            }
+            .sheet(item: $shareExport) { export in
+                EagleLogShareSheet(export: export)
+            }
+            .alert(
+                EagleLocalization.text(en: "Log file unavailable", es: "Archivo de registros no disponible"),
+                isPresented: $exportError
+            ) {
+                Button(EagleLocalization.text(en: "OK", es: "Aceptar"), role: .cancel) {}
+            } message: {
+                Text(EagleLocalization.text(
+                    en: "Eagle could not safely copy the current log. You can still copy the visible messages.",
+                    es: "Eagle no pudo copiar de forma segura el registro actual. Aún puedes copiar los mensajes visibles."
+                ))
+            }
+        }
+    }
+
+    private func localizedPersistenceNotice(_ notice: String) -> String {
+        let spanish: String
+        switch notice {
+        case "Another logger owns the diagnostic file":
+            spanish = "Otra instancia controla el archivo de diagnóstico"
+        case "Log file unavailable; diagnostics pending in memory":
+            spanish = "El archivo de registro no está disponible; los diagnósticos están pendientes en memoria"
+        case "Log file failed; diagnostics may be incomplete":
+            spanish = "Falló el archivo de registro; los diagnósticos pueden estar incompletos"
+        case "Log filename changed; diagnostics remain in the original file":
+            spanish = "Cambió el nombre del registro; los diagnósticos permanecen en el archivo original"
+        default:
+            spanish = notice
+        }
+        return EagleLocalization.text(en: notice, es: spanish)
+    }
+
+    private func prepareShare() {
+        guard !exporting else { return }
+        exporting = true
+        let logger = logger
+        Task.detached(priority: .utility) {
+            let result = Result { try logger.makeShareSnapshot() }
+            await MainActor.run {
+                exporting = false
+                switch result {
+                case .success(let url):
+                    let export = EagleLogShareExport(url: url)
+                    if viewVisible { shareExport = export }
+                case .failure:
+                    if viewVisible {
+                        logger.refreshFilePersistenceNotice()
+                        exportError = true
+                    }
+                }
+            }
         }
     }
 
@@ -106,4 +173,25 @@ struct LogsView: View {
             copied = false
         }
     }
+}
+
+private final class EagleLogShareExport: Identifiable {
+    let url: URL
+    var id: URL { url }
+
+    init(url: URL) { self.url = url }
+
+    deinit {
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}
+
+private struct EagleLogShareSheet: UIViewControllerRepresentable {
+    let export: EagleLogShareExport
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [export.url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

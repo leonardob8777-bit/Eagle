@@ -18,6 +18,7 @@ REFERENCE = "a76dde3"
 NATIVE_BASELINES = {"utils.m": "a9146bb5", "darksword.m": "081a4c87"}
 PRE_RETRY_REVIEW = "e00e3e2b"
 POST_RETRY_REVIEW = "f9a89c8a"
+SINGLE_OWNER_BASE = "444f04bbe1939acc37c66e22478c78e457bc2e91"
 PATHS = app_source_path("EagleAdapters/Diagnostics/EagleLogFiles.swift")
 LOGGER = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
 HEADER = app_source_path("EagleServices/Diagnostics/EagleNativeLogNames.h")
@@ -265,11 +266,44 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
                 reviewed_body = declaration(current, signature)
                 assert sha256(reviewed_body.encode()).hexdigest() == digest, signature
                 post_retry = once(post_retry, declaration(post_retry, signature), reviewed_body)
-        assert current == post_retry, "Native log source changed since its reviewed retry cut: " + filename
+        # The access engine remains frozen except for the reviewed writer
+        # exchange. The new methods are also executed in the separate
+        # single-owner cycle, including replacement, clear and fault cases.
+        historical = subprocess.check_output(
+            ["git", "show", f"{SINGLE_OWNER_BASE}:{path}"], cwd=root, text=True
+        )
+        assert historical == post_retry, "Historical native review chain drifted: " + filename
+        updated = once(
+            post_retry,
+            '#import "../EagleServices/Diagnostics/EagleNativeLogNames.h"',
+            '#import "../EagleServices/Diagnostics/EagleDiagnosticSink.h"',
+        )
+        if filename == "utils.m":
+            signature = "static void utils_log_file(const char *fmt, ...) {"
+            method = declaration(current, signature)
+            assert sha256(method.encode()).hexdigest() == (
+                "c91b07f1922ab122864d92e08f742b9d8d661b2bdc8a8421998ba42b640c863a"
+            ), "New utils writer changed without review"
+            updated = once(updated, declaration(updated, signature), method)
+        else:
+            old_fd = declaration(updated, "static int pe_log_file_fd(void) {")
+            updated = once(updated, old_fd + "\n\n", "")
+            for old_signature, new_signature, digest in (
+                ("static void pe_log_file_write(const char *message) {",
+                 "static int pe_log_file_write(const char *message) {",
+                 "5fa58ef563799ae83f4962f0eeff16b1b7af481cc2c5cbfd95374d8fd7dad485"),
+                ("static void pe_log(const char *fmt, ...) {",
+                 "static void pe_log(const char *fmt, ...) {",
+                 "3cad21288bd246cb1a648beea43df176f685bc704d50a5c5735d57b8d5b7e466"),
+            ):
+                method = declaration(current, new_signature)
+                assert sha256(method.encode()).hexdigest() == digest, new_signature
+                updated = once(updated, declaration(updated, old_signature), method)
+        assert current == updated, "Native logic changed beyond the reviewed writer exchange: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
-    assert "return EagleLogFiles(directory: docs).current" in view
-    assert "ShareLink(item: logsURL)" in view and "lara.log" not in view
+    assert "logger.makeShareSnapshot()" in view and "ShareLink(item: logsURL)" not in view
+    assert "EagleLogShareExport" in view and "deinit" in view and "lara.log" not in view
     report = (root / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
     writer = declaration(report, "    nonisolated private static func writeReport(")
     for snippet in (
@@ -403,7 +437,17 @@ def main():
     sources, report = verify_sources(root)
     with tempfile.TemporaryDirectory(prefix="eagle-log-files-") as directory:
         work = Path(directory)
-        native = work / "NativeLogHelpers.m"; native.write_text(native_unit(root, sources))
+        # The report/history fixture predates the single-owner exchange. Keep
+        # its old writer/logger pair frozen; the current runtime is executed
+        # by verify_eagle_diagnostic_single_owner.py instead.
+        historical_sources = {
+            filename: subprocess.check_output(
+                ["git", "show", f"{SINGLE_OWNER_BASE}:{app_source_path('kexploit/' + filename)}"],
+                cwd=root, text=True,
+            ) for filename in sources
+        }
+        native = work / "NativeLogHelpers.m"
+        native.write_text(native_unit(root, historical_sources))
         native_object = work / "NativeLogHelpers.o"
         subprocess.run(["xcrun", "clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
                         "-c", str(native), "-o", str(native_object)], check=True, timeout=60)
@@ -411,17 +455,20 @@ def main():
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
                         "-strict-concurrency=complete", "-warnings-as-errors", "-typecheck", str(root / PATHS)],
                        check=True, timeout=60)
+        historical_logger = work / "HistoricalDiagnosticLogger.swift"
+        historical_logger.write_text(subprocess.check_output(
+            ["git", "show", f"{SINGLE_OWNER_BASE}:{LOGGER}"], cwd=root, text=True
+        ))
         binary = work / "verify"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
-                        "-parse-as-library", str(root / PATHS), str(root / LOGGER), str(report_source),
+                        "-parse-as-library", str(root / PATHS), str(historical_logger), str(report_source),
                         str(root / "scripts/verify_eagle_log_files.swift"), str(native_object),
                         "-framework", "Foundation", "-o", str(binary)], check=True, timeout=120)
-        for mode in ("paths", "shared-writers", "reports", "linked-report-folder",
-                     "report-retention", "swapped-report-folder", "swapped-before-publish",
-                     "invalid-current-directory", "invalid-current-permission"):
+        for mode in ("paths", "reports", "linked-report-folder",
+                     "report-retention", "swapped-report-folder", "swapped-before-publish"):
             scratch = work / mode; scratch.mkdir()
             subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
-    print("PASS: exact native log path and safe opener, shared file helpers and reports in scratch; no engine or app-global logger")
+    print("PASS: whole-file native pin outside reviewed writer exchange; current sink has its own runtime gate; report/history paths preserved")
 
 
 if __name__ == "__main__":

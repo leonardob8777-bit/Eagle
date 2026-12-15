@@ -37,6 +37,43 @@ nonisolated struct EagleLogStreamDecoder {
 }
 
 class EagleDiagnosticLogger: ObservableObject {
+    @Published private(set) var filePersistenceNotice: String?
+    nonisolated private let sinkOwnerToken = UInt64.random(in: 1...UInt64.max)
+    nonisolated private let ownsDiagnosticSink: Bool
+
+    func refreshFilePersistenceNotice() {
+        if !ownsDiagnosticSink {
+            DispatchQueue.main.async {
+                let notice = "Another logger owns the diagnostic file"
+                if self.filePersistenceNotice != notice { self.filePersistenceNotice = notice }
+            }
+            return
+        }
+        let notice: String?
+        switch eagle_diagnostic_sink_state() {
+        case 0:
+            notice = nil
+        case 1: notice = "Log file unavailable; diagnostics pending in memory"
+        case 3: notice = "Log filename changed; diagnostics remain in the original file"
+        default: notice = "Log file failed; diagnostics may be incomplete"
+        }
+        DispatchQueue.main.async {
+            if self.filePersistenceNotice != notice { self.filePersistenceNotice = notice }
+        }
+    }
+
+    private func namedLogMatchesPinnedIdentity() -> Bool {
+        guard let url = logfileurl,
+              let device = pinnedLogDevice,
+              let inode = pinnedLogInode else { return false }
+        var named = stat()
+        let result = url.path.withCString { Darwin.lstat($0, &named) }
+        return result == 0 &&
+            named.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            named.st_nlink == 1 &&
+            named.st_dev == device && named.st_ino == inode
+    }
+
     @Published var logs: [String] = []
 
     private var lastmessage: String?
@@ -75,11 +112,11 @@ class EagleDiagnosticLogger: ObservableObject {
     func flushToDisk() {
         fileLock.lock()
         defer { fileLock.unlock() }
-        try? logfilehandle?.synchronize()
+        if ownsDiagnosticSink { _ = eagle_diagnostic_sink_sync() }
         lastFileSync = ProcessInfo.processInfo.systemUptime
     }
     private let nobullshitkey: String
-    private let logDirectory: URL?
+    nonisolated private let logDirectory: URL?
     nonisolated private let ignoredlogsubstrings = [
         "Faulty glyph",
         "outline detected - replacing with a space/null glyph",
@@ -143,11 +180,87 @@ class EagleDiagnosticLogger: ObservableObject {
     init(disableLogDividersKey: String, logDirectory: URL? = nil) {
         self.nobullshitkey = disableLogDividersKey
         self.logDirectory = logDirectory
-        setuplogfile()
+        ownsDiagnosticSink = eagle_diagnostic_sink_claim(sinkOwnerToken) == 0
+        if ownsDiagnosticSink { setuplogfile() }
+        else { refreshFilePersistenceNotice() }
+    }
+
+    /// Share a copy of the pinned inode, never the mutable Documents pathname.
+    /// The caller removes the returned private directory after sharing.
+    nonisolated func makeShareSnapshot() throws -> URL {
+        let docs = logDirectory ?? FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask
+        )[0]
+        let source = EagleLogFiles(directory: docs).current
+        let exportDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EagleLogExport-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: exportDirectory, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let destination = exportDirectory.appendingPathComponent("eagle.log")
+        let descriptor = destination.path.withCString {
+            Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                        S_IRUSR | S_IWUSR)
+        }
+        guard descriptor >= 0 else {
+            try? FileManager.default.removeItem(at: exportDirectory)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let copied = source.path.withCString {
+            eagle_diagnostic_sink_snapshot_to_fd(
+                sinkOwnerToken, $0, descriptor, 64 * 1024 * 1024
+            ) == 0
+        }
+        let closed = Darwin.close(descriptor) == 0
+        guard copied && closed else {
+            try? FileManager.default.removeItem(at: exportDirectory)
+            throw CocoaError(.fileReadUnknown)
+        }
+        return destination
     }
 
     /// The immediate file and console writes use their existing locks. Only
     /// visible state is delivered to MainActor by the queued closure.
+    func presentNativeLog(_ message: String) {
+        fileLock.lock()
+        DispatchQueue.main.async {
+            let dividersEnabled = !UserDefaults.standard.bool(forKey: self.nobullshitkey)
+            if dividersEnabled && self.pendingdivider {
+                self.divider()
+                self.pendingdivider = false
+            } else if !dividersEnabled {
+                self.pendingdivider = false
+                self.lastwasdivider = false
+            }
+
+            if message == self.lastmessage {
+                self.repeatCount += 1
+                if let lastIndex = self.logs.indices.last {
+                    self.logs[lastIndex] = "\(message) (\(self.repeatCount + 1)x)"
+                }
+            } else {
+                self.repeatCount = 0
+                if dividersEnabled {
+                    if self.lastwasdivider || self.logs.isEmpty {
+                        self.logs.append(message)
+                    } else {
+                        self.logs[self.logs.count - 1] += "\n" + message
+                    }
+                } else {
+                    self.logs.append(message)
+                }
+                self.lastmessage = message
+            }
+
+            self.lastwasdivider = false
+            self.trimVisibleLogs()
+        }
+        fileLock.unlock()
+        refreshFilePersistenceNotice()
+        emit(message)
+    }
+
     nonisolated func log(_ message: String) {
         // Queue presentation and append under one lock so clear cannot land
         // between them. Console output happens after unlocking: it may block.
@@ -237,19 +350,17 @@ class EagleDiagnosticLogger: ObservableObject {
 
     @discardableResult
     func clearWithResult() -> Bool {
+        guard ownsDiagnosticSink else { refreshFilePersistenceNotice(); return false }
         fileLock.lock()
         defer { fileLock.unlock() }
         reopenlogfileondemand()
-        guard let handle = logfilehandle else { return false }
-        // Native writers keep append descriptors open for this session.
-        // Truncate the shared inode instead of replacing its pathname.
-        do {
-            try handle.truncate(atOffset: 0)
-            _ = try handle.seekToEnd()
-            try handle.synchronize()
-        } catch {
+        guard namedLogMatchesPinnedIdentity() else {
+            refreshFilePersistenceNotice()
             return false
         }
+        let result = eagle_diagnostic_sink_clear()
+        refreshFilePersistenceNotice()
+        guard result == 0, namedLogMatchesPinnedIdentity() else { return false }
         DispatchQueue.main.async {
             self.logs.removeAll()
             self.lastwasdivider = false
@@ -261,6 +372,7 @@ class EagleDiagnosticLogger: ObservableObject {
     }
 
     func capture() {
+        guard ownsDiagnosticSink else { refreshFilePersistenceNotice(); return }
         captureLock.lock()
         defer { captureLock.unlock() }
         fileLock.lock()
@@ -307,11 +419,9 @@ class EagleDiagnosticLogger: ObservableObject {
 
         stdoutpipe = nil
 
-        if let handle = logfilehandle {
-            try? handle.synchronize()
-            try? handle.close()
-            logfilehandle = nil
-        }
+        // The file owner lives for this process, independent of
+        // whether stdout/stderr capture is currently enabled.
+        if ownsDiagnosticSink { _ = eagle_diagnostic_sink_sync() }
         fileLock.unlock()
 
         // A queued readability callback may still be writing to the log.
@@ -413,7 +523,13 @@ class EagleDiagnosticLogger: ObservableObject {
                 logfilehandle = nil
             }
         }
-        if rotated { try? logfilehandle?.truncate(atOffset: 0) }
+        if let handle = logfilehandle {
+            _ = url.path.withCString {
+                eagle_diagnostic_sink_install(
+                    handle.fileDescriptor, sinkOwnerToken, rotated ? 1 : 0, $0
+                )
+            }
+        }
         _ = try? logfilehandle?.seekToEnd()
         
         let formatter = DateFormatter()
@@ -423,9 +539,13 @@ class EagleDiagnosticLogger: ObservableObject {
         self.lastwasdivider = true
         
         if let data = (separator + "\n").data(using: .utf8) {
-            try? logfilehandle?.write(contentsOf: data)
-            try? logfilehandle?.synchronize()
+            data.withUnsafeBytes { raw in
+                if let pointer = raw.baseAddress {
+                    _ = eagle_diagnostic_sink_append(pointer, raw.count, 1)
+                }
+            }
         }
+        refreshFilePersistenceNotice()
     }
 
     private func preservePreviousLog(
@@ -552,6 +672,7 @@ class EagleDiagnosticLogger: ObservableObject {
     }
 
     private func reopenlogfileondemand() {
+        guard ownsDiagnosticSink else { return }
         fileLock.lock()
         defer { fileLock.unlock() }
         if logfilehandle != nil { return }
@@ -578,21 +699,35 @@ class EagleDiagnosticLogger: ObservableObject {
                 logfilehandle = nil
             }
         }
+        if let handle = logfilehandle {
+            _ = url.path.withCString {
+                eagle_diagnostic_sink_install(handle.fileDescriptor, sinkOwnerToken, 0, $0)
+            }
+        }
         _ = try? logfilehandle?.seekToEnd()
+        refreshFilePersistenceNotice()
     }
 
     nonisolated private func appendtofile(_ lines: [String]) {
+        guard ownsDiagnosticSink else {
+            DispatchQueue.main.async { self.refreshFilePersistenceNotice() }
+            return
+        }
+        defer { DispatchQueue.main.async { self.refreshFilePersistenceNotice() } }
         fileLock.lock()
         defer { fileLock.unlock() }
-        guard let handle = logfilehandle else { return }
         let filtered = lines.filter { !shouldignore($0) }
         guard !filtered.isEmpty else { return }
         let text = filtered.joined(separator: "\n") + "\n"
         if let data = text.data(using: .utf8) {
-            try? handle.write(contentsOf: data)
+            data.withUnsafeBytes { raw in
+                if let pointer = raw.baseAddress {
+                    _ = eagle_diagnostic_sink_append(pointer, raw.count, 0)
+                }
+            }
             let now = ProcessInfo.processInfo.systemUptime
             if now - lastFileSync >= 1 {
-                try? handle.synchronize()
+                _ = eagle_diagnostic_sink_sync()
                 lastFileSync = now
             }
         }

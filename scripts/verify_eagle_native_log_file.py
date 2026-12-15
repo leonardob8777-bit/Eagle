@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Exercise the native log opener without invoking the exploit or touching device logs."""
+"""Verify native writers use the single sink and retain safe legacy opener tests.
+
+The helper below remains a historical regression fixture. Production writers
+must no longer open the mutable log pathname themselves.
+"""
 
 from pathlib import Path
 import os
@@ -13,13 +17,19 @@ NATIVE_WRITERS = (
     ROOT / "EagleSources/kexploit/utils.m",
     ROOT / "EagleSources/kexploit/darksword.m",
 )
+SINK = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticSink.c"
 
 
 def main() -> None:
     for source in NATIVE_WRITERS:
         text = source.read_text()
-        assert "EagleOpenNativeLogFile(path.fileSystemRepresentation)" in text, source
+        assert "eagle_diagnostic_sink_append(line, (size_t)len, 1)" in text, source
+        assert "EagleOpenNativeLogFile" not in text, source
         assert "open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND" not in text
+    sink = SINK.read_text()
+    for token in ("F_DUPFD_CLOEXEC", "named_inode_safe_locked()", "snapshot_active",
+                  "O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC"):
+        assert token in sink, "single sink lost reviewed descriptor or pathname guard: " + token
 
     fixture = r'''
 #include "EagleNativeLogNames.h"
@@ -88,7 +98,7 @@ int main(int argc, char **argv) {
         check(fifo, False)
         assert fifo.is_fifo()
 
-    print("PASS: both native writers use bounded regular-file opener; symlink, hardlink, directory and FIFO rejected")
+    print("PASS: native writers call one sink; historical safe opener rejects symlink, hardlink, directory and FIFO")
 
 
 if __name__ == "__main__":

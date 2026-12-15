@@ -22,6 +22,7 @@
 #import "ota.h"
 #import "screentime.h"
 #import "EagleCore/PosterBoard/EagleKamuiBridge.h"
+#import "EagleServices/Diagnostics/EagleDiagnosticSink.h"
 
 #import <zlib.h>
 

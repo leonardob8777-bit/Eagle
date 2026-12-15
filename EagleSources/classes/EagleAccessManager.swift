@@ -199,7 +199,9 @@ final class EagleAccessManager: ObservableObject {
         if !lines.isEmpty {
             let batch = lines.joined(separator: "\n")
             logHistory.append(batch)
-            globallogger.log(batch)
+            // pe_log already wrote through Eagle's file owner. Deliver the
+            // callback to the visible history without appending it again.
+            globallogger.presentNativeLog(batch)
         }
         // A native worker can finish before the 50 ms diagnostic batch is
         // delivered. Never let that late value replace terminal progress.
