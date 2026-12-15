@@ -201,8 +201,36 @@ enum MediaStoreChecks {
         }, "Live, recent, unrelated and symlinked files must remain")
 
         let remaining = try store.delete(id: first.id)
-        precondition(remaining.map(\.id) == [second.id])
+        precondition(remaining.assets.map(\.id) == [second.id] && remaining.storageCleanupVerified)
         precondition(!FileManager.default.fileExists(atPath: media.path))
+
+        // Reproduce an index commit followed by a denied unlink. The old
+        // implementation returned an empty library without telling callers
+        // that the imported bytes were still taking space on disk.
+        let deniedRoot = root.appendingPathComponent("delete-denied", isDirectory: true)
+        let deniedStore = EagleCustomMediaDiskStore(root: deniedRoot)
+        let deniedAsset = try deniedStore.save(
+            data: Data([3, 4, 5]), temporaryFile: nil, thumbnail: thumbnail,
+            format: .png, pixelWidth: 10, pixelHeight: 10,
+            duration: nil, for: .dock
+        )
+        let deniedMedia = deniedStore.mediaURL(for: deniedAsset)
+        let deniedAssets = deniedMedia.deletingLastPathComponent()
+        let deniedResult = try deniedStore.delete(id: deniedAsset.id) {
+            precondition(Darwin.chmod(deniedAssets.path, 0o500) == 0)
+        }
+        precondition(Darwin.chmod(deniedAssets.path, 0o700) == 0)
+        let deniedStored = try deniedStore.load()
+        precondition(deniedResult.assets.isEmpty && !deniedResult.storageCleanupVerified &&
+                     deniedStored.isEmpty &&
+                     FileManager.default.fileExists(atPath: deniedMedia.path),
+                     "Fixture did not reproduce a committed index with retained bytes")
+        let laterCleanup = try deniedStore.reclaimUnreferencedMedia(
+            now: Date().addingTimeInterval(2 * 60 * 60)
+        )
+        precondition(laterCleanup.removed == 1 &&
+                     !FileManager.default.fileExists(atPath: deniedMedia.path),
+                     "Bounded orphan cleanup did not reclaim the retained owned file")
 
         // A replacement between committing Library.json and cleaning up the
         // old paths must never let Delete recurse into someone else's data.
@@ -235,7 +263,8 @@ enum MediaStoreChecks {
                 )
             }
             let storedAfterDelete = try deleteStore.load()
-            precondition(afterDelete.isEmpty && storedAfterDelete.isEmpty,
+            precondition(afterDelete.assets.isEmpty && afterDelete.storageCleanupVerified &&
+                         storedAfterDelete.isEmpty,
                          "Delete did not commit the index removal")
             let committedIndex = try Data(contentsOf:
                 deleteRoot.appendingPathComponent("Library.json"))

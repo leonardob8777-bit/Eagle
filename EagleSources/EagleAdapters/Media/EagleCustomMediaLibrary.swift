@@ -93,13 +93,16 @@ final class EagleCustomMediaLibrary: ObservableObject {
         }
     }
 
-    func delete(_ asset: EagleCustomMediaAsset) throws {
+    @discardableResult
+    func delete(_ asset: EagleCustomMediaAsset) throws -> Bool {
         guard !importInProgress, loadError == nil else {
             throw EagleCustomMediaError.libraryUnavailable
         }
         do {
-            items = try store.delete(id: asset.id)
+            let result = try store.delete(id: asset.id)
+            items = result.assets
             loadError = nil
+            return result.storageCleanupVerified
         } catch {
             _ = try? reload()
             throw error

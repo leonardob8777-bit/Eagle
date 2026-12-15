@@ -1549,6 +1549,7 @@ nonisolated enum EagleVietnameseText {
         "Reset adjustments": "Đặt lại điều chỉnh",
         "Adjustments could not be saved.": "Không thể lưu các điều chỉnh.",
         "Saved media deleted.": "Đã xóa tệp đã lưu.",
+        "The selection was removed, but Eagle could not confirm storage cleanup.": "Đã xóa mục đã chọn khỏi thư viện, nhưng Eagle không thể xác nhận đã dọn bộ nhớ.",
         "Media could not be deleted.": "Không thể xóa tệp.",
         "Restore the original appearance before deleting applied media.": "Khôi phục giao diện gốc trước khi xóa tệp đã áp dụng.",
         "Saved in Eagle.": "Đã lưu trong Eagle.",

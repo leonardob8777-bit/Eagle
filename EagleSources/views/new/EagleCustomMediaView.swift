@@ -633,11 +633,16 @@ struct EagleCustomMediaView: View {
         }
         do {
             playback.stop()
-            try library.delete(asset)
+            let storageCleanupVerified = try library.delete(asset)
             selectedID = nil
             synchronizeSelection()
-            status = EagleLocalization.text(en: "Saved media deleted.", es: "Se eliminó el archivo guardado.")
-            statusSucceeded = true
+            status = storageCleanupVerified
+                ? EagleLocalization.text(en: "Saved media deleted.", es: "Se eliminó el archivo guardado.")
+                : EagleLocalization.text(
+                    en: "The selection was removed, but Eagle could not confirm storage cleanup.",
+                    es: "Se quitó la selección, pero Eagle no pudo confirmar la limpieza del almacenamiento."
+                )
+            statusSucceeded = storageCleanupVerified
         } catch {
             status = EagleLocalization.text(en: "Media could not be deleted.", es: "No se pudo eliminar el archivo.")
             statusSucceeded = false

@@ -159,5 +159,27 @@ enum MediaLibraryRecoveryChecks {
         let recoveredFirstItems = try freshStore.load()
         precondition(recoveredFirstItems.map(\.id) == [retriedFirstAsset.id],
                      "Retry did not recover the first import")
+
+        // Deleting from the library is a separate fact from freeing bytes.
+        // The facade must publish the committed selection change and return a
+        // partial cleanup result when the Assets directory denies unlink.
+        let deleteRoot = root.appendingPathComponent("denied-cleanup", isDirectory: true)
+        let deleteStore = EagleCustomMediaDiskStore(root: deleteRoot)
+        let deleteAsset = try deleteStore.save(
+            data: originalMedia, temporaryFile: nil, thumbnail: thumbnail,
+            format: .png, pixelWidth: 10, pixelHeight: 10,
+            duration: nil, for: .dock
+        )
+        let deleteLibrary = EagleCustomMediaLibrary(store: deleteStore)
+        let deleteMedia = deleteStore.mediaURL(for: deleteAsset)
+        let deleteAssets = deleteMedia.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500],
+                                              ofItemAtPath: deleteAssets.path)
+        let cleanupVerified = try deleteLibrary.delete(deleteAsset)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                              ofItemAtPath: deleteAssets.path)
+        precondition(!cleanupVerified && deleteLibrary.items.isEmpty &&
+                     FileManager.default.fileExists(atPath: deleteMedia.path),
+                     "Facade hid the committed selection or unverified cleanup")
     }
 }

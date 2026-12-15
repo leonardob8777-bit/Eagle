@@ -1511,6 +1511,7 @@ nonisolated enum EagleChineseText {
         "Reset adjustments": "重置调整",
         "Adjustments could not be saved.": "无法保存调整。",
         "Saved media deleted.": "已删除保存的媒体。",
+        "The selection was removed, but Eagle could not confirm storage cleanup.": "已移除所选媒体，但 Eagle 无法确认存储空间已清理。",
         "Media could not be deleted.": "无法删除媒体。",
         "Restore the original appearance before deleting applied media.": "删除已应用的媒体前，请先恢复原始外观。",
         "Saved in Eagle.": "已保存在 Eagle 中。",

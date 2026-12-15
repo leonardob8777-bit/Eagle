@@ -5,8 +5,13 @@ import Darwin
 /// after the media and thumbnail are complete. A failed import leaves the
 /// previous index and every previous asset intact.
 nonisolated struct EagleCustomMediaDiskStore: Sendable {
-    // The index and asset files form one transaction. Every store instance in
-    // this process must serialize reads, writes and orphan reclamation.
+    struct DeleteResult: Sendable {
+        let assets: [EagleCustomMediaAsset]
+        let storageCleanupVerified: Bool
+    }
+    // Index publication and file cleanup are ordered, but are not one durable
+    // power-loss transaction. Serialize every in-process read, write and
+    // orphan reclamation against this logical catalog.
     private static let operationLock = NSRecursiveLock()
     private static let maximumIndexBytes = 256 * 1024
     let root: URL
@@ -281,7 +286,7 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
 
     func delete(
         id: UUID, afterIndexCommit: () -> Void = {}
-    ) throws -> [EagleCustomMediaAsset] {
+    ) throws -> DeleteResult {
         Self.operationLock.lock()
         defer { Self.operationLock.unlock() }
         let assets = try load()
@@ -295,13 +300,32 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         // direct regular files, then never recursively remove a replacement.
         let mediaIdentity = EagleOwnedFileIdentity(regularFileAt: media)
         let thumbnailIdentity = EagleOwnedFileIdentity(regularFileAt: thumbnail)
-        // Commit removal before unlinking bytes. A crash may leave an orphan,
-        // but never an index entry pointing to a file removed by this action.
+        // Commit removal before unlinking bytes. A process interruption may
+        // leave an orphan; this ordering alone is not a power-loss journal.
         try persist(remaining)
         afterIndexCommit()
         mediaIdentity?.removeIfOwned(at: media)
         thumbnailIdentity?.removeIfOwned(at: thumbnail)
-        return remaining
+        return DeleteResult(
+            assets: remaining,
+            storageCleanupVerified: oldFileAbsentOrReplaced(at: media, identity: mediaIdentity) &&
+                oldFileAbsentOrReplaced(at: thumbnail, identity: thumbnailIdentity)
+        )
+    }
+
+    private func oldFileAbsentOrReplaced(
+        at url: URL, identity: EagleOwnedFileIdentity?
+    ) -> Bool {
+        // A missing identity after load() means an external replacement raced
+        // the commit; never claim that cleanup was confirmed in that case.
+        guard let identity else { return false }
+        var current = stat()
+        guard Darwin.lstat(url.path, &current) == 0 else {
+            return errno == ENOENT
+        }
+        // The old inode may remain when unlink was denied. A new occupant at
+        // the pathname is not ours and must never be removed by this action.
+        return EagleOwnedFileIdentity(current) != identity
     }
 
     private func persist(_ assets: [EagleCustomMediaAsset]) throws {

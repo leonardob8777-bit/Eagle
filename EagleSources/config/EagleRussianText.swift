@@ -1489,6 +1489,7 @@ nonisolated enum EagleRussianText {
         "Reset adjustments": "Сбросить настройки",
         "Adjustments could not be saved.": "Не удалось сохранить настройки.",
         "Saved media deleted.": "Сохранённый файл удалён.",
+        "The selection was removed, but Eagle could not confirm storage cleanup.": "Выбранный файл удалён из библиотеки, но Eagle не смог подтвердить очистку хранилища.",
         "Media could not be deleted.": "Не удалось удалить файл.",
         "Restore the original appearance before deleting applied media.": "Перед удалением применённого файла восстановите исходный вид.",
         "Saved in Eagle.": "Сохранено в Eagle.",
