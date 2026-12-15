@@ -174,7 +174,18 @@ struct EagleCustomMediaView: View {
         }
         .onChange(of: savedAssets.map(\.id)) { _ in synchronizeSelection() }
         .onChange(of: selectedID) { _ in synchronizeSelection() }
-        .onChange(of: scenePhase) { _ in updatePlayback() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background {
+                // A paused looper still retains queued AVPlayerItems and their
+                // decoder. Release them while Eagle is offscreen.
+                playback.stop()
+            } else if phase == .active {
+                // Rebuild the local preview after a background release.
+                synchronizeSelection()
+            } else {
+                updatePlayback()
+            }
+        }
         .onChange(of: reduceMotion) { _ in updatePlayback() }
         .onDisappear {
             isVisible = false
@@ -542,7 +553,7 @@ struct EagleCustomMediaView: View {
             selectedID = asset.id
             draftEdit = asset.edit
         }
-        if asset.kind == .video {
+        if asset.kind == .video && scenePhase != .background {
             playback.configure(url: asset.mediaURL, duration: asset.duration)
         } else {
             playback.stop()
