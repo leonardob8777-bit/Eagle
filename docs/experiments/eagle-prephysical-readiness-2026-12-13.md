@@ -1414,5 +1414,6 @@ efecto en una matriz por modelo/build. La instalación y los logs del dispositiv
 no se inspeccionaron en esta actualización.
 
 El usuario también [comunicó Prepare exitoso en iOS 26](eagle-device-feedback-ios26-prepare-20261215.md).
-Todavía faltan modelo, versión/build exactas e identidad del IPA para fijar la
-combinación probada. El informe no valida efectos ni Restore en iOS 26.
+El modelo no está confirmado (cree 15 Pro Max o 14 Pro Max); faltan la
+versión/build exactas y la identidad del IPA para fijar la combinación probada.
+El informe no valida efectos ni Restore en iOS 26.
