@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-tendies-installer-") as directory
         app_source_path("config/EagleRussianText.swift"),
         app_source_path("config/EagleVietnameseText.swift"),
         app_source_path("EagleCore/Archives/EagleZIPArchive.swift"),
+        app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
         app_source_path("EagleCore/Wallpapers/EagleTendiesPackage.swift"),
         app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
         app_source_path("EagleCore/PosterBoard/EaglePosterBoardAccess.swift"),

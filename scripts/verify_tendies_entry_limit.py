@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-tendies-entry-limit-") as directo
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(ROOT / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")),
+        str(ROOT / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(ROOT / app_source_path("EagleCore/Wallpapers/EagleTendiesPackage.swift")),
         str(ROOT / "scripts/verify_tendies_entry_limit.swift"),
         "-o", str(binary),

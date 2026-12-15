@@ -25,6 +25,8 @@ nonisolated enum EagleTendiesPackage {
     private static let maximumExpandedSize: UInt64 = 1_200 * 1024 * 1024
     private static let maximumArchiveEntries = 4096
     private static let maximumDescriptors = 64
+    private static let maximumMetadataPlistBytes = 32 * 1024 * 1024
+    private static let maximumMetadataUpdatesBytes = 128 * 1024 * 1024
 
     static func withDescriptors<Result>(
         data: Data,
@@ -47,6 +49,18 @@ nonisolated enum EagleTendiesPackage {
                 : partial + entry.uncompressedSize
         }
         guard expandedSize <= maximumExpandedSize else {
+            throw EagleTendiesPackageError.packageTooLarge
+        }
+        // A metadata plist is decoded into a dictionary during identity
+        // randomization. Reject an oversized declared entry before writing
+        // its expanded bytes into the temporary package.
+        guard !archive.entries.contains(where: { entry in
+            let name = entry.path.replacingOccurrences(of: "\\", with: "/")
+                .split(separator: "/").last
+            return (name == "Wallpaper.plist" ||
+                    name == "com.apple.posterkit.provider.contents.userInfo") &&
+                entry.uncompressedSize > UInt64(maximumMetadataPlistBytes)
+        }) else {
             throw EagleTendiesPackageError.packageTooLarge
         }
 
@@ -198,26 +212,34 @@ nonisolated enum EagleTendiesPackage {
         ) else { return }
 
         var plistUpdates: [(url: URL, data: Data)] = []
+        var metadataBytes = 0
         for case let file as URL in enumerator {
             do {
+                let data: Data
                 switch file.lastPathComponent {
                 case "com.apple.posterkit.provider.contents.userInfo":
-                    let data = try updatedPlistData(at: file) { plist in
+                    data = try updatedPlistData(at: file) { plist in
                         _ = replaceValue(
                             forKey: "wallpaperRepresentingIdentifier",
                             with: identifier,
                             in: &plist
                         )
                     }
-                    plistUpdates.append((file, data))
                 case "Wallpaper.plist":
-                    let data = try updatedPlistData(at: file) { plist in
+                    data = try updatedPlistData(at: file) { plist in
                         plist["identifier"] = identifier
                     }
-                    plistUpdates.append((file, data))
                 default:
                     continue
                 }
+                let (next, overflow) = metadataBytes.addingReportingOverflow(data.count)
+                guard !overflow, next <= maximumMetadataUpdatesBytes else {
+                    throw EagleTendiesPackageError.packageTooLarge
+                }
+                metadataBytes = next
+                plistUpdates.append((file, data))
+            } catch EagleTendiesPackageError.packageTooLarge {
+                throw EagleTendiesPackageError.packageTooLarge
             } catch {
                 // Pocket Poster tolerates opaque legacy metadata one file at a
                 // time, but still assigns the descriptor a fresh top-level
@@ -243,7 +265,14 @@ nonisolated enum EagleTendiesPackage {
         at url: URL,
         mutate: (inout [String: Any]) -> Void
     ) throws -> Data {
-        let data = try Data(contentsOf: url)
+        let data: Data
+        do {
+            data = try EagleBoundedDownloadedData.read(
+                at: url, maximumBytes: maximumMetadataPlistBytes
+            )
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            throw EagleTendiesPackageError.packageTooLarge
+        }
         var format = PropertyListSerialization.PropertyListFormat.binary
         guard var plist = try PropertyListSerialization.propertyList(
             from: data,
@@ -253,11 +282,15 @@ nonisolated enum EagleTendiesPackage {
             throw EagleTendiesPackageError.invalidPackage
         }
         mutate(&plist)
-        return try PropertyListSerialization.data(
+        let updated = try PropertyListSerialization.data(
             fromPropertyList: plist,
             format: format == .openStep ? .xml : format,
             options: 0
         )
+        guard updated.count <= maximumMetadataPlistBytes else {
+            throw EagleTendiesPackageError.packageTooLarge
+        }
+        return updated
     }
 
     @discardableResult
