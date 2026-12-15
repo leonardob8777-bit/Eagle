@@ -401,31 +401,48 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
         }
     }
 
+    // These app-facing methods run after Prepare. Reserve the native session
+    // for the whole primitive so a new Prepare cannot replace its transport.
+    // Native entry and verification above run under Prepare's own reservation.
     func read64(address: UInt64) -> UInt64 {
-        ds_kread64(address)
+        guard eagle_rc_lease_begin_operation() else { return 0 }
+        defer { eagle_rc_lease_end_operation() }
+        return ds_kread64(address)
     }
 
     func read32(address: UInt64) -> UInt32 {
-        ds_kread32(address)
+        guard eagle_rc_lease_begin_operation() else { return 0 }
+        defer { eagle_rc_lease_end_operation() }
+        return ds_kread32(address)
     }
 
     func write64(address: UInt64, value: UInt64) {
+        guard eagle_rc_lease_begin_operation() else { return }
+        defer { eagle_rc_lease_end_operation() }
         ds_kwrite64(address, value)
     }
 
     func write32(address: UInt64, value: UInt32) {
+        guard eagle_rc_lease_begin_operation() else { return }
+        defer { eagle_rc_lease_end_operation() }
         ds_kwrite32(address, value)
     }
 
     func currentKernelBase() -> UInt64 {
-        ds_get_kernel_base()
+        guard eagle_rc_lease_begin_operation() else { return 0 }
+        defer { eagle_rc_lease_end_operation() }
+        return ds_get_kernel_base()
     }
 
     func currentProcessAddress() -> UInt64 {
-        ds_get_our_proc()
+        guard eagle_rc_lease_begin_operation() else { return 0 }
+        defer { eagle_rc_lease_end_operation() }
+        return ds_get_our_proc()
     }
 
     func currentTaskAddress() -> UInt64 {
-        ds_get_our_task()
+        guard eagle_rc_lease_begin_operation() else { return 0 }
+        defer { eagle_rc_lease_end_operation() }
+        return ds_get_our_task()
     }
 }
