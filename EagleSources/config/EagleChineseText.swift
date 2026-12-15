@@ -226,7 +226,7 @@ nonisolated enum EagleChineseText {
         "The system Island will be hidden after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged.": "注销后系统灵动岛将被隐藏。注销后请再手动重启一次 iPhone 以完成更改。你的光环配置不变。",
         "The system Island will return after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged.": "注销后系统灵动岛将恢复。注销后请再手动重启一次 iPhone 以完成更改。你的光环配置不变。",
         "The system Island suppression preference was saved and read back. Its visible effect on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.": "系统灵动岛隐藏偏好设置已保存并重新读取。尚未验证其在 iOS 26 上的可见效果。请先注销，再手动重启 iPhone 进行检查。你的光环配置不变。",
-        "The system Island suppression preference was removed and its absence was read back. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.": "系统灵动岛隐藏偏好设置已移除，并已重新读取确认其不存在。尚未验证灵动岛在 iOS 26 上是否重新显示。请先注销，再手动重启 iPhone 进行检查。你的光环配置不变。",
+        "The system Island suppression setting is off according to Eagle's readback. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.": "Eagle 的回读结果显示系统灵动岛隐藏设置已关闭。尚未验证灵动岛在 iOS 26 上是否重新显示。请先注销，再手动重启 iPhone 进行检查。你的光环配置不变。",
         "Those wallpaper additions were already absent": "这些添加的壁纸本来就不存在",
         "1 verified aura active in this SpringBoard session": "此 SpringBoard 会话中有 1 个已验证的光环",
         "A photographic Island style with a fixed high-contrast halo.": "摄影风格的灵动岛样式，带固定的高对比光晕。",

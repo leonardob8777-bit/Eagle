@@ -22,7 +22,7 @@ assert "en: message.en" in setter and "es: message.es" in setter
 source = notice.read_text()
 for key in (
     "The system Island suppression preference was saved and read back. Its visible effect on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.",
-    "The system Island suppression preference was removed and its absence was read back. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.",
+    "The system Island suppression setting is off according to Eagle's readback. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.",
 ):
     assert key in source
     for language in ("EagleChineseText.swift", "EagleRussianText.swift", "EagleVietnameseText.swift"):
@@ -47,9 +47,9 @@ import Foundation
             let enabled = EagleSystemIslandSuppressionNotice.text(enabled: true, version: version)
             let restored = EagleSystemIslandSuppressionNotice.text(enabled: false, version: version)
             precondition(enabled.en.contains("saved and read back") && enabled.en.contains("unverified"))
-            precondition(restored.en.contains("removed and its absence was read back") && restored.en.contains("unverified"))
+            precondition(restored.en.contains("off according to Eagle's readback") && restored.en.contains("unverified"))
             precondition(enabled.es.contains("se leyó de nuevo") && enabled.es.contains("no se ha comprobado"))
-            precondition(restored.es.contains("se comprobó su ausencia") && restored.es.contains("No se ha comprobado"))
+            precondition(restored.es.contains("desactivado según la lectura de Eagle") && restored.es.contains("No se ha comprobado"))
             precondition(enabled.en != oldEnable && restored.en != oldRestore)
         }
         print("PASS: iOS 26 Island notice reports preference readback without claiming a visible effect")

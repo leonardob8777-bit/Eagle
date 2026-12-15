@@ -14,8 +14,8 @@ nonisolated enum EagleSystemIslandSuppressionNotice {
                     "La preferencia para ocultar la Island del sistema se guardó y se leyó de nuevo. Su efecto visible en iOS 26 no se ha comprobado. Haz un respring y luego reinicia manualmente el iPhone para comprobarlo. Tu perfil Aura no cambió."
                 )
                 : (
-                    "The system Island suppression preference was removed and its absence was read back. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.",
-                    "Se eliminó la preferencia para ocultar la Island del sistema y se comprobó su ausencia. No se ha comprobado si la Island vuelve a mostrarse en iOS 26. Haz un respring y luego reinicia manualmente el iPhone para comprobarlo. Tu perfil Aura no cambió."
+                    "The system Island suppression setting is off according to Eagle's readback. Whether the Island reappears on iOS 26 is unverified. Respring, then manually restart your iPhone to check. Your Aura profile is unchanged.",
+                    "El ajuste para ocultar la Island del sistema está desactivado según la lectura de Eagle. No se ha comprobado si la Island vuelve a mostrarse en iOS 26. Haz un respring y luego reinicia manualmente el iPhone para comprobarlo. Tu perfil Aura no cambió."
                 )
         }
         return enabled
