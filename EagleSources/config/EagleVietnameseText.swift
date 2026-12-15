@@ -425,6 +425,8 @@ nonisolated enum EagleVietnameseText {
         "Circle": "Hình tròn",
         "Classic animated duck close-up": "Cận cảnh chú vịt hoạt hình cổ điển",
         "Clear": "Xóa",
+        "Logs could not be cleared": "Không thể xóa nhật ký",
+        "Eagle kept the visible logs. Try again after log storage is available.": "Eagle đã giữ lại các nhật ký đang hiển thị. Hãy thử lại khi bộ nhớ nhật ký khả dụng.",
         "Clear search": "Xóa tìm kiếm",
         "Clear selection": "Bỏ chọn",
         "Close": "Đóng",

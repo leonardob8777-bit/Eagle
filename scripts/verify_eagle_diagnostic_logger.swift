@@ -249,6 +249,37 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         print("PASS: symlink, dangling, hardlink, directory and FIFO log paths do not alter other files")
     }
 
+    static func failedClear(_ root: URL) async throws {
+        let fixture = try directory(root, "failed-clear")
+        let current = EagleLogFiles(directory: fixture).current
+        let victim = fixture.appendingPathComponent("neighbor.txt")
+        let neighbor = Data("KEEP NEIGHBOR".utf8)
+        try neighbor.write(to: victim)
+        try FileManager.default.createSymbolicLink(at: current, withDestinationURL: victim)
+        let logger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: fixture)
+        logger.log("visible evidence")
+        await drain()
+        precondition(logger.logs.contains("visible evidence"), "Fixture did not create visible evidence")
+        precondition(!logger.clearWithResult(), "Blocked log clear reported success")
+        logger.clear()
+        await drain()
+        precondition(logger.logs.contains("visible evidence"),
+                     "Failed file clear hid the only visible diagnostic evidence")
+        let neighborAfter = try Data(contentsOf: victim)
+        precondition(neighborAfter == neighbor,
+                     "Failed clear changed a neighboring file")
+        let writable = try directory(root, "successful-clear")
+        let workingLogger = EagleDiagnosticLogger(disableLogDividersKey: preferenceKey, logDirectory: writable)
+        workingLogger.log("remove on success")
+        await drain()
+        precondition(workingLogger.clearWithResult(), "Writable log clear reported failure")
+        await drain()
+        let persistedAfterClear = try text(writable)
+        precondition(workingLogger.logs.isEmpty && persistedAfterClear.isEmpty,
+                     "Successful log clear left visible or persisted bytes")
+        print("PASS: failed log clear preserves visible evidence and neighboring bytes")
+    }
+
     static func waitFor(_ value: String, logger: any LoggerProbe) async throws {
         let deadline = Date().addingTimeInterval(4)
         while !logger.logs.contains(value) {
@@ -496,6 +527,7 @@ extension PublicDiagnosticLogger: LoggerProbe {}
         case "presentation": try await presentation(root)
         case "rotation": try rotation(root)
         case "unsafe-paths": try await unsafePaths(root)
+        case "failed-clear": try await failedClear(root)
         case "owned-capture": try await capture(root, publicReference: false)
         case "public-capture": try await capture(root, publicReference: true)
         case "concurrent-output": try await concurrentOutput(root)

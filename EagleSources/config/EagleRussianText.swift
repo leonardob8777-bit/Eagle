@@ -428,6 +428,8 @@ nonisolated enum EagleRussianText {
         "Circle": "Круг",
         "Classic animated duck close-up": "Классический анимированный утёнок крупным планом",
         "Clear": "Очистить",
+        "Logs could not be cleared": "Не удалось очистить журналы",
+        "Eagle kept the visible logs. Try again after log storage is available.": "Eagle сохранил видимые записи. Повторите попытку, когда хранилище журналов станет доступно.",
         "Clear search": "Очистить поиск",
         "Clear selection": "Очистить выбор",
         "Close": "Закрыть",

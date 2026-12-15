@@ -274,6 +274,23 @@ def project_pinned_log_reopen(expected, owned):
     return expected
 
 
+def project_clear_result(expected, owned):
+    """Permit only the reviewed file-first clear and observable failure result."""
+    clear = declaration(owned, "    func clear() {")
+    result = declaration(owned, "    func clearWithResult() -> Bool {")
+    assert sha256(clear.encode()).hexdigest() == (
+        "03d061e9f6f85816c22b0f3096b7d1a03767c432a2d9b623c9d4b97927db079e"
+    )
+    assert sha256(result.encode()).hexdigest() == (
+        "96de93250d384477587112216451f113b19ac4aa308d23337e88a776fd25d6f8"
+    )
+    assert "    @discardableResult\n" + result in owned
+    return once(
+        expected, declaration(expected, "    func clear()"),
+        clear + "\n\n    @discardableResult\n" + result,
+    )
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -408,11 +425,11 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_pinned_log_reopen(project_output_lifecycle_lock(
+    assert owned == project_clear_result(project_pinned_log_reopen(project_output_lifecycle_lock(
         project_utf8_log_stream(
             project_safe_log_file_access(project_file_logging(previous), owned), owned
         )
-    ), owned), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
+    ), owned), owned), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (
@@ -480,6 +497,8 @@ def verify_sources(repo):
     expected_view = once(expected_view, 'return docs.appendingPathComponent("lara.log")',
         "return EagleLogFiles(directory: docs).current")
     assert (repo / LOGS_VIEW).read_text() == expected_view
+    content = (repo / app_source_path("views/app/ContentView.swift")).read_text()
+    assert "if !logger.clearWithResult()" in content, "Inline log clear hides persistence failure"
 
     app_path = app_source_path("EagleApp.swift")
     root = (repo / app_path).read_text()
@@ -553,7 +572,7 @@ def main():
             str(reference), str(repo / SEARCH_PATH), str(repo / "scripts/verify_eagle_diagnostic_logger.swift"),
             "-o", str(executable),
         ])
-        for mode in ("stream-decoder", "presentation", "rotation", "unsafe-paths",
+        for mode in ("stream-decoder", "presentation", "rotation", "unsafe-paths", "failed-clear",
                      "owned-capture", "public-capture", "concurrent-output",
                      "competing-lifecycle", "blocked-original-output"):
             fixture = work / mode

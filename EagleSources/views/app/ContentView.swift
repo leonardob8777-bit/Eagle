@@ -390,7 +390,18 @@ struct ContentView: View {
                 }
                 
                 Button("Clear") {
-                    logger.clear()
+                    if !logger.clearWithResult() {
+                        EagleNotifications.shared.show(
+                            title: EagleLocalization.text(
+                                en: "Logs could not be cleared", es: "No se pudieron borrar los registros"
+                            ),
+                            message: EagleLocalization.text(
+                                en: "Eagle kept the visible logs. Try again after log storage is available.",
+                                es: "Eagle conservó los registros visibles. Inténtalo de nuevo cuando el almacenamiento esté disponible."
+                            ),
+                            kind: .error
+                        )
+                    }
                 }
                 .foregroundColor(.red)
             } header: {

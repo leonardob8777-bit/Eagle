@@ -448,6 +448,8 @@ nonisolated enum EagleChineseText {
         "Circle": "圆形",
         "Classic animated duck close-up": "经典动态鸭子特写",
         "Clear": "清除",
+        "Logs could not be cleared": "无法清除日志",
+        "Eagle kept the visible logs. Try again after log storage is available.": "Eagle 已保留可见日志。请在日志存储可用后重试。",
         "Clear search": "清除搜索",
         "Clear selection": "清除选择",
         "Close": "关闭",

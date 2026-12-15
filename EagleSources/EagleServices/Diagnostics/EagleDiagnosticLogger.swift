@@ -226,6 +226,24 @@ class EagleDiagnosticLogger: ObservableObject {
     }
 
     func clear() {
+        _ = clearWithResult()
+    }
+
+    @discardableResult
+    func clearWithResult() -> Bool {
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        reopenlogfileondemand()
+        guard let handle = logfilehandle else { return false }
+        // Native writers keep append descriptors open for this session.
+        // Truncate the shared inode instead of replacing its pathname.
+        do {
+            try handle.truncate(atOffset: 0)
+            _ = try handle.seekToEnd()
+            try handle.synchronize()
+        } catch {
+            return false
+        }
         DispatchQueue.main.async {
             self.logs.removeAll()
             self.lastwasdivider = false
@@ -233,13 +251,7 @@ class EagleDiagnosticLogger: ObservableObject {
             self.lastmessage = nil
             self.repeatCount = 0
         }
-        fileLock.lock()
-        defer { fileLock.unlock() }
-        reopenlogfileondemand()
-        // Native writers keep append descriptors open for this session.
-        // Truncate the shared inode instead of replacing its pathname.
-        try? logfilehandle?.truncate(atOffset: 0)
-        _ = try? logfilehandle?.seekToEnd()
+        return true
     }
 
     func capture() {
