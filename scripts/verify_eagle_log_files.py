@@ -234,6 +234,18 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
                 "    xpf_stop();\n"
             )
             post_retry = once(post_retry, startup_probe, startup_probe + reviewed_close)
+        if filename == "darksword.m":
+            # Readiness now follows both process and task validation in the
+            # recovery and fresh primitive routes. Pin that complete native
+            # function before permitting this reviewed delta to the freeze.
+            reviewed_pe = declaration(current, "static int pe(void) {")
+            assert sha256(reviewed_pe.encode()).hexdigest() == (
+                "18ca75a3b2750fc66d30d554ab792e5971145ecfa4edd9c0c935d88ee0009d05"
+            )
+            post_retry = once(
+                post_retry, declaration(post_retry, "static int pe(void) {"),
+                reviewed_pe,
+            )
         assert current == post_retry, "Native log source changed since its reviewed retry cut: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()

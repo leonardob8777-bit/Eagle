@@ -49,6 +49,7 @@ static int write_fd = -1, read_fd = -1;
 static bool recovered, recovery_succeeds;
 static uint64_t found_proc, found_task;
 static int proc_calls, task_calls, leak_calls, transfer_calls, exploit_calls;
+static bool ready_during_identity_lookup;
 
 static void pe_log(const char *format, ...) { (void)format; }
 static void ds_progresssafe(double value) { (void)value; }
@@ -64,17 +65,24 @@ static bool recover_krw_primitives(void) {
 static uint64_t procbypid(pid_t pid) {
     (void)pid;
     proc_calls++;
+    ready_during_identity_lookup |= g_ds_ready;
     return found_proc;
 }
 static uint64_t taskbyproc(uint64_t proc) {
     if (!proc) abort();
     task_calls++;
+    ready_during_identity_lookup |= g_ds_ready;
     return found_task;
 }
-static uint64_t proc_self(void) { proc_calls++; return found_proc; }
+static uint64_t proc_self(void) {
+    proc_calls++;
+    ready_during_identity_lookup |= g_ds_ready;
+    return found_proc;
+}
 static uint64_t task_self(void) {
     if (!our_proc) abort();
     task_calls++;
+    ready_during_identity_lookup |= g_ds_ready;
     return found_task;
 }
 static bool is_pac_supported(void) { return true; }
@@ -138,9 +146,11 @@ static void reset(bool use_recovery, uint64_t proc, uint64_t task) {
     found_proc = proc;
     found_task = task;
     proc_calls = task_calls = leak_calls = transfer_calls = exploit_calls = 0;
+    ready_during_identity_lookup = false;
 }
 static void require_failed_identity(bool use_recovery, bool found_process) {
     require(!g_ds_ready, "failed identity left KRW ready");
+    require(!ready_during_identity_lookup, "KRW ready before process/task validation");
     require(our_proc == (found_process ? 0x5000 : 0),
             "unexpected process identity after failure");
     require(our_task == 0, "failed identity retained a task");
@@ -164,6 +174,7 @@ int main(void) {
     reset(true, 0x5000, 0x6000);
     require(ds_run() == 0 && g_ds_ready && our_proc == 0x5000 && our_task == 0x6000,
             "valid recovery no longer succeeds");
+    require(!ready_during_identity_lookup, "recovery published KRW before identity");
     require(proc_calls == 1 && task_calls == 1 && exploit_calls == 0,
             "valid recovery changed lookup route");
 
@@ -178,9 +189,10 @@ int main(void) {
     reset(false, 0x5000, 0x6000);
     require(ds_run() == 0 && g_ds_ready && our_proc == 0x5000 && our_task == 0x6000,
             "valid new primitive no longer succeeds");
+    require(!ready_during_identity_lookup, "new primitive published KRW before identity");
     require(proc_calls == 1 && task_calls == 1 && exploit_calls == 1,
             "valid new primitive changed lookup route");
-    puts("PASS: pe clears readiness on missing process/task in recovered and new paths");
+    puts("PASS: pe publishes readiness only after process/task validation in both paths");
     return 0;
 }
 '''.replace("/* ACTUAL_PE */", prepare).replace("/* ACTUAL_DS_RUN */", run)
