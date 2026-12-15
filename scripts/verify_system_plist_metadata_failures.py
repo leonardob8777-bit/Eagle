@@ -47,11 +47,14 @@ static int modeResult = 0;
 static int ownerCalls = 0;
 static int modeCalls = 0;
 static int writeCalls = 0;
+static int openCalls = 0;
 static bool copyFailure = false;
 static bool writeFailure = false;
+static bool pathFailure = false;
 
 @interface RemoteCall : NSObject
 @property(nonatomic) uint64_t trojanMem;
+@property(nonatomic, getter=isHealthy) BOOL healthy;
 - (BOOL)remote_write:(uint64_t)address from:(const void *)bytes size:(size_t)size;
 - (BOOL)remote_write:(uint64_t)address string:(const char *)string;
 @end
@@ -62,7 +65,7 @@ static bool writeFailure = false;
 }
 - (BOOL)remote_write:(uint64_t)address string:(const char *)string {
     (void)address; (void)string;
-    return YES;
+    return !pathFailure;
 }
 @end
 
@@ -79,6 +82,7 @@ static int apfs_mod(const char *path, mode_t mode) {
 }
 static uint64_t fixture_open(uint64_t path, uint64_t flags, uint64_t mode) {
     (void)path; (void)flags; (void)mode;
+    openCalls++;
     return 7;
 }
 static uint64_t fixture_write(uint64_t fd, uint64_t address, uint64_t length) {
@@ -94,8 +98,8 @@ static void reset(void) {
     ready = true;
     ownerResult = 0;
     modeResult = 0;
-    ownerCalls = modeCalls = writeCalls = 0;
-    copyFailure = writeFailure = false;
+    ownerCalls = modeCalls = writeCalls = openCalls = 0;
+    copyFailure = writeFailure = pathFailure = false;
 }
 static void exercise(RemoteCall *proc, NSDictionary *plist, const char *caseName,
                      bool expected, int expectedOwnerCalls, int expectedModeCalls) {
@@ -113,6 +117,7 @@ int main(void) {
     @autoreleasepool {
         RemoteCall *proc = [RemoteCall new];
         proc.trojanMem = 0x1000;
+        proc.healthy = YES;
         NSDictionary *plist = @{ @"com.apple.example": @YES };
 
         reset();
@@ -132,6 +137,14 @@ int main(void) {
         reset();
         writeFailure = true;
         exercise(proc, plist, "remote write failure", false, 0, 0);
+        reset();
+        pathFailure = true;
+        exercise(proc, plist, "remote path copy failure", false, 0, 0);
+        assert(openCalls == 0 && writeCalls == 0);
+        reset();
+        proc.trojanMem = 0;
+        exercise(proc, plist, "remote path address missing", false, 0, 0);
+        assert(openCalls == 0 && writeCalls == 0);
     }
     puts("PASS: OTA and Screen Time report APFS metadata failure after plist write");
     return 0;
