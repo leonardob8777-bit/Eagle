@@ -80,7 +80,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let domain = "wallet-backup-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
-        let service = EagleWalletCardBackupService(files: files, defaults: defaults)
+        let receiptRoot = root.appendingPathComponent("Receipts", isDirectory: true)
+        let service = EagleWalletCardBackupService(files: files, defaults: defaults, receiptRoot: receiptRoot)
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Construction has no file operation")
         let original = Data([1, 2, 3])
         try original.write(to: source)
@@ -91,11 +92,47 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
                 "A confirmed backup remains usable for restoration")
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Local backup avoids VFS")
+        let receiptNames = try FileManager.default.contentsOfDirectory(atPath: receiptRoot.path)
+        require(receiptNames.count == 1, "First backup has one prior receipt")
+        let receiptURL = receiptRoot.appendingPathComponent(receiptNames[0])
+        let receiptBytes = try Data(contentsOf: receiptURL)
+        try Data("broken".utf8).write(to: receiptURL)
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == nil,
+                "A malformed receipt fails closed")
+        try receiptBytes.write(to: receiptURL)
         try Data([4, 5]).write(to: source)
+        // A process may stop after a full backup was verified but before the
+        // final UserDefaults marker update reaches disk. The prior receipt is
+        // enough to recover the exact original bytes, even after an edit.
+        defaults.set([backup.path], forKey: "eagle.wallet.invalidBackups")
+        let completedAfterCrash = EagleWalletCardBackupService(
+            files: files, defaults: UserDefaults(suiteName: domain)!, receiptRoot: receiptRoot
+        )
+        require(completedAfterCrash.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
+                "Complete pending backup is recoverable from its prior receipt")
+        require(completedAfterCrash.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 4096) == .existing,
+                "A complete pending backup does not permanently block Card")
+        defaults.set([], forKey: "eagle.wallet.invalidBackups")
         let existing = service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
         require(existing == .existing, "Existing backup reports preserved state")
         let savedAfterChange = try Data(contentsOf: backup)
         require(savedAfterChange == original, "Existing backup never overwritten")
+        try Data([1, 2, 4]).write(to: backup)
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == nil,
+                "A same-size changed backup cannot satisfy the prior SHA256 receipt")
+        require(service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 4096) == .failed,
+                "A changed backup cannot be silently accepted as original")
+        try original.write(to: backup)
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
+                "Restoring exact original bytes restores backup availability")
+        let lostBackup = root.appendingPathComponent("lost-original.backup")
+        require(service.saveIfMissing(source: source.path, backup: lostBackup.path, maximumSize: 4096) == .created,
+                "Separate original is backed up")
+        try FileManager.default.removeItem(at: lostBackup)
+        try Data([7, 7]).write(to: source)
+        require(service.saveIfMissing(source: source.path, backup: lostBackup.path, maximumSize: 4096) == .failed,
+                "A missing original cannot be replaced with edited bytes under its prior receipt")
+        try Data([4, 5]).write(to: source)
         let missing = root.appendingPathComponent("missing.png")
         let missingBackup = root.appendingPathComponent("missing.png.backup")
         let unreadable = service.saveIfMissing(source: missing.path, backup: missingBackup.path, maximumSize: 512 * 1024)
@@ -117,7 +154,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
             vfsWrite: { _, _ in hiddenWrites += 1; return true },
             vfsFileSize: { path in path == hiddenBackup.path ? Int64(original.count) : -1 }
         )
-        let hiddenService = EagleWalletCardBackupService(files: hiddenFiles, defaults: defaults)
+        let hiddenService = EagleWalletCardBackupService(files: hiddenFiles, defaults: defaults, receiptRoot: receiptRoot)
         require(!FileManager.default.fileExists(atPath: hiddenBackup.path), "Native-only fixture is absent locally")
         require(hiddenService.backupExists(path: hiddenBackup.path),
                 "Restore detects a VFS-only original even when FileManager cannot see it")
@@ -128,7 +165,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(hiddenWrites == 0, "Existing native-only original is never overwritten")
         var shortFiles = hiddenFiles
         shortFiles.vfsFileSize = { path in path == hiddenBackup.path ? Int64(original.count + 1) : -1 }
-        let shortService = EagleWalletCardBackupService(files: shortFiles, defaults: defaults)
+        let shortService = EagleWalletCardBackupService(files: shortFiles, defaults: defaults, receiptRoot: receiptRoot)
         require(shortService.saveIfMissing(source: source.path, backup: hiddenBackup.path, maximumSize: 4096) == .failed,
                 "Incomplete native-only backup stops the edit")
         require(hiddenWrites == 0, "Incomplete native-only backup is preserved untouched")
@@ -173,18 +210,24 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                     return reportsSuccess
                 }
             )
-            let partialService = EagleWalletCardBackupService(files: partialFiles, defaults: defaults)
+            let partialService = EagleWalletCardBackupService(files: partialFiles, defaults: defaults, receiptRoot: receiptRoot)
             require(partialService.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .failed,
                     "Partial failed or mismatched backup cannot succeed")
             require(!FileManager.default.fileExists(atPath: partial.path), "Newly owned partial backup is discarded")
             // Recreate the failed bytes as though cleanup were denied or the app
             // relaunched before cleanup. The persistent marker must reject it.
             try Data([9]).write(to: partial)
-            let retry = EagleWalletCardBackupService(files: partialFiles, defaults: UserDefaults(suiteName: domain)!)
+            let retry = EagleWalletCardBackupService(
+                files: partialFiles, defaults: UserDefaults(suiteName: domain)!, receiptRoot: receiptRoot
+            )
             require(retry.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .failed && writes == 1,
                     "Unverified partial backup is never accepted as legacy")
             require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == nil,
                     "Restore rejects unverified bytes even when the whole partial file can be read")
+            // A lost UserDefaults update must not authorize a partial backup.
+            defaults.set([], forKey: "eagle.wallet.invalidBackups")
+            require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == nil,
+                    "Prior receipt rejects partial bytes even without a pending marker")
             let rejectedBytes = try Data(contentsOf: partial)
             require(rejectedBytes == Data([9]), "Retry does not delete an existing backup")
             try FileManager.default.removeItem(at: partial)
@@ -193,6 +236,14 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
             require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == Data([4, 5]),
                     "Successful retry clears the pending marker")
         }
+        let legacyPending = root.appendingPathComponent("legacy-pending.backup")
+        try original.write(to: legacyPending)
+        defaults.set([legacyPending.path], forKey: "eagle.wallet.invalidBackups")
+        require(service.readVerifiedBackup(path: legacyPending.path, maximumSize: 4096) == nil,
+                "Legacy pending marker without a receipt remains fail closed")
+        require(service.saveIfMissing(source: source.path, backup: legacyPending.path, maximumSize: 4096) == .failed,
+                "An unreceipted legacy backup cannot be rehabilitated by arbitrary bytes")
+        defaults.set([], forKey: "eagle.wallet.invalidBackups")
         let unexpectedDirectory = root.appendingPathComponent("directory-fallback/card.backup")
         let sentinel = unexpectedDirectory.appendingPathComponent("keep")
         let directoryCollision = EagleWalletCardFileAccess(
@@ -205,7 +256,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 return false
             }
         )
-        let safeCleanup = EagleWalletCardBackupService(files: directoryCollision, defaults: defaults)
+        let safeCleanup = EagleWalletCardBackupService(files: directoryCollision, defaults: defaults, receiptRoot: receiptRoot)
         require(safeCleanup.saveIfMissing(source: source.path, backup: unexpectedDirectory.path, maximumSize: 4096) == .failed,
                 "A directory at the failed backup destination cannot become an original")
         require(FileManager.default.fileExists(atPath: sentinel.path), "Cleanup must not remove an unexpected directory")
