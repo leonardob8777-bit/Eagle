@@ -8,6 +8,13 @@ import tempfile
 from eagle_project_paths import app_source_path
 
 root = Path(__file__).resolve().parents[1]
+
+
+def verify_manager_font_boundary(source):
+    for forbidden in ('fontpath', 'EagleFontTargets', '/System/Library/Fonts/'):
+        assert forbidden.lower() not in source.lower(), 'Font ownership returned to manager: ' + forbidden
+
+
 reference = '546c23c'
 historic_manager_path = 'lara/classes/laramgr.swift'
 manager_path = app_source_path('classes/EagleAccessManager.swift')
@@ -23,18 +30,25 @@ for line in removed:
 assert manager == subprocess.check_output(['git', 'show', 'd281128:lara/classes/laramgr.swift'], cwd=root, text=True), \
     'Historical font removal cut changed'
 # Keep the historical font-removal cut above and the reviewed engine-boundary
-# delta. Since the previous full-manager pin at ce30a1e2, the only manager edits
-# are 4a6384a0's generation-bound VFS browser snapshot and efab83a8's bounded
-# VFS chunk callback; neither changes a font destination or font-picker flow.
+# delta. Later Prepare/VFS capability changes in the manager are covered by
+# their own gates; this gate checks font ownership and destinations directly.
 reviewed_delta = subprocess.check_output([
     'git', 'diff', '--no-ext-diff', 'a9146bb5', 'e739e0cb', '--', manager_path
 ], cwd=root)
 assert hashlib.sha256(reviewed_delta).hexdigest() == '09f3ea8e9d4ca481ce82e0405752f76a836e19565e46c38b811dd73bb1e62759', \
     'Reviewed manager engine-boundary delta changed'
 reviewed = (root / manager_path).read_text()
-assert hashlib.sha256(reviewed.encode()).hexdigest() == 'd7dfb33a68a4b1a0e6bd945f16fc79014838c32e0ba7a0c0f0dde8a27fd151ac', \
-    'Manager changed since reviewed safety baseline'
-assert all(line.strip() not in reviewed for line in removed), 'Legacy font destinations returned to manager'
+verify_manager_font_boundary(reviewed)
+for injected in (
+    'static let fontpath = "replacement.ttf"',
+    'EagleFontTargets.standard',
+    '/System/Library/Fonts/Other.ttf',
+):
+    try:
+        verify_manager_font_boundary(reviewed + '\n' + injected)
+    except AssertionError:
+        continue
+    raise AssertionError('Accepted manager font ownership: ' + injected)
 historic_view_path = 'lara/views/tweaks/FontPicker.swift'
 view_path = app_source_path('views/tweaks/FontPicker.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:{historic_view_path}'], cwd=root, text=True)
@@ -60,7 +74,7 @@ for target, count in [
     assert current.count(target) == count, target
 assert all(old not in current for old in ('laramgr.fontpath', 'laramgr.monofontpath', 'laramgr.italicfontpath',
                                                    'EagleAccessManager.fontpath', 'EagleAccessManager.monofontpath', 'EagleAccessManager.italicfontpath'))
-print('PASS: manager parity and unchanged font destinations after library extraction', flush=True)
+print('PASS: historical font removal, current manager boundary and unchanged picker destinations', flush=True)
 
 swift = r'''
 @main struct Tests {
