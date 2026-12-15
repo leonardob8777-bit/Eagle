@@ -77,3 +77,8 @@ vnodes, rollback y lectura posterior de `v_data`.
 Por esas razones esta rama deja el diario en `scripts/fixtures`. No crea una
 puerta de arranque, no altera las preferencias, no genera IPA y no presenta la
 compatibilidad iOS 26 como demostrada.
+
+Una [extensión posterior del laboratorio](eagle-kcache-journal-content-digest-2026-12-14.md)
+añade huellas de contenido al registro experimental y convierte la mutación
+persistente dentro del mismo inode en `recovery`. Conserva explícita la carrera
+del pathname que vuelve a abrir XPF.

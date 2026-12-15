@@ -4,6 +4,7 @@ The model checks file and journal identity under one private directory FD. It
 does not run XPF, pin kernel vnodes, or establish iPhone fsync durability.
 """
 
+import hashlib
 import json
 import os
 import stat
@@ -80,6 +81,53 @@ class JournalCandidate:
         finally:
             os.close(fd)
 
+    def digest(self, name: str, maximum: int = MAX_IMAGE):
+        """Hash a bounded, checked FD, never a pathname reopened for each chunk.
+
+        This detects stable changes at recovery. It does not prove what an
+        opaque XPF pathname open consumed between two checks.
+        """
+        self._directory_still_owned()
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK |
+                         os.O_CLOEXEC, dir_fd=self.fd)
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise UnsafeState(f"cannot open {name} for digest") from error
+        try:
+            before = os.fstat(fd)
+            named = os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+            if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or
+                before.st_size <= 0 or before.st_size > maximum or
+                _identity(before) != _identity(named)):
+                raise UnsafeState(f"unsafe {name} digest source")
+            result = hashlib.sha256()
+            remaining = before.st_size
+            while remaining:
+                chunk = os.read(fd, min(1 << 20, remaining))
+                if not chunk:
+                    raise UnsafeState(f"short {name} digest read")
+                result.update(chunk)
+                remaining -= len(chunk)
+            if os.read(fd, 1):
+                raise UnsafeState(f"{name} grew during digest")
+            after = os.fstat(fd)
+            named_after = os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+            if (_identity(before) != _identity(after) or
+                _identity(before) != _identity(named_after) or
+                not stat.S_ISREG(after.st_mode) or after.st_nlink != 1 or
+                not stat.S_ISREG(named_after.st_mode) or named_after.st_nlink != 1 or
+                before.st_size != after.st_size or
+                before.st_mtime_ns != after.st_mtime_ns or
+                before.st_ctime_ns != after.st_ctime_ns):
+                raise UnsafeState(f"{name} changed during digest")
+            return result.hexdigest()
+        except OSError as error:
+            raise UnsafeState(f"cannot hash {name}") from error
+        finally:
+            os.close(fd)
+
     def _temporary_exists(self):
         self._directory_still_owned()
         try:
@@ -130,9 +178,10 @@ class JournalCandidate:
     @staticmethod
     def _validate_record(record):
         fields = {"schema", "operation", "phase", "model", "build",
-                  "old_active", "active", "backup", "parser_fd"}
+                  "old_active", "old_active_digest", "active", "backup",
+                  "parser_fd", "parser_digest"}
         if (not isinstance(record, dict) or set(record) != fields or
-            type(record["schema"]) is not int or record["schema"] != 1 or
+            type(record["schema"]) is not int or record["schema"] != 2 or
             record["phase"] not in ("pending", "validated") or
             not isinstance(record["operation"], str) or
             len(record["operation"]) != 32 or
@@ -150,11 +199,19 @@ class JournalCandidate:
                 raise UnsafeState("journal file identity invalid")
         if record["old_active"] is None:
             raise UnsafeState("journal has no original active identity")
+        old_digest = record["old_active_digest"]
+        if (not isinstance(old_digest, str) or len(old_digest) != 64 or
+            any(c not in "0123456789abcdef" for c in old_digest)):
+            raise UnsafeState("journal has no original active digest")
+        digest = record["parser_digest"]
         if record["phase"] == "pending":
-            if any(record[key] is not None for key in ("active", "backup", "parser_fd")):
+            if any(record[key] is not None for key in
+                   ("active", "backup", "parser_fd", "parser_digest")):
                 raise UnsafeState("pending journal claims validation")
         elif (record["active"] is None or record["parser_fd"] is None or
-              record["backup"] != record["old_active"]):
+              record["backup"] != record["old_active"] or
+              not isinstance(digest, str) or len(digest) != 64 or
+              any(c not in "0123456789abcdef" for c in digest)):
             raise UnsafeState("validated capture lacks active/parser/backup identity")
 
     def write_record(self, record, expected_phase=None, stop_before_rename=False):
@@ -170,6 +227,7 @@ class JournalCandidate:
               previous is None or previous["phase"] != expected_phase or
               previous["operation"] != record["operation"] or
               previous["old_active"] != record["old_active"] or
+              previous["old_active_digest"] != record["old_active_digest"] or
               previous["model"] != record["model"] or
               previous["build"] != record["build"]):
             raise UnsafeState("journal transition has no matching owner")
@@ -212,7 +270,10 @@ class JournalCandidate:
         old_active = self.identity("active")
         if old_active is None:
             raise UnsafeState("no active cache to park")
-        record = pending_record(model, build, old_active)
+        old_digest = self.digest("active")
+        if old_digest is None or self.identity("active") != old_active:
+            raise UnsafeState("active cache changed while recording")
+        record = pending_record(model, build, old_active, old_digest)
         self.write_record(record, stop_before_rename=stop_before_rename)
         return record
 
@@ -233,6 +294,14 @@ class JournalCandidate:
             active != record["active"] or
             record["parser_fd"] != record["active"] or
             (backup is not None and backup != record["backup"])):
+            return "recovery"
+        try:
+            active_digest = self.digest("active")
+            backup_digest = self.digest("backup") if backup is not None else None
+        except UnsafeState:
+            return "recovery"
+        if (active_digest != record["parser_digest"] or
+            (backup is not None and backup_digest != record["old_active_digest"])):
             return "recovery"
         return "validated-candidate"
 
@@ -258,7 +327,9 @@ class JournalCandidate:
         return True
 
 
-def pending_record(model, build, old_active):
-    return {"schema": 1, "operation": uuid.uuid4().hex, "phase": "pending",
+def pending_record(model, build, old_active, old_active_digest):
+    return {"schema": 2, "operation": uuid.uuid4().hex, "phase": "pending",
             "model": model, "build": build, "old_active": old_active,
-            "active": None, "backup": None, "parser_fd": None}
+            "old_active_digest": old_active_digest,
+            "active": None, "backup": None, "parser_fd": None,
+            "parser_digest": None}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Crash-cut a private-file journal model. No Eagle/XPF/device code is run."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -77,7 +78,8 @@ def child(directory: Path, cut: str):
         validated = dict(record, phase="validated",
                          active=journal.identity("active"),
                          backup=journal.identity("backup"),
-                         parser_fd=parser_identity)
+                         parser_fd=parser_identity,
+                         parser_digest=hashlib.sha256(parsed).hexdigest())
         assert validated["active"] == parser_identity
         journal.write_record(validated, expected_phase="pending",
                              stop_before_rename=cut == "validated-temp")
@@ -165,6 +167,23 @@ def assert_legacy_and_substitution(root: Path):
     assert observed(changed_backup, "backup") == C
     assert observed(changed_backup, "owned-backup") == A
 
+    changed_backup_bytes = root / "changed-backup-bytes"
+    prepare(changed_backup_bytes)
+    run_child(changed_backup_bytes, "validated")
+    with JournalCandidate(changed_backup_bytes) as journal:
+        old_backup = journal.identity("backup")
+        writer = os.open("backup", os.O_WRONLY | os.O_NOFOLLOW,
+                         dir_fd=journal.fd)
+        try:
+            assert os.pwrite(writer, C, 0) == len(C)
+            os.fsync(writer)
+        finally:
+            os.close(writer)
+        assert journal.identity("backup") == old_backup
+        assert journal.classify(MODEL, BUILD) == "recovery"
+        assert not journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
+    assert observed(changed_backup_bytes, "backup") == C
+
     wrong_runtime = root / "wrong-runtime"
     prepare(wrong_runtime)
     run_child(wrong_runtime, "validated")
@@ -184,7 +203,8 @@ def assert_legacy_and_substitution(root: Path):
         record = journal.read_record()
         forged = dict(record, phase="validated", build="different-build",
                       active=record["old_active"], backup=record["old_active"],
-                      parser_fd=record["old_active"])
+                      parser_fd=record["old_active"],
+                      parser_digest=hashlib.sha256(A).hexdigest())
         try:
             journal.write_record(forged, expected_phase="pending")
         except UnsafeState:
@@ -193,7 +213,7 @@ def assert_legacy_and_substitution(root: Path):
             raise AssertionError("journal transition changed its build")
         assert journal.read_record() == record
         assert not (changed_transition / "journal.tmp").exists()
-    print("PASS: legacy backup and model/build/inode substitutions retain all unknown files")
+    print("PASS: legacy backup and model/build/inode/content substitutions retain unknown files")
 
 
 def assert_unsafe_journal_inputs(root: Path):
@@ -304,9 +324,52 @@ def assert_parser_and_content_limit(root: Path):
             os.close(writer)
         assert journal.identity("active") == original_active
         assert observed(in_place, "active") == C
-        # This is a deliberately observed gap, not an allowed production gate.
+        assert journal.classify(MODEL, BUILD) == "recovery"
+        assert not journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
+        try:
+            journal.digest("active", maximum=8)
+        except UnsafeState:
+            pass
+        else:
+            raise AssertionError("digest ignored its caller's byte cap")
+    assert observed(in_place, "backup") == A
+
+    tampered = root / "tampered-digest"
+    prepare(tampered)
+    run_child(tampered, "validated")
+    with JournalCandidate(tampered) as journal:
+        forged = dict(journal.read_record(), parser_digest=hashlib.sha256(C).hexdigest())
+        (tampered / "journal").write_bytes(json.dumps(forged).encode())
+        assert journal.classify(MODEL, BUILD) == "recovery"
+        assert not journal.remove_known_backup(journal.read_record(), MODEL, BUILD)
+    assert observed(tampered, "backup") == A
+
+    # The shipped XPF opens by pathname after Eagle's preflight. An opaque
+    # parser could see C during a temporary name swap even when digest checks
+    # before and after see the original B and its original inode.
+    opaque = root / "opaque-xpf-window"
+    prepare(opaque)
+    run_child(opaque, "validated")
+    with JournalCandidate(opaque) as journal:
         assert journal.classify(MODEL, BUILD) == "validated-candidate"
-    print("PASS: A-B-A parser inode rejected; in-place mutation still fools inode-only model")
+        os.rename("active", "active.parked", src_dir_fd=journal.fd,
+                  dst_dir_fd=journal.fd)
+        (opaque / "active").write_bytes(C)
+        opaque_fd = os.open("active", os.O_RDONLY | os.O_CLOEXEC,
+                            dir_fd=journal.fd)
+        try:
+            assert os.read(opaque_fd, len(C)) == C
+        finally:
+            os.close(opaque_fd)
+        os.rename("active", "active.transient", src_dir_fd=journal.fd,
+                  dst_dir_fd=journal.fd)
+        os.rename("active.parked", "active", src_dir_fd=journal.fd,
+                  dst_dir_fd=journal.fd)
+        assert journal.classify(MODEL, BUILD) == "validated-candidate"
+        assert journal.identity("active") == journal.read_record()["active"]
+    assert observed(opaque, "backup") == A
+    assert observed(opaque, "active.transient") == C
+    print("PASS: stable in-place mutation rejected; opaque XPF pathname window remains")
 
 
 def main():
