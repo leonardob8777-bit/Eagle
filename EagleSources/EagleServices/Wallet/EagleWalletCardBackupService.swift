@@ -50,9 +50,12 @@ struct EagleWalletCardBackupService {
         guard Darwin.lstat(receiptRoot.deletingLastPathComponent().path, &parentInfo) == 0 else {
             return errno == ENOENT ? .absent : .invalid
         }
-        guard parentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
-            return .invalid
-        }
+        let parentKind = parentInfo.st_mode & mode_t(S_IFMT)
+        // A relocated parent cannot supply a trusted receipt. Keep unmarked
+        // legacy backups readable without following that link; marked new
+        // backups still fail in readVerifiedBackup's absent-receipt branch.
+        if parentKind == mode_t(S_IFLNK) { return .absent }
+        guard parentKind == mode_t(S_IFDIR) else { return .invalid }
         var rootInfo = stat()
         guard Darwin.lstat(receiptRoot.path, &rootInfo) == 0 else {
             return errno == ENOENT ? .absent : .invalid

@@ -49,10 +49,12 @@ Una prueba posterior creó un enlace simbólico en el padre inmediato del
 directorio de recibos. Antes del cambio, `createDirectory` y la escritura
 atómica seguían ese enlace: el servicio aceptaba la copia y publicaba el
 recibo fuera de su ruta prevista. El fixture reprodujo el fallo antes de la
-corrección. Ahora la lectura rechaza ese padre; la escritura lo comprueba
+corrección. Ahora la lectura ignora el directorio redirigido y no toma de él
+ningún recibo. Una copia heredada sin marca sigue legible; una copia nueva con
+marca se bloquea por falta de recibo fiable. La escritura comprueba el padre
 antes y después de crear el directorio de recibos, incluyendo su identidad de
 dispositivo e inode. La prueba exige que no se publique un recibo ni una copia
-en ese caso. Un padre ausente sigue permitiendo leer copias heredadas sin
+por esa ruta. Un padre ausente también permite leer copias heredadas sin
 marca, y se crea antes de guardar una copia nueva.
 
 Esta comprobación no inmoviliza el directorio durante toda la operación: un
@@ -60,3 +62,6 @@ proceso con permiso para cambiar Application Support todavía podría sustituir
 la ruta entre `lstat` y `Data.write(.atomic)`. La garantía completa requeriría
 publicar el archivo con operaciones relativas a descriptores de directorio y
 validar la cadena de padres. No se probó un contenedor de iPhone en esta ronda.
+Si se pierde la marca protectora de una copia nueva y además el padre queda
+redirigido, esa copia sería indistinguible de una heredada sin recibo; este
+límite conserva la compatibilidad de restauración de las copias antiguas.

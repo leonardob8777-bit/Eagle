@@ -152,8 +152,13 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "A rejected receipt parent must not write Wallet backup bytes")
         let unmarkedLegacy = root.appendingPathComponent("unmarked-legacy.backup")
         try original.write(to: unmarkedLegacy)
-        require(redirectedService.readVerifiedBackup(path: unmarkedLegacy.path, maximumSize: 4096) == nil,
-                "A symlinked receipt parent must not authorize a legacy lookup")
+        require(redirectedService.readVerifiedBackup(path: unmarkedLegacy.path, maximumSize: 4096) == original,
+                "A symlinked receipt parent does not disable unmarked legacy restore")
+        try original.write(to: redirectedBackup)
+        defaults.set([redirectedBackup.path], forKey: "eagle.wallet.invalidBackups")
+        require(redirectedService.readVerifiedBackup(path: redirectedBackup.path, maximumSize: 4096) == nil,
+                "A marked new backup stays blocked when its parent is a symlink")
+        defaults.set([], forKey: "eagle.wallet.invalidBackups")
         let missingParentService = EagleWalletCardBackupService(
             files: files, defaults: defaults,
             receiptRoot: root.appendingPathComponent("absent-support/Receipts", isDirectory: true)
