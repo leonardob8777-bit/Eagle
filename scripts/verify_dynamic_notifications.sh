@@ -15,7 +15,6 @@ xcrun --sdk iphonesimulator swiftc \
   "$ROOT/EagleSources/views/new/EagleArrival.swift" \
   "$ROOT/EagleSources/views/new/EagleBackdrop.swift" \
   "$ROOT/EagleSources/views/new/EagleDynamicNotification.swift" \
-  "$ROOT/EagleSources/views/new/EagleGlass.swift" \
   "$ROOT/EagleSources/views/new/EagleNotificationMorph.swift" \
   "$ROOT/scripts/NotificationPreview.swift" -o "$APP/NotificationPreview"
 codesign --force --sign - "$APP"
