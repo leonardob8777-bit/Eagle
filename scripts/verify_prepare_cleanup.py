@@ -215,6 +215,13 @@ struct EagleDarkSwordAPFSOwnership: EagleAPFSOwnershipAccess {
         Events.shared.append("legacy-owner"); return true
     }
 }
+// The separate permission fixture compiles the real adapter. Prepare handoff
+// only needs this capability's identity to type-check the selected engine.
+struct EagleDarkSwordFilePermissions: EagleFilePermissionsAccess {
+    func isReadyForPermission() -> Bool { false }
+    func changeMode(path: String, mode: UInt16) -> Bool { false }
+    func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool { false }
+}
 final class RemoteCall {
     let entered = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
@@ -425,6 +432,7 @@ engine_sources = "\n".join(
         app_source_path("EagleCore/Access/EagleKernelPrimitiveAccess.swift"),
         app_source_path("EagleCore/Access/EagleSandboxTokenAccess.swift"),
         app_source_path("EagleCore/Access/EagleAPFSOwnershipAccess.swift"),
+        app_source_path("EagleCore/Access/EagleFilePermissionsAccess.swift"),
         app_source_path("EagleCore/Access/EagleRemoteCallAdmission.swift"),
         app_source_path("EagleCore/Access/EaglePrepareEngine.swift"),
         app_source_path("EagleAdapters/Access/EagleRemoteCallSessionStore.swift"),

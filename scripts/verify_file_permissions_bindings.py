@@ -67,12 +67,31 @@ def verify_permissions_migration(root):
     service = (root / app_source_path("EagleServices/Files/EagleFilePermissionsServices.swift")).read_text()
     assert service == '''import Foundation
 
-/// App composition for the existing APFS permission operations.
+/// No engine capability means permission mutations remain unavailable.
+private nonisolated struct EagleUnavailableFilePermissions: EagleFilePermissionsAccess {
+    func isReadyForPermission() -> Bool { false }
+    func changeMode(path: String, mode: UInt16) -> Bool { false }
+    func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool { false }
+}
+
+/// Resolve the permission adapter from the engine selected by Prepare.
 @MainActor
 enum EagleFilePermissionsServices {
-    static let live: any EagleFilePermissionsAccess = EagleDarkSwordFilePermissions()
+    static var live: any EagleFilePermissionsAccess {
+        EagleAccessManager.shared.filePermissionsAccess ?? EagleUnavailableFilePermissions()
+    }
 }
-''', "Permission composition or isolation changed"
+''', "Permission composition changed or fell back to the global DarkSword adapter"
+    engine_contract = (root / app_source_path("EagleCore/Access/EaglePrepareEngine.swift")).read_text()
+    assert "var filePermissions: (any EagleFilePermissionsAccess)? { get }" in engine_contract
+    assert "nonisolated var filePermissions: (any EagleFilePermissionsAccess)? { nil }" in engine_contract
+    engine_adapter = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift")).read_text()
+    assert "let filePermissions: (any EagleFilePermissionsAccess)? = EagleDarkSwordFilePermissions()" in engine_adapter
+    manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
+    assert declaration(manager, "var filePermissionsAccess:") == '''var filePermissionsAccess: (any EagleFilePermissionsAccess)? {
+        guard dsready else { return nil }
+        return prepareEngine.filePermissions
+    }''', "Unverified Prepare or missing engine capability admitted permissions"
     adapter = (root / app_source_path("EagleAdapters/Access/EagleDarkSwordFilePermissions.swift")).read_text()
     assert declaration(adapter, "func isReadyForPermission(") == '''func isReadyForPermission() -> Bool {
         guard eagle_rc_lease_begin_operation() else { return false }
@@ -119,4 +138,4 @@ nonisolated protocol EagleFilePermissionsAccess: Sendable {
 
 if __name__ == "__main__":
     verify_permissions_migration(Path(__file__).resolve().parents[1])
-    print("PASS: full directory and icon callers preserve behavior; legacy helper removed; permission composition uses existing ownership adapter")
+    print("PASS: directory and icon callers preserved; permissions resolve through the selected engine; DarkSword retains its owned adapter")

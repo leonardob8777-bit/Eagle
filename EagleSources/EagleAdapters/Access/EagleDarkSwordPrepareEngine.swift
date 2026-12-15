@@ -224,6 +224,7 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     let identifier = EagleLegacyDarkSwordRoute.engineID
     let sandboxTokens: any EagleSandboxTokenAccess = EagleDarkSwordSandboxTokens()
     let apfsOwnership: any EagleAPFSOwnershipAccess = EagleDarkSwordAPFSOwnership()
+    let filePermissions: (any EagleFilePermissionsAccess)? = EagleDarkSwordFilePermissions()
     let aslrControl: (any EagleASLRControl)? = EagleDarkSwordASLRControl()
     let kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? = EagleDarkSwordKernelCacheCapture()
 

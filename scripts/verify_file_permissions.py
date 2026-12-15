@@ -21,6 +21,10 @@ def main():
     assert method.count(readback) == 1
     method = method.replace(readback, "FixtureReadback.data(contentsOf: iconURL)", 1)
     fixture = (root / "scripts/verify_file_permissions.swift").read_text()
+    manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
+    selected_access = declaration(manager, "var filePermissionsAccess:")
+    assert fixture.count("/* ACTUAL_FILE_PERMISSION_ACCESS */") == 1
+    fixture = fixture.replace("/* ACTUAL_FILE_PERMISSION_ACCESS */", selected_access)
     fixture += "\n@MainActor extension EagleThemedApp {\n" + method + "\n}\n"
     sources = [
         app_source_path("EagleCore/Access/EagleFilePermissionsAccess.swift"),

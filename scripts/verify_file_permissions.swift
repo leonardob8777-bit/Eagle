@@ -78,8 +78,34 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
     }
 }
 
+nonisolated protocol FixturePrepareEngine: Sendable {
+    var filePermissions: (any EagleFilePermissionsAccess)? { get }
+}
+
+nonisolated struct FixtureEngine: FixturePrepareEngine {
+    let filePermissions: (any EagleFilePermissionsAccess)?
+}
+
+nonisolated struct FixtureAlternativePermissions: EagleFilePermissionsAccess {
+    func isReadyForPermission() -> Bool { true }
+    func changeMode(path: String, mode: UInt16) -> Bool {
+        MainActor.assumeIsolated { Fixture.operations.append(.mode(path, mode)) }
+        return true
+    }
+    func changeOwner(path: String, uid: UInt32, gid: UInt32) -> Bool {
+        MainActor.assumeIsolated { Fixture.operations.append(.owner(path, uid, gid)) }
+        return true
+    }
+}
+
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
+    var dsready = true
+    var prepareEngine: any FixturePrepareEngine = FixtureEngine(
+        filePermissions: EagleDarkSwordFilePermissions()
+    )
+
+    /* ACTUAL_FILE_PERMISSION_ACCESS */
 
     func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
         precondition(target == Fixture.selectedPath, "A test write escaped the selected scratch file")
@@ -162,6 +188,33 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
         Fixture.reset()
         precondition(access.isReadyForPermission())
         precondition(Fixture.leaseBegins == 1 && Fixture.leaseEnds == 1 && Fixture.activeLeases == 0)
+
+        let manager = EagleAccessManager.shared
+        Fixture.reset()
+        manager.dsready = false
+        precondition(!EagleFilePermissionsServices.live.isReadyForPermission())
+        precondition(!EagleFilePermissionsServices.live.changeMode(path: nativePath, mode: 0o755))
+        precondition(Fixture.operations.isEmpty && Fixture.leaseBegins == 0,
+                     "Unprepared selected engine reached the native permission adapter")
+        manager.dsready = true
+        manager.prepareEngine = FixtureEngine(filePermissions: nil)
+        precondition(!EagleFilePermissionsServices.live.isReadyForPermission())
+        precondition(!EagleFilePermissionsServices.live.changeOwner(path: nativePath, uid: 501, gid: 501))
+        precondition(Fixture.operations.isEmpty && Fixture.leaseBegins == 0,
+                     "Missing engine capability fell back to DarkSword")
+        manager.prepareEngine = FixtureEngine(filePermissions: FixtureAlternativePermissions())
+        precondition(EagleFilePermissionsServices.live.isReadyForPermission())
+        precondition(EagleFilePermissionsServices.live.changeMode(path: nativePath, mode: 0o755))
+        precondition(EagleFilePermissionsServices.live.changeOwner(path: nativePath, uid: 501, gid: 501))
+        precondition(Fixture.operations == [
+            .mode(nativePath, 0o755), .owner(nativePath, 501, 501),
+        ] && Fixture.leaseBegins == 0, "Selected engine permissions were not used")
+        manager.prepareEngine = FixtureEngine(filePermissions: EagleDarkSwordFilePermissions())
+        Fixture.reset()
+        precondition(EagleFilePermissionsServices.live.changeMode(path: nativePath, mode: 0o755))
+        precondition(Fixture.operations == [.mode(nativePath, 0o755)] &&
+                     Fixture.leaseBegins == 1 && Fixture.leaseEnds == 1,
+                     "DarkSword permission route changed")
 
         let selected = root.appendingPathComponent("Icône 🦅.png")
         let neighbor = root.appendingPathComponent("keep.txt")
@@ -250,6 +303,6 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
         try expectNeighbor()
         let remaining = try fm.contentsOfDirectory(atPath: root.path).sorted()
         precondition(remaining == [selected.lastPathComponent, neighbor.lastPathComponent].sorted())
-        print("PASS: \(modeCases) mode and \(ownerCases) ownership forwarding cases; 5 icon pipeline cases preserve ordering, exact errors and neighboring scratch bytes; native operations simulated")
+        print("PASS: \(modeCases) mode, \(ownerCases) ownership and selected-engine permission gates; 5 icon cases preserve ordering, errors and neighboring bytes; native operations simulated")
     }
 }

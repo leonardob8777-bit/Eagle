@@ -19,6 +19,10 @@ final class EagleAccessManager: ObservableObject {
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private var sandboxTokens: any EagleSandboxTokenAccess { prepareEngine.sandboxTokens }
     private var apfsOwnership: any EagleAPFSOwnershipAccess { prepareEngine.apfsOwnership }
+    var filePermissionsAccess: (any EagleFilePermissionsAccess)? {
+        guard dsready else { return nil }
+        return prepareEngine.filePermissions
+    }
     private let remoteSessions = EagleRemoteCallSessionStore()
     #if !DISABLE_REMOTECALL
     private let remoteSessionValidator = EagleRemoteCallSessionValidator()

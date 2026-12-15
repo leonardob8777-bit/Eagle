@@ -31,6 +31,7 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     /// A new engine must provide its own adapters before it can be registered.
     var sandboxTokens: any EagleSandboxTokenAccess { get }
     var apfsOwnership: any EagleAPFSOwnershipAccess { get }
+    var filePermissions: (any EagleFilePermissionsAccess)? { get }
     var aslrControl: (any EagleASLRControl)? { get }
     var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? { get }
     func configureCallbacks(
@@ -51,6 +52,7 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
 }
 
 extension EaglePrepareEngine {
+    nonisolated var filePermissions: (any EagleFilePermissionsAccess)? { nil }
     nonisolated var aslrControl: (any EagleASLRControl)? { nil }
     nonisolated var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? { nil }
 }
