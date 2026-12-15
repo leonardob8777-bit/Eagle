@@ -8,7 +8,7 @@ import tempfile
 from eagle_project_paths import app_source_path
 from project_banner_test_support import project_previous_project_banner
 from feature_safety_deltas import font_view, font_store
-from eagle_font_catalog_deltas import project_bounded_import_view
+from eagle_font_catalog_deltas import project_bounded_import_view, project_safe_cache_location
 
 root = Path(__file__).resolve().parents[1]
 reference = 'e0a867d'
@@ -77,8 +77,10 @@ assert previous_service == 'import Combine\nimport Foundation\n\n' + expected_se
     'Repository extraction changed preferences, decoding, cache or downloads'
 cache_start = 'private func localfonturl('
 store_start = 'final class EagleFontRepositoryStore: ObservableObject {'
+projected_service = project_safe_cache_location(service, previous_service)
 assert previous_service[previous_service.index(cache_start):previous_service.index(store_start)] == \
-    service[service.index(cache_start):service.index(store_start)], 'Cache path behavior changed'
+    projected_service[projected_service.index(cache_start):projected_service.index(store_start)], \
+    'Cache path behavior changed outside the confined font and emoji paths'
 download_start = '    func dlallfonts('
 expected_downloads = previous_service[previous_service.index(download_start):]
 expected_downloads = expected_downloads.replace(

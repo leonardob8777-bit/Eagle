@@ -58,6 +58,13 @@ nonisolated enum EagleFontCachePublisher {
             _ = Darwin.close(stageDirectoryFD)
             _ = stagingDirectory.path.withCString { Darwin.rmdir($0) }
         }
+        var sourceInfo = stat()
+        guard source.path.withCString({ Darwin.lstat($0, &sourceInfo) }) == 0,
+              sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              sourceInfo.st_size > 0,
+              sourceInfo.st_size <= EagleFontRepositoryTransport.maximumFontBytes else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         let staged = stagingDirectory.appendingPathComponent("payload")
         try fm.copyItem(at: source, to: staged)
         try validateStaged(staged)
@@ -147,21 +154,41 @@ struct EagleFontRepoAsset: Decodable, Identifiable {
 }
 
 private func localfonturl(repo: EagleFontRepoData, font: EagleFontRepoAsset) -> URL? {
-    guard let remoteurl = URL(string: font.url) else { return nil }
-    let fm = FileManager.default
-    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let repoDir = docs.appendingPathComponent("FontRepos")
-        .appendingPathComponent(sanitizefilename(repo.name))
-    return repoDir.appendingPathComponent(remoteurl.lastPathComponent)
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return EagleFontCacheLocation.destination(
+        repo: repo, assetURL: font.url, folder: "FontRepos", documents: docs
+    )
 }
 
 private func localemojiurl(repo: EagleFontRepoData, emoji: EagleFontRepoAsset) -> URL? {
-    guard let remoteurl = URL(string: emoji.url) else { return nil }
-    let fm = FileManager.default
-    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let repoDir = docs.appendingPathComponent("EmojiRepos")
-        .appendingPathComponent(sanitizefilename(repo.name))
-    return repoDir.appendingPathComponent(remoteurl.lastPathComponent)
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return EagleFontCacheLocation.destination(
+        repo: repo, assetURL: emoji.url, folder: "EmojiRepos", documents: docs
+    )
+}
+
+enum EagleFontCacheLocation {
+    static func destination(
+        repo: EagleFontRepoData, assetURL: String, folder: String, documents: URL
+    ) -> URL? {
+        guard let remoteURL = URL(string: assetURL) else { return nil }
+        let filename = remoteURL.lastPathComponent
+        let repositoryName = sanitizefilename(repo.name)
+        guard !filename.isEmpty, filename != ".", filename != "..",
+              !filename.contains("/"), !filename.contains("\\"),
+              filename.rangeOfCharacter(from: .controlCharacters) == nil,
+              !repositoryName.isEmpty, repositoryName != ".", repositoryName != ".." else {
+            return nil
+        }
+        let root = documents.appendingPathComponent(folder, isDirectory: true)
+        let repoDir = root.appendingPathComponent(repositoryName, isDirectory: true)
+        let destination = repoDir.appendingPathComponent(filename)
+        guard repoDir.standardizedFileURL.deletingLastPathComponent() == root.standardizedFileURL,
+              destination.standardizedFileURL.deletingLastPathComponent() == repoDir.standardizedFileURL else {
+            return nil
+        }
+        return destination
+    }
 }
 
 private func sanitizefilename(_ name: String) -> String {

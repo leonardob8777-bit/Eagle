@@ -34,6 +34,7 @@ Schema
 - fonts and emojis are arrays. An unused array may be empty or omitted.
 - Each asset needs name and url strings. format is optional descriptive metadata; it does not convert or patch a font.
 - All asset URLs should return the font file itself with a successful HTTP status, not an HTML download page or a login form.
+- Keep repo_name nonempty and different from "." or "..". The decoded last filename component of each asset URL must be a single filename without slash or backslash, including percent-encoded separators.
 
 Font compatibility
 A decodable font is not automatically a compatible replacement for an iOS system font. The repository must supply files already prepared and validated for their intended iOS target. This guide is a catalog template, not a font converter or a claim of device compatibility.

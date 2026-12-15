@@ -89,6 +89,59 @@ def project_catalog_store(source):
     return project_catalog_downloads(source)
 
 
+SAFE_CACHE_LOCATION = '''private func localfonturl(repo: EagleFontRepoData, font: EagleFontRepoAsset) -> URL? {
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return EagleFontCacheLocation.destination(
+        repo: repo, assetURL: font.url, folder: "FontRepos", documents: docs
+    )
+}
+
+private func localemojiurl(repo: EagleFontRepoData, emoji: EagleFontRepoAsset) -> URL? {
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return EagleFontCacheLocation.destination(
+        repo: repo, assetURL: emoji.url, folder: "EmojiRepos", documents: docs
+    )
+}
+
+enum EagleFontCacheLocation {
+    static func destination(
+        repo: EagleFontRepoData, assetURL: String, folder: String, documents: URL
+    ) -> URL? {
+        guard let remoteURL = URL(string: assetURL) else { return nil }
+        let filename = remoteURL.lastPathComponent
+        let repositoryName = sanitizefilename(repo.name)
+        guard !filename.isEmpty, filename != ".", filename != "..",
+              !filename.contains("/"), !filename.contains("\\\\"),
+              filename.rangeOfCharacter(from: .controlCharacters) == nil,
+              !repositoryName.isEmpty, repositoryName != ".", repositoryName != ".." else {
+            return nil
+        }
+        let root = documents.appendingPathComponent(folder, isDirectory: true)
+        let repoDir = root.appendingPathComponent(repositoryName, isDirectory: true)
+        let destination = repoDir.appendingPathComponent(filename)
+        guard repoDir.standardizedFileURL.deletingLastPathComponent() == root.standardizedFileURL,
+              destination.standardizedFileURL.deletingLastPathComponent() == repoDir.standardizedFileURL else {
+            return nil
+        }
+        return destination
+    }
+}
+
+'''
+
+
+def project_safe_cache_location(current, projected):
+    """Pin both confined cache routes, then compare untouched model/Store code."""
+    start = 'private func localfonturl('
+    end = 'private func sanitizefilename('
+    assert current.count(start) == projected.count(start) == 1
+    assert current.count(end) == projected.count(end) == 1
+    actual = current[current.index(start):current.index(end)]
+    assert actual == SAFE_CACHE_LOCATION, 'Font and emoji cache path guard changed'
+    original = projected[projected.index(start):projected.index(end)]
+    return current.replace(actual, original, 1)
+
+
 def assert_catalog_store_boundary(current, projected):
     """Keep catalog/model/cache policy exact around the async stability changes."""
     current = once(current, 'import Darwin\n', '')
@@ -96,6 +149,7 @@ def assert_catalog_store_boundary(current, projected):
     model_start = 'struct EagleFontRepoState: Identifiable {'
     assert current.count(publisher_start) == current.count(model_start) == 1
     current = current[:current.index(publisher_start)] + current[current.index(model_start):]
+    current = project_safe_cache_location(current, projected)
     # The Store stamps its own source URL after decoding. A catalog cannot
     # supply this provenance through JSON; compare the remaining model exactly.
     current = once(current,

@@ -45,7 +45,7 @@ def main():
     assert "SIL OPEN FONT LICENSE Version 1.1" in (root / app_source_path("licenses/LICENSE_Eagle_Font_Fira.txt")).read_text()
     assert "Copyright (c) 2016 Bigelow & Holmes" in (root / app_source_path("licenses/LICENSE_Eagle_Font_Go.txt")).read_text()
 
-    documents = 'let fm = FileManager.default\n    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]'
+    documents = 'let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]'
     assert store.count(documents) == 2
     store = store.replace(documents, 'let docs = FontCatalogFixture.documents')
     assert ".documentDirectory" not in store, "Fixture still accesses application cache paths"

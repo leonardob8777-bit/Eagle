@@ -181,6 +181,73 @@ import Foundation
         precondition(bytes(cached("font.ttf")) == Data("new".utf8) &&
                      bytes(outside) == Data("outside".utf8))
         try noStageFiles()
+        let sourceDirectory = source("source-directory")
+        try fm.createDirectory(at: sourceDirectory, withIntermediateDirectories: false)
+        try Data("keep".utf8).write(to: sourceDirectory.appendingPathComponent("marker"))
+        do {
+            try EagleFontCachePublisher.publish(
+                source: sourceDirectory, destination: cached("font.ttf"),
+                validateStaged: { _ in }
+            )
+            preconditionFailure("Directory source was staged")
+        } catch {}
+        precondition(bytes(cached("font.ttf")) == Data("new".utf8) &&
+                     bytes(sourceDirectory.appendingPathComponent("marker")) == Data("keep".utf8))
+        try noStageFiles()
+
+        // URL.lastPathComponent decodes %2F before appending it to a path.
+        // Both cache families must refuse the decoded traversal component.
+        let outsideCache = scratch.appendingPathComponent("secret.ttf")
+        try Data("marker".utf8).write(to: outsideCache)
+        let encodedTraversal = "https://example.test/..%2F..%2Fsecret.ttf"
+        precondition(EagleFontCacheLocation.destination(
+            repo: repository, assetURL: encodedTraversal,
+            folder: "FontRepos", documents: scratch
+        ) == nil)
+        precondition(EagleFontCacheLocation.destination(
+            repo: repository, assetURL: encodedTraversal,
+            folder: "EmojiRepos", documents: scratch
+        ) == nil)
+        precondition(EagleFontCacheLocation.destination(
+            repo: repository, assetURL: "https://example.test/a%5Cb.ttf",
+            folder: "FontRepos", documents: scratch
+        ) == nil)
+        let unsafeName = Data(#"{"repo_name":"..","repo_author":"Fixture","fonts":[],"emojis":[]}"#.utf8)
+        let emptyName = Data(#"{"repo_name":"","repo_author":"Fixture","fonts":[],"emojis":[]}"#.utf8)
+        for candidate in [unsafeName, emptyName] {
+            let unsafeRepo = try JSONDecoder().decode(EagleFontRepoData.self, from: candidate)
+            precondition(EagleFontCacheLocation.destination(
+                repo: unsafeRepo, assetURL: "https://example.test/font.ttf",
+                folder: "FontRepos", documents: scratch
+            ) == nil)
+        }
+        precondition(EagleFontCacheLocation.destination(
+            repo: repository, assetURL: "https://example.test/font.ttf",
+            folder: "FontRepos", documents: scratch
+        )?.standardizedFileURL.path == scratch.appendingPathComponent(
+            "FontRepos/Atomic/font.ttf"
+        ).standardizedFileURL.path)
+        let maliciousJSON = Data("""
+        {"repo_name":"Atomic","repo_author":"Fixture",
+         "fonts":[{"name":"Escape","url":"\(encodedTraversal)"}],
+         "emojis":[{"name":"Escape","url":"\(encodedTraversal)"}]}
+        """.utf8)
+        var malicious = try JSONDecoder().decode(EagleFontRepoData.self, from: maliciousJSON)
+        malicious.repositoryURL = repositoryURL
+        let rejecting = EagleFontRepositoryStore(
+            settings: settings, defaults: defaults,
+            transport: EagleFontRepositoryTransport(
+                catalogData: { _ in Data() },
+                downloadedFile: { _ in preconditionFailure("Malformed URL reached download") },
+                validateFile: { _, _ in throw URLError(.cannotDecodeContentData) }
+            ),
+            publishDownloadedFile: { _, _, _ in
+                preconditionFailure("Malformed URL reached cache publication")
+            }
+        )
+        await rejecting.dlfont(malicious.fonts[0], repo: malicious)
+        await rejecting.dlemoji(malicious.emojis[0], repo: malicious)
+        precondition(bytes(outsideCache) == Data("marker".utf8))
         print("PASS: failed font/emoji publication preserves old cache; valid update publishes and cleans staging")
     }
 }
