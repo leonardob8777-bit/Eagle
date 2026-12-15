@@ -187,6 +187,34 @@ nonisolated final class MigrationFileManager: FileManager, @unchecked Sendable {
             }
         }
         try scratch { root in
+            let source = try seeded(root)
+            let outside = root.appendingPathComponent("outside-composition.plist")
+            let outsideBytes = try encode([record(7)])
+            try outsideBytes.write(to: outside)
+            try fm.createDirectory(at: current(root).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: current(root), withDestinationURL: outside)
+            let store = EagleCompositionStore(applicationSupportDirectory: root)
+            require(store.matches.isEmpty, "linked canonical file was read or legacy revived")
+            try blocked(store, expected: [])
+            require(try Data(contentsOf: outside) == outsideBytes, "linked external record changed")
+            try preserve(root, source: source)
+        }
+        try scratch { root in
+            let source = try seeded(root)
+            try fm.createDirectory(at: current(root).deletingLastPathComponent(), withIntermediateDirectories: true)
+            require(fm.createFile(atPath: current(root).path, contents: Data()),
+                    "could not create sparse canonical fixture")
+            let handle = try FileHandle(forWritingTo: current(root))
+            try handle.truncate(atOffset: 64 * 1024 * 1024 + 1)
+            try handle.close()
+            let store = EagleCompositionStore(applicationSupportDirectory: root)
+            require(store.matches.isEmpty, "oversized canonical record was loaded or legacy revived")
+            try blocked(store, expected: [])
+            require(try fm.attributesOfItem(atPath: current(root).path)[.size] as? Int == 64 * 1024 * 1024 + 1,
+                    "oversized record was changed")
+            try preserve(root, source: source)
+        }
+        try scratch { root in
             let corrupt = Data("invalid-legacy".utf8); try put(corrupt, at: legacy(root))
             let store = EagleCompositionStore(applicationSupportDirectory: root)
             require(store.matches.isEmpty && !fm.fileExists(atPath: current(root).path), "corrupt legacy was migrated")

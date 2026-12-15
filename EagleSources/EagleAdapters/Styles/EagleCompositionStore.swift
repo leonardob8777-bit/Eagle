@@ -3,6 +3,7 @@ import Foundation
 
 @MainActor
 final class EagleCompositionStore: ObservableObject {
+    private static let maximumStoredBytes = 64 * 1024 * 1024
     static let shared = EagleCompositionStore(
         applicationSupportDirectory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     )
@@ -67,7 +68,9 @@ final class EagleCompositionStore: ObservableObject {
             }
         }
         do {
-            guard try Data(contentsOf: storageURL) == legacyData else {
+            guard try EagleBoundedDownloadedData.read(
+                at: storageURL, maximumBytes: Self.maximumStoredBytes
+            ) == legacyData else {
                 throw CocoaError(.fileWriteUnknown)
             }
             return (legacyMatches, nil)
@@ -78,9 +81,19 @@ final class EagleCompositionStore: ObservableObject {
 
     private static func readIfPresent(at url: URL, fileManager: FileManager) throws -> Data? {
         do {
-            return try Data(contentsOf: url)
+            let attributes = try fileManager.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber,
+                  size.int64Value <= Self.maximumStoredBytes else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            // The file can change after metadata lookup. Bound the bytes and
+            // reject a substituted symlink on the descriptor actually opened.
+            return try EagleBoundedDownloadedData.read(
+                at: url, maximumBytes: Self.maximumStoredBytes
+            )
         } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
-            error.code == NSFileReadNoSuchFileError {
+            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
             // Data follows links. A dangling link still occupies the destination
             // and must not be treated as permission to import or overwrite it.
             do {
@@ -109,7 +122,9 @@ final class EagleCompositionStore: ObservableObject {
         defer { try? fileManager.removeItem(at: staging) }
         let copy = staging.appendingPathComponent("Matches.plist")
         try data.write(to: copy, options: .withoutOverwriting)
-        guard try Data(contentsOf: copy) == data else { throw CocoaError(.fileWriteUnknown) }
+        guard try EagleBoundedDownloadedData.read(
+            at: copy, maximumBytes: Self.maximumStoredBytes
+        ) == data else { throw CocoaError(.fileWriteUnknown) }
 
         // Publish a complete copy on the same volume without replacing a file
         // created by another instance. This links the staged copy, never legacy.
@@ -130,7 +145,9 @@ final class EagleCompositionStore: ObservableObject {
         if let storageError { throw storageError }
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try encoder.encode(updated).write(to: storageURL, options: .atomic)
+        let data = try encoder.encode(updated)
+        guard data.count <= Self.maximumStoredBytes else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: storageURL, options: .atomic)
         matches = updated
     }
 }

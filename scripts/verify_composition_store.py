@@ -17,6 +17,7 @@ def main():
         app_source_path("EagleCore/Styles/EagleCompleteStyleCatalog.swift"),
         app_source_path("EagleCore/Styles/EagleComposerIntensity.swift"),
         app_source_path("EagleCore/Styles/EagleSavedComposition.swift"),
+        app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
         store, "scripts/verify_composition_store.swift",
     ]
     with tempfile.TemporaryDirectory(prefix="eagle-composition-fixture-") as directory:
