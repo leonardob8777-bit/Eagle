@@ -138,8 +138,8 @@ struct EagleWalletCardBackupService {
         // A present but malformed marker is uncertain, not an empty legacy
         // list. Treating it as [] could admit a partial new backup whose
         // receipt disappeared as an unreceipted original.
-        guard defaults.object(forKey: Self.invalidBackupsKey) != nil else { return [] }
-        guard let paths = defaults.stringArray(forKey: Self.invalidBackupsKey) else { return nil }
+        guard let stored = defaults.object(forKey: Self.invalidBackupsKey) else { return [] }
+        guard let paths = stored as? [String] else { return nil }
         return Set(paths)
     }
 
