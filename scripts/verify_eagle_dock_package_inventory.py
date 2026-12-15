@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the production filename rule against the exact public implementation."""
+"""Check public filename parity and pre-extraction expansion limits."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,12 +18,13 @@ end = baseline.index('\n', baseline.index('guard Set(files.map(\\.path)) == expe
 rule = baseline[start:end].replace("theme.frameCount", "frameCount").replace("archive.entries", "entries")
 reference = "import Foundation\nnonisolated func publicDockPackageInventory(_ entries: [ZipEntry], frameCount: Int) throws -> [ZipEntry] {\n" + rule + "\n        return files\n}\n"
 production = inventory.read_text()
-assert textwrap.dedent(rule).strip() == textwrap.dedent(production[production.index('        let expected'):production.index('        return files')]).strip(), "Filename rule changed during extraction"
+filename_rule = production[production.index('        let expected'):production.index('        // Reject ZIP expansion')]
+assert textwrap.dedent(rule).strip() == textwrap.dedent(filename_rule).strip(), "Filename rule changed during extraction"
 assert [line for line in production.splitlines() if line.startswith("import ")] == ["import Foundation"]
 assert all(name not in production for name in ["laramgr", "EagleAccessManager", "LaraL10n", "SwiftUI", "UIKit", "FileManager", "URLSession"])
 flags = ["-swift-version", "5", "-default-isolation", "MainActor", "-strict-concurrency=complete", "-warnings-as-errors"]
 subprocess.run(["swiftc", *flags, "-typecheck", str(archive), str(inventory)], check=True)
-print("PASS: exact public filename rule isolated without the screen, access manager or I/O", flush=True)
+print("PASS: exact public filename rule retained before bounded expansion check", flush=True)
 with tempfile.TemporaryDirectory(prefix="eagle-dock-inventory-") as directory:
     work = Path(directory)
     public = work / "PublicInventory.swift"

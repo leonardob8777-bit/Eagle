@@ -41,6 +41,40 @@ nonisolated private func verify(_ entries: [ZipEntry], frames: Int, accepted: Bo
     }
 }
 
+nonisolated private func verifyExpandedFrameLimits() {
+    let mib: UInt64 = 1024 * 1024
+    func sized(_ index: Int, bytes: UInt64) -> ZipEntry {
+        ZipEntry(
+            path: String(format: "frame%02d.png", index), compressionMethod: 8,
+            compressedSize: 1, uncompressedSize: bytes, crc32: 0,
+            dataOffset: 0, isDirectory: false
+        )
+    }
+    func accepts(_ entries: [ZipEntry], frames: Int) -> Bool {
+        switch outcome({ try EagleDockGalleryPackageInventory.frameFiles(in: entries, frameCount: frames) }) {
+        case .success(let files): return files.count == entries.count
+        case .failure(let error):
+            precondition(error.code == .cannotDecodeContentData)
+            return false
+        }
+    }
+    precondition(accepts([sized(1, bytes: 16 * mib)], frames: 1))
+    precondition(!accepts([sized(1, bytes: 16 * mib + 1)], frames: 1),
+                 "Oversized compressed frame was admitted before extraction")
+    precondition(!accepts([sized(1, bytes: UInt64.max)], frames: 1),
+                 "ZIP64 frame size overflowed its pre-extraction limit")
+    var live = (1...17).map { sized($0, bytes: $0 <= 2 ? 16 * mib : 2 * mib) }
+    live[16] = sized(17, bytes: 4 * mib)
+    precondition(accepts(live, frames: 17), "Exact 64 MiB package was rejected")
+    live[16] = sized(17, bytes: 4 * mib + 1)
+    precondition(!accepts(live, frames: 17),
+                 "Package exceeding 64 MiB expanded was admitted before extraction")
+    let duplicated = (1...17).map { sized($0, bytes: mib) }
+    precondition(accepts(duplicated + [sized(1, bytes: 16 * mib), sized(1, bytes: 16 * mib)], frames: 17))
+    precondition(!accepts(duplicated + Array(repeating: sized(1, bytes: 16 * mib), count: 3), frames: 17),
+                 "Repeated frame entries escaped the aggregate expanded-size limit")
+}
+
 @main
 private enum EagleDockPackageInventoryContract {
     static func main() async throws {
@@ -111,6 +145,7 @@ private enum EagleDockPackageInventoryContract {
             try EagleDockGalleryPackageInventory.frameFiles(in: entries, frameCount: 1)
         }.value
         precondition(detached.count == 1 && identical(detached[0], entries[0]))
+        verifyExpandedFrameLimits()
         print("PASS: \(checked) public inventory parity cases, exact errors, metadata/order, real ZIP entries and UI-independent execution")
     }
 }
