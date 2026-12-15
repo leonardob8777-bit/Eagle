@@ -47,7 +47,18 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         defer { Self.operationLock.unlock() }
         let fm = FileManager.default
         try ensureDirectories(fm)
-        guard let data = try readIndexIfPresent() else { return [] }
+        guard let data = try readIndexIfPresent() else {
+            // No index is a new library only when both owned directories are
+            // empty. A missing index beside saved bytes may be a lost commit
+            // or an external removal; starting a new catalog would orphan
+            // those bytes and allow later reclamation to remove them.
+            for directory in [assetsDirectory, thumbnailsDirectory] {
+                guard try fm.contentsOfDirectory(atPath: directory.path).isEmpty else {
+                    throw EagleCustomMediaError.libraryUnavailable
+                }
+            }
+            return []
+        }
         guard let index = try? JSONDecoder().decode(Index.self, from: data),
               index.version == 1,
               index.assets.count <= EagleCustomMediaPolicy.maxAssetsPerSurface * EagleCustomMediaSurface.allCases.count else {
@@ -189,6 +200,14 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
               existing.reduce(Int64(0), { $0 + $1.byteCount }) <=
                 EagleCustomMediaPolicy.maxBytesPerSurface - byteCount else {
             throw EagleCustomMediaError.libraryFull
+        }
+
+        // Establish an empty durable catalog before the first asset is moved.
+        // If the app stops before committing that asset, the next launch can
+        // still load a valid empty catalog and safely retry. A pre-existing
+        // missing catalog with saved bytes was rejected by load() above.
+        if try readIndexIfPresent() == nil {
+            try persist([])
         }
 
         let asset = EagleCustomMediaAsset(

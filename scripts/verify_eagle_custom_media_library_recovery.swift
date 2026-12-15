@@ -100,5 +100,64 @@ enum MediaLibraryRecoveryChecks {
             precondition(library.loadError == nil && library.items.map(\.id) == [asset.id],
                          "Repair did not recover the original selection")
         }
+
+        // A disappeared index is also uncertain when the saved bytes remain.
+        // Do not silently start a new catalog that later reclaims those bytes.
+        try FileManager.default.removeItem(at: indexURL)
+        do {
+            _ = try await library.importItem(PhotosPickerItem(), for: .dock)
+            preconditionFailure("Import created a new catalog over orphaned saved media")
+        } catch {
+            precondition(library.loadError != nil,
+                         "Missing index with saved media was not surfaced")
+        }
+        precondition(!FileManager.default.fileExists(atPath: indexURL.path),
+                     "Missing index was silently recreated")
+        let mediaAfterMissingIndex = try Data(contentsOf: store.mediaURL(for: asset))
+        precondition(mediaAfterMissingIndex == originalMedia,
+                     "Missing-index import changed the original photo")
+        try validIndex.write(to: indexURL, options: .atomic)
+        try library.reload()
+        precondition(library.loadError == nil && library.items.map(\.id) == [asset.id],
+                     "Missing-index recovery did not restore saved media")
+
+        // On a fresh library, a failure while staging the first import must
+        // leave a readable empty index. The next import is then recoverable.
+        let freshRoot = root.appendingPathComponent("fresh", isDirectory: true)
+        let freshStore = EagleCustomMediaDiskStore(root: freshRoot)
+        let initialFreshItems = try freshStore.load()
+        precondition(initialFreshItems.isEmpty)
+        let freshAssets = freshRoot.appendingPathComponent("Assets", isDirectory: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500],
+                                              ofItemAtPath: freshAssets.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                                   ofItemAtPath: freshAssets.path)
+        }
+        do {
+            _ = try freshStore.save(
+                data: originalMedia, temporaryFile: nil, thumbnail: thumbnail,
+                format: .png, pixelWidth: 10, pixelHeight: 10,
+                duration: nil, for: .dock
+            )
+            preconditionFailure("Read-only staging unexpectedly accepted the first import")
+        } catch {
+            precondition(FileManager.default.fileExists(
+                atPath: freshRoot.appendingPathComponent("Library.json").path
+            ), "First import did not establish the empty recovery catalog")
+            let recoveredFreshItems = try freshStore.load()
+            precondition(recoveredFreshItems.isEmpty,
+                         "Failed first import left an unreadable catalog")
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                              ofItemAtPath: freshAssets.path)
+        let retriedFirstAsset = try freshStore.save(
+            data: originalMedia, temporaryFile: nil, thumbnail: thumbnail,
+            format: .png, pixelWidth: 10, pixelHeight: 10,
+            duration: nil, for: .dock
+        )
+        let recoveredFirstItems = try freshStore.load()
+        precondition(recoveredFirstItems.map(\.id) == [retriedFirstAsset.id],
+                     "Retry did not recover the first import")
     }
 }
