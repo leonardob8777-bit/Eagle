@@ -1,5 +1,11 @@
 # Alternativas públicas al motor nativo de Eagle — 15 de diciembre de 2026
 
+**Aclaración de objetivo:** Eagle busca conservar DarkSword y separar su
+implementación de Lara. Esta comparación de otros mecanismos sirve para medir
+capacidades parciales y límites de iOS; no recomienda eliminar DarkSword. La
+procedencia y equivalencia de implementaciones DarkSword independientes se
+auditan por separado antes de cambiar código nativo.
+
 ## Alcance y conclusión
 
 Esta revisión compara la capacidad publicada por cada proyecto con las capacidades que Eagle necesita. «Compatible» en un README no equivale a Prepare, efecto visual y restauración probados en el mismo dispositivo. No se ha incorporado código externo ni se ha cambiado el motor de la aplicación en esta rama.

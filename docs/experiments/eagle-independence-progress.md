@@ -2,10 +2,13 @@
 
 ## Estado del motor — 2026-12-15
 
-**Eagle aún no tiene un motor nativo independiente de DarkSword.** La app ya
-posee rutas, servicios, adaptadores y pruebas propios, pero el registro de
-Prepare solo instala `EagleDarkSwordPrepareEngine`; `RemoteCall`, VFS y otros
-consumidores aún usan primitivas `ds_*`. El inventario actual cuenta 381
+**Eagle funciona sin instalar Lara, pero aún usa piezas nativas derivadas de
+Lara.** El objetivo es conservar DarkSword y mantener su integración desde
+Eagle, aprovechando implementaciones independientes con procedencia y licencia
+comprobadas. La app ya posee rutas, servicios, adaptadores y pruebas propios,
+pero el registro de Prepare solo instala `EagleDarkSwordPrepareEngine`;
+`RemoteCall`, VFS y otros consumidores aún usan primitivas `ds_*` heredadas.
+El inventario actual cuenta 381
 referencias en 15 archivos fuera del adaptador de Prepare, incluidas 378 en
 13 consumidores genéricos. Su [puerta de regresión](../../scripts/verify_eagle_engine_native_boundary.py)
 se fijó a esta referencia para impedir que vuelvan llamadas ya retiradas.
@@ -14,11 +17,11 @@ Eso protege el avance; no sustituye el backend.
 La [auditoría de sesión nativa](eagle-native-backend-session-boundary-2026-12-14.md)
 define la identidad, capacidades y cierre que necesita una migración real.
 La [comparación de alternativas](../architecture/eagle-engine-alternatives-2026-12-15.md)
-no encontró un proveedor público completo y verificado de KRW más RemoteCall
-para el rango de Eagle. Las rutas independientes de contenedores o PosterBoard
-solo pueden evaluarse como capacidades parciales, con licencia y pruebas
-físicas por destino. No se cambió el motor ni la compatibilidad de iOS 26
-en esta revisión.
+evalúa proveedores de otras capacidades; no exige abandonar DarkSword ni
+resuelve por sí sola la separación de Lara. Una sustitución del código nativo
+de Lara exige comparar el DarkSword independiente y los servicios que Eagle
+necesita, además de conservar atribución y datos de usuarios. No se cambió el
+motor ni la compatibilidad de iOS 26 en esta revisión.
 
 ## Estado de arquitectura revisado — 2026-12-13
 
