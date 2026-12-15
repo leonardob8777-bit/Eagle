@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Darwin
 import Foundation
 import ImageIO
@@ -221,6 +222,7 @@ enum CustomFrameChecks {
             asset: dock, source: source, maskImage: nil
         )
         precondition(dockPackage.frameCount == 1)
+        precondition(dockPackage.frameSHA256.isEmpty)
         let dockFrame = try decode(dockPackage.directory.appendingPathComponent("frame01.png"))
         precondition(dockFrame.width == 1146 && dockFrame.height == 318)
         precondition(alpha(dockFrame, x: 0, y: 0) == 0)
@@ -245,6 +247,10 @@ enum CustomFrameChecks {
         let firstBytes = try Data(contentsOf: first)
         let lastBytes = try Data(contentsOf: last)
         precondition(firstBytes == lastBytes)
+        let expectedHash = SHA256.hash(data: firstBytes).map { String(format: "%02x", $0) }.joined()
+        precondition(islandPackage.frameSHA256.count == 17 &&
+                     islandPackage.frameSHA256.allSatisfy { $0 == expectedHash },
+                     "Custom Island receipt must match the generated frame bytes")
         let islandFrame = try decode(first)
         precondition(islandFrame.width == 1200 && islandFrame.height == 500)
         precondition(alpha(islandFrame, x: 0, y: 0) == 0)

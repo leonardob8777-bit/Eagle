@@ -81,7 +81,7 @@ def verify_texts(media, package):
 '''
     try:
         start = package.index("            // Keep the old cache recoverable")
-        end = package.index("            return destination", start)
+        end = package.index("            return EagleIslandLiveFrameReceipt(", start)
     except ValueError as error:
         raise AssertionError("Package publication boundary changed") from error
     swap = package[start:end]
@@ -98,7 +98,36 @@ def verify_texts(media, package):
             try fm.moveItem(at: staging, to: destination)
             try manifestData.write(to: savedManifest, options: .atomic)
 '''
-    canonical = package.replace(declaration, "", 1)
+    # The production preparer now returns the manifest's verified frame
+    # receipt to Apply. Normalize only that additional return value when
+    # comparing the preexisting package/cache behavior to the public source.
+    receipt_start = package.index("nonisolated struct EagleIslandLiveFrameReceipt")
+    receipt_end = package.index("/// Owns Island package preparation", receipt_start)
+    canonical = package[:receipt_start] + package[receipt_end:]
+    wrapper_start = canonical.index("    static func prepare(")
+    verified_start = canonical.index("    static func prepareVerified(", wrapper_start)
+    wrapper = canonical[wrapper_start:verified_start]
+    assert "try await prepareVerified(" in wrapper and ").directory" in wrapper
+    canonical = canonical[:wrapper_start] + canonical[verified_start:]
+    canonical = canonical.replace("    static func prepareVerified(", "    static func prepare(", 1)
+    canonical = canonical.replace(") async throws -> EagleIslandLiveFrameReceipt {",
+                                  ") async throws -> URL {", 1)
+    canonical = canonical.replace(
+        "return EagleIslandLiveFrameReceipt(directory: destination,\n"
+        "                                                   frameSHA256: manifest.frameSHA256)",
+        "return destination", 1
+    ).replace(
+        "return EagleIslandLiveFrameReceipt(directory: destination,\n"
+        "                                               frameSHA256: manifest.frameSHA256)",
+        "return destination", 1
+    )
+    canonical = canonical.replace(
+        "if validFrames(in: destination, manifest: manifest) {\n"
+        "                return destination\n"
+        "            }",
+        "if validFrames(in: destination, manifest: manifest) { return destination }", 1
+    )
+    canonical = canonical.replace(declaration, "", 1)
     canonical = canonical[:canonical.index("            // Keep the old cache recoverable")] + baseline_swap + canonical[canonical.index("            return destination", canonical.index("            // Keep the old cache recoverable")):]
     assert canonical == PREFIX + injected_block() + "\n}\n", "Package differs beyond intentional cache swap"
 
@@ -134,7 +163,14 @@ def verify_sources(repo):
         (1, "try manifestData.write(to: savedManifest, options: .atomic)", "// not saved"),
     ]
     for index, old, new in cases:
-        values = [media, package]; values[index] = replace_once(values[index], old, new)
+        values = [media, package]
+        if index == 1 and values[index].count(old) > 1:
+            verified = values[index].index("    static func prepareVerified(")
+            values[index] = values[index][:verified] + replace_once(
+                values[index][verified:], old, new
+            )
+        else:
+            values[index] = replace_once(values[index], old, new)
         try:
             verify_texts(*values)
         except AssertionError:

@@ -33,10 +33,12 @@ native = '\n'.join(block(marker) for marker in [
     'static bool eagle_verify_island_live_animation(',
     'static bool eagle_install_island_live_texture(',
 ])
+frame_reader = (repo / app_source_path('kexploit/pe/EagleIslandFrameReader.h')).read_text()
 prefix = r'''
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
+#include <CommonCrypto/CommonDigest.h>
 #include <pthread.h>
 #include <stdarg.h>
 @interface RemoteCall : NSObject
@@ -47,6 +49,8 @@ prefix = r'''
 @end
 static pthread_mutex_t eagle_island_live_lock = PTHREAD_MUTEX_INITIALIZER;
 static char eagle_island_live_directory[4096];
+static unsigned char eagle_island_live_hashes[17][CC_SHA256_DIGEST_LENGTH];
+static bool eagle_island_live_configured = true;
 static BOOL testReduceMotion = NO;
 #define UIAccessibilityIsReduceMotionEnabled() testReduceMotion
 static uint64_t eagle_cached_sel(RemoteCall *p, const char *name) { return (uint64_t)sel_registerName(name); }
@@ -94,6 +98,12 @@ static void require(BOOL good, NSString *message) {
 - (void)check {
     NSString *frames = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"frames"];
     strlcpy(eagle_island_live_directory,frames.UTF8String,sizeof(eagle_island_live_directory));
+    for (int index = 1; index <= 17; index++) {
+        NSString *file = [frames stringByAppendingPathComponent:[NSString stringWithFormat:@"frame%02d.png", index]];
+        NSData *bytes = [NSData dataWithContentsOfFile:file];
+        require(bytes != nil, @"fixture frame exists");
+        CC_SHA256(bytes.bytes, (CC_LONG)bytes.length, eagle_island_live_hashes[index - 1]);
+    }
     RemoteCall *proc = [RemoteCall new]; proc.healthy=YES;
     UIView *view = [[UIView alloc] initWithFrame:CGRectMake(114,100,174,67)];
     CGRect original = view.frame;
@@ -135,6 +145,7 @@ static void require(BOOL good, NSString *message) {
         require([view.layer animationForKey:@"eagle.islandGallery.live"]==nil,@"Reduce Motion has no animation");
         testReduceMotion=NO;
         eagle_island_live_directory[0]='\0';
+        eagle_island_live_configured = false;
         require(!eagle_install_island_live_texture(proc,(uint64_t)view.layer,false),@"Invalid media rejected");
         NSLog(@"PASS: production Island installer; detached poster, attached moving presentation (%lu distinct frames), loop survives commits, exact geometry, removed-key rejection, Reduce Motion, invalid media",(unsigned long)seen.count);
         exit(0);
@@ -152,7 +163,7 @@ app.mkdir()
     'CFBundleVersion':'1','CFBundleShortVersionString':'1','MinimumOSVersion':'16.0',
     'UIDeviceFamily':[1], 'UILaunchScreen':{},
 }))
-(work/'Test.m').write_text(prefix+native+main)
+(work/'Test.m').write_text(prefix+frame_reader+native+main)
 subprocess.run(['cp','-R',str(args.frames),str(app/'frames')],check=True)
 sdk = subprocess.check_output(['xcrun','--sdk','iphonesimulator','--show-sdk-path'],text=True).strip()
 subprocess.run(['xcrun','--sdk','iphonesimulator','clang','-fno-objc-arc','-fmodules','-target',

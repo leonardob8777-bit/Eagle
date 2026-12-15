@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CryptoKit
 import Darwin
 import Foundation
 import ImageIO
@@ -242,17 +243,19 @@ nonisolated final class EagleCustomMediaFramePackage: @unchecked Sendable {
     let directory: URL
     let frameCount: Int
     let duration: Double
+    let frameSHA256: [String]
     private let identity: EagleCustomMediaFrameDirectoryIdentity
     private let frames: [EagleCustomMediaFrameFileIdentity]
 
     init(directory: URL, frameCount: Int, duration: Double,
          identity: EagleCustomMediaFrameDirectoryIdentity,
-         frames: [EagleCustomMediaFrameFileIdentity]) {
+         frames: [EagleCustomMediaFrameFileIdentity], frameSHA256: [String] = []) {
         self.directory = directory
         self.frameCount = frameCount
         self.duration = duration
         self.identity = identity
         self.frames = frames
+        self.frameSHA256 = frameSHA256
     }
 
     deinit {
@@ -395,6 +398,7 @@ nonisolated enum EagleCustomMediaFrameRenderer {
             throw EagleCustomMediaError.invalidImage
         }
         var ownedFrames: [EagleCustomMediaFrameFileIdentity] = []
+        var frameSHA256: [String] = []
         do {
             let animated = asset.kind == .video
             let frameCount = asset.surface == .island || animated ? animatedFrameCount : 1
@@ -461,6 +465,11 @@ nonisolated enum EagleCustomMediaFrameRenderer {
                 ownedFrames.append(EagleCustomMediaFrameFileIdentity(
                     name: frameURL.lastPathComponent, identity: frameIdentity
                 ))
+                if asset.surface == .island {
+                    frameSHA256.append(
+                        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+                    )
+                }
                 guard let currentDirectory = EagleCustomMediaFrameDirectoryIdentity(directory),
                       currentDirectory == identity else {
                     throw EagleCustomMediaError.invalidImage
@@ -468,7 +477,7 @@ nonisolated enum EagleCustomMediaFrameRenderer {
             }
             return EagleCustomMediaFramePackage(
                 directory: directory, frameCount: frameCount, duration: duration,
-                identity: identity, frames: ownedFrames
+                identity: identity, frames: ownedFrames, frameSHA256: frameSHA256
             )
         } catch {
             EagleCustomMediaFrameDrafts.removeOwnedPackage(

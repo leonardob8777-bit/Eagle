@@ -173,12 +173,16 @@ final class IslandGalleryExecutor {
             }
         }
 
-        let liveDirectory: URL?
+        let livePackage: EagleIslandLiveFrameReceipt?
         if let custom, !restoring {
-            liveDirectory = custom.directory
+            livePackage = EagleIslandLiveFrameReceipt(
+                directory: custom.directory, frameSHA256: custom.frameSHA256
+            )
         } else if style == .singularityLive && !restoring {
             do {
-                liveDirectory = try await IslandLiveMedia.prepare(theme: liveTheme)
+                livePackage = try await EagleIslandGalleryPackage.prepareVerified(
+                    theme: liveTheme, log: EagleAppDiagnostics.log
+                )
             } catch {
                 return failure(
                     en: "The Island video could not be downloaded or verified. Your current Island was not changed.",
@@ -186,7 +190,13 @@ final class IslandGalleryExecutor {
                 )
             }
         } else {
-            liveDirectory = nil
+            livePackage = nil
+        }
+        guard livePackage == nil || livePackage?.digestString != nil else {
+            return failure(
+                en: "Island frame identity is incomplete. Your Island was not changed.",
+                es: "La identidad de los fotogramas Island está incompleta. Island no se cambió."
+            )
         }
 
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active,
@@ -252,12 +262,18 @@ final class IslandGalleryExecutor {
                         position.y
                     )
                     defer { eagle_configure_gallery_position(1, 0, 0) }
-                    if let liveDirectory {
-                        liveDirectory.path.withCString { eagle_configure_island_live_gallery($0) }
+                    let configured: Bool
+                    if let livePackage, let digestString = livePackage.digestString {
+                        configured = livePackage.directory.path.withCString { path in
+                            digestString.withCString { hashes in
+                                eagle_configure_island_live_gallery(path, hashes)
+                            }
+                        }
                     } else {
-                        eagle_configure_island_live_gallery(nil)
+                        configured = eagle_configure_island_live_gallery(nil, nil)
                     }
-                    defer { eagle_configure_island_live_gallery(nil) }
+                    defer { _ = eagle_configure_island_live_gallery(nil, nil) }
+                    guard configured else { return Int32(-29) }
                     eagle_set_island_gallery_shadow_intensity(requestedShadowIntensity)
                     return eagle_set_aura_studio(
                         processBox.value,
@@ -304,6 +320,12 @@ final class IslandGalleryExecutor {
             return failure(
                 en: "The protected call channel became unhealthy. Fully close and reopen Eagle before retrying.",
                 es: "El canal protegido dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
+            )
+        }
+        if response.result == -29 {
+            return failure(
+                en: "Island frame identity could not be configured. Nothing was changed.",
+                es: "No se pudo configurar la identidad de Island. No se cambió nada."
             )
         }
         if response.result == -12 {

@@ -137,8 +137,15 @@ nonisolated struct Result: Equatable {
         do {
             let url: URL
             if owned {
-                url = try await EagleIslandGalleryPackage.prepare(theme: supplied ? theme : nil, fileManager: files,
-                                                                  fetch: fetch, downloadPackage: download, log: { _ in })
+                let receipt = try await EagleIslandGalleryPackage.prepareVerified(
+                    theme: supplied ? theme : nil, fileManager: files,
+                    fetch: fetch, downloadPackage: download, log: { _ in }
+                )
+                precondition(receipt.frameSHA256 == theme.manifest.frameSHA256,
+                             "Apply receipt must retain the validated manifest hashes")
+                precondition(receipt.digestString == theme.manifest.frameSHA256.joined(),
+                             "Apply receipt must be complete and native-compatible")
+                url = receipt.directory
             } else {
                 url = try await PublicPackage.prepare(theme: supplied ? theme : nil, fileManager: files,
                                                      fetch: fetch, downloadPackage: download, log: { _ in })

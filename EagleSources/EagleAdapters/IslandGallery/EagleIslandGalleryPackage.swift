@@ -2,6 +2,21 @@ import Foundation
 import UIKit
 import CryptoKit
 
+nonisolated struct EagleIslandLiveFrameReceipt: Sendable {
+    let directory: URL
+    let frameSHA256: [String]
+
+    var digestString: String? {
+        guard frameSHA256.count == 17,
+              frameSHA256.allSatisfy({ value in
+                  value.utf8.count == 64 && value.utf8.allSatisfy({ byte in
+                      (48...57).contains(byte) || (97...102).contains(byte)
+                  })
+              }) else { return nil }
+        return frameSHA256.joined()
+    }
+}
+
 /// Owns Island package preparation, verified frame caching and staged extraction.
 /// Keeps the detached worker and forwards cancellation without changing native applying.
 nonisolated enum EagleIslandGalleryPackage {
@@ -20,6 +35,23 @@ nonisolated enum EagleIslandGalleryPackage {
         },
         log: @escaping @Sendable (String) -> Void
     ) async throws -> URL {
+        try await prepareVerified(
+            theme: theme, fileManager: fileManager, fetch: fetch,
+            downloadPackage: downloadPackage, log: log
+        ).directory
+    }
+
+    static func prepareVerified(
+        theme: EagleIslandGalleryTheme? = nil,
+        fileManager: @escaping @Sendable () -> FileManager = { .default },
+        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+            try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 32 * 1024)
+        },
+        downloadPackage: @escaping @Sendable (URLRequest, Int) async throws -> (URL, URLResponse) = {
+            try await EagleBoundedDownloadedData.fetchFile($0, maximumBytes: $1)
+        },
+        log: @escaping @Sendable (String) -> Void
+    ) async throws -> EagleIslandLiveFrameReceipt {
         // PNG validation and ZIP extraction must not stall the gallery UI.
         let worker = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
@@ -53,7 +85,10 @@ nonisolated enum EagleIslandGalleryPackage {
             try Task.checkCancellation()
             guard manifest.isSupported, manifest.id == themeID else { throw URLError(.cannotParseResponse) }
             let destination = root.appendingPathComponent("\(manifest.id)-v\(manifest.version)", isDirectory: true)
-            if validFrames(in: destination, manifest: manifest) { return destination }
+            if validFrames(in: destination, manifest: manifest) {
+                return EagleIslandLiveFrameReceipt(directory: destination,
+                                                   frameSHA256: manifest.frameSHA256)
+            }
 
             request = URLRequest(url: manifest.packageURL)
             request.timeoutInterval = 90
@@ -127,7 +162,8 @@ nonisolated enum EagleIslandGalleryPackage {
                 throw error
             }
             if let backup { try? fm.removeItem(at: backup) }
-            return destination
+            return EagleIslandLiveFrameReceipt(directory: destination,
+                                               frameSHA256: manifest.frameSHA256)
         }
         return try await withTaskCancellationHandler {
             try await worker.value
