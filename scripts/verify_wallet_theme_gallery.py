@@ -20,6 +20,7 @@ LIKES = ROOT / "EagleSources/EagleCore/Likes/EagleLikes.swift"
 LIKE_MUTATIONS = ROOT / "EagleSources/EagleCore/Likes/EagleLikeMutationCoordinator.swift"
 BOUNDED_DOWNLOAD = ROOT / "EagleSources/EagleCore/Networking/EagleBoundedDownloadedData.swift"
 SPINNER = ROOT / "EagleSources/views/new/EagleMarkSpinner.swift"
+GLASS = ROOT / "EagleSources/views/new/EagleGlass.swift"
 
 
 def run(*command: str) -> None:
@@ -101,7 +102,7 @@ struct EagleAccessView: View {
             "-target", "arm64-apple-ios16.0-simulator",
             str(ios_stub), str(CATALOG), str(SELECTION), str(GALLERY), str(TIMELINE),
             str(STORE), str(LIKES), str(LIKE_MUTATIONS), str(BOUNDED_DOWNLOAD),
-            str(SPINNER),
+            str(SPINNER), str(GLASS),
         )
 
         host_stub = temp / "HostStubs.swift"
