@@ -1366,6 +1366,18 @@ descriptores y pertenencia de archivos al proyecto. No se repitieron los
 verificadores de simulador, cuyo arranque de BackBoard quedó pendiente en
 rondas anteriores; tampoco hubo Apply/Restore en dispositivo ni se generó IPA.
 
+`573d4e5a` cierra una [reapertura de archivos de fondos por pathname](eagle-style-descriptor-bounded-fd-read-2026-12-15.md).
+Snapshot ya comprobaba tamaño con metadatos; ahora abre cada componente con
+`openat` sin seguir enlaces, compara inode/tamaño del archivo abierto y lo
+lee con límite de 64 MiB por archivo y 192 MiB total. Restore comprueba cada
+archivo escrito mediante una copia acotada al tamaño esperado. En integración
+pasaron los fixtures de descriptores y de recuperación Styles. Sigue siendo
+posible una mutación in-place del archivo mapeado, y Restore no es atómico.
+Después de integrar `573d4e5a`, el build Release iPhoneOS sin firma volvió a
+terminar con código 0; `file` confirmó Mach-O `arm64e` y el verificador de
+dependencias confirmó `libxpf` sin `libgrabkernel2`. No se generó IPA ni se
+probó el efecto en un iPhone.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
