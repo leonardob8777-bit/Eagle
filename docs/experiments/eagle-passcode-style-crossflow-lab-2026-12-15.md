@@ -1,8 +1,11 @@
 # Laboratorio: originales de Styles y Passcode directo
 
-Base: `8c7b9db2`. Rama aislada: `experiment/eagle-passcode-style-baseline-2026-12-15`.
-Este commit solo añade un fixture y este informe. No modifica el target de Eagle,
-el motor, las copias de usuarios ni la ruta Restore. No se generó IPA.
+La reproducción inicial se hizo sobre `8c7b9db2` en la rama aislada
+`experiment/eagle-passcode-style-baseline-2026-12-15`. El laboratorio solo
+añade un fixture y este informe; no modifica el target de Eagle ni las copias
+de usuarios. La rama de integración corrigió después la limpieza de Styles
+en `d774aea4` y la comunicación de su estado incierto en `672641d0`.
+No se generó IPA para esta revisión.
 
 ## Reproducción
 
@@ -17,13 +20,13 @@ no ejecuta el escritor de archivos del sistema ni prueba un dispositivo.
 El primer Apply directo sin historial también pasa y captura los bytes
 presentes al inicio.
 
-El mismo fixture extrae `clear()` de Styles. En la ruta normal retira el
-registro. Con el directorio sin permiso de escritura, `clear()` retorna sin
-error y el registro persiste. En producción `restoreOriginals()` restaura
-primero los dígitos, llama a ese `clear()` y devuelve `true`; la interfaz puede
-comunicar «Original digits restored» pese a que la retirada del registro
-falló. El fixture prueba el fallo de limpieza y la lógica de retorno;
-no reproduce la restauración completa de Card y fondos en un dispositivo.
+El mismo fixture extrae el `clear()` actual de Styles. En la ruta normal retira
+el registro. Una eliminación fallida inyectada se comunica con un error y deja
+el registro presente. Otra falla inyectada después de retirar el archivo
+también se comunica con un error, aunque el registro ya no esté: por eso no
+es seguro recomendar un nuevo Restore a ciegas. El fixture de recuperación
+de Styles comprueba además el resultado agregado de Passcode, Card y fondos;
+ninguna de estas pruebas reproduce el efecto en un dispositivo.
 
 ## Guardia explorada y veto
 
@@ -36,10 +39,11 @@ migración, igual que en `EagleStyleRecoveryStorage`. Un marcador dañado,
 un enlace simbólico o un error de lectura producen estado incierto. La
 consulta no llama a `storage.url(for:)`, que prepararía y podría migrar datos.
 El fixture verifica primer uso, Lara antes de migrar, Eagle tras migrar,
-limpieza normal, marcador dañado y limpieza fallida.
+limpieza normal, marcador dañado y fallos antes y después de retirar el
+registro.
 
 **Veto de integración:** la mera presencia del registro bloquearía al usuario
-que acaba de restaurar los dígitos pero cuyo `clear()` falló silenciosamente.
+que acaba de restaurar los dígitos pero cuyo `clear()` informó un fallo.
 Además, si el registro se perdió, su ausencia no demuestra que el dígito sea
 de fábrica. Styles existía antes del almacén `OriginalPasscode` y de Undo;
 los registros históricos incompletos no permiten reconstruir procedencia.
@@ -48,11 +52,10 @@ pueden incluir fondos de cientos de MiB y afectaría memoria y disponibilidad.
 Una simple guardia por presencia queda solo como diagnóstico, fuera de
 `EagleSources` y sin llamada desde producción.
 
-No se cambió `clear()` a `throws` en esta ronda. Si falla tras restaurar los
-dígitos, Card y fondos todavía deben intentarse y el resultado debe reflejar
-un estado parcial; además debe conservarse el registro para reintento. Un
-`throw` aislado alteraría la ruta Restore que ya fue probada físicamente y
-necesita fixture de resultado completo/parcial antes de entrar a integración.
+La corrección posterior hizo `clear()` lanzable y añadió un resultado parcial
+específico si falla después de restaurar los dígitos. Card y fondos todavía se
+intentan, Undo se conserva y el aviso no presume que el registro continúe
+presente. Véase [la revisión de limpieza](eagle-styles-passcode-restore-cleanup-2026-12-15.md).
 
 ## Diseño pendiente
 
@@ -62,7 +65,6 @@ del estado previo. Ese recibo debe distinguir estado activo, restaurado e
 incierto sin adjudicar origen de fábrica a un respaldo histórico ambiguo.
 Passcode directo tendría que verificar toda la selección antes del primer
 write, conservar los respaldos directos existentes y rechazar un recibo
-presente pero corrupto. Restore de Styles debe verificar retirada del registro
-y emitir resultado parcial cuando proceda, sin omitir Card o fondos. Después
-harán falta compilación y pruebas físicas de Apply y Restore; este laboratorio
-solo establece el fallo y los límites de una solución propuesta.
+presente pero corrupto. Después harán falta pruebas físicas de Apply y Restore
+de Styles; este laboratorio establece el riesgo de procedencia y los límites
+de una solución propuesta.

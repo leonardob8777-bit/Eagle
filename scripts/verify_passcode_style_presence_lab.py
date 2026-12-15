@@ -43,6 +43,8 @@ store = store.replace(
     'init(fileURL: URL) { self.fileURL = fileURL }',
     1,
 )
+assert "let url = try fileURL" in store
+store = store.replace("let url = try fileURL", "let url = fileURL", 1)
 assert "EagleStyleRecoveryStorage" not in store
 manager = block(passcode, "final class EaglePasscodeThemeManager").replace("@Published ", "")
 
@@ -59,6 +61,7 @@ let marker = Data("EagleStyleRecoveryStorage/1\n".utf8)
 protocol ObservableObject {}
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+enum LabCleanupError: Error { case beforeRemoval, afterRemoval }
 enum CompleteStyleRecoveryReads {
     static func validatePendingBeforeNewAction() throws {}
     static func validateLatestUndo() throws -> Bool? { nil }
@@ -90,21 +93,43 @@ require(EaglePasscodeStyleOriginalPresence.scan(applicationSupportDirectory: roo
 
 try Data("persisted after Restore".utf8).write(to: eagleOriginal)
 let store = CompletePasscodeOriginalStore(fileURL: eagleOriginal)
-store.clear()
+try store.clear()
 require(!fm.fileExists(atPath: eagleOriginal.path), "normal Styles clear removes record")
 print("PASS: normal Styles clear removes record")
 
 try Data("persisted after Restore".utf8).write(to: eagleOriginal)
-try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: eagle.path)
-store.clear() // Production swallows removeItem failure and returns normally.
-try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: eagle.path)
+var reportedBeforeRemoval = false
+do {
+    try store.clear(removing: { _, _ in throw LabCleanupError.beforeRemoval })
+} catch LabCleanupError.beforeRemoval {
+    reportedBeforeRemoval = true
+}
+require(reportedBeforeRemoval, "Styles clear must report a failed removal")
 require(fm.fileExists(atPath: eagleOriginal.path),
-        "Styles clear reports no error while its original record remains")
+        "failed removal must leave the Styles original record intact")
 require(EaglePasscodeStyleOriginalPresence.scan(applicationSupportDirectory: root) == .present,
-        "the proposed guard blocks a direct first Apply after reported Restore")
-print("PASS: failed Styles clear leaves a blocking record after apparent success")
+        "presence guard sees the remaining Styles record")
+print("PASS: failed Styles clear reports an error and retains the record")
 
-try fm.removeItem(at: eagleOriginal)
+try store.clear()
+try Data("persisted after Restore".utf8).write(to: eagleOriginal)
+var reportedAfterRemoval = false
+do {
+    try store.clear(removing: { directory, name in
+        let status = name.withCString { Darwin.unlinkat(directory, $0, 0) }
+        require(status == 0, "injected removal must remove the record")
+        throw LabCleanupError.afterRemoval
+    })
+} catch LabCleanupError.afterRemoval {
+    reportedAfterRemoval = true
+}
+require(reportedAfterRemoval, "Styles clear must report an uncertain post-removal state")
+require(!fm.fileExists(atPath: eagleOriginal.path),
+        "the record may be gone even though cleanup reported an error")
+require(EaglePasscodeStyleOriginalPresence.scan(applicationSupportDirectory: root) == .absent,
+        "absence after an uncertain cleanup does not prove a factory baseline")
+print("PASS: post-removal failure is reported even when the record is absent")
+
 try Data("damaged".utf8).write(to: eagle.appendingPathComponent("StorageVersion"))
 require(EaglePasscodeStyleOriginalPresence.scan(applicationSupportDirectory: root) == .uncertain,
         "invalid Eagle marker is not treated as absent")
