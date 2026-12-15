@@ -306,7 +306,7 @@ struct EagleCustomMediaView: View {
               flags & expectedFlag == expectedFlag else {
             return false
         }
-        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        let savedPID = EagleCustomMediaActiveIdentity.protectedPID(for: surface, defaults: defaults)
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: savedPID,
@@ -322,7 +322,7 @@ struct EagleCustomMediaView: View {
         // recovery source while this same process may still own the effect.
         guard defaults.string(forKey: activeKey) == asset.id.uuidString else { return false }
 
-        let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+        let savedPID = EagleCustomMediaActiveIdentity.protectedPID(for: surface, defaults: defaults)
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }
         // An unavailable PID is not proof that the applied effect disappeared.
         // A different, positive PID confirms that the old SpringBoard ended.

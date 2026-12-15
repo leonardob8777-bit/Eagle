@@ -26,8 +26,6 @@ methods = methods.replace("private func mustRestoreBeforeDeleting(", "func mustR
 
 fixture = '''import Foundation
 
-enum EagleCustomMediaSurface { case island, dock }
-struct EagleCustomMediaAsset { let id: UUID }
 @MainActor let fixtureSuiteName = "test.eagle.media.delete." + UUID().uuidString
 @MainActor let fixtureDefaults = UserDefaults(suiteName: fixtureSuiteName)!
 @MainActor var fixturePID: Int32 = 0
@@ -50,7 +48,9 @@ struct EagleCustomMediaAsset { let id: UUID }
         defer { defaults.removePersistentDomain(forName: fixtureSuiteName) }
         for (surface, flag) in [(EagleCustomMediaSurface.island, 1), (.dock, 1 << 5)] {
             let fixture = MediaDeleteGateFixture(surface: surface)
-            let asset = EagleCustomMediaAsset(id: UUID())
+            let asset = EagleCustomMediaAsset(id: UUID(), surface: surface, format: .jpeg,
+                pixelWidth: 100, pixelHeight: 100, byteCount: 100, duration: nil,
+                createdAt: Date(), edit: .init())
             fixture.activeID = asset.id.uuidString
             defaults.set(asset.id.uuidString, forKey: fixture.activeKey)
             defaults.set(flag, forKey: "eagle.auraStudio.activeFlags")
@@ -94,8 +94,27 @@ struct EagleCustomMediaAsset { let id: UUID }
             precondition(fixture.mustRestoreBeforeDeleting(asset), "Unsupported iOS cannot prove active media is stale from an unknown PID")
             fixturePID = 322
             precondition(!fixture.mustRestoreBeforeDeleting(asset), "A confirmed new PID releases old media on another iOS release")
+
+            // A dedicated receipt protects media after an unrelated flow
+            // clears or changes the shared verified badge and PID.
+            EagleCustomMediaActiveIdentity.markVerified(id: asset.id, surface: surface,
+                                                        springBoardPID: 321, defaults: defaults)
+            defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
+            fixturePID = 321
+            precondition(fixture.mustRestoreBeforeDeleting(asset), "Same dedicated PID protects media after timeout")
+            fixturePID = 0
+            precondition(fixture.mustRestoreBeforeDeleting(asset), "Unknown live PID must fail closed")
+            fixturePID = 322
+            precondition(!fixture.mustRestoreBeforeDeleting(asset), "Positive new PID releases old media")
+            let dedicatedKey = surface == .island
+                ? "eagle.customMedia.activeIslandSpringBoardPID"
+                : "eagle.customMedia.activeDockSpringBoardPID"
+            defaults.set(0, forKey: dedicatedKey)
+            precondition(fixture.mustRestoreBeforeDeleting(asset), "Malformed dedicated receipt must fail closed")
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: UInt32(flag), defaults: defaults)
+            precondition(!fixture.mustRestoreBeforeDeleting(asset), "Verified Restore releases receipt")
         }
-        print("PASS: Island/Dock delete keeps unverified media until confirmed replacement, restore or new PID")
+        print("PASS: Island/Dock Delete keeps dedicated and legacy media until verified replacement or positive new PID")
     }
 }
 '''
@@ -109,6 +128,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-media-delete-gate-") as scratch:
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(root / app_source_path("classes/EagleStoredThemeValues.swift")),
         str(root / app_source_path("EagleCore/Features/EagleSpringBoardEffectIdentity.swift")),
+        str(root / app_source_path("EagleCore/Media/EagleCustomMediaModels.swift")),
         str(source), "-o", str(binary),
     ], check=True, timeout=60)
     subprocess.run([str(binary)], check=True, timeout=20)

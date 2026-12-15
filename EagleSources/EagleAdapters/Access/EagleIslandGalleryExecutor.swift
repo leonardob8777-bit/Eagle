@@ -445,9 +445,14 @@ final class IslandGalleryExecutor {
             defaults.removeObject(forKey: "eagle.islandGallery.activeLiveID")
         }
         if let customID {
-            defaults.set(customID.uuidString, forKey: "eagle.customMedia.activeIslandID")
+            EagleCustomMediaActiveIdentity.markVerified(
+                id: customID,
+                surface: .island,
+                springBoardPID: springBoardPID,
+                defaults: defaults
+            )
         } else {
-            defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: islandFlag, defaults: defaults)
         }
     }
 
@@ -459,7 +464,11 @@ final class IslandGalleryExecutor {
         defaults.set(0, forKey: "eagle.auraStudio.activeIslandMode")
         defaults.set(0, forKey: "eagle.auraStudio.activeMode")
         defaults.removeObject(forKey: "eagle.islandGallery.activeLiveID")
-        defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
+        // A failed native call clears the verified badge, but may have left
+        // imported artwork live. Only a confirmed Restore retires its source.
+        if springBoardPID != nil {
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: islandFlag, defaults: defaults)
+        }
         if flags == 0 {
             defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
         } else if let springBoardPID {

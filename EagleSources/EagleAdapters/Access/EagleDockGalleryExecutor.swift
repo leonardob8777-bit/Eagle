@@ -346,7 +346,7 @@ final class DockGalleryExecutor {
         defaults.set(Int(style.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
         defaults.set(Int(style.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
         defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
-        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: dockFlag, defaults: defaults)
     }
 
     private func persistVerified(
@@ -364,7 +364,7 @@ final class DockGalleryExecutor {
         defaults.set(35, forKey: "eagle.auraStudio.activeDockMode")
         defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
         defaults.set(theme.id, forKey: "eagle.dockGallery.activeRemoteID")
-        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: dockFlag, defaults: defaults)
         defaults.set(Int(theme.rgb.0), forKey: "eagle.auraStudio.activeDockRed")
         defaults.set(Int(theme.rgb.1), forKey: "eagle.auraStudio.activeDockGreen")
         defaults.set(Int(theme.rgb.2), forKey: "eagle.auraStudio.activeDockBlue")
@@ -382,7 +382,12 @@ final class DockGalleryExecutor {
         defaults.set(35, forKey: "eagle.auraStudio.activeDockMode")
         defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
         defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
-        defaults.set(customID.uuidString, forKey: "eagle.customMedia.activeDockID")
+        EagleCustomMediaActiveIdentity.markVerified(
+            id: customID,
+            surface: .dock,
+            springBoardPID: springBoardPID,
+            defaults: defaults
+        )
         defaults.set(0, forKey: "eagle.auraStudio.activeDockRed")
         defaults.set(0, forKey: "eagle.auraStudio.activeDockGreen")
         defaults.set(0, forKey: "eagle.auraStudio.activeDockBlue")
@@ -396,7 +401,11 @@ final class DockGalleryExecutor {
         defaults.set(0, forKey: "eagle.auraStudio.activeDockMode")
         defaults.set(0, forKey: "eagle.dockGallery.activeStyle")
         defaults.removeObject(forKey: "eagle.dockGallery.activeRemoteID")
-        defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
+        // Keep the imported source after an uncertain native result; it is
+        // released only when Restore has a verified SpringBoard receipt.
+        if springBoardPID != nil {
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: dockFlag, defaults: defaults)
+        }
         if flags == 0 {
             defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
         } else if let springBoardPID {

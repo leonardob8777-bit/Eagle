@@ -138,15 +138,59 @@ nonisolated enum EagleCustomMediaPolicy {
 /// one SpringBoard surface. Retire only that surface's active-media identity;
 /// an unverified native result must leave its recovery marker untouched.
 nonisolated enum EagleCustomMediaActiveIdentity {
+    private static let islandKeys = (
+        id: "eagle.customMedia.activeIslandID",
+        pid: "eagle.customMedia.activeIslandSpringBoardPID"
+    )
+    private static let dockKeys = (
+        id: "eagle.customMedia.activeDockID",
+        pid: "eagle.customMedia.activeDockSpringBoardPID"
+    )
+
+    private static func keys(for surface: EagleCustomMediaSurface) -> (id: String, pid: String)? {
+        switch surface {
+        case .island: islandKeys
+        case .dock: dockKeys
+        case .card: nil
+        }
+    }
+
+    static func markVerified(
+        id: UUID,
+        surface: EagleCustomMediaSurface,
+        springBoardPID: Int32,
+        defaults: UserDefaults = .standard
+    ) {
+        guard springBoardPID > 0, let keys = keys(for: surface) else { return }
+        // If execution stops between writes, a retained ID has a conservative
+        // process identity. A PID without an ID does not mark an asset active.
+        defaults.set(Int(springBoardPID), forKey: keys.pid)
+        defaults.set(id.uuidString, forKey: keys.id)
+    }
+
+    static func protectedPID(
+        for surface: EagleCustomMediaSurface,
+        defaults: UserDefaults = .standard
+    ) -> Int {
+        guard let keys = keys(for: surface) else { return 0 }
+        // Existing installations only have the shared PID. Once a dedicated
+        // receipt exists, malformed or zero values must fail closed.
+        return defaults.object(forKey: keys.pid) == nil
+            ? defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
+            : defaults.integer(forKey: keys.pid)
+    }
+
     static func retireVerifiedReplacement(
         flags: UInt32,
         defaults: UserDefaults = .standard
     ) {
         if flags & 1 != 0 {
-            defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
+            defaults.removeObject(forKey: islandKeys.id)
+            defaults.removeObject(forKey: islandKeys.pid)
         }
         if flags & (1 << 5) != 0 {
-            defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
+            defaults.removeObject(forKey: dockKeys.id)
+            defaults.removeObject(forKey: dockKeys.pid)
         }
     }
 }
