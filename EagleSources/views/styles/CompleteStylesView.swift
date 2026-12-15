@@ -1453,7 +1453,7 @@ final class CompleteStyleManager: ObservableObject {
         guard let passcodeReservation = reservePasscode(if: true) else { return }
 
         do {
-            try CompleteStyleRecoveryReads.validateLatestUndo()
+            _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
             passcodeReservation.release()
             lastResult = CompleteStyleRunResult(
