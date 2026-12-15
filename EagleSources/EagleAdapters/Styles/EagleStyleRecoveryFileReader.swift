@@ -13,6 +13,34 @@ nonisolated enum EagleStyleRecoveryFileReader {
     // Keep ample room for existing checkpoints while rejecting implausible
     // files before allocating their claimed size.
     private static let maximumRecoveryBytes = 1_024 * 1_024 * 1_024
+    // A begun style adds component names and up to 64 fixed-root PosterBoard
+    // destinations after the first backup. Keep that growth inside the cap.
+    static let pendingProgressReserveBytes = 1 * 1_024 * 1_024
+
+    static func requirePayloadFits<S: Sequence>(
+        _ payloads: S, reserveBytes: Int = 0
+    ) throws where S.Element == Data {
+        let limit = try writableLimit(reserveBytes: reserveBytes)
+        var total = 0
+        for data in payloads {
+            let (next, overflow) = total.addingReportingOverflow(data.count)
+            guard !overflow, next <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+            total = next
+        }
+    }
+
+    static func requireEncodedFits(_ data: Data, reserveBytes: Int = 0) throws {
+        guard data.count <= (try writableLimit(reserveBytes: reserveBytes)) else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+    }
+
+    private static func writableLimit(reserveBytes: Int) throws -> Int {
+        guard reserveBytes >= 0, reserveBytes < maximumRecoveryBytes else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        return maximumRecoveryBytes - reserveBytes
+    }
 
     static func hasEntry(at url: URL, fileManager: FileManager = .default) throws -> Bool {
         try validateParent(of: url, fileManager: fileManager)

@@ -29,7 +29,9 @@ def main():
             if marker.startswith("private "):
                 block = block.replace("private final class", "final class", 1)
             extracted += "@MainActor\n" + block + "\n\n"
-        extracted += "@MainActor\n" + declaration(view, "private enum CompleteStyleRecoveryReads {") + "\n"
+        extracted += "@MainActor\n" + declaration(
+            view, "private enum CompleteStyleRecoveryReads {"
+        ).replace("private enum", "enum", 1) + "\n"
         assert "EagleStyleRecoveryStorage.shared" not in extracted, "Fixture retained application storage"
         stores = work / "Stores.swift"
         stores.write_text(extracted)
@@ -44,6 +46,25 @@ def main():
         subprocess.run([str(binary), str(scratch), "suite"], check=True, timeout=60)
         for phase in ("stores-success", "stores-failure", "seed", "clear", "reopen"):
             subprocess.run([str(binary), str(scratch), phase], check=True, timeout=30)
+        for seed, reopen in (("stale-seed", "stale-reopen"), ("same-seed", "same-reopen")):
+            subprocess.run([str(binary), str(scratch), seed], check=True, timeout=30)
+            subprocess.run([str(binary), str(scratch), reopen], check=True, timeout=30)
+        reader = root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift")
+        normal = "private static let maximumRecoveryBytes = 1_024 * 1_024 * 1_024"
+        reduced = reader.read_text()
+        assert reduced.count(normal) == 1, "Recovery read/write cap changed"
+        reducedReader = work / "RecoveryFileReaderReducedCap.swift"
+        reducedReader.write_text(reduced.replace(normal, "private static let maximumRecoveryBytes = 1_024 * 1_024 + 16_384"))
+        boundedBinary = work / "verify-bounds"
+        boundedSources = [str(reducedReader) if source == app_source_path(
+            "EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift"
+        ) else str(root / source) for source in sources]
+        subprocess.run([
+            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+            *boundedSources, str(stores), "-o", str(boundedBinary),
+        ], check=True, timeout=120)
+        subprocess.run([str(boundedBinary), str(scratch), "bounds"], check=True, timeout=30)
     print("PASS: production recovery storage, isolated files and fresh-process authority; no native operations or app stores")
 
 

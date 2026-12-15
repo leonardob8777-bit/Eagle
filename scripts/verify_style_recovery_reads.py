@@ -76,6 +76,9 @@ def verify_storage_source_changes(root):
     """Freeze the migration wiring separately from the earlier read guards."""
     previous = subprocess.check_output(["git", "show", f"{STORAGE_REFERENCE}:{VIEW}"], cwd=root, text=True)
     current = (root / VIEW).read_text()
+    before_write_bounds = subprocess.check_output(
+        ["git", "show", f"ad50e9e5:{VIEW}"], cwd=root, text=True
+    )
     # The result sheet has its own one-shot restart guard, independent of recovery storage.
     result_view = declaration(current, "private struct CompleteStyleResultView: View {")
     restart_button = declaration(result_view, "                        if result.changedSystemArtwork {")
@@ -112,8 +115,39 @@ def verify_storage_source_changes(root):
                 "return try storage.hasLastChange()")
         expected = once(expected, old_class, new_class)
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
-        assert declaration(current, marker) == declaration(expected, marker), \
+        actual = declaration(current, marker)
+        old = declaration(before_write_bounds, marker)
+        method_markers = (
+            ("    func begin(", "    func commit(", "    func clear()", "    private func write(")
+            if "UndoStore" in marker else ("    func saveIfNeeded(", "    func clear()")
+        )
+        projected = actual
+        if "UndoStore" in marker:
+            projected = once(
+                projected,
+                "    // Automatic cleanup may remove only the Pending created by this action.\n"
+                "    // Guardian's explicit discard action uses the separate no-argument method.\n"
+                + declaration(actual, "    func discardPending(ownedBy ") + "\n\n",
+                "",
+            )
+        for method in method_markers:
+            projected = once(projected, declaration(actual, method), declaration(old, method))
+        assert projected == declaration(expected, marker), \
             "Recovery storage wiring changed: " + marker
+    assert current.count('EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved:') == 2
+    assert "CompleteStyleUndoStore.shared.clear()\n                    canUndo = false" not in current
+    assert current.count("var stoppedForUndo = false") == 2
+    assert current.count('en: "Stopped because Eagle could not update Undo"') == 4
+    assert current.count("discardPending(ownedBy: undoSnapshot.transactionID)") == 4
+    assert current.count("discardPending(ownedBy: rescue.transactionID)") == 1
+    assert "CompleteStyleUndoStore.shared.discardPending()" not in current
+    assert "guard try Data(contentsOf: fileURL) == data" not in current
+    assert declaration(current, "    func undoLastStyle()").count(
+        "CompleteStyleRecoveryReads.validateLatestUndo()"
+    ) == 1
+    assert "CompleteStyleRecoveryReads.validateLatestUndo()" in declaration(
+        current, "    func restoreOriginals()"
+    ).split("        Task {", 1)[0]
     return previous
 
 

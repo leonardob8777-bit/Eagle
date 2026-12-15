@@ -39,6 +39,8 @@ enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
 enum CompleteStyleRecoveryReads {
     static func validateUndo() throws -> Bool? { nil }
     static func validate() throws -> Bool? { nil }
+    static func validatePendingBeforeNewAction() throws {}
+    static func validateLatestUndo() throws -> Bool? { nil }
 }
 '''
 swift += store

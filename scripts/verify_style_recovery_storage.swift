@@ -1,6 +1,9 @@
 import Foundation
 
 @MainActor enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+@MainActor enum EagleLocalization {
+    static func text(en: String, es: String) -> String { en }
+}
 @MainActor final class EagleGuardianStore {
     static let shared = EagleGuardianStore()
     func archive(_ snapshot: CompleteStyleUndoSnapshot) throws { RecoveryStorageFixture.archived += 1 }
@@ -406,7 +409,37 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         print("PASS: \(count) recovery storage cases; exact import, authority, fail-closed errors, exclusive publication and preservation")
     }
     static func phase(_ phase: String) throws {
-        if phase == "seed" {
+        if phase == "stale-seed" || phase == "same-seed" {
+            try clean()
+            var final = snapshot
+            final.transactionID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+            var pending = final
+            if phase == "stale-seed" {
+                pending.transactionID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")
+            }
+            try authorize([
+                .lastChange: encode(final),
+                .pendingChange: encode(pending),
+                .originalPasscode: encode(original)
+            ])
+            print("PASS: seeded distinct recovery transactions")
+        } else if phase == "stale-reopen" || phase == "same-reopen" {
+            let finalURL = path(.lastChange, in: current)
+            let pendingURL = path(.pendingChange, in: current)
+            let finalBytes = try Data(contentsOf: finalURL)
+            let pendingBytes = try Data(contentsOf: pendingURL)
+            if phase == "stale-reopen" {
+                tagged { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
+            } else {
+                require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == snapshotWithAID(),
+                        "same-transaction pending record blocked Undo after restart")
+            }
+            require(try Data(contentsOf: finalURL) == finalBytes &&
+                    Data(contentsOf: pendingURL) == pendingBytes,
+                    "Undo preflight altered recovery files after restart")
+            require(archived == 0, "Undo preflight started an effect after restart")
+            print("PASS: fresh-process Undo preflight preserved both recovery files")
+        } else if phase == "seed" {
             try clean(); try seed(try recordBytes(), in: legacy)
             _ = try store().url(for: .lastChange)
             print("PASS: fresh-process seed published all three records")
@@ -423,6 +456,95 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
             }
             print("PASS: fresh-process reopen did not resurrect legacy records")
         }
+    }
+    static func snapshotWithAID() -> UUID? {
+        UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+    }
+    static func bounds() throws {
+        try clean()
+        let reducedLimit = 1_024 * 1_024 + 16_384
+        var old = snapshot
+        old.transactionID = snapshotWithAID()
+        let oldBytes = try encode(old)
+        let originalBytes = try encode(original)
+        try authorize([.lastChange: oldBytes, .originalPasscode: originalBytes])
+        let finalURL = path(.lastChange, in: current)
+        let pendingURL = path(.pendingChange, in: current)
+
+        var next = snapshot
+        next.transactionID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")
+        next.changedComponents = []
+        var preflightTooLarge = next
+        preflightTooLarge.displayName = String(repeating: "x", count: 16_384)
+        do {
+            try CompleteStyleUndoStore.shared.begin(preflightTooLarge)
+            preconditionFailure("FAIL: begin exhausted its 1 MiB progress reserve")
+        } catch let error as URLError {
+            require(error.code == .dataLengthExceedsMaximum, "begin overflow reported the wrong error")
+        }
+        require(try !fm.fileExists(atPath: pendingURL.path) && Data(contentsOf: finalURL) == oldBytes,
+                "failed begin altered durable recovery records")
+
+        try CompleteStyleUndoStore.shared.begin(next)
+        let pendingBytes = try Data(contentsOf: pendingURL)
+
+        var tooLarge = next
+        tooLarge.installedWallpaperPaths = [String(repeating: "p", count: reducedLimit + 1)]
+        do {
+            try CompleteStyleUndoStore.shared.commit(tooLarge)
+            preconditionFailure("FAIL: oversized post-begin commit was published")
+        } catch let error as URLError {
+            require(error.code == .dataLengthExceedsMaximum, "post-begin overflow reported the wrong error")
+        }
+        require(try Data(contentsOf: pendingURL) == pendingBytes && Data(contentsOf: finalURL) == oldBytes,
+                "failed post-begin commit altered Pending or previous LastChange")
+        tagged { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
+        require(archived == 0, "failed post-begin commit archived an effect")
+
+        var third = next
+        third.transactionID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")
+        tagged { try CompleteStyleUndoStore.shared.begin(third) }
+        CompleteStyleUndoStore.shared.discardPending(ownedBy: third.transactionID)
+        CompleteStyleUndoStore.shared.clear()
+        CompletePasscodeOriginalStore.shared.clear()
+        tagged { try CompletePasscodeOriginalStore.shared.saveIfNeeded([
+            .init(path: "/cache/new.png", data: Data([7]))
+        ]) }
+        require(try Data(contentsOf: pendingURL) == pendingBytes && Data(contentsOf: finalURL) == oldBytes,
+                "rejected transaction C or cleanup altered transaction B or previous LastChange")
+        require(try Data(contentsOf: path(.originalPasscode, in: current)) == originalBytes,
+                "rejected transaction C altered first originals")
+
+        var committed = next
+        committed.changedComponents = ["passcode"]
+        try CompleteStyleUndoStore.shared.commit(committed)
+        require(!fm.fileExists(atPath: pendingURL.path), "valid commit retained Pending")
+        require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == committed.transactionID,
+                "valid commit lost its Undo")
+
+        let originalURL = path(.originalPasscode, in: current)
+        let savedOriginalBytes = try Data(contentsOf: originalURL)
+        let rawOverLimit = CompleteStyleFileSnapshot(
+            path: "/cache/new.png", data: Data(repeating: 1, count: reducedLimit + 1)
+        )
+        do {
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded([rawOverLimit])
+            preconditionFailure("FAIL: oversized raw original was encoded/published")
+        } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+        require(try Data(contentsOf: originalURL) == savedOriginalBytes,
+                "raw original overflow altered existing first originals")
+
+        let encodedOverLimit = CompleteStyleFileSnapshot(
+            path: "/cache/" + String(repeating: "x", count: 2_048),
+            data: Data(repeating: 2, count: reducedLimit - 300)
+        )
+        do {
+            try CompletePasscodeOriginalStore.shared.saveIfNeeded([encodedOverLimit])
+            preconditionFailure("FAIL: oversized encoded original was published")
+        } catch CompleteStyleEngineError.passcodeOriginalBackupFailed {}
+        require(try Data(contentsOf: originalURL) == savedOriginalBytes,
+                "encoded original overflow altered existing first originals")
+        print("PASS: reduced-cap begin/commit/original writer gates preserve prior bytes and valid recovery")
     }
     static func storesPhase(_ phase: String) throws {
         try clean(); try seed(try recordBytes(), in: legacy)
@@ -487,6 +609,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
     @MainActor static func main() throws {
         let mode = CommandLine.arguments[2]
         if mode == "suite" { try RecoveryStorageFixture.suite() }
+        else if mode == "bounds" { try RecoveryStorageFixture.bounds() }
         else if mode.hasPrefix("stores-") { try RecoveryStorageFixture.storesPhase(mode) }
         else { try RecoveryStorageFixture.phase(mode) }
     }

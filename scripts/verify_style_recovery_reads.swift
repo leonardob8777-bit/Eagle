@@ -13,9 +13,11 @@ import Foundation
     static func file(_ name: String) -> URL { root.appendingPathComponent(name) }
     static let originals = [CompleteStyleFileSnapshot(path: "/cache/東京/0.png", data: Data([0, 1, 255]))]
     static var snapshot: CompleteStyleUndoSnapshot {
-        CompleteStyleUndoSnapshot(createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+        var value = CompleteStyleUndoSnapshot(createdAt: Date(timeIntervalSince1970: 1_700_000_000),
             previousActiveName: "Old", previousActivePackID: "neon", previousVisualPackID: "neon",
             passcodeFiles: originals, cardFile: nil, installedWallpaperPaths: ["/poster/A"], changedComponents: ["passcode"])
+        value.transactionID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+        return value
     }
     static func require(_ value: @autoclosure () throws -> Bool, _ message: String) {
         do { let result = try value(); precondition(result, "FAIL: " + message) }
@@ -168,6 +170,54 @@ import Foundation
         }
     }
     static func storeCases() throws {
+        try run {
+            var old = snapshot
+            old.transactionID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+            var pending = old
+            pending.transactionID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")
+            let finalBytes = try encode(old)
+            let pendingBytes = try encode(pending)
+            try finalBytes.write(to: file("LastChange.plist"))
+            try pendingBytes.write(to: file("PendingChange.plist"))
+            taggedError { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
+            require(try Data(contentsOf: file("LastChange.plist")) == finalBytes &&
+                    Data(contentsOf: file("PendingChange.plist")) == pendingBytes,
+                    "new pending transaction altered previous final or its own evidence")
+            require(archived == 0, "stale Undo preflight started an effect")
+        }
+        try run {
+            var same = snapshot
+            same.transactionID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+            try encode(same).write(to: file("LastChange.plist"))
+            try encode(same).write(to: file("PendingChange.plist"))
+            require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == same.transactionID,
+                    "same-transaction Pending blocked valid Undo")
+        }
+        try run {
+            var legacy = snapshot
+            legacy.transactionID = nil
+            var unresolved = legacy
+            unresolved.displayName = "Unknown legacy transaction"
+            let finalBytes = try encode(legacy)
+            let pendingBytes = try encode(unresolved)
+            let originalBytes = try encode(originals)
+            try finalBytes.write(to: file("LastChange.plist"))
+            try pendingBytes.write(to: file("PendingChange.plist"))
+            try originalBytes.write(to: file("OriginalPasscode.plist"))
+            taggedError { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
+            taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
+            CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
+            CompleteStyleUndoStore.shared.clear()
+            CompletePasscodeOriginalStore.shared.clear()
+            require(try Data(contentsOf: file("LastChange.plist")) == finalBytes &&
+                    Data(contentsOf: file("PendingChange.plist")) == pendingBytes,
+                    "unknown legacy Pending was deleted by automatic cleanup")
+            require(try Data(contentsOf: file("OriginalPasscode.plist")) == originalBytes,
+                    "unknown legacy Pending let automatic cleanup remove original Passcode")
+            CompleteStyleUndoStore.shared.discardPending()
+            require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path),
+                    "explicit Guardian discard could not resolve unknown legacy Pending")
+        }
         for corruptName in names {
             try run {
                 try seedStores(); try Data("preserve-corrupt-evidence".utf8).write(to: file(corruptName))
@@ -199,7 +249,7 @@ import Foundation
             guardian.checkpointFailure = true
             require(guardian.pendingRecovery.checkpoint == nil && guardian.pendingRecovery.errorMessage?.isEmpty == false,
                     "Guardian hid checkpoint validation failure as absence")
-            CompleteStyleUndoStore.shared.discardPending()
+            CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "valid pending-only discard was blocked by nil LastChange")
         }
         try run {

@@ -191,11 +191,11 @@ final class CompleteStyleUndoStore {
     }
 
     func begin(_ snapshot: CompleteStyleUndoSnapshot) throws {
-        try write(snapshot, to: pendingURL)
+        try write(snapshot, to: pendingURL, reserveProgress: true)
     }
 
     func commit(_ snapshot: CompleteStyleUndoSnapshot) throws {
-        try write(snapshot, to: finalURL)
+        try write(snapshot, to: finalURL, reserveProgress: false)
         try? fm.removeItem(at: pendingURL)
         do {
             try EagleGuardianStore.shared.archive(snapshot)
@@ -213,9 +213,22 @@ final class CompleteStyleUndoStore {
         try? fm.removeItem(at: pendingURL)
     }
 
-    func clear() {
+    // Automatic cleanup may remove only the Pending created by this action.
+    // Guardian's explicit discard action uses the separate no-argument method.
+    func discardPending(ownedBy transactionID: UUID?) {
+        guard let transactionID else { return }
         do {
             _ = try CompleteStyleRecoveryReads.validate()
+            guard try loadPending()?.transactionID == transactionID else { return }
+        } catch {
+            return
+        }
+        try? fm.removeItem(at: pendingURL)
+    }
+
+    func clear() {
+        do {
+            _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
             return
         }
@@ -223,11 +236,25 @@ final class CompleteStyleUndoStore {
         try? fm.removeItem(at: pendingURL)
     }
 
-    private func write(_ snapshot: CompleteStyleUndoSnapshot, to url: URL) throws {
-        _ = try CompleteStyleRecoveryReads.validate()
+    private func write(
+        _ snapshot: CompleteStyleUndoSnapshot, to url: URL, reserveProgress: Bool
+    ) throws {
+        if reserveProgress {
+            try CompleteStyleRecoveryReads.validatePendingBeforeNewAction()
+            _ = try CompletePasscodeOriginalStore.shared.load()
+        } else {
+            _ = try CompleteStyleRecoveryReads.validate()
+        }
+        let reserve = reserveProgress ? EagleStyleRecoveryFileReader.pendingProgressReserveBytes : 0
+        let payloads = snapshot.passcodeFiles.map(\.data) +
+            [snapshot.cardFile?.data].compactMap { $0 } +
+            (snapshot.wallpaperFilesToRestore ?? []).map(\.data)
+        try EagleStyleRecoveryFileReader.requirePayloadFits(payloads, reserveBytes: reserve)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try encoder.encode(snapshot).write(to: url, options: .atomic)
+        let data = try encoder.encode(snapshot)
+        try EagleStyleRecoveryFileReader.requireEncodedFits(data, reserveBytes: reserve)
+        try data.write(to: url, options: .atomic)
     }
 }
 
@@ -246,7 +273,7 @@ private final class CompletePasscodeOriginalStore {
 
     func saveIfNeeded(_ files: [CompleteStyleFileSnapshot]) throws {
         let incoming = try validatedOriginals(files)
-        _ = try CompleteStyleRecoveryReads.validateUndo()
+        try CompleteStyleRecoveryReads.validatePendingBeforeNewAction()
         let previousData: Data?
         var originals: [String: Data] = [:]
         if let data = try EagleStyleRecoveryFileReader.readDataIfPresent(at: fileURL) {
@@ -265,17 +292,24 @@ private final class CompletePasscodeOriginalStore {
             originals[path] = data
         }
         if previousData != nil, originals.count == previousCount { return }
-        let merged = originals.keys.sorted().map {
-            CompleteStyleFileSnapshot(path: $0, data: originals[$0]!)
+        let data: Data
+        do {
+            try EagleStyleRecoveryFileReader.requirePayloadFits(originals.values)
+            let merged = originals.keys.sorted().map {
+                CompleteStyleFileSnapshot(path: $0, data: originals[$0]!)
+            }
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            data = try encoder.encode(merged)
+            try EagleStyleRecoveryFileReader.requireEncodedFits(data)
+        } catch {
+            throw CompleteStyleEngineError.passcodeOriginalBackupFailed
         }
 
         do {
-            let encoder = PropertyListEncoder()
-            encoder.outputFormat = .binary
-            let data = try encoder.encode(merged)
             try data.write(to: fileURL, options: .atomic)
 
-            guard try Data(contentsOf: fileURL) == data else {
+            guard try EagleStyleRecoveryFileReader.readDataIfPresent(at: fileURL) == data else {
                 throw CompleteStyleEngineError.passcodeOriginalBackupFailed
             }
         } catch {
@@ -302,7 +336,7 @@ private final class CompletePasscodeOriginalStore {
 
     func clear() {
         do {
-            _ = try CompleteStyleRecoveryReads.validate()
+            _ = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
             return
         }
@@ -323,6 +357,35 @@ private enum CompleteStyleRecoveryReads {
         let snapshot = try CompleteStyleUndoStore.shared.load()
         _ = try CompleteStyleUndoStore.shared.loadPending()
         return snapshot
+    }
+
+    static func validateLatestUndo() throws -> CompleteStyleUndoSnapshot? {
+        let snapshot = try validate()
+        let pending = try CompleteStyleUndoStore.shared.loadPending()
+        try rejectUnresolvedPending(final: snapshot, pending: pending)
+        return snapshot
+    }
+
+    static func validatePendingBeforeNewAction() throws {
+        let final = try CompleteStyleUndoStore.shared.load()
+        let pending = try CompleteStyleUndoStore.shared.loadPending()
+        try rejectUnresolvedPending(final: final, pending: pending)
+    }
+
+    private static func rejectUnresolvedPending(
+        final: CompleteStyleUndoSnapshot?, pending: CompleteStyleUndoSnapshot?
+    ) throws {
+        guard let pending else { return }
+        guard let pendingID = pending.transactionID,
+              pendingID == final?.transactionID else {
+            throw EagleStyleRecoveryReadError(underlying: NSError(
+                domain: "EagleStyleRecovery", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
+                    en: "A recovery point is pending. Open Guardian before continuing.",
+                    es: "Hay un punto de recuperación pendiente. Abre Guardian antes de continuar."
+                )]
+            ))
+        }
     }
 }
 
@@ -444,6 +507,7 @@ final class CompleteStyleManager: ObservableObject {
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
             var undoSaved = true
+            var stoppedForUndo = false
             var undoSnapshot = CompleteStyleUndoSnapshot(
                 createdAt: Date(),
                 previousActiveName: activeStyleName,
@@ -475,9 +539,10 @@ final class CompleteStyleManager: ObservableObject {
                     canUndo = true
                     undoSaved = true
                 } catch {
-                    CompleteStyleUndoStore.shared.clear()
+                    EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved: \(error.localizedDescription)")
                     canUndo = false
                     undoSaved = false
+                    stoppedForUndo = true
                 }
             }
 
@@ -502,7 +567,7 @@ final class CompleteStyleManager: ObservableObject {
                 }
                 try CompleteStyleUndoStore.shared.begin(undoSnapshot)
             } catch {
-                CompleteStyleUndoStore.shared.discardPending()
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
                 lastResult = CompleteStyleRunResult(
                     title: EagleLocalization.text(en: "No changes were made", es: "No se realizó ningún cambio"),
                     message: EagleLocalization.text(en: "Eagle could not save the current state for Undo. Your files remain unchanged.", es: "Eagle no pudo guardar el estado actual para Deshacer. Tus archivos permanecen intactos."),
@@ -552,7 +617,7 @@ final class CompleteStyleManager: ObservableObject {
                 advance(EagleLocalization.text(en: "Passcode complete", es: "Código terminado"))
             }
 
-            if let pack = selection.cardPack {
+            if let pack = selection.cardPack, !stoppedForUndo {
                 stage = EagleLocalization.text(en: "Designing card", es: "Diseñando la tarjeta")
                 do {
                     try CompleteCardStyleEngine.apply(pack: pack)
@@ -577,9 +642,18 @@ final class CompleteStyleManager: ObservableObject {
                     ))
                 }
                 advance(EagleLocalization.text(en: "Card complete", es: "Tarjeta terminada"))
+            } else if selection.cardPack != nil {
+                results.append(.init(
+                    component: .card, state: .skipped,
+                    detail: EagleLocalization.text(
+                        en: "Stopped because Eagle could not update Undo",
+                        es: "Se detuvo porque Eagle no pudo actualizar Deshacer"
+                    )
+                ))
+                advance(EagleLocalization.text(en: "Card skipped", es: "Tarjeta omitida"))
             }
 
-            if let pack = selection.wallpaperPack {
+            if let pack = selection.wallpaperPack, !stoppedForUndo {
                 stage = EagleLocalization.text(en: "Installing \(pack.wallpaperName)", es: "Instalando \(pack.wallpaperName)")
                 do {
                     let prepared = try await installWallpaper(pack)
@@ -606,6 +680,15 @@ final class CompleteStyleManager: ObservableObject {
                     ))
                 }
                 advance(EagleLocalization.text(en: "Wallpaper complete", es: "Fondo terminado"))
+            } else if selection.wallpaperPack != nil {
+                results.append(.init(
+                    component: .wallpaper, state: .skipped,
+                    detail: EagleLocalization.text(
+                        en: "Stopped because Eagle could not update Undo",
+                        es: "Se detuvo porque Eagle no pudo actualizar Deshacer"
+                    )
+                ))
+                advance(EagleLocalization.text(en: "Wallpaper skipped", es: "Fondo omitido"))
             }
 
             let applied = results.filter { $0.state == .applied }.count
@@ -619,14 +702,16 @@ final class CompleteStyleManager: ObservableObject {
                 )
                 rememberWallpaperPaths(installedWallpaperPaths)
             } else {
-                CompleteStyleUndoStore.shared.discardPending()
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
             }
 
             var message: String
             if applied == selectedCount {
                 message = EagleLocalization.text(en: "The selected parts were applied and verified successfully.", es: "Las partes elegidas se aplicaron y verificaron correctamente.")
             } else if applied > 0 {
-                message = failed > 0
+                message = stoppedForUndo
+                    ? EagleLocalization.text(en: "Eagle stopped the remaining parts after an Undo save failed. Review each result.", es: "Eagle detuvo las partes restantes porque falló el guardado de Deshacer. Revisa cada resultado.")
+                    : failed > 0
                     ? EagleLocalization.text(en: "The style was partially applied. Review each result.", es: "El estilo se aplicó parcialmente. Revisa cada resultado.")
                     : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
             } else {
@@ -698,6 +783,7 @@ final class CompleteStyleManager: ObservableObject {
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
             var undoSaved = true
+            var stoppedForUndo = false
             var undoSnapshot = CompleteStyleUndoSnapshot(
                 createdAt: Date(),
                 previousActiveName: activeStyleName,
@@ -729,9 +815,10 @@ final class CompleteStyleManager: ObservableObject {
                     canUndo = true
                     undoSaved = true
                 } catch {
-                    CompleteStyleUndoStore.shared.clear()
+                    EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved: \(error.localizedDescription)")
                     canUndo = false
                     undoSaved = false
+                    stoppedForUndo = true
                 }
             }
 
@@ -756,7 +843,7 @@ final class CompleteStyleManager: ObservableObject {
                 }
                 try CompleteStyleUndoStore.shared.begin(undoSnapshot)
             } catch {
-                CompleteStyleUndoStore.shared.discardPending()
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
                 lastResult = CompleteStyleRunResult(
                     title: EagleLocalization.text(en: "No changes were made", es: "No se realizó ningún cambio"),
                     message: EagleLocalization.text(
@@ -803,7 +890,7 @@ final class CompleteStyleManager: ObservableObject {
                 advance(EagleLocalization.text(en: "Passcode complete", es: "Código terminado"))
             }
 
-            if let cardImage = selection.cardImage {
+            if let cardImage = selection.cardImage, !stoppedForUndo {
                 stage = EagleLocalization.text(en: "Designing your Wallet card", es: "Diseñando tu tarjeta de Wallet")
                 do {
                     try CompleteCardStyleEngine.apply(imageData: cardImage)
@@ -827,9 +914,18 @@ final class CompleteStyleManager: ObservableObject {
                     results.append(.init(component: .card, state: .failed, detail: error.localizedDescription))
                 }
                 advance(EagleLocalization.text(en: "Card complete", es: "Tarjeta terminada"))
+            } else if selection.cardImage != nil {
+                results.append(.init(
+                    component: .card, state: .skipped,
+                    detail: EagleLocalization.text(
+                        en: "Stopped because Eagle could not update Undo",
+                        es: "Se detuvo porque Eagle no pudo actualizar Deshacer"
+                    )
+                ))
+                advance(EagleLocalization.text(en: "Card skipped", es: "Tarjeta omitida"))
             }
 
-            if let wallpaperImage = selection.wallpaperImage {
+            if let wallpaperImage = selection.wallpaperImage, !stoppedForUndo {
                 stage = EagleLocalization.text(en: "Building your wallpaper", es: "Creando tu fondo")
                 var completedBuild: AnimatedWallpaperBuilder.BuildResult?
                 do {
@@ -865,6 +961,15 @@ final class CompleteStyleManager: ObservableObject {
                 }
                 _ = completedBuild?.cleanup()
                 advance(EagleLocalization.text(en: "Wallpaper complete", es: "Fondo terminado"))
+            } else if selection.wallpaperImage != nil {
+                results.append(.init(
+                    component: .wallpaper, state: .skipped,
+                    detail: EagleLocalization.text(
+                        en: "Stopped because Eagle could not update Undo",
+                        es: "Se detuvo porque Eagle no pudo actualizar Deshacer"
+                    )
+                ))
+                advance(EagleLocalization.text(en: "Wallpaper skipped", es: "Fondo omitido"))
             }
 
             let applied = results.filter { $0.state == .applied }.count
@@ -874,7 +979,7 @@ final class CompleteStyleManager: ObservableObject {
                 setActiveStyle(name: selection.title, packID: nil, visualPackID: selection.visualPackID)
                 rememberWallpaperPaths(installedWallpaperPaths)
             } else {
-                CompleteStyleUndoStore.shared.discardPending()
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: undoSnapshot.transactionID)
             }
 
             var message: String
@@ -884,7 +989,9 @@ final class CompleteStyleManager: ObservableObject {
                     es: "Tu imagen ahora conecta cada parte seleccionada del teléfono."
                 )
             } else if applied > 0 {
-                message = failed > 0
+                message = stoppedForUndo
+                    ? EagleLocalization.text(en: "Eagle stopped the remaining parts after an Undo save failed. Review each result.", es: "Eagle detuvo las partes restantes porque falló el guardado de Deshacer. Revisa cada resultado.")
+                    : failed > 0
                     ? EagleLocalization.text(en: "The composition was partially applied. Review each result.", es: "La composición se aplicó parcialmente. Revisa cada resultado.")
                     : EagleLocalization.text(en: "Everything compatible with this iPhone was applied.", es: "Se aplicó todo lo compatible con este iPhone.")
             } else {
@@ -927,7 +1034,7 @@ final class CompleteStyleManager: ObservableObject {
         }
         let loadedSnapshot: CompleteStyleUndoSnapshot?
         do {
-            loadedSnapshot = try CompleteStyleRecoveryReads.validate()
+            loadedSnapshot = try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Undo incomplete", es: "Deshacer incompleto"),
@@ -1162,7 +1269,7 @@ final class CompleteStyleManager: ObservableObject {
                 try CompleteStyleUndoStore.shared.commit(rescue)
                 canUndo = !rescue.changedComponents.isEmpty
             } catch {
-                CompleteStyleUndoStore.shared.discardPending()
+                CompleteStyleUndoStore.shared.discardPending(ownedBy: rescue.transactionID)
                 progress = 0
                 stage = EagleLocalization.text(en: "Restore stopped", es: "Restauración detenida")
                 isWorking = false
@@ -1324,7 +1431,7 @@ final class CompleteStyleManager: ObservableObject {
         guard let passcodeReservation = reservePasscode(if: true) else { return }
 
         do {
-            try CompleteStyleRecoveryReads.validate()
+            try CompleteStyleRecoveryReads.validateLatestUndo()
         } catch {
             passcodeReservation.release()
             lastResult = CompleteStyleRunResult(
