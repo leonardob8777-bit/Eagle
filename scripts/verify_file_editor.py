@@ -75,11 +75,10 @@ def main():
         ))
         methods = methods.replace("private func", "func").replace("santanderfs.", "access.")
         if name == "CurrentEditor":
-            production = "EagleFileContentServices.live.write(path: item.path, data: data, readsSandbox: readsbx, writesVFS: writevfs)"
+            production = "EagleFileContentServices.live.write("
             assert methods.count(production) == 1
-            assert methods.count("load()") == 1, "Successful save must re-read the file"
-            methods = methods.replace(production,
-                "access.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)", 1)
+            assert methods.count("load()") == 2, "Success and a changed VFS session must re-read the file"
+            methods = methods.replace(production, "self.access.writefile(", 1)
         fixture += "\nextension " + name + " {\n" + methods + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-file-editor-") as directory:
         work = Path(directory)

@@ -21,6 +21,7 @@ struct santanderfileview: View {
     @State private var exporturl: URL?
     @State private var showexport = false
     @State private var readTicket: EagleFileBrowserReadTicket?
+    @State private var loadedSnapshot: EagleFileBrowserReadSnapshot?
 
     var body: some View {
         Group {
@@ -123,6 +124,7 @@ struct santanderfileview: View {
 
     private func load() {
         readTicket?.cancel()
+        loadedSnapshot = nil
         let ticket = EagleFileBrowserReadTicket()
         readTicket = ticket
         let resources = resources
@@ -152,6 +154,18 @@ struct santanderfileview: View {
                     if case let .media(url) = loaded.preview { createdFiles.append(url) }
                 }
                 guard resources.accept(request, createdFiles: createdFiles) else { return }
+                // Hybrid mode reads from sandbox but writes through VFS, so
+                // its preview must belong to the session that Save can use.
+                if (!readsbx || writevfs) &&
+                    !snapshot.withCurrentNativeSession(failure: false, operation: { true }) {
+                    _ = resources.accept(request, createdFiles: [])
+                    loadedSnapshot = nil
+                    editor.receive(text: "", editable: false)
+                    exporturl = nil
+                    preview = .error("VFS session changed. Reopen this file after Prepare.")
+                    return
+                }
+                loadedSnapshot = snapshot
                 preview = loaded.preview
                 editor.receive(text: loaded.text, editable: loaded.editable)
                 exporturl = outurl
@@ -167,8 +181,21 @@ struct santanderfileview: View {
     }
 
     private func save() {
+        var sessionChanged = false
         let result = editor.save(path: item.path) { data in
-            EagleFileContentServices.live.write(path: item.path, data: data, readsSandbox: readsbx, writesVFS: writevfs)
+            let write = {
+                EagleFileContentServices.live.write(
+                    path: self.item.path, data: data,
+                    readsSandbox: self.readsbx, writesVFS: self.writevfs
+                )
+            }
+            guard writevfs else { return write() }
+            sessionChanged = true
+            guard let loadedSnapshot else { return false }
+            return loadedSnapshot.withCurrentNativeSession(failure: false) {
+                sessionChanged = false
+                return write()
+            }
         }
         switch result {
         case .saved:
@@ -177,7 +204,12 @@ struct santanderfileview: View {
         case .invalidPropertyList:
             msg = EagleFileMessage(title: "Save Failed", text: "Invalid plist format.")
         case .writeFailed:
-            msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
+            if sessionChanged {
+                msg = EagleFileMessage(title: "Save Failed", text: "VFS session changed. Reloading the file.")
+                load()
+            } else {
+                msg = EagleFileMessage(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")
+            }
         case .editUnavailable:
             msg = EagleFileMessage(title: "Edit Unavailable", text: "This file type isn't editable in the viewer.")
         }

@@ -28,6 +28,10 @@ final class EditorIO {
         return succeeds
     }
 
+    func writefile(path: String, data: Data, readsSandbox: Bool, writesVFS: Bool) -> Bool {
+        writefile(path: path, data: data, readsbx: readsSandbox, writevfs: writesVFS)
+    }
+
     func preparetemp(item: EagleFileItem, readsbx: Bool, maxbytes: Int64) -> URL? {
         calls.append("export:\(item.path):\(readsbx):\(maxbytes)")
         return export
@@ -62,6 +66,9 @@ final class ReferenceEditor: EditorFixture {
 final class CurrentEditor: EditorFixture {
     var editor = EagleFileEditor()
     var loadCalls = 0
+    // The archived parity cases exercise a current VFS session. Stale and
+    // missing reservations are covered by verify_fileview_save_generation.py.
+    var loadedSnapshot: EditorSession? = EditorSession(accepted: true)
 
     // The production viewer now re-reads after a successful write. Complete
     // that asynchronous read synchronously in this isolated UI fixture; the
@@ -73,6 +80,14 @@ final class CurrentEditor: EditorFixture {
             exporturl = access.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
             resources.retainCreatedFile(exporturl)
         }
+    }
+}
+
+struct EditorSession {
+    let accepted: Bool
+
+    func withCurrentNativeSession<T>(failure: T, operation: () -> T) -> T {
+        accepted ? operation() : failure
     }
 }
 
