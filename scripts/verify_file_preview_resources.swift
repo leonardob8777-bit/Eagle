@@ -37,6 +37,23 @@ func vfs_read(_ path: String, _ bytes: inout [UInt8], _ count: Int, _ offset: of
     return count
 }
 
+// Match the current app callbacks while retaining the fixture's simulated
+// VFS bytes and failure offsets.
+@MainActor struct EagleAccessManager {
+    static let shared = Self()
+
+    func vfssize(path: String) -> Int64 { vfs_filesize(path) }
+
+    func vfsreadChunk(path: String, count: Int, offset: Int64) -> Data? {
+        guard count > 0, count <= 1024 * 1024,
+              offset >= 0, offset <= Int64.max - Int64(count) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: count)
+        let got = vfs_read(path, &bytes, count, off_t(offset))
+        guard got > 0, got <= count else { return nil }
+        return Data(bytes.prefix(got))
+    }
+}
+
 @main
 struct Checks {
     @MainActor
