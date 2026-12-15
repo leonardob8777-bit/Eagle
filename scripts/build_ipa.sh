@@ -9,9 +9,13 @@ EXPECTED_BUNDLE_ID="com.leonardobaptiste.laracustom"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/private/tmp}/eagle-ipa.XXXXXX")"
 VERIFY_MATRIX_SCRIPT="$PROJECT_ROOT/scripts/verify_prepare_matrices.sh"
 VERIFY_POINTER_GUARDS_SCRIPT="$PROJECT_ROOT/scripts/verify_kernel_pointer_guards.sh"
+FINAL_TEMP_IPA=""
 
 cleanup() {
   rm -rf "$STAGING_DIR"
+  if [ -n "$FINAL_TEMP_IPA" ]; then
+    rm -f "$FINAL_TEMP_IPA"
+  fi
 }
 trap cleanup EXIT
 
@@ -167,6 +171,22 @@ if ! /usr/bin/unzip -p "$STAGED_IPA" "Payload/$PRODUCT_NAME.app/Info.plist" |
   echo "ERROR: IPA does not contain the freshly packaged app identity" >&2
   exit 1
 fi
-mv -f "$STAGED_IPA" "$BUILD_DIR/$PRODUCT_NAME.ipa"
+
+# TMPDIR may be on another volume. Copy into a unique file in build/ and
+# verify that copy before the same-directory rename replaces the previous IPA.
+FINAL_TEMP_IPA=$(mktemp "$BUILD_DIR/.$PRODUCT_NAME.ipa.XXXXXX")
+cp "$STAGED_IPA" "$FINAL_TEMP_IPA"
+chmod 644 "$FINAL_TEMP_IPA"
+if ! /usr/bin/unzip -tq "$FINAL_TEMP_IPA"; then
+  echo "ERROR: copied IPA ZIP failed integrity verification" >&2
+  exit 1
+fi
+if ! /usr/bin/unzip -p "$FINAL_TEMP_IPA" "Payload/$PRODUCT_NAME.app/Info.plist" |
+     cmp -s "$PACKAGED_APP/Info.plist" -; then
+  echo "ERROR: copied IPA does not contain the freshly packaged app identity" >&2
+  exit 1
+fi
+mv -f "$FINAL_TEMP_IPA" "$BUILD_DIR/$PRODUCT_NAME.ipa"
+FINAL_TEMP_IPA=""
 
 echo "Eagle IPA: $BUILD_DIR/$PRODUCT_NAME.ipa"
