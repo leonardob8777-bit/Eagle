@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the production Dock remote texture installer on a disposable Simulator."""
+"""Run the Dock texture installer in a fixture app on an iOS Simulator."""
 from pathlib import Path
 import json
 import plistlib
@@ -11,6 +11,7 @@ import uuid
 import zlib
 
 from eagle_project_paths import app_source_path
+from eagle_simulator_fixture_device import shared_simulator
 
 repo = Path(__file__).resolve().parents[1]
 source = (repo / app_source_path('kexploit/pe/rc.m')).read_text()
@@ -189,11 +190,15 @@ runtime = next(item for item in runtimes if item['isAvailable'] and item['name']
                and item['version'] == '26.5')
 device_type = next(item['identifier'] for item in runtime['supportedDeviceTypes']
                    if item['productFamily'] == 'iPhone')
+shared_device = shared_simulator(runtime['identifier'])
+owned_device = shared_device is None
+bundle_id = ('local.eagle.dock-animation-check.' + uuid.uuid4().hex[:8]
+             if shared_device else 'local.eagle.dock-animation-check')
 work = Path(tempfile.mkdtemp(prefix='eagle-dock-animation-'))
 app = work / 'DockAnimationTest.app'
 app.mkdir()
 (app / 'Info.plist').write_bytes(plistlib.dumps({
-    'CFBundleIdentifier':'local.eagle.dock-animation-check', 'CFBundleExecutable':'DockAnimationTest',
+    'CFBundleIdentifier':bundle_id, 'CFBundleExecutable':'DockAnimationTest',
     'CFBundleName':'Dock Animation Check', 'CFBundlePackageType':'APPL',
     'CFBundleVersion':'1','CFBundleShortVersionString':'1','MinimumOSVersion':'16.0',
     'UIDeviceFamily':[1], 'UILaunchScreen':{},
@@ -210,17 +215,23 @@ subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'clang', '-fno-objc-arc', '
                 '-framework', 'UIKit', '-framework', 'QuartzCore',
                 str(work / 'Test.m'), '-o', str(app / 'DockAnimationTest')], check=True)
 subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)
-device = None
+device = shared_device
+installed = False
 try:
-    device = subprocess.check_output(['xcrun','simctl','create',f'Eagle-Dock-Readtime-{uuid.uuid4().hex[:8]}',
-                                      device_type,runtime['identifier']],text=True,timeout=30).strip()
-    subprocess.run(['xcrun','simctl','boot',device],check=True,timeout=45)
-    subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=120)
+    if owned_device:
+        device = subprocess.check_output(['xcrun','simctl','create',f'Eagle-Dock-Readtime-{uuid.uuid4().hex[:8]}',
+                                          device_type,runtime['identifier']],text=True,timeout=30).strip()
+        subprocess.run(['xcrun','simctl','boot',device],check=True,timeout=45)
+        subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=120)
     subprocess.run(['xcrun','simctl','install',device,str(app)],check=True,timeout=45)
+    installed = True
     subprocess.run(['xcrun','simctl','launch','--console','--terminate-running-process',device,
-                    'local.eagle.dock-animation-check'],check=True,timeout=90)
+                    bundle_id],check=True,timeout=90)
 finally:
-    if device:
+    if owned_device and device:
         subprocess.run(['xcrun','simctl','shutdown',device],capture_output=True,text=True,timeout=30)
         subprocess.run(['xcrun','simctl','delete',device],check=True,timeout=30)
+    elif installed:
+        subprocess.run(['xcrun','simctl','uninstall',device,bundle_id],
+                       check=False,capture_output=True,text=True,timeout=30)
     shutil.rmtree(work)

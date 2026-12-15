@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run exact Dock frame adapters with UIKit in a disposable iOS Simulator."""
+"""Run exact Dock frame adapters with UIKit in an iOS Simulator."""
 from pathlib import Path
 import argparse
 import json
@@ -11,6 +11,7 @@ import textwrap
 import uuid
 
 from eagle_project_paths import app_source_path
+from eagle_simulator_fixture_device import shared_simulator
 
 
 def declaration(source, marker):
@@ -305,29 +306,34 @@ def main():
         print("PASS: exact production/public image guard and cache adapters compile with UIKit", flush=True)
         if args.compile_only:
             return
+        device = shared_simulator(runtime["identifier"])
+        owned_device = device is None
         try:
-            created = subprocess.check_output([
-                "xcrun", "simctl", "create", f"Eagle-Dock-Frame-QA-{uuid.uuid4().hex[:8]}",
-                device_type, runtime["identifier"]
-            ], text=True, timeout=30).strip()
-            device = str(uuid.UUID(created)).upper()
-            print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
-            subprocess.run(["xcrun", "simctl", "boot", device], check=True, timeout=45)
-            for attempt in range(3):
-                try:
-                    subprocess.run([
-                        "xcrun", "simctl", "bootstatus", device, "-b"
-                    ], check=True, timeout=55)
-                    break
-                except subprocess.TimeoutExpired:
-                    if attempt == 2:
-                        raise
-                    print("Temporary simulator is still booting; waiting for readiness", flush=True)
+            if owned_device:
+                created = subprocess.check_output([
+                    "xcrun", "simctl", "create", f"Eagle-Dock-Frame-QA-{uuid.uuid4().hex[:8]}",
+                    device_type, runtime["identifier"]
+                ], text=True, timeout=30).strip()
+                device = str(uuid.UUID(created)).upper()
+                print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
+                subprocess.run(["xcrun", "simctl", "boot", device], check=True, timeout=45)
+                for attempt in range(3):
+                    try:
+                        subprocess.run([
+                            "xcrun", "simctl", "bootstatus", device, "-b"
+                        ], check=True, timeout=55)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if attempt == 2:
+                            raise
+                        print("Temporary simulator is still booting; waiting for readiness", flush=True)
+            else:
+                print(f"Shared iOS {runtime['version']} Simulator: {device}", flush=True)
             subprocess.run([
                 "xcrun", "simctl", "spawn", device, str(binary)
             ], check=True, timeout=55)
         finally:
-            if device is not None:
+            if owned_device and device is not None:
                 # These commands target only the UUID created by this invocation.
                 try:
                     subprocess.run([

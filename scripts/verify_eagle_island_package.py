@@ -12,6 +12,7 @@ import uuid
 import zipfile
 import zlib
 from eagle_project_paths import app_source_path
+from eagle_simulator_fixture_device import shared_simulator
 from verify_eagle_dock_apply_flow import declaration as declaration_from_source, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
@@ -308,20 +309,24 @@ def main():
                         str(repo / PACKAGE), str(source),
                         str(repo / "scripts/verify_eagle_island_package.swift"), "-o", str(binary)], check=True, timeout=55)
         print("PASS: actual owned/public package pipeline compiles with UIKit, CryptoKit and owned ZIP implementation", flush=True)
-        device = None
+        device = shared_simulator(runtime["identifier"])
+        owned_device = device is None
         try:
-            device = str(uuid.UUID(subprocess.check_output(["xcrun", "simctl", "create", f"Eagle-Island-Package-QA-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"]], text=True, timeout=30).strip())).upper()
-            print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
-            subprocess.run(["xcrun", "simctl", "boot", device], check=True, timeout=45)
-            for attempt in range(3):
-                try:
-                    subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=55)
-                    break
-                except subprocess.TimeoutExpired:
-                    if attempt == 2: raise
+            if owned_device:
+                device = str(uuid.UUID(subprocess.check_output(["xcrun", "simctl", "create", f"Eagle-Island-Package-QA-{uuid.uuid4().hex[:8]}", device_type, runtime["identifier"]], text=True, timeout=30).strip())).upper()
+                print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
+                subprocess.run(["xcrun", "simctl", "boot", device], check=True, timeout=45)
+                for attempt in range(3):
+                    try:
+                        subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=55)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if attempt == 2: raise
+            else:
+                print(f"Shared iOS {runtime['version']} Simulator: {device}", flush=True)
             subprocess.run(["xcrun", "simctl", "spawn", device, str(binary), str(work)], check=True, timeout=55)
         finally:
-            if device:
+            if owned_device and device:
                 subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True, timeout=30)
                 subprocess.run(["xcrun", "simctl", "delete", device], check=True, timeout=30)
                 print(f"Removed temporary simulator: {device}", flush=True)

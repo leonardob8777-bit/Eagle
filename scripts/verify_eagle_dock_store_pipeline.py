@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare exact public/production Gallery stores in a disposable iOS Simulator.
+"""Compare exact public/production Gallery stores in an iOS Simulator.
 
 The public Store uses counted networking/FileManager fixture seams; the actual
 owned Store compiles unchanged and receives injected test services. The compiled
@@ -18,6 +18,8 @@ import sys
 import tempfile
 import uuid
 import zipfile
+
+from eagle_simulator_fixture_device import shared_simulator
 import zlib
 
 from eagle_project_paths import app_source_path
@@ -309,28 +311,32 @@ def main():
         if args.compile_only:
             return
         runtime, device_type = select_runtime(args.runtime_version, architecture)
-        device = None
+        device = shared_simulator(runtime["identifier"])
+        owned_device = device is None
         try:
-            created = run([
-                "xcrun", "simctl", "create", f"Eagle-Dock-Store-QA-{uuid.uuid4().hex[:8]}",
-                device_type, runtime["identifier"],
-            ]).stdout.strip()
-            device = str(uuid.UUID(created)).upper()
-            print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
-            run(["xcrun", "simctl", "boot", device])
-            for attempt in range(3):
-                try:
-                    run(["xcrun", "simctl", "bootstatus", device, "-b"])
-                    break
-                except subprocess.TimeoutExpired:
-                    if attempt == 2:
-                        raise
-                    print("Temporary simulator is still booting; waiting for readiness", flush=True)
+            if owned_device:
+                created = run([
+                    "xcrun", "simctl", "create", f"Eagle-Dock-Store-QA-{uuid.uuid4().hex[:8]}",
+                    device_type, runtime["identifier"],
+                ]).stdout.strip()
+                device = str(uuid.UUID(created)).upper()
+                print(f"Temporary iOS {runtime['version']} Simulator: {device}", flush=True)
+                run(["xcrun", "simctl", "boot", device])
+                for attempt in range(3):
+                    try:
+                        run(["xcrun", "simctl", "bootstatus", device, "-b"])
+                        break
+                    except subprocess.TimeoutExpired:
+                        if attempt == 2:
+                            raise
+                        print("Temporary simulator is still booting; waiting for readiness", flush=True)
+            else:
+                print(f"Shared iOS {runtime['version']} Simulator: {device}", flush=True)
             result = run(["xcrun", "simctl", "spawn", device, str(binary), str(work)])
             if result.stdout.strip():
                 print(result.stdout.strip(), flush=True)
         finally:
-            if device is not None:
+            if owned_device and device is not None:
                 # Both lifecycle operations target only this invocation's new UUID.
                 try:
                     subprocess.run(
