@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension CompleteStyleComponent {
-    var title: String {
+    nonisolated var title: String {
         switch self {
         case .wallpaper: return EagleLocalization.text(en: "Wallpaper", es: "Fondo")
         case .passcode: return EagleLocalization.text(en: "Passcode", es: "Código")
