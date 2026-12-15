@@ -227,6 +227,7 @@ final class CompleteStyleUndoStore {
     func commit(_ snapshot: CompleteStyleUndoSnapshot) async throws {
         try write(snapshot, to: finalURL, reserveProgress: false)
         try? fm.removeItem(at: pendingURL)
+        guard !snapshot.changedComponents.isEmpty else { return }
         do {
             try await EagleGuardianStore.shared.archive(snapshot)
             EagleGuardianStore.shared.clearArchiveIssue()
