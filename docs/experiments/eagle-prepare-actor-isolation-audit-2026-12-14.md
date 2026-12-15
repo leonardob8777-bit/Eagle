@@ -64,3 +64,41 @@ Changing these calls to asynchronous main-actor tasks alone would change when
 the native capture writes diagnostics. Those messages identify redirect,
 publication, and recovery failures, so a timing-preserving writer boundary
 must be proven before changing the production path.
+
+## Candidate correction (same day)
+
+The branch `experiment/eagle-prepare-actor-product-2026-12-14` applies the
+worker-side correction on top of the file-first `clearWithResult()` change.
+`EaglePrepareDiagnosticBridge` is installed when the app initializes its one
+global logger. It calls the logger's synchronous `nonisolated log` method,
+which uses the existing append descriptor and console writer. A missing
+installation emits an explicit bounded stderr message instead of silently
+dropping the diagnostic or creating a second file sink. `EagleApp.init`
+accesses `globallogger.capture()` before any UI-triggered Prepare can run.
+
+The mutable fields used by the nonisolated write path remain protected by
+`fileLock` and `outputWriteLock`; visible `@Published` state is still queued
+on MainActor. `log` and `appendraw` now enqueue the UI line and append under
+the same `fileLock` that guards `clearWithResult`. Thus whichever operation
+acquires the lock first determines both file and visible order. Console output
+remains after unlocking because its destination may block. The return of
+`log` proves an append attempt completed; it does not guarantee durability
+against a full disk or sudden power loss.
+
+The worker selects the boot manifest through `syskcpath(record:)` and
+`eagleBootManifestHash(in:record:)`, which receive the synchronous recorder.
+The old no-argument APIs remain for MainActor callers. `fetchkcache` is
+explicitly nonisolated because its reservation, engine capability, validation
+callback and preference invalidation all run on the existing worker. No
+admission, exploit, vnode, offset or iOS version logic changed.
+
+`verify_prepare_actor_boundary.py` compiles the historical full logger with
+actor checks and observes SIGTRAP on the worker. It then compiles the current
+full logger with actor checks and warnings as errors, confirms that the file
+append finishes before the worker returns while MainActor is blocked, checks
+one visible delivery, checks both clear/log orders and races them 150 times.
+`verify_eagle_diagnostic_logger.py`, `verify_diagnostic_reopen_identity.py`
+and `verify_boot_manifest_hash.py` also pass. The iOS arm64e Release build
+passes without the former 33 actor warnings. These are host/compiler and
+unsigned build results; device Prepare, cache capture, retry and recovery
+remain to be validated physically on admitted device/build pairs.

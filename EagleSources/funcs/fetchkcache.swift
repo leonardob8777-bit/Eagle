@@ -48,6 +48,11 @@ func syskcpath() -> String? {
     return "/private/preboot/\(hash)/System/Library/Caches/com.apple.kernelcaches/kernelcache"
 }
 
+nonisolated func syskcpath(record: (String) -> Void) -> String? {
+    guard let hash = eagleBootManifestHash(in: "/private/preboot", record: record) else { return nil }
+    return "/private/preboot/\(hash)/System/Library/Caches/com.apple.kernelcaches/kernelcache"
+}
+
 // Resolves an app-owned URL without accessing UI or mutable native state.
 // Kernelcache capture calls this from its reserved background worker.
 nonisolated func eagleKernelCachePath() -> String? {
@@ -635,7 +640,7 @@ nonisolated enum EagleKernelCachePublication {
 /// A missing engine capability fails closed. The caller retains the shared
 /// cache reservation through capture and offset resolution. The engine owns
 /// the publication receipt until the validation callback returns.
-func fetchkcache(capture: (any EagleKernelCacheCaptureAccess)?,
+nonisolated func fetchkcache(capture: (any EagleKernelCacheCaptureAccess)?,
                  reservation: UUID,
                  validatePublished: () -> Bool) -> EagleKernelCacheCaptureResult {
     guard EagleKernelCacheOperation.owns(reservation), let capture else { return .failed }

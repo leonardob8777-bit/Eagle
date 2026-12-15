@@ -28,10 +28,51 @@ PUBLIC_COMMIT = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_LOGGER_PATH = "lara/classes/Logger.swift"
 LOGGER_BRIDGE_PATH = app_source_path("classes/Logger.swift")
 OWNED_PATH = app_source_path("EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
-EXPECTED_BRIDGE = '''// Compatibility names for existing log consumers; implementation is Eagle-owned.
+EXPECTED_BRIDGE = '''import Foundation
+import Darwin
+
+// Compatibility names for existing log consumers; implementation is Eagle-owned.
 typealias Logger = EagleDiagnosticLogger
 
-let globallogger = Logger()
+/// Prepare's kernelcache worker cannot access the MainActor global. The
+/// installed logger has one nonisolated, lock-protected write entry point;
+/// every route still uses the same file descriptor and visible log state.
+nonisolated final class EaglePrepareDiagnosticBridge: @unchecked Sendable {
+    static let shared = EaglePrepareDiagnosticBridge()
+    private let lock = NSLock()
+    private var logger: EagleDiagnosticLogger?
+
+    func install(_ logger: EagleDiagnosticLogger) {
+        lock.lock()
+        self.logger = logger
+        lock.unlock()
+    }
+
+    func log(_ message: String) {
+        lock.lock()
+        let current = logger
+        lock.unlock()
+        guard let current else {
+            // A future caller may run before EagleApp.init installs the
+            // logger. Expose that bootstrap fault without opening a second
+            // file sink or crossing MainActor from this worker.
+            let bytes = Data(("(eagle.prepare.log.bootstrap) " + message + "\\n").utf8.prefix(8192))
+            bytes.withUnsafeBytes { buffer in
+                if let base = buffer.baseAddress {
+                    _ = Darwin.write(STDERR_FILENO, base, buffer.count)
+                }
+            }
+            return
+        }
+        current.log(message)
+    }
+}
+
+let globallogger: Logger = {
+    let logger = Logger()
+    EaglePrepareDiagnosticBridge.shared.install(logger)
+    return logger
+}()
 
 extension EagleDiagnosticLogger {
     convenience init() {
@@ -291,6 +332,54 @@ def project_clear_result(expected, owned):
     )
 
 
+def project_prepare_actor_boundary(expected):
+    """Permit only the reviewed synchronous worker write surface."""
+    for before, after in (
+        ("    private let outputWriteLock = NSLock()",
+         "    nonisolated private let outputWriteLock = NSLock()"),
+        ("    private var ogstdout: Int32 = -1",
+         "    nonisolated(unsafe) private var ogstdout: Int32 = -1"),
+        ("    private var logfilehandle: FileHandle?",
+         "    nonisolated(unsafe) private var logfilehandle: FileHandle?"),
+        ("    private let fileLock = NSRecursiveLock()",
+         "    nonisolated private let fileLock = NSRecursiveLock()"),
+        ("    private var lastFileSync: TimeInterval = 0",
+         "    nonisolated(unsafe) private var lastFileSync: TimeInterval = 0"),
+        ("    private let ignoredlogsubstrings = [",
+         "    nonisolated private let ignoredlogsubstrings = ["),
+        ("    func log(_ message: String) {",
+         "    /// The immediate file and console writes use their existing locks. Only\n"
+         "    /// visible state is delivered to MainActor by the queued closure.\n"
+         "    nonisolated func log(_ message: String) {"),
+        ("    private func emit(_ message: String) {",
+         "    nonisolated private func emit(_ message: String) {"),
+        ("    private func shouldignore(_ message: String) -> Bool {",
+         "    nonisolated private func shouldignore(_ message: String) -> Bool {"),
+        ("    private func isgarbageline(_ line: String) -> Bool {",
+         "    nonisolated private func isgarbageline(_ line: String) -> Bool {"),
+        ("    private func appendtofile(_ lines: [String]) {",
+         "    nonisolated private func appendtofile(_ lines: [String]) {"),
+    ):
+        expected = once(expected, before, after)
+    expected = once(
+        expected,
+        "    nonisolated func log(_ message: String) {\n        DispatchQueue.main.async {",
+        "    nonisolated func log(_ message: String) {\n"
+        "        // Queue presentation and append under one lock so clear cannot land\n"
+        "        // between them. Console output happens after unlocking: it may block.\n"
+        "        fileLock.lock()\n        DispatchQueue.main.async {",
+    )
+    expected = once(
+        expected,
+        "        appendtofile([message])\n        emit(message)",
+        "        appendtofile([message])\n        fileLock.unlock()\n        emit(message)",
+    )
+    raw = declaration(expected, "    private func appendraw(_ chunk: Data)")
+    assert "fileLock.lock()\n            DispatchQueue.main.async" in raw
+    assert "appendtofile(filtered)\n            fileLock.unlock()" in raw
+    return expected
+
+
 def project_diagnostic_paths(previous):
     expected = once(previous, '''        let source = documents.appendingPathComponent("lara.log")
         let previousSource = documents.appendingPathComponent("lara.previous.log")
@@ -425,11 +514,15 @@ def verify_sources(repo):
     previous = previous_source(repo, OWNED_PATH)
     assert previous == projected_source(public, "EagleDiagnosticLogger"), \
         "Frozen logger reference changed beyond the original ownership projection"
-    assert owned == project_clear_result(project_pinned_log_reopen(project_output_lifecycle_lock(
+    expected_logger = project_pinned_log_reopen(project_output_lifecycle_lock(
         project_utf8_log_stream(
             project_safe_log_file_access(project_file_logging(previous), owned), owned
         )
-    ), owned), owned), "Logging changed outside the counted path, safe log-file and UTF-8 framing operations"
+    ), owned)
+    expected_logger = project_clear_result(expected_logger, owned)
+    assert owned == project_prepare_actor_boundary(expected_logger), (
+        "Logging changed outside reviewed I/O and worker actor boundaries"
+    )
     assert (repo / LOGGER_BRIDGE_PATH).read_text() == EXPECTED_BRIDGE, \
         "Legacy logger alias, single global instance or default preference binding changed"
     assert all(name not in owned for name in (

@@ -52,17 +52,17 @@ class EagleDiagnosticLogger: ObservableObject {
     // Only one console write may retain a duplicated destination at a time.
     // Capture/stop never acquire this lock, so console backpressure cannot
     // block their descriptor transition.
-    private let outputWriteLock = NSLock()
-    private var ogstdout: Int32 = -1
+    nonisolated private let outputWriteLock = NSLock()
+    nonisolated(unsafe) private var ogstdout: Int32 = -1
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
-    private var logfilehandle: FileHandle?
+    nonisolated(unsafe) private var logfilehandle: FileHandle?
     // stopcapture closes the append descriptor. Reopening must return to this
     // session's file, never adopt a different regular file at the same name.
     private var pinnedLogDevice: dev_t?
     private var pinnedLogInode: ino_t?
-    private let fileLock = NSRecursiveLock()
-    private var lastFileSync: TimeInterval = 0
+    nonisolated private let fileLock = NSRecursiveLock()
+    nonisolated(unsafe) private var lastFileSync: TimeInterval = 0
 
     private func trimVisibleLogs() {
         // Both raw native lines and grouped UI messages must be bounded.
@@ -80,7 +80,7 @@ class EagleDiagnosticLogger: ObservableObject {
     }
     private let nobullshitkey: String
     private let logDirectory: URL?
-    private let ignoredlogsubstrings = [
+    nonisolated private let ignoredlogsubstrings = [
         "Faulty glyph",
         "outline detected - replacing with a space/null glyph",
         "Gesture:",
@@ -146,7 +146,12 @@ class EagleDiagnosticLogger: ObservableObject {
         setuplogfile()
     }
 
-    func log(_ message: String) {
+    /// The immediate file and console writes use their existing locks. Only
+    /// visible state is delivered to MainActor by the queued closure.
+    nonisolated func log(_ message: String) {
+        // Queue presentation and append under one lock so clear cannot land
+        // between them. Console output happens after unlocking: it may block.
+        fileLock.lock()
         DispatchQueue.main.async {
             let dividersEnabled = !UserDefaults.standard.bool(forKey: self.nobullshitkey)
             if dividersEnabled && self.pendingdivider {
@@ -181,6 +186,7 @@ class EagleDiagnosticLogger: ObservableObject {
         }
 
         appendtofile([message])
+        fileLock.unlock()
         emit(message)
     }
 
@@ -321,18 +327,20 @@ class EagleDiagnosticLogger: ObservableObject {
         rawDecodeLock.unlock()
         if !lines.isEmpty {
             let filtered = lines.filter { !shouldignore($0) }.map { String($0.prefix(8192)) }
+            fileLock.lock()
             DispatchQueue.main.async {
                 self.logs.append(contentsOf: filtered.suffix(400))
                 self.trimVisibleLogs()
             }
             appendtofile(filtered)
+            fileLock.unlock()
             for line in filtered {
                 emit(line)
             }
         }
     }
 
-    private func emit(_ message: String) {
+    nonisolated private func emit(_ message: String) {
         if shouldignore(message) { return }
         outputWriteLock.lock()
         defer { outputWriteLock.unlock() }
@@ -349,7 +357,7 @@ class EagleDiagnosticLogger: ObservableObject {
         }
     }
 
-    private func shouldignore(_ message: String) -> Bool {
+    nonisolated private func shouldignore(_ message: String) -> Bool {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return true
@@ -365,7 +373,7 @@ class EagleDiagnosticLogger: ObservableObject {
         return false
     }
 
-    private func isgarbageline(_ line: String) -> Bool {
+    nonisolated private func isgarbageline(_ line: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "0123456789-+|*.:(){}[]/\\_ \t")
         if line.unicodeScalars.allSatisfy({ allowed.contains($0) }) {
             return true
@@ -573,7 +581,7 @@ class EagleDiagnosticLogger: ObservableObject {
         _ = try? logfilehandle?.seekToEnd()
     }
 
-    private func appendtofile(_ lines: [String]) {
+    nonisolated private func appendtofile(_ lines: [String]) {
         fileLock.lock()
         defer { fileLock.unlock() }
         guard let handle = logfilehandle else { return }

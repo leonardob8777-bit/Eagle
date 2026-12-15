@@ -110,17 +110,17 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
               off_vnode_v_data != 0,
               off_namecache_nc_vp != 0,
               off_namecache_nc_child_tqe_next != 0 else {
-            globallogger.log("(fetchkcache) exploit, self proc/task, or offsets not ready")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) exploit, self proc/task, or offsets not ready")
             return .failed
         }
 
-        guard let kcpath = syskcpath() else {
-            globallogger.log("(fetchkcache) failed to get kernelcache path")
+        guard let kcpath = syskcpath(record: EaglePrepareDiagnosticBridge.shared.log) else {
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to get kernelcache path")
             return .failed
         }
 
         guard let outpath = eagleKernelCachePath() else {
-            globallogger.log("(fetchkcache) failed to get output path")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to get output path")
             return .failed
         }
 
@@ -128,10 +128,10 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         case .permitted:
             break
         case .blockedBackup:
-            globallogger.log("(fetchkcache) previous kernelcache backup requires recovery")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) previous kernelcache backup requires recovery")
             return .recoveryRequired
         case .blockedPath:
-            globallogger.log("(fetchkcache) active kernelcache path blocks capture")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) active kernelcache path blocks capture")
             return .failed
         }
 
@@ -149,14 +149,14 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
                 vn_fileredirect(fakeread, kcCString, &ogvn, &ogvd)
             }
             if !redirect {
-                globallogger.log("(fetchkcache) failed to redirect vnode")
+                EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to redirect vnode")
                 return nil
             }
             defer { vn_fileunredirect(ogvn, ogvd) }
 
             let src = open(fakeread, O_RDONLY)
             if src < 0 {
-                globallogger.log("(fetchkcache) failed to open redirected source")
+                EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to open redirected source")
                 return nil
             }
             defer { close(src) }
@@ -169,7 +169,7 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
                 to: outpath,
                 beforePublish: {
                     guard let receipt = EagleKernelCachePublication.parkExistingForCapture(at: outpath) else {
-                        globallogger.log("(fetchkcache) could not park the previous kernelcache")
+                        EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) could not park the previous kernelcache")
                         return false
                     }
                     parking = receipt
@@ -183,18 +183,18 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
                 case .complete(let bytes):
                     return bytes
                 case .sourceReadFailed:
-                    globallogger.log("(fetchkcache) failed to read kernelcache")
+                    EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to read kernelcache")
                 case .destinationWriteFailed:
-                    globallogger.log("(fetchkcache) failed to write kernelcache")
+                    EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) failed to write kernelcache")
                 case .exceededLimit:
-                    globallogger.log("(fetchkcache) kernelcache exceeds the 1 GiB capture limit")
+                    EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) kernelcache exceeds the 1 GiB capture limit")
                 }
                 return nil
             }
             return (publication, parking)
         }()
         guard let (publication, parking) = capture else {
-            globallogger.log("(fetchkcache) kernelcache capture was not published")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) kernelcache capture was not published")
             return .failed
         }
         switch EagleKernelCachePublication.finishCapture(
@@ -204,16 +204,16 @@ private nonisolated struct EagleDarkSwordKernelCacheCapture: EagleKernelCacheCap
         case .validated:
             break
         case .validatedWithBackup:
-            globallogger.log("(fetchkcache) offsets resolved; previous backup cleanup failed")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) offsets resolved; previous backup cleanup failed")
         case .notPublished:
-            globallogger.log("(fetchkcache) kernelcache capture was not published")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) kernelcache capture was not published")
             return .failed
         case .recoveryRequired:
-            globallogger.log("(fetchkcache) offset resolution or cache ownership failed; cache state requires recovery")
+            EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) offset resolution or cache ownership failed; cache state requires recovery")
             return .recoveryRequired
         }
 
-        globallogger.log("(fetchkcache) kernelcache fetched and offsets resolved")
+        EaglePrepareDiagnosticBridge.shared.log("(fetchkcache) kernelcache fetched and offsets resolved")
         return .loaded
     }
 }

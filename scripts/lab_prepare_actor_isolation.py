@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Reproduce the checked-actor hazard in the actual diagnostic log method.
+"""Reproduce the checked-actor hazard in the frozen pre-fix log method.
 
 This is a language/runtime lab, not a device or full-app test. It extracts the
-unchanged EagleDiagnosticLogger.log implementation and invokes it through the
-same nonisolated global-logger call shape as kernelcache capture.
+historical EagleDiagnosticLogger.log implementation and invokes it through the
+same nonisolated global-logger call shape as the old kernelcache capture.
+The product candidate and its green fixture are checked separately by
+verify_prepare_actor_boundary.py.
 """
 
 from pathlib import Path
@@ -14,8 +16,14 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LOGGER = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift"
-CAPTURE = ROOT / "EagleSources/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift"
+REFERENCE = "7f1e6051a82a6d033e30504ff994bbe27890949c"
+
+
+def historical_source(path: str) -> str:
+    return subprocess.run(
+        ["git", "show", f"{REFERENCE}:{path}"], cwd=ROOT,
+        check=True, capture_output=True, text=True, timeout=30,
+    ).stdout
 
 
 def declaration(source: str, marker: str) -> str:
@@ -36,8 +44,8 @@ def prevent_core_dump() -> None:
 
 
 def main() -> None:
-    logger = LOGGER.read_text()
-    capture = CAPTURE.read_text()
+    logger = historical_source("EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift")
+    capture = historical_source("EagleSources/EagleAdapters/Access/EagleDarkSwordPrepareEngine.swift")
     method = declaration(logger, "    func log(_ message: String) {")
     assert "DispatchQueue.main.async" in method
     assert "appendtofile([message])" in method and "emit(message)" in method

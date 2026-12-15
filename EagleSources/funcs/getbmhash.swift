@@ -10,7 +10,7 @@ import Foundation
 
 /// Prefer the booted manifest over the first directory returned by a
 /// recursive scan. If the marker is unavailable, retain the legacy lookup.
-private func eagleActiveBootManifestHash(at prebootPath: String) -> String? {
+nonisolated private func eagleActiveBootManifestHash(at prebootPath: String) -> String? {
     let activePath = (prebootPath as NSString).appendingPathComponent("active")
     let descriptor = activePath.withCString {
         Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -46,9 +46,11 @@ private func eagleActiveBootManifestHash(at prebootPath: String) -> String? {
     return hash
 }
 
-func getbmhash(in path: String) -> String? {
+/// The path lookup runs on the Prepare worker. Its diagnostic destination is
+/// supplied by that worker rather than reaching through a MainActor global.
+nonisolated func eagleBootManifestHash(in path: String, record: (String) -> Void) -> String? {
     if let active = eagleActiveBootManifestHash(at: path) {
-        globallogger.log("(getbmhash) active boot manifest hash found: \(active)")
+        record("(getbmhash) active boot manifest hash found: \(active)")
         return active
     }
 
@@ -56,7 +58,7 @@ func getbmhash(in path: String) -> String? {
     let regex = try! NSRegularExpression(pattern: "^[A-Fa-f0-9]{64,128}$")
 
     guard let enumerator = fm.enumerator(atPath: path) else {
-        globallogger.log("(getbmhash) failed to enumerate path: \(path)")
+        record("(getbmhash) failed to enumerate path: \(path)")
         return nil
     }
 
@@ -65,13 +67,17 @@ func getbmhash(in path: String) -> String? {
         let range = NSRange(name.startIndex..<name.endIndex, in: name)
 
         if regex.firstMatch(in: name, range: range) != nil {
-            globallogger.log("(getbmhash) matching hash found: \(name)")
+            record("(getbmhash) matching hash found: \(name)")
             return name
         }
     }
 
-    globallogger.log("(getbmhash) no matching hash found")
+    record("(getbmhash) no matching hash found")
     return nil
+}
+
+func getbmhash(in path: String) -> String? {
+    eagleBootManifestHash(in: path, record: { globallogger.log($0) })
 }
 
 func getbmhash() -> String? {
