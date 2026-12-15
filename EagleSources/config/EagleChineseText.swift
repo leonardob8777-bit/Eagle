@@ -1627,5 +1627,11 @@ nonisolated enum EagleChineseText {
         "The previous cache could not be verified as restored. Clear kernelcache data before trying again.": "无法验证先前的缓存已恢复。请先清除内核缓存数据，再重试。",
         "The selected image exceeds Card's size limits. No card was changed.": "所选图片超出卡片的大小限制。未更改任何卡片。",
         "This deletes Eagle's kernelcache data and saved offsets. You will need to fetch them again to use Eagle.": "这将删除 Eagle 的内核缓存数据及已保存的偏移量。需要重新获取后才能使用 Eagle。",
+        "A recovery point is pending. Open Guardian before continuing.": "有一个待处理的恢复点。继续之前请打开 Guardian。",
+        "Stopped because Eagle could not update Undo": "已停止，因为 Eagle 无法更新撤销备份",
+        "Card skipped": "已跳过卡片",
+        "Wallpaper skipped": "已跳过壁纸",
+        "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "撤销备份保存失败后，Eagle 已停止其余部分。请查看各部分的结果。",
+        "This recovery transaction is no longer current. Eagle kept the existing backup.": "此恢复事务已不是当前事务。Eagle 保留了现有备份。",
     ]
 }

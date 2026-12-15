@@ -1605,5 +1605,11 @@ nonisolated enum EagleRussianText {
         "The previous cache could not be verified as restored. Clear kernelcache data before trying again.": "Не удалось подтвердить восстановление прежнего кэша. Перед повторной попыткой удалите данные kernelcache.",
         "The selected image exceeds Card's size limits. No card was changed.": "Выбранное изображение превышает ограничения размера для Card. Ни одна карта не изменена.",
         "This deletes Eagle's kernelcache data and saved offsets. You will need to fetch them again to use Eagle.": "Это удалит данные kernelcache и сохранённые смещения Eagle. Чтобы пользоваться Eagle, их потребуется получить снова.",
+        "A recovery point is pending. Open Guardian before continuing.": "Есть ожидающая точка восстановления. Перед продолжением откройте Guardian.",
+        "Stopped because Eagle could not update Undo": "Остановлено: Eagle не удалось обновить резервную копию для отмены",
+        "Card skipped": "Карта пропущена",
+        "Wallpaper skipped": "Обои пропущены",
+        "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "После сбоя сохранения копии для отмены Eagle остановил оставшиеся части. Проверьте результат каждой части.",
+        "This recovery transaction is no longer current. Eagle kept the existing backup.": "Эта операция восстановления больше не является текущей. Eagle сохранил существующую резервную копию.",
     ]
 }

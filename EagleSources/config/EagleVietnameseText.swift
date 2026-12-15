@@ -1605,5 +1605,11 @@ nonisolated enum EagleVietnameseText {
         "Offsets are in use. Your edits are kept; retry after the current operation.": "Các offset đang được sử dụng. Nội dung bạn chỉnh sửa vẫn được giữ; hãy thử lại sau khi thao tác hiện tại kết thúc.",
         "Reload current values (discard edits)": "Tải lại các giá trị hiện tại (bỏ các chỉnh sửa)",
         "The isolated kernel stage was not admitted. No attempt was recorded; try again after native work finishes.": "Giai đoạn kernel riêng biệt không được cho phép chạy. Chưa ghi nhận lần thử nào; hãy thử lại sau khi tác vụ hệ thống kết thúc.",
+        "A recovery point is pending. Open Guardian before continuing.": "Có một điểm khôi phục đang chờ. Hãy mở Guardian trước khi tiếp tục.",
+        "Stopped because Eagle could not update Undo": "Đã dừng vì Eagle không thể cập nhật bản sao lưu Hoàn tác",
+        "Card skipped": "Đã bỏ qua Thẻ",
+        "Wallpaper skipped": "Đã bỏ qua Hình nền",
+        "Eagle stopped the remaining parts after an Undo save failed. Review each result.": "Eagle đã dừng các phần còn lại sau khi không thể lưu bản sao Hoàn tác. Hãy xem kết quả của từng phần.",
+        "This recovery transaction is no longer current. Eagle kept the existing backup.": "Giao dịch khôi phục này không còn là giao dịch hiện tại. Eagle đã giữ bản sao lưu hiện có.",
     ]
 }
