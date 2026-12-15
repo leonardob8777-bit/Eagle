@@ -21,6 +21,10 @@ EXCLUDED = {
     'verify_island_pulse.py': 'Requires explicit simulator.',
     'verify_dock_aura.py': 'Requires explicit simulator.',
 }
+# This gate builds 212 Swift sources twice with a cold, private module cache.
+# Running it beside other compiler fixtures caused a 180-second timeout even
+# though the same Debug and Release checks passed alone.
+SERIAL_COMPILATION = {'verify_eagle_core_module_build.py'}
 
 def check(path):
     log = OUT / (path.stem + '.log')
@@ -47,8 +51,12 @@ def main():
     if failed_names is not None:
         paths = [p for p in paths if p.name in failed_names]
     simulator = [p for p in paths if '"simctl"' in p.read_text() or "'simctl'" in p.read_text()]
+    serial_compilation = [p for p in paths if p.name in SERIAL_COMPILATION]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        results = list(pool.map(check, [p for p in paths if p not in simulator]))
+        results = list(pool.map(check, [
+            p for p in paths if p not in simulator and p not in serial_compilation
+        ]))
+    results += [check(p) for p in serial_compilation]
     results += [check(p) for p in simulator]
     report = {'results': results, 'excluded': EXCLUDED}
     (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
