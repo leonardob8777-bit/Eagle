@@ -145,6 +145,11 @@ def verify_storage_source_changes(root):
     assert declaration(current, "    func undoLastStyle()").count(
         "CompleteStyleRecoveryReads.validateLatestUndo()"
     ) == 1
+    recovery = declaration(current, "private enum CompleteStyleRecoveryReads {")
+    latest = declaration(recovery, "    static func validateLatestUndo()")
+    assert latest.count("validatedRecords()") == 1 and "loadPending()" not in latest
+    owned_discard = declaration(current, "    func discardPending(ownedBy ")
+    assert owned_discard.count("validatedRecords()") == 1 and "loadPending()" not in owned_discard
     assert "CompleteStyleRecoveryReads.validateLatestUndo()" in declaration(
         current, "    func restoreOriginals()"
     ).split("        Task {", 1)[0]

@@ -43,6 +43,8 @@ new actions and automatic clearing stop until the user resolves it in Guardian.
 `commit` also requires its own nonempty transaction ID to match Pending, or
 LastChange when Pending is absent. A late commit from an older action cannot
 replace the newer backup or remove its Pending.
+Undo and automatic cleanup decode each recovery record once per check, including
+large snapshots, before comparing transaction IDs.
 A transient storage failure can still leave an applied effect requiring manual
 recovery; the UI reports Undo unavailable rather than claiming a verified
 restore.

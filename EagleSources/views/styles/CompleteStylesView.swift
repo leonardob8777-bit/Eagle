@@ -218,8 +218,8 @@ final class CompleteStyleUndoStore {
     func discardPending(ownedBy transactionID: UUID?) {
         guard let transactionID else { return }
         do {
-            _ = try CompleteStyleRecoveryReads.validate()
-            guard try loadPending()?.transactionID == transactionID else { return }
+            let records = try CompleteStyleRecoveryReads.validatedRecords()
+            guard records.pending?.transactionID == transactionID else { return }
         } catch {
             return
         }
@@ -348,9 +348,16 @@ private final class CompletePasscodeOriginalStore {
 private enum CompleteStyleRecoveryReads {
     @discardableResult
     static func validate() throws -> CompleteStyleUndoSnapshot? {
-        let snapshot = try validateUndo()
+        try validatedRecords().final
+    }
+
+    static func validatedRecords() throws -> (
+        final: CompleteStyleUndoSnapshot?, pending: CompleteStyleUndoSnapshot?
+    ) {
+        let final = try CompleteStyleUndoStore.shared.load()
+        let pending = try CompleteStyleUndoStore.shared.loadPending()
         _ = try CompletePasscodeOriginalStore.shared.load()
-        return snapshot
+        return (final, pending)
     }
 
     static func validateUndo() throws -> CompleteStyleUndoSnapshot? {
@@ -360,10 +367,9 @@ private enum CompleteStyleRecoveryReads {
     }
 
     static func validateLatestUndo() throws -> CompleteStyleUndoSnapshot? {
-        let snapshot = try validate()
-        let pending = try CompleteStyleUndoStore.shared.loadPending()
-        try rejectUnresolvedPending(final: snapshot, pending: pending)
-        return snapshot
+        let records = try validatedRecords()
+        try rejectUnresolvedPending(final: records.final, pending: records.pending)
+        return records.final
     }
 
     static func validatePendingBeforeNewAction() throws {
@@ -373,10 +379,9 @@ private enum CompleteStyleRecoveryReads {
     }
 
     static func validateCommitOwnership(of transactionID: UUID?) throws {
-        let final = try CompleteStyleUndoStore.shared.load()
-        let pending = try CompleteStyleUndoStore.shared.loadPending()
-        _ = try CompletePasscodeOriginalStore.shared.load()
-        let owner = pending == nil ? final?.transactionID : pending?.transactionID
+        let records = try validatedRecords()
+        let owner = records.pending == nil
+            ? records.final?.transactionID : records.pending?.transactionID
         guard let transactionID,
               owner == transactionID else {
             throw EagleStyleRecoveryReadError(underlying: NSError(
