@@ -6,6 +6,11 @@ Origen: cambios sin commit de `feature/eagle-card-gallery` en
 `/Users/leonardobaptiste/.codex/worktrees/eagle-claude-visual-20261215/snapshot/`.
 La integración se hizo en una rama separada desde `3dd049e7`; el checkout
 original no se modificó.
+Una comprobación posterior confirmó que el checkout visual todavía apunta a
+`3fd52853`, su diff conserva SHA-256
+`d991808e97c3e2c581b1db3234f12b5c4b08ff476ce0260663c24a5fd46b2bd`
+y sus 12 archivos nuevos coinciden byte por byte con el snapshot. No hay un
+cambio visual posterior en ese checkout pendiente de incorporar.
 
 ## Incluido
 
