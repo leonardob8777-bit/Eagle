@@ -5,6 +5,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$PROJECT_ROOT/build"
 DERIVED_DATA="$BUILD_DIR/DerivedData"
 PRODUCT_NAME="Eagle"
+EXPECTED_BUNDLE_ID="com.leonardobaptiste.laracustom"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/private/tmp}/eagle-ipa.XXXXXX")"
 VERIFY_MATRIX_SCRIPT="$PROJECT_ROOT/scripts/verify_prepare_matrices.sh"
 VERIFY_POINTER_GUARDS_SCRIPT="$PROJECT_ROOT/scripts/verify_kernel_pointer_guards.sh"
@@ -14,11 +15,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
+require_arm64e_slice() {
+  local binary="$1"
+  local arches
+  if ! arches=$(xcrun lipo -archs "$binary"); then
+    echo "ERROR: could not inspect Mach-O architectures: $binary" >&2
+    exit 1
+  fi
+  case " $arches " in
+    *" arm64e "*) ;;
+    *)
+      echo "ERROR: missing arm64e slice in $binary (found: $arches)" >&2
+      exit 1
+      ;;
+  esac
+}
+
 mkdir -p "$BUILD_DIR"
 if [ "${EAGLE_REUSE_DERIVED_DATA:-0}" != "1" ]; then
   rm -rf "$DERIVED_DATA"
 fi
-rm -f "$BUILD_DIR/xcodebuild.log" "$BUILD_DIR/$PRODUCT_NAME.ipa"
+rm -f "$BUILD_DIR/xcodebuild.log"
 
 if [ ! -x "$VERIFY_MATRIX_SCRIPT" ]; then
   echo "ERROR: compatibility verifier is missing or not executable: $VERIFY_MATRIX_SCRIPT" >&2
@@ -50,6 +67,18 @@ if [ ! -d "$BUILT_APP" ]; then
   echo "ERROR: expected app was not produced at $BUILT_APP" >&2
   exit 1
 fi
+require_arm64e_slice "$BUILT_APP/$PRODUCT_NAME"
+
+BUILT_INFO="$BUILT_APP/Info.plist"
+APP_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$BUILT_INFO")
+APP_EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$BUILT_INFO")
+APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUILT_INFO")
+APP_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$BUILT_INFO")
+if [ "$APP_BUNDLE_ID" != "$EXPECTED_BUNDLE_ID" ] || [ "$APP_EXECUTABLE" != "$PRODUCT_NAME" ] ||
+   [ -z "$APP_VERSION" ] || [ -z "$APP_BUILD" ]; then
+  echo "ERROR: unexpected Eagle identity or empty version in built Info.plist" >&2
+  exit 1
+fi
 
 # An incremental build may retain an old Frameworks copy after the project
 # stops embedding it. Never publish a bundle that still carries or loads it.
@@ -75,7 +104,6 @@ python3 "$PROJECT_ROOT/scripts/verify_no_lara_runtime_dependency.py" --app "$BUI
 if [ -f "$BUILT_APP/Metadata.appintents/extract.actionsdata" ]; then
   INTENTS_TEMP="$STAGING_DIR/app-intents"
   mkdir -p "$INTENTS_TEMP"
-  APP_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$BUILT_APP/Info.plist")
   xcrun appintentsnltrainingprocessor \
     --extracted-metadata-path "$BUILT_APP/Metadata.appintents" \
     --infoplist-path "$BUILT_APP/Info.plist" \
@@ -89,6 +117,10 @@ PAYLOAD_DIR="$STAGING_DIR/Payload"
 PACKAGED_APP="$PAYLOAD_DIR/$PRODUCT_NAME.app"
 mkdir -p "$PAYLOAD_DIR"
 cp -R -X "$BUILT_APP" "$PACKAGED_APP"
+if ! cmp -s "$BUILT_INFO" "$PACKAGED_APP/Info.plist"; then
+  echo "ERROR: copied app Info.plist differs from the fresh build" >&2
+  exit 1
+fi
 
 # File-provider workspaces can attach Finder metadata to copied bundles. Those
 # attributes are not part of Eagle and can make downstream signing fail.
@@ -109,6 +141,7 @@ for binary in "${EMBEDDED_BINARIES[@]}"; do
     echo "ERROR: expected embedded binary was not produced: $binary" >&2
     exit 1
   fi
+  require_arm64e_slice "$binary"
   codesign --remove-signature "$binary" 2>/dev/null || true
   codesign --force --sign - --timestamp=none "$binary"
   codesign --verify --strict --verbose=2 "$binary"
@@ -123,6 +156,17 @@ codesign \
   "$PACKAGED_APP"
 codesign --verify --deep --strict --verbose=2 "$PACKAGED_APP"
 
-(cd "$STAGING_DIR" && /usr/bin/zip -qryX "$BUILD_DIR/$PRODUCT_NAME.ipa" Payload)
+STAGED_IPA="$STAGING_DIR/$PRODUCT_NAME.ipa"
+(cd "$STAGING_DIR" && /usr/bin/zip -qryX "$STAGED_IPA" Payload)
+if ! /usr/bin/unzip -tq "$STAGED_IPA"; then
+  echo "ERROR: IPA ZIP failed integrity verification" >&2
+  exit 1
+fi
+if ! /usr/bin/unzip -p "$STAGED_IPA" "Payload/$PRODUCT_NAME.app/Info.plist" |
+     cmp -s "$PACKAGED_APP/Info.plist" -; then
+  echo "ERROR: IPA does not contain the freshly packaged app identity" >&2
+  exit 1
+fi
+mv -f "$STAGED_IPA" "$BUILD_DIR/$PRODUCT_NAME.ipa"
 
 echo "Eagle IPA: $BUILD_DIR/$PRODUCT_NAME.ipa"
