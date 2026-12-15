@@ -6,9 +6,11 @@ Pass --app with a fresh device build to check its packaged files and load comman
 """
 
 import argparse
+import os
 from pathlib import Path
 import plistlib
 import re
+import stat
 import subprocess
 
 
@@ -19,11 +21,53 @@ EXISTING_BUNDLE_ID = "com.leonardobaptiste.laracustom"
 SOURCE_SUFFIXES = {".swift", ".m", ".mm", ".h", ".c"}
 OLD_MANAGER = re.compile(r"\b(?:laramgr|LaraL10n|LaraApp)\b")
 LARA_IMPORT = re.compile(r"(?:^\s*import\s+|^\s*@import\s+|#\s*(?:import|include)\s*[<\"])(?:lara|Lara)(?:[./>\";\s]|$)", re.M)
+LARA_RUNTIME_LINK = re.compile(
+    r"(?:^|[/@])(?:lib)?lara[^/\s]*(?:/|$)",
+    re.I,
+)
+MACHO_MAGICS = {
+    b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe",  # 32-bit Mach-O
+    b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",  # 64-bit Mach-O
+    b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",  # fat Mach-O
+    b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",  # fat64 Mach-O
+}
 
 
 def forbidden_file(path: Path) -> bool:
     name = path.name.lower()
-    return name in {"lara", "lara.app", "laramgr.swift"} or name.startswith("liblara.")
+    return (name in {"lara", "laramgr.swift"}
+            or name.startswith("liblara")
+            or name.startswith("lara") and name.endswith((".app", ".appex", ".framework", ".dylib")))
+
+
+def bundled_macho_files(app: Path):
+    """Inspect every regular bundle file by four magic bytes, without reading assets."""
+    root = app.resolve(strict=True)
+
+    def raise_walk_error(error):
+        raise error
+
+    for directory, subdirectories, filenames in os.walk(
+        app, followlinks=False, onerror=raise_walk_error
+    ):
+        for name in [*subdirectories, *filenames]:
+            path = Path(directory) / name
+            assert not forbidden_file(path), f"Lara component in app: {path}"
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                try:
+                    target = path.resolve(strict=True)
+                except (OSError, RuntimeError) as error:
+                    raise AssertionError(f"Broken or cyclic bundle symlink: {path}") from error
+                assert target.is_relative_to(root), f"Bundle symlink escapes app: {path} -> {target}"
+                # The target has a physical path under root, which os.walk scans.
+                continue
+            if stat.S_ISDIR(mode):
+                continue
+            assert stat.S_ISREG(mode), f"Unexpected non-file in app: {path}"
+            with path.open("rb") as stream:
+                if stream.read(4) in MACHO_MAGICS:
+                    yield path
 
 
 def verify_sources() -> None:
@@ -49,17 +93,23 @@ def verify_project() -> None:
 
 
 def verify_app(app: Path) -> None:
-    assert app.is_dir(), f"Built app missing: {app}"
+    assert app.is_dir() and not app.is_symlink(), f"Built app missing or linked: {app}"
+    binaries = list(bundled_macho_files(app))
     info = plistlib.loads((app / "Info.plist").read_bytes())
     assert info.get("CFBundleIdentifier") == EXISTING_BUNDLE_ID, \
         "Built app has a different bundle identity"
-    for path in app.rglob("*"):
-        assert not forbidden_file(path), f"Lara component in app: {path}"
-    binaries = [app / "Eagle", *app.glob("Frameworks/*.dylib")]
+    main = app / "Eagle"
+    assert main.is_file() and not main.is_symlink(), f"Missing expected binary: {main}"
+    assert main in binaries, f"Expected Mach-O executable missing: {main}"
     for binary in binaries:
-        assert binary.is_file(), f"Missing expected binary: {binary}"
         loads = subprocess.check_output(["otool", "-L", str(binary)], text=True)
-        assert "liblara" not in loads.lower(), f"Lara dynamic load command: {binary}"
+        for line in loads.splitlines():
+            # Fat Mach-O files have one non-indented header per architecture.
+            if not line[:1].isspace():
+                continue
+            install_name = line.strip().split(" (", 1)[0]
+            assert not LARA_RUNTIME_LINK.search(install_name), \
+                f"Lara dynamic load command in {binary}: {install_name}"
 
 
 def main() -> None:
