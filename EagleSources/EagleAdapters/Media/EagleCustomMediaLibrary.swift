@@ -44,7 +44,9 @@ final class EagleCustomMediaLibrary: ObservableObject {
         _ item: PhotosPickerItem,
         for surface: EagleCustomMediaSurface
     ) async throws -> EagleCustomMediaAsset {
-        guard !importInProgress else { throw EagleCustomMediaError.libraryUnavailable }
+        guard !importInProgress, loadError == nil else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
         importInProgress = true
         defer { importInProgress = false }
         let prepared = try await EagleCustomMediaImport.load(item)
@@ -58,24 +60,46 @@ final class EagleCustomMediaLibrary: ObservableObject {
                 duration: prepared.duration, for: surface
             )
         }
-        let asset = try await withTaskCancellationHandler {
-            try await worker.value
-        } onCancel: { worker.cancel() }
-        try reload()
-        return asset
+        do {
+            let asset = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: { worker.cancel() }
+            try reload()
+            return asset
+        } catch {
+            // A previously healthy index can become unreadable after this
+            // view opened. Keep the mutation's error, but publish the index
+            // failure so Import and Apply stop until the library is repaired.
+            if !(error is CancellationError) { _ = try? reload() }
+            throw error
+        }
     }
 
     func updateEdit(id: UUID, edit: EagleCustomMediaEdit) throws {
-        guard !importInProgress else { throw EagleCustomMediaError.libraryUnavailable }
-        let updated = try store.updateEdit(id: id, edit: edit)
-        items = updated
-        loadError = nil
+        guard !importInProgress, loadError == nil else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        do {
+            let updated = try store.updateEdit(id: id, edit: edit)
+            items = updated
+            loadError = nil
+        } catch {
+            _ = try? reload()
+            throw error
+        }
     }
 
     func delete(_ asset: EagleCustomMediaAsset) throws {
-        guard !importInProgress else { throw EagleCustomMediaError.libraryUnavailable }
-        items = try store.delete(id: asset.id)
-        loadError = nil
+        guard !importInProgress, loadError == nil else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        do {
+            items = try store.delete(id: asset.id)
+            loadError = nil
+        } catch {
+            _ = try? reload()
+            throw error
+        }
     }
 
     func mediaURL(for asset: EagleCustomMediaAsset) -> URL? {

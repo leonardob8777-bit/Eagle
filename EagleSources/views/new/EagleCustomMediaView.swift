@@ -242,15 +242,17 @@ struct EagleCustomMediaView: View {
 
     private var libraryRecoveryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(
-                EagleLocalization.text(
+            Label {
+                Text(EagleLocalization.text(
                     en: "Your media library could not be loaded. Eagle has not reset it.",
                     es: "No se pudo cargar tu biblioteca de medios. Eagle no la ha restablecido."
-                ),
-                systemImage: "exclamationmark.triangle.fill"
-            )
+                ))
+                .foregroundStyle(.primary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.orange)
 
             Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
                 do {

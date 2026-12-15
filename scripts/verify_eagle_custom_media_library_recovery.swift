@@ -18,14 +18,18 @@ nonisolated struct EagleCustomMediaPrepared: Sendable {
 
 enum EagleCustomMediaImport {
     static func load(_ item: PhotosPickerItem) async throws -> EagleCustomMediaPrepared {
-        throw EagleCustomMediaError.unsupportedFormat
+        EagleCustomMediaPrepared(
+            data: Data([5, 6, 7, 8]), temporaryFile: nil,
+            thumbnail: Data([0xff, 0xd8, 0xff, 0xd9]), format: .png,
+            pixelWidth: 10, pixelHeight: 10, duration: nil
+        )
     }
 }
 
 @main
 @MainActor
 enum MediaLibraryRecoveryChecks {
-    static func main() throws {
+    static func main() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("eagle-media-library-recovery-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -65,5 +69,36 @@ enum MediaLibraryRecoveryChecks {
         try library.reload()
         precondition(library.loadError == nil && library.items.map(\.id) == [asset.id],
                      "A repaired index must restore the same saved selection")
+
+        // A healthy library can become unreadable while the editor is open.
+        // Every mutating entry point must then surface the library failure,
+        // retain the original bytes and allow recovery after repair.
+        for operation in 0..<3 {
+            try Data("{later-corruption".utf8).write(to: indexURL, options: .atomic)
+            do {
+                switch operation {
+                case 0: _ = try await library.importItem(PhotosPickerItem(), for: .dock)
+                case 1: try library.updateEdit(id: asset.id, edit: .init())
+                default: try library.delete(asset)
+                }
+                preconditionFailure("Mutation succeeded with unreadable index")
+            } catch {
+                precondition(library.loadError != nil,
+                             "Mutation failed without publishing the new index error")
+            }
+            let currentIndex = try Data(contentsOf: indexURL)
+            let currentMedia = try Data(contentsOf: store.mediaURL(for: asset))
+            let currentThumbnail = try Data(contentsOf: store.thumbnailURL(for: asset))
+            precondition(currentIndex == Data("{later-corruption".utf8),
+                         "Mutation rewrote an unreadable index")
+            precondition(currentMedia == originalMedia,
+                         "Mutation changed the saved photo")
+            precondition(currentThumbnail == thumbnail,
+                         "Mutation changed the saved thumbnail")
+            try validIndex.write(to: indexURL, options: .atomic)
+            try library.reload()
+            precondition(library.loadError == nil && library.items.map(\.id) == [asset.id],
+                         "Repair did not recover the original selection")
+        }
     }
 }
