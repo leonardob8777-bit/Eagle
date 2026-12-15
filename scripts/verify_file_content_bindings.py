@@ -90,14 +90,9 @@ enum EagleFileContentServices {
     static let live = EagleFileContentAccess(
         readOutside: { EagleFileManagerAccess.live.read(at: $0, maximumSize: $1) },
         writeOutside: { EagleFileManagerAccess.live.overwrite(at: $0, data: $1) },
-        outsideFileSize: { path in EagleVFSOperationGate.withLock { vfs_filesize(path) } },
+        outsideFileSize: { path in EagleAccessManager.shared.vfssize(path: path) },
         readOutsideChunk: { path, count, offset in
-            EagleVFSOperationGate.withLock {
-                var bytes = [UInt8](repeating: 0, count: count)
-                let got = vfs_read(path, &bytes, count, off_t(offset))
-                guard got > 0, got <= count else { return nil }
-                return Data(bytes.prefix(Int(got)))
-            }
+            EagleAccessManager.shared.vfsreadChunk(path: path, count: count, offset: offset)
         }
     )
 }
@@ -136,14 +131,17 @@ nonisolated struct EagleFileContentAccess {
         return data == Data([7, 8])
     }
 }
-@MainActor func vfs_filesize(_ path: String) -> Int64 {
-    Calls.values.append("size:" + path)
-    return 42
-}
-@MainActor func vfs_read(_ path: String, _ bytes: inout [UInt8], _ count: Int, _ offset: off_t) -> Int {
-    Calls.values.append("chunk:\(path):\(count):\(offset)")
-    for index in bytes.indices { bytes[index] = UInt8(index + 1) }
-    return Calls.count
+@MainActor struct EagleAccessManager {
+    static let shared = Self()
+    func vfssize(path: String) -> Int64 {
+        Calls.values.append("size:" + path)
+        return 42
+    }
+    func vfsreadChunk(path: String, count: Int, offset: Int64) -> Data? {
+        Calls.values.append("chunk:\(path):\(count):\(offset)")
+        guard Calls.count > 0, Calls.count <= count else { return nil }
+        return Data((1...Calls.count).map(UInt8.init))
+    }
 }
 @main struct Checks {
     @MainActor static func main() {
@@ -172,7 +170,7 @@ nonisolated struct EagleFileContentAccess {
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-            str(source), str(root / app_source_path("EagleCore/Access/EagleVFSOperationGate.swift")),
+            str(source),
             str(root / app_source_path("EagleServices/Files/EagleFileContentServices.swift")),
             "-o", str(binary),
         ], check=True, timeout=55)

@@ -443,6 +443,14 @@ final class EagleAccessManager: ObservableObject {
         guard vfsready else { return -1 }
         return prepareEngine.fileSize(path: path)
     }
+
+    func vfsreadChunk(path: String, count: Int, offset: Int64) -> Data? {
+        guard vfsready, count > 0, count <= 1024 * 1024,
+              offset >= 0, offset <= Int64.max - Int64(count),
+              let data = prepareEngine.readFileChunk(path: path, count: count, offset: offset),
+              !data.isEmpty, data.count <= count else { return nil }
+        return data
+    }
     
     func vfsoverwritefromlocalpath(target: String, source: String) -> Bool {
         print("(vfs) target \(source) -> \(target)")

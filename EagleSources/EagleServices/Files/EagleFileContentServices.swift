@@ -9,14 +9,9 @@ enum EagleFileContentServices {
     static let live = EagleFileContentAccess(
         readOutside: { EagleFileManagerAccess.live.read(at: $0, maximumSize: $1) },
         writeOutside: { EagleFileManagerAccess.live.overwrite(at: $0, data: $1) },
-        outsideFileSize: { path in EagleVFSOperationGate.withLock { vfs_filesize(path) } },
+        outsideFileSize: { path in EagleAccessManager.shared.vfssize(path: path) },
         readOutsideChunk: { path, count, offset in
-            EagleVFSOperationGate.withLock {
-                var bytes = [UInt8](repeating: 0, count: count)
-                let got = vfs_read(path, &bytes, count, off_t(offset))
-                guard got > 0, got <= count else { return nil }
-                return Data(bytes.prefix(Int(got)))
-            }
+            EagleAccessManager.shared.vfsreadChunk(path: path, count: count, offset: offset)
         }
     )
 }
