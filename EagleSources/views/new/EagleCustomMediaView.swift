@@ -547,7 +547,7 @@ struct EagleCustomMediaView: View {
             .padding(16)
             .eagleCustomMediaCard(cornerRadius: 20)
         }
-        .disabled(importing || applying)
+        .disabled(importing || applying || library.loadError != nil)
     }
 
     private func signedPercent(_ value: Double) -> String {
@@ -609,6 +609,7 @@ struct EagleCustomMediaView: View {
     }
 
     private func saveEdit(_ id: UUID) {
+        guard library.loadError == nil else { return }
         do {
             try library.updateEdit(id: id, edit: draftEdit)
             status = nil
@@ -620,7 +621,7 @@ struct EagleCustomMediaView: View {
     }
 
     private func deleteSelected() {
-        guard !applying, !importing else { return }
+        guard !applying, !importing, library.loadError == nil else { return }
         guard let asset = selectedAsset else { return }
         guard !mustRestoreBeforeDeleting(asset) else {
             status = EagleLocalization.text(
