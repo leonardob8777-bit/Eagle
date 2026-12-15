@@ -1,7 +1,9 @@
 # Contrato propuesto para recibos PAC y EXC_GUARD
 
-Fecha: 15 de diciembre de 2026. Base auditada: `27470073`. Rama aislada:
-`experiment/eagle-pac-receipt-next-20261215`. **Diseño y auditoría de fuente,
+Fecha: 15 de diciembre de 2026. Sitios auditados desde `27470073`; el corte
+posterior `423f9c57` conserva `_threadList` en cuarentena sin alterar estos
+sitios. Rama aislada: `experiment/eagle-pac-receipt-next-20261215`.
+**Diseño y auditoría de fuente,
 sin cambio del motor ni aprobación de compatibilidad.**
 
 ## Estado comprobado en la fuente
