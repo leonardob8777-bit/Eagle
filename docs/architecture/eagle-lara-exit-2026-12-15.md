@@ -10,7 +10,7 @@ Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSw
 | --- | --- | --- |
 | Dependencia de ejecución | No hay árbol `lara/`, `laramgr` ni `liblara` en las fuentes de producción; Eagle incluye su propia ruta DarkSword. | Lara no necesita estar instalada para ejecutar Eagle. |
 | Origen del motor | DarkSword, VFS, sandbox, APFS y RemoteCall conservan código heredado de Lara y de otros contribuyentes. | La independencia de mantenimiento del motor aún no está terminada. Renombrar archivos no la logra. |
-| Acoplamiento nativo | El registro de Prepare selecciona solo `EagleDarkSwordPrepareEngine`. El verificador `scripts/verify_eagle_engine_native_boundary.py` cuenta 381 llamadas `ds_*` en 15 archivos fuera del núcleo y su adaptador. | Un segundo `ds_run()` aislado no sustituye todos los servicios que usa Eagle. |
+| Acoplamiento nativo | El registro de Prepare selecciona solo `EagleDarkSwordPrepareEngine`. El verificador `scripts/verify_eagle_engine_native_boundary.py` registró 381 llamadas `ds_*` en 15 archivos fuera del núcleo y su adaptador; tras aislar las cinco de `decrypt.m`, quedan 376 en 14 archivos. | Un segundo `ds_run()` aislado no sustituye todos los servicios que usa Eagle. La disminución cuenta llamadas directas, no elimina las dependencias indirectas de decrypt. |
 | Datos anteriores | Persisten claves y rutas `lara.*`, `LaraCompleteStyles`, `LaraMatches`, `larafonts` y respaldos `.DO-NOT-DELETE-lara` para abrir o restaurar datos de usuarios existentes. | Quitarlas sin migración comprobada haría perder preferencias, recursos o Restore. |
 | Identidad de instalación | `com.leonardobaptiste.laracustom` sigue siendo el identificador de la app. | Cambiarlo impediría una actualización normal y aislaría el contenedor de datos existente. |
 | Atribución | README, créditos y avisos identifican a autores y procedencia. | Es información veraz que debe preservarse mientras se distribuye código derivado. |
@@ -30,3 +30,5 @@ Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSw
 ## Criterio de cierre
 
 La independencia de mantenimiento se declarará solo cuando los consumidores usen contratos Eagle, los servicios nativos tengan implementación y procedencia sostenibles, y las pruebas físicas de funciones y Restore cubran las tuplas anunciadas. El nombre Lara puede seguir apareciendo en una clave de migración, en la identidad histórica de instalación o en la atribución; eso no significa que Eagle dependa de Lara en ejecución.
+
+`scripts/verify_no_lara_runtime_dependency.py` protege la ausencia de módulos ejecutables Lara en fuentes y en una app compilada; `scripts/build_ipa.sh` lo ejecuta antes de empaquetar. La prueba no acredita autoría independiente del código heredado.
