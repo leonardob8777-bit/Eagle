@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
-@MainActor enum EagleLocalization {
+nonisolated enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
 }
 @MainActor final class EagleGuardianStore {
@@ -44,6 +44,66 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         }
         try super.createDirectory(at: url, withIntermediateDirectories: withIntermediateDirectories, attributes: attributes)
     }
+}
+
+nonisolated final class RecoveryBackgroundFileManager: FileManager, @unchecked Sendable {
+    let entered = DispatchSemaphore(value: 0)
+    let proceed = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var didBlock = false
+    private var workerReads = 0
+
+    var observedWorkerReads: Int {
+        lock.lock(); defer { lock.unlock() }
+        return workerReads
+    }
+
+    func waitUntilEntered() { entered.wait() }
+
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        if path.contains("/LaraCompleteStyles/") && !Thread.isMainThread {
+            lock.lock()
+            workerReads += 1
+            let shouldBlock = path.hasSuffix("/LastChange.plist") && !didBlock
+            if shouldBlock { didBlock = true }
+            lock.unlock()
+            if shouldBlock {
+                entered.signal()
+                proceed.wait()
+            }
+        }
+        return try super.attributesOfItem(atPath: path)
+    }
+}
+
+nonisolated final class RecoveryCountingFileManager: FileManager, @unchecked Sendable {
+    private let lock = NSLock()
+    private var legacyAttributeReads = 0
+
+    var count: Int {
+        lock.lock(); defer { lock.unlock() }
+        return legacyAttributeReads
+    }
+
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        if path.contains("/LaraCompleteStyles/") {
+            lock.lock()
+            legacyAttributeReads += 1
+            lock.unlock()
+        }
+        return try super.attributesOfItem(atPath: path)
+    }
+}
+
+nonisolated final class RecoveryPublicationCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    func increment() { lock.lock(); value += 1; lock.unlock() }
+}
+
+nonisolated enum RecoveryAsyncFixture {
+    static let manager = RecoveryBackgroundFileManager()
 }
 
 @MainActor enum RecoveryStorageFixture {
@@ -145,6 +205,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         try run("fresh absence and lazy metadata") {
             let storage = store()
             require(try !storage.hasLastChange(), "fresh storage invented an Undo")
+            storage.prewarmLegacyImportIfPresent()
             require(try fm.contentsOfDirectory(atPath: root.path).isEmpty, "availability initialized storage")
             let target = try storage.url(for: .lastChange)
             require(target == path(.lastChange, in: current), "wrong current URL")
@@ -612,13 +673,199 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         require(try signature(legacy) == before, "actual stores changed retained legacy originals")
         print("PASS: actual stores begin/commit/save/discard/clear through production adapter retain authority and first originals")
     }
+
+    static func asyncPreparation() async throws {
+        try clean()
+        let bytes = try recordBytes(format: .xml)
+        try seed(bytes, in: legacy)
+        let manager = RecoveryAsyncFixture.manager
+        let publications = RecoveryPublicationCount()
+        let storage = EagleStyleRecoveryStorage(
+            applicationSupportDirectory: root, fileManager: manager,
+            publication: { source, destination in
+                publications.increment()
+                try EagleStyleRecoveryStorage.publishExclusively(source, to: destination)
+            }
+        )
+        storeAdapter = storage
+        storage.prewarmLegacyImportIfPresent()
+        let first = Task { try await storage.prepareInBackground() }
+        let second = Task { try await storage.prepareInBackground() }
+        await Task.detached { RecoveryAsyncFixture.manager.waitUntilEntered() }.value
+        do {
+            _ = try storage.url(for: .lastChange)
+            preconditionFailure("FAIL: synchronous URL blocked or bypassed in-flight import")
+        } catch let error as EagleStyleRecoveryReadError {
+            require((error.underlying as NSError).code == 3,
+                    "in-flight migration did not return a retryable error")
+        }
+        require(!fm.fileExists(atPath: current.path), "in-flight migration published early")
+        tagged { _ = try CompleteStyleUndoStore.shared.load() }
+        require(try Data(contentsOf: path(.lastChange, in: legacy)) == bytes[.lastChange],
+                "blocked Restore changed the legacy Undo source")
+        manager.proceed.signal()
+        try await first.value
+        try await second.value
+        require(manager.observedWorkerReads > 0,
+                "legacy import ran on the main thread")
+        require(publications.count == 1, "concurrent async preparations duplicated publication")
+        for record in Record.allCases {
+            require(try Data(contentsOf: storage.url(for: record)) == bytes[record],
+                    "async import changed a legacy record")
+            require(try Data(contentsOf: path(record, in: legacy)) == bytes[record],
+                    "async import changed its source")
+        }
+        require(try CompleteStyleUndoStore.shared.load()?.transactionID == snapshot.transactionID,
+                "Restore retry could not read the imported Undo")
+        require(try CompletePasscodeOriginalStore.shared.load()?.first?.data == original.first?.data,
+                "Restore retry could not read imported Passcode originals")
+        try CompleteStyleUndoStore.shared.clear()
+        require(try CompleteStyleUndoStore.shared.load() == nil,
+                "Restore retry could not clear validated Eagle Undo")
+        require(try Data(contentsOf: path(.lastChange, in: legacy)) == bytes[.lastChange],
+                "Restore retry changed the retained legacy Undo")
+        try noOwnedStages()
+
+        let largeSupport = root.appendingPathComponent("large-on-demand", isDirectory: true)
+        let largeLegacy = largeSupport.appendingPathComponent("LaraCompleteStyles", isDirectory: true)
+        let largeCurrent = largeSupport.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+        try fm.createDirectory(at: largeLegacy, withIntermediateDirectories: true)
+        var largeSnapshot = snapshot
+        largeSnapshot.cardFile = CompleteStyleFileSnapshot(
+            path: "/cache/card.png", data: Data(repeating: 0x7f, count: 17 * 1_024 * 1_024)
+        )
+        let largeBytes = try encode(largeSnapshot)
+        require(largeBytes.count > 16 * 1_024 * 1_024,
+                "on-demand fixture did not exceed launch budget")
+        let largeSource = largeLegacy.appendingPathComponent(Record.lastChange.rawValue)
+        try largeBytes.write(to: largeSource)
+        let largeStorage = EagleStyleRecoveryStorage(applicationSupportDirectory: largeSupport)
+        largeStorage.prewarmLegacyImportIfPresent()
+        require(!fm.fileExists(atPath: largeCurrent.path),
+                "large legacy import started during app-launch prewarm")
+        do {
+            _ = try largeStorage.url(for: .lastChange)
+            preconditionFailure("FAIL: large main-thread import blocked instead of deferring")
+        } catch let error as EagleStyleRecoveryReadError {
+            require((error.underlying as NSError).code == 3,
+                    "large first action did not receive retryable import error")
+        }
+        try await largeStorage.prepareInBackground()
+        require(try Data(contentsOf: largeCurrent.appendingPathComponent(Record.lastChange.rawValue)) == largeBytes,
+                "on-demand import changed large source bytes")
+        require(try Data(contentsOf: largeSource) == largeBytes,
+                "on-demand import changed legacy large source")
+
+        let tripleSupport = root.appendingPathComponent("three-large", isDirectory: true)
+        let tripleLegacy = tripleSupport.appendingPathComponent("LaraCompleteStyles", isDirectory: true)
+        let tripleCurrent = tripleSupport.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+        let image = Data(repeating: 0x5a, count: 9 * 1_024 * 1_024)
+        var triple = snapshot
+        triple.cardFile = CompleteStyleFileSnapshot(path: "/cache/card.png", data: image)
+        let tripleBytes: [Record: Data] = [
+            .lastChange: try encode(triple, format: .xml),
+            .pendingChange: try encode(triple),
+            .originalPasscode: try encode([
+                CompleteStyleFileSnapshot(path: "/cache/東京/0.png", data: image)
+            ])
+        ]
+        require(tripleBytes.values.allSatisfy { $0.count > 8 * 1_024 * 1_024 },
+                "three-record fixture did not exercise private scratch copies")
+        try seed(tripleBytes, in: tripleLegacy)
+        let failing = EagleStyleRecoveryStorage(applicationSupportDirectory: tripleSupport,
+                                                  publication: { _, _ in throw CocoaError(.fileWriteUnknown) })
+        do {
+            try await failing.prepareInBackground()
+            preconditionFailure("FAIL: failed three-record publication was accepted")
+        } catch is EagleStyleRecoveryReadError {}
+        require(!fm.fileExists(atPath: tripleCurrent.path),
+                "interrupted three-record migration published authority")
+        let tripleStorage = EagleStyleRecoveryStorage(applicationSupportDirectory: tripleSupport)
+        try await tripleStorage.prepareInBackground()
+        for record in Record.allCases {
+            require(try Data(contentsOf: tripleStorage.url(for: record)) == tripleBytes[record],
+                    "three-record retry changed raw legacy bytes")
+            require(try Data(contentsOf: tripleLegacy.appendingPathComponent(record.rawValue)) == tripleBytes[record],
+                    "three-record retry changed legacy source")
+        }
+        let tripleStages = try fm.contentsOfDirectory(at: tripleSupport, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix(".EagleCompleteStyles-import-") }
+        require(tripleStages.isEmpty, "three-record retry left owned stages")
+
+        let sparseSupport = root.appendingPathComponent("sparse-legacy", isDirectory: true)
+        let sparseLegacy = sparseSupport.appendingPathComponent("LaraCompleteStyles", isDirectory: true)
+        try fm.createDirectory(at: sparseLegacy, withIntermediateDirectories: true)
+        let sparse = sparseLegacy.appendingPathComponent(Record.lastChange.rawValue)
+        let descriptor = Darwin.open(sparse.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        require(descriptor >= 0, "sparse legacy fixture could not open")
+        require(Darwin.ftruncate(descriptor, 1_024 * 1_024 * 1_024 + 1) == 0,
+                "sparse legacy fixture could not size")
+        _ = Darwin.close(descriptor)
+        let sparseStorage = EagleStyleRecoveryStorage(applicationSupportDirectory: sparseSupport)
+        do {
+            try await sparseStorage.prepareInBackground()
+            preconditionFailure("FAIL: sparse oversized legacy record was imported")
+        } catch is EagleStyleRecoveryReadError {}
+        require(!fm.fileExists(atPath: sparseSupport.appendingPathComponent("EagleCompleteStyles").path),
+                "oversized sparse legacy record published authority")
+        require(try fm.attributesOfItem(atPath: sparse.path)[.size] as? Int64 ==
+                1_024 * 1_024 * 1_024 + 1, "oversized sparse legacy record changed")
+
+        let damagedSupport = root.appendingPathComponent("damaged-large", isDirectory: true)
+        let damagedLegacy = damagedSupport.appendingPathComponent("LaraCompleteStyles", isDirectory: true)
+        try fm.createDirectory(at: damagedLegacy, withIntermediateDirectories: true)
+        let damagedSource = damagedLegacy.appendingPathComponent(Record.lastChange.rawValue)
+        let damagedBytes = Data(repeating: 0, count: 17 * 1_024 * 1_024)
+        try damagedBytes.write(to: damagedSource)
+        let damagedManager = RecoveryCountingFileManager()
+        let damagedStorage = EagleStyleRecoveryStorage(
+            applicationSupportDirectory: damagedSupport, fileManager: damagedManager
+        )
+        do {
+            _ = try damagedStorage.url(for: .lastChange)
+            preconditionFailure("FAIL: damaged large source was imported on main thread")
+        } catch let error as EagleStyleRecoveryReadError {
+            require((error.underlying as NSError).code == 3,
+                    "first damaged import did not report work in progress")
+        }
+        do {
+            try await damagedStorage.prepareInBackground()
+            preconditionFailure("FAIL: damaged large source was accepted")
+        } catch is EagleStyleRecoveryReadError {}
+        let readsAfterFailure = damagedManager.count
+        do {
+            _ = try damagedStorage.url(for: .lastChange)
+            preconditionFailure("FAIL: damaged large source was accepted on retry")
+        } catch let error as EagleStyleRecoveryReadError {
+            require((error.underlying as NSError).code != 3,
+                    "persistent corruption was hidden as perpetual import in progress")
+        }
+        do {
+            try await damagedStorage.prepareInBackground()
+            preconditionFailure("FAIL: repeat damaged import was accepted")
+        } catch is EagleStyleRecoveryReadError {}
+        require(damagedManager.count == readsAfterFailure,
+                "normal Styles/Guardian checks silently restarted a failed legacy import")
+        require(!fm.fileExists(atPath: damagedSupport.appendingPathComponent("EagleCompleteStyles").path),
+                "damaged legacy source published authority")
+        require(try Data(contentsOf: damagedSource) == damagedBytes,
+                "failed background import altered damaged source evidence")
+        try largeBytes.write(to: damagedSource, options: .atomic)
+        try await damagedStorage.prepareInBackground(retry: true)
+        require(damagedManager.count > readsAfterFailure,
+                "explicit Guardian Retry did not start a new import")
+        require(try Data(contentsOf: damagedStorage.url(for: .lastChange)) == largeBytes,
+                "explicit Retry after repair did not import valid legacy bytes")
+        print("PASS: background import, blocked Restore/retry, 17 MiB on demand, three large XML, sparse/corrupt bounds")
+    }
 }
 
 @main struct VerifyRecoveryStorage {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         let mode = CommandLine.arguments[2]
         if mode == "suite" { try RecoveryStorageFixture.suite() }
         else if mode == "bounds" { try RecoveryStorageFixture.bounds() }
+        else if mode == "async-prepare" { try await RecoveryStorageFixture.asyncPreparation() }
         else if mode.hasPrefix("stores-") { try RecoveryStorageFixture.storesPhase(mode) }
         else { try RecoveryStorageFixture.phase(mode) }
     }

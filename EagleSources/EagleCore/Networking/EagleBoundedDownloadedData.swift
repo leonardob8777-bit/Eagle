@@ -288,31 +288,103 @@ nonisolated enum EagleBoundedDownloadedData {
         return data
     }
 
-    /// Preserve the low resident-memory cost of a mapped recovery snapshot
-    /// while bounding its size and retaining the caller's verified inode.
-    /// Fall back to the bounded copy when this filesystem cannot map it.
+    /// Return stable bytes from a pinned descriptor. Never map the source:
+    /// another writer can truncate that inode after fstat and cause SIGBUS
+    /// while a plist decoder or digest walks the mapping. Small files stay in
+    /// memory; large files are copied to a private, immediately unlinked inode
+    /// and only that copy is mapped. A failed copy or map never falls back to
+    /// allocating a near-1-GiB recovery record in memory.
     static func readMapped(descriptor: Int32, maximumBytes: Int) throws -> Data {
         guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0,
-              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
-              info.st_size >= 0 else { throw URLError(.cannotDecodeContentData) }
-        guard info.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
-        let expected = Int(info.st_size)
+        var before = stat()
+        guard fstat(descriptor, &before) == 0,
+              (before.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              before.st_size >= 0 else { throw URLError(.cannotDecodeContentData) }
+        guard before.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        let expected = Int(before.st_size)
         guard expected > 0 else { return Data() }
 
-        guard let mapped = Darwin.mmap(nil, expected, PROT_READ, MAP_PRIVATE, descriptor, 0),
-              mapped != MAP_FAILED else {
-            return try read(descriptor: descriptor, maximumBytes: maximumBytes)
+        let inlineLimit = 8 * 1_024 * 1_024
+        var scratch: Int32 = -1
+        if expected > inlineLimit {
+            let name = FileManager.default.temporaryDirectory
+                .appendingPathComponent("EagleStableRead-XXXXXX").path
+            var template = Array(name.utf8CString)
+            scratch = template.withUnsafeMutableBufferPointer { buffer -> Int32 in
+                guard let path = buffer.baseAddress else { return -1 }
+                return Darwin.mkstemp(path)
+            }
+            guard scratch >= 0 else { throw CocoaError(.fileReadUnknown) }
+            let scratchURL = URL(fileURLWithPath: String(cString: template))
+            let identity = EagleOwnedFileIdentity(regularFileAt: scratchURL)
+            let unlinked = template.withUnsafeBufferPointer { Darwin.unlink($0.baseAddress) }
+            guard unlinked == 0, Darwin.fcntl(scratch, F_SETFD, FD_CLOEXEC) == 0 else {
+                _ = identity?.removeIfOwned(at: scratchURL)
+                _ = Darwin.close(scratch)
+                throw CocoaError(.fileReadUnknown)
+            }
         }
+        defer { if scratch >= 0 { _ = Darwin.close(scratch) } }
+
+        var data = Data()
+        if scratch < 0 { data.reserveCapacity(expected) }
+        var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
+        var consumed = 0
+        while consumed < expected {
+            try Task.checkCancellation()
+            let amount = min(buffer.count, expected - consumed)
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.pread(descriptor, $0.baseAddress, amount, off_t(consumed))
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw CocoaError(.fileReadUnknown)
+            }
+            guard count > 0 else { throw URLError(.cannotDecodeContentData) }
+            if scratch >= 0 {
+                var written = 0
+                while written < count {
+                    try Task.checkCancellation()
+                    let result = buffer.withUnsafeBytes {
+                        Darwin.write(scratch, $0.baseAddress?.advanced(by: written), count - written)
+                    }
+                    if result < 0 {
+                        if errno == EINTR { continue }
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    guard result > 0 else { throw CocoaError(.fileWriteUnknown) }
+                    written += result
+                }
+            } else {
+                data.append(contentsOf: buffer.prefix(count))
+            }
+            consumed += count
+        }
+        var extra: UInt8 = 0
+        var extraCount: Int
+        repeat { extraCount = Darwin.pread(descriptor, &extra, 1, off_t(expected)) }
+            while extraCount < 0 && errno == EINTR
         var after = stat()
-        guard fstat(descriptor, &after) == 0,
-              after.st_size == info.st_size else {
-            _ = Darwin.munmap(mapped, expected)
-            throw URLError(.dataLengthExceedsMaximum)
+        guard extraCount == 0, fstat(descriptor, &after) == 0,
+              after.st_dev == before.st_dev, after.st_ino == before.st_ino,
+              after.st_mode == before.st_mode, after.st_nlink == before.st_nlink,
+              after.st_size == before.st_size,
+              after.st_mtimespec.tv_sec == before.st_mtimespec.tv_sec,
+              after.st_mtimespec.tv_nsec == before.st_mtimespec.tv_nsec,
+              after.st_ctimespec.tv_sec == before.st_ctimespec.tv_sec,
+              after.st_ctimespec.tv_nsec == before.st_ctimespec.tv_nsec else {
+            throw URLError(.cannotDecodeContentData)
         }
-        return Data(bytesNoCopy: mapped, count: expected, deallocator: .custom { pointer, count in
-            _ = Darwin.munmap(pointer, count)
+        guard scratch >= 0 else { return data }
+        try Task.checkCancellation()
+        var scratchInfo = stat()
+        guard Darwin.fsync(scratch) == 0,
+              Darwin.fstat(scratch, &scratchInfo) == 0,
+              scratchInfo.st_size == expected,
+              let mapped = Darwin.mmap(nil, expected, PROT_READ, MAP_PRIVATE, scratch, 0),
+              mapped != MAP_FAILED else { throw CocoaError(.fileReadUnknown) }
+        return Data(bytesNoCopy: mapped, count: expected, deallocator: .custom { pointer, length in
+            _ = Darwin.munmap(pointer, length)
         })
     }
 

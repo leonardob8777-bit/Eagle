@@ -24,7 +24,7 @@ STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
 def verify_guardian_source(root):
     source = (root / GUARDIAN).read_text()
     assert "var pendingRecovery:" not in source, "Guardian decodes Pending during view rendering"
-    refresh_pending = declaration(source, "    func refreshPending()")
+    refresh_pending = declaration(source, "    func refreshPending(retryImport: Bool = false)")
     assert "EagleGuardianIO.shared.inspectPending(at: url)" in refresh_pending
     assert "pendingInspectionID == inspectionID" in refresh_pending
     inspection = declaration(source, "    func inspectPending(at url:")

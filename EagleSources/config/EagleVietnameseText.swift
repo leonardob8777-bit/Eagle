@@ -1121,6 +1121,8 @@ nonisolated enum EagleVietnameseText {
         "The card information could not be read.": "Không đọc được thông tin thẻ.",
         "The card was updated. Restart the interface now?": "Đã cập nhật thẻ. Khởi động lại giao diện ngay?",
         "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.": "Hình ảnh chữ số gốc đã được xác minh nhưng việc dọn dẹp bản ghi khôi phục chưa hoàn tất. Hãy thử Khôi phục lại trước khi áp dụng kiểu khác.",
+        "Previous recovery data is being imported. Please retry shortly.": "Đang nhập dữ liệu khôi phục trước đây. Vui lòng thử lại sau ít phút.",
+        "Open Guardian and tap Retry after reviewing your saved recovery files.": "Sau khi kiểm tra các tệp khôi phục đã lưu, hãy mở Guardian và nhấn Thử lại.",
         "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.": "Tệp khôi phục đã lưu không thuộc bố cục hiện tại của mã khóa hoặc thẻ Wallet. Eagle giữ lại điểm khôi phục và không ghi vào tệp đó.",
         "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.": "Hình ảnh chữ số đã được khôi phục nhưng cần thử lại việc dọn dẹp bản ghi khôi phục. Eagle đã giữ lại Hoàn tác. Kết quả Thẻ và hình nền được liệt kê bên dưới.",
         "The catalog is unavailable right now. Check your connection and try again.": "Danh mục hiện không khả dụng. Hãy kiểm tra kết nối rồi thử lại.",

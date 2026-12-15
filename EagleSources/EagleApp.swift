@@ -51,6 +51,7 @@ struct EagleApp: App {
         EagleLocalization.chineseText = EagleChineseText.translate
         EagleLocalization.russianText = EagleRussianText.translate
         EagleLocalization.vietnameseText = EagleVietnameseText.translate
+        EagleStyleRecoveryStorage.shared.prewarmLegacyImportIfPresent()
         // The screens are in place from the first frame: the opening (or the welcome) reveals them.
         EagleArrival.shared.arrive()
         EagleSpectrumStyle.configureGlobalNavigationAppearance()

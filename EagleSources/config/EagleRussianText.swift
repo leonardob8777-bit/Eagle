@@ -1124,6 +1124,8 @@ nonisolated enum EagleRussianText {
         "The card information could not be read.": "Не удалось прочитать данные карты.",
         "The card was updated. Restart the interface now?": "Карта обновлена. Перезапустить интерфейс сейчас?",
         "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.": "Исходные изображения цифр проверены, но очистка записи восстановления не завершилась. Повторите восстановление, прежде чем применять другой стиль.",
+        "Previous recovery data is being imported. Please retry shortly.": "Импортируются прежние данные восстановления. Повторите попытку через некоторое время.",
+        "Open Guardian and tap Retry after reviewing your saved recovery files.": "Проверьте сохранённые файлы восстановления, затем откройте Guardian и нажмите «Повторить».",
         "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.": "Сохранённый файл восстановления не относится к текущим файлам кода доступа или карты Wallet. Eagle сохранил контрольную точку и не записал этот файл.",
         "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.": "Изображения цифр восстановлены, но очистку записи восстановления нужно повторить. Eagle сохранил возможность отмены. Результаты для карты и обоев указаны ниже.",
         "The catalog is unavailable right now. Check your connection and try again.": "Каталог сейчас недоступен. Проверьте подключение и попробуйте снова.",

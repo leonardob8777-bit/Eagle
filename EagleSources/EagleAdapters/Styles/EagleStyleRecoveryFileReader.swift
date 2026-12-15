@@ -74,6 +74,15 @@ nonisolated enum EagleStyleRecoveryFileReader {
             )
             guard directory >= 0 else { throw CocoaError(.fileReadUnknown) }
             defer { _ = Darwin.close(directory) }
+            var openedParent = stat()
+            var namedParent = stat()
+            guard Darwin.fstat(directory, &openedParent) == 0,
+                  Darwin.lstat(parent.path, &namedParent) == 0,
+                  namedParent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  namedParent.st_dev == openedParent.st_dev,
+                  namedParent.st_ino == openedParent.st_ino else {
+                throw CocoaError(.fileReadUnknown)
+            }
             let descriptor = Darwin.openat(
                 directory, url.lastPathComponent,
                 O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
@@ -97,9 +106,35 @@ nonisolated enum EagleStyleRecoveryFileReader {
                length.int64Value != info.st_size {
                 throw CocoaError(.fileReadUnknown)
             }
-            return try EagleBoundedDownloadedData.readMapped(
+            let data = try EagleBoundedDownloadedData.readMapped(
                 descriptor: descriptor, maximumBytes: maximumRecoveryBytes
             )
+            var after = stat()
+            var named = stat()
+            var currentParent = stat()
+            guard Darwin.fstat(descriptor, &after) == 0,
+                  Darwin.fstatat(directory, url.lastPathComponent, &named, AT_SYMLINK_NOFOLLOW) == 0,
+                  Darwin.lstat(parent.path, &currentParent) == 0,
+                  after.st_dev == info.st_dev, after.st_ino == info.st_ino,
+                  after.st_mode == info.st_mode, after.st_nlink == info.st_nlink,
+                  after.st_size == info.st_size,
+                  after.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec,
+                  after.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec,
+                  after.st_ctimespec.tv_sec == info.st_ctimespec.tv_sec,
+                  after.st_ctimespec.tv_nsec == info.st_ctimespec.tv_nsec,
+                  named.st_dev == info.st_dev, named.st_ino == info.st_ino,
+                  named.st_mode == info.st_mode, named.st_nlink == info.st_nlink,
+                  named.st_size == info.st_size,
+                  named.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec,
+                  named.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec,
+                  named.st_ctimespec.tv_sec == info.st_ctimespec.tv_sec,
+                  named.st_ctimespec.tv_nsec == info.st_ctimespec.tv_nsec,
+                  currentParent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  currentParent.st_dev == openedParent.st_dev,
+                  currentParent.st_ino == openedParent.st_ino else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return data
         } catch {
             throw EagleStyleRecoveryReadError(underlying: error)
         }

@@ -10,6 +10,23 @@ from verify_eagle_core_module_build import declaration
 
 def main():
     root = Path(__file__).resolve().parents[1]
+    guardian = (root / app_source_path("views/system/EagleSystemView.swift")).read_text()
+    refresh_pending = declaration(guardian, "    func refreshPending(retryImport: Bool = false)")
+    assert refresh_pending.index("pendingStatus = .checking") < refresh_pending.index(
+        "try await EagleStyleRecoveryStorage.shared.prepareInBackground(retry: retryImport)"
+    ) < refresh_pending.index("EagleGuardianIO.shared.inspectPending(at: url)"), \
+        "Guardian reports absence or inspects Pending before legacy import completes"
+    assert "guardian.refreshPending(retryImport: true)" in guardian, \
+        "Guardian lacks explicit Retry for a cached legacy import failure"
+    storage = (root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryStorage.swift")).read_text()
+    assert "if !retry, let backgroundFailure { throw backgroundFailure }" in storage, \
+        "a cached failure can be erased by an implicit background attempt"
+    assert "throw failureWithRetryInstruction(failure)" in storage, \
+        "Styles error omits the Guardian Retry path"
+    app = (root / "EagleSources/EagleApp.swift").read_text()
+    assert app.index("EagleLocalization.vietnameseText =") < app.index(
+        "EagleStyleRecoveryStorage.shared.prewarmLegacyImportIfPresent()"
+    ), "legacy prewarm did not start early after translation setup"
     sources = [
         app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift"),
         app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
@@ -44,6 +61,7 @@ def main():
         scratch = work / "files"
         scratch.mkdir()
         subprocess.run([str(binary), str(scratch), "suite"], check=True, timeout=60)
+        subprocess.run([str(binary), str(scratch), "async-prepare"], check=True, timeout=60)
         for phase in ("stores-success", "stores-failure", "seed", "clear", "reopen"):
             subprocess.run([str(binary), str(scratch), phase], check=True, timeout=30)
         for seed, reopen in (("stale-seed", "stale-reopen"), ("same-seed", "same-reopen")):

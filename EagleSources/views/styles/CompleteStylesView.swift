@@ -3074,7 +3074,23 @@ enum CompleteWallpaperStyleEngine {
         let data = try mapped
             ? EagleBoundedDownloadedData.readMapped(descriptor: descriptor, maximumBytes: maximumBytes)
             : EagleBoundedDownloadedData.read(descriptor: descriptor, maximumBytes: maximumBytes)
-        guard data.count == expectedBytes else { throw EagleGuardianError.unsafeSnapshot }
+        var after = stat()
+        var named = stat()
+        var absolute = stat()
+        guard data.count == expectedBytes,
+              Darwin.fstat(descriptor, &after) == 0,
+              String(leaf).withCString({ Darwin.fstatat(directory, $0, &named, AT_SYMLINK_NOFOLLOW) }) == 0,
+              Darwin.lstat(canonical, &absolute) == 0,
+              hasNoSymbolicLinkComponents(canonical, leaf: .regularFile),
+              [after, named, absolute].allSatisfy({ candidate in
+                  (candidate.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) &&
+                  candidate.st_dev == opened.st_dev && candidate.st_ino == opened.st_ino &&
+                  candidate.st_size == opened.st_size &&
+                  candidate.st_mtimespec.tv_sec == opened.st_mtimespec.tv_sec &&
+                  candidate.st_mtimespec.tv_nsec == opened.st_mtimespec.tv_nsec &&
+                  candidate.st_ctimespec.tv_sec == opened.st_ctimespec.tv_sec &&
+                  candidate.st_ctimespec.tv_nsec == opened.st_ctimespec.tv_nsec
+              }) else { throw EagleGuardianError.unsafeSnapshot }
         return data
     }
 

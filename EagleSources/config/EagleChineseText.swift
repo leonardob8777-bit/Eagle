@@ -1146,6 +1146,8 @@ nonisolated enum EagleChineseText {
         "The card information could not be read.": "无法读取卡片信息。",
         "The card was updated. Restart the interface now?": "卡片已更新，现在重启界面吗？",
         "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.": "原始数字图像已通过验证，但恢复记录尚未清理完毕。请先重试恢复，再应用其他样式。",
+        "Previous recovery data is being imported. Please retry shortly.": "正在导入之前的恢复数据。请稍后重试。",
+        "Open Guardian and tap Retry after reviewing your saved recovery files.": "检查已保存的恢复文件后，打开 Guardian 并点按“重试”。",
         "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.": "保存的恢复文件不属于当前密码或 Wallet 卡片布局。Eagle 已保留恢复点，且未写入该文件。",
         "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.": "数字图像已恢复，但恢复记录的清理需要重试。Eagle 已保留“撤销”。卡片和壁纸的结果列在下方。",
         "The catalog is unavailable right now. Check your connection and try again.": "目录暂时不可用，请检查网络后重试。",

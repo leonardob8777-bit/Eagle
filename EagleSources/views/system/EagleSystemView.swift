@@ -685,20 +685,23 @@ final class EagleGuardianStore: ObservableObject {
         refresh()
     }
 
-    func refreshPending() {
+    func refreshPending(retryImport: Bool = false) {
         pendingInspectionTask?.cancel()
         let inspectionID = UUID()
         pendingInspectionID = inspectionID
-        let url: URL
-        do {
-            url = try EagleStyleRecoveryStorage.shared.url(for: .pendingChange)
-        } catch {
-            pendingStatus = .failure(error.localizedDescription)
-            return
-        }
         pendingStatus = .checking
         pendingInspectionTask = Task {
-            let status = await EagleGuardianIO.shared.inspectPending(at: url)
+            let status: EagleGuardianPendingStatus
+            do {
+                try await EagleStyleRecoveryStorage.shared.prepareInBackground(retry: retryImport)
+                try Task.checkCancellation()
+                let url = try EagleStyleRecoveryStorage.shared.url(for: .pendingChange)
+                status = await EagleGuardianIO.shared.inspectPending(at: url)
+            } catch is CancellationError {
+                return
+            } catch {
+                status = .failure(error.localizedDescription)
+            }
             guard !Task.isCancelled, pendingInspectionID == inspectionID else { return }
             pendingStatus = status
             pendingInspectionTask = nil
@@ -2573,6 +2576,10 @@ struct EagleGuardianView: View {
                             .font(.headline)
                             .foregroundStyle(.orange)
                         Text(issue).font(.subheadline).foregroundStyle(.secondary)
+                        Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
+                            guardian.refreshPending(retryImport: true)
+                        }
+                        .buttonStyle(.bordered)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
