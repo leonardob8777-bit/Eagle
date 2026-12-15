@@ -41,6 +41,7 @@ actor ControlledDownloads {
     func count() -> Int { waiting.count }
     func requestedURL(_ index: Int) -> URL { urls[index] }
     func fail(_ index: Int) { waiting[index].resume(throwing: URLError(.cannotConnectToHost)) }
+    func finish(_ index: Int, with file: URL) { waiting[index].resume(returning: file) }
 }
 
 func waitForCatalog(_ catalog: ControlledCatalog, _ count: Int) async throws {
@@ -84,6 +85,7 @@ func waitForDownloads(_ downloads: ControlledDownloads, _ count: Int) async thro
         await catalog.finish(1, with: new)
         await second.value
         precondition(store.repos.first?.data?.name == "New")
+        precondition(store.repos.first?.data?.repositoryURL == settings.defaultURL)
         await catalog.finish(0, with: old)
         await first.value
         precondition(store.repos.first?.data?.name == "New", "An obsolete response replaced the latest catalog")
@@ -205,6 +207,76 @@ func waitForDownloads(_ downloads: ControlledDownloads, _ count: Int) async thro
         await downloads.fail(5)
         await delayedB.value
         precondition(twins.repos[0].error == nil, "Removed B's late failure marked A")
+
+        // A successful download may also finish after its repository was
+        // removed. It must not publish a stale file into the shared cache.
+        let removableURL = "https://example.test/removable-\(nonce).json"
+        let removableSettings = EagleFontRepositorySettings(
+            preferencesKey: "removable", defaultURL: urlA
+        )
+        removableSettings.save([urlA, removableURL], to: defaults)
+        let downloadedFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eagle-font-stale-\(nonce).ttc")
+        let staleTransport = EagleFontRepositoryTransport(
+            catalogData: { _ in Data() },
+            downloadedFile: { url in try await downloads.download(url) },
+            validateFile: { file, _ in
+                guard file == downloadedFile else { throw URLError(.cannotDecodeContentData) }
+            }
+        )
+        var published: [String] = []
+        let removable = EagleFontRepositoryStore(
+            settings: removableSettings, defaults: defaults, transport: staleTransport,
+            publishDownloadedFile: { source, destination in
+                precondition(FileManager.default.fileExists(atPath: source.path))
+                published.append(destination.lastPathComponent)
+            }
+        )
+        var removableRepo = bRepo
+        removableRepo.repositoryURL = removableURL
+        let valid = Task { await removable.dlemoji(bEmoji, repo: removableRepo) }
+        try await waitForDownloads(downloads, 7)
+        try Data("valid".utf8).write(to: downloadedFile)
+        await downloads.finish(6, with: downloadedFile)
+        await valid.value
+        precondition(published == [URL(string: bEmoji.url)!.lastPathComponent],
+                     "A current repository download was not published")
+        precondition(!FileManager.default.fileExists(atPath: downloadedFile.path),
+                     "Validated temporary file was retained")
+
+        let stale = Task { await removable.dlemoji(bEmoji, repo: removableRepo) }
+        try await waitForDownloads(downloads, 8)
+        removable.removerepo(removableURL)
+        try Data("stale".utf8).write(to: downloadedFile)
+        await downloads.finish(7, with: downloadedFile)
+        await stale.value
+        precondition(published.count == 1,
+                     "A removed repository published its completed download")
+        precondition(!FileManager.default.fileExists(atPath: downloadedFile.path),
+                     "Stale temporary file was retained")
+        // Removing and immediately restoring the default URL still changes
+        // its epoch. A font from before that removal must be discarded.
+        let fontSettings = EagleFontRepositorySettings(
+            preferencesKey: "removable-font", defaultURL: removableURL
+        )
+        let fontStore = EagleFontRepositoryStore(
+            settings: fontSettings, defaults: defaults, transport: staleTransport,
+            publishDownloadedFile: { source, destination in
+                precondition(FileManager.default.fileExists(atPath: source.path))
+                published.append(destination.lastPathComponent)
+            }
+        )
+        var oldFontRepo = repo
+        oldFontRepo.repositoryURL = removableURL
+        let staleFont = Task { await fontStore.dlfont(font, repo: oldFontRepo) }
+        try await waitForDownloads(downloads, 9)
+        fontStore.removerepo(removableURL)
+        try Data("stale font".utf8).write(to: downloadedFile)
+        await downloads.finish(8, with: downloadedFile)
+        await staleFont.value
+        precondition(published.count == 1 &&
+                     !FileManager.default.fileExists(atPath: downloadedFile.path),
+                     "A removed and re-added URL published its old font download")
         print("PASS: latest catalog, destination gate, shared-URL busy state and exact repository errors")
     }
 }

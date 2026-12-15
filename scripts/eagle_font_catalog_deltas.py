@@ -91,6 +91,14 @@ def project_catalog_store(source):
 
 def assert_catalog_store_boundary(current, projected):
     """Keep catalog/model/cache policy exact around the async stability changes."""
+    # The Store stamps its own source URL after decoding. A catalog cannot
+    # supply this provenance through JSON; compare the remaining model exactly.
+    current = once(current,
+        '\t\t// Set by the Store after fetching; never accepted from catalog JSON.\n'
+        '\t\tvar repositoryURL: String?\n', '')
+    current = once(current, '\t\trepositoryURL = nil\n', '')
+    current = once(current,
+        '    private let publishDownloadedFile: (URL, URL) throws -> Void\n', '')
     property_anchor = '    private var pendingdownload: Set<String> = []\n'
     decode_anchor = '    private func fetchrepo('
     assert current.count(property_anchor) == projected.count(property_anchor) == 1
@@ -98,7 +106,13 @@ def assert_catalog_store_boundary(current, projected):
         projected[:projected.index(property_anchor) + len(property_anchor)], \
         'Font catalog model, cache paths or validation policy changed'
     assert current.count(decode_anchor) == projected.count(decode_anchor) == 1
-    assert current[current.index(decode_anchor):] == projected[projected.index(decode_anchor):], \
+    expected_decode = projected[projected.index(decode_anchor):]
+    actual_decode = current[current.index(decode_anchor):]
+    actual_decode = once(actual_decode,
+        '        var repo = try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)\n'
+        '        repo.repositoryURL = urlString\n        return repo',
+        '        return try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)')
+    assert actual_decode == expected_decode, \
         'Font repository decoder or fetch changed'
     assert 'guard generation == refreshGeneration else { continue }' in current
     assert 'activeDownloadPaths.insert(destination)' in current

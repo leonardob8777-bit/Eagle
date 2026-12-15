@@ -24,6 +24,8 @@ struct EagleFontRepoState: Identifiable {
 	    let icon: String?
 	    let fonts: [EagleFontRepoAsset]
 	    let emojis: [EagleFontRepoAsset]
+		// Set by the Store after fetching; never accepted from catalog JSON.
+		var repositoryURL: String?
 
 	    enum CodingKeys: String, CodingKey {
 	        case name = "repo_name"
@@ -43,6 +45,7 @@ struct EagleFontRepoState: Identifiable {
 	        emojis = try container.decodeIfPresent([EagleFontRepoAsset].self, forKey: .emojis)
 	            ?? container.decodeIfPresent([EagleFontRepoAsset].self, forKey: .emoji)
 	            ?? []
+		repositoryURL = nil
 	    }
 	}
 
@@ -98,9 +101,11 @@ final class EagleFontRepositoryStore: ObservableObject {
     private let settings: EagleFontRepositorySettings
     private let defaults: UserDefaults
     private let transport: EagleFontRepositoryTransport
+    private let publishDownloadedFile: (URL, URL) throws -> Void
     private var repourls: [String]
     private var pendingdownload: Set<String> = []
     private var refreshGeneration = 0
+    private var repositoryRemovalEpochs: [String: UInt64] = [:]
     private var activeDownloadPaths: Set<String> = []
     private var downloadURLCounts: [String: Int] = [:]
 
@@ -121,11 +126,20 @@ final class EagleFontRepositoryStore: ObservableObject {
     init(
         settings: EagleFontRepositorySettings = .current,
         defaults: UserDefaults = .standard,
-        transport: EagleFontRepositoryTransport = .live
+        transport: EagleFontRepositoryTransport = .live,
+        publishDownloadedFile: @escaping (URL, URL) throws -> Void = { source, destination in
+            let fm = FileManager.default
+            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            try fm.moveItem(at: source, to: destination)
+        }
     ) {
         self.settings = settings
         self.defaults = defaults
         self.transport = transport
+        self.publishDownloadedFile = publishDownloadedFile
         self.repourls = settings.load(from: defaults)
     }
 
@@ -185,6 +199,7 @@ final class EagleFontRepositoryStore: ObservableObject {
 
     func removerepo(_ url: String) {
         repourls.removeAll { $0 == url }
+        repositoryRemovalEpochs[url, default: 0] &+= 1
         if repourls.isEmpty {
             repourls = [settings.defaultURL]
         }
@@ -198,11 +213,22 @@ final class EagleFontRepositoryStore: ObservableObject {
     }
 
     func dlallfonts(for repoURL: String, repo: EagleFontRepoData? = nil) async {
-        let repoData = repo ?? repos.first(where: { $0.url == repoURL })?.data
-        guard let repoData else { return }
+        guard var repoData = repo ?? repos.first(where: { $0.url == repoURL })?.data else { return }
+        repoData.repositoryURL = repoURL
         for font in repoData.fonts {
             await dlfont(font, repo: repoData)
         }
+    }
+
+    private func downloadEpoch(for repo: EagleFontRepoData) -> (url: String, epoch: UInt64)? {
+        guard let url = repo.repositoryURL else { return nil }
+        return (url, repositoryRemovalEpochs[url, default: 0])
+    }
+
+    private func mayPublishDownload(_ epoch: (url: String, epoch: UInt64)?) -> Bool {
+        guard let epoch else { return true }
+        return repourls.contains(epoch.url) &&
+            repositoryRemovalEpochs[epoch.url, default: 0] == epoch.epoch
     }
 
     func ensurerepofontsdownloaded(_ repo: EagleFontRepoData, generation: Int? = nil) async {
@@ -215,10 +241,12 @@ final class EagleFontRepositoryStore: ObservableObject {
     }
 
     func dlfont(_ font: EagleFontRepoAsset, repo: EagleFontRepoData) async {
+        let epoch = downloadEpoch(for: repo)
+        guard mayPublishDownload(epoch) else { return }
         guard let destination = localfonturl(repo: repo, font: font)?.standardizedFileURL.path,
               beginDownload(font.url, destination: destination) else { return }
         defer { endDownload(font.url, destination: destination) }
-        await downloadFont(font, repo: repo)
+        await downloadFont(font, repo: repo, epoch: epoch)
     }
 
     @MainActor
@@ -272,7 +300,10 @@ final class EagleFontRepositoryStore: ObservableObject {
         }
     }
 
-    private func downloadFont(_ font: EagleFontRepoAsset, repo: EagleFontRepoData) async {
+    private func downloadFont(
+        _ font: EagleFontRepoAsset, repo: EagleFontRepoData,
+        epoch: (url: String, epoch: UInt64)?
+    ) async {
         guard let remoteurl = URL(string: font.url) else { return }
         guard let localurl = localfonturl(repo: repo, font: font) else { return }
         if isValidFont(at: localurl, for: font) { return }
@@ -281,13 +312,10 @@ final class EagleFontRepositoryStore: ObservableObject {
         do {
             let tempurl = try await transport.download(remoteurl)
             defer { try? FileManager.default.removeItem(at: tempurl) }
+            guard mayPublishDownload(epoch) else { return }
             try transport.validateFile(tempurl, remoteurl)
-            let fm = FileManager.default
-            try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: localurl.path) {
-                try fm.removeItem(at: localurl)
-            }
-            try fm.moveItem(at: tempurl, to: localurl)
+            guard mayPublishDownload(epoch) else { return }
+            try publishDownloadedFile(tempurl, localurl)
         } catch {
             await MainActor.run {
                 recordDownloadFailure(error, in: originalRepositories,
@@ -297,13 +325,18 @@ final class EagleFontRepositoryStore: ObservableObject {
     }
 
     func dlemoji(_ emoji: EagleFontRepoAsset, repo: EagleFontRepoData) async {
+        let epoch = downloadEpoch(for: repo)
+        guard mayPublishDownload(epoch) else { return }
         guard let destination = localemojiurl(repo: repo, emoji: emoji)?.standardizedFileURL.path,
               beginDownload(emoji.url, destination: destination) else { return }
         defer { endDownload(emoji.url, destination: destination) }
-        await downloadEmoji(emoji, repo: repo)
+        await downloadEmoji(emoji, repo: repo, epoch: epoch)
     }
 
-    private func downloadEmoji(_ emoji: EagleFontRepoAsset, repo: EagleFontRepoData) async {
+    private func downloadEmoji(
+        _ emoji: EagleFontRepoAsset, repo: EagleFontRepoData,
+        epoch: (url: String, epoch: UInt64)?
+    ) async {
         guard let remoteurl = URL(string: emoji.url) else { return }
         guard let localurl = localemojiurl(repo: repo, emoji: emoji) else { return }
         if isValidFont(at: localurl, for: emoji) { return }
@@ -312,13 +345,10 @@ final class EagleFontRepositoryStore: ObservableObject {
         do {
             let tempurl = try await transport.download(remoteurl)
             defer { try? FileManager.default.removeItem(at: tempurl) }
+            guard mayPublishDownload(epoch) else { return }
             try transport.validateFile(tempurl, remoteurl)
-            let fm = FileManager.default
-            try fm.createDirectory(at: localurl.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: localurl.path) {
-                try fm.removeItem(at: localurl)
-            }
-            try fm.moveItem(at: tempurl, to: localurl)
+            guard mayPublishDownload(epoch) else { return }
+            try publishDownloadedFile(tempurl, localurl)
         } catch {
             await MainActor.run {
                 recordDownloadFailure(error, in: originalRepositories,
@@ -332,6 +362,8 @@ final class EagleFontRepositoryStore: ObservableObject {
             throw URLError(.badURL)
         }
         let repodata = try await transport.fetch(repourl)
-        return try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)
+        var repo = try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)
+        repo.repositoryURL = urlString
+        return repo
     }
 }

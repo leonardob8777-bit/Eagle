@@ -92,10 +92,17 @@ expected_downloads = font_store(expected_downloads)
 actual_downloads = service[service.index(download_start):]
 ensure_start = '    func ensurerepofontsdownloaded('
 decode_start = '    private func fetchrepo('
-assert expected_downloads[:expected_downloads.index(ensure_start)] == \
-    actual_downloads[:actual_downloads.index(ensure_start)], 'Bulk font enumeration changed'
-assert expected_downloads[expected_downloads.index(decode_start):] == \
-    actual_downloads[actual_downloads.index(decode_start):], 'Repository decoding changed'
+# The source-URL provenance and publication gate are covered by the actor
+# fixture. Preserve the independent bulk enumeration and decoder boundaries.
+assert 'for font in repoData.fonts {\n            await dlfont(font, repo: repoData)' in actual_downloads
+assert 'repoData.repositoryURL = repoURL' in actual_downloads
+expected_fetch = expected_downloads[expected_downloads.index(decode_start):]
+actual_fetch = actual_downloads[actual_downloads.index(decode_start):]
+assert actual_fetch == expected_fetch.replace(
+    '        return try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)',
+    '        var repo = try JSONDecoder().decode(EagleFontRepoData.self, from: repodata)\n'
+    '        repo.repositoryURL = urlString\n        return repo',
+), 'Repository decoding changed beyond source provenance'
 # Download admission and stale-response handling intentionally changed. Keep
 # the source boundary focused on their contracts; the controlled concurrency
 # fixture exercises the actual order of competing requests.
@@ -113,7 +120,9 @@ assert 'await dlfont(font, repo: repo)' in service
 for helper in ('downloadFont', 'downloadEmoji'):
     body = service.split(f'private func {helper}(', 1)[1].split('\n    }', 1)[0]
     assert body.index('try transport.validateFile(tempurl, remoteurl)') < \
-        body.index('try fm.moveItem(at: tempurl, to: localurl)')
+        body.index('try publishDownloadedFile(tempurl, localurl)')
+    assert body.index('guard mayPublishDownload(epoch) else { return }') < \
+        body.index('try publishDownloadedFile(tempurl, localurl)')
 assert all(name not in service for name in ('laramgr', 'EagleAccessManager', 'DarkSword', 'RemoteCall', 'SwiftUI'))
 print('PASS: repository screen, enumeration and decoding parity; guarded download contract', flush=True)
 
