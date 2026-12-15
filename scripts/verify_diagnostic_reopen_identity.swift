@@ -21,8 +21,11 @@ import Darwin
 
     static func main() throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let mode = CommandLine.arguments[2]
         let manager = FileManager.default
 
+        switch mode {
+        case "normal":
         let normal = try makeDirectory(root, "normal")
         let normalLog = EagleDiagnosticLogger(
             disableLogDividersKey: "test.diagnostic.reopen", logDirectory: normal
@@ -65,6 +68,7 @@ import Darwin
         precondition(originalIdentity == reopenedIdentity,
                      "same-name reopen changed the log inode")
 
+        case "rotated":
         let rotated = try makeDirectory(root, "rotated")
         let rotatedCurrent = rotated.appendingPathComponent("eagle.log")
         try Data("prior session\n".utf8).write(to: rotatedCurrent)
@@ -84,6 +88,7 @@ import Darwin
         precondition(afterRotationText.contains("after-rotation-reopen\n"),
                      "startup rotation blocked capture reopen")
 
+        case "replaced":
         let replaced = try makeDirectory(root, "replaced")
         let logger = EagleDiagnosticLogger(
             disableLogDividersKey: "test.diagnostic.reopen", logDirectory: replaced
@@ -117,9 +122,13 @@ import Darwin
         logger.flushToDisk()
         logger.stopcapture()
         let restoredText = try text(visible)
-        precondition(restoredText.contains("restored-own-inode\n"),
-                     "the original inode could not reopen after restoration")
+        // A path replacement quarantines the process sink. Restoring the old
+        // name later cannot prove no intervening writer touched that inode.
+        precondition(restoredText == retained &&
+                     !restoredText.contains("restored-own-inode\n"),
+                     "a quarantined sink resumed writing after pathname restoration")
 
+        case "recovered":
         let recovered = try makeDirectory(root, "recovered")
         let recoveredCurrent = recovered.appendingPathComponent("eagle.log")
         let unrelated = recovered.appendingPathComponent("unrelated.txt")
@@ -160,6 +169,9 @@ import Darwin
         let replacementText = try text(recoveredCurrent)
         precondition(replacementText == "new unrelated occupant\n",
                      "a recovered logger adopted the next pathname occupant")
-        print("PASS: rotation, same-inode reopen, initial recovery, and replacement rejection")
+        default:
+            preconditionFailure("unknown diagnostic reopen mode")
+        }
+        print("PASS: diagnostic reopen \(mode)")
     }
 }

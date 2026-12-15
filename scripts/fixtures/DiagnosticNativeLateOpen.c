@@ -2,7 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-// Characterization of the actual helper used by darksword.m and utils.m.
+// Characterization of the legacy late-open helper. Production native writers
+// now use EagleDiagnosticSink; keep this to show why they must not revert.
 // The caller prepares an old inode at argv[2] and a replacement at argv[1].
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
@@ -16,6 +17,6 @@ int main(int argc, char **argv) {
     if (write(fd, line, strlen(line)) != (ssize_t)strlen(line)) return 7;
     if (close(fd) != 0) return 8;
     if (opened.st_dev != current.st_dev || opened.st_ino != current.st_ino) return 9;
-    puts("OBSERVED: native late open adopted the replacement inode");
+    puts("LEGACY CHARACTERIZED: native late open adopted the replacement inode");
     return 0;
 }

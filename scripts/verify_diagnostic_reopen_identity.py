@@ -13,17 +13,29 @@ FILES = ROOT / "EagleSources/EagleAdapters/Diagnostics/EagleLogFiles.swift"
 FIXTURE = ROOT / "scripts/verify_diagnostic_reopen_identity.swift"
 NATIVE = ROOT / "scripts/fixtures/DiagnosticNativeLateOpen.c"
 NATIVE_HEADERS = ROOT / "EagleSources/EagleServices/Diagnostics"
+SINK = NATIVE_HEADERS / "EagleDiagnosticSink.c"
+SINK_HEADER = NATIVE_HEADERS / "EagleDiagnosticSink.h"
 
 
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="eagle-diagnostic-reopen-") as temp:
         binary = Path(temp) / "reopen-check"
+        sink_object = Path(temp) / "sink.o"
+        subprocess.run([
+            "xcrun", "clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
+            "-c", str(SINK), "-o", str(sink_object),
+        ], cwd=ROOT, check=True, timeout=30)
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
-            "-parse-as-library", str(FILES), str(LOGGER), str(FIXTURE),
+            "-parse-as-library", "-import-objc-header", str(SINK_HEADER),
+            str(FILES), str(LOGGER), str(FIXTURE), str(sink_object),
             "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=90)
-        subprocess.run([str(binary), temp], cwd=ROOT, check=True, timeout=20)
+        # The production sink has one process owner. Exercise each pathname
+        # lifecycle in a fresh process, preserving every identity assertion.
+        for mode in ("normal", "rotated", "replaced", "recovered"):
+            subprocess.run([str(binary), temp, mode], cwd=ROOT,
+                           check=True, timeout=20)
         native_binary = Path(temp) / "native-late-open"
         subprocess.run([
             "xcrun", "clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
