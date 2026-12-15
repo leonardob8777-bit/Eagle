@@ -66,6 +66,9 @@ struct EagleScene {
     func queuedState(_ component: EagleSceneComponent, in scene: EagleScene) -> EagleSceneResultState {
         queuedResult(for: component, in: scene, version: testVersion).state
     }
+    func queuedDetail(_ component: EagleSceneComponent, in scene: EagleScene) -> String {
+        queuedResult(for: component, in: scene, version: testVersion).detail
+    }
 }
 
 @main struct Checks {
@@ -79,6 +82,7 @@ struct EagleScene {
                 UserDefaults.standard.removeObject(forKey: EagleReleaseChannel.storageKey)
             }
         }
+        let ios17 = Gate(testVersion: .init(majorVersion: 17, minorVersion: 7, patchVersion: 0))
         let ios18 = Gate(testVersion: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2))
         let ios26 = Gate(testVersion: .init(majorVersion: 26, minorVersion: 0, patchVersion: 0))
         let ios2601 = Gate(testVersion: .init(majorVersion: 26, minorVersion: 0, patchVersion: 1))
@@ -95,34 +99,51 @@ struct EagleScene {
         precondition(ios2601.requiresNoPrepare(dock), "iOS 26.0.1 Aura-only Scene must skip without Prepare")
         precondition(!ios26.requiresNoPrepare(mixedLayout), "Dock layout retains its own Prepare requirement")
         precondition(!ios26.requiresNoPrepare(mixedStyle), "Style retains its sandbox requirement")
-        precondition(ios26.queuedState(.dockAura, in: mixedStyle) == .skipped &&
+        precondition(ios26.queuedState(.dockAura, in: mixedStyle) == .pending &&
                      ios26.queuedState(.passcode, in: mixedStyle) == .pending,
-                     "Mixed Scene must report blocked Aura as skipped while Style waits")
-        precondition(ios26.queuedState(.dockAura, in: mixedLayout) == .skipped &&
+                     "Mixed Scene must keep both components pending while eligibility is rechecked")
+        precondition(ios26.queuedDetail(.dockAura, in: mixedStyle).contains("recheck Aura eligibility"),
+                     "Pending Aura must not promise that Prepare will enable it")
+        precondition(ios26.queuedState(.dockAura, in: mixedLayout) == .pending &&
                      ios26.queuedState(.dockLayout, in: mixedLayout) == .pending,
-                     "Mixed Scene must keep Dock layout pending without misreporting Aura")
+                     "Mixed Scene must keep Dock layout pending without declaring Aura applied")
         access.sbxready = true
-        precondition(ios26.requiresNoPrepare(mixedStyle), "Skipped Aura cannot delay a prepared Style")
+        precondition(ios26.requiresNoPrepare(mixedStyle), "Unsupported Aura cannot delay a prepared Style")
         access.sbxready = false
 
+        precondition(!ios17.requiresNoPrepare(dock), "iOS 17 Aura still requires Prepare")
+        precondition(ios17.queuedState(.dockAura, in: dock) == .pending)
         precondition(!ios18.requiresNoPrepare(dock), "Supported Aura still requires Prepare")
         precondition(ios18.queuedState(.dockAura, in: dock) == .pending,
                      "Supported Aura can wait for Prepare")
         access.dsready = true
+        precondition(ios17.requiresNoPrepare(dock), "Prepare admits iOS 17 Aura")
         precondition(ios18.requiresNoPrepare(dock), "Prepare admits supported Aura")
         access.dsready = false
         EagleDynamicIslandCompatibility.islandAvailable = false
         precondition(ios18.requiresNoPrepare(island), "Missing Island host must skip without Prepare")
-        precondition(ios18.queuedState(.islandAura, in: island) == .skipped)
+        precondition(ios18.queuedDetail(.islandAura, in: island).contains("recheck Aura eligibility"))
         EagleDynamicIslandCompatibility.islandAvailable = true
         precondition(!ios18.requiresNoPrepare(island), "Island host requires Prepare")
 
         let islandTint = EagleScene(islandAura: tint)
-        precondition(ios18.requiresNoPrepare(islandTint), "Unavailable channel must skip without Prepare")
-        precondition(ios18.queuedState(.islandAura, in: islandTint) == .skipped)
+        precondition(ios18.requiresNoPrepare(islandTint), "Aura-only unavailable channel must skip without Prepare")
+        let mixedTint = EagleScene(selectedPartCount: 1, islandAura: tint)
+        precondition(!ios18.requiresNoPrepare(mixedTint), "Mixed Scene must queue for Style in Advanced")
+        let queuedBeforeChannelChange = ios18.queuedDetail(.islandAura, in: mixedTint)
+        precondition(ios18.queuedState(.islandAura, in: mixedTint) == .pending &&
+                     ios18.queuedState(.passcode, in: mixedTint) == .pending &&
+                     queuedBeforeChannelChange.contains("recheck Aura eligibility"),
+                     "Queued Aura must disclose that channel eligibility may change")
         EagleFeaturePolicy.persist(.experimental)
         precondition(!ios18.requiresNoPrepare(islandTint), "Allowed Tint requires Prepare")
-        print("PASS: iOS 26 and unavailable Aura skip without Prepare; mixed Scenes retain other access gates")
+        access.sbxready = true
+        precondition(!ios18.requiresNoPrepare(mixedTint), "Style access alone must not admit newly eligible Tint")
+        access.dsready = true
+        precondition(ios18.requiresNoPrepare(mixedTint), "Both access gates admit mixed Scene after channel switch")
+        precondition(queuedBeforeChannelChange.contains("recheck Aura eligibility"),
+                     "Saved pending report must remain truthful after Advanced to Laboratory switch")
+        print("PASS: iOS 17/18 Aura requires Prepare; iOS 26 Aura-only skips; mixed Scenes retain access and channel recheck")
     }
 }
 '''.replace("/* EXACT_GATE */", gate.replace(

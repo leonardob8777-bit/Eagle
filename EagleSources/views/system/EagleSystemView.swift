@@ -1236,15 +1236,15 @@ final class EagleSceneManager: ObservableObject {
         in scene: EagleScene,
         version: OperatingSystemVersion
     ) -> EagleSceneComponentResult {
-        let unavailableAura = (component == .islandAura || component == .dockAura) &&
+        let auraEligibilityDeferred = (component == .islandAura || component == .dockAura) &&
             !auraCanAttempt(scene, component: component, version: version)
         return EagleSceneComponentResult(
             component: component,
-            state: unavailableAura ? .skipped : .pending,
-            detail: unavailableAura
+            state: .pending,
+            detail: auraEligibilityDeferred
                 ? EagleLocalization.text(
-                    en: "Aura is unavailable for this iOS version, feature channel, or Island hardware. Nothing was sent.",
-                    es: "Aura no está disponible para esta versión de iOS, canal o hardware Island. No se envió nada."
+                    en: "Eagle will recheck Aura eligibility when this Scene continues; nothing has been sent.",
+                    es: "Eagle volverá a comprobar si Aura está disponible cuando continúe esta Scene; no se ha enviado nada."
                 )
                 : EagleLocalization.text(
                     en: "Waiting for one explicit Prepare attempt.",

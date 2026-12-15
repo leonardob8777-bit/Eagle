@@ -215,7 +215,7 @@ nonisolated enum EagleRussianText {
         "Acid Green": "Кислотно-зелёный",
         "Aura Studio caught a system exception and stopped without reporting success.": "Aura Studio перехватила системное исключение и остановилась, не сообщив об успехе.",
         "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.": "Сейчас Aura Studio работает с проверенными поверхностями SpringBoard в iOS 17 и 18.",
-        "Aura is unavailable for this iOS version, feature channel, or Island hardware. Nothing was sent.": "Аура недоступна для этой версии iOS, канала функций или оборудования Dynamic Island. Ничего не отправлено.",
+        "Eagle will recheck Aura eligibility when this Scene continues; nothing has been sent.": "Eagle повторно проверит доступность Ауры, когда эта Scene продолжится; пока ничего не отправлено.",
         "Aura Studio detected a stale surface selection and sent nothing to SpringBoard. Reopen Aura Studio and choose Dock again.": "Aura Studio обнаружила устаревший выбор поверхности и ничего не отправила в SpringBoard. Снова откройте Aura Studio и выберите Dock.",
         "Aura Studio is safety locked after the previous unverified attempt. Export the report, fully close Eagle, and reopen it before testing again.": "Aura Studio заблокирована для безопасности после предыдущей непроверенной попытки. Экспортируйте отчёт, полностью закройте Eagle и откройте снова перед новой проверкой.",
         "Aura Studio is still finishing the previous system update.": "Aura Studio ещё завершает предыдущее обновление системы.",
