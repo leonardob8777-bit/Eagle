@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 @MainActor enum Fixture {
@@ -70,7 +71,18 @@ import Foundation
                 require(try Data(contentsOf: target) == data, "read rewrote the snapshot")
             }
         }
-        for mode in ["corrupt", "empty", "directory", "symlink", "dangling", "permission"] {
+        try run {
+            var large = snapshot
+            large.cardFile = CompleteStyleFileSnapshot(
+                path: "/cache/card.png", data: Data(repeating: 0xa5, count: 20 * 1024 * 1024)
+            )
+            let encoded = try encode(large)
+            let target = file("large-valid.plist")
+            try encoded.write(to: target)
+            let loaded = try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: target)
+            require(loaded?.cardFile?.data == large.cardFile?.data, "bounded reader rejected a valid Card-sized recovery record")
+        }
+        for mode in ["corrupt", "empty", "directory", "symlink", "dangling", "fifo", "permission"] {
             try run {
                 let target = file("value.plist")
                 switch mode {
@@ -81,6 +93,8 @@ import Foundation
                     let backing = file("backing.plist")
                     if mode == "symlink" { try encode(snapshot).write(to: backing) }
                     try FileManager.default.createSymbolicLink(at: target, withDestinationURL: backing)
+                case "fifo":
+                    require(Darwin.mkfifo(target.path, S_IRUSR | S_IWUSR) == 0, "could not create FIFO fixture")
                 default:
                     try encode(snapshot).write(to: target)
                     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: target.path)
@@ -100,6 +114,47 @@ import Foundation
             let manager = DisappearingFileManager(); manager.target = target.path
             taggedError { _ = try EagleStyleRecoveryFileReader.read(CompleteStyleUndoSnapshot.self, at: target, fileManager: manager) }
             require(manager.didRemove, "race fixture did not remove the observed file")
+        }
+        for mode in ["regular", "symlink", "fifo"] {
+            try run {
+                let target = file("replaced.plist")
+                try encode(snapshot).write(to: target)
+                let manager = ReplacingFileManager()
+                manager.target = target.path
+                manager.mode = mode
+                taggedError { _ = try EagleStyleRecoveryFileReader.readDataIfPresent(at: target, fileManager: manager) }
+                require(manager.didReplace, "replacement fixture did not swap the observed file")
+            }
+        }
+        try run {
+            let directory = file("replaced-directory")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let target = directory.appendingPathComponent("LastChange.plist")
+            try encode(snapshot).write(to: target)
+            let backing = file("backing-directory")
+            try FileManager.default.createDirectory(at: backing, withIntermediateDirectories: false)
+            try encode(snapshot).write(to: backing.appendingPathComponent("LastChange.plist"))
+            let manager = ReplacingParentFileManager()
+            manager.target = target.path
+            manager.parent = directory
+            manager.backing = backing
+            taggedError { _ = try EagleStyleRecoveryFileReader.readDataIfPresent(at: target, fileManager: manager) }
+            require(manager.didReplace, "parent replacement fixture did not swap the directory")
+        }
+        try run {
+            let target = file("oversized.plist")
+            try Data().write(to: target)
+            let handle = try FileHandle(forWritingTo: target)
+            try handle.truncate(atOffset: 1_024 * 1_024 * 1_024 + 1)
+            try handle.close()
+            require(try EagleStyleRecoveryFileReader.hasEntry(at: target), "oversized evidence disappeared")
+            do {
+                _ = try EagleStyleRecoveryFileReader.readDataIfPresent(at: target)
+                preconditionFailure("FAIL: oversized recovery record was accepted")
+            } catch let error as EagleStyleRecoveryReadError {
+                require((error.underlying as? URLError)?.code == .dataLengthExceedsMaximum,
+                        "oversized record did not report a size limit")
+            }
         }
         try run {
             let manager = DeniedFileManager(); manager.target = file("missing.plist").path
@@ -190,6 +245,43 @@ nonisolated final class DisappearingFileManager: FileManager, @unchecked Sendabl
     override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
         let attributes = try super.attributesOfItem(atPath: path)
         if path == target { try super.removeItem(atPath: path); didRemove = true }
+        return attributes
+    }
+}
+nonisolated final class ReplacingFileManager: FileManager, @unchecked Sendable {
+    var target = ""
+    var mode = ""
+    var didReplace = false
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        let attributes = try super.attributesOfItem(atPath: path)
+        if path == target {
+            try super.removeItem(atPath: path)
+            if mode == "regular" {
+                try Data("replacement recovery".utf8).write(to: URL(fileURLWithPath: path))
+            } else if mode == "symlink" {
+                let backing = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("backing.plist")
+                try Data("outside recovery".utf8).write(to: backing)
+                try super.createSymbolicLink(atPath: path, withDestinationPath: backing.path)
+            } else {
+                guard Darwin.mkfifo(path, S_IRUSR | S_IWUSR) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            }
+            didReplace = true
+        }
+        return attributes
+    }
+}
+nonisolated final class ReplacingParentFileManager: FileManager, @unchecked Sendable {
+    var target = ""
+    var parent = URL(fileURLWithPath: "/")
+    var backing = URL(fileURLWithPath: "/")
+    var didReplace = false
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        let attributes = try super.attributesOfItem(atPath: path)
+        if path == target {
+            try super.removeItem(at: parent)
+            try super.createSymbolicLink(at: parent, withDestinationURL: backing)
+            didReplace = true
+        }
         return attributes
     }
 }

@@ -317,6 +317,7 @@ def main():
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
             str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
+            str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
             str(root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift")),
             str(generated), str(root / "scripts/verify_style_recovery_reads.swift"), "-o", str(binary),
         ], check=True, timeout=120)

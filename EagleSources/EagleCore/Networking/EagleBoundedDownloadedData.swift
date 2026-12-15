@@ -255,7 +255,9 @@ nonisolated enum EagleBoundedDownloadedData {
         return EagleOwnedFileIdentity(owned)
     }
 
-    private static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {
+    // Callers that already opened and verified a file can keep reading that
+    // same inode without reopening its pathname.
+    static func read(descriptor: Int32, maximumBytes: Int) throws -> Data {
         var info = stat()
         guard fstat(descriptor, &info) == 0,
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
@@ -283,6 +285,34 @@ nonisolated enum EagleBoundedDownloadedData {
         guard extraCount == 0, fstat(descriptor, &info) == 0,
               info.st_size == expected else { throw URLError(.dataLengthExceedsMaximum) }
         return data
+    }
+
+    /// Preserve the low resident-memory cost of a mapped recovery snapshot
+    /// while bounding its size and retaining the caller's verified inode.
+    /// Fall back to the bounded copy when this filesystem cannot map it.
+    static func readMapped(descriptor: Int32, maximumBytes: Int) throws -> Data {
+        guard maximumBytes > 0 else { throw URLError(.dataLengthExceedsMaximum) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0 else { throw URLError(.cannotDecodeContentData) }
+        guard info.st_size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        let expected = Int(info.st_size)
+        guard expected > 0 else { return Data() }
+
+        guard let mapped = Darwin.mmap(nil, expected, PROT_READ, MAP_PRIVATE, descriptor, 0),
+              mapped != MAP_FAILED else {
+            return try read(descriptor: descriptor, maximumBytes: maximumBytes)
+        }
+        var after = stat()
+        guard fstat(descriptor, &after) == 0,
+              after.st_size == info.st_size else {
+            _ = Darwin.munmap(mapped, expected)
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        return Data(bytesNoCopy: mapped, count: expected, deallocator: .custom { pointer, count in
+            _ = Darwin.munmap(pointer, count)
+        })
     }
 
     private static func copyToOwnedTemporaryFile(

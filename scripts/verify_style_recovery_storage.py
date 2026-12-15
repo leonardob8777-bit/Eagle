@@ -12,6 +12,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     sources = [
         app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift"),
+        app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift"),
         app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift"),
         app_source_path("EagleAdapters/Styles/EagleStyleRecoveryStorage.swift"),
         "scripts/verify_style_recovery_storage.swift",

@@ -96,5 +96,6 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-originals-qa-") as direc
     code.write_text(swift)
     binary = work / "verify"
     reader = root / app_source_path("EagleAdapters/Styles/EagleStyleRecoveryFileReader.swift")
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(reader), str(code), "-o", str(binary)], check=True)
+    bounded = root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(bounded), str(reader), str(code), "-o", str(binary)], check=True)
     subprocess.run([str(binary), str(work), args.case], check=True)
