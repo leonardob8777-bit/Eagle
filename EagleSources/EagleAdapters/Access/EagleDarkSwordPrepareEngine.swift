@@ -302,7 +302,9 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func listDirectory(path: String) -> EagleVFSListResult {
-        EagleVFSOperationGate.withLock {
+        guard eagle_rc_lease_begin_operation() else { return .failed(-1) }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withLock {
             var pointer: UnsafeMutablePointer<vfs_entry_t>?
             var count: Int32 = 0
             let result = vfs_listdir(path, &pointer, &count)
@@ -327,7 +329,9 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func readFile(path: String, maxSize: Int) -> Data? {
-        EagleVFSOperationGate.withLock {
+        guard eagle_rc_lease_begin_operation() else { return nil }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withLock {
             let size = vfs_filesize(path)
             if size <= 0 || maxSize <= 0 { return nil }
             let toRead = min(Int(size), maxSize)
@@ -341,6 +345,8 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     func readFileChunk(path: String, count: Int, offset: Int64) -> Data? {
         guard count > 0, count <= 1024 * 1024, offset >= 0,
               offset <= Int64.max - Int64(count) else { return nil }
+        guard eagle_rc_lease_begin_operation() else { return nil }
+        defer { eagle_rc_lease_end_operation() }
         return EagleVFSOperationGate.withLock {
             var buffer = [UInt8](repeating: 0, count: count)
             let received = vfs_read(path, &buffer, count, off_t(offset))
@@ -350,11 +356,15 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func fileSize(path: String) -> Int64 {
-        EagleVFSOperationGate.withLock { vfs_filesize(path) }
+        guard eagle_rc_lease_begin_operation() else { return -1 }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withLock { vfs_filesize(path) }
     }
 
     func writeFile(path: String, data: Data) -> Bool {
-        EagleVFSOperationGate.withMutation {
+        guard eagle_rc_lease_begin_operation() else { return false }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withMutation {
             var written = 0
             return data.withUnsafeBytes { pointer -> Bool in
                 guard let base = pointer.baseAddress else { return data.isEmpty }
@@ -374,11 +384,15 @@ nonisolated struct EagleDarkSwordPrepareEngine: EaglePrepareEngine {
     }
 
     func overwriteFile(target: String, source: String) -> Int32 {
-        EagleVFSOperationGate.withMutation { vfs_overwritefile(target, source) }
+        guard eagle_rc_lease_begin_operation() else { return -1 }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withMutation { vfs_overwritefile(target, source) }
     }
 
     func zeroFile(path: String, entireFile: Bool) -> Int32 {
-        EagleVFSOperationGate.withMutation {
+        guard eagle_rc_lease_begin_operation() else { return -1 }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withMutation {
             if entireFile {
                 return path.withCString { vfs_zerofile($0) }
             }
