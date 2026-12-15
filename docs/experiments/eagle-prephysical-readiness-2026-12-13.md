@@ -817,7 +817,6 @@ se generó IPA.
   reaparezca tras reiniciar aunque se pierda la preferencia de borrado. Los
   31 casos incluyen fallos de permisos, enlaces y dos procesos; un simulador
   iOS 26.5 comprobó la ruta y los `fsync` necesarios, no un iPhone físico.
-  La retirada individual de URL todavía depende de UserDefaults.
 - [Island conserva el caché anterior](eagle-island-cache-swap-2026-12-14.md)
   hasta publicar fotogramas y manifiesto. Si falla cualquiera de esos pasos,
   intenta devolver el directorio anterior; si también falla la reversión,
@@ -832,6 +831,24 @@ se generó IPA.
   sus fallos anteriores se reprodujeron con los cuerpos C reales. No cambian
   el resultado, los sockets ni la admisión del motor. Un callback C que llega
   después de instalar un intento nuevo aún carece de ID para atribuirlo.
+
+La [retirada individual de recursos heredados](eagle-style-cache-item-retirement-2026-12-14.md)
+también guarda una marca por URL fuera de Caches antes de borrar sus archivos.
+Al llegar a 1024 marcas falla solo esa retirada, conserva la entrada actual y
+permite que otras URLs Lara sigan migrando; no instala una marca global. Los
+dos fallbacks actuales de Passcode y Wallpaper registran el fallo y siguen
+con una descarga nueva para preservar su recuperación. Pasaron 36 casos de
+caché, las etapas multiproceso, los fallbacks extraídos y las pruebas
+dirigidas de recuperación y transporte. Si la retirada falla y más tarde se
+purga Caches, esa URL puede necesitar otro refresh; no se declara una
+garantía duradera para ese intento fallido.
+
+El laboratorio aislado `dfa49c4d` probó recuperar un backup Island sin
+moverlo ni borrarlo, pero **no se integró**: después de validar sus PNG,
+`eagle_install_island_live_texture` vuelve a abrirlos por pathname sin
+comprobar hash o inode. La sustitución entre ambas lecturas quedó reproducida;
+el lector nativo debe fijar o verificar cada fotograma en su punto de uso
+antes de habilitar la recuperación automática.
 
 El [gate de persistencia del logger](eagle-diagnostic-persistence-boundary-2026-12-14.md)
 probó segunda instancia, apertura fallida y pérdida de cola volátil tras una
@@ -854,6 +871,14 @@ avisos conocidos de aislamiento de actor en Prepare. El laboratorio de
 aislamiento pasó por separado. No se generó IPA ni se ejecutaron Prepare,
 Apply o Restore en iPhone durante esta revisión. Las ramas originales se
 conservan.
+
+La suite completa anterior precede al retiro individual `40930191`. Tras
+integrarlo pasaron `verify_style_resource_cache.py` (36 casos y etapas entre
+procesos), `verify_style_cache_fallback_after_remove.py`, las pruebas de
+recuperación y transporte de Estilos, Passcode y Wallpaper, y la pertenencia
+de fuentes. El build combinado Release iOS sin firma volvió a terminar con
+código 0 y Mach-O `arm64e`; XPF permaneció enlazado y `libgrabkernel2`
+ausente. No se repitió la suite completa después de ese corte acotado.
 
 ## Versiones y criterio de apertura
 
