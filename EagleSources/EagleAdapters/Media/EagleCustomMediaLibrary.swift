@@ -60,12 +60,11 @@ final class EagleCustomMediaLibrary: ObservableObject {
                 duration: prepared.duration, for: surface
             )
         }
+        let asset: EagleCustomMediaAsset
         do {
-            let asset = try await withTaskCancellationHandler {
+            asset = try await withTaskCancellationHandler {
                 try await worker.value
             } onCancel: { worker.cancel() }
-            try reload()
-            return asset
         } catch {
             // A previously healthy index can become unreadable after this
             // view opened. Keep the mutation's error, but publish the index
@@ -73,6 +72,11 @@ final class EagleCustomMediaLibrary: ObservableObject {
             if !(error is CancellationError) { _ = try? reload() }
             throw error
         }
+        // The store committed this asset. If verification fails, reload()
+        // publishes the library error for a user retry. Do not retry here and
+        // then report an import failure after a transient first read.
+        try reload()
+        return asset
     }
 
     func updateEdit(id: UUID, edit: EagleCustomMediaEdit) throws {

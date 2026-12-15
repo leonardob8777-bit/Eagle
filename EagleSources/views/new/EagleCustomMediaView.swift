@@ -675,11 +675,19 @@ struct EagleCustomMediaView: View {
         } catch is CancellationError {
             return
         } catch {
-            status = EagleLocalization.text(
-                en: "This media could not be imported. Check its format, size and duration.",
-                es: "No se pudo importar el archivo. Comprueba su formato, tamaño y duración."
-            )
-            statusSucceeded = false
+            if library.loadError != nil {
+                // The save may have committed before the catalog read failed.
+                // The recovery card offers Retry without claiming a format
+                // failure or that SpringBoard has changed.
+                status = nil
+                statusSucceeded = nil
+            } else {
+                status = EagleLocalization.text(
+                    en: "This media could not be imported. Check its format, size and duration.",
+                    es: "No se pudo importar el archivo. Comprueba su formato, tamaño y duración."
+                )
+                statusSucceeded = false
+            }
         }
     }
 
