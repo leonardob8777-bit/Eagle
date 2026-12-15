@@ -42,3 +42,21 @@ para no bloquear Card o rechazar dispositivos que no admitan esa operación.
 `UserDefaults` sigue sin ser una transacción atómica con Wallet: si se pierden
 *a la vez* el recibo y la preferencia protectora, no se puede distinguir una
 copia nueva de una copia antigua sin limitar la compatibilidad existente.
+
+## Directorio padre del recibo
+
+Una prueba posterior creó un enlace simbólico en el padre inmediato del
+directorio de recibos. Antes del cambio, `createDirectory` y la escritura
+atómica seguían ese enlace: el servicio aceptaba la copia y publicaba el
+recibo fuera de su ruta prevista. El fixture reprodujo el fallo antes de la
+corrección. Ahora la lectura rechaza ese padre; la escritura lo comprueba
+antes y después de crear el directorio de recibos, incluyendo su identidad de
+dispositivo e inode. La prueba exige que no se publique un recibo ni una copia
+en ese caso. Un padre ausente sigue permitiendo leer copias heredadas sin
+marca, y se crea antes de guardar una copia nueva.
+
+Esta comprobación no inmoviliza el directorio durante toda la operación: un
+proceso con permiso para cambiar Application Support todavía podría sustituir
+la ruta entre `lstat` y `Data.write(.atomic)`. La garantía completa requeriría
+publicar el archivo con operaciones relativas a descriptores de directorio y
+validar la cadena de padres. No se probó un contenedor de iPhone en esta ronda.

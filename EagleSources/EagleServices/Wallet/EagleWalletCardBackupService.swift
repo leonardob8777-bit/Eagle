@@ -44,6 +44,15 @@ struct EagleWalletCardBackupService {
     }
 
     private func receiptState(for backup: String) -> ReceiptState {
+        // Application Support is the receipt directory's immediate parent.
+        // Reject a relocated parent before looking up a receipt by pathname.
+        var parentInfo = stat()
+        guard Darwin.lstat(receiptRoot.deletingLastPathComponent().path, &parentInfo) == 0 else {
+            return errno == ENOENT ? .absent : .invalid
+        }
+        guard parentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            return .invalid
+        }
         var rootInfo = stat()
         guard Darwin.lstat(receiptRoot.path, &rootInfo) == 0 else {
             return errno == ENOENT ? .absent : .invalid
@@ -78,10 +87,23 @@ struct EagleWalletCardBackupService {
     /// process crash cannot interrupt the two writes in the opposite order.
     private func persistReceipt(_ data: Data, for backup: String) -> Bool {
         do {
+            let parent = receiptRoot.deletingLastPathComponent()
+            try fileManager.createDirectory(
+                at: parent, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            var parentInfo = stat()
+            guard Darwin.lstat(parent.path, &parentInfo) == 0,
+                  parentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }
             try fileManager.createDirectory(
                 at: receiptRoot, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700]
             )
+            var currentParentInfo = stat()
+            guard Darwin.lstat(parent.path, &currentParentInfo) == 0,
+                  currentParentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                  currentParentInfo.st_dev == parentInfo.st_dev,
+                  currentParentInfo.st_ino == parentInfo.st_ino else { return false }
             var rootInfo = stat()
             guard Darwin.lstat(receiptRoot.path, &rootInfo) == 0,
                   rootInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }

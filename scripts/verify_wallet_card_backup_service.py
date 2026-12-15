@@ -132,6 +132,34 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         try receiptBytes.write(to: receiptURL)
         require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
                 "Returning the exact receipt restores backup availability")
+        // A substituted Application Support parent must not relocate the
+        // receipt directory outside its intended path.
+        let redirectedParent = root.appendingPathComponent("redirected-support")
+        let outside = root.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: redirectedParent, withDestinationURL: outside)
+        let redirectedRoot = redirectedParent.appendingPathComponent("Receipts", isDirectory: true)
+        let redirectedBackup = root.appendingPathComponent("redirected.backup")
+        let redirectedService = EagleWalletCardBackupService(
+            files: files, defaults: defaults, receiptRoot: redirectedRoot
+        )
+        require(redirectedService.saveIfMissing(
+            source: source.path, backup: redirectedBackup.path, maximumSize: 4096
+        ) == .failed, "A symlinked receipt parent must block a new Card backup")
+        require(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("Receipts").path),
+                "A symlinked parent must not publish a receipt outside its path")
+        require(!FileManager.default.fileExists(atPath: redirectedBackup.path),
+                "A rejected receipt parent must not write Wallet backup bytes")
+        let unmarkedLegacy = root.appendingPathComponent("unmarked-legacy.backup")
+        try original.write(to: unmarkedLegacy)
+        require(redirectedService.readVerifiedBackup(path: unmarkedLegacy.path, maximumSize: 4096) == nil,
+                "A symlinked receipt parent must not authorize a legacy lookup")
+        let missingParentService = EagleWalletCardBackupService(
+            files: files, defaults: defaults,
+            receiptRoot: root.appendingPathComponent("absent-support/Receipts", isDirectory: true)
+        )
+        require(missingParentService.readVerifiedBackup(path: unmarkedLegacy.path, maximumSize: 4096) == original,
+                "An ordinary legacy backup remains readable before Application Support exists")
         let lostBackup = root.appendingPathComponent("lost-original.backup")
         require(service.saveIfMissing(source: source.path, backup: lostBackup.path, maximumSize: 4096) == .created,
                 "Separate original is backed up")
