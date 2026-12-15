@@ -767,6 +767,46 @@ entre `lstat` y `rename` permanece si otro escritor controla el directorio.
 No se generó IPA ni se ejecutaron Prepare, Apply, Restore o exportación de una
 app en iPhone en esta revisión. Las ramas originales siguen conservadas.
 
+## Tercera revisión de estabilidad del 14 de diciembre
+
+Tres correcciones productivas, cada una con fallo reproducido antes del cambio
+y revisión independiente, se integraron sin abrir nuevas versiones de iOS:
+
+- [DarkSword publica el estado listo](eagle-process-ready-after-identity-2026-12-14.md)
+  solo después de resolver `our_proc` y `our_task`, tanto al recuperar como al
+  iniciar primitivas nuevas. El fixture con el cuerpo real observó la
+  publicación temprana anterior; el nuevo orden pasó identidad, reinicio de
+  cachés, logs y limpieza de Prepare. Los sockets y el estado KRW global
+  todavía no tienen cierre comprobado.
+- [Custom Media elimina de forma selectiva](eagle-custom-media-selective-delete-2026-12-14.md)
+  el medio y su miniatura después de retirar la entrada de `Library.json`.
+  La poda de borradores usa el mismo helper. Los fixtures reprodujeron el
+  borrado recursivo de un directorio sustituto en ambas rutas y verificaron
+  después que permanece intacto. Se conservan los límites de poda y pasaron
+  las pruebas de Island, Dock, video, foto y Card.
+- [La caché de estilos retira solo archivos](eagle-style-cache-file-only-2026-12-14.md)
+  bajo los tres nombres de recurso. El caso anterior borraba recursivamente
+  un directorio situado bajo `.entry`; `unlinkat` sobre el directorio abierto
+  no desciende a ese ocupante. Pasaron los 24 casos, incluida la importación
+  heredada de Lara y la retirada entre procesos. `clear()` conserva su
+  borrado global del directorio administrado.
+
+El [candidato de sink único](eagle-diagnostic-single-owner-product-candidate-2026-12-14.md)
+pasó en laboratorio captura stdout/stderr, rotación, borrado, reapertura,
+reemplazo de nombre, errores de escritura y estrés. El fixture comprueba las
+cuatro líneas una vez en disco antes de `clear()`. Todavía no está conectado:
+LogsView y ShareLink no comunican la identidad/falla del archivo, la cola
+previa a una recuperación es volátil y faltan rutas de Prepare, utils y
+`getbmhash`. Por eso no se sustituyeron los escritores productivos.
+
+En la rama combinada, `verify_release_suite.py` terminó **369/369** con ocho
+exclusiones declaradas. La compilación Release iOS sin firma terminó con
+código cero; el ejecutable es Mach-O `arm64e`, XPF sigue enlazado,
+`libgrabkernel2` no reapareció y los fixtures no están en `Eagle.app`.
+Persisten 33 avisos de aislamiento de actor en Prepare. Ninguna de estas
+pruebas demuestra Prepare, Apply, Restore o exportación física en iPhone; no
+se generó IPA.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
