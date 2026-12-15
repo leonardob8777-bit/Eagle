@@ -86,8 +86,10 @@ historial y reportes. No se cambió el hash de `RemoteCall.m`.
 `xcodebuild -quiet` Debug para iOS arm64e, con firma desactivada y DerivedData
 aislado, terminó con código 0 para la primera revisión (`4922eae6`), sin
 `error:` ni `warning:` y sin advertencia de aislamiento para `Task.detached`
-de Share. La segunda revisión requiere un build incremental tras congelar las
-fuentes. La compilación Release de este candidato no se ejecutó en esta rama.
+de Share. La segunda revisión (`f1ae1be1`) terminó también un build Debug
+incremental iOS arm64e con código 0 y DerivedData aislado; el log solo incluye
+un aviso informativo de `IDERunDestination`, sin `error:` ni `warning:`.
+La compilación Release de este candidato no se ejecutó en esta rama.
 
 ## Límites y decisión
 
