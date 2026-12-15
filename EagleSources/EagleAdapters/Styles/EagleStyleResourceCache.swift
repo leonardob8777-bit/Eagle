@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 @MainActor
@@ -70,11 +71,16 @@ final class EagleStyleResourceCache {
     func remove(_ url: URL) {
         let key = resourceKey(url)
         markHandled(key)
-        guard isDirectory(directory) else { return }
-        let current = paths(in: directory, key: key)
-        try? fm.removeItem(at: recordPath(in: directory, key: key))
-        try? fm.removeItem(at: current.data)
-        try? fm.removeItem(at: current.digest)
+        let descriptor = directory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return }
+        defer { Darwin.close(descriptor) }
+        // These names represent cache files. unlinkat never descends into a
+        // directory substituted at one of the names, even if it changes now.
+        for name in [key + ".entry", key + ".resource", key + ".sha256"] {
+            _ = name.withCString { Darwin.unlinkat(descriptor, $0, 0) }
+        }
     }
 
     func clear() {

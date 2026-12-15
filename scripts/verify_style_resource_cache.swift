@@ -152,6 +152,21 @@ nonisolated final class CacheDefaults: UserDefaults, @unchecked Sendable {
                 try preserved(root); try preserved(root, url: otherURL)
             }
         }
+        try scratch(base) { root, defaults in
+            let cache = EagleStyleResourceCache(cachesDirectory: root, defaults: defaults)
+            let current = paths(root, legacy: false)
+            let occupied = [record(root), current.data, current.digest]
+            for path in occupied {
+                try put(neighbor, at: path.appendingPathComponent("foreign.txt"))
+            }
+            cache.remove(url)
+            for path in occupied {
+                require(try Data(contentsOf: path.appendingPathComponent("foreign.txt")) == neighbor,
+                        "per-resource remove descended into a directory occupant")
+            }
+            require(cache.verifiedData(for: url, maximumSize: 100) == nil,
+                    "directory occupant became a cache hit")
+        }
         for marker in [global, prefix + key(url)] {
             try scratch(base, seed: [marker: "malformed-but-present"]) { root, defaults in
                 try pair(root)
