@@ -23,6 +23,7 @@ nonisolated struct EagleTendiesDescriptor: Sendable {
 nonisolated enum EagleTendiesPackage {
     static let maximumCompressedSize = 120 * 1024 * 1024
     private static let maximumExpandedSize: UInt64 = 1_200 * 1024 * 1024
+    private static let maximumArchiveEntries = 4096
     private static let maximumDescriptors = 64
 
     static func withDescriptors<Result>(
@@ -35,7 +36,11 @@ nonisolated enum EagleTendiesPackage {
             throw EagleTendiesPackageError.packageTooLarge
         }
 
-        let archive = try ZipArchive(data: data, log: log)
+        // Bound central-directory parsing and temporary-file creation before
+        // the descriptor limit can be checked. Reject entry-count bombs early.
+        let archive = try ZipArchive(
+            data: data, log: log, maximumEntries: maximumArchiveEntries
+        )
         let expandedSize = archive.entries.reduce(UInt64(0)) { partial, entry in
             partial.addingReportingOverflow(entry.uncompressedSize).overflow
                 ? UInt64.max
