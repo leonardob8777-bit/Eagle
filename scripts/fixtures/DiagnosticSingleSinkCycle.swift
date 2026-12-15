@@ -16,6 +16,10 @@ private nonisolated func failNextWrite()
 @_silgen_name("eagle_candidate_fail_before_write")
 private nonisolated func failBeforeWrite()
 #if EAGLE_PRODUCT_SINK
+@_silgen_name("eagle_diagnostic_sink_fail_next_install")
+private nonisolated func failNextInstall()
+@_silgen_name("eagle_diagnostic_sink_test_install_attempts")
+private nonisolated func installAttempts() -> UInt32
 @_silgen_name("eagle_diagnostic_sink_fail_snapshot_after_first_byte")
 private nonisolated func failSnapshotAfterFirstByte()
 @_silgen_name("eagle_diagnostic_sink_test_pause_next_snapshot")
@@ -109,13 +113,48 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         let directory = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let current = directory.appendingPathComponent("eagle.log")
         let victim = directory.appendingPathComponent("victim.txt")
-        if ["recovered", "recovered-clear", "recovery-fault", "overflow",
+        if mode == "invalid-current-directory" {
+            try FileManager.default.createDirectory(at: current, withIntermediateDirectories: false)
+        } else if ["recovered", "recovered-clear", "recovery-fault", "overflow",
             "pending-second-owner", "crash-pending", "snapshot-pending"].contains(mode) {
             try Data("victim-content\n".utf8).write(to: victim)
             try FileManager.default.createSymbolicLink(at: current, withDestinationURL: victim)
-        } else if mode != "crash-next-launch" {
+        } else if mode != "crash-next-launch" && mode != "startup-absent-swapped" {
             try Data("previous-session\n".utf8).write(to: current)
         }
+        if mode == "invalid-current-permission" {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o400], ofItemAtPath: current.path
+            )
+        }
+        if mode == "invalid-current-directory" || mode == "invalid-current-permission" ||
+           mode == "shared-writers" {
+            try Data("legacy-evidence\n".utf8).write(
+                to: directory.appendingPathComponent("lara.log")
+            )
+        }
+        #if EAGLE_PRODUCT_SINK
+        if mode == "startup-present-swapped" || mode == "startup-absent-swapped" {
+            EagleDiagnosticLogger.testBeforeStartupLogOpen = {
+                let retained = directory.appendingPathComponent("retained-before-open.log")
+                if mode == "startup-present-swapped" {
+                    try! FileManager.default.moveItem(at: current, to: retained)
+                }
+                try! Data("unrelated-occupant\n".utf8).write(to: current)
+            }
+        }
+        if mode == "install-retry" || mode == "install-retry-replaced" ||
+           mode == "install-retry-bounded" {
+            directory.path.withCString { nativeConfigure($0) }
+            callNative("queued-install-retry")
+            failNextInstall()
+        }
+        if mode == "shared-writers" {
+            directory.path.withCString { nativeConfigure($0) }
+            callNative("queued-before-swift")
+            "queued-utils-before-swift".withCString { nativeUtils($0) }
+        }
+        #endif
         if mode == "pre-owner" {
             directory.path.withCString { nativeConfigure($0) }
             callNative("queued-before-owner")
@@ -176,8 +215,146 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         let logger = EagleDiagnosticLogger(
             disableLogDividersKey: "test.diagnostic.single-sink", logDirectory: directory
         )
+        #if EAGLE_PRODUCT_SINK
+        EagleDiagnosticLogger.testBeforeStartupLogOpen = nil
+        #endif
         activeLogger = logger
         directory.path.withCString { nativeConfigure($0) }
+
+        #if EAGLE_PRODUCT_SINK
+        if mode == "invalid-current-directory" || mode == "invalid-current-permission" {
+            callNative("native-must-not-fallback")
+            logger.log("Swift must not fall back")
+            precondition(!logger.clearWithResult(), "invalid current allowed clear")
+            logger.flushToDisk()
+            waitForNotice("Log file unavailable; diagnostics pending in memory", logger: logger)
+            let legacyText = try text(directory.appendingPathComponent("lara.log"))
+            precondition(legacyText == "legacy-evidence\n", "invalid current modified legacy history")
+            if mode == "invalid-current-directory" {
+                var status = stat()
+                precondition(Darwin.lstat(current.path, &status) == 0 &&
+                             status.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                             "invalid directory was replaced")
+            } else {
+                let currentText = try text(current)
+                precondition(currentText == "previous-session\n",
+                             "unwritable current was modified")
+            }
+            print("PASS: invalid current cannot redirect native or Swift diagnostics to history")
+            return
+        }
+        if mode == "shared-writers" {
+            logger.capture()
+            waitForNotice(nil, logger: logger)
+            let previousText = try text(directory.appendingPathComponent("eagle.previous.log"))
+            precondition(previousText == "previous-session\n", "shared writers lost history")
+            logger.log("swift-between-native")
+            callNative("native-after-swift")
+            "utils-after-swift".withCString { nativeUtils($0) }
+            print("shared-captured-stdout")
+            fflush(stdout)
+            fputs("shared-captured-stderr\n", stderr)
+            fflush(stderr)
+            waitForUI("shared-captured-stdout", logger: logger)
+            waitForUI("shared-captured-stderr", logger: logger)
+            logger.stopcapture()
+            logger.flushToDisk()
+            let beforeClear = try text(current).components(separatedBy: .newlines)
+            for line in ["(ds) queued-before-swift", "(utils) queued-utils-before-swift",
+                         "swift-between-native", "(ds) native-after-swift",
+                         "(utils) utils-after-swift", "shared-captured-stdout",
+                         "shared-captured-stderr"] {
+                precondition(beforeClear.filter { $0 == line }.count == 1,
+                             "shared writer lost or duplicated: \(line)")
+            }
+            let legacyText = try text(directory.appendingPathComponent("lara.log"))
+            precondition(legacyText == "legacy-evidence\n", "shared writers modified legacy history")
+            precondition(logger.clearWithResult(), "shared writer clear failed")
+            callNative("after-shared-clear")
+            let afterClear = try text(current)
+            precondition(afterClear == "(ds) after-shared-clear\n",
+                         "shared clear left old records or split file ownership")
+            print("PASS: production Swift, native and capture writers share one sink across clear")
+            return
+        }
+        if mode == "startup-present-swapped" || mode == "startup-absent-swapped" {
+            waitForNotice("Log file unavailable; diagnostics pending in memory", logger: logger)
+            logger.capture()
+            logger.stopcapture()
+            let currentText = try text(current)
+            precondition(currentText == "unrelated-occupant\n",
+                         "startup adopted or truncated an unrelated pathname")
+            if mode == "startup-present-swapped" {
+                let retained = directory.appendingPathComponent("retained-before-open.log")
+                let retainedText = try text(retained)
+                let previousText = try text(directory.appendingPathComponent("eagle.previous.log"))
+                precondition(retainedText == "previous-session\n",
+                             "startup changed the inode it read before replacement")
+                precondition(previousText == "previous-session\n", "startup lost the preserved session")
+            } else {
+                precondition(!FileManager.default.fileExists(
+                    atPath: directory.appendingPathComponent("eagle.previous.log").path
+                ), "absent startup created false history")
+            }
+            precondition(sinkPendingBytes() > 0,
+                         "failed startup silently dropped the session marker")
+            print("PASS: startup pathname swap rejects unrelated inode before truncate or append")
+            return
+        }
+        if mode == "install-retry" || mode == "install-retry-replaced" ||
+           mode == "install-retry-bounded" {
+            waitForNotice("Log file unavailable; diagnostics pending in memory", logger: logger)
+            let retainedHandle = Mirror(reflecting: logger).descendant("logfilehandle") as? FileHandle
+            precondition(retainedHandle == nil,
+                         "failed install retained the borrowed FileHandle")
+            precondition(sinkPendingBytes() > 0, "failed install discarded queued diagnostics")
+            if mode == "install-retry-bounded" {
+                for _ in 0..<2 {
+                    failNextInstall()
+                    logger.capture()
+                    logger.stopcapture()
+                }
+                precondition(installAttempts() == 3,
+                             "fixture did not exercise all bounded install attempts")
+                logger.capture()
+                logger.stopcapture()
+                precondition(installAttempts() == 3,
+                             "retry limit allowed an extra install attempt")
+                let currentText = try text(current)
+                precondition(sinkPendingBytes() > 0 && currentText == "previous-session\n",
+                             "exhausted retry mutated evidence or dropped queued lines")
+                print("PASS: failed install retry stops after three attempts without mutating evidence")
+                return
+            }
+            if mode == "install-retry-replaced" {
+                let retained = directory.appendingPathComponent("retained-before-retry.log")
+                try FileManager.default.moveItem(at: current, to: retained)
+                try Data("unrelated-occupant\n".utf8).write(to: current)
+            }
+            logger.capture()
+            logger.stopcapture()
+            if mode == "install-retry-replaced" {
+                let replacementText = try text(current)
+                let retainedText = try text(directory.appendingPathComponent("retained-before-retry.log"))
+                precondition(replacementText == "unrelated-occupant\n",
+                             "install retry adopted an unrelated inode")
+                precondition(retainedText == "previous-session\n", "install retry modified the original inode")
+                waitForNotice("Log file unavailable; diagnostics pending in memory", logger: logger)
+            } else {
+                waitForNotice(nil, logger: logger)
+                let lines = try text(current).components(separatedBy: .newlines)
+                precondition(lines.filter { $0 == "(ds) queued-install-retry" }.count == 1 &&
+                             lines.filter { $0.hasPrefix("Eagle started: ") }.count == 1 &&
+                             !lines.contains("previous-session"),
+                             "retry lost reset or duplicated queued diagnostics")
+                let previousText = try text(directory.appendingPathComponent("eagle.previous.log"))
+                precondition(previousText == "previous-session\n", "retry lost previous session archive")
+                precondition(sinkPendingBytes() == 0, "successful retry left a pending queue")
+            }
+            print("PASS: failed sink install closes handle and retries only the pinned inode")
+            return
+        }
+        #endif
 
         #if EAGLE_PRODUCT_SINK
         if mode.hasPrefix("snapshot-") {
@@ -342,9 +519,14 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
                 logger.capture()
                 waitForNotice("Log file failed; diagnostics may be incomplete",
                               logger: logger)
+                #if EAGLE_PRODUCT_SINK
+                precondition(!FileManager.default.fileExists(atPath: current.path),
+                             "quarantined sink created a new log pathname")
+                #else
                 let emptyLog = try text(current)
                 precondition(emptyLog.isEmpty,
                              "quarantined queue was written after overflow")
+                #endif
                 logger.stopcapture()
                 print("PASS: bounded pending queue quarantines overflow visibly")
                 return

@@ -19,6 +19,8 @@ int eagle_diagnostic_sink_snapshot_to_fd(uint64_t owner, const char *current_pat
                                          int destination_fd, size_t maximum_bytes);
 
 #if defined(EAGLE_DIAGNOSTIC_TESTING)
+void eagle_diagnostic_sink_fail_next_install(void);
+unsigned eagle_diagnostic_sink_test_install_attempts(void);
 void eagle_diagnostic_sink_fail_after_first_byte(void);
 void eagle_diagnostic_sink_fail_before_write(void);
 void eagle_diagnostic_sink_fail_snapshot_after_first_byte(void);

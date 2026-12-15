@@ -131,7 +131,11 @@ def main() -> None:
             str(native_object), str(sink_object), "-framework", "Foundation",
             "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=90)
-        for mode in ("pre-owner", "bridge", "normal", "replaced", "replaced-state",
+        for mode in ("pre-owner", "bridge", "normal", "shared-writers",
+                     "invalid-current-directory", "invalid-current-permission",
+                     "startup-present-swapped", "startup-absent-swapped",
+                     "install-retry", "install-retry-replaced", "install-retry-bounded",
+                     "replaced", "replaced-state",
                      "hardlink", "fault",
                      "snapshot-normal", "snapshot-replaced", "snapshot-symlink",
                      "snapshot-fifo", "snapshot-hardlink", "snapshot-pending",

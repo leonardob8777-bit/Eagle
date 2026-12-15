@@ -23,6 +23,8 @@ static bool sink_uncertain = false;
 static bool snapshot_active = false;
 static uint64_t clear_generation = 0;
 #if defined(EAGLE_DIAGNOSTIC_TESTING)
+static bool fail_next_install = false;
+static unsigned install_attempts = 0;
 static bool fail_before_write = false;
 static bool fail_after_first_byte = false;
 static bool fail_snapshot_after_first_byte = false;
@@ -95,6 +97,17 @@ int eagle_diagnostic_sink_install(int borrowed_fd, uint64_t owner,
         errno = EINVAL;
         return -1;
     }
+#if defined(EAGLE_DIAGNOSTIC_TESTING)
+    pthread_mutex_lock(&sink_lock);
+    install_attempts++;
+    bool injected_failure = fail_next_install;
+    fail_next_install = false;
+    pthread_mutex_unlock(&sink_lock);
+    if (injected_failure) {
+        errno = EMFILE;
+        return -1;
+    }
+#endif
     int owned = fcntl(borrowed_fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
     if (owned < 0) return -1;
     struct stat opened;
@@ -448,6 +461,19 @@ int eagle_diagnostic_sink_snapshot_to_fd(uint64_t owner, const char *current_pat
 }
 
 #if defined(EAGLE_DIAGNOSTIC_TESTING)
+void eagle_diagnostic_sink_fail_next_install(void) {
+    pthread_mutex_lock(&sink_lock);
+    fail_next_install = true;
+    pthread_mutex_unlock(&sink_lock);
+}
+
+unsigned eagle_diagnostic_sink_test_install_attempts(void) {
+    pthread_mutex_lock(&sink_lock);
+    unsigned result = install_attempts;
+    pthread_mutex_unlock(&sink_lock);
+    return result;
+}
+
 void eagle_diagnostic_sink_fail_after_first_byte(void) {
     pthread_mutex_lock(&sink_lock);
     fail_after_first_byte = true;

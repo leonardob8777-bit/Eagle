@@ -29,6 +29,15 @@ trunca el nuevo archivo **antes** de descargar esa cola. Si una escritura
 parcial, el límite de cola o `fsync` falla, el sink queda en cuarentena. Clear
 sin archivo propio rechaza la operación y conserva la cola y la UI.
 
+La lectura inicial de `eagle.log` fija dispositivo e inode mediante el FD
+abierto. La apertura posterior exige esa identidad antes de instalar el sink
+y truncar. Si el archivo estaba ausente, solo se crea con `O_EXCL`; si aparece
+otro archivo mientras tanto, queda intacto y el aviso de persistencia sigue
+visible. Si la instalación falla antes de que el sink tome posesión, Swift
+cierra el `FileHandle`, conserva la identidad y el reset de sesión pendientes
+y permite hasta tres intentos de instalación sobre el mismo inode. Un fallo
+parcial del sink queda en cuarentena y no se reintenta.
+
 Compartir crea una copia privada del inode fijado. El sink comprueba origen y
 destino, fija la longitud y libera su mutex antes de copiar hasta 64 MiB; un
 append nativo puede continuar. Clear devuelve `EBUSY` durante la copia. La
@@ -53,6 +62,17 @@ sustitución durante la copia. El fixture confirmó que el append nativo termina
 mientras el snapshot está pausado, que Clear se rechaza y que el prefijo
 exportado no incluye el append posterior.
 
+La segunda revisión añadió swaps deterministas entre la lectura y la
+apertura, tanto con archivo previo como con ruta inicialmente ausente; ninguno
+truncó o adoptó el ocupante nuevo. Un `EMFILE` inyectado al instalar confirmó
+cierre del `FileHandle`, descarga única de la cola y rotación conservada en el
+reintento. Si se sustituyó la ruta antes del reintento, la cola quedó pendiente
+sin tocar los dos inodes. Tres fallos inyectados verificaron el límite de intentos
+y la conservación de evidencia. El gate productivo volvió a ejecutar los
+escenarios de directorio y archivo sin permiso como `eagle.log`, además de los
+escritores Swift/nativos/captura compartidos; el gate histórico volvió a
+ejecutar sus tres equivalentes originales.
+
 También pasaron `verify_eagle_native_names.py` sin cambiar sus pins de
 `sbx.m` ni `RemoteCall.m`; `verify_eagle_native_log_file.py`,
 `verify_eagle_log_files.py`, `verify_eagle_diagnostic_logger.py`,
@@ -64,10 +84,10 @@ fuera de los tres métodos de escritura revisados y ejecuta las pruebas de
 historial y reportes. No se cambió el hash de `RemoteCall.m`.
 
 `xcodebuild -quiet` Debug para iOS arm64e, con firma desactivada y DerivedData
-aislado, terminó con código 0 después de congelar las fuentes. Su log no
-contiene `error:` ni `warning:`; tampoco aparece advertencia de aislamiento
-para `Task.detached` de Share. La compilación Release de este candidato no se
-ejecutó en esta rama.
+aislado, terminó con código 0 para la primera revisión (`4922eae6`), sin
+`error:` ni `warning:` y sin advertencia de aislamiento para `Task.detached`
+de Share. La segunda revisión requiere un build incremental tras congelar las
+fuentes. La compilación Release de este candidato no se ejecutó en esta rama.
 
 ## Límites y decisión
 

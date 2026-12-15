@@ -464,8 +464,9 @@ def main():
                         "-parse-as-library", str(root / PATHS), str(historical_logger), str(report_source),
                         str(root / "scripts/verify_eagle_log_files.swift"), str(native_object),
                         "-framework", "Foundation", "-o", str(binary)], check=True, timeout=120)
-        for mode in ("paths", "reports", "linked-report-folder",
-                     "report-retention", "swapped-report-folder", "swapped-before-publish"):
+        for mode in ("paths", "shared-writers", "reports", "linked-report-folder",
+                     "report-retention", "swapped-report-folder", "swapped-before-publish",
+                     "invalid-current-directory", "invalid-current-permission"):
             scratch = work / mode; scratch.mkdir()
             subprocess.run([str(binary), mode, str(scratch)], check=True, timeout=60)
     print("PASS: whole-file native pin outside reviewed writer exchange; current sink has its own runtime gate; report/history paths preserved")

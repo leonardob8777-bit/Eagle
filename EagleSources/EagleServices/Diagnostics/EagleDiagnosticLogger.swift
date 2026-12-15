@@ -94,12 +94,20 @@ class EagleDiagnosticLogger: ObservableObject {
     private var ogstderr: Int32 = -1
     private var logfileurl: URL?
     nonisolated(unsafe) private var logfilehandle: FileHandle?
-    // stopcapture closes the append descriptor. Reopening must return to this
-    // session's file, never adopt a different regular file at the same name.
+    // Capture does not own the append descriptor. If initial installation
+    // fails, a bounded retry may only reopen this session's pinned inode.
     private var pinnedLogDevice: dev_t?
     private var pinnedLogInode: ino_t?
+    private var pendingSessionReset = false
+    private var failedInstallAttempts = 0
+    private let maximumInstallAttempts = 3
     nonisolated private let fileLock = NSRecursiveLock()
     nonisolated(unsafe) private var lastFileSync: TimeInterval = 0
+
+#if EAGLE_PRODUCT_SINK
+    // Isolated fixture hook: replace the pathname between read and open.
+    static var testBeforeStartupLogOpen: (() -> Void)?
+#endif
 
     private func trimVisibleLogs() {
         // Both raw native lines and grouped UI messages must be bounded.
@@ -504,15 +512,41 @@ class EagleDiagnosticLogger: ObservableObject {
 
         // Preserve the end of the previous session before opening a new log.
         // This runs once during Logger initialization, before stdout capture or
-        // Prepare; it never writes while ds_run is executing. If preservation
-        // fails, keep the existing file and append instead of destroying evidence.
-        let rotated = preservePreviousLog(
+        // Prepare; it never writes while ds_run is executing. If archiving
+        // fails after a safe read, append to that same inode without reset.
+        // If the current file cannot be safely read, leave persistence pending.
+        let startup = preservePreviousLog(
             currentURL: url,
             previousURL: previousURL,
             olderURL: olderURL,
             maximumBytes: 512 * 1024
         )
-        logfilehandle = openLogForAppending(url)
+        let startupIdentity: (dev_t, ino_t)?
+        let createOnly: Bool
+        switch startup {
+        case .existing(let device, let inode, let rotate):
+            startupIdentity = (device, inode)
+            pinnedLogDevice = device
+            pinnedLogInode = inode
+            pendingSessionReset = rotate
+            createOnly = false
+        case .absent:
+            startupIdentity = nil
+            createOnly = true
+        case .unavailable:
+            startupIdentity = nil
+            createOnly = false
+        }
+#if EAGLE_PRODUCT_SINK
+        Self.testBeforeStartupLogOpen?()
+#endif
+        if case .unavailable = startup {
+            logfilehandle = nil
+        } else {
+            logfilehandle = openLogForAppending(
+                url, expectedIdentity: startupIdentity, createOnly: createOnly
+            )
+        }
         if let handle = logfilehandle {
             var opened = stat()
             if Darwin.fstat(handle.fileDescriptor, &opened) == 0 {
@@ -523,14 +557,7 @@ class EagleDiagnosticLogger: ObservableObject {
                 logfilehandle = nil
             }
         }
-        if let handle = logfilehandle {
-            _ = url.path.withCString {
-                eagle_diagnostic_sink_install(
-                    handle.fileDescriptor, sinkOwnerToken, rotated ? 1 : 0, $0
-                )
-            }
-        }
-        _ = try? logfilehandle?.seekToEnd()
+        installOpenedLogIfNeeded()
         
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -548,16 +575,37 @@ class EagleDiagnosticLogger: ObservableObject {
         refreshFilePersistenceNotice()
     }
 
+    private enum StartupLog {
+        case existing(dev_t, ino_t, rotate: Bool)
+        case absent
+        case unavailable
+    }
+
+    private struct LogTail {
+        let data: Data
+        let device: dev_t
+        let inode: ino_t
+    }
+
     private func preservePreviousLog(
         currentURL: URL,
         previousURL: URL,
         olderURL: URL,
         maximumBytes: Int
-    ) -> Bool {
+    ) -> StartupLog {
         let manager = FileManager.default
-        guard manager.fileExists(atPath: currentURL.path) else { return true }
+        let current: LogTail
+        do {
+            current = try tailData(from: currentURL, maximumBytes: maximumBytes)
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain &&
+            error.code == Int(ENOENT) {
+            return .absent
+        } catch {
+            return .unavailable
+        }
+        let identity = StartupLog.existing(current.device, current.inode, rotate: false)
         guard archiveDestinationIsSafe(previousURL),
-              archiveDestinationIsSafe(olderURL) else { return false }
+              archiveDestinationIsSafe(olderURL) else { return identity }
 
         do {
             if manager.fileExists(atPath: previousURL.path) {
@@ -565,17 +613,13 @@ class EagleDiagnosticLogger: ObservableObject {
                     from: previousURL,
                     maximumBytes: maximumBytes
                 )
-                if !olderData.isEmpty {
-                    try olderData.write(to: olderURL, options: .atomic)
+                if !olderData.data.isEmpty {
+                    try olderData.data.write(to: olderURL, options: .atomic)
                 }
             }
-
-            let data = try tailData(
-                from: currentURL,
-                maximumBytes: maximumBytes
-            )
-            guard !data.isEmpty else { return true }
-            try data.write(to: previousURL, options: .atomic)
+            if !current.data.isEmpty {
+                try current.data.write(to: previousURL, options: .atomic)
+            }
             for preservedURL in [previousURL, olderURL]
             where manager.fileExists(atPath: preservedURL.path) {
                 try? manager.setAttributes(
@@ -583,9 +627,9 @@ class EagleDiagnosticLogger: ObservableObject {
                     ofItemAtPath: preservedURL.path
                 )
             }
-            return true
+            return .existing(current.device, current.inode, rotate: true)
         } catch {
-            return false
+            return identity
         }
     }
 
@@ -597,12 +641,12 @@ class EagleDiagnosticLogger: ObservableObject {
             status.st_nlink == 1
     }
 
-    private func tailData(from url: URL, maximumBytes: Int) throws -> Data {
-        guard maximumBytes > 0 else { return Data() }
+    private func tailData(from url: URL, maximumBytes: Int) throws -> LogTail {
+        guard maximumBytes > 0 else { throw CocoaError(.fileReadUnknown) }
         let descriptor = url.path.withCString {
             Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
-        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        guard descriptor >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var status = stat()
@@ -611,7 +655,9 @@ class EagleDiagnosticLogger: ObservableObject {
               status.st_nlink == 1,
               status.st_size >= 0 else { throw CocoaError(.fileReadUnknown) }
         let byteCount = UInt64(status.st_size)
-        guard byteCount > 0 else { return Data() }
+        guard byteCount > 0 else {
+            return LogTail(data: Data(), device: status.st_dev, inode: status.st_ino)
+        }
         let limit = UInt64(max(1, maximumBytes))
         if byteCount > limit {
             try handle.seek(toOffset: byteCount - limit)
@@ -623,7 +669,7 @@ class EagleDiagnosticLogger: ObservableObject {
             guard let chunk, !chunk.isEmpty else { break }
             data.append(chunk)
         }
-        return data
+        return LogTail(data: data, device: status.st_dev, inode: status.st_ino)
     }
 
     private func openLogForAppending(
@@ -633,20 +679,13 @@ class EagleDiagnosticLogger: ObservableObject {
     ) -> FileHandle? {
         let flags = O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let descriptor = url.path.withCString { path in
-            // If startup never owned a log, recovery may only create a fresh
-            // inode. A regular file that appeared later has unknown ownership.
+            // An absent startup file may only be created exclusively. Never
+            // adopt an inode created between observation and this open.
             if createOnly {
                 return Darwin.open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
             }
-            let existing = Darwin.open(path, flags)
-            if existing >= 0 { return existing }
-            // Creation belongs only to startup, before this session pins an
-            // inode. A missing log after stop is not permission to replace it.
-            guard expectedIdentity == nil, errno == ENOENT else { return -1 }
-            let fresh = Darwin.open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
-            if fresh >= 0 { return fresh }
-            // Another writer may have created the log after the first open.
-            return errno == EEXIST ? Darwin.open(path, flags) : -1
+            guard expectedIdentity != nil else { return -1 }
+            return Darwin.open(path, flags)
         }
         guard descriptor >= 0 else { return nil }
         var status = stat()
@@ -671,11 +710,39 @@ class EagleDiagnosticLogger: ObservableObject {
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
+    private func installOpenedLogIfNeeded() {
+        guard let handle = logfilehandle, let url = logfileurl else { return }
+        // Only a failure before ownership (for example a transient FD limit)
+        // can be retried. A partial truncate/write quarantines the C sink.
+        guard eagle_diagnostic_sink_state() == 1,
+              failedInstallAttempts < maximumInstallAttempts else {
+            try? handle.close()
+            logfilehandle = nil
+            return
+        }
+        let result = url.path.withCString {
+            eagle_diagnostic_sink_install(
+                handle.fileDescriptor, sinkOwnerToken, pendingSessionReset ? 1 : 0, $0
+            )
+        }
+        if result == 0 {
+            pendingSessionReset = false
+        } else {
+            failedInstallAttempts += 1
+            // Keep the pinned identity and pending rotation across recovery.
+            // The failed borrowed descriptor must not remain a second writer.
+            try? handle.close()
+            logfilehandle = nil
+        }
+    }
+
     private func reopenlogfileondemand() {
         guard ownsDiagnosticSink else { return }
         fileLock.lock()
         defer { fileLock.unlock() }
         if logfilehandle != nil { return }
+        guard eagle_diagnostic_sink_state() == 1,
+              failedInstallAttempts < maximumInstallAttempts else { return }
         guard let url = logfileurl else { return }
         let pinnedIdentity: (dev_t, ino_t)?
         if let device = pinnedLogDevice, let inode = pinnedLogInode {
@@ -699,12 +766,7 @@ class EagleDiagnosticLogger: ObservableObject {
                 logfilehandle = nil
             }
         }
-        if let handle = logfilehandle {
-            _ = url.path.withCString {
-                eagle_diagnostic_sink_install(handle.fileDescriptor, sinkOwnerToken, 0, $0)
-            }
-        }
-        _ = try? logfilehandle?.seekToEnd()
+        installOpenedLogIfNeeded()
         refreshFilePersistenceNotice()
     }
 
