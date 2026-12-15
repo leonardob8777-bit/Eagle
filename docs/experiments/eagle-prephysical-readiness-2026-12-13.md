@@ -1269,6 +1269,52 @@ dos modelos y una sonda CLI agotó su plazo de arranque en esta ronda. Los seis
 verificadores de simulador todavía pendientes no se cuentan como aprobados.
 No hay nueva prueba física de Prepare, Apply, Restore ni efectos en iOS 26.
 
+## Revisión posterior: índice multimedia, Card y permisos
+
+`79c2d1fd` usa una [lectura acotada por descriptor](eagle-custom-media-index-bounded-read-2026-12-15.md)
+para `Library.json` de medios propios. Así, una sustitución después de la
+comprobación inicial de tamaño no permite una segunda lectura sin límite ni
+seguir un enlace simbólico. Se conservan el formato y la cuota de 256 KiB;
+pasaron los fixtures del Store y de dos guardados concurrentes.
+
+`55411716` y `14c1eaec` endurecen el
+[padre del recibo de Card](eagle-wallet-card-backup-receipt-2026-12-15.md).
+Un enlace simbólico en ese padre no autoriza la publicación de un recibo
+nuevo. Las copias heredadas sin marcador siguen legibles; una copia nueva
+marcada se bloquea si no hay recibo fiable. El fixture reprodujo el desvío
+anterior y pasó tras el cambio. Sigue existiendo una ventana de sustitución
+concurrente de la ruta; no se afirma confinamiento completo.
+
+`1243305a` liga los [permisos de archivos](eagle-selected-file-permissions-2026-12-15.md)
+a la capacidad del motor elegido por Prepare. DarkSword preparado entrega el
+mismo adaptador anterior; un motor sin esa capacidad o un Prepare no
+verificado no hereda permisos de la sesión global de DarkSword. Pasaron los
+fixtures de permisos, iconos y bindings en la rama conjunta. Este corte no
+reemplaza el KRW nativo ni demuestra independencia total.
+
+`fa8ecd25` impide [recrear una copia original perdida de Passcode](eagle-passcode-lost-original-guard-2026-12-15.md)
+desde el tema aplicado por la vista directa. La ruta del dígito queda marcada
+antes de escribir, y un nuevo Apply o Restore incompleto se detiene si la
+copia desapareció. La prueba reprodujo el fallo anterior y verificó el
+rechazo tras crear otra instancia del gestor; las copias Lara heredadas
+siguen legibles. La marca de `UserDefaults` no es una transacción durable y
+las aplicaciones anteriores no la tienen. Styles almacena sus originales
+por separado: Styles seguido de Apply directo aún necesita un puente seguro.
+
+La combinación hasta `fa8ecd25` compiló Release iPhoneOS sin firma con
+`xcodebuild` exit 0; `file` confirmó Mach-O `arm64e` y el verificador de
+dependencias confirmó `libxpf.dylib` sin `libgrabkernel2.dylib`. El módulo
+Core compiló por separado en Debug y Release. No se generó IPA ni hubo prueba
+física nueva.
+
+El puente Styles→Passcode directo sigue aislado por una limitación de
+procedencia histórica. `313cb351` introdujo `CompletePasscodeOriginalStore`
+después de los commits `51a5cf65` y `facdacc1d`, que ya permitían aplicar
+Styles. La ausencia de una ruta en el plist antiguo, por tanto, no demuestra
+que el dígito visible sea de fábrica. Una migración segura necesita un recibo
+de procedencia por ruta para operaciones nuevas y una decisión conservadora
+para historial ambiguo; no se integró una inferencia basada solo en ausencia.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
