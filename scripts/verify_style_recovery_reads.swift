@@ -43,6 +43,7 @@ import Foundation
         }
         baseCalls = 0; primaryRestores = 0; fallbackChecks = 0; fallbackRestores = 0; archived = 0
         forgottenPaths = 0; activeClears = 0; cardRestores = 0; wallpaperRestores = 0; gateReleases = 0
+        EagleStylePasscodeMutationJournal.shared.reset()
     }
     static func run(_ action: () throws -> Void) throws { try reset(); try action(); cases += 1 }
     static func seedStores() throws {
@@ -329,6 +330,43 @@ import Foundation
             require(primaryRestores == 1 && fallbackRestores == 0 && baseCalls == 0, "valid primary consulted alternate backup")
             require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "successful primary recovery did not clear its valid snapshot")
         }
+        try run {
+            EagleStylePasscodeMutationJournal.shared.state = .active
+            do {
+                _ = try RecoveryEngine.restoreOriginals()
+                preconditionFailure("FAIL: active Styles receipt without original reported success")
+            } catch CompleteStyleEngineError.passcodeOriginalMissingAfterChange {}
+            require(fallbackRestores == 0 && fallbackChecks == 0,
+                    "active Styles receipt selected unverified direct backup")
+        }
+        try run {
+            try encode(snapshot).write(to: file("LastChange.plist"))
+            do {
+                _ = try RecoveryEngine.restoreOriginals()
+                preconditionFailure("FAIL: Passcode Undo without original reported success")
+            } catch CompleteStyleEngineError.passcodeOriginalMissingAfterChange {}
+            require(fallbackRestores == 0 && fallbackChecks == 0,
+                    "Passcode Undo selected unverified direct backup")
+        }
+        try run {
+            let target = file("0.png")
+            let bytes = Data([1, 2, 3])
+            try bytes.write(to: target)
+            EagleStylePasscodeMutationJournal.shared.state = .released([
+                .init(path: target.path, data: bytes)
+            ])
+            require(try !RecoveryEngine.restoreOriginals(),
+                    "verified released receipt was not a no-op")
+            require(fallbackRestores == 0 && fallbackChecks == 0,
+                    "verified released receipt selected direct backup")
+            try Data([9, 9, 9]).write(to: target)
+            do {
+                _ = try RecoveryEngine.restoreOriginals()
+                preconditionFailure("FAIL: changed bytes were accepted as released")
+            } catch CompleteStyleEngineError.passcodeOriginalMissingAfterChange {}
+            require(fallbackRestores == 0 && fallbackChecks == 0,
+                    "changed released bytes selected unverified direct backup")
+        }
     }
 
     static func passcodeCleanupCases() throws {
@@ -583,6 +621,28 @@ nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
 @MainActor enum CompleteStyleEngineError: Error {
     case passcodeOriginalBackupFailed
     case passcodeOriginalCleanupFailed
+    case passcodeSafetyRecordFailed
+    case passcodeOriginalMissingAfterChange
+}
+@MainActor enum CompleteStyleComponent: String { case passcode }
+@MainActor final class EagleStylePasscodeMutationJournal {
+    struct Entry { let path: String; let data: Data }
+    enum State { case absent, active, released([Entry]) }
+    static let shared = EagleStylePasscodeMutationJournal()
+    var state: State = .absent
+    func reset() { state = .absent }
+    func load() throws -> State { state }
+    func markActive() throws { state = .active }
+    func validateReleasePayload(originals: [CompleteStyleFileSnapshot]) throws -> [Entry] {
+        originals.map { Entry(path: $0.path, data: $0.data) }
+    }
+    func markReleased(entries: [Entry]) throws {
+        guard case .active = state else { throw CocoaError(.fileWriteUnknown) }
+        state = .released(entries)
+    }
+    func matchesReleased(_ entries: [Entry], read: (String, Int) -> Data?) -> Bool {
+        !entries.isEmpty && entries.allSatisfy { read($0.path, $0.data.count) == $0.data }
+    }
 }
 @MainActor struct EagleGuardianCheckpoint { let previousName: String? }
 @MainActor enum EagleLocalization {

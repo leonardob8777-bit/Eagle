@@ -402,9 +402,15 @@ def main():
 }
 '''
     extracted += "@MainActor enum RecoveryEngine {\n" + declaration(view, "    static func restoreOriginals() throws -> Bool") + '''
-    static func basePath() -> String? { Fixture.baseCalls += 1; return "/scratch-cache" }
-    static func targetPaths(in path: String) -> [String: [String]] { ["0": ["/scratch-cache/0.png"]] }
+    static func basePath() -> String? { Fixture.baseCalls += 1; return Fixture.root.path }
+    static func targetPaths(in path: String) -> [String: [String]] { ["0": [Fixture.file("0.png").path]] }
+    static func read(_ path: String, maximumSize: Int) -> Data? {
+        guard path == Fixture.file("0.png").path else { return nil }
+        let data = try? Data(contentsOf: URL(fileURLWithPath: path))
+        return data?.count == maximumSize ? data : nil
+    }
     static func restoreSnapshot(_ files: [CompleteStyleFileSnapshot]) throws -> Int {
+        try EagleStylePasscodeMutationJournal.shared.markActive()
         Fixture.primaryRestores += 1; return files.count
     }
 }
