@@ -14,12 +14,12 @@ nonisolated final class DisplayedVFSSession: @unchecked Sendable {
     private var generation: UInt64 = 1
     private var active = 0
 
-    func snapshot() -> EagleFileBrowserReadSnapshot {
+    func snapshot(vfsReady: Bool = true) -> EagleFileBrowserReadSnapshot {
         lock.lock()
         let captured = generation
         lock.unlock()
         return EagleFileBrowserReadSnapshot(
-            engine: FixtureReadEngine(), isVFSReady: true,
+            engine: FixtureReadEngine(), isVFSReady: vfsReady,
             nativeReservation: EagleFileBrowserReadReservation(
                 generation: captured,
                 begin: { [self] expected in
@@ -231,8 +231,93 @@ struct Checks {
         precondition(!vfsStore.withDisplayedVFSWrite(for: last) { writeCount += 1; return true })
         precondition(writeCount == 1, "An old displayed row wrote into the new VFS session")
 
+        // APFS permissions also work in SBX mode, where the VFS readiness
+        // bit is false. The shown row still carries the native generation.
+        let sandboxSession = DisplayedVFSSession()
+        let sandboxStore = EagleDirectoryStore(
+            item: EagleFileItem(path: "/fixture", isdir: true),
+            readsbx: true, writevfs: false,
+            readDirectory: { item, sandbox, _ in ListingFixture.read(item, sandbox) },
+            readSnapshot: { sandboxSession.snapshot(vfsReady: false) }
+        )
+        let sandboxRead = ListingFixture.enqueue([last])
+        sandboxStore.load()
+        precondition(sandboxRead.started.wait(timeout: .now() + 3) == .success)
+        sandboxRead.release.signal()
+        try await waitUntil { !sandboxStore.loading }
+        guard let oldPermissionRow = sandboxStore.displayedNativeRow(for: last) else {
+            preconditionFailure("SBX row lost its captured native generation")
+        }
+        var clearCount = 0
+        var permissionCount = 0
+        precondition(sandboxStore.withDisplayedAPFSPermission(for: oldPermissionRow) {
+            precondition(!sandboxSession.prepareCanEnter(),
+                         "Prepare entered during an APFS permission action")
+            clearCount += 1
+            permissionCount += 1
+            return true
+        })
+        precondition(clearCount == 1 && permissionCount == 1 && sandboxSession.activeCount() == 0)
+        precondition(sandboxStore.displayedNativeRow(for: first) == nil,
+                     "An absent row received a native permission token")
+
+        // A sheet can outlive a refresh whose new listing has the SAME path.
+        // Even without Prepare, the old sheet's publication token must fail.
+        let samePathRead = ListingFixture.enqueue([last])
+        sandboxStore.load()
+        precondition(samePathRead.started.wait(timeout: .now() + 3) == .success)
+        precondition(!sandboxStore.withDisplayedAPFSPermission(for: oldPermissionRow) {
+            clearCount += 1; return true
+        })
+        samePathRead.release.signal()
+        try await waitUntil { !sandboxStore.loading }
+        precondition(!sandboxStore.withDisplayedAPFSPermission(for: oldPermissionRow) {
+            clearCount += 1; return true
+        })
+        guard let newPermissionRow = sandboxStore.displayedNativeRow(for: last) else {
+            preconditionFailure("Refreshed SBX row lost native generation")
+        }
+        precondition(sandboxStore.withDisplayedAPFSPermission(for: newPermissionRow) {
+            permissionCount += 1; return true
+        })
+        sandboxSession.completePrepare()
+        precondition(!sandboxStore.withDisplayedAPFSPermission(for: newPermissionRow) {
+            clearCount += 1; return true
+        })
+        precondition(clearCount == 1 && permissionCount == 2,
+                     "Old permission sheet reached immutable clear or native write")
+
+        let noNativeStore = EagleDirectoryStore(
+            item: EagleFileItem(path: "/fixture", isdir: true),
+            readsbx: true, writevfs: false,
+            readDirectory: { item, sandbox, _ in ListingFixture.read(item, sandbox) },
+            readSnapshot: { EagleFileBrowserReadSnapshot(engine: FixtureReadEngine(), isVFSReady: false) }
+        )
+        let noNativeRead = ListingFixture.enqueue([last])
+        noNativeStore.load()
+        precondition(noNativeRead.started.wait(timeout: .now() + 3) == .success)
+        noNativeRead.release.signal()
+        try await waitUntil { !noNativeStore.loading }
+        precondition(noNativeStore.shownitems == [last] && noNativeStore.displayedNativeRow(for: last) == nil,
+                     "SBX listing should remain visible while unavailable APFS is disabled")
+
+        let vfsPermissionRead = ListingFixture.enqueue([last])
+        vfsStore.load()
+        precondition(vfsPermissionRead.started.wait(timeout: .now() + 3) == .success)
+        vfsPermissionRead.release.signal()
+        try await waitUntil { !vfsStore.loading }
+        guard let vfsPermissionRow = vfsStore.displayedNativeRow(for: last) else {
+            preconditionFailure("VFS row lost APFS permission generation")
+        }
+        precondition(vfsStore.withDisplayedAPFSPermission(for: vfsPermissionRow) {
+            precondition(!vfsSession.prepareCanEnter())
+            permissionCount += 1
+            return true
+        })
+        precondition(permissionCount == 3 && vfsSession.activeCount() == 0)
+
         withExtendedLifetime(subscription) {}
-        print("PASS: latest directory results, pending spinner, stale VFS publication/write rejection, balanced write reservation, recursive read gate and main-thread delivery")
+        print("PASS: latest directory results, VFS Replace and SBX/VFS APFS row sessions, same-path refresh rejection, balanced reservations, recursive read gate and main-thread delivery")
     }
 
     @MainActor

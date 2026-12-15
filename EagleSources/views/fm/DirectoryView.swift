@@ -23,8 +23,8 @@ struct santanderdirview: View {
     @State private var showimport = false
     @State private var msg: EagleFileMessage?
     @State private var infoitem: santanderitem?
-    @State private var chmoditem: santanderitem?
-    @State private var chownitem: santanderitem?
+    @State private var chmoditem: EagleDirectoryNativeRow?
+    @State private var chownitem: EagleDirectoryNativeRow?
     @State private var delitem: santanderitem?
     @State private var renameitem: santanderitem?
     @State private var shownewfolder = false
@@ -62,6 +62,7 @@ struct santanderdirview: View {
             } else {
                 Section {
                     ForEach(model.shownitems) { entry in
+                        let nativeRow = model.displayedNativeRow(for: entry)
                         Button {
                             nav.stack.append(entry)
                         } label: {
@@ -102,16 +103,18 @@ struct santanderdirview: View {
                             .disabled(clip.item == nil || (!readsbx && !writevfs))
 
                             Button {
-                                chmoditem = entry
+                                chmoditem = nativeRow
                             } label: {
                                 Label("Chmod", systemImage: "lock.open")
                             }
+                            .disabled(nativeRow == nil)
 
                             Button {
-                                chownitem = entry
+                                chownitem = nativeRow
                             } label: {
                                 Label("Chown", systemImage: "person.crop.circle")
                             }
+                            .disabled(nativeRow == nil)
 
                             Button(role: .destructive) {
                                 delitem = entry
@@ -275,18 +278,26 @@ struct santanderdirview: View {
                 rename(entry, newname: newname)
             }
         }
-        .sheet(item: $chmoditem) { entry in
-            santanderchmodsheet(item: entry) { mode in
-                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
-                let ok = EagleFilePermissionsServices.live.changeMode(path: entry.path, mode: mode)
+        .sheet(item: $chmoditem) { selection in
+            santanderchmodsheet(item: selection.item) { mode in
+                let ok = model.withDisplayedAPFSPermission(for: selection) {
+                    guard EagleFilePermissionsServices.live.isReadyForPermission() else { return false }
+                    EagleLocalFileAttributes.clearImmutableIfPossible(atPath: selection.item.path)
+                    return EagleFilePermissionsServices.live.changeMode(path: selection.item.path, mode: mode)
+                }
                 msg = EagleFileMessage(title: "Chmod", text: ok ? "Operation completed." : "Operation failed.")
+                if !ok { model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines)) }
             }
         }
-        .sheet(item: $chownitem) { entry in
-            santanderchownsheet(item: entry) { uid, gid in
-                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: entry.path)
-                let ok = EagleFilePermissionsServices.live.changeOwner(path: entry.path, uid: uid, gid: gid)
+        .sheet(item: $chownitem) { selection in
+            santanderchownsheet(item: selection.item) { uid, gid in
+                let ok = model.withDisplayedAPFSPermission(for: selection) {
+                    guard EagleFilePermissionsServices.live.isReadyForPermission() else { return false }
+                    EagleLocalFileAttributes.clearImmutableIfPossible(atPath: selection.item.path)
+                    return EagleFilePermissionsServices.live.changeOwner(path: selection.item.path, uid: uid, gid: gid)
+                }
                 msg = EagleFileMessage(title: "Chown", text: ok ? "Operation completed." : "Operation failed.")
+                if !ok { model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines)) }
             }
         }
         .alert("File Manager Info", isPresented: $showvfsinfo) {

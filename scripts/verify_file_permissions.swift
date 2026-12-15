@@ -157,6 +157,11 @@ nonisolated func apfs_own(_ path: UnsafePointer<CChar>, _ uid: uid_t, _ gid: gid
         precondition(Fixture.operations.isEmpty && Fixture.leaseBegins == 2 &&
                      Fixture.leaseEnds == 2 && Fixture.activeLeases == 0,
                      "Unprepared DarkSword admitted an APFS mutation")
+        precondition(!access.isReadyForPermission())
+        precondition(Fixture.leaseBegins == 3 && Fixture.leaseEnds == 3 && Fixture.activeLeases == 0)
+        Fixture.reset()
+        precondition(access.isReadyForPermission())
+        precondition(Fixture.leaseBegins == 1 && Fixture.leaseEnds == 1 && Fixture.activeLeases == 0)
 
         let selected = root.appendingPathComponent("Icône 🦅.png")
         let neighbor = root.appendingPathComponent("keep.txt")

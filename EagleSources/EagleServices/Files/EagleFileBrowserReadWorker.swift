@@ -37,7 +37,14 @@ nonisolated struct EagleFileBrowserReadSnapshot: Sendable {
     /// Keep the captured native session reserved for one synchronous action.
     /// Unlike fixture reads, a VFS Save must fail without a reservation.
     func withCurrentNativeSession<T>(failure: T, operation: () -> T) -> T {
-        guard isVFSReady, let nativeReservation else { return failure }
+        guard isVFSReady else { return failure }
+        return withCapturedNativeSession(failure: failure, operation: operation)
+    }
+
+    /// APFS permission edits can operate in sandbox mode without VFS ready,
+    /// but must still use the native generation captured with the shown row.
+    func withCapturedNativeSession<T>(failure: T, operation: () -> T) -> T {
+        guard let nativeReservation else { return failure }
         guard nativeReservation.begin(nativeReservation.generation) else { return failure }
         defer { nativeReservation.end() }
         // The selected adapter may take its own ordinary lease. The outer

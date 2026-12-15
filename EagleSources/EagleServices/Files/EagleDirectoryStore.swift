@@ -4,6 +4,16 @@
 import Combine
 import Foundation
 
+/// The row and native session captured when the current listing was shown.
+/// Keeping both prevents a sheet from silently rebinding to a later listing
+/// that happens to contain the same path.
+struct EagleDirectoryNativeRow: Identifiable {
+    let id = UUID()
+    let item: EagleFileItem
+    let publicationID: UUID
+    let snapshot: EagleFileBrowserReadSnapshot
+}
+
 @MainActor
 final class EagleDirectoryStore: ObservableObject {
     typealias ReadDirectory = @Sendable (
@@ -25,6 +35,7 @@ final class EagleDirectoryStore: ObservableObject {
     private var latestRequest: UUID?
     private var latestTicket: EagleFileBrowserReadTicket?
     private var displayedSnapshot: EagleFileBrowserReadSnapshot?
+    private var displayedPublicationID: UUID?
     private let readDirectory: ReadDirectory
     private let readSnapshot: @MainActor () -> EagleFileBrowserReadSnapshot
 
@@ -80,10 +91,18 @@ final class EagleDirectoryStore: ObservableObject {
             DispatchQueue.main.async {
                 guard self.latestRequest == request, !ticket.isCancelled else { return }
                 let publish = {
+                    // @Published observers may re-enter while the rows are
+                    // changing. Invalidate the old binding first, then
+                    // publish rows, then expose their captured session.
+                    self.displayedSnapshot = nil
+                    self.displayedPublicationID = nil
                     self.allitems = listing.items
                     self.shownitems = shown
                     self.emptymsg = empty
-                    self.displayedSnapshot = self.writevfs ? snapshot : nil
+                    // APFS permissions need the native generation in SBX
+                    // mode too, even without VFS readiness.
+                    self.displayedSnapshot = snapshot
+                    self.displayedPublicationID = request
                     self.loading = false
                 }
                 if self.writevfs {
@@ -95,6 +114,7 @@ final class EagleDirectoryStore: ObservableObject {
                         return true
                     }) else {
                         self.displayedSnapshot = nil
+                        self.displayedPublicationID = nil
                         self.allitems = []
                         self.shownitems = []
                         self.emptymsg = "VFS not ready."
@@ -116,11 +136,30 @@ final class EagleDirectoryStore: ObservableObject {
         return displayedSnapshot.withCurrentNativeSession(failure: false, operation: operation)
     }
 
+    func displayedNativeRow(for entry: EagleFileItem) -> EagleDirectoryNativeRow? {
+        guard !loading, shownitems.contains(entry),
+              let displayedSnapshot, displayedSnapshot.nativeReservation != nil,
+              let displayedPublicationID else { return nil }
+        return EagleDirectoryNativeRow(
+            item: entry, publicationID: displayedPublicationID,
+            snapshot: displayedSnapshot
+        )
+    }
+
+    /// A permission sheet may stay open across Prepare. Reject its old row
+    /// before any local immutable flag or native APFS mutation is attempted.
+    func withDisplayedAPFSPermission(for row: EagleDirectoryNativeRow, operation: () -> Bool) -> Bool {
+        guard !loading, displayedPublicationID == row.publicationID,
+              shownitems.contains(row.item) else { return false }
+        return row.snapshot.withCapturedNativeSession(failure: false, operation: operation)
+    }
+
     func cancel() {
         latestTicket?.cancel()
         latestTicket = nil
         latestRequest = nil
         displayedSnapshot = nil
+        displayedPublicationID = nil
         loading = false
     }
 }
