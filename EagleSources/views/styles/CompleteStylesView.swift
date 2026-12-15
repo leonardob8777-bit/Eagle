@@ -34,6 +34,7 @@ private enum CompleteStyleEngineError: LocalizedError {
     case passcodeVerificationFailed
     case passcodeRecoveryUnverified
     case passcodeOriginalBackupFailed
+    case passcodeOriginalCleanupFailed
     case cardUnavailable
     case cardImageFailed
     case cardBackupFailed
@@ -67,6 +68,11 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(en: "Eagle could not verify that all previous passcode digits were restored. Check Restore Original before applying another theme.", es: "Eagle no pudo verificar que se restauraran todos los números anteriores del código. Comprueba Restaurar original antes de aplicar otro tema.")
         case .passcodeOriginalBackupFailed:
             return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
+        case .passcodeOriginalCleanupFailed:
+            return EagleLocalization.text(
+                en: "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style.",
+                es: "Se restauraron las imágenes de los números, pero Eagle no pudo verificar la eliminación del respaldo de Estilos. Reintenta Restaurar originales en Estilos antes de aplicar otro estilo."
+            )
         case .cardUnavailable:
             return EagleLocalization.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
         case .cardImageFailed:
@@ -334,13 +340,59 @@ private final class CompletePasscodeOriginalStore {
         try EagleStyleRecoveryFileReader.read([CompleteStyleFileSnapshot].self, at: fileURL)
     }
 
-    func clear() {
-        do {
-            _ = try CompleteStyleRecoveryReads.validateLatestUndo()
-        } catch {
+    func clear(removing: ((Int32, String) throws -> Void)? = nil) throws {
+        _ = try CompleteStyleRecoveryReads.validateLatestUndo()
+        let url = try fileURL
+        let parent = url.deletingLastPathComponent()
+        let directory = parent.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return Darwin.open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        }
+        guard directory >= 0 else { throw CocoaError(.fileReadUnknown) }
+        defer { _ = Darwin.close(directory) }
+        try verifyDirectory(directory, at: parent)
+        let name = url.lastPathComponent
+        guard try hasRecord(named: name, in: directory) else {
+            try verifyDirectory(directory, at: parent)
             return
         }
-        try? fm.removeItem(at: fileURL)
+        if let removing {
+            try removing(directory, name)
+        } else {
+            let status = name.withCString { Darwin.unlinkat(directory, $0, 0) }
+            guard status == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        }
+        try verifyDirectory(directory, at: parent)
+        guard try !hasRecord(named: name, in: directory) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    private func hasRecord(named name: String, in directory: Int32) throws -> Bool {
+        // Inspect the entry without following a replacement symlink, using
+        // the same directory descriptor that will be used for unlinkat.
+        var info = stat()
+        let status = name.withCString { Darwin.fstatat(directory, $0, &info, AT_SYMLINK_NOFOLLOW) }
+        if status == 0 {
+            guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG), info.st_nlink == 1 else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return true
+        }
+        if errno == ENOENT { return false }
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    private func verifyDirectory(_ directory: Int32, at url: URL) throws {
+        var opened = stat()
+        guard Darwin.fstat(directory, &opened) == 0 else { throw CocoaError(.fileReadUnknown) }
+        var named = stat()
+        guard let status = url.withUnsafeFileSystemRepresentation({ path -> Int32? in
+            guard let path else { return nil }
+            return Darwin.lstat(path, &named)
+        }), status == 0,
+              (named.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              opened.st_dev == named.st_dev, opened.st_ino == named.st_ino else {
+            throw CocoaError(.fileReadUnknown)
+        }
     }
 }
 
@@ -1819,7 +1871,13 @@ enum CompletePasscodeStyleEngine {
     static func restoreOriginals() throws -> Bool {
         if let originals = try CompletePasscodeOriginalStore.shared.load(), !originals.isEmpty {
             _ = try restoreSnapshot(originals)
-            CompletePasscodeOriginalStore.shared.clear()
+            do {
+                try CompletePasscodeOriginalStore.shared.clear()
+            } catch {
+                // Digit writes already passed readback. Keep the recovery
+                // record and Undo, and let Card/wallpaper restoration continue.
+                throw CompleteStyleEngineError.passcodeOriginalCleanupFailed
+            }
             return true
         }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify explicit recovery read errors with scratch files and simulated effects."""
 from pathlib import Path
+import difflib
 import subprocess
 import tempfile
 
@@ -119,7 +120,7 @@ def verify_storage_source_changes(root):
         old = declaration(before_write_bounds, marker)
         method_markers = (
             ("    func begin(", "    func commit(", "    func clear()", "    private func write(")
-            if "UndoStore" in marker else ("    func saveIfNeeded(", "    func clear()")
+            if "UndoStore" in marker else ("    func saveIfNeeded(", "    func clear(")
         )
         projected = actual
         if "UndoStore" in marker:
@@ -131,9 +132,15 @@ def verify_storage_source_changes(root):
                 "",
             )
         for method in method_markers:
-            projected = once(projected, declaration(actual, method), declaration(old, method))
+            historical = "    func clear()" if method == "    func clear(" else method
+            projected = once(projected, declaration(actual, method), declaration(old, historical))
+        if "UndoStore" not in marker:
+            projected = once(projected, declaration(actual, "    private func hasRecord(") + "\n\n", "")
+            projected = once(projected, "\n\n" + declaration(actual, "    private func verifyDirectory("), "")
         assert projected == declaration(expected, marker), \
-            "Recovery storage wiring changed: " + marker
+            "Recovery storage wiring changed: " + marker + "\n" + "".join(difflib.unified_diff(
+                declaration(expected, marker).splitlines(keepends=True), projected.splitlines(keepends=True)
+            ))
     assert current.count('EagleAccessManager.shared.logmsg("(styles) Undo commit failed; Pending preserved:') == 2
     assert "CompleteStyleUndoStore.shared.clear()\n                    canUndo = false" not in current
     assert current.count("var stoppedForUndo = false") == 2
@@ -277,6 +284,40 @@ private enum CompleteStyleRecoveryReads {
     return previous
 
 
+def verify_passcode_cleanup_source(root):
+    current = (root / VIEW).read_text()
+    store = declaration(current, "private final class CompletePasscodeOriginalStore {")
+    clear = declaration(store, "    func clear(")
+    assert "try CompleteStyleRecoveryReads.validateLatestUndo()" in clear
+    assert "O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW" in clear
+    assert "Darwin.unlinkat(directory, $0, 0)" in clear
+    assert clear.count("verifyDirectory(directory, at: parent)") == 3
+    assert "guard try !hasRecord(named: name, in: directory)" in clear
+    assert "try?" not in clear
+    entry = declaration(store, "    private func hasRecord(")
+    assert "AT_SYMLINK_NOFOLLOW" in entry and "info.st_nlink == 1" in entry
+    engine = declaration(current, "    static func restoreOriginals() throws -> Bool")
+    assert engine.index("_ = try restoreSnapshot(originals)") < engine.index(
+        "try CompletePasscodeOriginalStore.shared.clear()"
+    )
+    assert "throw CompleteStyleEngineError.passcodeOriginalCleanupFailed" in engine
+    manager = declaration(current, "    func restoreOriginals()")
+    assert manager.index("try CompleteStyleRecoveryReads.validateLatestUndo()") < manager.index("        Task {")
+    assert manager.index("catch let error as EagleStyleRecoveryReadError") < manager.index(
+        "results.append(.init(component: .passcode, state: .failed, detail: error.localizedDescription))"
+    ) < manager.index("CompleteCardStyleEngine.restoreOriginal()")
+    assert manager.index("CompleteCardStyleEngine.restoreOriginal()") < manager.index(
+        "CompleteWallpaperStyleEngine.removeTrackedDescriptors"
+    )
+    assert manager.index("let failed = results.contains { $0.state == .failed }") < manager.index(
+        "if !failed {"
+    ) < manager.index("CompleteStyleUndoStore.shared.clear()")
+    english = "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style."
+    assert english in current
+    for language in ("Chinese", "Russian", "Vietnamese"):
+        assert f'"{english}":' in (root / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
+
+
 VALIDATE_GUARD = '''        do {
             _ = try CompleteStyleRecoveryReads.validate()
         } catch {
@@ -299,19 +340,22 @@ def project_original_save(old):
 def main():
     root = Path(__file__).resolve().parents[1]
     verify_source_changes(root)
+    verify_passcode_cleanup_source(root)
     view = (root / VIEW).read_text()
     for marker in ("    func undoLastStyle()", "    func restoreGuardianCheckpoint("):
         action = declaration(view, marker)
         assert "EagleLiveConfigurationController.shared.applyForScene(" in action
         assert "liveResults.contains { $0.state != .applied }" in action
         assert action.index("liveResults.contains { $0.state != .applied }") < action.index("if !failed {")
-    extracted = "import Foundation\n\n"
+    extracted = "import Darwin\nimport Foundation\n\n"
     for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
         block = declaration(view, marker).replace("private final class", "final class", 1)
         block = once(block, "    private let storage = EagleStyleRecoveryStorage.shared\n", "")
         fields = ("finalURL", "pendingURL") if "UndoStore" in marker else ("fileURL",)
         for name in fields:
             block = once(block, declaration(block, "    private var " + name + ":"), "    private let " + name + ": URL")
+        if "PasscodeOriginalStore" in marker:
+            block = once(block, "        let url = try fileURL\n", "        let url = fileURL\n")
         if "UndoStore" in marker:
             block = once(block, "return try storage.hasLastChange()", "return try EagleStyleRecoveryFileReader.hasEntry(at: finalURL)")
         init = declaration(block, "    private init()")
@@ -348,6 +392,19 @@ def main():
     }
 }
 '''
+    extracted += "@MainActor final class RestoreFlowHarness {\n" + '''
+    var isWorking = false
+    var progress = 0.0
+    var stage = ""
+    var lastResult: CompleteStyleRunResult?
+    var canUndo = true
+    let wallpaperPathStorage = FixtureWallpaperStorage()
+    func reservePasscode(if needed: Bool) -> FixturePasscodeReservation? { FixturePasscodeReservation() }
+    func forgetWallpaperPaths(_ paths: [String]) { Fixture.forgottenPaths += paths.count }
+    func setActiveStyle(name: String?, packID: String?, visualPackID: String?) {
+        Fixture.activeClears += 1
+    }
+''' + declaration(view, "    func restoreOriginals()") + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-recovery-read-fixture-") as directory:
         work = Path(directory)
         generated = work / "Stores.swift"; generated.write_text(extracted)

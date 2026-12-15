@@ -9,6 +9,11 @@ import Foundation
     static var fallbackChecks = 0
     static var fallbackRestores = 0
     static var archived = 0
+    static var forgottenPaths = 0
+    static var activeClears = 0
+    static var cardRestores = 0
+    static var wallpaperRestores = 0
+    static var gateReleases = 0
     static var names: [String] { ["LastChange.plist", "PendingChange.plist", "OriginalPasscode.plist"] }
     static func file(_ name: String) -> URL { root.appendingPathComponent(name) }
     static let originals = [CompleteStyleFileSnapshot(path: "/cache/東京/0.png", data: Data([0, 1, 255]))]
@@ -37,6 +42,7 @@ import Foundation
             try FileManager.default.removeItem(at: item)
         }
         baseCalls = 0; primaryRestores = 0; fallbackChecks = 0; fallbackRestores = 0; archived = 0
+        forgottenPaths = 0; activeClears = 0; cardRestores = 0; wallpaperRestores = 0; gateReleases = 0
     }
     static func run(_ action: () throws -> Void) throws { try reset(); try action(); cases += 1 }
     static func seedStores() throws {
@@ -209,7 +215,7 @@ import Foundation
             taggedError { try CompleteStyleUndoStore.shared.commit(legacy) }
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             CompleteStyleUndoStore.shared.clear()
-            CompletePasscodeOriginalStore.shared.clear()
+            taggedError { try CompletePasscodeOriginalStore.shared.clear() }
             require(try Data(contentsOf: file("LastChange.plist")) == finalBytes &&
                     Data(contentsOf: file("PendingChange.plist")) == pendingBytes,
                     "unknown legacy Pending was deleted by automatic cleanup")
@@ -238,7 +244,7 @@ import Foundation
                 taggedError { try CompleteStyleUndoStore.shared.commit(snapshot) }
                 taggedError { try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals) }
                 CompleteStyleUndoStore.shared.clear(); CompleteStyleUndoStore.shared.discardPending()
-                CompletePasscodeOriginalStore.shared.clear()
+                taggedError { try CompletePasscodeOriginalStore.shared.clear() }
                 require(try bytes() == before && archived == 0, "failed read permitted a write, cleanup or archive")
             }
         }
@@ -267,7 +273,7 @@ import Foundation
             CompleteStyleUndoStore.shared.clear()
             require(!FileManager.default.fileExists(atPath: file("LastChange.plist").path), "valid clear failed")
             require(FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "Undo clear removed originals")
-            CompletePasscodeOriginalStore.shared.clear()
+            try CompletePasscodeOriginalStore.shared.clear()
             require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "valid original clear failed")
         }
     }
@@ -291,6 +297,148 @@ import Foundation
             require(primaryRestores == 1 && fallbackRestores == 0 && baseCalls == 0, "valid primary consulted alternate backup")
             require(!FileManager.default.fileExists(atPath: file("OriginalPasscode.plist").path), "successful primary recovery did not clear its valid snapshot")
         }
+    }
+
+    static func passcodeCleanupCases() throws {
+        let record = file("OriginalPasscode.plist")
+        let undo = file("LastChange.plist")
+        let store = CompletePasscodeOriginalStore.shared
+
+        try run {
+            // No saved Styles original is an idempotent cleanup.
+            try store.clear()
+            require(!FileManager.default.fileExists(atPath: record.path), "absent record became a cleanup failure")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            let undoBytes = try encode(snapshot)
+            try originalBytes.write(to: record)
+            try undoBytes.write(to: undo)
+            var attemptedUnlink = false
+            do {
+                try store.clear(removing: { directory, name in
+                    // A real unlinkat error leaves the entry in place.
+                    attemptedUnlink = true
+                    let status = name.withCString { Darwin.unlinkat(directory, $0, AT_REMOVEDIR) }
+                    require(status != 0, "invalid unlinkat flag unexpectedly removed a regular record")
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+                })
+                preconditionFailure("FAIL: failed unlinkat reported cleanup success")
+            } catch {}
+            require(attemptedUnlink, "cleanup failure happened before the unlink attempt")
+            require(try Data(contentsOf: record) == originalBytes && Data(contentsOf: undo) == undoBytes,
+                    "failed unlinkat altered original backup or Undo")
+            try store.clear()
+            require(try !FileManager.default.fileExists(atPath: record.path) &&
+                    Data(contentsOf: undo) == undoBytes,
+                    "retry did not remove only the original record")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            let undoBytes = try encode(snapshot)
+            try originalBytes.write(to: record)
+            try undoBytes.write(to: undo)
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+            do {
+                _ = try RecoveryEngine.restoreOriginals()
+                preconditionFailure("FAIL: failed cleanup reported a complete Styles restore")
+            } catch CompleteStyleEngineError.passcodeOriginalCleanupFailed {}
+            require(primaryRestores == 1 && fallbackRestores == 0,
+                    "cleanup error was confused with a preflight error or alternate backup")
+            require(try Data(contentsOf: record) == originalBytes && Data(contentsOf: undo) == undoBytes,
+                    "post-effect cleanup failure lost original backup or Undo")
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            require(try RecoveryEngine.restoreOriginals(), "retry after post-effect cleanup failure did not restore")
+            require(primaryRestores == 2 && !FileManager.default.fileExists(atPath: record.path),
+                    "retry did not complete cleanup after restoration")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            try originalBytes.write(to: record)
+            try Data("broken Undo".utf8).write(to: undo)
+            taggedError { try store.clear(removing: { _, _ in
+                preconditionFailure("FAIL: cleanup wrote after invalid Undo preflight")
+            }) }
+            require(try Data(contentsOf: record) == originalBytes, "validation failure removed original backup")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            try originalBytes.write(to: record)
+            do {
+                try store.clear(removing: { _, _ in })
+                preconditionFailure("FAIL: no-op remove reported cleanup success")
+            } catch {}
+            require(try Data(contentsOf: record) == originalBytes, "no-op remove altered backup")
+            try store.clear()
+            require(!FileManager.default.fileExists(atPath: record.path), "retry after no-op remove failed")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            try originalBytes.write(to: record)
+            let replacement = Data("new record while cleanup was running".utf8)
+            do {
+                try store.clear(removing: { _, _ in
+                    try replacement.write(to: record, options: .atomic)
+                })
+                preconditionFailure("FAIL: replaced inode reported cleanup success")
+            } catch {}
+            require(try Data(contentsOf: record) == replacement,
+                    "inode replacement was deleted or hidden by cleanup")
+        }
+        try run {
+            let originalBytes = try encode(originals)
+            try originalBytes.write(to: record)
+            let link = file("linked-original.plist")
+            try FileManager.default.linkItem(at: record, to: link)
+            do {
+                try store.clear()
+                preconditionFailure("FAIL: hardlinked recovery record was removed")
+            } catch {}
+            require(try Data(contentsOf: record) == originalBytes && Data(contentsOf: link) == originalBytes,
+                    "hardlinked recovery record or neighbor changed")
+        }
+    }
+
+    static func managerCleanupCase() async throws {
+        try reset()
+        let record = file("OriginalPasscode.plist")
+        let undo = file("LastChange.plist")
+        let originalBytes = try encode(originals)
+        let undoBytes = try encode(snapshot)
+        try originalBytes.write(to: record)
+        try undoBytes.write(to: undo)
+        let manager = RestoreFlowHarness()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+        manager.restoreOriginals()
+        for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
+        require(!manager.isWorking && manager.lastResult?.title == "Restore incomplete",
+                "post-effect cleanup failure did not produce a partial Styles result")
+        let components = manager.lastResult?.components ?? []
+        require(components.count == 3 && components[0].component == .passcode && components[0].state == .failed &&
+                components[1].component == .card && components[1].state == .applied &&
+                components[2].component == .wallpaper && components[2].state == .applied,
+                "post-effect cleanup failure stopped Card or wallpaper restoration")
+        require(primaryRestores == 1 && cardRestores == 1 && wallpaperRestores == 1 && gateReleases == 1,
+                "partial restore skipped an effect or retained the Passcode gate")
+        require(try Data(contentsOf: record) == originalBytes && Data(contentsOf: undo) == undoBytes,
+                "partial restore discarded Passcode backup or Undo")
+        require(manager.wallpaperPathStorage.clears == 0 && activeClears == 0,
+                "partial restore discarded top-level recovery state")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        manager.restoreOriginals()
+        for _ in 0..<100 where manager.isWorking { try await Task.sleep(nanoseconds: 10_000_000) }
+        require(!manager.isWorking && manager.lastResult?.title == "Restore complete",
+                "retry did not complete Styles restore")
+        require(primaryRestores == 2 && cardRestores == 2 && wallpaperRestores == 2 && gateReleases == 2,
+                "retry skipped a component or retained the Passcode gate")
+        require(!FileManager.default.fileExists(atPath: record.path) && !FileManager.default.fileExists(atPath: undo.path),
+                "complete retry retained original backup or Undo")
+        require(manager.wallpaperPathStorage.clears == 1 && activeClears == 1,
+                "complete retry did not clear completed top-level recovery state")
+        cases += 1
     }
 }
 
@@ -347,7 +495,10 @@ nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
         return try super.attributesOfItem(atPath: path)
     }
 }
-@MainActor enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
+@MainActor enum CompleteStyleEngineError: Error {
+    case passcodeOriginalBackupFailed
+    case passcodeOriginalCleanupFailed
+}
 @MainActor struct EagleGuardianCheckpoint { let previousName: String? }
 @MainActor enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
@@ -358,6 +509,7 @@ nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
 }
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
+    var sbxready = true
     func logmsg(_ message: String) {}
 }
 @MainActor final class EaglePasscodeThemeManager {
@@ -365,10 +517,46 @@ nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
     func hasBackup(targetPath: String) -> Bool { Fixture.fallbackChecks += 1; return true }
     func restoreAll(basePath: String) throws { Fixture.fallbackRestores += 1 }
 }
+typealias CompletePasscodeStyleEngine = RecoveryEngine
+@MainActor struct CompleteStyleComponentResult {
+    enum Component { case passcode, card, wallpaper }
+    enum State { case applied, skipped, failed }
+    let component: Component
+    let state: State
+    let detail: String
+}
+@MainActor struct CompleteStyleRunResult {
+    let title: String
+    let message: String
+    let components: [CompleteStyleComponentResult]
+}
+@MainActor final class FixturePasscodeReservation {
+    func release() { Fixture.gateReleases += 1 }
+}
+@MainActor final class FixtureWallpaperStorage {
+    var clears = 0
+    func load() -> [String] { ["/poster/A"] }
+    func clear() { clears += 1 }
+}
+@MainActor enum CompleteCardStyleEngine {
+    static func restoreOriginal() throws -> Bool { Fixture.cardRestores += 1; return true }
+}
+@MainActor enum CompleteWallpaperStyleEngine {
+    struct Removal { let removed: Int; let unresolvedPaths: [String] }
+    static func removeTrackedDescriptors(paths: [String]) -> Removal {
+        Fixture.wallpaperRestores += 1
+        return Removal(removed: paths.count, unresolvedPaths: [])
+    }
+}
+@MainActor enum PosterBoardWriter {
+    static func refreshCollections() -> Bool { true }
+}
 
 @main enum RecoveryReadMain {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         try Fixture.readerCases(); try Fixture.storeCases(); try Fixture.fallbackCases()
-        print("PASS: \(Fixture.cases) recovery read/store/fallback cases; genuine absence, tagged errors, preservation, pending-only state and no alternate restore on failure")
+        try Fixture.passcodeCleanupCases()
+        try await Fixture.managerCleanupCase()
+        print("PASS: \(Fixture.cases) recovery read/store/fallback/cleanup cases; genuine absence, tagged errors, failed unlink, inode replacement, preservation and retry")
     }
 }

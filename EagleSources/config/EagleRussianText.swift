@@ -1090,6 +1090,7 @@ nonisolated enum EagleRussianText {
         "The card information could not be prepared.": "Не удалось подготовить данные карты.",
         "The card information could not be read.": "Не удалось прочитать данные карты.",
         "The card was updated. Restart the interface now?": "Карта обновлена. Перезапустить интерфейс сейчас?",
+        "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style.": "Изображения цифр восстановлены, но Eagle не смог проверить удаление сохранённой копии «Стилей». Повторите «Восстановить оригиналы» в разделе «Стили» перед применением другой темы.",
         "The catalog is unavailable right now. Check your connection and try again.": "Каталог сейчас недоступен. Проверьте подключение и попробуйте снова.",
         "The change failed. The previous setting was restored.": "Изменение не удалось. Прежняя настройка восстановлена.",
         "The clock below is an iOS preview layer. It is not baked into your wallpaper.": "Часы ниже — это слой превью iOS. Они не впечатаны в обои.",

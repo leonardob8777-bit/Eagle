@@ -1112,6 +1112,7 @@ nonisolated enum EagleChineseText {
         "The card information could not be prepared.": "无法准备卡片信息。",
         "The card information could not be read.": "无法读取卡片信息。",
         "The card was updated. Restart the interface now?": "卡片已更新，现在重启界面吗？",
+        "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style.": "数字图像已恢复，但 Eagle 无法确认已移除保存的“样式”备份。请在应用其他样式前，到“样式”中重试“恢复原始外观”。",
         "The catalog is unavailable right now. Check your connection and try again.": "目录暂时不可用，请检查网络后重试。",
         "The change failed. The previous setting was restored.": "更改失败，已恢复之前的设置。",
         "The clock below is an iOS preview layer. It is not baked into your wallpaper.": "下方的时钟是 iOS 预览图层，不会被烧录进你的壁纸。",

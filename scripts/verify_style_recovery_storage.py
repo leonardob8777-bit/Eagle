@@ -20,7 +20,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="eagle-recovery-storage-fixture-") as directory:
         work = Path(directory)
         view = (root / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
-        extracted = "import Foundation\n\n"
+        extracted = "import Darwin\nimport Foundation\n\n"
         for marker in ("final class CompleteStyleUndoStore {", "private final class CompletePasscodeOriginalStore {"):
             block = declaration(view, marker)
             original = "    private let storage = EagleStyleRecoveryStorage.shared"

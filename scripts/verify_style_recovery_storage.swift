@@ -507,7 +507,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         tagged { try CompleteStyleUndoStore.shared.commit(third) }
         CompleteStyleUndoStore.shared.discardPending(ownedBy: third.transactionID)
         CompleteStyleUndoStore.shared.clear()
-        CompletePasscodeOriginalStore.shared.clear()
+        tagged { try CompletePasscodeOriginalStore.shared.clear() }
         tagged { try CompletePasscodeOriginalStore.shared.saveIfNeeded([
             .init(path: "/cache/new.png", data: Data([7]))
         ]) }
@@ -571,7 +571,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
             tagged { try CompletePasscodeOriginalStore.shared.saveIfNeeded(original) }
             CompleteStyleUndoStore.shared.clear()
             CompleteStyleUndoStore.shared.discardPending()
-            CompletePasscodeOriginalStore.shared.clear()
+            tagged { try CompletePasscodeOriginalStore.shared.clear() }
             require(!fm.fileExists(atPath: current.path), "failed real store operation published current authority")
             require(archived == 0, "failed commit archived a transaction")
             require(try signature(legacy) == before, "failed real store operation changed legacy data")
@@ -601,7 +601,7 @@ nonisolated final class RecoveryFaultFileManager: FileManager, @unchecked Sendab
         try CompleteStyleUndoStore.shared.begin(snapshot)
         CompleteStyleUndoStore.shared.discardPending()
         require(try CompleteStyleUndoStore.shared.loadPending() == nil, "actual discard retained pending record")
-        CompletePasscodeOriginalStore.shared.clear()
+        try CompletePasscodeOriginalStore.shared.clear()
         CompleteStyleUndoStore.shared.clear()
         require(!CompleteStyleUndoStore.shared.hasSnapshot, "actual clear retained Undo")
         require(try Data(contentsOf: current.appendingPathComponent("StorageVersion")) == marker, "actual clear removed authority")

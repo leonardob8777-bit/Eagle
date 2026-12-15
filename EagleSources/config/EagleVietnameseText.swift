@@ -1087,6 +1087,7 @@ nonisolated enum EagleVietnameseText {
         "The card information could not be prepared.": "Không thể chuẩn bị thông tin thẻ.",
         "The card information could not be read.": "Không đọc được thông tin thẻ.",
         "The card was updated. Restart the interface now?": "Đã cập nhật thẻ. Khởi động lại giao diện ngay?",
+        "The digit images were restored, but Eagle could not verify removal of the saved Styles backup. Retry Restore originals in Styles before applying another style.": "Hình ảnh chữ số đã được khôi phục, nhưng Eagle không thể xác minh việc xóa bản sao lưu Kiểu đã lưu. Hãy thử lại Khôi phục bản gốc trong mục Kiểu trước khi áp dụng kiểu khác.",
         "The catalog is unavailable right now. Check your connection and try again.": "Danh mục hiện không khả dụng. Hãy kiểm tra kết nối rồi thử lại.",
         "The change failed. The previous setting was restored.": "Thay đổi thất bại. Cài đặt trước đó đã được khôi phục.",
         "The clock below is an iOS preview layer. It is not baked into your wallpaper.": "Đồng hồ bên dưới là lớp xem trước của iOS. Nó không được in vào hình nền.",
