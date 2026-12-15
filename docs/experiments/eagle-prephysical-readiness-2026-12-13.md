@@ -1315,6 +1315,57 @@ que el dígito visible sea de fábrica. Una migración segura necesita un recibo
 de procedencia por ruta para operaciones nuevas y una decisión conservadora
 para historial ambiguo; no se integró una inferencia basada solo en ausencia.
 
+## Ronda de composiciones y recuperación del 15 de diciembre
+
+`6c5cac35` limita a 64 MiB la lectura y escritura del
+[índice de composiciones](eagle-composition-store-bounds-2026-12-15.md).
+Las lecturas usan el descriptor abierto con `O_NOFOLLOW` para el archivo final;
+pasaron 21 casos y cuatro etapas entre procesos. Un plist histórico mayor se
+conserva, pero bloquea las operaciones hasta una recuperación manual. La
+comprobación no elimina carreras en los directorios padres.
+
+`38daa1d5` y `038964f0` añaden
+[recibos de originales nuevos de Passcode](eagle-passcode-original-receipts-2026-12-15.md)
+con ruta, tamaño y SHA256. Un original nuevo alterado o un recibo requerido
+ausente detiene Apply y Restore; una copia perdida solo se rehace si el dígito
+actual coincide con el hash registrado. Styles ya no usa el dígito visible
+como supuesto original cuando existe evidencia directa inválida. Las copias
+Lara y Eagle previas sin recibo conservan su lectura. Pasaron los fixtures
+cruzados de Passcode y Styles. Los recibos y `UserDefaults` no forman una
+transacción durable, y no se deduce procedencia de fábrica para historial
+anterior a los recibos.
+
+`aeaf4969` bloquea el
+[borrado mediante rutas de descriptores desviadas](eagle-style-descriptor-path-safety-2026-12-15.md)
+en Snapshot, Restore y Remove. Los fixtures pasaron con un enlace en
+`descriptors`, un contenedor ajeno y múltiples raíces. La comprobación de
+rutas sigue separada de las operaciones de `FileManager`: una sustitución
+concurrente o un fallo de E/S tardío puede dejar una restauración parcial.
+
+`241c8094` a `7db4d8d0` limitan la
+[lectura y escritura de recuperación Styles](eagle-style-recovery-reader-bounds-2026-12-15.md)
+a 1 GiB, preservan el mapeo de archivos grandes y ligan Begin, Commit y
+limpieza al ID de transacción. Un Commit fallido conserva Pending y el Final
+anterior; las siguientes partes se detienen. Tras relanzar, Undo rechaza un
+Final antiguo cuando hay un Pending nuevo. Pasaron 31 casos de lectura, 48 de
+almacenamiento y los fixtures de transacciones A/B/C en la rama conjunta.
+Pending puede carecer de los destinos producidos por un efecto ya aplicado y
+no equivale a Undo funcional; un registro histórico excepcional de más de
+1 GiB queda intacto, pero exige recuperación manual.
+
+`8b1ac2a8` añadió los seis mensajes de recuperación nuevos a vietnamita,
+chino y ruso. El verificador específico pasó con 1.489 frases vietnamitas,
+83 plantillas y cobertura literal en los tres idiomas; el verificador general
+de localización también pasó en la rama conjunta.
+
+Con todos estos cambios unidos, el build Release iPhoneOS sin firma terminó
+con código 0. `file` identificó `Eagle.app/Eagle` como Mach-O `arm64e` y el
+verificador de dependencias confirmó `libxpf` sin `libgrabkernel2`. También
+pasaron los verificadores dirigidos de composiciones, Passcode, Styles,
+descriptores y pertenencia de archivos al proyecto. No se repitieron los
+verificadores de simulador, cuyo arranque de BackBoard quedó pendiente en
+rondas anteriores; tampoco hubo Apply/Restore en dispositivo ni se generó IPA.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
