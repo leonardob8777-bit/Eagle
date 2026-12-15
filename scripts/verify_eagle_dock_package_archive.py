@@ -41,7 +41,8 @@ expected = '''nonisolated struct EagleDockGalleryPackageArchive {
     let files: [ZipEntry]
 
     init(data: Data, frameCount: Int, log: @escaping @Sendable (String) -> Void) throws {
-        let archive = try ZipArchive(data: data, log: log)
+        // Bound central-directory work before the frame inventory is built.
+        let archive = try ZipArchive(data: data, log: log, maximumEntries: 4096)
         self.files = try EagleDockGalleryPackageInventory.frameFiles(
             in: archive.entries, frameCount: frameCount
         )
