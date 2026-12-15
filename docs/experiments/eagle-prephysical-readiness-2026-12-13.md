@@ -695,6 +695,38 @@ fixtures de laboratorio no están dentro de `Eagle.app`. El build aún emite
 33 advertencias de aislamiento de actor en Prepare. Esta evidencia no mide
 el efecto de Dock o Island ni la restauración en iOS 26.
 
+## Recibos aislados posteriores del 14 de diciembre
+
+El [laboratorio del log nativo](eagle-diagnostic-native-owner-gate-2026-12-14.md)
+extrae los helpers productivos de DarkSword y utils. Reprodujo una línea
+duplicada por la entrega nativa y Swift, y un historial dividido si el nombre
+`eagle.log` cambia antes de la primera apertura nativa. El callback Swift final
+está modelado con un descriptor, no ejecutado en Eagle. La revisión aprobó el
+fixture como puerta para diseñar un único propietario de E/S; no se retiraron
+los escritores actuales.
+
+El [diario con huella de contenido](eagle-kcache-journal-content-digest-2026-12-14.md)
+rechaza en el modelo cambios persistentes dentro del mismo inode de activo o
+backup y conserva el backup modificado. Pasaron los diez cortes y la revisión
+independiente. El caso A→C→A demuestra que dos hashes correctos antes y
+después no prueban qué bytes abrió XPF por pathname. El hash tampoco autentica
+modelo/build. El diario permanece fuera de Prepare y del arranque.
+
+El [recibo CPU de `EXC_GUARD`](eagle-guard-cpu-binding-receipt-2026-12-14.md)
+rechaza un plan experimental si el hilo ya no apunta a la CPU registrada,
+aunque esa CPU aún informe al hilo como activo. El fixture reprodujo el fallo
+anterior y las tres pruebas con sanitizadores, 128 layouts y sintaxis arm64e
+pasaron sobre la integración. Falta retener hilo/CPU durante toda la sesión,
+propagar resultado por los llamadores reales y comprobar Restore físico. El
+header no está conectado a `RemoteCall.m` ni a `thread.m`.
+
+Estos tres cortes no cambian `EagleSources` productivo ni las matrices de iOS.
+La suite **369/369** y el build combinado descritos arriba preceden a estos
+fixtures; no se repitieron porque las verificaciones enfocadas pasaron y los
+dos primeros cambios solo añaden scripts/documentación. La rama aislada del
+recibo compiló Release arm64e sin firma y confirmó que el header candidato no
+se empaqueta. No se generó IPA.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
