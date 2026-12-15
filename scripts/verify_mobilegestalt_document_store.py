@@ -110,6 +110,11 @@ final class CompetingLinkFileManager: FileManager {
         try Data(repeating: 1, count: 16 * 1024 * 1024 + 1).write(to: oversized)
         do { _ = try EagleMobileGestaltDocumentStore.loadMutableDictionary(from: oversized); fatalError("Oversized plist accepted") }
         catch { }
+        let linked = root.appendingPathComponent("linked.plist")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: current)
+        do { _ = try EagleMobileGestaltDocumentStore.loadMutableDictionary(from: linked); fatalError("Symlink source accepted") }
+        catch { }
+        require(try Data(contentsOf: current) == changed, "Blocked symlink changed its target")
         let artworkFixture: [String: Any] = [
             "CacheExtra": [
                 "oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": 10, "ArtworkDeviceProductDescription": "Original", "OtherArtwork": "keep"],
@@ -171,5 +176,5 @@ with tempfile.TemporaryDirectory(prefix="eagle-gestalt-store-") as directory:
     source = folder / "Test.swift"
     source.write_text(test)
     binary = folder / "verify"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library", str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift")), str(source), "-o", str(binary)], check=True)
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library", str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")), str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltDocumentStore.swift")), str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary), str(folder)], check=True, timeout=20)

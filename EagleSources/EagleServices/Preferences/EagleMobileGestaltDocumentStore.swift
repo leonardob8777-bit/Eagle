@@ -102,7 +102,11 @@ struct EagleMobileGestaltDocumentStore {
               size > 0, size <= 16 * 1024 * 1024 else {
             throw "MobileGestalt file is empty or exceeds 16 MB."
         }
-        let data = try Data(contentsOf: url)
+        // The source can change after the metadata lookup. Bound the opened
+        // regular file itself before decoding or preserving an original.
+        let data = try EagleBoundedDownloadedData.read(
+            at: url, maximumBytes: 16 * 1024 * 1024
+        )
         guard data.count == Int(size) else { throw "MobileGestalt file read was incomplete." }
         return data
     }
