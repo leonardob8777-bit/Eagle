@@ -34,8 +34,9 @@ original no se modificó.
   duplicaba el estado. Se conserva el flujo actual de importar, Apply, Restore
   y reutilizar medios.
 - La propuesta de `EagleNotificationMorph` eliminaba el efecto dinámico
-  existente. Se conserva la animación actual y solo cambia la superficie de
-  la tarjeta de notificación.
+  existente. Su nueva tarjeta oscura también era incompatible con la transición
+  original hacia una tarjeta clara. Se conservan juntas la animación y la
+  tarjeta actuales para evitar un cambio brusco de color.
 - El cambio de color del indicador online quitaba el estado rojo para menos
   de cinco personas. Se mantiene esa información y solo se actualiza el fondo.
 
@@ -65,7 +66,7 @@ Estados: «Ya estaba» es idéntico a main; «Main retenido» conserva una revis
 | `views/new/EagleBeta10WelcomeView.swift` | Ya estaba | Contenido idéntico al snapshot en main. |
 | `views/new/EagleCompatibilityCenterView.swift` | Combinado | Nuevo botón Prepare sobre diagnóstico existente. |
 | `views/new/EagleCustomMediaView.swift` | Main retenido | UI actual ya presente; se preservan biblioteca, estado y Apply/Restore. |
-| `views/new/EagleDynamicNotification.swift` | Integrado | Se portó la versión del snapshot. |
+| `views/new/EagleDynamicNotification.swift` | Main retenido | La tarjeta conserva el color de la transición Morph existente. |
 | `views/new/EagleHomeCards.swift` | Ya estaba | Contenido idéntico al snapshot en main. |
 | `views/new/EagleHomeView.swift` | Ya estaba | Contenido idéntico al snapshot en main. |
 | `views/new/EagleLikesGuide.swift` | Main retenido | Se conserva explicación rojo/verde y demo de ambos estados. |
@@ -88,7 +89,7 @@ Estados: «Ya estaba» es idéntico a main; «Main retenido» conserva una revis
 | `views/tweaks/passcode/PasscodeView.swift` | Main retenido | Mock Island y spinner ya presentes; main protege importación/Restore. |
 | `views/wallpapers/AnimatedWallpapersView.swift` | Main retenido | Aurora, brillo, mock Island y spinner ya presentes; main añade controles posteriores. |
 | `views/wallpapers/WallpaperGalleryView.swift` | Main retenido | Placeholder compacto y spinner ya presentes; main añade controles posteriores. |
-| `scripts/verify_dynamic_notifications.sh` | Integrado | Se portó la versión del snapshot. |
+| `scripts/verify_dynamic_notifications.sh` | Main retenido | Preview coherente con la tarjeta y Morph conservados. |
 | `scripts/verify_eagle_core_project_membership.py` | Main retenido | Gate de proyecto actual prevalece. |
 | `scripts/verify_eagle_custom_media_dismissal.py` | Ya estaba | Contenido idéntico al snapshot en main. |
 | `scripts/verify_eagle_gallery_position.py` | Integrado | Se portó la versión del snapshot. |
