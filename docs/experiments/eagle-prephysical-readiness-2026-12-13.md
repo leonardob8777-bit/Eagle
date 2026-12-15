@@ -1174,6 +1174,52 @@ Su estado «Booted» previo a la limpieza quedó en
 `/private/tmp/eagle-dock-frame-sim-retry.log`. Las otras seis no se repitieron
 en esta combinación porque el bloqueo de arranque sigue sin resolverse.
 
+## Ronda posterior del 15 de diciembre: archivos y Restore Dock
+
+`c6a2ad14` limita a 4.096 las entradas de cada `.tendies` antes de que el
+lector ZIP construya todos sus registros o cree la carpeta temporal. La
+[prueba de frontera](eagle-tendies-entry-limit-2026-12-15.md) acepta y extrae
+4.096 entradas sin descriptor y rechaza 4.097 antes de extraer; los tests de
+instalador y archivo compartido también pasan. La muestra local de 2.022 ZIP
+legibles alcanzó como máximo 93 entradas, sin probar todos los paquetes
+futuros. El motor y la admisión de dispositivos no cambiaron.
+
+`87119e45` convierte únicamente el rechazo por más de 4.096 entradas en un
+mensaje específico en inglés, español, chino, ruso y vietnamita. La prueba del
+instalador confirma que ese archivo falla antes de acceder al motor y que un
+ZIP malformado diferente conserva su error anterior. Pasaron los verificadores
+de localización y el build aislado del archivo Core.
+
+`8e390e34` conserva un
+[laboratorio de Restore Dock](eagle-dock-restore-readback-2026-12-15.md) que
+reproduce un éxito falso cuando la eliminación de un overlay falla o no tiene
+efecto. No cambia `rc.m`: la lectura recursiva obvia con `viewWithTag:` está
+vetada por un cuelgue físico previo en Dock, y la lectura de `subviews` también
+puede atrapar en iOS 18.6. Por tanto, el laboratorio describe un riesgo
+pendiente, no una restauración ya corregida.
+
+`4a05c902` permite que el verificador de servicios de galería continúe tras
+30 s de espera de `simctl bootstatus` únicamente si expira el plazo: el
+binario CLI real debe ejecutarse y aprobar sus aserciones por `simctl spawn`.
+Pasó en tres simuladores iOS 26.5 temporales distintos; un segundo arranque
+del mismo temporal no resolvió la espera de BackBoard. Los demás verificadores
+con UIKit, AVFoundation o `UIApplication` conservan su barrera anterior:
+Dock Store fue intermitente, Dock Frame bloqueó su binario y las otras pruebas
+no tienen suficientes repeticiones para cambiar el criterio. Esto valida
+solo la lógica de servicios de galería ejecutada por consola, no renderizado,
+SpringBoard ni efectos físicos.
+
+Después de integrar estos cortes, los verificadores de frontera Tendies,
+instalador, archivo Core, localización general y vietnamita pasaron en la rama
+conjunta. `verify_eagle_gallery_services.py` volvió a pasar en otro simulador
+iOS 26.5 temporal: `bootstatus` quedó pendiente, pero el binario real aprobó
+sus pruebas de identidades, concurrencia e idioma y el temporal se eliminó.
+El build completo Release iPhoneOS sin firma terminó con código cero;
+`Eagle.app/Eagle` es Mach-O `arm64e`, incluye `libxpf.dylib` y no incluye
+`libgrabkernel2.dylib`. No se generó IPA ni se ejecutó Eagle en un iPhone en
+esta ronda. La suite completa no se repitió tras estos cambios; sus seis
+verificadores de simulador aún pendientes no se presentan como aprobados.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
