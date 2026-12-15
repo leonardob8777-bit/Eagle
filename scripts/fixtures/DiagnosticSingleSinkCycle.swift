@@ -89,6 +89,52 @@ nonisolated func fixtureSwiftCallback(_ pointer: UnsafePointer<CChar>?) {
         } else if mode != "crash-next-launch" {
             try Data("previous-session\n".utf8).write(to: current)
         }
+        if mode == "bridge" {
+            // Exercise the real Prepare bridge and getbmhash worker route
+            // against the projected single owner, without device access.
+            let logger = globallogger
+            activeLogger = logger
+            logger.capture()
+            waitForNotice(nil, logger: logger)
+            let hash = String(repeating: "a", count: 64)
+            try Data((hash + "\n").utf8).write(to: directory.appendingPathComponent("active"))
+            let worker = DispatchGroup()
+            worker.enter()
+            DispatchQueue.global().async {
+                EaglePrepareDiagnosticBridge.shared.log("bridge-worker-line")
+                precondition(getbmhash(in: directory.path) == hash,
+                             "worker did not read the fixture boot manifest")
+                worker.leave()
+            }
+            precondition(worker.wait(timeout: .now() + .seconds(3)) == .success,
+                         "Prepare worker diagnostics blocked")
+            waitForUI("bridge-worker-line", logger: logger)
+            waitForUI("active boot manifest hash found", logger: logger)
+            logger.stopcapture()
+            // stopcapture closes Swift's FileHandle. The candidate's own
+            // descriptor must still accept both worker and no-host records.
+            let stoppedWorker = DispatchGroup()
+            stoppedWorker.enter()
+            DispatchQueue.global().async {
+                EaglePrepareDiagnosticBridge.shared.log("bridge-after-stop")
+                stoppedWorker.leave()
+            }
+            precondition(stoppedWorker.wait(timeout: .now() + .seconds(3)) == .success,
+                         "Prepare bridge blocked after capture stopped")
+            waitForUI("bridge-after-stop", logger: logger)
+            activeLogger = nil
+            callNative("native-without-host-after-stop")
+            let lines = try text(current).components(separatedBy: .newlines)
+            precondition(lines.filter { $0 == "bridge-worker-line" }.count == 1,
+                         "Prepare bridge lost or duplicated its worker line")
+            precondition(lines.filter { $0 == "(getbmhash) active boot manifest hash found: \(hash)" }.count == 1,
+                         "getbmhash worker lost or duplicated its diagnostic")
+            precondition(lines.filter { $0 == "bridge-after-stop" }.count == 1 &&
+                         lines.filter { $0 == "(ds) native-without-host-after-stop" }.count == 1,
+                         "stopcapture lost or duplicated worker/native records")
+            print("PASS: real Prepare bridge and getbmhash worker persist once through stop/close and no-host logging")
+            return
+        }
         let logger = EagleDiagnosticLogger(
             disableLogDividersKey: "test.diagnostic.single-sink", logDirectory: directory
         )

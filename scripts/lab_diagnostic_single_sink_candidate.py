@@ -14,6 +14,9 @@ from verify_eagle_core_module_build import declaration
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGGER = ROOT / "EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift"
+BRIDGE = ROOT / "EagleSources/classes/Logger.swift"
+BOOT_HASH = ROOT / "EagleSources/funcs/getbmhash.swift"
+PREFERENCES = ROOT / "EagleSources/EagleCore/Preferences/EaglePreferenceKeys.swift"
 FILES = ROOT / "EagleSources/EagleAdapters/Diagnostics/EagleLogFiles.swift"
 DS = ROOT / "EagleSources/kexploit/darksword.m"
 UTILS = ROOT / "EagleSources/kexploit/utils.m"
@@ -53,7 +56,7 @@ nonisolated private func eagleCandidateState() -> Int32
                   '''class EagleDiagnosticLogger: ObservableObject {
     @Published private(set) var filePersistenceNotice: String?
     private let candidateOwnerToken = UInt64.random(in: 1...UInt64.max)
-    private var candidateOwnsSink = false
+    nonisolated private let candidateOwnsSink: Bool
 
     private func refreshFilePersistenceNotice() {
         if !candidateOwnsSink {
@@ -73,22 +76,19 @@ nonisolated private func eagleCandidateState() -> Int32
 
 ''')
 
-    log = declaration(source, "    func log(_ message: String)")
-    presentation = once(log, "    func log(_ message: String) {",
-                        "    func presentNativeLog(_ message: String) {")
-    presentation = once(presentation,
-                        "\n        appendtofile([message])\n        emit(message)\n", "")
-    presentation = once(presentation, "    func presentNativeLog(_ message: String) {",
-                        "    func presentNativeLog(_ message: String) {\n"
-                        "        refreshFilePersistenceNotice()")
-    log = '''    func log(_ message: String) {
-        presentNativeLog(message)
-        appendtofile([message])
-        emit(message)
-    }
-
-''' + presentation
-    source = replace_method(source, "    func log(_ message: String)", log)
+    # The real worker entry point is nonisolated. Project only its existing
+    # MainActor presentation block for native callbacks; keep log() intact.
+    log = declaration(source, "    nonisolated func log(_ message: String)")
+    start = log.index("        DispatchQueue.main.async {")
+    end = log.index("\n\n        appendtofile([message])", start)
+    presentation = log[start:end]
+    source = once(source, "    nonisolated func log(_ message: String) {",
+                  "    func presentNativeLog(_ message: String) {\n"
+                  "        fileLock.lock()\n" + presentation + "\n"
+                  "        fileLock.unlock()\n"
+                  "        refreshFilePersistenceNotice()\n"
+                  "    }\n\n"
+                  "    nonisolated func log(_ message: String) {")
 
     source = once(source, "        self.logDirectory = logDirectory\n        setuplogfile()",
                   "        self.logDirectory = logDirectory\n"
@@ -131,14 +131,15 @@ nonisolated private func eagleCandidateState() -> Int32
                   "        guard candidateOwnsSink else { return }")
     source = replace_method(source, "    private func reopenlogfileondemand()", reopen)
 
-    clear = '''    func clear() {
-        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return }
+    clear = '''    @discardableResult
+    func clearWithResult() -> Bool {
+        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return false }
         fileLock.lock()
         defer { fileLock.unlock() }
         reopenlogfileondemand()
         let result = eagleCandidateClear()
         refreshFilePersistenceNotice()
-        guard result >= 0 else { return }
+        guard result >= 0 else { return false }
         DispatchQueue.main.async {
             self.logs.removeAll()
             self.lastwasdivider = false
@@ -146,8 +147,9 @@ nonisolated private func eagleCandidateState() -> Int32
             self.lastmessage = nil
             self.repeatCount = 0
         }
+        return true
     }'''
-    source = replace_method(source, "    func clear()", clear)
+    source = replace_method(source, "    @discardableResult\n    func clearWithResult()", clear)
 
     capture = declaration(source, "    func capture()")
     capture = once(capture, "    func capture() {",
@@ -160,7 +162,7 @@ nonisolated private func eagleCandidateState() -> Int32
                 "            if candidateOwnsSink { _ = eagleCandidateSync() }")
     source = replace_method(source, "    func stopcapture()", stop)
 
-    append = declaration(source, "    private func appendtofile(_ lines: [String])")
+    append = declaration(source, "    nonisolated private func appendtofile(_ lines: [String])")
     append = once(append, "        guard let handle = logfilehandle else { return }\n", "")
     append = once(append, "            try? handle.write(contentsOf: data)",
                   "            data.withUnsafeBytes { raw in\n"
@@ -170,16 +172,30 @@ nonisolated private func eagleCandidateState() -> Int32
                   "            }")
     append = once(append, "                try? handle.synchronize()",
                   "                _ = eagleCandidateSync()")
-    append = once(append, "    private func appendtofile(_ lines: [String]) {",
-                  "    private func appendtofile(_ lines: [String]) {\n"
-                  "        guard candidateOwnsSink else { refreshFilePersistenceNotice(); return }\n"
-                  "        defer { refreshFilePersistenceNotice() }")
-    source = replace_method(source, "    private func appendtofile(_ lines: [String])", append)
+    append = once(append, "    nonisolated private func appendtofile(_ lines: [String]) {",
+                  "    nonisolated private func appendtofile(_ lines: [String]) {\n"
+                  "        guard candidateOwnsSink else {\n"
+                  "            DispatchQueue.main.async { self.refreshFilePersistenceNotice() }\n"
+                  "            return\n"
+                  "        }\n"
+                  "        defer { DispatchQueue.main.async { self.refreshFilePersistenceNotice() } }")
+    source = replace_method(source, "    nonisolated private func appendtofile(_ lines: [String])", append)
 
     # Every file mutation in the projection now crosses the candidate sink.
     assert "try? logfilehandle?.write(contentsOf:" not in source
     assert "try? handle.write(contentsOf:" not in source
     assert "try? logfilehandle?.truncate(atOffset:" not in source
+    return source
+
+
+def projected_bridge() -> str:
+    source = BRIDGE.read_text()
+    # Keep the real bridge and getbmhash implementation, but locate the global
+    # logger in this process's disposable fixture directory.
+    source = once(source, "    let logger = Logger()\n",
+                  "    let logger = Logger(disableLogDividersKey: \"test.diagnostic.single-sink\",\n"
+                  "                        logDirectory: URL(fileURLWithPath: CommandLine.arguments[2],\n"
+                  "                                          isDirectory: true))\n")
     return source
 
 
@@ -227,8 +243,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="eagle-single-sink-candidate-") as temp:
         root = Path(temp)
         logger = root / "ProjectedLogger.swift"
+        bridge = root / "ProjectedBridge.swift"
         native = root / "ProjectedNative.m"
         logger.write_text(projected_logger())
+        bridge.write_text(projected_bridge())
         native.write_text(projected_native())
         native_obj = root / "native.o"
         sink_obj = root / "sink.o"
@@ -241,10 +259,11 @@ def main() -> None:
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-warnings-as-errors", "-parse-as-library", str(FILES), str(logger),
-            str(FIXTURE), str(native_obj), str(sink_obj), "-framework", "Foundation",
+            str(bridge), str(BOOT_HASH), str(PREFERENCES), str(FIXTURE), str(native_obj), str(sink_obj),
+            "-framework", "Foundation",
             "-o", str(binary),
         ], cwd=ROOT, check=True, timeout=90)
-        for mode in ("normal", "replaced", "hardlink", "fault", "recovered", "recovered-clear",
+        for mode in ("bridge", "normal", "replaced", "hardlink", "fault", "recovered", "recovered-clear",
                      "recovery-fault", "overflow", "second-owner", "pending-second-owner"):
             directory = root / mode
             directory.mkdir()
@@ -298,7 +317,7 @@ def main() -> None:
             "xcrun", "swiftc", "-target", "arm64e-apple-ios16.0", "-sdk", ios_sdk,
             "-swift-version", "5", "-default-isolation", "MainActor",
             "-warnings-as-errors", "-parse-as-library", "-typecheck",
-            str(FILES), str(logger), str(FIXTURE),
+            str(FILES), str(logger), str(bridge), str(BOOT_HASH), str(PREFERENCES), str(FIXTURE),
         ], cwd=ROOT, check=True, timeout=90)
         print("PASS: projected Swift and native sink typecheck/compile for iOS arm64e")
 
