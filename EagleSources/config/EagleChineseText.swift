@@ -1132,6 +1132,7 @@ nonisolated enum EagleChineseText {
         "The card information could not be read.": "无法读取卡片信息。",
         "The card was updated. Restart the interface now?": "卡片已更新，现在重启界面吗？",
         "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.": "Eagle 已验证恢复后的数字图像，但无法确认已保存的“样式”恢复记录的状态。在核查此状态之前，请勿应用其他样式或重试恢复。",
+        "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.": "保存的恢复文件不属于当前密码或 Wallet 卡片布局。Eagle 已保留恢复点，且未写入该文件。",
         "The digit images were restored, but the Styles recovery record is uncertain. Pause further Styles changes until this state is reviewed. Card and wallpaper results are listed below.": "数字图像已恢复，但“样式”恢复记录的状态不确定。核查前请暂停更改“样式”。下方列出卡片和壁纸的处理结果。",
         "The catalog is unavailable right now. Check your connection and try again.": "目录暂时不可用，请检查网络后重试。",
         "The change failed. The previous setting was restored.": "更改失败，已恢复之前的设置。",

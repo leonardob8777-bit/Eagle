@@ -36,6 +36,7 @@ private enum CompleteStyleEngineError: LocalizedError {
     case passcodeRecoveryUnverified
     case passcodeOriginalBackupFailed
     case passcodeOriginalCleanupFailed
+    case unsafeRecoveryTarget
     case cardUnavailable
     case cardImageFailed
     case cardBackupFailed
@@ -78,6 +79,11 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(
                 en: "Eagle verified the restored digit images, but could not confirm the state of the saved Styles recovery record. Do not apply another style or retry Restore until this state is reviewed.",
                 es: "Eagle verificó las imágenes restauradas de los números, pero no pudo confirmar el estado del registro de recuperación de Estilos. No apliques otro estilo ni repitas Restaurar hasta revisar este estado."
+            )
+        case .unsafeRecoveryTarget:
+            return EagleLocalization.text(
+                en: "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.",
+                es: "Un archivo de recuperación guardado no pertenece al diseño actual de Código o Tarjeta de Wallet. Eagle conservó el punto y no escribió ese archivo."
             )
         case .cardUnavailable:
             return EagleLocalization.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
@@ -2049,11 +2055,23 @@ enum CompletePasscodeStyleEngine {
 
     static func restoreSnapshot(_ files: [CompleteStyleFileSnapshot]) throws -> Int {
         guard !files.isEmpty,
-              files.allSatisfy({ !$0.path.isEmpty && !$0.data.isEmpty }),
+              files.allSatisfy({
+                  !$0.path.isEmpty && !$0.data.isEmpty &&
+                  $0.data.count <= maximumPasscodeImageBytes
+              }),
               Set(files.map(\.path)).count == files.count else {
             throw CompleteStyleEngineError.undoPreparationFailed(
                 EagleLocalization.text(en: "the passcode", es: "el código")
             )
+        }
+        // Undo and Guardian payloads are app-owned files, not authority to
+        // write an arbitrary absolute path. Check every target before the
+        // first system write, including snapshots from older Eagle versions.
+        guard let basePath = basePath() else { throw CompleteStyleEngineError.passcodeUnavailable }
+        let currentTargets = Set(targetPaths(in: basePath).values.flatMap { $0 })
+        guard !currentTargets.isEmpty,
+              files.allSatisfy({ currentTargets.contains($0.path) }) else {
+            throw CompleteStyleEngineError.unsafeRecoveryTarget
         }
         var restored = 0
         for file in files {
@@ -2259,6 +2277,13 @@ enum CompleteCardStyleEngine {
         let directoryPath: String
     }
 
+    private static let cardRoots = [
+        "/var/mobile/Library/Passes/Cards",
+        "/private/var/mobile/Library/Passes/Cards",
+        "/var/mobile/Library/Passes/Passes/Cards",
+        "/private/var/mobile/Library/Passes/Passes/Cards"
+    ]
+
     private static let fileNames = [
         "cardBackground@2x.png",
         "cardBackgroundCombined@2x.png",
@@ -2278,11 +2303,43 @@ enum CompleteCardStyleEngine {
     }
 
     static func restoreSnapshot(_ file: CompleteStyleFileSnapshot) throws {
+        guard let card = cardTarget(forSnapshotPath: file.path) else {
+            throw CompleteStyleEngineError.unsafeRecoveryTarget
+        }
         try verifiedWrite(file.data, to: file.path)
-        clearCache(for: CardTarget(
-            imagePath: file.path,
-            directoryPath: URL(fileURLWithPath: file.path).deletingLastPathComponent().path
-        ))
+        clearCache(for: card)
+    }
+
+    private static func cardTarget(forSnapshotPath path: String) -> CardTarget? {
+        for root in cardRoots where path.hasPrefix(root + "/") {
+            let suffix = path.dropFirst(root.count + 1)
+            let components = suffix.split(separator: "/", omittingEmptySubsequences: false)
+            guard (1...3).contains(components.count),
+                  let name = components.last,
+                  fileNames.contains(String(name)),
+                  components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+                return nil
+            }
+            var parent = root
+            var info = stat()
+            // The system Card root can be an OS-managed alias. Match the
+            // existing Card discovery there, then reject links introduced
+            // inside that root by a saved recovery path.
+            var rootIsDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: parent, isDirectory: &rootIsDirectory),
+                  rootIsDirectory.boolValue else { return nil }
+            for part in components.dropLast() {
+                guard !part.hasPrefix(".") else { return nil }
+                parent += "/" + String(part)
+                guard Darwin.lstat(parent, &info) == 0,
+                      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return nil }
+            }
+            guard Darwin.lstat(path, &info) == 0,
+                  info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  info.st_nlink == 1 else { return nil }
+            return CardTarget(imagePath: path, directoryPath: parent)
+        }
+        return nil
     }
 
     static func previewImage(pack: CompleteStylePack) -> UIImage? {
@@ -2340,14 +2397,7 @@ enum CompleteCardStyleEngine {
     }
 
     private static func firstCard() -> CardTarget? {
-        let roots = [
-            "/var/mobile/Library/Passes/Cards",
-            "/private/var/mobile/Library/Passes/Cards",
-            "/var/mobile/Library/Passes/Passes/Cards",
-            "/private/var/mobile/Library/Passes/Passes/Cards"
-        ]
-
-        for root in roots {
+        for root in cardRoots {
             if let found = findCard(in: root, depth: 0) { return found }
         }
         return nil
