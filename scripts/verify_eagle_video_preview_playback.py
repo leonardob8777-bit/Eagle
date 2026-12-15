@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 file_view = (ROOT / app_source_path("views/fm/FileView.swift")).read_text()
 file_preview = (ROOT / app_source_path("views/fm/EagleFileVideoPreview.swift")).read_text()
 wallpaper = (ROOT / app_source_path("views/wallpapers/WallpaperGalleryView.swift")).read_text()
+owner = (ROOT / app_source_path("EagleAdapters/Media/EagleVideoPreviewPlayback.swift")).read_text()
+scene_change = declaration(owner, "    func sceneChanged(active: Bool, background: Bool)")
+assert "Self.playbackWasRequested(" in scene_change
 
 assert "EagleFileVideoPreview(url: url, playback: mediaPlayback).id(url)" in file_view
 assert "VideoPlayer(player: AVPlayer(url: url))" not in file_view

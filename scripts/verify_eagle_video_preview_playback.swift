@@ -8,6 +8,15 @@ enum VideoPreviewPlaybackChecks {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         let playback = EagleVideoPreviewPlayback()
         precondition(playback.player == nil, "A hidden preview created a player")
+        precondition(EagleVideoPreviewPlayback.playbackWasRequested(
+            rate: 0, timeControlStatus: .waitingToPlayAtSpecifiedRate
+        ), "A buffering Play request must resume")
+        precondition(EagleVideoPreviewPlayback.playbackWasRequested(
+            rate: 1, timeControlStatus: .playing
+        ), "Active playback must resume")
+        precondition(!EagleVideoPreviewPlayback.playbackWasRequested(
+            rate: 0, timeControlStatus: .paused
+        ), "Manual pause must stay paused")
 
         playback.appear(url: url, autoplay: false, active: true)
         guard let first = playback.player else { preconditionFailure("Visible preview has no player") }
@@ -33,10 +42,18 @@ enum VideoPreviewPlaybackChecks {
         playback.sceneChanged(active: true, background: false)
         guard let third = playback.player else { preconditionFailure("Foreground did not rebuild") }
         precondition(third !== second && third.currentItem != nil)
-        try await waitForPlayback(third)
+
+        // Enter background in the same turn as Play on this fresh item,
+        // before it is guaranteed to finish buffering.
+        third.play()
+        playback.sceneChanged(active: false, background: true)
+        precondition(playback.player == nil && third.currentItem == nil)
+        playback.sceneChanged(active: true, background: false)
+        guard let fourth = playback.player else { preconditionFailure("Immediate return did not rebuild") }
+        try await waitForPlayback(fourth)
 
         playback.disappear()
-        precondition(playback.player == nil && third.currentItem == nil,
+        precondition(playback.player == nil && fourth.currentItem == nil,
                      "Leaving the preview retained its movie")
         playback.sceneChanged(active: true, background: false)
         precondition(playback.player == nil, "A hidden preview restarted")

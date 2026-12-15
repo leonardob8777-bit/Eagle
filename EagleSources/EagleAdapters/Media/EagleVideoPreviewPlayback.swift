@@ -26,10 +26,20 @@ final class EagleVideoPreviewPlayback: ObservableObject {
         if active {
             activate()
         } else {
-            if player?.rate ?? 0 > 0 { resumeOnActive = true }
+            if let player, Self.playbackWasRequested(
+                rate: player.rate, timeControlStatus: player.timeControlStatus
+            ) { resumeOnActive = true }
             player?.pause()
             if background { releasePlayer() }
         }
+    }
+
+    /// AVPlayer can still be buffering immediately after Play, with rate zero.
+    /// Waiting means a play request is pending and should survive backgrounding.
+    static func playbackWasRequested(
+        rate: Float, timeControlStatus: AVPlayer.TimeControlStatus
+    ) -> Bool {
+        rate > 0 || timeControlStatus == .waitingToPlayAtSpecifiedRate
     }
 
     func disappear() {
