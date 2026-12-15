@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Characterize PAC helper cleanup with injected Mach failures.
+"""Verify PAC helper quarantine with injected Mach teardown failures.
 
-PASS means the unsafe current behavior was reproduced, not that the helper is
-ready for production. The optional strict gate remains red while it occurs.
-The fixture compiles the actual paccleanup/remotepac bodies from pac.m.
+This compiles the actual cleanup, locked helper and public signing bodies.
+It does not prove that a successful Mach termination has quiesced on device.
 """
 
 from pathlib import Path
@@ -17,7 +16,9 @@ from verify_eagle_core_module_build import declaration
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / app_source_path("kexploit/TaskRop/pac.m")).read_text()
-cleanup = declaration(source, "void paccleanup(mach_port_t pacthread, mach_port_t excport, void *stack) {")
+quarantine = source[source.index("static pthread_mutex_t g_rc_pacHelperLock"):source.index("uint64_t nativestrip(")]
+cleanup = declaration(source, "static bool paccleanup(mach_port_t pacthread, mach_port_t excport, void *stack) {")
+locked = declaration(source, "static uint64_t remotepac_locked(uint64_t remotethread, uint64_t address, uint64_t modifier) {")
 remote = declaration(source, "uint64_t remotepac(uint64_t remotethread, uint64_t address, uint64_t modifier) {")
 
 fixture = r'''
@@ -27,6 +28,7 @@ fixture = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 
 typedef uint32_t mach_port_t;
 typedef int kern_return_t;
@@ -47,9 +49,9 @@ typedef struct { arm_thread_state64_internal threadState; } excmsg;
 
 static mach_port_t mach_task_self_ = 1;
 static uint64_t g_rc_paciagadget;
-static int terminateResult, terminateCalls, destructCalls, freeCalls;
+static int terminateResult, destructResult, createCalls, terminateCalls, destructCalls, freeCalls;
 static int resumeCalls, waitCalls;
-static bool waitSucceeds;
+static bool stateSucceeds, waitSucceeds;
 
 static bool is_pac_supported(void) { return true; }
 static uint64_t findpacia(void) { return 0x1234; }
@@ -64,6 +66,7 @@ static uint64_t pacia(uint64_t address, uint64_t modifier) {
 }
 static kern_return_t thread_create(mach_port_t task, mach_port_t *out) {
     assert(task == 1 && out);
+    createCalls++;
     *out = 9;
     return KERN_SUCCESS;
 }
@@ -77,7 +80,7 @@ static kern_return_t mach_port_destruct(mach_port_t task, mach_port_t port,
                                         unsigned int guard) {
     assert(task == 1 && port == 8 && sendRightDelta == (unsigned int)-1 && guard == 0);
     destructCalls++;
-    return KERN_SUCCESS;
+    return destructResult;
 }
 static void tracked_free(void *value) { freeCalls++; free(value); }
 static mach_port_t createexcport(void) { return 8; }
@@ -95,7 +98,7 @@ static uint64_t task_get_ipc_port_kobject(mach_port_t task, mach_port_t port) {
 static bool threadsetstate(mach_port_t thread, uint64_t address,
                            arm_thread_state64_internal *state) {
     assert(thread == 9 && address == 0x1000 && state->__sp != 0);
-    return true;
+    return stateSucceeds;
 }
 static void threadsetpac(uint64_t address, uint64_t a, uint64_t b) {
     assert(address == 0x1000 && a == 0x101 && b == 0x102);
@@ -118,33 +121,84 @@ static bool waitexc(mach_port_t port, excmsg *out, int timeout, bool other) {
 
 static void reset(void) {
     g_rc_paciagadget = 0;
-    terminateResult = 5;
-    terminateCalls = destructCalls = freeCalls = resumeCalls = waitCalls = 0;
-    waitSucceeds = true;
+    memset(&g_rc_pacHelperQuarantine, 0, sizeof(g_rc_pacHelperQuarantine));
+    terminateResult = destructResult = KERN_SUCCESS;
+    createCalls = terminateCalls = destructCalls = freeCalls = resumeCalls = waitCalls = 0;
+    stateSucceeds = waitSucceeds = true;
+}
+
+static void *sign_in_thread(void *unused) {
+    (void)unused;
+    assert(remotepac(0x100, 0x200, 3) == 0);
+    return NULL;
 }
 
 int main(void) {
     reset();
+    terminateResult = 5;
     void *stack = malloc(0x4000);
     assert(stack);
-    paccleanup(9, 8, stack);
-    assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
+    assert(!paccleanup(9, 8, stack));
+    assert(terminateCalls == 1 && destructCalls == 0 && freeCalls == 0);
+    assert(g_rc_pacHelperQuarantine.active);
+    assert(g_rc_pacHelperQuarantine.thread == 9 && g_rc_pacHelperQuarantine.exceptionPort == 8);
+    assert(g_rc_pacHelperQuarantine.stack == stack);
+    assert(remotepac(0x100, 0x200, 3) == 0);
+    assert(resumeCalls == 0 && waitCalls == 0);
+    free(stack); // The fixture has no live Mach thread.
 
     reset();
-    assert(remotepac(0x100, 0x200, 3) == 0xDEADBEEF);
+    terminateResult = 5;
+    assert(remotepac(0x100, 0x200, 3) == 0);
     assert(resumeCalls == 1 && waitCalls == 1);
-    assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
+    assert(terminateCalls == 1 && destructCalls == 0 && freeCalls == 0);
+    assert(g_rc_pacHelperQuarantine.active && g_rc_pacHelperQuarantine.stack);
+    for (int retry = 0; retry < 1024; retry++)
+        assert(remotepac(0x100, 0x200, 3) == 0);
+    assert(createCalls == 1 && terminateCalls == 1 && resumeCalls == 1);
+    free(g_rc_pacHelperQuarantine.stack);
 
     reset();
+    terminateResult = 5;
+    pthread_t first, second;
+    assert(pthread_create(&first, NULL, sign_in_thread, NULL) == 0);
+    assert(pthread_create(&second, NULL, sign_in_thread, NULL) == 0);
+    assert(pthread_join(first, NULL) == 0);
+    assert(pthread_join(second, NULL) == 0);
+    assert(createCalls == 1 && terminateCalls == 1 && destructCalls == 0 && freeCalls == 0);
+    free(g_rc_pacHelperQuarantine.stack);
+
+    reset();
+    stateSucceeds = false;
+    terminateResult = 5;
+    assert(remotepac(0x100, 0x200, 3) == 0);
+    assert(resumeCalls == 0 && waitCalls == 0);
+    assert(terminateCalls == 1 && destructCalls == 0 && freeCalls == 0);
+    assert(g_rc_pacHelperQuarantine.active && g_rc_pacHelperQuarantine.stack);
+    free(g_rc_pacHelperQuarantine.stack);
+
+    reset();
+    terminateResult = 5;
     waitSucceeds = false;
     assert(remotepac(0x100, 0x200, 3) == 0);
     assert(resumeCalls == 1 && waitCalls == 1);
+    assert(terminateCalls == 1 && destructCalls == 0 && freeCalls == 0);
+    free(g_rc_pacHelperQuarantine.stack);
+
+    reset();
+    destructResult = 5;
+    assert(remotepac(0x100, 0x200, 3) == 0);
+    assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
+    assert(g_rc_pacHelperQuarantine.active && !g_rc_pacHelperQuarantine.stack);
+
+    reset();
+    assert(remotepac(0x100, 0x200, 3) == 0xDEADBEEF);
     assert(terminateCalls == 1 && destructCalls == 1 && freeCalls == 1);
 
-    puts("CHARACTERIZED: failed helper termination still destroys exception port and frees stack; a signed result can be returned");
+    puts("PASS: PAC helper teardown failures retain live resources, stop later signing, and cannot return a signature");
     return 0;
 }
-'''.replace("/* ACTUAL_FUNCTIONS */", cleanup + "\n\n" + remote)
+'''.replace("/* ACTUAL_FUNCTIONS */", quarantine + "\n\n" + cleanup + "\n\n" + locked + "\n\n" + remote)
 
 
 def main() -> None:
@@ -165,5 +219,4 @@ if __name__ == "__main__":
         raise SystemExit("usage: characterize_pac_helper_lifetime.py [--production-gate]")
     main()
     if sys.argv[1:]:
-        print("BLOCKED: PAC helper resource lifetime is not proven after termination failure")
-        raise SystemExit(2)
+        print("PASS: PAC helper lifetime failure gate; physical teardown observation remains separate")

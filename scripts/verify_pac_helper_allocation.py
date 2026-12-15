@@ -12,7 +12,9 @@ from verify_eagle_core_module_build import declaration
 root = Path(__file__).resolve().parents[1]
 pac = (root / app_source_path("kexploit/TaskRop/pac.m")).read_text()
 remote = declaration(pac, "uint64_t remotepac(uint64_t remotethread, uint64_t address, uint64_t modifier) {")
-cleanup = declaration(pac, "void paccleanup(mach_port_t pacthread, mach_port_t excport, void *stack) {")
+locked = declaration(pac, "static uint64_t remotepac_locked(uint64_t remotethread, uint64_t address, uint64_t modifier) {")
+cleanup = declaration(pac, "static bool paccleanup(mach_port_t pacthread, mach_port_t excport, void *stack) {")
+quarantine = pac[pac.index("static pthread_mutex_t g_rc_pacHelperLock"):pac.index("uint64_t nativestrip(")]
 xpc = (root / app_source_path("kexploit/pe/rc.m")).read_text()
 wake = declaration(xpc, "void wake_up_daemon(RemoteCall *sb, NSString *daemon, NSString *frameworkContainingXPCSerice) {")
 assert "if (!signedInvoke || signedInvoke == UINT64_MAX)" in wake
@@ -30,6 +32,7 @@ fixture = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 
 typedef uint32_t mach_port_t;
 typedef int kern_return_t;
@@ -190,7 +193,7 @@ int main(void) {
 }
 '''
 
-fixture = fixture.replace("/* ACTUAL_FUNCTIONS */", cleanup + "\n\n" + remote)
+fixture = fixture.replace("/* ACTUAL_FUNCTIONS */", quarantine + "\n\n" + cleanup + "\n\n" + locked + "\n\n" + remote)
 with tempfile.TemporaryDirectory(prefix="eagle-pac-early-") as directory:
     source = Path(directory) / "verify.c"
     binary = Path(directory) / "verify"
