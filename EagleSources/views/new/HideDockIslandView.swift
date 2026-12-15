@@ -488,14 +488,13 @@ struct HideDockIslandView: View {
         }
 
         systemIslandSuppressed = enabled
-
+        let message = EagleSystemIslandSuppressionNotice.text(
+            enabled: enabled,
+            version: ProcessInfo.processInfo.operatingSystemVersion
+        )
         notice = HideSurfacesNotice(message: EagleLocalization.text(
-            en: enabled
-                ? "The system Island will be hidden after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged."
-                : "The system Island will return after a respring. To complete the change, manually restart your iPhone once more after the respring. Your Aura profile is unchanged.",
-            es: enabled
-                ? "La Island del sistema se ocultará después de un respring. Para completar el cambio, reinicia manualmente tu iPhone una vez más después del respring. Tu perfil Aura no cambió."
-                : "La Island del sistema volverá después de un respring. Para completar el cambio, reinicia manualmente tu iPhone una vez más después del respring. Tu perfil Aura no cambió."
+            en: message.en,
+            es: message.es
         ), offersRespring: true)
     }
 
