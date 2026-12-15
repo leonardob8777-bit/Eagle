@@ -35,12 +35,32 @@ for language in ("Chinese", "Russian", "Vietnamese"):
     translations = (ROOT / app_source_path(f"config/Eagle{language}Text.swift")).read_text()
     assert f'"{message}":' in translations, f"Card busy message missing in {language}"
 
-for method in ("private func applyreplace(", "private func restoreimg("):
+for method, writer in (
+    ("private func applyreplace(", "fileAccess.writePreferLocal("),
+    ("private func restoreimg(", "fileAccess.writePreferLocal("),
+    ("private func applycardnum(", "writepassjson("),
+    ("private func restorepassjson(", "writepassjson("),
+):
     body = declaration(card_source, method)
-    assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(
-        "fileAccess.writePreferLocal("
-    ), f"{method} must reserve before writing Card artwork"
+    assert body.index("canMutateCard(card)") < body.index("EagleWalletCardOperationGate.shared.begin()")
+    assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(writer), (
+        f"{method} must reserve before writing Card"
+    )
     assert "defer { EagleWalletCardOperationGate.shared.end(cardToken) }" in body
+
+view_access = declaration(card_source, "private func canMutateCard(")
+assert "EagleWalletCardMutationAdmission.allows(" in view_access
+scan = declaration(card_source, "private func refresh(")
+assert "guard !working, access.sandboxReady else { return }" in scan
+assert "EagleWalletCardScanAdmission.accepts(" in scan
+assert "self.cards = result.cards" in scan.split("EagleWalletCardScanAdmission.accepts(", 1)[1]
+assert "cardScanID = UUID()" in card_source.split(".onChange(of: access.sandboxReady)", 1)[1]
+
+gallery = (ROOT / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()
+restore = gallery.split("if hasOriginalBackup {", 1)[1].split(".buttonStyle(.bordered)", 1)[0]
+assert restore.index("if access.sandboxReady") < restore.index("onRestoreOriginal()")
+assert "preparingRestore = true" in restore
+assert "if showPrepare && preparingRestore && !access.sandboxReady" in gallery
 
 style_cases = (
     ("func apply(selection: CompleteStyleSelection)", "card: selection.cardPack != nil"),

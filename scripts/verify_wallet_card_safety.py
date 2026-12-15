@@ -17,6 +17,8 @@ def main() -> None:
     assert "CardPhotoPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)" in view
     assert "loadFileRepresentation(forTypeIdentifier: imageType)" in view
     assert "EagleWalletCardPickerAdmission.evaluate(" in view
+    assert "EagleWalletCardMutationAdmission.allows(" in view
+    assert "EagleWalletCardScanAdmission.accepts(" in view
     assert "guard admission != .stale else { return }" in view
     assert "guard admission == .ready, let card else {" in view
     assert "ImagePicker(imageData: $pickedimgdata)" not in view
@@ -68,6 +70,24 @@ func require(_ condition: Bool, _ message: String) {
             bgfilename: "two.png"
         )
         let gate = EagleWalletCardPickerAdmission.self
+        let mutation = EagleWalletCardMutationAdmission.self
+        require(!mutation.allows(selected: cardA, current: [cardA], sandboxReady: false),
+                "Lost Prepare must stop a direct Card mutation")
+        require(!mutation.allows(selected: cardA, current: [changedCard], sandboxReady: true),
+                "A changed card artwork path must stop a direct mutation")
+        require(mutation.allows(selected: cardA, current: [cardA], sandboxReady: true),
+                "A current card remains editable after Prepare")
+        let scanA = UUID()
+        let scanB = UUID()
+        require(!EagleWalletCardScanAdmission.accepts(
+                    receivedRequestID: scanA, activeRequestID: scanA, sandboxReady: false),
+                "A scan cannot publish cards after Prepare is lost")
+        require(!EagleWalletCardScanAdmission.accepts(
+                    receivedRequestID: scanA, activeRequestID: scanB, sandboxReady: true),
+                "An older scan cannot overwrite a newer card inventory")
+        require(EagleWalletCardScanAdmission.accepts(
+                    receivedRequestID: scanB, activeRequestID: scanB, sandboxReady: true),
+                "The current scan can publish while Prepare remains ready")
         require(gate.evaluate(receivedRequestID: requestA, activeRequestID: requestB,
                               selected: cardA, current: [cardA], sandboxReady: true) == .stale,
                 "Late result A must not apply to request B")

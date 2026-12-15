@@ -138,6 +138,8 @@ nonisolated enum EagleVietnameseText {
         "No favorite themes yet": "Chưa có chủ đề yêu thích",
         "Tap a heart on a theme to save it here.": "Chạm vào hình trái tim của chủ đề để lưu ở đây.",
         "Restore original card design": "Khôi phục thiết kế thẻ gốc",
+        "Prepare to restore original card": "Chuẩn bị để khôi phục thẻ gốc",
+        "Eagle needs Prepare before it can restore this Wallet card.": "Eagle cần hoàn tất Prepare trước khi khôi phục thẻ Wallet này.",
         "Card Theme Gallery": "Thư viện chủ đề thẻ",
         "Apply design": "Áp dụng thiết kế",
         "Current design": "Thiết kế hiện tại",

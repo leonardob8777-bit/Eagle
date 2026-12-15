@@ -174,11 +174,32 @@ enum EagleWalletCardPickerAdmission {
         sandboxReady: Bool
     ) -> Decision {
         guard receivedRequestID == activeRequestID else { return .stale }
-        guard sandboxReady, let selected, current.contains(where: {
+        guard let selected, EagleWalletCardMutationAdmission.allows(
+            selected: selected, current: current, sandboxReady: sandboxReady
+        ) else { return .unavailable }
+        return .ready
+    }
+}
+
+/// A Wallet card discovered before access changed may no longer name the same
+/// artwork. Every Card mutation rechecks this at the moment it starts.
+enum EagleWalletCardMutationAdmission {
+    static func allows(
+        selected: EagleWalletCard, current: [EagleWalletCard], sandboxReady: Bool
+    ) -> Bool {
+        sandboxReady && current.contains(where: {
             $0.id == selected.id && $0.imgpath == selected.imgpath &&
                 $0.bgfilename == selected.bgfilename
-        }) else { return .unavailable }
-        return .ready
+        })
+    }
+}
+
+/// A scan finishing after Prepare is lost cannot publish an old card list.
+enum EagleWalletCardScanAdmission {
+    static func accepts(
+        receivedRequestID: UUID, activeRequestID: UUID, sandboxReady: Bool
+    ) -> Bool {
+        sandboxReady && receivedRequestID == activeRequestID
     }
 }
 

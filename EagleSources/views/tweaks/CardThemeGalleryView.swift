@@ -18,6 +18,7 @@ struct CardThemeGalleryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedThemeID: String?
     @State private var showPrepare = false
+    @State private var preparingRestore = false
     @State private var category: String?
     @State private var favoritesOnly = false
     @State private var favoriteIDs: Set<String> = []
@@ -58,7 +59,7 @@ struct CardThemeGalleryView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     preview
 
-                    if showPrepare && !access.sandboxReady {
+                    if showPrepare && !access.sandboxReady && !preparingRestore {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(EagleLocalization.text(
                                 en: "Eagle needs to prepare this iPhone before it can change a Wallet card. Your theme stays selected.",
@@ -122,15 +123,35 @@ struct CardThemeGalleryView: View {
 
                     if hasOriginalBackup {
                         Button(role: .destructive) {
-                            dismiss()
-                            onRestoreOriginal()
+                            if access.sandboxReady {
+                                dismiss()
+                                onRestoreOriginal()
+                            } else {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                                    preparingRestore = true
+                                    showPrepare = true
+                                }
+                            }
                         } label: {
-                            Label(EagleLocalization.text(en: "Restore original card design", es: "Restaurar diseño original"),
+                            Label(access.sandboxReady
+                                  ? EagleLocalization.text(en: "Restore original card design", es: "Restaurar diseño original")
+                                  : EagleLocalization.text(en: "Prepare to restore original card", es: "Prepara para restaurar la tarjeta original"),
                                   systemImage: "arrow.uturn.backward")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .padding(.top, 8)
+                        if showPrepare && preparingRestore && !access.sandboxReady {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(EagleLocalization.text(
+                                    en: "Eagle needs Prepare before it can restore this Wallet card.",
+                                    es: "Eagle necesita Prepare antes de restaurar esta tarjeta de Wallet."
+                                ))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                EagleAccessView(compact: true)
+                            }
+                        }
                     }
                 }
                 .padding(20)
@@ -151,7 +172,10 @@ struct CardThemeGalleryView: View {
                             dismiss()
                             onApply(selectedTheme)
                         } else {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { showPrepare = true }
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                                preparingRestore = false
+                                showPrepare = true
+                            }
                         }
                     } label: {
                         Text(access.sandboxReady

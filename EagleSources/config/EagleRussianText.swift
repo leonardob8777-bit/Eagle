@@ -138,6 +138,8 @@ nonisolated enum EagleRussianText {
         "No favorite themes yet": "Пока нет избранных тем",
         "Tap a heart on a theme to save it here.": "Нажмите на сердце у темы, чтобы сохранить её здесь.",
         "Restore original card design": "Восстановить исходный дизайн карты",
+        "Prepare to restore original card": "Подготовить iPhone для восстановления карты",
+        "Eagle needs Prepare before it can restore this Wallet card.": "Перед восстановлением этой карты Wallet выполните подготовку в Eagle.",
         "Card Theme Gallery": "Галерея тем карт",
         "Apply design": "Применить дизайн",
         "Current design": "Текущий дизайн",

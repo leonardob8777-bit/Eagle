@@ -32,6 +32,7 @@ struct CardView: View {
     @State private var cardScanStatus: EagleWalletCardScanResult.Status = .unknownLayout
     @State private var status: String?
     @State private var working = false
+    @State private var cardScanID = UUID()
     @State private var showimgpicker = false
     @State private var showdocpicker = false
     @State private var pendingcard: carditem?
@@ -431,16 +432,51 @@ struct CardView: View {
         .onChange(of: access.sandboxReady) { ready in
             if ready {
                 refresh()
+            } else {
+                // A previous scan or image picker must not revive a card target
+                // after Prepare has been lost.
+                cardScanID = UUID()
+                cards = []
+                cardScanStatus = .unknownLayout
+                activeThemeIDs = []
+                working = false
+                imageRequestID = nil
+                pendingcard = nil
+                themeAwaitingCard = nil
+                showCardChooser = false
             }
         }
     }
 
+    private func canMutateCard(_ card: carditem) -> Bool {
+        guard EagleWalletCardMutationAdmission.allows(
+            selected: card, current: cards, sandboxReady: access.sandboxReady
+        ) else {
+            promptforrespring = false
+            status = EagleLocalization.text(
+                en: "Card access changed. Search for cards again before applying.",
+                es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+            )
+            return false
+        }
+        return true
+    }
+
     private func refresh() {
-        guard !working else { return }
+        guard !working, access.sandboxReady else { return }
+        let requestID = UUID()
+        cardScanID = requestID
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
             let result = EagleWalletCardDiscovery().scanDetailed()
             DispatchQueue.main.async {
+                guard EagleWalletCardScanAdmission.accepts(
+                    receivedRequestID: requestID, activeRequestID: self.cardScanID,
+                    sandboxReady: self.access.sandboxReady
+                ) else {
+                    if self.cardScanID == requestID { self.working = false }
+                    return
+                }
                 self.cards = result.cards
                 self.cardScanStatus = result.status
                 self.working = false
@@ -453,13 +489,7 @@ struct CardView: View {
     }
 
     private func applyTheme(_ theme: EagleWalletTheme, to card: carditem) {
-        guard access.sandboxReady, cards.contains(where: { $0.id == card.id }) else {
-            status = EagleLocalization.text(
-                en: "Card access changed. Search for cards again before applying.",
-                es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
-            )
-            return
-        }
+        guard canMutateCard(card) else { return }
         guard let data = EagleWalletThemeArtwork.applicationData(for: theme) else {
             status = EagleLocalization.text(
                 en: "The design could not be prepared.",
@@ -578,6 +608,7 @@ struct CardView: View {
     }
 
     private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
+        guard canMutateCard(card) else { return }
         guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
             promptforrespring = false
             status = EagleWalletCardOperationGate.busyMessage
@@ -688,6 +719,7 @@ struct CardView: View {
     }
 
     private func restoreimg(card: carditem) {
+        guard canMutateCard(card) else { return }
         guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
             promptforrespring = false
             status = EagleWalletCardOperationGate.busyMessage
@@ -798,6 +830,12 @@ struct CardView: View {
 
     private func applycardnum(card: carditem, newsuffix: String) {
         promptforrespring = false
+        guard canMutateCard(card) else { return }
+        guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
+            status = EagleWalletCardOperationGate.busyMessage
+            return
+        }
+        defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         guard let previous = readpassjson(for: card),
               let document = EagleWalletPassDocument(data: previous) else {
             status = EagleLocalization.text(en: "The card information could not be read.", es: "No se pudo leer la información de la tarjeta.")
@@ -836,6 +874,12 @@ struct CardView: View {
 
     private func restorepassjson(card: carditem) {
         promptforrespring = false
+        guard canMutateCard(card) else { return }
+        guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
+            status = EagleWalletCardOperationGate.busyMessage
+            return
+        }
+        defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         let backup = passjsonbackuppath(for: card)
         guard backupService.backupExists(path: backup) else {
             status = EagleLocalization.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")

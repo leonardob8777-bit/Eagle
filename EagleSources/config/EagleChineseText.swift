@@ -160,6 +160,8 @@ nonisolated enum EagleChineseText {
         "No favorite themes yet": "还没有收藏的主题",
         "Tap a heart on a theme to save it here.": "轻点主题上的爱心即可收藏。",
         "Restore original card design": "恢复原始卡片设计",
+        "Prepare to restore original card": "准备后恢复原始卡片",
+        "Eagle needs Prepare before it can restore this Wallet card.": "恢复这张 Wallet 卡片前，Eagle 需要先完成准备。",
         "Card Theme Gallery": "卡片主题图库",
         "Apply design": "应用设计",
         "Current design": "当前设计",
