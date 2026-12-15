@@ -482,6 +482,36 @@ struct PasscodeView: View {
                 return
             }
 
+            let selectedPaths = keysToApply.keys.flatMap { targets[$0] ?? [] }
+            guard keysToApply.keys.allSatisfy({ !(targets[$0] ?? []).isEmpty }) else {
+                DispatchQueue.main.async {
+                    showStatus(EagleLocalization.text(
+                        en: "A selected digit has no compatible target. No digits were changed.",
+                        es: "Un número elegido no tiene un destino compatible. No se cambió ningún número."
+                    ), failed: true, keepVisible: true)
+                }
+                return
+            }
+            guard keysToApply.values.allSatisfy({
+                !$0.isEmpty && $0.count <= 8 * 1024 * 1024
+            }) else {
+                DispatchQueue.main.async {
+                    showStatus(EagleLocalization.text(
+                        en: "A selected digit image is empty or exceeds 8 MB. No digits were changed.",
+                        es: "Una imagen elegida está vacía o supera 8 MB. No se cambió ningún número."
+                    ), failed: true, keepVisible: true)
+                }
+                return
+            }
+            do {
+                try passcodeThemeManager.preflightFirstBackups(targetPaths: selectedPaths)
+            } catch {
+                DispatchQueue.main.async {
+                    showStatus(error.localizedDescription, failed: true, keepVisible: true)
+                }
+                return
+            }
+
             let total = max(Double(keysToApply.count), 1.0)
             var successCount = 0
             var failCount = 0

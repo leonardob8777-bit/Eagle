@@ -46,6 +46,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private let fileAccess: EaglePasscodeFileAccess
     private let backupLocations: EaglePasscodeBackupLocations
     private let defaults: UserDefaults
+    private let styleJournal: EagleStylePasscodeMutationJournal
+    private let styleApplicationSupportDirectory: URL
     private static let previouslyAppliedKey = "eagle.passcode.appliedOriginalPaths"
     private static let receiptRequiredKey = "eagle.passcode.receiptRequiredPaths"
     private static let maximumReceiptBytes = 1024
@@ -66,11 +68,17 @@ final class EaglePasscodeThemeManager: ObservableObject {
     init(
         fileAccess: EaglePasscodeFileAccess = .live,
         backupLocations: EaglePasscodeBackupLocations = .live,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        styleJournal: EagleStylePasscodeMutationJournal = .shared,
+        styleApplicationSupportDirectory: URL = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        )[0]
     ) {
         self.fileAccess = fileAccess
         self.backupLocations = backupLocations
         self.defaults = defaults
+        self.styleJournal = styleJournal
+        self.styleApplicationSupportDirectory = styleApplicationSupportDirectory
     }
 
     private func previouslyAppliedPaths() -> Set<String>? {
@@ -208,6 +216,88 @@ final class EaglePasscodeThemeManager: ObservableObject {
         )
     }
 
+    /// Prepare every selected direct target before PasscodeView writes the
+    /// first digit. A saved direct original remains usable; a new one cannot
+    /// be inferred from a Styles-owned or uncertain current image.
+    func preflightFirstBackups(targetPaths: [String]) throws {
+        guard !targetPaths.isEmpty else { return }
+        let paths = Set(targetPaths).sorted()
+        // Complete admission first. A later unsafe target must not cause an
+        // earlier target's new backup to be published during this selection.
+        for path in paths {
+            guard !path.isEmpty else { throw uncertainStylesOriginal() }
+            if hasBackup(targetPath: path) {
+                guard originalDataIfAvailable(targetPath: path) != nil else {
+                    throw missingOriginal()
+                }
+                continue
+            }
+            switch receiptState(for: path) {
+            case .absent:
+                try requireSafeFirstBackup(at: path)
+            case .valid(let receipt):
+                guard let current = fileAccess.read(path, 8 * 1024 * 1024),
+                      matchesReceipt(current, receipt) else {
+                    throw missingOriginal()
+                }
+            case .invalid:
+                throw missingOriginal()
+            }
+        }
+        // Backup publication is per path. It may leave safe backups if a
+        // later publication fails, but no system digit is written here.
+        for path in paths {
+            guard backupIfNeeded(targetPath: path),
+                  originalDataIfAvailable(targetPath: path) != nil else {
+                throw missingOriginal()
+            }
+        }
+    }
+
+    private func missingOriginal() -> NSError {
+        NSError(domain: "PasscodeTheme", code: 4, userInfo: [
+            NSLocalizedDescriptionKey: EagleLocalization.text(
+                en: "The original digit backup is missing or unreadable.",
+                es: "La copia del número original falta o no se puede leer."
+            )
+        ])
+    }
+
+    private func uncertainStylesOriginal() -> NSError {
+        NSError(domain: "PasscodeTheme", code: 11, userInfo: [
+            NSLocalizedDescriptionKey: EagleLocalization.text(
+                en: "Eagle cannot verify a new Passcode original while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.",
+                es: "Eagle no puede verificar un nuevo original del código mientras la recuperación de Estilos o Guardian esté activa o incierta. Revísala antes de aplicar un tema directo del código."
+            )
+        ])
+    }
+
+    private func requireSafeFirstBackup(at targetPath: String) throws {
+        let state: EagleStylePasscodeMutationJournal.State
+        do {
+            state = try styleJournal.load()
+        } catch {
+            throw uncertainStylesOriginal()
+        }
+        switch state {
+        case .active:
+            throw uncertainStylesOriginal()
+        case .released(let entries):
+            guard let entry = entries.first(where: { $0.path == targetPath }),
+                  styleJournal.matchesReleased(
+                    [entry], read: { fileAccess.read($0, $1) }
+                  ) else {
+                throw uncertainStylesOriginal()
+            }
+        case .absent:
+            guard EaglePasscodeStyleOriginalPresence.scan(
+                applicationSupportDirectory: styleApplicationSupportDirectory
+            ) == .absent else {
+                throw uncertainStylesOriginal()
+            }
+        }
+    }
+
     func backupIfNeeded(targetPath: String) -> Bool {
         createDirectoriesIfNeeded()
         let backupURL = backupURLFor(targetPath: targetPath)
@@ -226,6 +316,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         case .absent:
             // Earlier direct/legacy originals have no receipt. Preserve their
             // read path, but never infer a new original after an Apply.
+            guard (try? requireSafeFirstBackup(at: targetPath)) != nil else { return false }
             guard previouslyAppliedPaths()?.contains(targetPath) == false,
                   receiptRequiredPaths()?.contains(targetPath) == false,
                   persistReceipt(original, for: targetPath),
@@ -512,14 +603,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        guard backupIfNeeded(targetPath: targetPath) else {
-            throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The original digit backup is missing or unreadable.",
-                    es: "La copia del número original falta o no se puede leer."
-                )
-            ])
-        }
+        try preflightFirstBackups(targetPaths: [targetPath])
         guard let original = originalDataIfAvailable(targetPath: targetPath),
               !original.isEmpty, original.count <= 8 * 1024 * 1024 else {
             throw NSError(

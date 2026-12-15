@@ -37,6 +37,8 @@ private enum CompleteStyleEngineError: LocalizedError {
     case passcodeOriginalBackupFailed
     case passcodeOriginalCleanupFailed
     case unsafeRecoveryTarget
+    case passcodeOriginalMissingAfterChange
+    case passcodeSafetyRecordFailed
     case cardUnavailable
     case cardImageFailed
     case cardBackupFailed
@@ -84,6 +86,16 @@ private enum CompleteStyleEngineError: LocalizedError {
             return EagleLocalization.text(
                 en: "A saved recovery file does not belong to the current Passcode or Wallet card layout. Eagle kept the checkpoint and did not write that file.",
                 es: "Un archivo de recuperación guardado no pertenece al diseño actual de Código o Tarjeta de Wallet. Eagle conservó el punto y no escribió ese archivo."
+            )
+        case .passcodeOriginalMissingAfterChange:
+            return EagleLocalization.text(
+                en: "A recent Styles or Guardian passcode change has no saved original digit images. Eagle kept Undo and did not change Passcode. Review the recovery point before using Passcode Restore.",
+                es: "Un cambio reciente del código en Estilos o Guardian no tiene imágenes originales guardadas. Eagle conservó Deshacer y no cambió el código. Revisa el punto de recuperación antes de usar Restaurar en Código."
+            )
+        case .passcodeSafetyRecordFailed:
+            return EagleLocalization.text(
+                en: "Eagle could not verify the Passcode recovery record. No digit images were changed.",
+                es: "Eagle no pudo verificar el registro de recuperación del código. No se cambió ninguna imagen de los números."
             )
         case .cardUnavailable:
             return EagleLocalization.text(en: "No compatible Wallet card was found.", es: "No se encontró una tarjeta de Wallet compatible.")
@@ -2073,6 +2085,14 @@ enum CompletePasscodeStyleEngine {
               files.allSatisfy({ currentTargets.contains($0.path) }) else {
             throw CompleteStyleEngineError.unsafeRecoveryTarget
         }
+        // Undo, Guardian and Restore all use this writer. Publish the mutation
+        // receipt before the first attempted overwrite, including rollback
+        // paths reached through an earlier Apply.
+        do {
+            try EagleStylePasscodeMutationJournal.shared.markActive()
+        } catch {
+            throw CompleteStyleEngineError.passcodeSafetyRecordFailed
+        }
         var restored = 0
         for file in files {
             let result = EagleAccessManager.shared.overwriteFile(target: file.path, data: file.data)
@@ -2115,6 +2135,11 @@ enum CompletePasscodeStyleEngine {
                   fileAccess.read(path, maximumPasscodeImageBytes) == rollbackByPath[path]
               }) else {
             throw CompleteStyleEngineError.passcodeSnapshotChanged
+        }
+        do {
+            try EagleStylePasscodeMutationJournal.shared.markActive()
+        } catch {
+            throw CompleteStyleEngineError.passcodeSafetyRecordFailed
         }
         var writtenPaths: [String] = []
         var applied = 0
@@ -2163,9 +2188,17 @@ enum CompletePasscodeStyleEngine {
 
     static func restoreOriginals() throws -> Bool {
         if let originals = try CompletePasscodeOriginalStore.shared.load(), !originals.isEmpty {
+            let releaseEntries: [EagleStylePasscodeMutationJournal.Entry]
+            do {
+                releaseEntries = try EagleStylePasscodeMutationJournal.shared
+                    .validateReleasePayload(originals: originals)
+            } catch {
+                throw CompleteStyleEngineError.passcodeSafetyRecordFailed
+            }
             _ = try restoreSnapshot(originals)
             do {
                 try CompletePasscodeOriginalStore.shared.clear()
+                try EagleStylePasscodeMutationJournal.shared.markReleased(entries: releaseEntries)
             } catch {
                 // Digit writes already passed readback. The record may have
                 // been removed; keep Undo and report uncertain cleanup while
@@ -2173,6 +2206,34 @@ enum CompletePasscodeStyleEngine {
                 throw CompleteStyleEngineError.passcodeOriginalCleanupFailed
             }
             return true
+        }
+
+        switch try EagleStylePasscodeMutationJournal.shared.load() {
+        case .active:
+            throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+        case .released(let entries):
+            guard let currentBase = basePath(),
+                  Set(entries.map(\.path)) ==
+                    Set(targetPaths(in: currentBase).values.flatMap { $0 }),
+                  EagleStylePasscodeMutationJournal.shared.matchesReleased(entries, read: {
+                read($0, maximumSize: $1)
+            }) else {
+                throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
+            }
+            // A prior Restore was verified, and no Styles writer has run
+            // since. The direct backup may still be a historical theme.
+            return false
+        case .absent:
+            break
+        }
+
+        // Guardian and Undo can reintroduce a themed digit after the Styles
+        // original record was cleared or lost. The direct backup may itself
+        // contain themed bytes, so its presence cannot prove this Restore
+        // returns to the state before Styles. Keep Undo and report the gap.
+        let latest = try CompleteStyleRecoveryReads.validateLatestUndo()
+        if latest?.changedComponents.contains(CompleteStyleComponent.passcode.rawValue) == true {
+            throw CompleteStyleEngineError.passcodeOriginalMissingAfterChange
         }
 
         guard let basePath = basePath() else { return false }

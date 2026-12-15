@@ -48,6 +48,9 @@ setbuf(stdout, nil)
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
+let fixtureJournal = EagleStylePasscodeMutationJournal(
+    directory: rootURL.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+)
 let defaultsDomain = "eagle-passcode-write-safety-\(UUID().uuidString)"
 let testDefaults = UserDefaults(suiteName: defaultsDomain)!
 final class EagleAccessManager {
@@ -79,7 +82,6 @@ manager = manager.replace(
 )
 swift += manager
 swift += r'''
-struct CompleteStyleFileSnapshot { let path: String; let data: Data }
 struct StyleUndoSnapshot { let passcodeFiles: [CompleteStyleFileSnapshot] }
 enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }
 func firstStyleOriginals(_ files: [CompleteStyleFileSnapshot]) throws -> [CompleteStyleFileSnapshot] {
@@ -399,11 +401,19 @@ testDefaults.removePersistentDomain(forName: defaultsDomain)
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-write-qa-") as directory:
     work = Path(directory)
     code = work / "main.swift"
+    swift = swift.replace(
+        "defaults: testDefaults",
+        "defaults: testDefaults, styleJournal: fixtureJournal, styleApplicationSupportDirectory: rootURL",
+    )
     code.write_text(swift)
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeBackupLocations.swift")),
+        str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift")),
+        str(root / app_source_path("EagleAdapters/Styles/EagleStylePasscodeMutationJournal.swift")),
         str(root / app_source_path("EagleServices/Passcode/EaglePasscodeFileAccess.swift")),
         str(code), "-o", str(executable),
     ], check=True)

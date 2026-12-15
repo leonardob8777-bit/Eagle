@@ -25,6 +25,9 @@ protocol ObservableObject {}
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
+let fixtureJournal = EagleStylePasscodeMutationJournal(
+    directory: rootURL.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+)
 let defaultsDomain = "eagle-passcode-recovery-\(UUID().uuidString)"
 let testDefaults = UserDefaults(suiteName: defaultsDomain)!
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
@@ -232,6 +235,10 @@ testDefaults.removePersistentDomain(forName: defaultsDomain)
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")
+swift = swift.replace(
+    "defaults: testDefaults",
+    "defaults: testDefaults, styleJournal: fixtureJournal, styleApplicationSupportDirectory: rootURL",
+)
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     work = Path(work)
     code = work / "main.swift"
@@ -240,6 +247,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeBackupLocations.swift")),
+        str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
+        str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift")),
+        str(root / app_source_path("EagleAdapters/Styles/EagleStylePasscodeMutationJournal.swift")),
         str(root / app_source_path("EagleServices/Passcode/EaglePasscodeFileAccess.swift")),
         str(code), "-o", str(executable),
     ], check=True)

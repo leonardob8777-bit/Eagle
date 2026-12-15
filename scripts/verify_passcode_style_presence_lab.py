@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Characterize the Styles-to-direct Passcode original handoff without app changes."""
+"""Exercise new Passcode guards and keep the untraceable legacy history RED."""
 
 from pathlib import Path
 import subprocess
@@ -10,19 +10,25 @@ from eagle_project_paths import app_source_path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-production_gate = "--production-gate" in sys.argv
-assert len(sys.argv) == 1 or sys.argv[1:] == ["--production-gate"]
+mode = sys.argv[1:]
+assert not mode or mode in (["--production-gate"], ["--guard-only"])
 styles = (ROOT / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 passcode = (ROOT / app_source_path(
     "EagleServices/Passcode/EaglePasscodeThemeManager.swift"
 )).read_text()
+passcode_view = (ROOT / app_source_path("views/tweaks/passcode/PasscodeView.swift")).read_text()
 storage = (ROOT / app_source_path(
     "EagleAdapters/Styles/EagleStyleRecoveryStorage.swift"
 )).read_text()
 assert 'Data("EagleStyleRecoveryStorage/1\\n".utf8)' in storage
 assert 'Data("EagleStyleRecoveryStorage/1\\n".utf8)' in (
-    ROOT / "scripts/fixtures/EaglePasscodeStyleOriginalPresence.swift"
+    ROOT / app_source_path("EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift")
 ).read_text()
+direct_apply = passcode_view[passcode_view.index("    func applyTheme() {"):
+                             passcode_view.index("    func restoreTheme() {")]
+assert direct_apply.index("preflightFirstBackups(targetPaths: selectedPaths)") < direct_apply.index(
+    "passcodeThemeManager.applyImage(data: imageData, to: path)"
+)
 
 
 def block(source: str, marker: str) -> str:
@@ -152,7 +158,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-style-presence-") as dir
     subprocess.run(
         ["xcrun", "swiftc", "-swift-version", "5", *[
             str(ROOT / app_source_path(path)) for path in sources
-        ], str(ROOT / "scripts/fixtures/EaglePasscodeStyleOriginalPresence.swift"),
+        ], str(ROOT / app_source_path("EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift")),
          str(swift), "-o", str(executable)],
         check=True,
     )
@@ -190,7 +196,6 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     direct_fixture += manager + "\n"
     direct_fixture += r'''
 let fm = FileManager.default
-let productionGate = CommandLine.arguments.contains("--production-gate")
 let stylesDir = root.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
 try fm.createDirectory(at: stylesDir, withIntermediateDirectories: true)
 try Data("EagleStyleRecoveryStorage/1\n".utf8)
@@ -213,46 +218,175 @@ let direct = EaglePasscodeThemeManager(
         currentDirectory: root.appendingPathComponent("DirectOriginals", isDirectory: true),
         legacyDirectory: root.appendingPathComponent("LegacyDirect", isDirectory: true)
     ),
-    defaults: defaults
+    defaults: defaults,
+    styleJournal: EagleStylePasscodeMutationJournal(directory: stylesDir),
+    styleApplicationSupportDirectory: root
 )
 do {
     try direct.applyImage(data: directTheme, to: target.path)
     let captured = direct.originalDataIfAvailable(targetPath: target.path)
     require(try! Data(contentsOf: target) == directTheme, "direct Apply wrote its theme")
-    if productionGate {
-        guard captured == factory else {
-            print("RED: direct Apply recorded Styles-themed bytes as its original")
-            exit(2)
-        }
-        try direct.restoreBackup(targetPath: target.path)
-        require(try! Data(contentsOf: target) == factory,
-                "verified original must survive Styles and direct Apply")
-        print("PASS: direct Apply preserved a verified pre-Styles original")
-    } else {
-        require(captured == stylesTheme,
-                "lab reproduction: direct Apply captures the Styles theme")
-        try direct.restoreBackup(targetPath: target.path)
-        require(try! Data(contentsOf: target) == stylesTheme,
-                "lab reproduction: direct Restore returns to Styles theme")
-        print("PASS: Styles then direct Apply captures themed bytes; direct Restore returns those bytes")
-    }
+    require(captured == factory,
+            "direct Apply recorded Styles-themed bytes as its original")
+    try direct.restoreBackup(targetPath: target.path)
+    require(try! Data(contentsOf: target) == factory,
+            "verified original must survive Styles and direct Apply")
+    print("PASS: direct Apply preserved a verified pre-Styles original")
 } catch {
     let failure = error as NSError
-    guard productionGate, failure.domain == "PasscodeTheme", failure.code == 11,
+    guard failure.domain == "PasscodeTheme", failure.code == 11,
           try Data(contentsOf: target) == stylesTheme,
           direct.originalDataIfAvailable(targetPath: target.path) != stylesTheme else {
         throw error
     }
     print("PASS: direct Apply refused uncertain Styles provenance before writing")
 }
+let known = root.appendingPathComponent("other-2-1--dark.png")
+let freshCandidate = root.appendingPathComponent("other-2-0--dark.png")
+try factory.write(to: freshCandidate)
+try factory.write(to: known)
+let directLocations = EaglePasscodeBackupLocations(
+    currentDirectory: root.appendingPathComponent("DirectOriginals", isDirectory: true),
+    legacyDirectory: root.appendingPathComponent("LegacyDirect", isDirectory: true)
+)
+let knownBackup = directLocations.currentURL(for: known.path)
+try fm.createDirectory(at: knownBackup.deletingLastPathComponent(), withIntermediateDirectories: true)
+try factory.write(to: knownBackup)
+do {
+    try direct.preflightFirstBackups(targetPaths: [freshCandidate.path, known.path, target.path])
+    fatalError("mixed selection crossed an uncertain Styles original")
+} catch {
+    let failure = error as NSError
+    require(failure.domain == "PasscodeTheme" && failure.code == 11,
+            "mixed selection did not refuse uncertain provenance")
+}
+require(try! Data(contentsOf: known) == factory,
+        "mixed preflight wrote the known digit before refusing")
+require(!fm.fileExists(atPath: directLocations.currentURL(for: freshCandidate.path).path),
+        "mixed preflight published a backup before checking all targets")
+try direct.applyImage(data: directTheme, to: known.path)
+require(try! Data(contentsOf: known) == directTheme,
+        "an existing direct backup was blocked by Styles presence")
+print("PASS: mixed selection stops before writes; existing direct backup remains usable")
 defaults.removePersistentDomain(forName: defaultsName)
 
-let untouched = root.appendingPathComponent("other-2-6--dark.png")
+let freshRoot = root.appendingPathComponent("fresh", isDirectory: true)
+try fm.createDirectory(at: freshRoot, withIntermediateDirectories: true)
+let untouched = freshRoot.appendingPathComponent("other-2-6--dark.png")
 try factory.write(to: untouched)
-try direct.applyImage(data: directTheme, to: untouched.path)
-require(direct.originalDataIfAvailable(targetPath: untouched.path) == factory,
+let fresh = EaglePasscodeThemeManager(
+    fileAccess: .live,
+    backupLocations: EaglePasscodeBackupLocations(
+        currentDirectory: freshRoot.appendingPathComponent("DirectOriginals", isDirectory: true),
+        legacyDirectory: freshRoot.appendingPathComponent("LegacyDirect", isDirectory: true)
+    ),
+    defaults: defaults,
+    styleJournal: EagleStylePasscodeMutationJournal(
+        directory: freshRoot.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+    ),
+    styleApplicationSupportDirectory: freshRoot
+)
+try fresh.applyImage(data: directTheme, to: untouched.path)
+require(fresh.originalDataIfAvailable(targetPath: untouched.path) == factory,
         "normal first direct Apply preserves current original bytes")
 print("PASS: normal first direct Apply remains available")
+
+let releasedTarget = freshRoot.appendingPathComponent("other-2-8--dark.png")
+try factory.write(to: releasedTarget)
+let releasedJournal = EagleStylePasscodeMutationJournal(
+    directory: freshRoot.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+)
+try fm.createDirectory(
+    at: freshRoot.appendingPathComponent("EagleCompleteStyles", isDirectory: true),
+    withIntermediateDirectories: true
+)
+try releasedJournal.markActive()
+try releasedJournal.markReleased(originals: [
+    CompleteStyleFileSnapshot(path: releasedTarget.path, data: factory)
+])
+try stylesTheme.write(to: releasedTarget)
+do {
+    try fresh.applyImage(data: directTheme, to: releasedTarget.path)
+    fatalError("released receipt accepted a changed digit as original")
+} catch {
+    let failure = error as NSError
+    require(failure.domain == "PasscodeTheme" && failure.code == 11,
+            "changed released digit did not report uncertain provenance")
+}
+require(try! Data(contentsOf: releasedTarget) == stylesTheme,
+        "refused direct Apply changed a released digit")
+try factory.write(to: releasedTarget)
+try fresh.applyImage(data: directTheme, to: releasedTarget.path)
+require(fresh.originalDataIfAvailable(targetPath: releasedTarget.path) == factory,
+        "verified released state did not permit first direct backup")
+print("PASS: released receipt blocks changed bytes and permits verified previous bytes")
+let newVariant = freshRoot.appendingPathComponent("other-2-7--dark.png")
+try factory.write(to: newVariant)
+do {
+    try fresh.applyImage(data: directTheme, to: newVariant.path)
+    fatalError("released receipt accepted an unrecorded variant")
+} catch {
+    let failure = error as NSError
+    require(failure.domain == "PasscodeTheme" && failure.code == 11,
+            "unrecorded released variant did not fail closed")
+}
+require(try! Data(contentsOf: newVariant) == factory,
+        "unrecorded variant was written")
+print("PASS: unrecorded variant remains untouched after a released receipt")
+try Data("broken".utf8).write(
+    to: freshRoot.appendingPathComponent("EagleCompleteStyles/PasscodeMutationState.json")
+)
+let corruptTarget = freshRoot.appendingPathComponent("other-2-4--dark.png")
+try factory.write(to: corruptTarget)
+do {
+    try fresh.applyImage(data: directTheme, to: corruptTarget.path)
+    fatalError("corrupt mutation record allowed a new direct original")
+} catch {
+    let failure = error as NSError
+    require(failure.domain == "PasscodeTheme" && failure.code == 11,
+            "corrupt mutation record did not fail closed")
+}
+require(try! Data(contentsOf: corruptTarget) == factory,
+        "corrupt record changed an unbacked digit")
+try fresh.applyImage(data: factory, to: untouched.path)
+require(try! Data(contentsOf: untouched) == factory,
+        "corrupt journal blocked a verified existing direct backup")
+print("PASS: corrupt record blocks new backup while existing direct backup remains usable")
+
+if !CommandLine.arguments.contains("--guard-only") {
+    // An old Styles action may have lost its original record before this
+    // journal existed. The themed current file is then indistinguishable
+    // from a first-use system image; keep the historical gate red.
+    let legacyRoot = root.appendingPathComponent("legacy-history", isDirectory: true)
+    let legacyStyles = legacyRoot.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
+    try fm.createDirectory(at: legacyStyles, withIntermediateDirectories: true)
+    try Data("EagleStyleRecoveryStorage/1\n".utf8)
+        .write(to: legacyStyles.appendingPathComponent("StorageVersion"))
+    let legacyTarget = legacyRoot.appendingPathComponent("other-2-9--dark.png")
+    try factory.write(to: legacyTarget)
+    try encoder.encode([CompleteStyleFileSnapshot(path: legacyTarget.path, data: factory)])
+        .write(to: legacyStyles.appendingPathComponent("OriginalPasscode.plist"))
+    try stylesTheme.write(to: legacyTarget)
+    try fm.removeItem(at: legacyStyles.appendingPathComponent("OriginalPasscode.plist"))
+    let legacyDirect = EaglePasscodeThemeManager(
+        fileAccess: .live,
+        backupLocations: EaglePasscodeBackupLocations(
+            currentDirectory: legacyRoot.appendingPathComponent("DirectOriginals", isDirectory: true),
+            legacyDirectory: legacyRoot.appendingPathComponent("LegacyDirect", isDirectory: true)
+        ),
+        defaults: defaults,
+        styleJournal: EagleStylePasscodeMutationJournal(directory: legacyStyles),
+        styleApplicationSupportDirectory: legacyRoot
+    )
+    try legacyDirect.applyImage(data: directTheme, to: legacyTarget.path)
+    require(legacyDirect.originalDataIfAvailable(targetPath: legacyTarget.path) == stylesTheme,
+            "legacy history no longer reproduces the ambiguous capture")
+    try legacyDirect.restoreBackup(targetPath: legacyTarget.path)
+    require(try! Data(contentsOf: legacyTarget) == stylesTheme,
+            "legacy Direct Restore did not return to the ambiguous theme")
+    print("RED: legacy Styles history without its original record remains ambiguous")
+    if CommandLine.arguments.contains("--production-gate") { exit(2) }
+}
 '''
     direct_swift = swift
     direct_swift.write_text(direct_fixture)
@@ -263,15 +397,18 @@ print("PASS: normal first direct Apply remains available")
                 "EagleCore/Styles/EagleStyleRecoverySnapshot.swift",
                 "EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
                 "EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
+                "EagleCore/Networking/EagleBoundedDownloadedData.swift",
+                "EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift",
+                "EagleAdapters/Styles/EagleStylePasscodeMutationJournal.swift",
             ]
         ], str(direct_swift), "-o", str(direct_executable)],
         check=True,
     )
     result = subprocess.run([
         str(direct_executable), str(work),
-        *(["--production-gate"] if production_gate else []),
+        *mode,
     ], check=False)
-    if production_gate and result.returncode == 2:
+    if mode == ["--production-gate"] and result.returncode == 2:
         raise SystemExit(2)
     if result.returncode != 0:
         raise RuntimeError(f"Passcode crossflow fixture failed: {result.returncode}")
