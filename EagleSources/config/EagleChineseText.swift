@@ -1700,5 +1700,10 @@ nonisolated enum EagleChineseText {
         "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "无法验证磁盘上的已保存场景。Eagle 保留了先前显示的内容；检查文件后重试。",
         "Scene data needs review": "请检查场景数据",
         "Scene could not be saved": "无法保存场景",
+        "Another change is in progress": "另一个更改正在进行",
+        "Wait for the current Scene to finish before changing Styles or recovery.": "请等待当前场景结束后再更改样式或恢复内容。",
+        " Guardian did not save a timeline point. Undo remains available.": " Guardian 未保存恢复时间线中的记录。撤销仍可使用。",
+        "The latest Guardian point could not be saved. Undo remains available.": "无法保存最新的 Guardian 恢复点。撤销仍可使用。",
+        "Guardian point unavailable": "Guardian 恢复点不可用",
     ]
 }

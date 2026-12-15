@@ -19,6 +19,22 @@ while depth:
     depth += (SOURCE[cursor] == "{") - (SOURCE[cursor] == "}")
     cursor += 1
 record_file = SOURCE[start:cursor]
+context_marker = "final class EagleGuardianTransactionContext {"
+context_start = SOURCE.index(context_marker)
+context_cursor = SOURCE.index("{", context_start) + 1
+context_depth = 1
+while context_depth:
+    context_depth += (SOURCE[context_cursor] == "{") - (SOURCE[context_cursor] == "}")
+    context_cursor += 1
+transaction_context = SOURCE[context_start:context_cursor]
+styles = (ROOT / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
+reserve_styles = styles.split("    private func reserveMutations(", 1)[1].split(
+    "    private init()", 1
+)[0]
+assert "EagleGuardianTransactionContext.shared.permitsStyleMutation(sceneToken: sceneToken)" in reserve_styles
+assert "sceneToken: sceneToken" in styles.split("    func apply(selection:", 1)[1].split(
+    "    func apply(custom selection:", 1
+)[0]
 
 manager = SOURCE.split("final class EagleSceneManager: ObservableObject {", 1)[1].split(
     "\nstruct EagleNotice:", 1
@@ -32,7 +48,13 @@ assert manager.index("pendingStamp = try EagleSceneRecordFile.write(data, to: pe
 assert manager.index("guard persistScenes(next) else { return false }") < manager.index(
     "customScenes = next"
 )
-assert "guard clearPendingScene() else { return }" in manager
+assert "guard clearPendingScene() else {" in manager
+assert manager.index("try await EagleGuardianStore.shared.protectLiveChange(") < manager.index(
+    "guard clearPendingScene() else {"
+)
+assert manager.index("reserveScene()") < manager.index("isApplying = true")
+assert "releaseScene(sceneReservation)" in manager
+assert "sceneToken: sceneReservation" in manager
 assert manager.index("reloadStorage()") < manager.index("func reloadStorage()")
 assert "let record = try EagleSceneRecordFile.readRecord(at: fileURL)" in manager
 assert "let record = try EagleSceneRecordFile.readRecord(at: lastRunURL)" in manager
@@ -63,6 +85,32 @@ func require(_ condition: Bool, _ message: String) {
 func rejects(_ body: () throws -> Void) -> Bool {
     do { try body(); return false } catch { return true }
 }
+let context = EagleGuardianTransactionContext.shared
+require(context.permitsStyleMutation(sceneToken: nil), "fresh direct Styles was blocked")
+let token = context.reserveScene()!
+require(context.reserveScene() == nil &&
+        !context.permitsStyleMutation(sceneToken: nil) &&
+        context.permitsStyleMutation(sceneToken: token),
+        "Scene reservation allowed direct Styles or blocked its own Styles")
+context.releaseScene(UUID())
+require(!context.permitsStyleMutation(sceneToken: nil),
+        "unowned release cleared Scene reservation")
+context.releaseScene(token)
+require(context.permitsStyleMutation(sceneToken: nil) &&
+        !context.permitsStyleMutation(sceneToken: token),
+        "Scene reservation remained after release")
+let suspendedToken = context.reserveScene()!
+let suspendedScene = Task {
+    try? await Task.sleep(nanoseconds: 1_000_000)
+    return (!context.permitsStyleMutation(sceneToken: nil),
+            context.permitsStyleMutation(sceneToken: suspendedToken))
+}
+let crossflowAccess = await suspendedScene.value
+require(crossflowAccess.0 && crossflowAccess.1,
+        "direct Styles entered during Scene suspension")
+context.releaseScene(suspendedToken)
+require(context.permitsStyleMutation(sceneToken: nil),
+        "direct Styles did not resume after Scene completion")
 struct PendingVisibility {
     var pendingScene: String?
     var pendingBlocked: Bool
@@ -193,7 +241,7 @@ print("PASS: Scene startup legacy/corrupt/empty, Pending visibility, bounded wri
 with tempfile.TemporaryDirectory(prefix="eagle-scene-record-") as directory:
     work = Path(directory)
     source = work / "main.swift"
-    source.write_text("import Darwin\nimport Foundation\n" + record_file + "\n" +
+    source.write_text("import Darwin\nimport Foundation\n" + transaction_context + "\n" + record_file + "\n" +
                       fixture.replace("__PENDING_VISIBILITY__", pending_visibility))
     executable = work / "verify"
     subprocess.run([

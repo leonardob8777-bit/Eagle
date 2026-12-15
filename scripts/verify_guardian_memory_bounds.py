@@ -37,15 +37,20 @@ types = "\n".join(declaration(marker) for marker in (
     "enum EagleGuardianRecoveryCodec {",
 ))
 assert "snapshotPayload" not in declaration("struct EagleGuardianCheckpointReference:")
-archive = declaration("    func archive(_ snapshot:")
-assert "data.count <= maximumEncodedCheckpointBytes" in archive
-assert "publishedIdentity.removeIfOwned(at: url)" in archive
+archive = declaration("    func archive(\n        _ snapshot:")
+archive_store = declaration("    func archive(_ snapshot:")
+assert "encoded.count <= maximumEncodedBytes" in archive
+assert "UInt32(RENAME_EXCL)" in archive
+assert "sync(directory)" in archive
+assert "publishedIdentity == stagedIdentity" in archive
+assert "await EagleGuardianIO.shared.archive(" in archive_store
+assert "pruneIfNeeded(preserving: url.lastPathComponent)" in archive_store
 methods = "\n".join(declaration(marker) for marker in (
     "    func refresh()",
     "    private func matchesListedFile(",
     "    private func readVerifiedCheckpoint(",
     "    func delete(_ reference:",
-    "    private func pruneIfNeeded()",
+    "    private func pruneIfNeeded(",
 ))
 
 swift = r'''
@@ -68,6 +73,7 @@ final class GuardianStore {
     var checkpoints: [EagleGuardianCheckpointReference] = []
     var invalidCheckpointCount = 0
     var additionalCheckpointCount = 0
+    var lastArchiveIssue: String?
     private let fm = FileManager.default
     private let directory: URL
     private let maximumCheckpoints = 12
@@ -79,7 +85,9 @@ final class GuardianStore {
     private var eligibleReferences: [EagleGuardianCheckpointReference] = []
     init(directory: URL) { self.directory = directory }
     func refreshPending() {}
-    func testPruneAfterArchive() { pruneIfNeeded() }
+    func testPruneAfterArchive(preserving id: String? = nil) {
+        pruneIfNeeded(preserving: id)
+    }
     var verifiedAcrossScan: Int { eligibleReferences.filter(\.verifiedAtRefresh).count }
     var verifiedBytesAcrossScan: Int64 {
         eligibleReferences.filter(\.verifiedAtRefresh).reduce(0) { $0 + $1.fileByteCount }
@@ -256,6 +264,19 @@ Fixture.require(manyStore.verifiedAcrossScan <= 16 &&
 manyStore.testPruneAfterArchive()
 Fixture.require(manyWritten.allSatisfy { FileManager.default.fileExists(atPath: $0.path) },
                 "refresh/prune deleted an unverified point")
+let tiedRoot = Fixture.root.appendingPathComponent("tied", isDirectory: true)
+try FileManager.default.createDirectory(at: tiedRoot, withIntermediateDirectories: true)
+let tiedStore = GuardianStore(directory: tiedRoot)
+var tiedWritten: [URL] = []
+for _ in 0..<13 {
+    let point = try Fixture.makeCheckpoint(id: UUID(), createdAt: base, bytes: 32)
+    tiedWritten.append(try Fixture.write(point, modifiedAt: base, directory: tiedRoot))
+}
+let protected = tiedWritten.min { $0.lastPathComponent < $1.lastPathComponent }!
+tiedStore.testPruneAfterArchive(preserving: protected.lastPathComponent)
+Fixture.require(FileManager.default.fileExists(atPath: protected.path) &&
+                tiedStore.additionalCheckpointCount == 1,
+                "equal publication times pruned the just-published point")
 print("PASS: Guardian 12 large / 64 small references, bounded eager scan and sparse rejection, lazy verify, mutation/replacement, safe pruning")
 '''
 

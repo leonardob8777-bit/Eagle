@@ -1678,5 +1678,10 @@ nonisolated enum EagleVietnameseText {
         "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "Không thể xác minh các Scene đã lưu trên đĩa. Eagle giữ nguyên nội dung hiển thị trước đó; hãy kiểm tra tệp rồi thử lại.",
         "Scene data needs review": "Cần kiểm tra dữ liệu Scene",
         "Scene could not be saved": "Không thể lưu Scene",
+        "Another change is in progress": "Một thay đổi khác đang diễn ra",
+        "Wait for the current Scene to finish before changing Styles or recovery.": "Hãy đợi Scene hiện tại kết thúc trước khi thay đổi Kiểu hoặc dữ liệu khôi phục.",
+        " Guardian did not save a timeline point. Undo remains available.": " Guardian không lưu được điểm trong dòng thời gian khôi phục. Hoàn tác vẫn dùng được.",
+        "The latest Guardian point could not be saved. Undo remains available.": "Không thể lưu điểm Guardian mới nhất. Hoàn tác vẫn dùng được.",
+        "Guardian point unavailable": "Điểm Guardian không khả dụng",
     ]
 }

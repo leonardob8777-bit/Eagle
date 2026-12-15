@@ -237,7 +237,7 @@ nonisolated enum EagleIntegrity {
 nonisolated enum EagleGuardianRecoveryCodec {
     static let maximumEncodedCheckpointBytes = 196 * 1024 * 1024
     static let maximumEagerPendingBytes = 8 * 1024 * 1024
-    static let maximumInlineCopyBytes = 196 * 1024 * 1024
+    static let maximumInlineCopyBytes = 8 * 1024 * 1024
     // Existing Undo storage accepts XML and binary Pending records up to 1 GiB.
     // The decoded snapshot must still re-encode within Guardian's 192 MiB cap.
     static let maximumPendingBytes = 1_024 * 1_024 * 1_024
@@ -407,7 +407,8 @@ nonisolated enum EagleGuardianRecoveryCodec {
     }
 
     static func makeCheckpoint(
-        from snapshot: CompleteStyleUndoSnapshot, allowEmptyComponents: Bool
+        from snapshot: CompleteStyleUndoSnapshot, allowEmptyComponents: Bool,
+        archiveID: UUID? = nil
     ) throws -> EagleGuardianCheckpoint {
         guard allowEmptyComponents || !snapshot.changedComponents.isEmpty else {
             throw EagleGuardianError.unsafeSnapshot
@@ -428,7 +429,7 @@ nonisolated enum EagleGuardianRecoveryCodec {
             )
         }
         let checkpoint = EagleGuardianCheckpoint(
-            formatVersion: 1, id: snapshot.transactionID ?? UUID(),
+            formatVersion: 1, id: archiveID ?? snapshot.transactionID ?? UUID(),
             createdAt: snapshot.createdAt,
             title: EagleLocalization.localized(
                 snapshot.displayName ?? EagleLocalization.text(en: "Eagle change", es: "Cambio de Eagle")
@@ -576,10 +577,308 @@ nonisolated enum EagleGuardianRecoveryCodec {
     }
 }
 
-/// Serial UI requests avoid overlapping two large verification reads. Archive
-/// publication and timeline refresh still run on their existing paths.
+/// Serial background I/O keeps archive publication and recovery verification
+/// away from the UI actor. Methods do not suspend inside a file transaction.
 actor EagleGuardianIO {
     static let shared = EagleGuardianIO()
+    private struct PublishedArchive {
+        let url: URL
+        let stamp: EagleGuardianFileStamp
+    }
+    private var latestByTransaction: [UUID: PublishedArchive] = [:]
+    private var recentTransactions: [UUID] = []
+    private let maximumTrackedTransactions = 32
+    private let maximumStoredArchiveBytes: Int64 = 2 * 1024 * 1024 * 1024
+
+    // A crash before the exclusive rename can leave an invisible stage. This
+    // actor is the only Guardian archive writer in Eagle; keep cleanup bounded
+    // and leave recent files alone in case another process still owns one.
+    func cleanupStaleArchiveStages(in directoryURL: URL) {
+        guard directoryURL.standardizedFileURL ==
+                EagleGuardianRecoveryCodec.archiveDirectory.standardizedFileURL else { return }
+        let directory = Darwin.open(
+            directoryURL.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
+        )
+        guard directory >= 0 else { return }
+        defer { _ = Darwin.close(directory) }
+        var openedDirectory = stat()
+        var namedDirectory = stat()
+        guard Darwin.fstat(directory, &openedDirectory) == 0,
+              Darwin.lstat(directoryURL.path, &namedDirectory) == 0,
+              openedDirectory.st_dev == namedDirectory.st_dev,
+              openedDirectory.st_ino == namedDirectory.st_ino else { return }
+        let scanDescriptor = Darwin.dup(directory)
+        guard scanDescriptor >= 0 else { return }
+        guard let stream = Darwin.fdopendir(scanDescriptor) else {
+            _ = Darwin.close(scanDescriptor)
+            return
+        }
+        defer { _ = Darwin.closedir(stream) }
+        var scanned = 0
+        var examined = 0
+        while scanned < 256, examined < 64, let entry = Darwin.readdir(stream) {
+            scanned += 1
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            guard name.hasPrefix(".archive-"), name.hasSuffix(".tmp"),
+                  UUID(uuidString: String(name.dropFirst(9).dropLast(4))) != nil else {
+                continue
+            }
+            examined += 1
+            var info = stat()
+            guard name.withCString({ Darwin.fstatat(directory, $0, &info, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  info.st_nlink == 1,
+                  info.st_size >= 0,
+                  info.st_size <= EagleGuardianRecoveryCodec.maximumEncodedCheckpointBytes,
+                  Date().timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) >= 60 else {
+                continue
+            }
+            var currentDirectory = stat()
+            var currentStage = stat()
+            guard Darwin.lstat(directoryURL.path, &currentDirectory) == 0,
+                  currentDirectory.st_dev == openedDirectory.st_dev,
+                  currentDirectory.st_ino == openedDirectory.st_ino,
+                  name.withCString({ Darwin.fstatat(directory, $0, &currentStage, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  EagleGuardianFileStamp(info: currentStage) == EagleGuardianFileStamp(info: info) else {
+                continue
+            }
+            _ = name.withCString { Darwin.unlinkat(directory, $0, 0) }
+        }
+    }
+
+    // Each commit gets a new UUID filename. An earlier checkpoint remains
+    // available until the caller sees a fully published and verified successor.
+    // Cancellation is honored before publication. Once rename succeeds, finish
+    // the readback even if the caller is cancelled.
+    func archive(
+        _ snapshot: CompleteStyleUndoSnapshot, at url: URL, archiveID: UUID,
+        maximumEncodedBytes: Int
+    ) throws -> EagleOwnedFileIdentity {
+        try Task.checkCancellation()
+        // Release the intermediate snapshot plist before the staged file and
+        // readback buffers are used. A large Guardian point can approach 196 MiB.
+        let data: Data = try {
+            let checkpoint = try EagleGuardianRecoveryCodec.makeCheckpoint(
+                from: snapshot, allowEmptyComponents: false, archiveID: archiveID
+            )
+            guard url.deletingLastPathComponent().standardizedFileURL ==
+                    EagleGuardianRecoveryCodec.archiveDirectory.standardizedFileURL,
+                  url.pathExtension == "guardian",
+                  UUID(uuidString: url.deletingPathExtension().lastPathComponent) == checkpoint.id else {
+                throw EagleGuardianError.unreadable
+            }
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            let encoded = try encoder.encode(checkpoint)
+            guard !encoded.isEmpty, encoded.count <= maximumEncodedBytes else {
+                throw EagleGuardianError.unsafeSnapshot
+            }
+            return encoded
+        }()
+        try Task.checkCancellation()
+        let parent = url.deletingLastPathComponent()
+        let directory = Darwin.open(parent.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        guard directory >= 0 else { throw EagleGuardianError.unreadable }
+        defer { _ = Darwin.close(directory) }
+        func directoryStillOwned() -> Bool {
+            var opened = stat()
+            var named = stat()
+            return Darwin.fstat(directory, &opened) == 0 &&
+                Darwin.lstat(parent.path, &named) == 0 &&
+                opened.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) &&
+                named.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) &&
+                opened.st_dev == named.st_dev && opened.st_ino == named.st_ino
+        }
+        guard directoryStillOwned() else { throw EagleGuardianError.unreadable }
+        guard archiveSpaceAvailable(in: directory, adding: data.count) else {
+            throw EagleGuardianError.unsafeSnapshot
+        }
+        let temporary = ".archive-\(UUID().uuidString).tmp"
+        let descriptor = temporary.withCString {
+            Darwin.openat(directory, $0,
+                          O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+                          mode_t(0o600))
+        }
+        guard descriptor >= 0 else { throw EagleGuardianError.unreadable }
+        var openedTemporary = stat()
+        let temporaryOwned = Darwin.fstat(descriptor, &openedTemporary) == 0 &&
+            openedTemporary.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            openedTemporary.st_nlink == 1
+        let temporaryIdentity = EagleOwnedFileIdentity(openedTemporary)
+        var published = false
+        defer {
+            _ = Darwin.close(descriptor)
+            if !published && temporaryOwned {
+                var named = stat()
+                if Darwin.fstatat(directory, temporary, &named, AT_SYMLINK_NOFOLLOW) == 0,
+                   named.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                   named.st_nlink == 1,
+                   EagleOwnedFileIdentity(named) == temporaryIdentity {
+                    _ = temporary.withCString { Darwin.unlinkat(directory, $0, 0) }
+                }
+            }
+        }
+        guard temporaryOwned else { throw EagleGuardianError.unreadable }
+        var offset = 0
+        try data.withUnsafeBytes { buffer in
+            guard let start = buffer.baseAddress else { throw EagleGuardianError.unreadable }
+            while offset < buffer.count {
+                try Task.checkCancellation()
+                let count = Darwin.write(descriptor, start.advanced(by: offset),
+                                         buffer.count - offset)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { throw EagleGuardianError.unreadable }
+                offset += count
+            }
+        }
+        guard sync(descriptor) else { throw EagleGuardianError.unreadable }
+        let expectedDigest = Array(SHA256.hash(data: data))
+        let stagedIdentity = try verifyArchiveBytes(
+            in: directory, name: temporary, count: data.count, digest: expectedDigest
+        )
+        try Task.checkCancellation()
+        guard directoryStillOwned() else { throw EagleGuardianError.unreadable }
+        let renamed = temporary.withCString { source in
+            url.lastPathComponent.withCString { destination in
+                Darwin.renameatx_np(directory, source, directory, destination,
+                                    UInt32(RENAME_EXCL))
+            }
+        }
+        guard renamed == 0 else { throw EagleGuardianError.unreadable }
+        published = true
+        // Keep the published file on any later failure. It may be a recoverable
+        // point, and the previous checkpoint was never replaced.
+        guard sync(directory) else { throw EagleGuardianError.unreadable }
+        let publishedIdentity = try verifyArchiveBytes(
+            in: directory, name: url.lastPathComponent,
+            count: data.count, digest: expectedDigest
+        )
+        guard publishedIdentity == stagedIdentity,
+              directoryStillOwned() else { throw EagleGuardianError.unreadable }
+        var publishedInfo = stat()
+        guard Darwin.lstat(url.path, &publishedInfo) == 0,
+              let publishedStamp = EagleGuardianFileStamp(info: publishedInfo),
+              publishedStamp.identity == publishedIdentity else {
+            throw EagleGuardianError.unreadable
+        }
+        if let transactionID = snapshot.transactionID {
+            if let previous = latestByTransaction[transactionID],
+               previous.url != url,
+               EagleGuardianRecoveryCodec.matchesFile(
+                   at: previous.url, stamp: previous.stamp
+               ) {
+                _ = previous.stamp.identity.removeIfOwned(at: previous.url)
+            }
+            latestByTransaction[transactionID] = PublishedArchive(
+                url: url, stamp: publishedStamp
+            )
+            recentTransactions.removeAll { $0 == transactionID }
+            recentTransactions.append(transactionID)
+            if recentTransactions.count > maximumTrackedTransactions {
+                let retired = recentTransactions.removeFirst()
+                latestByTransaction.removeValue(forKey: retired)
+            }
+        }
+        return publishedIdentity
+    }
+
+    private func archiveSpaceAvailable(in directory: Int32, adding bytes: Int) -> Bool {
+        let scanDescriptor = Darwin.dup(directory)
+        guard scanDescriptor >= 0 else { return false }
+        guard let stream = Darwin.fdopendir(scanDescriptor) else {
+            _ = Darwin.close(scanDescriptor)
+            return false
+        }
+        defer { _ = Darwin.closedir(stream) }
+        var scanned = 0
+        var archiveCount = 0
+        var totalBytes: Int64 = 0
+        while true {
+            errno = 0
+            guard let entry = Darwin.readdir(stream) else {
+                return errno == 0 &&
+                    Int64(bytes) <= maximumStoredArchiveBytes - totalBytes
+            }
+            scanned += 1
+            guard scanned <= 512 else { return false }
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            let archiveName = name.hasSuffix(".guardian") &&
+                UUID(uuidString: String(name.dropLast(9))) != nil
+            let stageName = name.hasPrefix(".archive-") && name.hasSuffix(".tmp") &&
+                UUID(uuidString: String(name.dropFirst(9).dropLast(4))) != nil
+            guard archiveName || stageName else { continue }
+            archiveCount += 1
+            guard archiveCount < 128 else { return false }
+            var info = stat()
+            guard name.withCString({ Darwin.fstatat(directory, $0, &info, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  info.st_nlink == 1,
+                  info.st_size >= 0,
+                  info.st_size <= maximumStoredArchiveBytes - totalBytes else {
+                return false
+            }
+            totalBytes += info.st_size
+        }
+    }
+
+    private func sync(_ descriptor: Int32) -> Bool {
+        while Darwin.fsync(descriptor) != 0 {
+            if errno != EINTR { return false }
+        }
+        return true
+    }
+
+    private func verifyArchiveBytes(
+        in directory: Int32, name: String, count: Int, digest: [UInt8]
+    ) throws -> EagleOwnedFileIdentity {
+        let descriptor = name.withCString {
+            Darwin.openat(directory, $0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { throw EagleGuardianError.unreadable }
+        defer { _ = Darwin.close(descriptor) }
+        var before = stat()
+        guard Darwin.fstat(descriptor, &before) == 0,
+              let stamp = EagleGuardianFileStamp(info: before),
+              stamp.byteCount == Int64(count) else {
+            throw EagleGuardianError.unreadable
+        }
+        var hasher = SHA256()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        var consumed = 0
+        while consumed < count {
+            let requestCount = min(buffer.count, count - consumed)
+            let readCount = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, requestCount)
+            }
+            if readCount < 0 && errno == EINTR { continue }
+            guard readCount > 0 else { throw EagleGuardianError.unreadable }
+            hasher.update(data: Data(buffer.prefix(readCount)))
+            consumed += readCount
+        }
+        var extra: UInt8 = 0
+        var extraCount: Int
+        repeat { extraCount = Darwin.read(descriptor, &extra, 1) }
+            while extraCount < 0 && errno == EINTR
+        guard extraCount == 0 else {
+            throw EagleGuardianError.unreadable
+        }
+        var after = stat()
+        var named = stat()
+        guard Darwin.fstat(descriptor, &after) == 0,
+              Darwin.fstatat(directory, name, &named, AT_SYMLINK_NOFOLLOW) == 0,
+              EagleGuardianFileStamp(info: after) == stamp,
+              EagleGuardianFileStamp(info: named) == stamp,
+              Array(hasher.finalize()) == digest else {
+            throw EagleGuardianError.unreadable
+        }
+        return stamp.identity
+    }
 
     func inspectPending(at url: URL) -> EagleGuardianPendingStatus {
         do {
@@ -643,6 +942,7 @@ actor EagleGuardianIO {
 final class EagleGuardianTransactionContext {
     static let shared = EagleGuardianTransactionContext()
     private var nextTransactionChangesLiveConfiguration = false
+    private var sceneReservation: UUID?
 
     private init() {}
 
@@ -654,6 +954,21 @@ final class EagleGuardianTransactionContext {
         defer { nextTransactionChangesLiveConfiguration = false }
         return nextTransactionChangesLiveConfiguration
     }
+
+    func reserveScene() -> UUID? {
+        guard sceneReservation == nil else { return nil }
+        let token = UUID()
+        sceneReservation = token
+        return token
+    }
+
+    func permitsStyleMutation(sceneToken: UUID?) -> Bool {
+        sceneReservation == sceneToken
+    }
+
+    func releaseScene(_ token: UUID) {
+        if sceneReservation == token { sceneReservation = nil }
+    }
 }
 
 @MainActor
@@ -664,6 +979,7 @@ final class EagleGuardianStore: ObservableObject {
     @Published private(set) var invalidCheckpointCount = 0
     @Published private(set) var additionalCheckpointCount = 0
     @Published private(set) var pendingStatus: EagleGuardianPendingStatus = .checking
+    @Published private(set) var lastArchiveIssue: String?
 
     private let fm = FileManager.default
     private let directory: URL
@@ -683,6 +999,8 @@ final class EagleGuardianStore: ObservableObject {
             .appendingPathComponent("Guardian", isDirectory: true)
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
         refresh()
+        let archiveDirectory = directory
+        Task { await EagleGuardianIO.shared.cleanupStaleArchiveStages(in: archiveDirectory) }
     }
 
     func refreshPending(retryImport: Bool = false) {
@@ -709,43 +1027,35 @@ final class EagleGuardianStore: ObservableObject {
     }
 
     func statusTitle(hasPendingIssue: Bool) -> String {
-        if invalidCheckpointCount > 0 || hasPendingIssue {
+        if invalidCheckpointCount > 0 || hasPendingIssue || lastArchiveIssue != nil {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
         return EagleLocalization.text(en: "Recovery points available", es: "Puntos de recuperación disponibles")
     }
 
-    func archive(_ snapshot: CompleteStyleUndoSnapshot) throws {
-        guard !snapshot.changedComponents.isEmpty else { return }
-        let checkpoint = try EagleGuardianRecoveryCodec.makeCheckpoint(
-            from: snapshot, allowEmptyComponents: false
-        )
-        let url = fileURL(for: checkpoint.id)
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        let data = try encoder.encode(checkpoint)
-        guard data.count <= maximumEncodedCheckpointBytes else {
-            throw EagleGuardianError.unsafeSnapshot
-        }
-        try data.write(to: url, options: .atomic)
-        guard let publishedIdentity = EagleOwnedFileIdentity(regularFileAt: url) else {
-            throw EagleGuardianError.unreadable
-        }
-
-        do {
-            _ = try readVerifiedCheckpoint(at: url)
-            guard EagleOwnedFileIdentity(regularFileAt: url) == publishedIdentity else {
-                throw EagleGuardianError.unreadable
-            }
-        }
-        catch {
-            _ = publishedIdentity.removeIfOwned(at: url)
-            throw error
-        }
-        pruneIfNeeded()
+    func reportArchiveIssue(_ error: Error) {
+        lastArchiveIssue = EagleLocalization.text(
+            en: "The latest Guardian point could not be saved. Undo remains available.",
+            es: "No se pudo guardar el último punto de Guardian. Deshacer sigue disponible."
+        ) + " \(error.localizedDescription)"
     }
 
-    func protectLiveChange(named title: String) throws {
+    func clearArchiveIssue() {
+        lastArchiveIssue = nil
+    }
+
+    func archive(_ snapshot: CompleteStyleUndoSnapshot) async throws {
+        guard !snapshot.changedComponents.isEmpty else { return }
+        let archiveID = UUID()
+        let url = fileURL(for: archiveID)
+        _ = try await EagleGuardianIO.shared.archive(
+            snapshot, at: url, archiveID: archiveID,
+            maximumEncodedBytes: maximumEncodedCheckpointBytes
+        )
+        pruneIfNeeded(preserving: url.lastPathComponent)
+    }
+
+    func protectLiveChange(named title: String) async throws {
         let styleManager = CompleteStyleManager.shared
         var snapshot = CompleteStyleUndoSnapshot(
             createdAt: Date(),
@@ -766,7 +1076,7 @@ final class EagleGuardianStore: ObservableObject {
         snapshot.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
         snapshot.changedLiveConfiguration = true
         try CompleteStyleUndoStore.shared.begin(snapshot)
-        try CompleteStyleUndoStore.shared.commit(snapshot)
+        try await CompleteStyleUndoStore.shared.commit(snapshot)
         styleManager.refreshUndoAvailability()
     }
 
@@ -838,7 +1148,14 @@ final class EagleGuardianStore: ObservableObject {
                 ))
             } catch { invalid += 1 }
         }
-        eligibleReferences = valid.sorted { $0.createdAt > $1.createdAt }
+        // A restored snapshot can carry an older createdAt. Timeline and
+        // pruning follow the time its archive was actually published.
+        eligibleReferences = valid.sorted {
+            let left = ($0.fileModifiedSeconds, $0.fileModifiedNanoseconds)
+            let right = ($1.fileModifiedSeconds, $1.fileModifiedNanoseconds)
+            if left != right { return left > right }
+            return $0.id > $1.id
+        }
         checkpoints = Array(eligibleReferences.prefix(maximumCheckpoints))
         additionalCheckpointCount = max(0, eligibleReferences.count - maximumCheckpoints) +
             max(0, candidates.count - maximumScannedFiles)
@@ -886,7 +1203,7 @@ final class EagleGuardianStore: ObservableObject {
         directory.appendingPathComponent(id.uuidString).appendingPathExtension("guardian")
     }
 
-    private func pruneIfNeeded() {
+    private func pruneIfNeeded(preserving latestID: String? = nil) {
         refresh()
         // Pruning is only part of a successful new archive, never refresh.
         // Large points use filesystem mtime as display metadata until they are
@@ -897,8 +1214,16 @@ final class EagleGuardianStore: ObservableObject {
               additionalCheckpointCount == eligibleReferences.count - maximumCheckpoints else {
             return
         }
+        let newestVisibleStamp = eligibleReferences.first.map {
+            ($0.fileModifiedSeconds, $0.fileModifiedNanoseconds)
+        }
         var examined = 0
         for reference in eligibleReferences.dropFirst(maximumCheckpoints) {
+            let stamp = (reference.fileModifiedSeconds, reference.fileModifiedNanoseconds)
+            if reference.id == latestID ||
+                (newestVisibleStamp.map { stamp.0 == $0.0 && stamp.1 == $0.1 } ?? false) {
+                continue
+            }
             guard examined < 8 else { break }
             examined += 1
             guard matchesListedFile(reference),
@@ -1878,47 +2203,59 @@ final class EagleSceneManager: ObservableObject {
 
         let changesLiveConfiguration = scene.dockCapacity != nil ||
             !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil
-        if changesLiveConfiguration {
-            if scene.selectedPartCount > 0 {
-                EagleGuardianTransactionContext.shared.markLiveChange()
-            } else {
-                do {
-                    try EagleGuardianStore.shared.protectLiveChange(named: scene.localizedName)
-                } catch {
-                    notice = EagleNotice(EagleLocalization.text(
-                        en: "Guardian could not protect the current Home Screen state, so this Scene was not applied.",
-                        es: "Guardian no pudo proteger el estado actual de inicio, así que no aplicó esta Scene."
-                    ))
-                    return
+        guard let sceneReservation = EagleGuardianTransactionContext.shared.reserveScene() else {
+            return
+        }
+        // Hold the Scene gate while the recovery point is archived off the UI
+        // actor. No live change may start until its Undo commit has returned.
+        isApplying = true
+        Task {
+            defer {
+                EagleGuardianTransactionContext.shared.releaseScene(sceneReservation)
+            }
+            if changesLiveConfiguration {
+                if scene.selectedPartCount == 0 {
+                    do {
+                        try await EagleGuardianStore.shared.protectLiveChange(
+                            named: scene.localizedName
+                        )
+                    } catch {
+                        notice = EagleNotice(EagleLocalization.text(
+                            en: "Guardian could not protect the current Home Screen state, so this Scene was not applied.",
+                            es: "Guardian no pudo proteger el estado actual de inicio, así que no aplicó esta Scene."
+                        ))
+                        isApplying = false
+                        return
+                    }
                 }
             }
-        }
 
-        guard clearPendingScene() else { return }
-        isApplying = true
-        progress = 0
-        let startedAt = Date()
-        lastRun = EagleSceneRunReport(
-            id: UUID(),
-            sceneID: scene.id,
-            sceneName: scene.localizedName,
-            startedAt: startedAt,
-            finishedAt: nil,
-            results: []
-        )
-        persistLastRun()
+            guard clearPendingScene() else {
+                isApplying = false
+                return
+            }
+            if changesLiveConfiguration && scene.selectedPartCount > 0 {
+                EagleGuardianTransactionContext.shared.markLiveChange()
+            }
+            progress = 0
+            let startedAt = Date()
+            lastRun = EagleSceneRunReport(
+                id: UUID(), sceneID: scene.id, sceneName: scene.localizedName,
+                startedAt: startedAt, finishedAt: nil, results: []
+            )
+            persistLastRun()
 
-        Task {
             var results: [EagleSceneComponentResult] = []
 
             let hasValidStylePart = wallpaperPack != nil || passcodePack != nil || cardPack != nil
             if hasValidStylePart {
+                CompleteStyleManager.shared.lastResult = nil
                 CompleteStyleManager.shared.apply(selection: CompleteStyleSelection(
                     title: scene.localizedName,
                     wallpaperPack: wallpaperPack,
                     passcodePack: passcodePack,
                     cardPack: cardPack
-                ))
+                ), sceneToken: sceneReservation)
                 while CompleteStyleManager.shared.isWorking {
                     let styleWeight = Double(scene.selectedPartCount) / Double(requestedComponents.count)
                     progress = max(progress, CompleteStyleManager.shared.progress * styleWeight)
@@ -2437,7 +2774,8 @@ struct EagleSystemView: View {
             return false
         }()
         let needsAttention = guardian.invalidCheckpointCount > 0 ||
-            guardian.pendingStatus.errorMessage != nil || pendingPresent
+            guardian.pendingStatus.errorMessage != nil || pendingPresent ||
+            guardian.lastArchiveIssue != nil
         let checkingPending: Bool = {
             if case .checking = guardian.pendingStatus { return true }
             return false
@@ -2569,6 +2907,19 @@ struct EagleGuardianView: View {
             VStack(spacing: 18) {
                 guardianHero(pendingIssue: pendingIssue, pendingPresent: pendingPresent)
 
+                if let issue = guardian.lastArchiveIssue {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(EagleLocalization.text(en: "Guardian point unavailable", es: "Punto de Guardian no disponible"),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                }
+
                 if let issue = pendingIssue {
                     VStack(alignment: .leading, spacing: 8) {
                         Label(EagleLocalization.text(en: "Action needed", es: "Requiere atención"),
@@ -2681,7 +3032,7 @@ struct EagleGuardianView: View {
 
     private func guardianHero(pendingIssue: String?, pendingPresent: Bool) -> some View {
         let needsAttention = guardian.invalidCheckpointCount > 0 ||
-            pendingIssue != nil || pendingPresent
+            pendingIssue != nil || pendingPresent || guardian.lastArchiveIssue != nil
         let checkingPending: Bool = {
             if case .checking = guardian.pendingStatus { return true }
             return false
@@ -2707,7 +3058,8 @@ struct EagleGuardianView: View {
                     .foregroundStyle(needsAttention ? .orange : checkingPending || hasDeferred
                                      ? .blue : .green)
                 Spacer()
-                Text(pendingIssue != nil || guardian.invalidCheckpointCount > 0
+                Text(pendingIssue != nil || guardian.lastArchiveIssue != nil ||
+                     guardian.invalidCheckpointCount > 0
                      ? "BLOCKED" : pendingPresent
                      ? EagleLocalization.text(en: "Review", es: "Revisar").uppercased()
                      : checkingPending
@@ -2724,7 +3076,7 @@ struct EagleGuardianView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(guardian.statusTitle(hasPendingIssue: pendingIssue != nil || pendingPresent))
                     .font(.title2.bold())
-                Text(pendingIssue ?? (pendingPresent
+                Text(pendingIssue ?? guardian.lastArchiveIssue ?? (pendingPresent
                      ? EagleLocalization.text(
                         en: "An interrupted change needs your decision below.",
                         es: "Un cambio interrumpido necesita tu decisión más abajo."

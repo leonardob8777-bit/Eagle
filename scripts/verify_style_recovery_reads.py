@@ -14,7 +14,7 @@ VIEW = app_source_path("views/styles/CompleteStylesView.swift")
 GUARDIAN = app_source_path("views/system/EagleSystemView.swift")
 
 STATUS_TITLE = '''    func statusTitle(hasPendingIssue: Bool) -> String {
-        if invalidCheckpointCount > 0 || hasPendingIssue {
+        if invalidCheckpointCount > 0 || hasPendingIssue || lastArchiveIssue != nil {
             return EagleLocalization.text(en: "Action needed", es: "Requiere atención")
         }
         return EagleLocalization.text(en: "Recovery points available", es: "Puntos de recuperación disponibles")
@@ -39,9 +39,9 @@ def verify_guardian_source(root):
     guardian_hero = declaration(source, "    private func guardianHero(")
     for snippet in (
         "pendingIssue != nil || pendingPresent",
-        'Text(pendingIssue != nil || guardian.invalidCheckpointCount > 0',
+        'Text(pendingIssue != nil || guardian.lastArchiveIssue != nil ||',
         "guardian.statusTitle(hasPendingIssue: pendingIssue != nil || pendingPresent)",
-        "Text(pendingIssue ?? (pendingPresent",
+        "Text(pendingIssue ?? guardian.lastArchiveIssue ?? (pendingPresent",
     ):
         assert snippet in guardian_hero, "Guardian badge no longer exposes pending read errors: " + snippet
     view = declaration(source, "struct EagleGuardianView: View {")
@@ -392,7 +392,7 @@ def main():
     helper = declaration(view, "private enum CompleteStyleRecoveryReads {")
     extracted += "@MainActor\n" + once(helper, "private enum", "enum") + "\n\n"
     guardian = verify_guardian_source(root)
-    extracted += "@MainActor final class GuardianReadHarness {\n    var invalidCheckpointCount = 0\n"
+    extracted += "@MainActor final class GuardianReadHarness {\n    var invalidCheckpointCount = 0\n    var lastArchiveIssue: String?\n"
     extracted += declaration(guardian, "    func statusTitle(") + "\n}\n"
     extracted += "@MainActor enum RecoveryEngine {\n" + declaration(view, "    static func restoreOriginals() throws -> Bool") + '''
     static func basePath() -> String? { Fixture.baseCalls += 1; return Fixture.root.path }

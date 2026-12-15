@@ -46,11 +46,7 @@ codec = codec.replace(
     "    static var pendingURL: URL { Fixture.pendingURL }",
     1,
 )
-codec = codec.replace(
-    "static let maximumInlineCopyBytes = 196 * 1024 * 1024",
-    "static let maximumInlineCopyBytes = 8 * 1024 * 1024",
-    1,
-)
+assert "static let maximumInlineCopyBytes = 8 * 1024 * 1024" in codec
 codec = codec.replace("FileManager.default.temporaryDirectory", "Fixture.scratchRoot", 1)
 codec = codec.replace(
     "            consumed += count",
@@ -63,6 +59,18 @@ codec = codec.replace(
     1,
 )
 actor = declaration(SOURCE, "actor EagleGuardianIO {")
+actor = actor.replace(
+    "        guard renamed == 0 else { throw EagleGuardianError.unreadable }",
+    "        guard renamed == 0 else { throw EagleGuardianError.unreadable }\n"
+    "        Fixture.cancelArchiveAfterPublishIfNeeded()\n"
+    "        Fixture.corruptArchiveAfterPublishIfNeeded(url)",
+    1,
+)
+actor = actor.replace(
+    "        guard sync(directory) else { throw EagleGuardianError.unreadable }",
+    "        guard !Fixture.failDirectorySync && sync(directory) else { throw EagleGuardianError.unreadable }",
+    1,
+)
 discard = declaration(SOURCE, "    func discardPendingRecovery(")
 assert "maximumPendingBytes = 1_024 * 1_024 * 1_024" in codec
 assert "maximumEagerPendingBytes = 8 * 1024 * 1024" in codec
@@ -104,6 +112,25 @@ nonisolated enum Fixture {
     static let scratchRoot = root.appendingPathComponent("scratch", isDirectory: true)
     nonisolated(unsafe) static var cancelScratch = false
     nonisolated(unsafe) static var truncateAfterMap = false
+    nonisolated(unsafe) static var cancelArchiveAfterPublish = false
+    nonisolated(unsafe) static var corruptArchiveAfterPublish = false
+    nonisolated(unsafe) static var failDirectorySync = false
+
+    static func cancelArchiveAfterPublishIfNeeded() {
+        guard cancelArchiveAfterPublish else { return }
+        cancelArchiveAfterPublish = false
+        withUnsafeCurrentTask { $0?.cancel() }
+    }
+
+    static func corruptArchiveAfterPublishIfNeeded(_ url: URL) {
+        guard corruptArchiveAfterPublish else { return }
+        corruptArchiveAfterPublish = false
+        let descriptor = Darwin.open(url.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { return }
+        var byte: UInt8 = 0x7f
+        _ = Darwin.pwrite(descriptor, &byte, 1, 0)
+        _ = Darwin.close(descriptor)
+    }
 
     static func cancelScratchAfterChunkIfNeeded() {
         guard cancelScratch else { return }
@@ -435,7 +462,245 @@ nonisolated enum Fixture {
         }
         Fixture.require(FileManager.default.fileExists(atPath: archiveURL.path),
                         "cancellation deleted Guardian archive")
-        print("PASS: Guardian async Pending binary/XML, corruption, symlink, guarded Discard, replacement, mutation, cancellation and large archive")
+
+        var newSnapshot = Fixture.snapshot(bytes: 64)
+        let transactionID = UUID()
+        newSnapshot.transactionID = transactionID
+        let archiveSnapshot = newSnapshot
+        let firstID = UUID()
+        let firstURL = Fixture.archiveRoot.appendingPathComponent(firstID.uuidString)
+            .appendingPathExtension("guardian")
+        let firstIdentity = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: firstURL, archiveID: firstID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        )
+        Fixture.require(EagleOwnedFileIdentity(regularFileAt: firstURL) == firstIdentity,
+                        "archive actor returned an unowned file")
+        let firstRecord = try EagleGuardianRecoveryCodec.readArchive(at: firstURL)
+        Fixture.require(firstRecord.checkpoint.id == firstID &&
+                        firstRecord.snapshot.transactionID == transactionID,
+                        "archive changed the Undo transaction or mismatched its filename")
+
+        let staleStage = Fixture.archiveRoot.appendingPathComponent(
+            ".archive-\(UUID().uuidString).tmp")
+        let freshStage = Fixture.archiveRoot.appendingPathComponent(
+            ".archive-\(UUID().uuidString).tmp")
+        let stagedLink = Fixture.archiveRoot.appendingPathComponent(
+            ".archive-\(UUID().uuidString).tmp")
+        try Data("orphan".utf8).write(to: staleStage)
+        try Data("active".utf8).write(to: freshStage)
+        try FileManager.default.setAttributes([
+            .modificationDate: Date(timeIntervalSinceNow: -120)
+        ], ofItemAtPath: staleStage.path)
+        try FileManager.default.createSymbolicLink(at: stagedLink, withDestinationURL: firstURL)
+        await EagleGuardianIO.shared.cleanupStaleArchiveStages(in: Fixture.archiveRoot)
+        Fixture.require(!FileManager.default.fileExists(atPath: staleStage.path) &&
+                        FileManager.default.fileExists(atPath: freshStage.path) &&
+                        (try? FileManager.default.destinationOfSymbolicLink(atPath: stagedLink.path)) != nil &&
+                        FileManager.default.fileExists(atPath: firstURL.path),
+                        "orphan cleanup removed a recent stage, symlink or valid archive")
+        try FileManager.default.removeItem(at: stagedLink)
+
+        let rejectedID = UUID()
+        let rejectedURL = Fixture.archiveRoot.appendingPathComponent(rejectedID.uuidString)
+            .appendingPathExtension("guardian")
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: rejectedURL, archiveID: rejectedID,
+            maximumEncodedBytes: 1
+        ) }, "oversized archive was published")
+        Fixture.require(!FileManager.default.fileExists(atPath: rejectedURL.path) &&
+                        FileManager.default.fileExists(atPath: firstURL.path),
+                        "failed successor removed the previous archive")
+
+        let syncFailureID = UUID()
+        let syncFailureURL = Fixture.archiveRoot.appendingPathComponent(syncFailureID.uuidString)
+            .appendingPathExtension("guardian")
+        Fixture.failDirectorySync = true
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: syncFailureURL, archiveID: syncFailureID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        ) }, "archive accepted a failed directory sync")
+        Fixture.failDirectorySync = false
+        Fixture.require(FileManager.default.fileExists(atPath: firstURL.path) &&
+                        FileManager.default.fileExists(atPath: syncFailureURL.path),
+                        "failed sync removed an earlier or uncertain published point")
+
+        let corruptID = UUID()
+        let corruptURL = Fixture.archiveRoot.appendingPathComponent(corruptID.uuidString)
+            .appendingPathExtension("guardian")
+        Fixture.corruptArchiveAfterPublish = true
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: corruptURL, archiveID: corruptID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        ) }, "archive accepted altered bytes after publication")
+        Fixture.require(FileManager.default.fileExists(atPath: firstURL.path) &&
+                        FileManager.default.fileExists(atPath: corruptURL.path),
+                        "failed readback erased a prior or uncertain point")
+        await Fixture.expectFailure({ _ = try EagleGuardianRecoveryCodec.readArchive(at: corruptURL) },
+                                    "corrupt uncertain archive was restorable")
+
+        let outsideArchive = Fixture.root.appendingPathComponent("outside.guardian")
+        try Data("keep".utf8).write(to: outsideArchive)
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: outsideArchive, archiveID: UUID(),
+            maximumEncodedBytes: 196 * 1024 * 1024
+        ) }, "archive wrote outside Guardian")
+        let outsidePreserved = try Data(contentsOf: outsideArchive) == Data("keep".utf8)
+        Fixture.require(outsidePreserved,
+                        "archive altered an outside file")
+
+        let collisionID = UUID()
+        let collisionURL = Fixture.archiveRoot.appendingPathComponent(collisionID.uuidString)
+            .appendingPathExtension("guardian")
+        try FileManager.default.createSymbolicLink(at: collisionURL, withDestinationURL: outsideArchive)
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: collisionURL, archiveID: collisionID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        ) }, "exclusive archive publication replaced a symlink")
+        let outsideStillPreserved = try Data(contentsOf: outsideArchive) == Data("keep".utf8)
+        Fixture.require(outsideStillPreserved &&
+                        (try? FileManager.default.destinationOfSymbolicLink(atPath: collisionURL.path)) != nil,
+                        "collision altered prior data")
+        try FileManager.default.removeItem(at: collisionURL)
+
+        let preCancelledID = UUID()
+        let preCancelledURL = Fixture.archiveRoot.appendingPathComponent(preCancelledID.uuidString)
+            .appendingPathExtension("guardian")
+        let preCancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await EagleGuardianIO.shared.archive(
+                archiveSnapshot, at: preCancelledURL, archiveID: preCancelledID,
+                maximumEncodedBytes: 196 * 1024 * 1024
+            )
+        }
+        do {
+            _ = try await preCancelled.value
+            Fixture.require(false, "cancelled archive published")
+        } catch is CancellationError {} catch {
+            Fixture.require(false, "cancelled archive had wrong error")
+        }
+        Fixture.require(!FileManager.default.fileExists(atPath: preCancelledURL.path),
+                        "cancelled archive left a visible file")
+
+        let postCancelledID = UUID()
+        let postCancelledURL = Fixture.archiveRoot.appendingPathComponent(postCancelledID.uuidString)
+            .appendingPathExtension("guardian")
+        var postSnapshot = archiveSnapshot
+        postSnapshot.transactionID = UUID()
+        let postArchiveSnapshot = postSnapshot
+        Fixture.cancelArchiveAfterPublish = true
+        let postCancelled = Task {
+            try await EagleGuardianIO.shared.archive(
+                postArchiveSnapshot, at: postCancelledURL, archiveID: postCancelledID,
+                maximumEncodedBytes: 196 * 1024 * 1024
+            )
+        }
+        let published = try await postCancelled.value
+        let postCancelledRecord = try EagleGuardianRecoveryCodec.readArchive(at: postCancelledURL)
+        Fixture.require(EagleOwnedFileIdentity(regularFileAt: postCancelledURL) == published &&
+                        postCancelledRecord.checkpoint.id == postCancelledID,
+                        "cancellation after publication skipped verification")
+
+        let concurrentIDs = (0..<3).map { _ in UUID() }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for id in concurrentIDs {
+                group.addTask {
+                    let target = Fixture.archiveRoot.appendingPathComponent(id.uuidString)
+                        .appendingPathExtension("guardian")
+                    var concurrentSnapshot = archiveSnapshot
+                    concurrentSnapshot.transactionID = id
+                    _ = try await EagleGuardianIO.shared.archive(
+                        concurrentSnapshot, at: target, archiveID: id,
+                        maximumEncodedBytes: 196 * 1024 * 1024
+                    )
+                }
+            }
+            try await group.waitForAll()
+        }
+        for id in concurrentIDs {
+            let target = Fixture.archiveRoot.appendingPathComponent(id.uuidString)
+                .appendingPathExtension("guardian")
+            let record = try EagleGuardianRecoveryCodec.readArchive(at: target)
+            Fixture.require(record.checkpoint.id == id,
+                            "concurrent archive publication mixed checkpoint IDs")
+        }
+        Fixture.require(FileManager.default.fileExists(atPath: firstURL.path),
+                        "new archive attempts removed prior checkpoint")
+
+        let successorID = UUID()
+        let successorURL = Fixture.archiveRoot.appendingPathComponent(successorID.uuidString)
+            .appendingPathExtension("guardian")
+        _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: successorURL, archiveID: successorID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        )
+        let successorRecord = try EagleGuardianRecoveryCodec.readArchive(at: successorURL)
+        Fixture.require(!FileManager.default.fileExists(atPath: firstURL.path) &&
+                        successorRecord.checkpoint.id == successorID,
+                        "verified successor did not retire the prior same-transaction point")
+
+        var mutablePrior = Fixture.snapshot(bytes: 64)
+        mutablePrior.transactionID = UUID()
+        let mutablePriorID = UUID()
+        let mutablePriorURL = Fixture.archiveRoot.appendingPathComponent(mutablePriorID.uuidString)
+            .appendingPathExtension("guardian")
+        _ = try await EagleGuardianIO.shared.archive(
+            mutablePrior, at: mutablePriorURL, archiveID: mutablePriorID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        )
+        let mutation = Darwin.open(mutablePriorURL.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW)
+        Fixture.require(mutation >= 0, "prior mutation fixture could not open")
+        var altered: UInt8 = 0x55
+        Fixture.require(Darwin.pwrite(mutation, &altered, 1, 0) == 1,
+                        "prior mutation fixture could not write")
+        _ = Darwin.close(mutation)
+        let mutatedSuccessorID = UUID()
+        let mutatedSuccessorURL = Fixture.archiveRoot.appendingPathComponent(mutatedSuccessorID.uuidString)
+            .appendingPathExtension("guardian")
+        _ = try await EagleGuardianIO.shared.archive(
+            mutablePrior, at: mutatedSuccessorURL, archiveID: mutatedSuccessorID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        )
+        Fixture.require(FileManager.default.fileExists(atPath: mutablePriorURL.path) &&
+                        FileManager.default.fileExists(atPath: mutatedSuccessorURL.path),
+                        "changed prior point was deleted after successor publication")
+
+        var largeSnapshot = Fixture.snapshot(bytes: 9 * 1024 * 1024)
+        largeSnapshot.transactionID = UUID()
+        let largeID = UUID()
+        let largeURL = Fixture.archiveRoot.appendingPathComponent(largeID.uuidString)
+            .appendingPathExtension("guardian")
+        let archiveStarted = Date()
+        _ = try await EagleGuardianIO.shared.archive(
+            largeSnapshot, at: largeURL, archiveID: largeID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        )
+        let archiveSeconds = Date().timeIntervalSince(archiveStarted)
+        let largeRecord = try EagleGuardianRecoveryCodec.readArchive(at: largeURL)
+        Fixture.require(largeRecord.snapshot.passcodeFiles.count == 2 &&
+                        largeRecord.checkpoint.id == largeID,
+                        "large published point did not restore through private scratch mapping")
+        print(String(format: "HOST SAMPLE: 9 MiB Guardian archive %.2f s; no iPhone latency claim",
+                     archiveSeconds))
+
+        let overQuota = Fixture.archiveRoot.appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("guardian")
+        let sparse = Darwin.open(overQuota.path, O_WRONLY | O_CREAT | O_EXCL, mode_t(0o600))
+        Fixture.require(sparse >= 0 && Darwin.ftruncate(sparse, 2 * 1024 * 1024 * 1024) == 0,
+                        "quota fixture could not stage sparse file")
+        _ = Darwin.close(sparse)
+        let quotaID = UUID()
+        let quotaURL = Fixture.archiveRoot.appendingPathComponent(quotaID.uuidString)
+            .appendingPathExtension("guardian")
+        await Fixture.expectFailure({ _ = try await EagleGuardianIO.shared.archive(
+            archiveSnapshot, at: quotaURL, archiveID: quotaID,
+            maximumEncodedBytes: 196 * 1024 * 1024
+        ) }, "archive exceeded the Guardian storage quota")
+        Fixture.require(!FileManager.default.fileExists(atPath: quotaURL.path) &&
+                        FileManager.default.fileExists(atPath: successorURL.path) &&
+                        FileManager.default.fileExists(atPath: overQuota.path),
+                        "quota failure removed earlier or oversized evidence")
+        print("PASS: Guardian async Pending/Archive verification, archive ordering, exclusive publication, cancellation and concurrency")
     }
 }
 '''

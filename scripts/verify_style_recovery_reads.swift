@@ -41,6 +41,11 @@ import Foundation
         catch is EagleStyleRecoveryReadError {}
         catch { preconditionFailure("FAIL: untagged error \(error)") }
     }
+    static func taggedErrorAsync(_ action: () async throws -> Void) async {
+        do { try await action(); preconditionFailure("FAIL: expected tagged read error") }
+        catch is EagleStyleRecoveryReadError {}
+        catch { preconditionFailure("FAIL: untagged error \(error)") }
+    }
     static func encode<T: Encodable>(_ value: T, format: PropertyListSerialization.PropertyListFormat = .binary) throws -> Data {
         let encoder = PropertyListEncoder(); encoder.outputFormat = format
         return try encoder.encode(value)
@@ -57,6 +62,9 @@ import Foundation
         EagleStylePasscodeMutationJournal.shared.reset()
     }
     static func run(_ action: () throws -> Void) throws { try reset(); try action(); cases += 1 }
+    static func runAsync(_ action: () async throws -> Void) async throws {
+        try reset(); try await action(); cases += 1
+    }
     static func seedStores() throws {
         try encode(snapshot).write(to: file(names[0]))
         try encode(snapshot).write(to: file(names[1]))
@@ -185,7 +193,7 @@ import Foundation
             }
         }
     }
-    static func storeCases() throws {
+    static func storeCases() async throws {
         try run {
             var old = snapshot
             old.transactionID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
@@ -209,7 +217,7 @@ import Foundation
             require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == same.transactionID,
                     "same-transaction Pending blocked valid Undo")
         }
-        try run {
+        try await runAsync {
             var legacy = snapshot
             legacy.transactionID = nil
             var unresolved = legacy
@@ -222,7 +230,7 @@ import Foundation
             try originalBytes.write(to: file("OriginalPasscode.plist"))
             taggedError { _ = try CompleteStyleRecoveryReads.validateLatestUndo() }
             taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
-            taggedError { try CompleteStyleUndoStore.shared.commit(legacy) }
+            await taggedErrorAsync { try await CompleteStyleUndoStore.shared.commit(legacy) }
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             taggedError { try CompleteStyleUndoStore.shared.clear() }
             taggedError { try CompletePasscodeOriginalStore.shared.clear() }
@@ -235,18 +243,18 @@ import Foundation
             require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path),
                     "explicit Guardian discard could not resolve unknown legacy Pending")
             try CompleteStyleUndoStore.shared.begin(snapshot)
-            try CompleteStyleUndoStore.shared.commit(snapshot)
+            try await CompleteStyleUndoStore.shared.commit(snapshot)
             require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == snapshot.transactionID,
                     "valid new transaction could not replace legacy final after explicit discard")
         }
         for corruptName in names {
-            try run {
+            try await runAsync {
                 try seedStores(); try Data("preserve-corrupt-evidence".utf8).write(to: file(corruptName))
                 let before = try bytes()
                 taggedError { _ = try CompleteStyleRecoveryReads.validate() }
                 require(CompleteStyleUndoStore.shared.hasSnapshot, "existing final snapshot disappeared from Undo availability")
                 taggedError { try CompleteStyleUndoStore.shared.begin(snapshot) }
-                taggedError { try CompleteStyleUndoStore.shared.commit(snapshot) }
+                await taggedErrorAsync { try await CompleteStyleUndoStore.shared.commit(snapshot) }
                 taggedError { try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals) }
                 taggedError { try CompleteStyleUndoStore.shared.clear() }; CompleteStyleUndoStore.shared.discardPending()
                 taggedError { try CompletePasscodeOriginalStore.shared.clear() }
@@ -261,11 +269,11 @@ import Foundation
             CompleteStyleUndoStore.shared.discardPending(ownedBy: snapshot.transactionID)
             require(!FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "valid pending-only discard was blocked by nil LastChange")
         }
-        try run {
+        try await runAsync {
             try CompletePasscodeOriginalStore.shared.saveIfNeeded(originals)
             try CompleteStyleUndoStore.shared.begin(snapshot)
             require(try CompleteStyleUndoStore.shared.loadPending()?.installedWallpaperPaths == ["/poster/A"], "begin did not preserve pending fields")
-            try CompleteStyleUndoStore.shared.commit(snapshot)
+            try await CompleteStyleUndoStore.shared.commit(snapshot)
             require(archived == 1 && !FileManager.default.fileExists(atPath: file("PendingChange.plist").path), "commit sequence changed")
             require(try CompleteStyleUndoStore.shared.load()?.previousActivePackID == "neon", "commit did not preserve final snapshot")
             try CompleteStyleUndoStore.shared.clear()
@@ -722,7 +730,10 @@ nonisolated final class DeniedFileManager: FileManager, @unchecked Sendable {
 }
 @MainActor final class EagleGuardianStore {
     static let shared = EagleGuardianStore()
-    func archive(_ snapshot: CompleteStyleUndoSnapshot) throws { Fixture.archived += 1 }
+    var lastArchiveIssue: String?
+    func archive(_ snapshot: CompleteStyleUndoSnapshot) async throws { Fixture.archived += 1 }
+    func reportArchiveIssue(_ error: Error) { lastArchiveIssue = error.localizedDescription }
+    func clearArchiveIssue() { lastArchiveIssue = nil }
 }
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
@@ -787,7 +798,7 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
 
 @main enum RecoveryReadMain {
     @MainActor static func main() async throws {
-        try Fixture.readerCases(); try Fixture.storeCases(); try Fixture.fallbackCases()
+        try Fixture.readerCases(); try await Fixture.storeCases(); try Fixture.fallbackCases()
         try Fixture.passcodeCleanupCases()
         try await Fixture.managerCleanupCase()
         try await Fixture.managerAlreadyRestoredCase()

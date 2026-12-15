@@ -224,12 +224,14 @@ final class CompleteStyleUndoStore {
         try write(snapshot, to: pendingURL, reserveProgress: true)
     }
 
-    func commit(_ snapshot: CompleteStyleUndoSnapshot) throws {
+    func commit(_ snapshot: CompleteStyleUndoSnapshot) async throws {
         try write(snapshot, to: finalURL, reserveProgress: false)
         try? fm.removeItem(at: pendingURL)
         do {
-            try EagleGuardianStore.shared.archive(snapshot)
+            try await EagleGuardianStore.shared.archive(snapshot)
+            EagleGuardianStore.shared.clearArchiveIssue()
         } catch {
+            EagleGuardianStore.shared.reportArchiveIssue(error)
             EagleAccessManager.shared.logmsg("(guardian) checkpoint archive failed: \(error.localizedDescription)")
         }
     }
@@ -660,7 +662,20 @@ final class CompleteStyleManager: ObservableObject {
         }
     }
 
-    private func reserveMutations(passcode: Bool, card: Bool) -> MutationReservations? {
+    private func reserveMutations(
+        passcode: Bool, card: Bool, sceneToken: UUID? = nil
+    ) -> MutationReservations? {
+        guard EagleGuardianTransactionContext.shared.permitsStyleMutation(sceneToken: sceneToken) else {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Another change is in progress", es: "Hay otro cambio en curso"),
+                message: EagleLocalization.text(
+                    en: "Wait for the current Scene to finish before changing Styles or recovery.",
+                    es: "Espera a que termine la Scene actual antes de cambiar Estilos o la recuperación."
+                ),
+                components: []
+            )
+            return nil
+        }
         guard let passcodeReservation = reservePasscode(if: passcode) else { return nil }
         guard let cardReservation = reserveCard(if: card) else {
             passcodeReservation.release()
@@ -712,7 +727,7 @@ final class CompleteStyleManager: ObservableObject {
         ))
     }
 
-    func apply(selection: CompleteStyleSelection) {
+    func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil) {
         guard !isWorking else { return }
         guard EagleAccessManager.shared.sbxready else {
             lastResult = CompleteStyleRunResult(
@@ -745,7 +760,8 @@ final class CompleteStyleManager: ObservableObject {
         }
         guard let reservations = reserveMutations(
             passcode: selection.passcodePack != nil,
-            card: selection.cardPack != nil
+            card: selection.cardPack != nil,
+            sceneToken: sceneToken
         ) else {
             return
         }
@@ -787,9 +803,9 @@ final class CompleteStyleManager: ObservableObject {
                 stage = nextStage
             }
 
-            @MainActor func persistUndoProgress() {
+            @MainActor func persistUndoProgress() async {
                 do {
-                    try CompleteStyleUndoStore.shared.commit(undoSnapshot)
+                    try await CompleteStyleUndoStore.shared.commit(undoSnapshot)
                     canUndo = true
                     undoSaved = true
                 } catch {
@@ -846,7 +862,7 @@ final class CompleteStyleManager: ObservableObject {
                         rollbackFiles: undoSnapshot.passcodeFiles
                     )
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.passcode.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
@@ -876,7 +892,7 @@ final class CompleteStyleManager: ObservableObject {
                 do {
                     try CompleteCardStyleEngine.apply(pack: pack)
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.card.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .card,
                         state: .applied,
@@ -915,7 +931,7 @@ final class CompleteStyleManager: ObservableObject {
                     installedWallpaperPaths = install.installedDestinations.map(\.path)
                     undoSnapshot.installedWallpaperPaths = installedWallpaperPaths
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.wallpaper.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .wallpaper,
                         state: .applied,
@@ -948,7 +964,7 @@ final class CompleteStyleManager: ObservableObject {
             let changed = results.contains { $0.state == .applied }
             var wallpaperReceiptFailed = false
             if changed {
-                persistUndoProgress()
+                await persistUndoProgress()
                 do { try rememberWallpaperPaths(installedWallpaperPaths) }
                 catch {
                     wallpaperReceiptFailed = true
@@ -991,6 +1007,12 @@ final class CompleteStyleManager: ObservableObject {
             }
             if changed, !undoSaved {
                 message += EagleLocalization.text(en: " The originals remain protected, but Undo is unavailable for this action.", es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción.")
+            }
+            if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
+                message += EagleLocalization.text(
+                    en: " Guardian did not save a timeline point. Undo remains available.",
+                    es: " Guardian no guardó un punto en la línea de recuperación. Deshacer sigue disponible."
+                )
             }
 
             lastResult = CompleteStyleRunResult(
@@ -1099,9 +1121,9 @@ final class CompleteStyleManager: ObservableObject {
                 stage = nextStage
             }
 
-            @MainActor func persistUndoProgress() {
+            @MainActor func persistUndoProgress() async {
                 do {
-                    try CompleteStyleUndoStore.shared.commit(undoSnapshot)
+                    try await CompleteStyleUndoStore.shared.commit(undoSnapshot)
                     canUndo = true
                     undoSaved = true
                 } catch {
@@ -1159,7 +1181,7 @@ final class CompleteStyleManager: ObservableObject {
                         rollbackFiles: undoSnapshot.passcodeFiles
                     )
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.passcode.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .passcode,
                         state: .applied,
@@ -1185,7 +1207,7 @@ final class CompleteStyleManager: ObservableObject {
                 do {
                     try CompleteCardStyleEngine.apply(imageData: cardImage)
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.card.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .card,
                         state: .applied,
@@ -1230,7 +1252,7 @@ final class CompleteStyleManager: ObservableObject {
                     installedWallpaperPaths = install.wasCreated ? [install.destination.path] : []
                     undoSnapshot.installedWallpaperPaths = installedWallpaperPaths
                     undoSnapshot.changedComponents.append(CompleteStyleComponent.wallpaper.rawValue)
-                    persistUndoProgress()
+                    await persistUndoProgress()
                     results.append(.init(
                         component: .wallpaper,
                         state: .applied,
@@ -1265,7 +1287,7 @@ final class CompleteStyleManager: ObservableObject {
             let changed = results.contains { $0.state == .applied }
             var wallpaperReceiptFailed = false
             if changed {
-                persistUndoProgress()
+                await persistUndoProgress()
                 do { try rememberWallpaperPaths(installedWallpaperPaths) }
                 catch {
                     wallpaperReceiptFailed = true
@@ -1309,6 +1331,12 @@ final class CompleteStyleManager: ObservableObject {
                 message += EagleLocalization.text(
                     en: " The originals remain protected, but Undo is unavailable for this action.",
                     es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción."
+                )
+            }
+            if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
+                message += EagleLocalization.text(
+                    en: " Guardian did not save a timeline point. Undo remains available.",
+                    es: " Guardian no guardó un punto en la línea de recuperación. Deshacer sigue disponible."
                 )
             }
 
@@ -1654,7 +1682,7 @@ final class CompleteStyleManager: ObservableObject {
                     rescue.changedComponents.append("homeScreen")
                 }
                 try CompleteStyleUndoStore.shared.begin(rescue)
-                try CompleteStyleUndoStore.shared.commit(rescue)
+                try await CompleteStyleUndoStore.shared.commit(rescue)
                 canUndo = !rescue.changedComponents.isEmpty
             } catch {
                 CompleteStyleUndoStore.shared.discardPending(ownedBy: rescue.transactionID)

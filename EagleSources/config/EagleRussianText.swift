@@ -1678,5 +1678,10 @@ nonisolated enum EagleRussianText {
         "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.": "Не удалось проверить сохранённые сцены на диске. Eagle сохранил прежнее отображение; проверьте файл и повторите попытку.",
         "Scene data needs review": "Проверьте данные сцен",
         "Scene could not be saved": "Не удалось сохранить сцену",
+        "Another change is in progress": "Выполняется другое изменение",
+        "Wait for the current Scene to finish before changing Styles or recovery.": "Дождитесь завершения текущей сцены, прежде чем менять стили или данные восстановления.",
+        " Guardian did not save a timeline point. Undo remains available.": " Guardian не сохранил точку в истории восстановления. Отмена по-прежнему доступна.",
+        "The latest Guardian point could not be saved. Undo remains available.": "Не удалось сохранить последнюю точку Guardian. Отмена по-прежнему доступна.",
+        "Guardian point unavailable": "Точка Guardian недоступна",
     ]
 }

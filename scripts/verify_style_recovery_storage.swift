@@ -6,7 +6,10 @@ nonisolated enum EagleLocalization {
 }
 @MainActor final class EagleGuardianStore {
     static let shared = EagleGuardianStore()
-    func archive(_ snapshot: CompleteStyleUndoSnapshot) throws { RecoveryStorageFixture.archived += 1 }
+    var lastArchiveIssue: String?
+    func archive(_ snapshot: CompleteStyleUndoSnapshot) async throws { RecoveryStorageFixture.archived += 1 }
+    func reportArchiveIssue(_ error: Error) { lastArchiveIssue = error.localizedDescription }
+    func clearArchiveIssue() { lastArchiveIssue = nil }
 }
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
@@ -134,6 +137,11 @@ nonisolated enum RecoveryAsyncFixture {
     }
     static func tagged(_ action: () throws -> Void) {
         do { try action(); preconditionFailure("FAIL: expected recovery read error") }
+        catch is EagleStyleRecoveryReadError {}
+        catch { preconditionFailure("FAIL: untagged error \(error)") }
+    }
+    static func taggedAsync(_ action: () async throws -> Void) async {
+        do { try await action(); preconditionFailure("FAIL: expected recovery read error") }
         catch is EagleStyleRecoveryReadError {}
         catch { preconditionFailure("FAIL: untagged error \(error)") }
     }
@@ -521,7 +529,7 @@ nonisolated enum RecoveryAsyncFixture {
     static func snapshotWithAID() -> UUID? {
         UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
     }
-    static func bounds() throws {
+    static func bounds() async throws {
         try clean()
         let reducedLimit = 1_024 * 1_024 + 16_384
         var old = snapshot
@@ -552,7 +560,7 @@ nonisolated enum RecoveryAsyncFixture {
         var tooLarge = next
         tooLarge.installedWallpaperPaths = [String(repeating: "p", count: reducedLimit + 1)]
         do {
-            try CompleteStyleUndoStore.shared.commit(tooLarge)
+            try await CompleteStyleUndoStore.shared.commit(tooLarge)
             preconditionFailure("FAIL: oversized post-begin commit was published")
         } catch let error as URLError {
             require(error.code == .dataLengthExceedsMaximum, "post-begin overflow reported the wrong error")
@@ -565,7 +573,7 @@ nonisolated enum RecoveryAsyncFixture {
         var third = next
         third.transactionID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")
         tagged { try CompleteStyleUndoStore.shared.begin(third) }
-        tagged { try CompleteStyleUndoStore.shared.commit(third) }
+        await taggedAsync { try await CompleteStyleUndoStore.shared.commit(third) }
         CompleteStyleUndoStore.shared.discardPending(ownedBy: third.transactionID)
         tagged { try CompleteStyleUndoStore.shared.clear() }
         tagged { try CompletePasscodeOriginalStore.shared.clear() }
@@ -579,16 +587,16 @@ nonisolated enum RecoveryAsyncFixture {
 
         var committed = next
         committed.changedComponents = ["passcode"]
-        try CompleteStyleUndoStore.shared.commit(committed)
+        try await CompleteStyleUndoStore.shared.commit(committed)
         require(!fm.fileExists(atPath: pendingURL.path), "valid commit retained Pending")
         require(try CompleteStyleRecoveryReads.validateLatestUndo()?.transactionID == committed.transactionID,
                 "valid commit lost its Undo")
         let committedBytes = try Data(contentsOf: finalURL)
-        tagged { try CompleteStyleUndoStore.shared.commit(old) }
-        tagged { try CompleteStyleUndoStore.shared.commit(third) }
+        await taggedAsync { try await CompleteStyleUndoStore.shared.commit(old) }
+        await taggedAsync { try await CompleteStyleUndoStore.shared.commit(third) }
         require(try Data(contentsOf: finalURL) == committedBytes && !fm.fileExists(atPath: pendingURL.path),
                 "late A or C commit replaced B after its Pending was removed")
-        try CompleteStyleUndoStore.shared.commit(committed)
+        try await CompleteStyleUndoStore.shared.commit(committed)
         require(try Data(contentsOf: finalURL) == committedBytes,
                 "same-transaction progress retry changed committed bytes")
 
@@ -616,7 +624,7 @@ nonisolated enum RecoveryAsyncFixture {
                 "encoded original overflow altered existing first originals")
         print("PASS: reduced-cap begin/commit/original writer gates preserve prior bytes and valid recovery")
     }
-    static func storesPhase(_ phase: String) throws {
+    static func storesPhase(_ phase: String) async throws {
         try clean(); try seed(try recordBytes(), in: legacy)
         let before = try signature(legacy)
         if phase == "stores-failure" {
@@ -628,7 +636,7 @@ nonisolated enum RecoveryAsyncFixture {
             tagged { _ = try CompleteStyleUndoStore.shared.loadPending() }
             tagged { _ = try CompletePasscodeOriginalStore.shared.load() }
             tagged { try CompleteStyleUndoStore.shared.begin(snapshot) }
-            tagged { try CompleteStyleUndoStore.shared.commit(snapshot) }
+            await taggedAsync { try await CompleteStyleUndoStore.shared.commit(snapshot) }
             tagged { try CompletePasscodeOriginalStore.shared.saveIfNeeded(original) }
             tagged { try CompleteStyleUndoStore.shared.clear() }
             CompleteStyleUndoStore.shared.discardPending()
@@ -655,7 +663,7 @@ nonisolated enum RecoveryAsyncFixture {
         require(saved.count == 2 && saved.first(where: { $0.path == original[0].path })?.data == original[0].data,
                 "actual original save replaced the first original")
         require(saved.first(where: { $0.path == variant.path })?.data == variant.data, "actual original save lost a new variant")
-        try CompleteStyleUndoStore.shared.commit(changed)
+        try await CompleteStyleUndoStore.shared.commit(changed)
         require(archived == 1, "actual commit did not archive exactly once")
         require(try CompleteStyleUndoStore.shared.load()?.displayName == changed.displayName, "actual commit lost final record")
         require(try CompleteStyleUndoStore.shared.loadPending() == nil, "actual commit retained pending record")
@@ -864,9 +872,9 @@ nonisolated enum RecoveryAsyncFixture {
     @MainActor static func main() async throws {
         let mode = CommandLine.arguments[2]
         if mode == "suite" { try RecoveryStorageFixture.suite() }
-        else if mode == "bounds" { try RecoveryStorageFixture.bounds() }
+        else if mode == "bounds" { try await RecoveryStorageFixture.bounds() }
         else if mode == "async-prepare" { try await RecoveryStorageFixture.asyncPreparation() }
-        else if mode.hasPrefix("stores-") { try RecoveryStorageFixture.storesPhase(mode) }
+        else if mode.hasPrefix("stores-") { try await RecoveryStorageFixture.storesPhase(mode) }
         else { try RecoveryStorageFixture.phase(mode) }
     }
 }
