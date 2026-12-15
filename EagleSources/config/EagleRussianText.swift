@@ -1554,6 +1554,8 @@ nonisolated enum EagleRussianText {
         "SpringBoard returned without verifying the requested Aura surface.": "SpringBoard вернулся, не проверив запрошенную поверхность ауры.",
         "Stop the Xcode run and open Eagle manually from the Home Screen before applying a style.": "Остановите запуск из Xcode и откройте Eagle вручную с экрана «Домой», прежде чем применять стиль.",
         "The Island video could not be downloaded or verified. Your current Island was not changed.": "Не удалось скачать или проверить видео Island. Текущий Island не изменён.",
+        "Island frame identity is incomplete. Your Island was not changed.": "Данные для проверки кадров Island неполные. Текущий Island не изменён.",
+        "Island frame identity could not be configured. Nothing was changed.": "Не удалось настроить проверку кадров Island. Ничего не изменено.",
         "The SpringBoard identity changed before Apply. Nothing was sent.": "Идентификатор SpringBoard изменился до применения. Ничего не отправлено.",
         "The SpringBoard session identity changed before Apply. Nothing was sent.": "Идентификатор сеанса SpringBoard изменился до применения. Ничего не отправлено.",
         "The candidate failed verification and native rollback was confirmed.": "Вариант не прошёл проверку; нативный откат подтверждён.",

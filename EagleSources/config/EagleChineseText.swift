@@ -1576,6 +1576,8 @@ nonisolated enum EagleChineseText {
         "SpringBoard returned without verifying the requested Aura surface.": "SpringBoard 已返回，但未验证所请求的光环界面。",
         "Stop the Xcode run and open Eagle manually from the Home Screen before applying a style.": "应用样式前，请停止 Xcode 运行并从主屏幕手动打开 Eagle。",
         "The Island video could not be downloaded or verified. Your current Island was not changed.": "无法下载或验证灵动岛视频。当前的灵动岛未更改。",
+        "Island frame identity is incomplete. Your Island was not changed.": "灵动岛帧标识不完整。当前灵动岛未更改。",
+        "Island frame identity could not be configured. Nothing was changed.": "无法配置灵动岛帧标识。未进行任何更改。",
         "The SpringBoard identity changed before Apply. Nothing was sent.": "应用前 SpringBoard 标识已更改。未发送任何内容。",
         "The SpringBoard session identity changed before Apply. Nothing was sent.": "应用前 SpringBoard 会话标识已更改。未发送任何内容。",
         "The candidate failed verification and native rollback was confirmed.": "候选方案未通过验证，已确认原生回滚。",

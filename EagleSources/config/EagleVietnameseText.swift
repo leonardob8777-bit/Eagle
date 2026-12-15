@@ -1453,6 +1453,8 @@ nonisolated enum EagleVietnameseText {
         "SpringBoard returned without verifying the requested Aura surface.": "SpringBoard trả về mà chưa xác minh bề mặt Aura được yêu cầu.",
         "Stop the Xcode run and open Eagle manually from the Home Screen before applying a style.": "Dừng chạy từ Xcode và mở Eagle thủ công từ Màn hình chính trước khi áp dụng kiểu.",
         "The Island video could not be downloaded or verified. Your current Island was not changed.": "Không thể tải hoặc xác minh video Island. Island hiện tại chưa thay đổi.",
+        "Island frame identity is incomplete. Your Island was not changed.": "Dữ liệu xác minh khung hình Island chưa đầy đủ. Island hiện tại chưa thay đổi.",
+        "Island frame identity could not be configured. Nothing was changed.": "Không thể thiết lập việc xác minh khung hình Island. Chưa có gì thay đổi.",
         "The SpringBoard identity changed before Apply. Nothing was sent.": "Định danh SpringBoard thay đổi trước khi Áp dụng. Chưa gửi gì.",
         "The SpringBoard session identity changed before Apply. Nothing was sent.": "Định danh phiên SpringBoard thay đổi trước khi Áp dụng. Chưa gửi gì.",
         "The access engine does not support this device and iOS version.": "Bộ máy truy cập không hỗ trợ thiết bị và phiên bản iOS này.",
