@@ -182,6 +182,9 @@ final class DockGalleryExecutor {
         let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
         let response: DockGalleryNativeResponse = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
+                // The package deletes its frame directory in deinit. Retain it
+                // until native Apply has finished reading every frame.
+                defer { withExtendedLifetime(custom) {} }
                 let result = autoreleasepool {
                     eagle_configure_gallery_position(
                         0,

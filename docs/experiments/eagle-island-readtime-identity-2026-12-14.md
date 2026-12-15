@@ -33,3 +33,11 @@ Hashing adds at most 17 bounded frame digests per installation stage, over
 bytes already read for decoding. It does not prove performance or SpringBoard
 effects on a physical device. Backup auto-recovery remains disabled; this
 change only closes the read-time identity gap needed before evaluating it.
+
+Review found a separate lifetime risk for imported media: the temporary frame
+package removes its directory in `deinit`, while Island and Dock waited for
+their remote call after extracting a URL. Both native dispatch closures now
+retain the package until the call finishes and its response is delivered. A
+fixture using the real package and optimized Swift paused both remote
+preparation and the native boundary. The frame remained during both waits and
+was removed after the native response.

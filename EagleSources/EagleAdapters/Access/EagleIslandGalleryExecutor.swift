@@ -255,6 +255,9 @@ final class IslandGalleryExecutor {
         )
         let response: IslandGalleryNativeResponse = await withCheckedContinuation { continuation in
             let workItem = DispatchWorkItem {
+                // The package deletes its frame directory in deinit. Keep its
+                // owner through both poster and Live reads, then release it.
+                defer { withExtendedLifetime(custom) {} }
                 let nativeResult = autoreleasepool {
                     eagle_configure_gallery_position(
                         1,
