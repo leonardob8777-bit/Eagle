@@ -12,12 +12,13 @@ import uuid
 import zipfile
 import zlib
 from eagle_project_paths import app_source_path
-from verify_eagle_dock_apply_flow import declaration, replace_once
+from verify_eagle_dock_apply_flow import declaration as declaration_from_source, replace_once
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
 PUBLIC_MEDIA = "lara/views/new/IslandLiveMedia.swift"
 MEDIA = app_source_path("views/new/IslandLiveMedia.swift")
 PACKAGE = app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryPackage.swift")
+FD_BASE = "ac049e0a884357093e3ec53982c9ede1a2078c76"
 MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")
 ARCHIVE = app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
 HEADER = '''static func prepare(
@@ -101,6 +102,17 @@ def verify_texts(media, package):
     # The production preparer now returns the manifest's verified frame
     # receipt to Apply. Normalize only that additional return value when
     # comparing the preexisting package/cache behavior to the public source.
+    # The package now reads frames from a pinned directory FD. Freeze this
+    # small reader and restore the prior body only for public-source parity.
+    assert package.startswith("import Foundation\nimport UIKit\nimport CryptoKit\nimport Darwin\n")
+    package = package.replace("import CryptoKit\nimport Darwin\n", "import CryptoKit\n", 1)
+    reader_start = package.index("/// Read the exact bounded file")
+    reader_end = package.index("nonisolated struct EagleIslandLiveFrameReceipt", reader_start)
+    reader = package[reader_start:reader_end]
+    assert hashlib.sha256(reader.encode()).hexdigest() == (
+        "6c00421f2c094fdba50ab8784c7b153f22e87cc398c69d515ff4d8f6f379e1d3"
+    ), "Island FD reader changed outside its reviewed boundary"
+    package = package[:reader_start] + package[reader_end:]
     gate_start = package.index("/// Reject unexpected PNG dimensions")
     receipt_start = package.index("nonisolated struct EagleIslandLiveFrameReceipt", gate_start)
     gate = package[gate_start:receipt_start]
@@ -135,6 +147,14 @@ def verify_texts(media, package):
         "if validFrames(in: destination, manifest: manifest) { return destination }", 1
     )
     canonical = canonical.replace(declaration, "", 1)
+    owned_frames = declaration_from_source(canonical, "    private static func validFrames(")
+    assert hashlib.sha256(owned_frames.encode()).hexdigest() == (
+        "f81dc105326c41cbb749087d3943624b0a489f736b63361d8241d99f802ae0d6"
+    ), "Island frame validation changed outside the bounded FD read"
+    base = subprocess.check_output(["git", "show", f"{FD_BASE}:{PACKAGE}"],
+                                   cwd=Path(__file__).resolve().parents[1], text=True)
+    previous_frames = declaration_from_source(base, "    private static func validFrames(")
+    canonical = canonical.replace(owned_frames, previous_frames, 1)
     canonical = canonical.replace(
         "                  EagleIslandPNGHeader.isExpectedFrame(data),\n", "", 1
     )

@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CryptoKit
+import Darwin
 
 /// Reject unexpected PNG dimensions before asking ImageIO to inspect a frame.
 /// The decoder still validates the complete PNG after this cheap header gate.
@@ -14,6 +15,57 @@ nonisolated enum EagleIslandPNGHeader {
             0x00, 0x00, 0x04, 0xb0, 0x00, 0x00, 0x01, 0xf4,
         ]
         return data.starts(with: expected)
+    }
+}
+
+/// Read the exact bounded file that will be hashed and decoded. Keeping the
+/// directory descriptor avoids adopting a replacement cache directory while
+/// validating its frames.
+nonisolated enum EagleIslandVerifiedFrameReader {
+    static func readFrame(directoryFD: Int32, index: Int) -> Data? {
+        guard (1...17).contains(index) else { return nil }
+        let name = String(format: "frame%02d.png", index)
+        let descriptor = name.withCString {
+            Darwin.openat(directoryFD, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return nil }
+        defer { _ = Darwin.close(descriptor) }
+
+        var opened = stat()
+        guard Darwin.fstat(descriptor, &opened) == 0,
+              (opened.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              opened.st_nlink == 1,
+              opened.st_size > 0,
+              opened.st_size <= 2 * 1024 * 1024 else { return nil }
+        let expected = Int(opened.st_size)
+        var data = Data()
+        data.reserveCapacity(expected)
+        var buffer = [UInt8](repeating: 0, count: min(expected, 64 * 1024))
+        while data.count < expected {
+            let remaining = min(buffer.count, expected - data.count)
+            let count = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, remaining)
+            }
+            if count < 0 && errno == EINTR { continue }
+            guard count > 0 else { return nil }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+        var extra: UInt8 = 0
+        let extraCount: Int
+        while true {
+            let result = Darwin.read(descriptor, &extra, 1)
+            if result < 0 && errno == EINTR { continue }
+            extraCount = result
+            break
+        }
+        var finished = stat()
+        guard extraCount == 0,
+              Darwin.fstat(descriptor, &finished) == 0,
+              finished.st_dev == opened.st_dev,
+              finished.st_ino == opened.st_ino,
+              finished.st_nlink == 1,
+              finished.st_size == expected else { return nil }
+        return data
     }
 }
 
@@ -192,12 +244,16 @@ nonisolated enum EagleIslandGalleryPackage {
     }
 
     private static func validFrames(in directory: URL, manifest: EagleIslandGalleryManifest) -> Bool {
-        (1...17).allSatisfy { index in
+        let directoryFD = directory.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard directoryFD >= 0 else { return false }
+        defer { _ = Darwin.close(directoryFD) }
+        return (1...17).allSatisfy { index in
             autoreleasepool {
-            let file = directory.appendingPathComponent(String(format: "frame%02d.png", index))
-            guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                  size > 0, size <= 2 * 1024 * 1024,
-                  let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+            guard let data = EagleIslandVerifiedFrameReader.readFrame(
+                      directoryFD: directoryFD, index: index
+                  ),
                   digest(data) == manifest.frameSHA256[index - 1],
                   EagleIslandPNGHeader.isExpectedFrame(data),
                   let image = UIImage(data: data)?.cgImage else { return false }
