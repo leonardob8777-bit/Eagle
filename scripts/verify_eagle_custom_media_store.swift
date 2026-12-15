@@ -166,6 +166,54 @@ enum MediaStoreChecks {
         let remaining = try store.delete(id: first.id)
         precondition(remaining.map(\.id) == [second.id])
         precondition(!FileManager.default.fileExists(atPath: media.path))
+
+        // A replacement between committing Library.json and cleaning up the
+        // old paths must never let Delete recurse into someone else's data.
+        for mediaAsDirectory in [true, false] {
+            let deleteRoot = root.appendingPathComponent(
+                "delete-replacement-\(mediaAsDirectory)", isDirectory: true
+            )
+            let deleteStore = EagleCustomMediaDiskStore(root: deleteRoot)
+            let saved = try deleteStore.save(
+                data: Data([1, 2, 3]), temporaryFile: nil, thumbnail: thumbnail,
+                format: .png, pixelWidth: 10, pixelHeight: 10,
+                duration: nil, for: .dock
+            )
+            let mediaName = deleteStore.mediaURL(for: saved)
+            let thumbnailName = deleteStore.thumbnailURL(for: saved)
+            let foreign = root.appendingPathComponent("foreign-delete-\(mediaAsDirectory)")
+            try Data([42]).write(to: foreign)
+            let directoryName = mediaAsDirectory ? mediaName : thumbnailName
+            let linkedName = mediaAsDirectory ? thumbnailName : mediaName
+            let sentinel = directoryName.appendingPathComponent("keep")
+            let afterDelete = try deleteStore.delete(id: saved.id) {
+                try! FileManager.default.removeItem(at: mediaName)
+                try! FileManager.default.removeItem(at: thumbnailName)
+                try! FileManager.default.createDirectory(
+                    at: directoryName, withIntermediateDirectories: false
+                )
+                try! Data([43]).write(to: sentinel)
+                try! FileManager.default.createSymbolicLink(
+                    at: linkedName, withDestinationURL: foreign
+                )
+            }
+            let storedAfterDelete = try deleteStore.load()
+            precondition(afterDelete.isEmpty && storedAfterDelete.isEmpty,
+                         "Delete did not commit the index removal")
+            let committedIndex = try Data(contentsOf:
+                deleteRoot.appendingPathComponent("Library.json"))
+            precondition(!String(decoding: committedIndex, as: UTF8.self)
+                .contains(saved.id.uuidString),
+                "Library.json still contains the deleted selection")
+            precondition(FileManager.default.fileExists(atPath: sentinel.path),
+                         "Delete recursively removed a replacement directory")
+            precondition((try? FileManager.default.destinationOfSymbolicLink(
+                atPath: linkedName.path)) != nil,
+                "Delete removed a replacement symlink")
+            let foreignData = try Data(contentsOf: foreign)
+            precondition(foreignData == Data([42]),
+                         "Delete modified a replacement symlink target")
+        }
         let index = root.appendingPathComponent("Library.json")
         let validIndex = try Data(contentsOf: index)
         let laterOrphan = assets.appendingPathComponent("\(UUID().uuidString).png")

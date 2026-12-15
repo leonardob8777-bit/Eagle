@@ -82,6 +82,55 @@ enum OffsetVideoChecks {
         try FileManager.default.removeItem(at: changedPath)
         try FileManager.default.removeItem(at: movedLeaseFile)
 
+        // A stale draft can be replaced after the scanner's lstat. Cleanup
+        // must preserve both a replacement directory and a symlink occupant.
+        for replaceWithDirectory in [true, false] {
+            let replacementRoot = root.appendingPathComponent(
+                "replaced-draft-\(replaceWithDirectory)", isDirectory: true
+            )
+            try FileManager.default.createDirectory(
+                at: replacementRoot, withIntermediateDirectories: false
+            )
+            let stale = replacementRoot.appendingPathComponent(
+                "EagleMedia-\(UUID().uuidString).mov"
+            )
+            let foreign = root.appendingPathComponent("draft-foreign-\(replaceWithDirectory)")
+            try Data([4]).write(to: stale)
+            try Data([5]).write(to: foreign)
+            let sentinel = stale.appendingPathComponent("keep")
+            var replaced = false
+            let removed = EagleCustomMediaImportDrafts.pruneOrphans(
+                in: replacementRoot,
+                beforeCandidateRemoval: { candidate in
+                    precondition(candidate.lastPathComponent == stale.lastPathComponent && !replaced)
+                    replaced = true
+                    try! FileManager.default.removeItem(at: stale)
+                    if replaceWithDirectory {
+                        try! FileManager.default.createDirectory(
+                            at: stale, withIntermediateDirectories: false
+                        )
+                        try! Data([6]).write(to: sentinel)
+                    } else {
+                        try! FileManager.default.createSymbolicLink(
+                            at: stale, withDestinationURL: foreign
+                        )
+                    }
+                }
+            )
+            precondition(replaced && removed == 0,
+                         "Pruning claimed removal of a replacement draft")
+            if replaceWithDirectory {
+                precondition(FileManager.default.fileExists(atPath: sentinel.path),
+                             "Pruning removed a replacement directory recursively")
+            } else {
+                precondition((try? FileManager.default.destinationOfSymbolicLink(
+                    atPath: stale.path)) != nil,
+                    "Pruning removed a replacement symlink")
+            }
+            let foreignData = try Data(contentsOf: foreign)
+            precondition(foreignData == Data([5]))
+        }
+
         // A crowded tmp must bound work even when most names are unrelated.
         // Twenty old drafts ensure some candidates lie beyond a ten-entry
         // scan regardless of filesystem enumeration order.

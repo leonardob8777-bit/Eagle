@@ -262,7 +262,9 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
         return assets
     }
 
-    func delete(id: UUID) throws -> [EagleCustomMediaAsset] {
+    func delete(
+        id: UUID, afterIndexCommit: () -> Void = {}
+    ) throws -> [EagleCustomMediaAsset] {
         Self.operationLock.lock()
         defer { Self.operationLock.unlock() }
         let assets = try load()
@@ -270,11 +272,18 @@ nonisolated struct EagleCustomMediaDiskStore: Sendable {
             throw EagleCustomMediaError.assetMissing
         }
         let remaining = assets.filter { $0.id != id }
+        let media = mediaURL(for: asset)
+        let thumbnail = thumbnailURL(for: asset)
+        // A name can change after load() and before cleanup. Capture only
+        // direct regular files, then never recursively remove a replacement.
+        let mediaIdentity = EagleOwnedFileIdentity(regularFileAt: media)
+        let thumbnailIdentity = EagleOwnedFileIdentity(regularFileAt: thumbnail)
         // Commit removal before unlinking bytes. A crash may leave an orphan,
         // but never an index entry pointing to a file removed by this action.
         try persist(remaining)
-        try? FileManager.default.removeItem(at: mediaURL(for: asset))
-        try? FileManager.default.removeItem(at: thumbnailURL(for: asset))
+        afterIndexCommit()
+        mediaIdentity?.removeIfOwned(at: media)
+        thumbnailIdentity?.removeIfOwned(at: thumbnail)
         return remaining
     }
 

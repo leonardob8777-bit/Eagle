@@ -53,6 +53,7 @@ nonisolated enum EagleCustomMediaImportDrafts {
         excluding source: URL? = nil,
         currentSession: UUID = sessionID,
         fileManager: FileManager = .default,
+        beforeCandidateRemoval: (URL) -> Void = { _ in },
         maximumRemovals: Int = 8,
         maximumScannedEntries: Int = 256
     ) -> Int {
@@ -81,15 +82,19 @@ nonisolated enum EagleCustomMediaImportDrafts {
                                    currentSession: currentSession) else { continue }
             var entryInfo = stat()
             guard lstat(entry.path, &entryInfo) == 0,
-                  (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else { continue }
+                  (entryInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+                  entryInfo.st_nlink == 1 else { continue }
             // PhotosPicker can hand back an old-looking name in the same tmp
             // directory. Compare file identity, not /var versus /private paths.
             if sourceExists, entryInfo.st_dev == sourceInfo.st_dev,
                entryInfo.st_ino == sourceInfo.st_ino { continue }
-            do {
-                try fileManager.removeItem(at: entry)
+            beforeCandidateRemoval(entry)
+            // The name may change after enumeration. Keep deletion to one
+            // direct regular file; FileManager.removeItem can recurse into
+            // a directory that replaced the movie or photo draft.
+            if EagleOwnedFileIdentity(entryInfo).removeIfOwned(at: entry) {
                 removed += 1
-            } catch { continue }
+            }
         }
         return removed
     }
