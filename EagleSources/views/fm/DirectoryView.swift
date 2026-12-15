@@ -71,7 +71,7 @@ struct santanderdirview: View {
                         .buttonStyle(.plain)
                         .contextMenu {
                             Button {
-                                copy(entry)
+                                copy(entry, nativeRow: nativeRow)
                             } label: {
                                 Label("Copy", systemImage: "doc.on.doc")
                             }
@@ -366,8 +366,21 @@ struct santanderdirview: View {
         .contentShape(Rectangle())
     }
 
-    private func copy(_ entry: santanderitem) {
-        clip.item = EagleFileClipboardItem(path: entry.path, isdir: entry.isdir, name: entry.name)
+    private func copy(_ entry: santanderitem, nativeRow: EagleDirectoryNativeRow?) {
+        let source: EagleFileClipboardSource
+        if readsbx {
+            source = .sandbox
+        } else {
+            guard let nativeRow, nativeRow.item == entry,
+                  let reservation = model.vfsSourceReservation(for: nativeRow) else {
+                msg = EagleFileMessage(title: "Copy Failed", text: "VFS session changed. Reload and copy again.")
+                model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+                return
+            }
+            source = .vfs(reservation: reservation)
+        }
+        clip.set(item: EagleFileClipboardItem(path: entry.path, isdir: entry.isdir, name: entry.name),
+                 source: source)
         msg = EagleFileMessage(title: "Copied", text: entry.name)
     }
 
@@ -421,16 +434,24 @@ struct santanderdirview: View {
             msg = EagleFileMessage(title: "Paste Unavailable", text: "Paste is only supported in SBX mode.")
             return
         }
-        guard let clipitem = clip.item else { return }
+        guard let copied = clip.selection else { return }
+        let clipitem = copied.item
 
         do {
-            let dest = try EagleFilePaths.pastePath(item: clipitem, in: item.path, replacing: replace)
-            try EagleLocalFileCopy.copy(
-                from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
-                replacing: replace
-            ) { destination in
-                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
+            let copiedResult: Result<Void, Error> = copied.source.withCurrentSession(
+                failure: .failure(EagleFileClipboardSourceFailure.sessionChanged)
+            ) {
+                Result {
+                    let dest = try EagleFilePaths.pastePath(item: clipitem, in: item.path, replacing: replace)
+                    try EagleLocalFileCopy.copy(
+                        from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
+                        replacing: replace
+                    ) { destination in
+                        EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
+                    }
+                }
             }
+            try copiedResult.get()
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Paste Failed", text: error.localizedDescription)
@@ -438,19 +459,29 @@ struct santanderdirview: View {
     }
 
     private func replace(_ entry: santanderitem, nativeRow: EagleDirectoryNativeRow?) {
-        guard let clipitem = clip.item else { return }
+        guard let copied = clip.selection else { return }
+        let clipitem = copied.item
 
         if writevfs && !entry.isdir && !clipitem.isdir {
+            var sourceChanged = false
             let ok = nativeRow.map { row in
                 guard row.item == entry else { return false }
                 return model.withDisplayedVFSWrite(for: row) {
-                    EagleFileManagerAccess.live.overwrite(at: row.item.path, from: clipitem.path)
+                    sourceChanged = true
+                    return copied.source.withCurrentSession(failure: false) {
+                        sourceChanged = false
+                        return EagleFileManagerAccess.live.overwrite(at: row.item.path, from: clipitem.path)
+                    }
                 }
             } ?? false
             if ok {
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
-                msg = EagleFileMessage(title: "Replace Failed", text: "VFS overwrite failed.")
+                msg = EagleFileMessage(
+                    title: "Replace Failed",
+                    text: sourceChanged ? EagleFileClipboardSourceFailure.sessionChanged.localizedDescription
+                                        : "VFS overwrite failed."
+                )
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             return
@@ -462,13 +493,20 @@ struct santanderdirview: View {
         }
 
         do {
-            let dest = try EagleFilePaths.replacementPath(item: clipitem, at: entry.path)
-            try EagleLocalFileCopy.copy(
-                from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
-                replacing: true
-            ) { destination in
-                EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
+            let copiedResult: Result<Void, Error> = copied.source.withCurrentSession(
+                failure: .failure(EagleFileClipboardSourceFailure.sessionChanged)
+            ) {
+                Result {
+                    let dest = try EagleFilePaths.replacementPath(item: clipitem, at: entry.path)
+                    try EagleLocalFileCopy.copy(
+                        from: URL(fileURLWithPath: clipitem.path), to: URL(fileURLWithPath: dest),
+                        replacing: true
+                    ) { destination in
+                        EagleLocalFileAttributes.clearImmutableIfPossible(atPath: destination.path)
+                    }
+                }
             }
+            try copiedResult.get()
             model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             msg = EagleFileMessage(title: "Replace Failed", text: error.localizedDescription)

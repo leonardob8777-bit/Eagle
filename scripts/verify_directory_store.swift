@@ -213,6 +213,8 @@ struct Checks {
         guard let oldReplaceRow = vfsStore.displayedNativeRow(for: last) else {
             preconditionFailure("VFS row lost its captured listing")
         }
+        precondition(vfsStore.vfsSourceReservation(for: oldReplaceRow)?.generation != nil,
+                     "Current VFS Copy lost its native source generation")
         var writeCount = 0
         let wrote = vfsStore.withDisplayedVFSWrite(for: oldReplaceRow) {
             precondition(!vfsSession.prepareCanEnter(),
@@ -234,9 +236,12 @@ struct Checks {
         // again. Its old publication ID must not rebind to the new snapshot.
         precondition(vfsStore.shownitems == [last])
         precondition(!vfsStore.withDisplayedVFSWrite(for: oldReplaceRow) { writeCount += 1; return true })
+        precondition(vfsStore.vfsSourceReservation(for: oldReplaceRow) == nil,
+                     "Old VFS Copy rebound to the refreshed listing")
         guard let freshReplaceRow = vfsStore.displayedNativeRow(for: last) else {
             preconditionFailure("Refreshed VFS row lost its captured listing")
         }
+        precondition(vfsStore.vfsSourceReservation(for: freshReplaceRow)?.generation != nil)
         precondition(vfsStore.withDisplayedVFSWrite(for: freshReplaceRow) {
             precondition(!vfsSession.prepareCanEnter())
             writeCount += 1
@@ -245,6 +250,8 @@ struct Checks {
         precondition(writeCount == 2 && vfsSession.activeCount() == 0)
         vfsSession.completePrepare()
         precondition(!vfsStore.withDisplayedVFSWrite(for: freshReplaceRow) { writeCount += 1; return true })
+        precondition(vfsStore.vfsSourceReservation(for: freshReplaceRow) == nil,
+                     "VFS Copy accepted a source from the previous Prepare session")
         precondition(writeCount == 2, "An old displayed row wrote into the new VFS session")
 
         // APFS permissions also work in SBX mode, where the VFS readiness
@@ -264,6 +271,8 @@ struct Checks {
         guard let oldPermissionRow = sandboxStore.displayedNativeRow(for: last) else {
             preconditionFailure("SBX row lost its captured native generation")
         }
+        precondition(sandboxStore.vfsSourceReservation(for: oldPermissionRow) == nil,
+                     "SBX clipboard source unexpectedly required VFS")
         var clearCount = 0
         var permissionCount = 0
         precondition(sandboxStore.withDisplayedAPFSPermission(for: oldPermissionRow) {

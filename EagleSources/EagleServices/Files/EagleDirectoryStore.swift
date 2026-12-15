@@ -146,6 +146,17 @@ final class EagleDirectoryStore: ObservableObject {
         )
     }
 
+    /// Capture only the native generation reservation for a VFS source. The
+    /// clipboard never retains the selected engine or a live operation.
+    func vfsSourceReservation(for row: EagleDirectoryNativeRow) -> EagleFileBrowserReadReservation? {
+        guard !readsbx, !loading, displayedPublicationID == row.publicationID,
+              shownitems.contains(row.item),
+              let reservation = row.snapshot.nativeReservation else { return nil }
+        return row.snapshot.withCurrentNativeSession(failure: Optional<EagleFileBrowserReadReservation>.none) {
+            reservation
+        }
+    }
+
     /// A permission sheet may stay open across Prepare. Reject its old row
     /// before any local immutable flag or native APFS mutation is attempted.
     func withDisplayedAPFSPermission(for row: EagleDirectoryNativeRow, operation: () -> Bool) -> Bool {
