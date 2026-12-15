@@ -15,6 +15,10 @@ Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSw
 | Identidad de instalación | `com.leonardobaptiste.laracustom` sigue siendo el identificador de la app. | Cambiarlo impediría una actualización normal y aislaría el contenedor de datos existente. |
 | Atribución | README, créditos y avisos identifican a autores y procedencia. | Es información veraz que debe preservarse mientras se distribuye código derivado. |
 
+El [inventario de referencias residuales](eagle-lara-residual-inventory-2026-12-15.md)
+identifica cada lectura histórica, respaldo, nombre de instalación y crédito
+que sigue presente en la aplicación.
+
 `TweaksView` no tiene una entrada de navegación desde que Eagle sustituyó esa pestaña en `4f37b2e1` (agosto de 2026). Por ello `ota.m`, `screentime.m` y `findcachedataoff.m` son candidatos a uso inactivo en la interfaz actual, pero conservan rutas de producto para OTA, Screen Time y MobileGestalt. Borrarlos ahora impediría recuperar esas herramientas sin una nueva implementación. `decrypt.m` no es inactivo: además de App Decrypt, sus funciones de proceso sirven a Dock, Island, Aura, Styles y Wallpapers. DarkSword, PE y RemoteCall siguen activos en Prepare y los efectos. La limpieza de código nativo debe basarse en alcance funcional y pruebas de regreso, no solo en que el enlazador descarte un símbolo de la navegación actual.
 
 ## Decisión sobre ClearSword
