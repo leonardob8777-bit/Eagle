@@ -1,4 +1,6 @@
 {
+  "EagleSources/EagleAdapters/Access/EagleDarkSwordAPFSOwnership.swift": 1,
+  "EagleSources/EagleAdapters/Access/EagleDarkSwordFilePermissions.swift": 2,
   "EagleSources/funcs/fetchkcache.swift": 3,
   "EagleSources/kexploit/TaskRop/RemoteCall.m": 155,
   "EagleSources/kexploit/TaskRop/thread.m": 16,

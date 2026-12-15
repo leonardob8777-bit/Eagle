@@ -34,6 +34,9 @@ without a native lease`. With the change, `verify_file_permissions.py` passes
 success/failure, busy and unprepared rejection and balanced lease release.
 `verify_file_permissions_bindings.py` retains the selected adapter and icon
 caller boundary. All native effects in these host fixtures are simulated.
+The direct DarkSword call inventory now records the reviewed readiness checks:
+one in the ownership adapter and two in the file-permissions adapter. Both
+files remain tracked, so another direct call will still fail that gate.
 
 This cut protects each APFS operation. An icon theme can still reach Prepare
 between its two distinct ownership changes, and a File Manager permission
