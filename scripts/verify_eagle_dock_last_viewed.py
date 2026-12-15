@@ -20,6 +20,15 @@ from verify_eagle_dock_session import CORE_PATHS, screen_bindings
 
 
 VISIBLE_MARKER = "private var visibleRemoteThemes: [RemoteDockGalleryTheme]"
+TILE_MARKER = "private func selectRemote(_ theme: RemoteDockGalleryTheme)"
+TILE_GUARD = "guard !isApplying, remoteGallery.downloadingID == nil, theme.id != selectedRemoteTheme?.id else { return }"
+TILE_EFFECTS = (
+    TILE_GUARD,
+    'readyRemotePreviewID = ""',
+    "selectedRemoteID = theme.id",
+    "rememberViewedTheme()",
+    "UISelectionFeedbackGenerator().selectionChanged()",
+)
 PREFERENCE_FIELDS = ("lastViewedStaticID", "lastViewedLiveID")
 SOURCES = (*CORE_PATHS, app_source_path("EagleCore/DockGallery/EagleDockGalleryCollection.swift"))
 
@@ -39,8 +48,18 @@ def verify_contract(values):
     assert preference_lines(values["current"]) == preference_lines(values["public_view"]), (
         "Last-viewed preference keys/defaults changed"
     )
-    assert values["current"].count("rememberViewedTheme()") == values["public_view"].count("rememberViewedTheme()") == 3, (
-        "Last-viewed persistence gained/lost a call site"
+    assert values["current"].count("rememberViewedTheme()") == 4, (
+        "Dock last-viewed persistence gained/lost a call site"
+    )
+    assert values["public_view"].count("rememberViewedTheme()") == 3, (
+        "Public last-viewed reference gained/lost a call site"
+    )
+    tile = declaration(values["current"], TILE_MARKER)
+    assert all(tile.count(effect) == 1 for effect in TILE_EFFECTS), (
+        "Dock tile selection changed its guard or effects"
+    )
+    assert [tile.index(effect) for effect in TILE_EFFECTS] == sorted(tile.index(effect) for effect in TILE_EFFECTS), (
+        "Dock tile must validate, clear preview, select, remember, then provide feedback"
     )
 
 
@@ -68,6 +87,13 @@ def verify_negatives(values):
         ("current", None, '"eagle.dockGallery.lastViewedLiveID"', '"eagle.dockGallery.lastViewedMotionID"'),
         ("current", None, 'private var lastViewedStaticID = ""', 'private var lastViewedStaticID = "default"'),
         ("current", None, 'private var lastViewedLiveID = ""', 'private var lastViewedLiveID = "default"'),
+        ("current", TILE_MARKER, "rememberViewedTheme()", ""),
+        ("current", TILE_MARKER, "selectedRemoteID = theme.id\n        rememberViewedTheme()",
+         "rememberViewedTheme()\n        selectedRemoteID = theme.id"),
+        ("current", TILE_MARKER, "remoteGallery.downloadingID == nil, ", ""),
+        ("current", TILE_MARKER, "!isApplying, ", ""),
+        ("current", TILE_MARKER, "theme.id != selectedRemoteTheme?.id", "true"),
+        ("current", TILE_MARKER, 'readyRemotePreviewID = ""', ""),
     ]
     for field, marker, old, new in cases:
         altered = values.copy()
