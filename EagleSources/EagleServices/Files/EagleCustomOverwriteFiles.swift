@@ -39,27 +39,49 @@ nonisolated enum EagleCustomOverwriteFiles {
     }
 
     static func readCompleteSource(atPath path: String, maximumSize: Int) -> Data? {
-        let url = URL(fileURLWithPath: path)
-        let manager = FileManager.default
-        guard maximumSize > 0,
-              (try? manager.destinationOfSymbolicLink(atPath: path)) == nil,
-              let attributes = try? manager.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              let size = (attributes[.size] as? NSNumber)?.int64Value,
-              size > 0, size <= Int64(maximumSize),
-              let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        var data = Data()
-        do {
-            while data.count <= Int(size) {
-                let count = min(1024 * 1024, Int(size) + 1 - data.count)
-                guard let chunk = try handle.read(upToCount: count), !chunk.isEmpty else { break }
-                data.append(chunk)
-            }
-        } catch {
-            return nil
+        guard maximumSize > 0, maximumSize <= maximumSourceSize else { return nil }
+        let descriptor = path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
-        return data.count == Int(size) ? data : nil
+        guard descriptor >= 0 else { return nil }
+        defer { Darwin.close(descriptor) }
+
+        var info = stat()
+        guard Darwin.fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size > 0, info.st_size <= Int64(maximumSize) else { return nil }
+
+        var data = Data(count: Int(info.st_size))
+        let complete = data.withUnsafeMutableBytes { bytes -> Bool in
+            guard let base = bytes.baseAddress else { return false }
+            var offset = 0
+            while offset < bytes.count {
+                let count = Darwin.read(descriptor, base.advanced(by: offset), bytes.count - offset)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { return false }
+                offset += count
+            }
+            return true
+        }
+        guard complete else { return nil }
+
+        var extra: UInt8 = 0
+        while true {
+            let count = Darwin.read(descriptor, &extra, 1)
+            if count < 0 && errno == EINTR { continue }
+            guard count == 0 else { return nil }
+            break
+        }
+        var finalInfo = stat()
+        guard Darwin.fstat(descriptor, &finalInfo) == 0,
+              finalInfo.st_dev == info.st_dev,
+              finalInfo.st_ino == info.st_ino,
+              finalInfo.st_size == info.st_size,
+              finalInfo.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec,
+              finalInfo.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec,
+              finalInfo.st_ctimespec.tv_sec == info.st_ctimespec.tv_sec,
+              finalInfo.st_ctimespec.tv_nsec == info.st_ctimespec.tv_nsec else { return nil }
+        return data
     }
 
     static func importSource(

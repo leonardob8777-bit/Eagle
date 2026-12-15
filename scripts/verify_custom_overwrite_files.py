@@ -30,6 +30,9 @@ import Foundation
         precondition(EagleCustomOverwriteFiles.sourceExists(atPath: first.path),
                      "Valid staged source must keep the overwrite action enabled")
         precondition(EagleCustomOverwriteFiles.readCompleteSource(atPath: first.path, maximumSize: 4) == original)
+        precondition(EagleCustomOverwriteFiles.readCompleteSource(
+            atPath: first.path, maximumSize: EagleCustomOverwriteFiles.maximumSourceSize + 1) == nil,
+            "A caller cannot lift the source memory limit")
         try Data([9]).write(to: source)
         precondition(EagleCustomOverwriteFiles.readCompleteSource(atPath: first.path, maximumSize: 4) == original,
                      "Staged copy must not follow changes to the picker source")
