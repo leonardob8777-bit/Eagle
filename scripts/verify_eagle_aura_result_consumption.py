@@ -186,6 +186,15 @@ def expected_core():
     ]:
         assert source.count(before) == count, (before, source.count(before), count)
         source = source.replace(before, after)
+    for marker, flag in (
+        ("            writeRemoved(readRemoved() | step.flag)", "step.flag"),
+        ("            writeNewlyApplied(readNewlyApplied() | islandFlag)", "islandFlag"),
+        ("        writeNewlyApplied(readNewlyApplied() | step.flag)", "step.flag"),
+    ):
+        assert source.count(marker) == 1, marker
+        indentation = marker[:len(marker) - len(marker.lstrip())]
+        source = source.replace(marker, marker + "\n" + indentation +
+            f"EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: {flag})", 1)
     return PREFIX + source + "\n    }\n}\n"
 
 
@@ -216,6 +225,8 @@ def main():
         (1, "writeStored(.dockGalleryStyle, 0)", "writeStored(.dockGalleryStyle, 1)"),
         (1, "requestedFlag: step.flag", "requestedFlag: supportedFlags"),
         (1, "rawResult & motionDegradedFlag != 0", "rawResult & motionDegradedFlag == 0"),
+        (1, "EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: islandFlag)",
+         "retireOtherSurface(islandFlag)"),
     ]:
         values = [view, core]
         if index == 0:
@@ -249,11 +260,12 @@ def main():
                   app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift"),
                   app_source_path("EagleCore/AuraStudio/EagleAuraStudioStepFlow.swift"),
                   app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift"),
-                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift"))],
+                  app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift"),
+                  app_source_path("EagleCore/Media/EagleCustomMediaModels.swift"))],
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
-    print("PASS: public result consumption, all profile bindings, unchanged screen continuation; 14 rejected mutations")
+    print("PASS: public result consumption, all profile bindings, unchanged screen continuation; 15 rejected mutations")
 
 
 if __name__ == "__main__":

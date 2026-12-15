@@ -134,6 +134,23 @@ nonisolated enum EagleCustomMediaPolicy {
     }
 }
 
+/// A successful Aura or Scene operation can replace imported artwork on just
+/// one SpringBoard surface. Retire only that surface's active-media identity;
+/// an unverified native result must leave its recovery marker untouched.
+nonisolated enum EagleCustomMediaActiveIdentity {
+    static func retireVerifiedReplacement(
+        flags: UInt32,
+        defaults: UserDefaults = .standard
+    ) {
+        if flags & 1 != 0 {
+            defaults.removeObject(forKey: "eagle.customMedia.activeIslandID")
+        }
+        if flags & (1 << 5) != 0 {
+            defaults.removeObject(forKey: "eagle.customMedia.activeDockID")
+        }
+    }
+}
+
 nonisolated enum EagleCustomMediaError: Error, Equatable {
     case unsupportedFormat
     case fileTooLarge

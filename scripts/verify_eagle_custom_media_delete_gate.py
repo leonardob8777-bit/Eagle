@@ -62,17 +62,29 @@ struct EagleCustomMediaAsset { let id: UUID }
             fixturePID = 321
             precondition(fixture.isVerifiedActive(asset))
             precondition(fixture.mustRestoreBeforeDeleting(asset), "Matching PID must protect active media")
+            defaults.set(0, forKey: "eagle.auraStudio.activeFlags")
+            precondition(!fixture.isVerifiedActive(asset), "Unverified state has no active badge")
+            precondition(fixture.mustRestoreBeforeDeleting(asset),
+                         "Unverified badge must not permit deleting a possible live effect")
+            fixturePID = 0
+            precondition(fixture.mustRestoreBeforeDeleting(asset),
+                         "Unknown PID must protect a retained media identity even without a badge")
             fixturePID = 322
             precondition(!fixture.isVerifiedActive(asset))
             precondition(!fixture.mustRestoreBeforeDeleting(asset), "Confirmed new PID may release old media")
 
             fixturePID = 0
+            defaults.set(flag, forKey: "eagle.auraStudio.activeFlags")
             defaults.set(0, forKey: "eagle.auraStudio.activeSpringBoardPID")
             precondition(fixture.mustRestoreBeforeDeleting(asset), "Missing stored PID must fail closed")
             defaults.set(321, forKey: "eagle.auraStudio.activeSpringBoardPID")
             defaults.set(0, forKey: "eagle.auraStudio.activeFlags")
             defaults.removeObject(forKey: fixture.activeKey)
             precondition(!fixture.mustRestoreBeforeDeleting(asset), "Restore must release media")
+            defaults.set(flag, forKey: "eagle.auraStudio.activeFlags")
+            fixturePID = 321
+            precondition(!fixture.isVerifiedActive(asset),
+                         "A stale local ID must not claim media that another surface action replaced")
 
             defaults.set(flag, forKey: "eagle.auraStudio.activeFlags")
             defaults.set(UUID().uuidString, forKey: fixture.activeKey)
@@ -83,7 +95,7 @@ struct EagleCustomMediaAsset { let id: UUID }
             fixturePID = 322
             precondition(!fixture.mustRestoreBeforeDeleting(asset), "A confirmed new PID releases old media on another iOS release")
         }
-        print("PASS: Island/Dock active delete fails closed on unknown PID across releases; confirmed restart and restore release media")
+        print("PASS: Island/Dock delete keeps unverified media until confirmed replacement, restore or new PID")
     }
 }
 '''

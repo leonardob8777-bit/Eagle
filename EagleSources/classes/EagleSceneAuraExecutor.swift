@@ -310,6 +310,9 @@ final class EagleSceneAuraExecutor {
             defaults.set(profile.green, forKey: "eagle.auraStudio.activeDockGreen")
             defaults.set(profile.blue, forKey: "eagle.auraStudio.activeDockBlue")
         }
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(
+            flags: target.nativeFlag, defaults: defaults
+        )
     }
 
     private func clearVerifiedBadge(for target: EagleSceneAuraTarget) {

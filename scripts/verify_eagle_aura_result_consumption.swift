@@ -252,6 +252,68 @@ extension Host {
                 count += 1; effectCount += old.context.events.count
             }
         }
+        // An operation can verify its first surface and then fail on the
+        // second. Retire only the first imported asset immediately.
+        let defaults = UserDefaults.standard
+        let islandKey = "eagle.customMedia.activeIslandID"
+        let dockKey = "eagle.customMedia.activeDockID"
+        defer {
+            defaults.removeObject(forKey: islandKey)
+            defaults.removeObject(forKey: dockKey)
+        }
+        func armMedia() {
+            defaults.set("island-token", forKey: islandKey)
+            defaults.set("dock-token", forKey: dockKey)
+        }
+        func ownedStep(
+            _ host: OwnedHost, target: EagleAuraStudioTarget,
+            result: Int32, mode: EagleAuraStudioMode = .glow,
+            removing: Bool = false
+        ) {
+            World.context = host.context
+            let flag = target == .island ? Flag.island : Flag.dock
+            host.consume(
+                result: result, operation: removing ? .remove : .apply(mode),
+                operationID: "media-crossflow", operationTarget: target,
+                requestedProfileMode: mode,
+                step: .init(flag: flag, englishName: "surface", spanishName: "superficie"),
+                index: 0, previouslyVerified: host.context.retained,
+                springBoardPID: 202, mode: mode.rawValue,
+                redValue: 17, greenValue: 128, blueValue: 249
+            )
+        }
+        armMedia()
+        let islandFirst = OwnedHost(context: Context())
+        ownedStep(islandFirst, target: .island, result: 1)
+        precondition(defaults.string(forKey: islandKey) == nil)
+        precondition(defaults.string(forKey: dockKey) == "dock-token")
+        ownedStep(islandFirst, target: .dock, result: -100)
+        precondition(defaults.string(forKey: dockKey) == "dock-token")
+
+        armMedia()
+        let dockFirst = OwnedHost(context: Context())
+        ownedStep(dockFirst, target: .dock, result: 32)
+        precondition(defaults.string(forKey: dockKey) == nil)
+        precondition(defaults.string(forKey: islandKey) == "island-token")
+        ownedStep(dockFirst, target: .island, result: -100)
+        precondition(defaults.string(forKey: islandKey) == "island-token")
+
+        armMedia()
+        ownedStep(OwnedHost(context: Context()), target: .island,
+                  result: -15, mode: .rainbow)
+        precondition(defaults.string(forKey: islandKey) == nil,
+                     "Verified Glow fallback replaced the imported Island")
+        precondition(defaults.string(forKey: dockKey) == "dock-token")
+
+        armMedia()
+        ownedStep(OwnedHost(context: Context()), target: .island, result: -12)
+        precondition(defaults.string(forKey: islandKey) == "island-token",
+                     "Rollback must retain the imported media identity")
+        ownedStep(OwnedHost(context: Context()), target: .island, result: 0,
+                  removing: true)
+        precondition(defaults.string(forKey: islandKey) == nil,
+                     "Verified removal releases the imported media")
+        precondition(defaults.string(forKey: dockKey) == "dock-token")
         print("PASS: \(count) result/profile cases, \(effectCount) ordered reads/effects; separate surfaces, repeated operations, fallback, rollback, deadlines and storage observers")
     }
 }

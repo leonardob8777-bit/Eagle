@@ -301,7 +301,9 @@ struct EagleCustomMediaView: View {
         let defaults = UserDefaults.standard
         let expectedFlag: UInt32 = surface == .island ? 1 : (1 << 5)
         let flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags"))
-        guard activeID == asset.id.uuidString, flags & expectedFlag == expectedFlag else {
+        guard activeID == asset.id.uuidString,
+              defaults.string(forKey: activeKey) == asset.id.uuidString,
+              flags & expectedFlag == expectedFlag else {
             return false
         }
         let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
@@ -315,10 +317,10 @@ struct EagleCustomMediaView: View {
 
     private func mustRestoreBeforeDeleting(_ asset: EagleCustomMediaAsset) -> Bool {
         let defaults = UserDefaults.standard
-        let expectedFlag: UInt32 = surface == .island ? 1 : (1 << 5)
-        let flags = EagleStoredThemeValues.flags(defaults.integer(forKey: "eagle.auraStudio.activeFlags"))
-        guard defaults.string(forKey: activeKey) == asset.id.uuidString,
-              flags & expectedFlag == expectedFlag else { return false }
+        // An unhealthy native call may clear the verified badge without
+        // proving that SpringBoard removed the imported artwork. Keep its
+        // recovery source while this same process may still own the effect.
+        guard defaults.string(forKey: activeKey) == asset.id.uuidString else { return false }
 
         let savedPID = defaults.integer(forKey: "eagle.auraStudio.activeSpringBoardPID")
         let currentPID = "SpringBoard".withCString { find_process_pid($0) }

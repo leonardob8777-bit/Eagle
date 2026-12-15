@@ -61,6 +61,7 @@ struct EagleAuraStudioResultConsumption {
             }
             writeRetained(readRetained() & ~step.flag)
             writeRemoved(readRemoved() | step.flag)
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: step.flag)
             if step.flag == islandFlag {
                 writeStored(.islandMode, 0)
                 writeStored(.legacyMode, 0)
@@ -96,6 +97,7 @@ struct EagleAuraStudioResultConsumption {
             // Keep that truthful state without opening the
             // circuit breaker or attempting to reapply Tint.
             writeNewlyApplied(readNewlyApplied() | islandFlag)
+            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: islandFlag)
             writeRetained(readRetained() & ~islandFlag)
             writeStored(.flags, Int(readRetained() | readNewlyApplied()))
             writeStored(.springBoardPID, Int(springBoardPID))
@@ -219,6 +221,7 @@ struct EagleAuraStudioResultConsumption {
         }
 
         writeNewlyApplied(readNewlyApplied() | step.flag)
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: step.flag)
         writeRetained(readRetained() & ~step.flag)
         writeMotionDegraded(readMotionDegraded() ||
             rawResult & motionDegradedFlag != 0)
