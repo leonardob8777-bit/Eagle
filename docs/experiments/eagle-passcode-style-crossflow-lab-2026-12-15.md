@@ -68,3 +68,7 @@ write, conservar los respaldos directos existentes y rechazar un recibo
 presente pero corrupto. Después harán falta pruebas físicas de Apply y Restore
 de Styles; este laboratorio establece el riesgo de procedencia y los límites
 de una solución propuesta.
+
+El [gate de procedencia posterior](eagle-passcode-style-provenance-gate-2026-12-15.md)
+fija el caso rojo y documenta por qué la ausencia de este registro tampoco
+autoriza sembrar un «original» directo.

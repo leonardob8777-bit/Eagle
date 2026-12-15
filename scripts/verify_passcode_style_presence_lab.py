@@ -4,11 +4,14 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 from eagle_project_paths import app_source_path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+production_gate = "--production-gate" in sys.argv
+assert len(sys.argv) == 1 or sys.argv[1:] == ["--production-gate"]
 styles = (ROOT / app_source_path("views/styles/CompleteStylesView.swift")).read_text()
 passcode = (ROOT / app_source_path(
     "EagleServices/Passcode/EaglePasscodeThemeManager.swift"
@@ -187,8 +190,11 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     direct_fixture += manager + "\n"
     direct_fixture += r'''
 let fm = FileManager.default
+let productionGate = CommandLine.arguments.contains("--production-gate")
 let stylesDir = root.appendingPathComponent("EagleCompleteStyles", isDirectory: true)
 try fm.createDirectory(at: stylesDir, withIntermediateDirectories: true)
+try Data("EagleStyleRecoveryStorage/1\n".utf8)
+    .write(to: stylesDir.appendingPathComponent("StorageVersion"))
 let target = root.appendingPathComponent("other-2-5--dark.png")
 let factory = Data("factory-like original".utf8)
 let stylesTheme = Data("Styles theme".utf8)
@@ -209,14 +215,36 @@ let direct = EaglePasscodeThemeManager(
     ),
     defaults: defaults
 )
-try direct.applyImage(data: directTheme, to: target.path)
-require(direct.originalDataIfAvailable(targetPath: target.path) == stylesTheme,
-        "direct Apply has captured the Styles theme as its original")
-require(try! Data(contentsOf: target) == directTheme, "direct Apply wrote its theme")
-try direct.restoreBackup(targetPath: target.path)
-require(try! Data(contentsOf: target) == stylesTheme,
-        "direct Restore returns to Styles theme, not the earlier bytes")
-print("PASS: Styles then direct Apply captures themed bytes; direct Restore returns those bytes")
+do {
+    try direct.applyImage(data: directTheme, to: target.path)
+    let captured = direct.originalDataIfAvailable(targetPath: target.path)
+    require(try! Data(contentsOf: target) == directTheme, "direct Apply wrote its theme")
+    if productionGate {
+        guard captured == factory else {
+            print("RED: direct Apply recorded Styles-themed bytes as its original")
+            exit(2)
+        }
+        try direct.restoreBackup(targetPath: target.path)
+        require(try! Data(contentsOf: target) == factory,
+                "verified original must survive Styles and direct Apply")
+        print("PASS: direct Apply preserved a verified pre-Styles original")
+    } else {
+        require(captured == stylesTheme,
+                "lab reproduction: direct Apply captures the Styles theme")
+        try direct.restoreBackup(targetPath: target.path)
+        require(try! Data(contentsOf: target) == stylesTheme,
+                "lab reproduction: direct Restore returns to Styles theme")
+        print("PASS: Styles then direct Apply captures themed bytes; direct Restore returns those bytes")
+    }
+} catch {
+    let failure = error as NSError
+    guard productionGate, failure.domain == "PasscodeTheme", failure.code == 11,
+          try Data(contentsOf: target) == stylesTheme,
+          direct.originalDataIfAvailable(targetPath: target.path) != stylesTheme else {
+        throw error
+    }
+    print("PASS: direct Apply refused uncertain Styles provenance before writing")
+}
 defaults.removePersistentDomain(forName: defaultsName)
 
 let untouched = root.appendingPathComponent("other-2-6--dark.png")
@@ -239,4 +267,11 @@ print("PASS: normal first direct Apply remains available")
         ], str(direct_swift), "-o", str(direct_executable)],
         check=True,
     )
-    subprocess.run([str(direct_executable), str(work)], check=True)
+    result = subprocess.run([
+        str(direct_executable), str(work),
+        *(["--production-gate"] if production_gate else []),
+    ], check=False)
+    if production_gate and result.returncode == 2:
+        raise SystemExit(2)
+    if result.returncode != 0:
+        raise RuntimeError(f"Passcode crossflow fixture failed: {result.returncode}")
