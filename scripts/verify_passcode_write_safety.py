@@ -29,6 +29,8 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
+let defaultsDomain = "eagle-passcode-write-safety-\(UUID().uuidString)"
+let testDefaults = UserDefaults(suiteName: defaultsDomain)!
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var faults: [String] = []
@@ -54,7 +56,7 @@ manager = block(source, "final class EaglePasscodeThemeManager").replace("@Publi
 manager = manager.replace(
     "static let shared = EaglePasscodeThemeManager()",
     "static let shared = EaglePasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
-    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
+    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir), defaults: testDefaults)",
 )
 swift += manager
 swift += r'''
@@ -98,6 +100,48 @@ for scenario in ["success", "empty", "drop", "partial", "rollback-failure"] wher
     require(try! Data(contentsOf: target) == original, "Explicit recovery restores original bytes")
     print("PASS: \(scenario)")
 }
+let cache = rootURL.appendingPathComponent("TelephonyUI-15")
+try fm.createDirectory(at: cache, withIntermediateDirectories: true)
+let protected = cache.appendingPathComponent("other-2-5--dark.png")
+let factory = Data("factory digit".utf8)
+let firstStyle = Data("first style".utf8)
+let secondStyle = Data("second style".utf8)
+try factory.write(to: protected)
+try manager.applyImage(data: firstStyle, to: protected.path)
+let locations = EaglePasscodeBackupLocations(
+    currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir
+)
+let savedOriginal = locations.currentURL(for: protected.path)
+require(try! Data(contentsOf: savedOriginal) == factory, "First Apply saves factory bytes")
+try fm.removeItem(at: savedOriginal)
+let afterFirstApply = native.writes
+let relaunched = EaglePasscodeThemeManager(
+    backupLocations: locations, defaults: testDefaults
+)
+mustThrow { try relaunched.applyImage(data: secondStyle, to: protected.path) }
+require(native.writes == afterFirstApply, "Lost original stops next Apply before native writes")
+require(try! Data(contentsOf: protected) == firstStyle, "Themed target remains unchanged")
+require(!fm.fileExists(atPath: savedOriginal.path), "Themed bytes were not re-seeded as original")
+mustThrow { try relaunched.restoreAll(basePath: cache.path) }
+require(native.writes == afterFirstApply, "Restore cannot silently skip a previously changed digit")
+try factory.write(to: savedOriginal)
+try relaunched.restoreAll(basePath: cache.path)
+require(try! Data(contentsOf: protected) == factory, "Recovered original remains restorable")
+print("PASS: lost original blocks Apply and incomplete Restore across manager instances")
+
+let legacyTarget = cache.appendingPathComponent("other-2-6--dark.png")
+try factory.write(to: legacyTarget)
+try fm.createDirectory(at: legacyPasscodeBackupDir, withIntermediateDirectories: true)
+let legacyOriginal = locations.legacyURL(for: legacyTarget.path)
+try factory.write(to: legacyOriginal)
+try relaunched.applyImage(data: firstStyle, to: legacyTarget.path)
+require(try! Data(contentsOf: legacyOriginal) == factory, "Legacy original is preserved")
+try fm.removeItem(at: legacyOriginal)
+let afterLegacyApply = native.writes
+mustThrow { try relaunched.applyImage(data: secondStyle, to: legacyTarget.path) }
+require(native.writes == afterLegacyApply, "Missing legacy original cannot be recreated from a theme")
+print("PASS: legacy original remains readable and is protected after the first new Apply")
+testDefaults.removePersistentDomain(forName: defaultsDomain)
 '''
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-write-qa-") as directory:
     work = Path(directory)

@@ -44,13 +44,32 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private let fm = FileManager.default
     private let fileAccess: EaglePasscodeFileAccess
     private let backupLocations: EaglePasscodeBackupLocations
+    private let defaults: UserDefaults
+    private static let previouslyAppliedKey = "eagle.passcode.appliedOriginalPaths"
 
     init(
         fileAccess: EaglePasscodeFileAccess = .live,
-        backupLocations: EaglePasscodeBackupLocations = .live
+        backupLocations: EaglePasscodeBackupLocations = .live,
+        defaults: UserDefaults = .standard
     ) {
         self.fileAccess = fileAccess
         self.backupLocations = backupLocations
+        self.defaults = defaults
+    }
+
+    private func previouslyAppliedPaths() -> Set<String>? {
+        guard let saved = defaults.object(forKey: Self.previouslyAppliedKey) else { return [] }
+        guard let paths = saved as? [String], paths.count <= 4096 else { return nil }
+        return Set(paths)
+    }
+
+    private func markOriginalRequired(_ targetPath: String) -> Bool {
+        guard var paths = previouslyAppliedPaths() else { return false }
+        if paths.contains(targetPath) { return true }
+        guard paths.count < 4096 else { return false }
+        paths.insert(targetPath)
+        defaults.set(paths.sorted(), forKey: Self.previouslyAppliedKey)
+        return previouslyAppliedPaths()?.contains(targetPath) == true
     }
 
     func createDirectoriesIfNeeded() {
@@ -61,14 +80,22 @@ final class EaglePasscodeThemeManager: ObservableObject {
         )
     }
 
-    func backupIfNeeded(targetPath: String) {
+    func backupIfNeeded(targetPath: String) -> Bool {
         createDirectoriesIfNeeded()
         let backupURL = backupURLFor(targetPath: targetPath)
 
-        guard !hasBackup(targetPath: targetPath) else { return }
+        if hasBackup(targetPath: targetPath) { return true }
+        // After an earlier Apply, the current cache can contain themed bytes.
+        // A missing backup must not be recreated from those bytes.
+        guard previouslyAppliedPaths()?.contains(targetPath) == false else { return false }
         let original = fileAccess.read(targetPath, 8 * 1024 * 1024)
-        guard let original, !original.isEmpty else { return }
-        try? original.write(to: backupURL, options: .atomic)
+        guard let original, !original.isEmpty else { return false }
+        do {
+            try original.write(to: backupURL, options: .atomic)
+        } catch {
+            return false
+        }
+        return readCompleteBackup(at: backupURL) == original
     }
 
     func hasBackup(targetPath: String) -> Bool {
@@ -218,6 +245,21 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
         let allTargets = currentTargets.filter { hasBackup(targetPath: $0) }
 
+        // A lost backup for an already changed digit cannot disappear from
+        // Restore's work list and make the remaining digits look complete.
+        let cachePrefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
+        guard let appliedPaths = previouslyAppliedPaths(),
+              appliedPaths.filter({ $0.hasPrefix(cachePrefix) }).allSatisfy({
+                  currentTargets.contains($0) && hasBackup(targetPath: $0)
+              }) else {
+            throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
+                NSLocalizedDescriptionKey: EagleLocalization.text(
+                    en: "An original digit backup is missing or unreadable. No digits were changed.",
+                    es: "Falta una copia original o no se puede leer. No se cambió ningún número."
+                )
+            ])
+        }
+
         guard !allTargets.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 5, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
@@ -277,7 +319,14 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        backupIfNeeded(targetPath: targetPath)
+        guard backupIfNeeded(targetPath: targetPath) else {
+            throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
+                NSLocalizedDescriptionKey: EagleLocalization.text(
+                    en: "The original digit backup is missing or unreadable.",
+                    es: "La copia del número original falta o no se puede leer."
+                )
+            ])
+        }
         guard let original = originalDataIfAvailable(targetPath: targetPath),
               !original.isEmpty, original.count <= 8 * 1024 * 1024 else {
             throw NSError(
@@ -288,6 +337,14 @@ final class EaglePasscodeThemeManager: ObservableObject {
                     es: "No se pudo guardar el número original."
                 )]
             )
+        }
+        guard markOriginalRequired(targetPath) else {
+            throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
+                NSLocalizedDescriptionKey: EagleLocalization.text(
+                    en: "The original digit backup is missing or unreadable.",
+                    es: "La copia del número original falta o no se puede leer."
+                )
+            ])
         }
         // Roll back to the current theme on failure, while keeping the original
         // digit backup available for an explicit Restore.

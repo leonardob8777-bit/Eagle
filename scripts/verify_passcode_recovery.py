@@ -24,6 +24,8 @@ protocol ObservableObject {}
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let passcodeBackupDir = rootURL.appendingPathComponent("backups")
 let legacyPasscodeBackupDir = rootURL.appendingPathComponent("legacy")
+let defaultsDomain = "eagle-passcode-recovery-\(UUID().uuidString)"
+let testDefaults = UserDefaults(suiteName: defaultsDomain)!
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 final class EagleAccessManager {
     static let shared = EagleAccessManager()
@@ -53,7 +55,7 @@ manager = block("final class EaglePasscodeThemeManager").replace("@Published ", 
 manager = manager.replace(
     "static let shared = EaglePasscodeThemeManager()",
     "static let shared = EaglePasscodeThemeManager(backupLocations: EaglePasscodeBackupLocations("
-    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir))",
+    "currentDirectory: passcodeBackupDir, legacyDirectory: legacyPasscodeBackupDir), defaults: testDefaults)",
 )
 swift += manager
 swift += r'''
@@ -178,6 +180,9 @@ precondition(manager.originalDataIfAvailable(targetPath: failing.path) == nil)
 mustThrow { try manager.restoreBackup(targetPath: failing.path) }
 precondition(native.writes == before)
 try fm.removeItem(at: badBackup)
+// The new receipt rule must keep later Restore blocked until the original
+// backup is repaired; this fixture repairs it before testing legacy paths.
+try Data("original-5".utf8).write(to: badBackup)
 let empty = rootURL.appendingPathComponent("empty-cache")
 try fm.createDirectory(at: empty, withIntermediateDirectories: true)
 mustThrow { try manager.restoreAll(basePath: empty.path) }
@@ -222,6 +227,7 @@ try manager.restoreAll(basePath: cache.path)
 precondition(try! Data(contentsOf: missingLegacyTarget) == missingLegacyOriginal)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
 print("PASS: all 10 digits, partial rollback, missing/corrupt/unreadable preflight and safe backup reads")
+testDefaults.removePersistentDomain(forName: defaultsDomain)
 '''
 # Swift precondition autoclosures cannot throw.
 swift = swift.replace("precondition(try Data(contentsOf:", "precondition(try! Data(contentsOf:")
