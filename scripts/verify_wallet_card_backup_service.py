@@ -89,6 +89,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(first == .created, "First backup reports success")
         let firstBackup = try Data(contentsOf: backup)
         require(firstBackup == original, "First backup preserves original bytes")
+        require((defaults.stringArray(forKey: "eagle.wallet.invalidBackups") ?? []).contains(backup.path),
+                "A new backup keeps its receipt-required marker")
         require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
                 "A confirmed backup remains usable for restoration")
         require(manager.reads.isEmpty && manager.writes.isEmpty, "Local backup avoids VFS")
@@ -101,10 +103,8 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "A malformed receipt fails closed")
         try receiptBytes.write(to: receiptURL)
         try Data([4, 5]).write(to: source)
-        // A process may stop after a full backup was verified but before the
-        // final UserDefaults marker update reaches disk. The prior receipt is
-        // enough to recover the exact original bytes, even after an edit.
-        defaults.set([backup.path], forKey: "eagle.wallet.invalidBackups")
+        // A new backup keeps the marker, so a relaunched service must recover
+        // the exact original through its prior receipt, even after an edit.
         let completedAfterCrash = EagleWalletCardBackupService(
             files: files, defaults: UserDefaults(suiteName: domain)!, receiptRoot: receiptRoot
         )
@@ -112,7 +112,6 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "Complete pending backup is recoverable from its prior receipt")
         require(completedAfterCrash.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 4096) == .existing,
                 "A complete pending backup does not permanently block Card")
-        defaults.set([], forKey: "eagle.wallet.invalidBackups")
         let existing = service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 16 * 1024 * 1024)
         require(existing == .existing, "Existing backup reports preserved state")
         let savedAfterChange = try Data(contentsOf: backup)
@@ -125,6 +124,14 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         try original.write(to: backup)
         require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
                 "Restoring exact original bytes restores backup availability")
+        try FileManager.default.removeItem(at: receiptURL)
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == nil,
+                "A new backup with a lost receipt must not fall back to legacy trust")
+        require(service.saveIfMissing(source: source.path, backup: backup.path, maximumSize: 4096) == .failed,
+                "A lost receipt blocks later edits until exact evidence is recovered")
+        try receiptBytes.write(to: receiptURL)
+        require(service.readVerifiedBackup(path: backup.path, maximumSize: 4096) == original,
+                "Returning the exact receipt restores backup availability")
         let lostBackup = root.appendingPathComponent("lost-original.backup")
         require(service.saveIfMissing(source: source.path, backup: lostBackup.path, maximumSize: 4096) == .created,
                 "Separate original is backed up")
@@ -234,7 +241,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
             require(service.saveIfMissing(source: source.path, backup: partial.path, maximumSize: 4096) == .created,
                     "A later attempt with no backup can create and verify a complete copy")
             require(retry.readVerifiedBackup(path: partial.path, maximumSize: 4096) == Data([4, 5]),
-                    "Successful retry clears the pending marker")
+                    "Successful retry verifies exact bytes through its receipt")
         }
         let legacyPending = root.appendingPathComponent("legacy-pending.backup")
         try original.write(to: legacyPending)

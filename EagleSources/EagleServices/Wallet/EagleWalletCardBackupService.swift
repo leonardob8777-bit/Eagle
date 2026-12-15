@@ -73,9 +73,9 @@ struct EagleWalletCardBackupService {
         return .valid(receipt)
     }
 
-    /// Commit the expected original bytes before any write into Wallet. The
-    /// receipt remains after success so an interrupted UserDefaults update
-    /// cannot turn a partial backup into a trusted legacy backup.
+    /// Publish the expected original bytes before any write into Wallet. The
+    /// atomic receipt is checked again before the backup write begins. A
+    /// process crash cannot interrupt the two writes in the opposite order.
     private func persistReceipt(_ data: Data, for backup: String) -> Bool {
         do {
             try fileManager.createDirectory(
@@ -102,18 +102,6 @@ struct EagleWalletCardBackupService {
             guard encoded.count <= Self.maximumReceiptBytes else { return false }
             let url = receiptURL(for: backup)
             try encoded.write(to: url, options: .atomic)
-            let descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
-            guard descriptor >= 0 else { return false }
-            let fileSynced = Darwin.fsync(descriptor) == 0
-            _ = Darwin.close(descriptor)
-            guard fileSynced else { return false }
-            let directory = Darwin.open(
-                receiptRoot.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY
-            )
-            guard directory >= 0 else { return false }
-            let directorySynced = Darwin.fsync(directory) == 0
-            _ = Darwin.close(directory)
-            guard directorySynced else { return false }
             if case .valid(let saved) = receiptState(for: backup) {
                 return saved == receipt
             }
@@ -121,9 +109,9 @@ struct EagleWalletCardBackupService {
         return false
     }
 
-    private func mark(_ backup: String, invalid: Bool) {
+    private func markReceiptRequired(_ backup: String) {
         var paths = Set(defaults.stringArray(forKey: Self.invalidBackupsKey) ?? [])
-        if invalid { paths.insert(backup) } else { paths.remove(backup) }
+        paths.insert(backup)
         defaults.set(Array(paths).sorted(), forKey: Self.invalidBackupsKey)
     }
 
@@ -169,16 +157,16 @@ struct EagleWalletCardBackupService {
             return readVerifiedBackup(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
         }
         guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize) else { return .failed }
-        // The receipt must be durable before the backup can be written. The
-        // UserDefaults marker is retained for older backups without receipts.
+        // The receipt must be published before the backup can be written. Keep
+        // the marker afterward: if the receipt later disappears, the new
+        // backup must not be mistaken for an unreceipted legacy backup.
         guard persistReceipt(data, for: backup) else { return .failed }
-        mark(backup, invalid: true)
+        markReceiptRequired(backup)
         guard files.writePreferLocal(path: backup, data: data),
               files.readCompletePreferLocal(path: backup, maximumSize: maximumSize) == data else {
             discardNewBackup(backup)
             return .failed
         }
-        mark(backup, invalid: false)
         return .created
     }
 }
