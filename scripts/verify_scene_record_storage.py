@@ -40,6 +40,14 @@ assert "let record = try EagleSceneRecordFile.readRecord(at: pendingSceneURL)" i
 assert manager.index("guard persistScenes(next) else { return false }") < manager.index(
     "if activeSceneID == scene.id"
 )
+pending_visibility_marker = "    var hasPendingPreparation: Bool {"
+pending_start = manager.index(pending_visibility_marker)
+pending_cursor = manager.index("{", pending_start) + 1
+pending_depth = 1
+while pending_depth:
+    pending_depth += (manager[pending_cursor] == "{") - (manager[pending_cursor] == "}")
+    pending_cursor += 1
+pending_visibility = manager[pending_start:pending_cursor]
 capsule_import = SOURCE.split("    private func importCapsule(_ result:", 1)[1].split("\n}\n", 1)[0]
 assert capsule_import.index("guard scenes.save(scene) else {") < capsule_import.index(
     "was verified and added to Your Scenes"
@@ -55,6 +63,17 @@ func require(_ condition: Bool, _ message: String) {
 func rejects(_ body: () throws -> Void) -> Bool {
     do { try body(); return false } catch { return true }
 }
+struct PendingVisibility {
+    var pendingScene: String?
+    var pendingBlocked: Bool
+__PENDING_VISIBILITY__
+}
+require(!PendingVisibility(pendingScene: nil, pendingBlocked: false).hasPendingPreparation,
+        "absent Pending showed Prepare")
+require(PendingVisibility(pendingScene: "ready", pendingBlocked: false).hasPendingPreparation,
+        "valid Pending hid Prepare")
+require(!PendingVisibility(pendingScene: "stale", pendingBlocked: true).hasPendingPreparation,
+        "blocked stale Pending showed Prepare")
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 if CommandLine.arguments.count == 4 && CommandLine.arguments[2] == "replace" {
     try Data("first valid Scene".utf8).write(
@@ -168,13 +187,14 @@ try EagleSceneRecordFile.removeIfPresent(at: record, expected: mutatedStamp)
 require(!fm.fileExists(atPath: record.path), "verified removal left record")
 try EagleSceneRecordFile.removeIfPresent(at: record, expected: nil)
 require(fm.fileExists(atPath: neighbor.path), "neighbor removed during cleanup")
-print("PASS: Scene startup legacy/corrupt/empty, bounded write, sparse, symlink, FIFO, cross-process replacement, mutation, cleanup")
+print("PASS: Scene startup legacy/corrupt/empty, Pending visibility, bounded write, sparse, symlink, FIFO, cross-process replacement, mutation, cleanup")
 '''
 
 with tempfile.TemporaryDirectory(prefix="eagle-scene-record-") as directory:
     work = Path(directory)
     source = work / "main.swift"
-    source.write_text("import Darwin\nimport Foundation\n" + record_file + "\n" + fixture)
+    source.write_text("import Darwin\nimport Foundation\n" + record_file + "\n" +
+                      fixture.replace("__PENDING_VISIBILITY__", pending_visibility))
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",

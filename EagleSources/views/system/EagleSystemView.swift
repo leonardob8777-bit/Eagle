@@ -1752,7 +1752,7 @@ final class EagleSceneManager: ObservableObject {
     }
 
     var hasPendingPreparation: Bool {
-        pendingScene != nil
+        pendingScene != nil && !pendingBlocked
     }
 
     @discardableResult
