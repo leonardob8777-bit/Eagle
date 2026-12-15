@@ -40,8 +40,10 @@ static bool swap_on_write;
 static bool swap_symlink;
 static bool zero_vnode;
 static bool zero_fsnode;
+static bool simulate_mode_mutation;
 static int swaps;
 static int kernel_writes;
+static uint16_t written_mode;
 
 uint64_t ds_get_our_proc(void) { return 0x1000; }
 bool islcruntime(void) { return false; }
@@ -77,6 +79,8 @@ void ds_kwrite32(uint64_t address, uint32_t value) {
 void ds_kwrite16(uint64_t address, uint16_t value) {
     assert(address >= 0x6000 && value <= UINT16_MAX);
     kernel_writes++;
+    written_mode = value;
+    if (simulate_mode_mutation) assert(chmod(selected, value & 07777) == 0);
     swap_path_once();
 }
 
@@ -100,7 +104,7 @@ int main(int argc, char **argv) {
         printf("RESULT:%d\n", apfs_own(selected, 501, 501));
         return 0;
     }
-    if (strcmp(scenario, "directory") == 0) {
+    if (strcmp(scenario, "directory") == 0 || strcmp(scenario, "chmod-directory") == 0) {
         assert(mkdir(selected, 0700) == 0);
     } else if (strcmp(scenario, "symlink") == 0 || strcmp(scenario, "swap-symlink") == 0) {
         create_regular(replacement);
@@ -119,8 +123,13 @@ int main(int argc, char **argv) {
     if (strncmp(scenario, "swap-", 5) == 0) swap_on_write = true;
     if (strcmp(scenario, "zero-vnode-owner") == 0) zero_vnode = true;
     if (strcmp(scenario, "zero-fsnode-mode") == 0) zero_fsnode = true;
+    if (strncmp(scenario, "chmod-", 6) == 0) simulate_mode_mutation = true;
     int result;
-    if (strcmp(scenario, "swap-mode") == 0 || strcmp(scenario, "mode") == 0) {
+    if (simulate_mode_mutation) {
+        mode_t requested = strcmp(scenario, "chmod-wrong-type") == 0
+            ? (S_IFDIR | 0755) : 0755;
+        result = apfs_mod(selected, requested);
+    } else if (strcmp(scenario, "swap-mode") == 0 || strcmp(scenario, "mode") == 0) {
         result = apfs_mod(selected, before.st_mode);
     } else {
         result = apfs_own(selected, before.st_uid, before.st_gid);
@@ -133,7 +142,7 @@ int main(int argc, char **argv) {
         else assert(old.st_ino == before.st_ino);
     }
     if (zero_vnode || zero_fsnode) assert(result == -1 && kernel_writes == 0);
-    printf("RESULT:%d\n", result);
+    printf("WRITES:%d\nMODE_WRITE:%u\nRESULT:%d\n", kernel_writes, written_mode, result);
     return 0;
 }
 '''
@@ -154,15 +163,30 @@ def compile_binary(source: str, work: Path, label: str) -> Path:
     return binary
 
 
-def result(binary: Path, scenario: str, work: Path, timeout=5) -> int:
+def run_case(binary: Path, scenario: str, work: Path, timeout=5) -> str:
     directory = work / f"{binary.name}-{scenario}"
     directory.mkdir()
     completed = subprocess.run(
         [str(binary), scenario, str(directory)], capture_output=True, text=True, timeout=timeout, check=True
     )
+    return completed.stdout
+
+
+def result(binary: Path, scenario: str, work: Path, timeout=5) -> int:
+    output = run_case(binary, scenario, work, timeout)
     marker = "RESULT:"
-    assert marker in completed.stdout, completed.stdout
-    return int(completed.stdout.split(marker)[-1].strip())
+    assert marker in output, output
+    return int(output.split(marker)[-1].strip())
+
+
+def mode_result(binary: Path, scenario: str, work: Path) -> tuple[int, int, int]:
+    output = run_case(binary, scenario, work)
+    fields = {}
+    for line in output.splitlines():
+        for marker in ("WRITES", "MODE_WRITE", "RESULT"):
+            if line.startswith(marker + ":"):
+                fields[marker] = int(line.split(":", 1)[1])
+    return (fields["RESULT"], fields["WRITES"], fields["MODE_WRITE"])
 
 
 with tempfile.TemporaryDirectory(prefix="eagle-apfs-path-identity-") as temporary:
@@ -188,3 +212,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-apfs-path-identity-") as temporar
     for scenario in ("regular", "directory", "symlink", "mode"):
         assert result(current, scenario, work) == 0, scenario
     print("GREEN: FIFO and zero kernel pointers rejected; replaced paths and retargeted symlink rejected; regular, directory and stable symlink preserved")
+
+    assert mode_result(baseline, "chmod-file", work) == (-1, 1, 0o755)
+    assert mode_result(baseline, "chmod-directory", work) == (-1, 1, 0o755)
+    print("RED baseline: permission-only Chmod wrote a mode without file type, then reported failure")
+    assert mode_result(current, "chmod-file", work) == (0, 1, 0o100755)
+    assert mode_result(current, "chmod-directory", work) == (0, 1, 0o40755)
+    assert mode_result(current, "chmod-wrong-type", work)[0:2] == (-1, 0)
+    print("GREEN: Chmod preserves regular/directory type and rejects an explicit mismatched type")
