@@ -75,12 +75,18 @@ private nonisolated final class EagleDarkSwordASLRState: @unchecked Sendable {
     private let lock = NSLock()
 
     func read() -> Bool? {
+        // Keep Prepare from replacing the global KRW transport while ASLR
+        // resolves launchd and reads its flag. The native gate is nonblocking.
+        guard eagle_rc_lease_begin_operation() else { return nil }
+        defer { eagle_rc_lease_end_operation() }
         lock.lock()
         defer { lock.unlock() }
         return getaslrstate() ? aslrstate : nil
     }
 
     func toggle() -> Bool? {
+        guard eagle_rc_lease_begin_operation() else { return nil }
+        defer { eagle_rc_lease_end_operation() }
         lock.lock()
         defer { lock.unlock() }
         return toggleaslr() == 0 ? aslrstate : nil
