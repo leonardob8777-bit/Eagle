@@ -343,6 +343,28 @@ final class CompleteStyleManager: ObservableObject {
     private let activeStyleStorage = EagleActiveStyleStorage(defaults: .standard)
     private let wallpaperPathStorage = EagleStyleWallpaperPathStorage(defaults: .standard)
 
+    @MainActor
+    private struct PasscodeReservation {
+        let token: UUID?
+
+        func release() {
+            if let token { EaglePasscodeOperationGate.shared.end(token) }
+        }
+    }
+
+    private func reservePasscode(if needed: Bool) -> PasscodeReservation? {
+        guard needed else { return PasscodeReservation(token: nil) }
+        guard let token = EaglePasscodeOperationGate.shared.begin() else {
+            lastResult = CompleteStyleRunResult(
+                title: EagleLocalization.text(en: "Passcode", es: "Código"),
+                message: EaglePasscodeOperationGate.busyMessage,
+                components: []
+            )
+            return nil
+        }
+        return PasscodeReservation(token: token)
+    }
+
     private init() {
         let selection = activeStyleStorage.load()
         activePackID = selection.packID
@@ -406,6 +428,9 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard let passcodeReservation = reservePasscode(if: selection.passcodePack != nil) else {
+            return
+        }
 
         isWorking = true
         progress = 0
@@ -413,6 +438,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
+            defer { passcodeReservation.release() }
             var completed = 0
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
@@ -655,6 +681,9 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard let passcodeReservation = reservePasscode(if: selection.passcodeImages != nil) else {
+            return
+        }
 
         isWorking = true
         progress = 0
@@ -662,6 +691,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
+            defer { passcodeReservation.release() }
             var completed = 0
             var results: [CompleteStyleComponentResult] = []
             var installedWallpaperPaths: [String] = []
@@ -912,6 +942,9 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard let passcodeReservation = reservePasscode(
+            if: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)
+        ) else { return }
 
         isWorking = true
         progress = 0
@@ -919,6 +952,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
+            defer { passcodeReservation.release() }
             let changed = Set(snapshot.changedComponents)
             var results: [CompleteStyleComponentResult] = []
 
@@ -1061,6 +1095,9 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard let passcodeReservation = reservePasscode(if: !target.passcodeFiles.isEmpty) else {
+            return
+        }
 
         isWorking = true
         progress = 0
@@ -1068,6 +1105,7 @@ final class CompleteStyleManager: ObservableObject {
         lastResult = nil
 
         Task {
+            defer { passcodeReservation.release() }
             var rescue = CompleteStyleUndoSnapshot(
                 createdAt: Date(),
                 previousActiveName: activeStyleName,
@@ -1280,10 +1318,12 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard let passcodeReservation = reservePasscode(if: true) else { return }
 
         do {
             try CompleteStyleRecoveryReads.validate()
         } catch {
+            passcodeReservation.release()
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
                 message: error.localizedDescription,
@@ -1297,6 +1337,7 @@ final class CompleteStyleManager: ObservableObject {
         stage = EagleLocalization.text(en: "Restoring originals", es: "Restaurando originales")
 
         Task {
+            defer { passcodeReservation.release() }
             var results: [CompleteStyleComponentResult] = []
 
             do {

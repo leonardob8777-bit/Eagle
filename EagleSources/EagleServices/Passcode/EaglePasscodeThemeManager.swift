@@ -2,6 +2,38 @@ import Foundation
 import Combine
 import Darwin
 
+/// Reserves the Passcode cache across snapshots, downloads, writes and rollback.
+/// Callers acquire and release on the main actor before starting background work.
+@MainActor
+final class EaglePasscodeOperationGate {
+    static let shared = EaglePasscodeOperationGate()
+
+    private var activeToken: UUID?
+
+    private init() {}
+
+    var isBusy: Bool { activeToken != nil }
+
+    func begin() -> UUID? {
+        guard activeToken == nil else { return nil }
+        let token = UUID()
+        activeToken = token
+        return token
+    }
+
+    func end(_ token: UUID) {
+        guard activeToken == token else { return }
+        activeToken = nil
+    }
+
+    static var busyMessage: String {
+        EagleLocalization.text(
+            en: "Another passcode change is in progress. Wait for it to finish and try again.",
+            es: "Hay otro cambio del código en curso. Espera a que termine e inténtalo de nuevo."
+        )
+    }
+}
+
 final class EaglePasscodeThemeManager: ObservableObject {
     static let shared = EaglePasscodeThemeManager()
 

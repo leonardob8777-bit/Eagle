@@ -448,15 +448,28 @@ struct PasscodeView: View {
             showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
             return
         }
+        guard let passcodeToken = EaglePasscodeOperationGate.shared.begin() else {
+            showStatus(EaglePasscodeOperationGate.busyMessage, failed: true, keepVisible: true)
+            return
+        }
 
         let keysToApply = selectedKeys
         processing = true
         statusMessage = ""
+        passcodeThemeManager.isApplying = true
+        passcodeThemeManager.progress = 0
+        passcodeThemeManager.message = EagleLocalization.text(en: "Preparing style…", es: "Preparando estilo…")
 
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+            defer {
                 DispatchQueue.main.async {
                     processing = false
+                    passcodeThemeManager.isApplying = false
+                    EaglePasscodeOperationGate.shared.end(passcodeToken)
+                }
+            }
+            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+                DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
@@ -464,7 +477,6 @@ struct PasscodeView: View {
 
             guard let targets = EaglePasscodeTargets.discover(at: basePath) else {
                 DispatchQueue.main.async {
-                    processing = false
                     showStatus(EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales."), failed: true, keepVisible: true)
                 }
                 return
@@ -474,19 +486,6 @@ struct PasscodeView: View {
             var successCount = 0
             var failCount = 0
             var errors: [String] = []
-
-            DispatchQueue.main.async {
-                passcodeThemeManager.isApplying = true
-                passcodeThemeManager.progress = 0
-                passcodeThemeManager.message = EagleLocalization.text(en: "Preparing style…", es: "Preparando estilo…")
-            }
-
-            defer {
-                DispatchQueue.main.async {
-                    processing = false
-                    passcodeThemeManager.isApplying = false
-                }
-            }
 
             for (index, item) in keysToApply.enumerated() {
                 autoreleasepool {
@@ -543,13 +542,26 @@ struct PasscodeView: View {
             showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
             return
         }
+        guard let passcodeToken = EaglePasscodeOperationGate.shared.begin() else {
+            showStatus(EaglePasscodeOperationGate.busyMessage, failed: true, keepVisible: true)
+            return
+        }
         processing = true
         statusMessage = ""
+        passcodeThemeManager.isApplying = true
+        passcodeThemeManager.progress = 0
+        passcodeThemeManager.message = EagleLocalization.text(en: "Restore original digits", es: "Restaurar números originales")
 
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+            defer {
                 DispatchQueue.main.async {
                     processing = false
+                    passcodeThemeManager.isApplying = false
+                    EaglePasscodeOperationGate.shared.end(passcodeToken)
+                }
+            }
+            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+                DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
@@ -560,14 +572,13 @@ struct PasscodeView: View {
                     access.record(msg)
                 }
                 DispatchQueue.main.async {
-                    processing = false
+                    passcodeThemeManager.progress = 1
                     selectedKeys.removeAll()
                     loadedStyleName = nil
                     showStatus(EagleLocalization.text(en: "The original digits were restored.", es: "Se restauraron los números originales."), keepVisible: true)
                 }
             } catch {
                 DispatchQueue.main.async {
-                    processing = false
                     showStatus(failureMessage(error), failed: true, keepVisible: true)
                 }
             }
