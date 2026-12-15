@@ -1529,6 +1529,7 @@ nonisolated enum EagleVietnameseText {
         "System effect": "Hiệu ứng hệ thống",
         "Your photo or video is saved in Eagle. Applying custom media to the system still needs native verification. Existing Gallery styles and Restore remain on the previous screen.": "Ảnh hoặc video đã được lưu trong Eagle. Việc áp dụng nội dung riêng lên hệ thống vẫn cần xác minh gốc. Các kiểu Thư viện và chức năng Khôi phục hiện có vẫn ở màn hình trước.",
         "Your media": "Tệp của bạn",
+        "Your media library could not be loaded. Eagle has not reset it.": "Không thể tải thư viện phương tiện của bạn. Eagle chưa đặt lại thư viện.",
         "Adjust preview": "Điều chỉnh bản xem trước",
         "Crop": "Cắt ảnh",
         "Fit": "Vừa khung",

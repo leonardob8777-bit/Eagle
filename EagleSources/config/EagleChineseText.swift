@@ -1491,6 +1491,7 @@ nonisolated enum EagleChineseText {
         "System effect": "系统效果",
         "Your photo or video is saved in Eagle. Applying custom media to the system still needs native verification. Existing Gallery styles and Restore remain on the previous screen.": "照片或视频已保存在 Eagle 中。将自定义媒体应用到系统仍需原生验证。现有图库样式和恢复功能仍在上一屏幕。",
         "Your media": "你的媒体",
+        "Your media library could not be loaded. Eagle has not reset it.": "无法加载你的媒体资料库。Eagle 未重置资料库。",
         "Adjust preview": "调整预览",
         "Crop": "裁剪",
         "Fit": "适应",

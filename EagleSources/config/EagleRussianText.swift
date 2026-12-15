@@ -1469,6 +1469,7 @@ nonisolated enum EagleRussianText {
         "System effect": "Системный эффект",
         "Your photo or video is saved in Eagle. Applying custom media to the system still needs native verification. Existing Gallery styles and Restore remain on the previous screen.": "Фото или видео сохранено в Eagle. Применение своего медиа к системе ещё требует нативной проверки. Существующие стили Галереи и восстановление доступны на предыдущем экране.",
         "Your media": "Ваши файлы",
+        "Your media library could not be loaded. Eagle has not reset it.": "Не удалось загрузить вашу медиатеку. Eagle её не сбросил.",
         "Adjust preview": "Настроить предпросмотр",
         "Crop": "Обрезка",
         "Fit": "Вписать",

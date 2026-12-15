@@ -81,7 +81,7 @@ struct EagleCustomMediaView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(EaglePressableStyle(kind: .card))
-                .disabled(importing || applying)
+                .disabled(importing || applying || library.loadError != nil)
                 .accessibilityIdentifier("eagle-custom-media-import")
 
                 if importing {
@@ -90,6 +90,10 @@ struct EagleCustomMediaView: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, -14)
                         .padding(.horizontal, 4)
+                }
+
+                if library.loadError != nil {
+                    libraryRecoveryCard
                 }
 
                 if let status {
@@ -236,6 +240,38 @@ struct EagleCustomMediaView: View {
             .eagleBackdropText()
     }
 
+    private var libraryRecoveryCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(
+                EagleLocalization.text(
+                    en: "Your media library could not be loaded. Eagle has not reset it.",
+                    es: "No se pudo cargar tu biblioteca de medios. Eagle no la ha restablecido."
+                ),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.orange)
+
+            Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
+                do {
+                    try library.reload()
+                    status = nil
+                    statusSucceeded = nil
+                    synchronizeSelection()
+                } catch {
+                    // The visible library error remains until a successful read.
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(importing || applying)
+            .accessibilityIdentifier("eagle-custom-media-retry")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .eagleCustomMediaCard(cornerRadius: 20)
+        .accessibilityIdentifier("eagle-custom-media-library-error")
+    }
+
     private var activeKey: String {
         surface == .island ? "eagle.customMedia.activeIslandID" : "eagle.customMedia.activeDockID"
     }
@@ -268,7 +304,8 @@ struct EagleCustomMediaView: View {
                 }
                 // Eagle's own Apply look, as on every other Apply screen.
                 .buttonStyle(EagleApplyButtonStyle(busy: applying))
-                .disabled(selectedAsset == nil || applying || importing || !systemEffectOSSupported)
+                .disabled(selectedAsset == nil || applying || importing ||
+                          library.loadError != nil || !systemEffectOSSupported)
                 .accessibilityIdentifier("eagle-custom-media-apply")
 
                 Button { restoreOriginal() } label: {
@@ -341,7 +378,8 @@ struct EagleCustomMediaView: View {
     }
 
     private func applySelected() {
-        guard let asset = selectedAsset, !applying, !importing else { return }
+        guard let asset = selectedAsset, !applying, !importing,
+              library.loadError == nil else { return }
         do {
             try library.updateEdit(id: asset.id, edit: draftEdit)
         } catch {
@@ -604,6 +642,10 @@ struct EagleCustomMediaView: View {
     }
 
     private func importSelection(_ item: PhotosPickerItem) async {
+        guard library.loadError == nil else {
+            pickerSelection = nil
+            return
+        }
         importing = true
         status = nil
         statusSucceeded = nil
