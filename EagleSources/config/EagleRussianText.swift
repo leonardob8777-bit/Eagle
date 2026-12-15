@@ -1193,6 +1193,7 @@ nonisolated enum EagleRussianText {
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "Проверяются две основные записи launchd. Чтобы изменения вступили в силу, нужна перезагрузка.",
         "This wallpaper already exists, but its current copy is invalid.": "Эти обои уже есть, но их текущая копия повреждена.",
         "This wallpaper package does not have a compatible structure.": "У этого пакета обоев несовместимая структура.",
+        "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "В этом пакете обоев более 4096 файлов или папок. Выберите пакет поменьше.",
         "This wallpaper requires iOS 26 because of the animations it uses.": "Для этих обоев нужна iOS 26 из-за используемых анимаций.",
         "This wallpaper was already installed": "Эти обои уже были установлены",
         "Three parts. One identity.": "Три части. Одна индивидуальность.",

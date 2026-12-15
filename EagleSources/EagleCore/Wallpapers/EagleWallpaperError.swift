@@ -7,6 +7,7 @@ nonisolated enum EagleWallpaperError: LocalizedError {
     case packageIntegrity
     case noDescriptors
     case tooManyDescriptors
+    case tooManyArchiveEntries
     case prepareRequiredForMultipleWallpapers
     case restoreUnverified
     case requiresIOS(Int)
@@ -43,6 +44,11 @@ nonisolated enum EagleWallpaperError: LocalizedError {
             return EagleLocalization.text(
                 en: "This package contains too many wallpapers for one installation.",
                 es: "El paquete contiene demasiados fondos para una sola instalación."
+            )
+        case .tooManyArchiveEntries:
+            return EagleLocalization.text(
+                en: "This wallpaper package has more than 4096 files or folders. Choose a smaller package.",
+                es: "Este paquete de fondos contiene más de 4096 archivos o carpetas. Elige uno más pequeño."
             )
         case .prepareRequiredForMultipleWallpapers:
             return EagleLocalization.text(

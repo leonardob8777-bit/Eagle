@@ -1215,6 +1215,7 @@ nonisolated enum EagleChineseText {
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "此操作验证两个主要 launchd 条目，需重启后才会生效。",
         "This wallpaper already exists, but its current copy is invalid.": "该壁纸已存在，但当前副本无效。",
         "This wallpaper package does not have a compatible structure.": "此壁纸包的结构不兼容。",
+        "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "此壁纸包包含超过 4096 个文件或文件夹。请选择较小的包。",
         "This wallpaper requires iOS 26 because of the animations it uses.": "由于使用了特定动画，此壁纸需要 iOS 26。",
         "This wallpaper was already installed": "该壁纸已安装",
         "Three parts. One identity.": "三个部分，一个身份。",

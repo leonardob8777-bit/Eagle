@@ -148,6 +148,45 @@ nonisolated struct EagleDarkSwordPosterBoardAccess: EaglePosterBoardAccess {
             fatalError("Accepted too many descriptors")
         } catch EagleWallpaperError.tooManyDescriptors {}
         precondition(limited.calls.isEmpty)
-        print("PASS: access denial, write-only batch gate, descriptor limit, selective rollback reporting and cleanup")
+
+        EagleLocalization.chineseText = EagleChineseText.translate
+        EagleLocalization.russianText = EagleRussianText.translate
+        EagleLocalization.vietnameseText = EagleVietnameseText.translate
+        let savedLanguage = UserDefaults.standard.object(forKey: EagleLanguage.storageKey)
+        defer {
+            if let savedLanguage {
+                UserDefaults.standard.set(savedLanguage, forKey: EagleLanguage.storageKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: EagleLanguage.storageKey)
+            }
+        }
+        let tooManyEntries = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3]))
+        let messages: [(EagleLanguage, String)] = [
+            (.english, "This wallpaper package has more than 4096 files or folders. Choose a smaller package."),
+            (.spanish, "Este paquete de fondos contiene más de 4096 archivos o carpetas. Elige uno más pequeño."),
+            (.chinese, "此壁纸包包含超过 4096 个文件或文件夹。请选择较小的包。"),
+            (.russian, "В этом пакете обоев более 4096 файлов или папок. Выберите пакет поменьше."),
+            (.vietnamese, "Gói hình nền này có hơn 4096 tệp hoặc thư mục. Hãy chọn gói nhỏ hơn.")
+        ]
+        for (language, expected) in messages {
+            UserDefaults.standard.set(language.rawValue, forKey: EagleLanguage.storageKey)
+            let early = RecordingPosterBoard()
+            do {
+                _ = try TendiesInstaller.install(data: tooManyEntries, engine: early)
+                fatalError("Accepted too many ZIP entries")
+            } catch EagleWallpaperError.tooManyArchiveEntries {
+                precondition(EagleWallpaperError.tooManyArchiveEntries.localizedDescription == expected)
+            }
+            precondition(early.calls.isEmpty, "Archive limit must fail before engine access")
+        }
+        let malformed = RecordingPosterBoard()
+        do {
+            _ = try TendiesInstaller.install(data: Data("not a ZIP".utf8), engine: malformed)
+            fatalError("Accepted malformed ZIP")
+        } catch ZipError.corruptArchive(let reason) {
+            precondition(reason != "ZIP entry count exceeds the import limit")
+        }
+        precondition(malformed.calls.isEmpty)
+        print("PASS: access denial, batch/descriptor limits, selective rollback, early ZIP entry limit, five localized errors and other ZIP errors")
     }
 }

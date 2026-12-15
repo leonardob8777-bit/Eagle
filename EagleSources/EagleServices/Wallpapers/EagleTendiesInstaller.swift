@@ -69,6 +69,9 @@ nonisolated enum TendiesInstaller {
                     throw error
                 }
             }
+        } catch ZipError.corruptArchive(let message)
+            where message == "ZIP entry count exceeds the import limit" {
+            throw EagleWallpaperError.tooManyArchiveEntries
         } catch let error as EagleTendiesPackageError {
             switch error {
             case .invalidPackage: throw EagleWallpaperError.invalidPackage

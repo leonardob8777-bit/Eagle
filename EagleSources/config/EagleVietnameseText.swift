@@ -1191,6 +1191,7 @@ nonisolated enum EagleVietnameseText {
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "Thao tác này xác minh hai mục launchd chính. Cần khởi động lại để thay đổi có hiệu lực.",
         "This wallpaper already exists, but its current copy is invalid.": "Hình nền này đã có, nhưng bản hiện tại không hợp lệ.",
         "This wallpaper package does not have a compatible structure.": "Gói hình nền này có cấu trúc không tương thích.",
+        "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "Gói hình nền này có hơn 4096 tệp hoặc thư mục. Hãy chọn gói nhỏ hơn.",
         "This wallpaper requires iOS 26 because of the animations it uses.": "Hình nền này cần iOS 26 vì các hiệu ứng chuyển động nó dùng.",
         "This wallpaper was already installed": "Hình nền này đã được cài",
         "Three parts. One identity.": "Ba phần. Một bản sắc.",
