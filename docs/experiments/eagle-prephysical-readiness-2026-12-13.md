@@ -1130,6 +1130,50 @@ Persisten sustituciones de ruta entre comprobación y uso, un posible temporal
 tras un cierre abrupto y latencia física sin medir al copiar y validar hasta
 64 MiB en MainActor.
 
+## Cierre de la suite de integración del 15 de diciembre
+
+En la base `67cf41f6`, `verify_release_suite.py` registró **382/397** controles
+aprobados, 15 fallidos y ocho exclusiones explícitas en
+`build/release-95-checks/results.json`. Ocho fallos tenían correcciones
+concretas, integradas entre `9ff2cef6` y `efe90c02`. La reserva de lectura del
+explorador VFS pasó al módulo Core para que ese módulo compile por separado.
+Los otros siete controles se corrigieron en sus verificadores: los fixtures de
+OTA/Screen Time comprueban la limpieza también tras una lectura remota
+incierta; el inventario nativo registra las llamadas de comprobación de
+preparación APFS ya revisadas; la navegación de prueba de Dock recorre sus 428
+estilos con trabajo acotado; los dos hosts de lectura de archivos modelan los
+callbacks nuevos del motor seleccionado; y los pins de barra de estado y
+fuentes incluyen solo los dos cambios posteriores revisados del manager para
+lecturas VFS. Estos ajustes de fixtures no abren una ruta de Apply ni cambian
+las matrices de compatibilidad.
+
+Los siete fallos restantes llegaron a `simctl bootstatus` al iniciar
+simuladores iOS 26.5 y agotaron su espera antes de ejecutar la comprobación de
+animación Dock, frame UIKit Dock, Store Dock, servicios de galería, paquete
+Island, constructor de fondos o compartir fondos. La causa del bloqueo al
+arrancar el simulador no está determinada; esos siete controles siguen
+**sin resultado funcional** en esta pasada. Los logs de CoreSimulator por sí
+solos no prueban la causa. La suite completa todavía no se ha repetido sobre
+la combinación final. Las comprobaciones locales, los builds y los tests de
+simulador anteriores no sustituyen Prepare, Apply ni Restore en un iPhone real;
+esta revisión no declara compatibilidad de efectos en iOS 26 ni independencia
+nativa total.
+
+En la combinación final `efe90c02`, las ocho comprobaciones corregidas pasaron
+por separado: módulo Core Debug y Release (137 fuentes Core y 74 adapters
+aislables), limpieza remota auxiliar, filtros Dock, inventario nativo, barra de
+estado, destinos de fuentes y los dos lectores de archivos. También pasaron
+las comprobaciones de bindings de lectura, portapapeles y directorios. El
+build completo Release para iPhoneOS terminó correctamente con ejecutable
+`arm64e` y `libxpf.dylib`; no se generó IPA. Al repetir una de las siete
+comprobaciones de simulador (`verify_eagle_dock_frame_uikit.py`), las
+validaciones UIKit previas pasaron, pero el nuevo simulador temporal iOS 26.5
+permaneció en BackBoard durante tres esperas de 55 s y se eliminó al salir.
+Su estado «Booted» previo a la limpieza quedó en
+`/private/tmp/eagle-dock-frame-sim-state.txt`, con el log de repetición en
+`/private/tmp/eagle-dock-frame-sim-retry.log`. Las otras seis no se repitieron
+en esta combinación porque el bloqueo de arranque sigue sin resolverse.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
