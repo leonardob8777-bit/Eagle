@@ -1220,6 +1220,55 @@ El build completo Release iPhoneOS sin firma terminó con código cero;
 esta ronda. La suite completa no se repitió tras estos cambios; sus seis
 verificadores de simulador aún pendientes no se presentan como aprobados.
 
+## Ronda de integridad y coordinación del 15 de diciembre
+
+`89208f52` hace que Restore Dock devuelva fallo cuando el lookup, la lectura
+de su retorno o el envío de `removeFromSuperview` fallan explícitamente. El
+[fixture de transporte](eagle-dock-restore-readback-2026-12-15.md) conserva
+el Restore idempotente. Una llamada aceptada sin efecto todavía puede dar un
+éxito aparente: no se añadió una lectura recursiva del Dock porque esa ruta
+ya produjo un cuelgue físico. El resultado visual y el estado de la capa base
+siguen pendientes de prueba en dispositivo.
+
+`509a0a46` limita los paquetes Passcode de Styles a 4.096 entradas ZIP,
+128 MiB de expansión declarada y 8 MiB por imagen candidata. También rechaza
+antes de la primera escritura imágenes de más de 8 MiB entregadas por la
+composición. El [fixture de fronteras](eagle-passcode-style-zip-bounds-2026-12-15.md)
+comprueba diez dígitos válidos, ambos lados del límite de entradas y rechazos
+antes de extraer. Los 88 paquetes `.passthm` locales inspeccionados quedan
+dentro de esos límites; la muestra no representa futuros paquetes.
+
+`d5ef05e5` y `8eed47f7` añaden un
+[recibo previo de Wallet](eagle-wallet-card-backup-receipt-2026-12-15.md) para
+las copias originales nuevas de Card. Tamaño y SHA256 comprueban la copia
+aun si queda una marca pendiente tras una interrupción. La marca permanece:
+si desaparece el recibo, la copia nueva no vuelve a la lectura heredada.
+Las copias anteriores sin marca ni recibo conservan su comportamiento. La
+pérdida simultánea de ambos registros sigue sin distinguirse de una copia
+heredada; no se afirma durabilidad ante pérdida de energía ni prueba física
+del VFS de Wallet.
+
+`0d379e79` reserva un token para cada operación que modifica Passcode desde
+su vista o desde Styles. La [prueba de intercalado](eagle-passcode-crossflow-2026-12-15.md)
+rechaza intentos cruzados y verifica que una finalización antigua no libere
+el token actual; Styles sin Passcode sigue disponible. La compuerta no cubre
+otras aplicaciones ni impide que una vista previa lea durante una escritura.
+
+Los fixtures de estas cuatro correcciones, las pruebas de idioma, el flujo
+Swift de Restore Dock y la compilación aislada Debug/Release del módulo Core
+pasaron en la integración. El build completo Release iPhoneOS sin firma
+registró `BUILD SUCCEEDED`, y una repetición incremental terminó con código
+cero. `file` identificó `Eagle.app/Eagle` como Mach-O `arm64e`;
+`verify_no_grabkernel_dependency.py --app` confirmó `libxpf.dylib` y la
+ausencia de `libgrabkernel2.dylib`. Tras integrar la compuerta, el fixture
+de intercalado, la prueba de imagen Passcode excesiva y el verificador de
+vietnamita/chino/ruso volvieron a pasar. No se generó IPA.
+
+El simulador iOS 26.5 temporal siguió detenido en la espera de BackBoard en
+dos modelos y una sonda CLI agotó su plazo de arranque en esta ronda. Los seis
+verificadores de simulador todavía pendientes no se cuentan como aprobados.
+No hay nueva prueba física de Prepare, Apply, Restore ni efectos en iOS 26.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
