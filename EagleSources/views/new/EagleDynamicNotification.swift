@@ -33,7 +33,7 @@ struct EagleDynamicNotice: Identifiable {
     let actionTitle: String?
     let action: (() -> Void)?
     var immediate = false
-    /// The card takes the colour opposite to the app: white over a dark app, black over a light one.
+    /// True while the app is dark; the glass card then uses the dark appearance.
     var lightCard = true
 
     var sourceSymbol: String {
@@ -309,7 +309,7 @@ private struct EagleNoticeCard: View {
             // Reference body (notification-body.tsx): 46 pt avatar disc, accent title, grey message,
             // 27 pt accent symbol, on the card the island's drop turns into. Its parts arrive in a
             // short cascade and leave together.
-            let light = notice.lightCard
+            let light = notice.lightCard // true while the app is dark
             HStack(spacing: 12) {
                 Image(systemName: notice.sourceSymbol)
                     // Same symbol design in every language (textformat is redrawn per language).
@@ -317,8 +317,7 @@ private struct EagleNoticeCard: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(notice.kind.color)
                     .frame(width: 46, height: 46)
-                    .background(light ? Color(red: 0.91, green: 0.914, blue: 0.922) : Color(white: 0.17),
-                                in: Circle())
+                    .background(Color.primary.opacity(0.08), in: Circle())
                     .scaleEffect(shown ? 1 : 0.6)
                     .opacity(shown ? 1 : 0)
                     .animation(entry(0), value: shown)
@@ -335,7 +334,7 @@ private struct EagleNoticeCard: View {
                     Text(notice.message)
                         .font(.system(size: messageSize, weight: .medium))
                         .tracking(-0.2)
-                        .foregroundStyle(light ? Color(red: 0.467, green: 0.471, blue: 0.49) : Color(white: 0.64))
+                        .foregroundStyle(.secondary)
                         .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                         .offset(y: shown ? 0 : 5)
                         .opacity(shown ? 1 : 0)
@@ -351,8 +350,9 @@ private struct EagleNoticeCard: View {
             }
             .padding(.leading, 13).padding(.trailing, 20)
             .frame(width: l.cardWidth, height: l.cardHeight)
-            .background(light ? Color.white : Color.black, in: Capsule())
-            .environment(\.colorScheme, light ? .light : .dark)
+            // The same liquid glass as the tab bar, following the app's own appearance.
+            .eagleGlass(.capsule)
+            .environment(\.colorScheme, light ? .dark : .light)
             // A tap or a swipe up sends the card back into the island early.
             .contentShape(Capsule())
             .onTapGesture { close() }

@@ -44,9 +44,8 @@ struct GalleryFilterBar: View {
             }
         }
         .padding(4)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 17))
-        // Opaque, so the filters read the same over the light top of the backdrop as over the dark.
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+        // Glass dense enough that the filters read the same over the light top of the backdrop as over the dark.
+        .eagleGlass(.rounded(17), shadow: false)
         // The highlight moves to the chosen filter with a quick crossfade instead of jumping.
         .animation(.easeInOut(duration: 0.22), value: selectedID)
     }

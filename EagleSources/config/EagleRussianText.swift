@@ -200,6 +200,7 @@ nonisolated enum EagleRussianText {
         "Now in Russian and Vietnamese": "Теперь на русском и вьетнамском",
         "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.": "Выберите «Русский» или Tiếng Việt в Настройках → «Язык». Теперь Eagle говорит на английском, испанском, китайском, русском и вьетнамском.",
         "Text me": "Напиши мне",
+        "Join the channel": "Вступить в канал",
         "Cleanup required": "Требуется очистка",
         "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.": "Guardian остаётся доступным в канале Stable. Сцены и капсулы появляются только при выборе канала Advanced или Laboratory.",
         "One engine connects all three: every Scene uses Guardian, and every Capsule can contain only a validated Scene recipe.": "Один движок связывает всё: каждая сцена использует Guardian, а каждая капсула может содержать только проверенный рецепт сцены.",

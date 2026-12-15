@@ -336,13 +336,7 @@ struct EagleHeaderBar: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 11)
             .frame(minHeight: 34)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-            }
+            .eagleGlass(.capsule, shadow: false)
         }
         .tint(.primary)
         .accessibilityLabel(EagleLocalization.text(en: "Language", es: "Idioma"))
@@ -361,13 +355,7 @@ struct EagleHeaderBar: View {
                 .foregroundStyle(.primary)
                 .rotationEffect(.degrees(gearTurns * 90))
                 .frame(width: 44, height: 44)
-                .background(
-                    Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Circle()
-                )
-                .overlay {
-                    Circle().strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-                }
+                .eagleGlass(.circle, shadow: false)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(EagleLocalization.text(en: "Settings", es: "Ajustes"))
@@ -425,13 +413,7 @@ struct EagleHeaderBar: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 34)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: Capsule()
-        )
-        .overlay {
-            Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-        }
+        .eagleGlass(.capsule, shadow: false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             isDeviceIdentified

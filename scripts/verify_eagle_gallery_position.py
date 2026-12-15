@@ -39,9 +39,8 @@ def verify_texts(view, core, adapter):
     assert view.count('.buttonStyle(EaglePressableStyle())') == 2
     view = view.replace('.buttonStyle(EaglePressableStyle())', '.buttonStyle(.plain)')
     for before, after in [
-        ('''        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 17))
-        // Opaque, so the filters read the same over the light top of the backdrop as over the dark.
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+        ('''        // Glass dense enough that the filters read the same over the light top of the backdrop as over the dark.
+        .eagleGlass(.rounded(17), shadow: false)
         // The highlight moves to the chosen filter with a quick crossfade instead of jumping.
         .animation(.easeInOut(duration: 0.22), value: selectedID)''', '''        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 17))'''),
         ('    @State private var resetTurns = 0.0\n', ''),

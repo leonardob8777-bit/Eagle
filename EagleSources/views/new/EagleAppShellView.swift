@@ -1,7 +1,7 @@
 import SwiftUI
 import SafariServices
 
-private enum EagleAppSection {
+private enum EagleAppSection: Hashable {
     case access
     case customize
 }
@@ -17,6 +17,12 @@ struct EagleAppShellView: View {
     /// Settings sheet out from under the finger while they were still on screen, freezing the app.
     @State private var languageEpoch = 0
     @State private var languageRebuildPending = false
+    /// Before iOS 26 the system tab bar is a flat strip. There Eagle hides it and floats its own glass
+    /// capsule, drawn like the iOS 26 bar; the tabs themselves stay the same.
+    private let usesFloatingBar = EagleFloatingTabBar.isNeeded
+    @State private var keyboardShown = false
+    /// Room the tab screens leave at the bottom so their last rows clear the floating bar.
+    @State private var floatingBarClearance: CGFloat = 49
 
     private let shellBackground = Color(uiColor: .systemGroupedBackground)
 
@@ -28,6 +34,7 @@ struct EagleAppShellView: View {
                 .id(languageEpoch)
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .access)
                 .environment(\.eagleTabIsCurrent, selectedSection == .access)
+                .modifier(EagleFloatingTabBarRoom(enabled: usesFloatingBar, height: keyboardShown ? 0 : floatingBarClearance))
                 .tabItem {
                     Label(EagleLocalization.text(en: "Access", es: "Acceso"), systemImage: "lock.shield.fill")
                 }
@@ -37,6 +44,7 @@ struct EagleAppShellView: View {
                 .id(languageEpoch)
                 .environment(\.eagleMediaPreviewsEnabled, selectedSection == .customize)
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)
+                .modifier(EagleFloatingTabBarRoom(enabled: usesFloatingBar, height: keyboardShown ? 0 : floatingBarClearance))
                 .tabItem {
                     Label(EagleLocalization.text(en: "Customize", es: "Personalizar"), systemImage: "sparkles")
                 }
@@ -46,6 +54,21 @@ struct EagleAppShellView: View {
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .background(shellBackground.ignoresSafeArea())
+        .overlay {
+            if usesFloatingBar {
+                floatingBar
+            }
+        }
+        // Only Eagle's own on-screen keyboard counts: not a hardware keyboard's small bar or another app's.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard usesFloatingBar else { return }
+            let info = note.userInfo
+            guard (info?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool) ?? true,
+                  let end = info?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let covers = end.height > 120 && end.minY < UIScreen.main.bounds.height - 1
+            guard covers != keyboardShown else { return }
+            withAnimation(.easeOut(duration: 0.2)) { keyboardShown = covers }
+        }
         // A light tick when switching tabs, like a system picker.
         .onChange(of: selectedSection) { _ in UISelectionFeedbackGenerator().selectionChanged() }
         .onChange(of: language) { _ in rebuildTabsWhenSettled() }
@@ -66,6 +89,50 @@ struct EagleAppShellView: View {
                 )
             }
         }
+    }
+
+    /// The glass capsule, low over the home indicator like the iOS 26 bar. Hidden under the keyboard.
+    private var floatingBar: some View {
+        GeometryReader { proxy in
+            // Read from the window: inside this edge-ignoring reader the proxy reports 0, which left the
+            // capsule sitting on the home indicator.
+            let safeBottom = EagleFloatingTabBar.windowSafeBottom
+            let bottomGap = EagleFloatingTabBar.bottomGap(safeBottom: safeBottom)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                if !keyboardShown {
+                    EagleFloatingTabBar(
+                        selection: $selectedSection,
+                        onReselect: { EagleTabBarControllerInset.popSelectedTabToRoot() },
+                        items: [
+                            .init(
+                                section: .access,
+                                title: EagleLocalization.text(en: "Access", es: "Acceso"),
+                                systemImage: "lock.shield.fill"
+                            ),
+                            .init(
+                                section: .customize,
+                                title: EagleLocalization.text(en: "Customize", es: "Personalizar"),
+                                systemImage: "sparkles"
+                            ),
+                        ]
+                    )
+                    .padding(.bottom, bottomGap)
+                    .transition(.opacity.combined(with: .offset(y: 24)))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onAppear { floatingBarClearance = EagleFloatingTabBar.clearance(safeBottom: safeBottom, gap: bottomGap) }
+            .onChange(of: proxy.size) { _ in
+                let value = EagleFloatingTabBar.windowSafeBottom
+                floatingBarClearance = EagleFloatingTabBar.clearance(
+                    safeBottom: value,
+                    gap: EagleFloatingTabBar.bottomGap(safeBottom: value)
+                )
+            }
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(.keyboard)
     }
 
     /// Lets the language menu finish closing, and waits for any sheet or alert (Settings shows its own
@@ -97,6 +164,249 @@ struct EagleAppShellView: View {
             }
     }
 
+}
+
+/// Hides the flat system tab bar and keeps the screen's last rows above the floating capsule. Pushed
+/// screens inherit both, so their own bottom bars sit on top of the capsule, as over the system bar.
+private struct EagleFloatingTabBarRoom: ViewModifier {
+    let enabled: Bool
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .toolbar(.hidden, for: .tabBar)
+                .background(EagleTabBarControllerInset(bottom: height).accessibilityHidden(true))
+        } else {
+            content
+        }
+    }
+}
+
+/// Reserves the capsule's room the way the system bar does: on the tab controller itself, so every
+/// screen pushed inside a tab (and its own bottom bar) gets it too. Also keeps the flat bar hidden.
+private struct EagleTabBarControllerInset: UIViewRepresentable {
+    let bottom: CGFloat
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.bottom = bottom
+        view.apply()
+    }
+
+    private static weak var controller: UITabBarController?
+
+    /// Back to the first screen of the chosen tab (UIKit's own pop keeps SwiftUI's stack in step).
+    static func popSelectedTabToRoot() {
+        guard let selected = controller?.selectedViewController else { return }
+        var queue: [UIViewController] = [selected]
+        while !queue.isEmpty {
+            let current = queue.removeFirst()
+            if let navigation = current as? UINavigationController, navigation.viewControllers.count > 1 {
+                navigation.popToRootViewController(animated: true)
+                return
+            }
+            queue.append(contentsOf: current.children)
+        }
+    }
+
+    final class Probe: UIView {
+        var bottom: CGFloat = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            apply()
+        }
+
+        func apply() {
+            guard window != nil else { return }
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let tabs = current as? UITabBarController {
+                    EagleTabBarControllerInset.controller = tabs
+                    if #available(iOS 18.0, *) {
+                        if !tabs.isTabBarHidden { tabs.setTabBarHidden(true, animated: false) }
+                    }
+                    if !tabs.tabBar.isHidden { tabs.tabBar.isHidden = true }
+                    if tabs.additionalSafeAreaInsets.bottom != bottom {
+                        tabs.additionalSafeAreaInsets.bottom = bottom
+                    }
+                    return
+                }
+                responder = current.next
+            }
+        }
+    }
+}
+
+/// A glass capsule tab bar for iOS 16–18, drawn after the iOS 26 one: frosted body, bright rim on
+/// the rounded ends, and a lighter pill that slides to the chosen tab.
+private struct EagleFloatingTabBar: View {
+    struct Item: Identifiable {
+        let section: EagleAppSection
+        let title: String
+        let systemImage: String
+        var id: EagleAppSection { section }
+    }
+
+    @Binding var selection: EagleAppSection
+    /// Tapping the tab already chosen goes back to its first screen, as with the system bar.
+    var onReselect: () -> Void = {}
+    let items: [Item]
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let barHeight: CGFloat = 64
+    /// Compact like the iOS 26 bar: each tab keeps its own width, so the capsule only wraps its tabs.
+    private static let itemWidth: CGFloat = 98
+
+    /// iOS 26 draws its own glass bar. A debug build can force this one there to look at it.
+    static var isNeeded: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["EAGLE_FLOATING_TAB_BAR"] == "1" { return true }
+        #endif
+        // iPad keeps the system bar: on iPadOS 18 it sits at the top, where a capsule below would double it.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        if #available(iOS 26.0, *) { return false }
+        return true
+    }
+
+    /// The window's bottom safe area (the home indicator's room), 0 on iPhones with a Home button.
+    static var windowSafeBottom: CGFloat {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+        return (windows.first(where: \.isKeyWindow) ?? windows.first)?.safeAreaInsets.bottom ?? 0
+    }
+
+    /// Distance from the screen's bottom edge: clear of the home indicator, with a little air.
+    static func bottomGap(safeBottom: CGFloat) -> CGFloat {
+        safeBottom > 0 ? max(safeBottom - 4, 8) : 12
+    }
+
+    /// How far above the safe area the capsule reaches, plus air so a screen's own bottom button
+    /// (Apply, Preview) does not sit tight on the capsule.
+    static func clearance(safeBottom: CGFloat, gap: CGFloat) -> CGFloat {
+        max(barHeight + gap - safeBottom + 10, 0)
+    }
+
+    private var dark: Bool { colorScheme == .dark }
+
+    /// Where the finger holds the pill while it is dragged along the bar (pill centre, in bar space).
+    @GestureState private var dragX: CGFloat?
+
+    private var selectedIndex: Int { items.firstIndex { $0.section == selection } ?? 0 }
+
+    /// The pill's centre: under the finger while dragged, otherwise on the chosen tab.
+    private var pillCenter: CGFloat {
+        let inset: CGFloat = 4
+        let resting = inset + Self.itemWidth * (CGFloat(selectedIndex) + 0.5)
+        guard let dragX else { return resting }
+        let low = inset + Self.itemWidth / 2
+        let high = inset + Self.itemWidth * (CGFloat(items.count) - 0.5)
+        return min(max(dragX, low), high)
+    }
+
+    private var lifted: Bool { dragX != nil }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            // The selection pill: grows 2 pt on every side while lifted by the finger.
+            Capsule(style: .continuous)
+                .fill(dark ? Color.white.opacity(0.10) : Color.black.opacity(0.075))
+                .frame(
+                    width: Self.itemWidth + (lifted ? 4 : 0),
+                    height: Self.barHeight - 8 + (lifted ? 4 : 0)
+                )
+                .offset(x: pillCenter - (Self.itemWidth + (lifted ? 4 : 0)) / 2)
+                .allowsHitTesting(false)
+            HStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    tab(item, index: index)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(height: Self.barHeight)
+        .eagleGlass(.capsule)
+        .contentShape(Capsule(style: .continuous))
+        // Slide a finger along the bar to move the pill, like the iOS 26 bar; lifting picks the tab under it.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                // Gesture state: if the system cancels the drag the pill settles back on its own.
+                .updating($dragX, body: { value, state, transaction in
+                    transaction.animation = .interactiveSpring(response: 0.22, dampingFraction: 0.86)
+                    state = value.location.x
+                })
+                .onEnded { value in
+                    // Only a sideways slide that ends on the bar picks a tab; a vertical swipe does not.
+                    let sideways = abs(value.translation.width) >= abs(value.translation.height)
+                    let onBar = (-24...(Self.barHeight + 24)).contains(value.location.y)
+                    guard sideways, onBar else { return }
+                    let index = nearestIndex(to: value.location.x)
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+                        selection = items[index].section
+                    }
+                }
+        )
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: selection)
+        .padding(.horizontal, 22)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func nearestIndex(to x: CGFloat) -> Int {
+        let raw = Int(((x - 4) / Self.itemWidth).rounded(.down))
+        return min(max(raw, 0), items.count - 1)
+    }
+
+    private func tab(_ item: Item, index: Int) -> some View {
+        let selected = item.section == selection
+        // While dragged, the tab under the pill grows a little, as if seen through the lens.
+        let underPill = lifted && nearestIndex(to: pillCenter) == index
+        return Button {
+            guard !selected else { onReselect(); return }
+            selection = item.section
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: item.systemImage)
+                    .font(.system(size: 22, weight: .semibold))
+                    .frame(height: 28)
+                Text(item.title)
+                    .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(Color.primary)
+            .scaleEffect(underPill ? 1.15 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: underPill)
+            .padding(.horizontal, 6)
+            .frame(width: Self.itemWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(EagleFloatingTabPressStyle())
+        .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.systemImage) }
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// The pressed tab gives slightly, like the iOS 26 bar under a finger.
+private struct EagleFloatingTabPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
 }
 
 /// Eagle's official Telegram channel.
@@ -153,14 +463,7 @@ private struct EagleBeta10AccessView: View {
                         .eagleScrollDepth()
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(EagleLocalization.text(en: "Prepare report", es: "Reporte de Preparar"))
-                            .font(.headline)
-                            .eagleBackdropText()
-                            .padding(.horizontal, 2)
-                            .accessibilityAddTraits(.isHeader)
-                        EaglePrepareCrashReportCard()
-                    }
+                    EaglePrepareReportButton()
                     .eagleArrival(2)
                     .eagleScrollDepth()
 
@@ -297,7 +600,7 @@ private struct EagleBeta10AccessView: View {
                 }
                 .frame(width: 54, height: 54)
 
-                Text(EagleLocalization.text(en: "Text me", es: "Escríbeme"))
+                Text(EagleLocalization.text(en: "Join the channel", es: "Únete al canal"))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.primary)
                     .eagleRainbowSweep()
@@ -324,7 +627,7 @@ private struct EagleBeta10AccessView: View {
                 .ignoresSafeArea()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(EagleLocalization.text(en: "Text me", es: "Escríbeme"))
+        .accessibilityLabel(EagleLocalization.text(en: "Join the channel", es: "Únete al canal"))
         .accessibilityAddTraits(.isButton)
     }
 

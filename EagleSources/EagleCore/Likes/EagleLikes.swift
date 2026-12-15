@@ -316,8 +316,7 @@ struct EagleOnlineBadge: View {
             }
             .padding(.horizontal, 11)
             .frame(minHeight: 34)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-            .overlay { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 1) }
+            .eagleGlass(.capsule, shadow: false)
             .animation(.easeOut(duration: 0.3), value: online)
             .onAppear {
                 guard !reduceMotion else { return }

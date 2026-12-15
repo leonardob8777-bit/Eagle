@@ -220,6 +220,7 @@ nonisolated enum EagleChineseText {
         "Experimental wallpaper test: check access in the gallery before adding one item.": "实验性壁纸测试：添加一个项目之前，请先在图库中检查访问权限。",
         "This test requires an App Group in the installed app's signature.": "此测试要求已安装应用的签名包含 App Group。",
         "Text me": "联系我",
+        "Join the channel": "加入频道",
         "Cleanup required": "需要清理",
         "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.": "守护在稳定通道中依然可用。只有选择进阶或实验室通道时，才会显示场景和胶囊。",
         "One engine connects all three: every Scene uses Guardian, and every Capsule can contain only a validated Scene recipe.": "一个引擎连接三者：每个场景都使用守护，每个胶囊只能包含经过验证的场景配方。",

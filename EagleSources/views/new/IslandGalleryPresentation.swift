@@ -313,9 +313,7 @@ struct IslandGalleryView: View {
         Button { animatedStep(direction) } label: {
             Image(systemName: symbol).font(.system(size: 13, weight: .bold))
                 .frame(width: 44, height: 44)
-                .background(Color.primary.opacity(0.06), in: Circle())
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                .eagleGlass(.circle, shadow: false)
         }
         .buttonStyle(EaglePressableStyle())
         .disabled(applying || visibleArtworks.count < 2)

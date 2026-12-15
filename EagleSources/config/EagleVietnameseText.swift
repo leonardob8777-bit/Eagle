@@ -197,6 +197,7 @@ nonisolated enum EagleVietnameseText {
         "Now in Russian and Vietnamese": "Giờ có tiếng Nga và tiếng Việt",
         "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.": "Chọn Русский hoặc Tiếng Việt trong Cài đặt → Ngôn ngữ. Eagle giờ có tiếng Anh, Tây Ban Nha, Trung, Nga và Việt.",
         "Text me": "Nhắn cho tôi",
+        "Join the channel": "Tham gia kênh",
         "Cleanup required": "Cần dọn dẹp",
         "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.": "Guardian vẫn có trên kênh Stable. Cảnh và Capsule chỉ xuất hiện khi chọn kênh Advanced hoặc Laboratory.",
         "One engine connects all three: every Scene uses Guardian, and every Capsule can contain only a validated Scene recipe.": "Một bộ máy kết nối cả ba: mọi Cảnh đều dùng Guardian, và mọi Capsule chỉ chứa một công thức Cảnh đã được kiểm tra.",

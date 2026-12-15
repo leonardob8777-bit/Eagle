@@ -213,15 +213,28 @@ struct EagleCompatibilityCenterView: View {
                     )
                 }
 
-                EagleSupportSnapshotCard()
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-
-                EaglePrepareCrashReportCard()
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
             } header: {
                 Text(EagleLocalization.text(en: "Support", es: "Soporte"))
+            }
+
+            // Each card is a section of its own, so its rounded edges are not clipped against the row
+            // above, and its buttons keep their normal size and titles inside the list.
+            Section {
+                EagleSupportSnapshotCard()
+                    .labelStyle(.titleAndIcon)
+                    .controlSize(.large)
+                    .buttonBorderShape(.capsule)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
+            Section {
+                EaglePrepareReportButton()
+                    .buttonBorderShape(.capsule)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             } footer: {
                 Text(EagleLocalization.text(
                     en: "The snapshot contains no logs. A diagnostic report is created only when you request it and never runs during Prepare.",
