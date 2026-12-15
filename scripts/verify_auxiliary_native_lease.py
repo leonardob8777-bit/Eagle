@@ -51,8 +51,6 @@ static int begins = 0;
 static int ends = 0;
 static int mutations = 0;
 static int remoteCalls = 0;
-static const char *kSTBackupPath = "/fixture/backup";
-static const char *kSTPrefsPath = "/fixture/prefs";
 
 bool eagle_rc_lease_begin_operation(void) {
     begins++;
@@ -68,8 +66,9 @@ static bool ota_apply_via_launchd_rc(bool disabled) {
     if (throwDuringWork) @throw [NSException exceptionWithName:@"fixture" reason:nil userInfo:nil];
     return operationResult;
 }
-static void st_backup_prefs(void) { mutations++; }
-static void st_remove_prefs(void) { mutations++; }
+static bool st_backup_prefs(void) { mutations++; return true; }
+static bool st_remove_prefs(void) { mutations++; return true; }
+static bool st_restore_prefs(void) { mutations++; return true; }
 static void st_killproc(const char *name) { (void)name; mutations++; }
 static bool st_patch_disabled_plist(bool agent, bool usage, bool homed, bool family, bool disabled) {
     (void)agent; (void)usage; (void)homed; (void)family; (void)disabled;
@@ -78,15 +77,6 @@ static bool st_patch_disabled_plist(bool agent, bool usage, bool homed, bool fam
     if (throwDuringWork) @throw [NSException exceptionWithName:@"fixture" reason:nil userInfo:nil];
     return operationResult;
 }
-static int fixture_access(const char *path, int mode) { (void)path; (void)mode; return -1; }
-static bool ds_is_ready(void) { return false; }
-static bool apfs_own(const char *path, int uid, int gid) {
-    (void)path; (void)uid; (void)gid; mutations++; return true;
-}
-static bool apfs_mod(const char *path, int mode) {
-    (void)path; (void)mode; mutations++; return true;
-}
-#define access fixture_access
 ''' + entry_points + r'''
 
 static void expect_unchanged(int previousMutations, int previousRemoteCalls) {
