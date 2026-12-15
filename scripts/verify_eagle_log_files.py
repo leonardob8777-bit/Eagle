@@ -246,6 +246,25 @@ bool ds_kread64_checked(uint64_t address, uint64_t *out) {
                 post_retry, declaration(post_retry, "static int pe(void) {"),
                 reviewed_pe,
             )
+            # Reviewed retry progress resets live in the native file as well.
+            # Pin the complete callback, scan and attempt bodies before
+            # advancing this whole-file log safety freeze.
+            post_retry = once(
+                post_retry, "static ds_progress_callback_t g_progress_callback = NULL;\n",
+                "static ds_progress_callback_t g_progress_callback = NULL;\n"
+                "static double g_max_progress = 0.0;\n",
+            )
+            for signature, digest in (
+                ("static void ds_progress(double progress) {",
+                 "0c2033fb4aacbd142ee569932da7f601a29640931206cc8dc3219a14d63f5c37"),
+                ("static int64_t find_and_corrupt_socket(",
+                 "a440b035f2e885bc54b8af144028ccbd51721f4eb004dfc1877e5f7b13aceb14"),
+                ("int ds_run(void) {",
+                 "837b8d61abe0b4e3b6884e9f4b2504bcfbd9bae69d7b3658ff3006575dc2d930"),
+            ):
+                reviewed_body = declaration(current, signature)
+                assert sha256(reviewed_body.encode()).hexdigest() == digest, signature
+                post_retry = once(post_retry, declaration(post_retry, signature), reviewed_body)
         assert current == post_retry, "Native log source changed since its reviewed retry cut: " + filename
         sources[filename] = current
     view = (root / app_source_path("views/app/LogsView.swift")).read_text()
