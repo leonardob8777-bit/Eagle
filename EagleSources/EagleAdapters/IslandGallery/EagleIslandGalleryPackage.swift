@@ -2,6 +2,21 @@ import Foundation
 import UIKit
 import CryptoKit
 
+/// Reject unexpected PNG dimensions before asking ImageIO to inspect a frame.
+/// The decoder still validates the complete PNG after this cheap header gate.
+nonisolated enum EagleIslandPNGHeader {
+    static func isExpectedFrame(_ data: Data) -> Bool {
+        guard data.count >= 33 else { return false }
+        // PNG signature, the required 13-byte first IHDR, width 1200 and height 500.
+        let expected: [UInt8] = [
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+            0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x04, 0xb0, 0x00, 0x00, 0x01, 0xf4,
+        ]
+        return data.starts(with: expected)
+    }
+}
+
 nonisolated struct EagleIslandLiveFrameReceipt: Sendable {
     let directory: URL
     let frameSHA256: [String]
@@ -184,6 +199,7 @@ nonisolated enum EagleIslandGalleryPackage {
                   size > 0, size <= 2 * 1024 * 1024,
                   let data = try? Data(contentsOf: file, options: .mappedIfSafe),
                   digest(data) == manifest.frameSHA256[index - 1],
+                  EagleIslandPNGHeader.isExpectedFrame(data),
                   let image = UIImage(data: data)?.cgImage else { return false }
             return image.width == 1200 && image.height == 500
             }

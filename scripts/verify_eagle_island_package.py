@@ -101,6 +101,13 @@ def verify_texts(media, package):
     # The production preparer now returns the manifest's verified frame
     # receipt to Apply. Normalize only that additional return value when
     # comparing the preexisting package/cache behavior to the public source.
+    gate_start = package.index("/// Reject unexpected PNG dimensions")
+    receipt_start = package.index("nonisolated struct EagleIslandLiveFrameReceipt", gate_start)
+    gate = package[gate_start:receipt_start]
+    assert hashlib.sha256(gate.encode()).hexdigest() == (
+        "d86a5def5fffce1ec5e23506393f3f5428942c1445b388cfe88da6ff4e6bda4f"
+    ), "Island PNG preflight changed outside its focused gate"
+    package = package[:gate_start] + package[receipt_start:]
     receipt_start = package.index("nonisolated struct EagleIslandLiveFrameReceipt")
     receipt_end = package.index("/// Owns Island package preparation", receipt_start)
     canonical = package[:receipt_start] + package[receipt_end:]
@@ -128,6 +135,9 @@ def verify_texts(media, package):
         "if validFrames(in: destination, manifest: manifest) { return destination }", 1
     )
     canonical = canonical.replace(declaration, "", 1)
+    canonical = canonical.replace(
+        "                  EagleIslandPNGHeader.isExpectedFrame(data),\n", "", 1
+    )
     canonical = canonical[:canonical.index("            // Keep the old cache recoverable")] + baseline_swap + canonical[canonical.index("            return destination", canonical.index("            // Keep the old cache recoverable")):]
     assert canonical == PREFIX + injected_block() + "\n}\n", "Package differs beyond intentional cache swap"
 
