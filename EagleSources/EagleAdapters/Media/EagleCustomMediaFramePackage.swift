@@ -524,8 +524,8 @@ nonisolated enum EagleCustomMediaFrameRenderer {
         asset: EagleCustomMediaAsset,
         mask: CGImage?
     ) throws -> Data {
-        let width = asset.surface == .island ? 1200 : 1146
-        let height = asset.surface == .island ? 500 : 318
+        let width = asset.surface == .island ? 1200 : EagleCustomMediaDockCanvas.pixelWidth
+        let height = asset.surface == .island ? 500 : EagleCustomMediaDockCanvas.pixelHeight
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8,

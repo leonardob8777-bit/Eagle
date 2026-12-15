@@ -227,7 +227,18 @@ enum CustomFrameChecks {
         precondition(dockPackage.frameSHA256 == [dockHash],
                      "Custom Dock receipt must match the generated frame bytes")
         let dockFrame = try decode(dockPackage.directory.appendingPathComponent("frame01.png"))
-        precondition(dockFrame.width == 1146 && dockFrame.height == 318)
+        precondition(dockFrame.width == EagleCustomMediaDockCanvas.pixelWidth &&
+                     dockFrame.height == EagleCustomMediaDockCanvas.pixelHeight)
+        let expectedAspect = CGFloat(dockFrame.width) / CGFloat(dockFrame.height)
+        for bounds in [CGSize(width: 362, height: 150),
+                       CGSize(width: 500, height: 150),
+                       CGSize(width: 1200, height: 150)] {
+            let preview = EagleCustomMediaDockCanvas.previewSize(available: bounds)
+            precondition(preview.width <= bounds.width && preview.height <= bounds.height)
+            precondition(abs(preview.width / preview.height - expectedAspect) < 0.001,
+                         "Dock preview proportions differ from the applied PNG")
+        }
+        precondition(EagleCustomMediaDockCanvas.previewSize(available: .zero) == .zero)
         precondition(alpha(dockFrame, x: 0, y: 0) == 0)
         let centerAlpha = alpha(dockFrame, x: 573, y: 159)
         precondition((90...115).contains(centerAlpha), "Dock opacity was not carried into PNG")

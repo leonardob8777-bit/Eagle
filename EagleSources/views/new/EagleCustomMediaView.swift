@@ -800,16 +800,16 @@ private struct EagleCustomMediaStage: View {
         .frame(height: 112)
     }
 
-    // Same proportions as Dock Gallery: the real Dock's width and its 102.33 pt height,
-    // corners of 40 pt at that size, and four app icons on top.
+    // Use the exact 1146×318 canvas sent to Gallery. Screen width is not the
+    // Dock frame width on iPad or in a split view.
     private var dockStage: some View {
         GeometryReader { proxy in
-            let actualWidth = max(UIScreen.main.bounds.width - 30, 250)
             let actualHeight: CGFloat = 102.333333
-            let width = min(proxy.size.width, proxy.size.height * actualWidth / actualHeight)
-            let height = width * actualHeight / actualWidth
+            let previewSize = EagleCustomMediaDockCanvas.previewSize(available: proxy.size)
+            let width = previewSize.width
+            let height = previewSize.height
             let scale = height / actualHeight
-            let shape = RoundedRectangle(cornerRadius: 40 * scale, style: .circular)
+            let shape = RoundedRectangle(cornerRadius: height / 2, style: .circular)
 
             ZStack {
                 ZStack {

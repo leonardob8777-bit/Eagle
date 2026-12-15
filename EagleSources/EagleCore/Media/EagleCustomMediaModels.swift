@@ -134,6 +134,21 @@ nonisolated enum EagleCustomMediaPolicy {
     }
 }
 
+/// The exact Dock frame sent to the Gallery renderer. Preview uses this same
+/// canvas ratio on iPhone and iPad, including split-screen layouts.
+nonisolated enum EagleCustomMediaDockCanvas {
+    static let pixelWidth = 1146
+    static let pixelHeight = 318
+
+    static func previewSize(available: CGSize) -> CGSize {
+        guard available.width.isFinite, available.height.isFinite,
+              available.width > 0, available.height > 0 else { return .zero }
+        let aspect = CGFloat(pixelWidth) / CGFloat(pixelHeight)
+        let width = min(available.width, available.height * aspect)
+        return CGSize(width: width, height: width / aspect)
+    }
+}
+
 /// A successful Aura or Scene operation can replace imported artwork on just
 /// one SpringBoard surface. Retire only that surface's active-media identity;
 /// an unverified native result must leave its recovery marker untouched.
