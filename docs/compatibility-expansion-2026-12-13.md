@@ -94,7 +94,20 @@ estable. No amplía iOS 26.
    superen esas pruebas. Repetir las comprobaciones de iOS 18.6.2 para detectar
    regresiones y probar la actualización conservando los datos del usuario.
 
-Actualmente solo se confirmó por el usuario la aplicación y restauración de
-Dock Custom Media en iOS 18.6.2. No hay prueba física equivalente de iOS 26.0
-en esta rama. No se generó un IPA ni se ejecutó Prepare o un efecto en el iPhone
-emparejado durante esta revisión.
+A fecha de esta revisión (13 de diciembre), solo se había confirmado por el
+usuario la aplicación y restauración de Dock Custom Media en iOS 18.6.2. No
+había una prueba física equivalente en iOS 26.0. Durante esta revisión no se
+generó un IPA ni se ejecutó Prepare o un efecto en el iPhone emparejado.
+
+## Actualización del 15 de diciembre
+
+El usuario [comunicó que Prepare funcionó en iOS 26](experiments/eagle-device-feedback-ios26-prepare-20261215.md),
+pero el modelo (cree 15 Pro Max o 14 Pro Max), la build exacta de iOS y el IPA
+no están confirmados. Este resultado se registra aparte del efecto visible de
+cada función.
+
+El aviso de «Ocultar Island» en iOS 26 distingue ahora el valor de la
+preferencia verificado por Eagle del efecto visible tras respring y reinicio.
+Restore informa que el ajuste está desactivado, tanto si la clave está ausente
+como si está presente con valor `false`. No cambió su admisión ni la puerta del
+renderer de temas Dock/Island.
