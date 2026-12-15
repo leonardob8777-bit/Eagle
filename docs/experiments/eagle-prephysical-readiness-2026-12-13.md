@@ -807,6 +807,54 @@ Persisten 33 avisos de aislamiento de actor en Prepare. Ninguna de estas
 pruebas demuestra Prepare, Apply, Restore o exportación física en iPhone; no
 se generó IPA.
 
+## Cuarta revisión de estabilidad del 14 de diciembre
+
+- El borrado global de la [caché de Estilos](eagle-style-cache-durable-clear-marker-2026-12-14.md)
+  ya retira solo sus archivos y los restos reconocidos de una migración
+  interrumpida. Conserva archivos vecinos y no desciende en directorios
+  sustitutos. Si algún borrado falla, la interfaz avisa y permite reintentar.
+  Un marcador sincronizado en Application Support impide que la caché Lara
+  reaparezca tras reiniciar aunque se pierda la preferencia de borrado. Los
+  31 casos incluyen fallos de permisos, enlaces y dos procesos; un simulador
+  iOS 26.5 comprobó la ruta y los `fsync` necesarios, no un iPhone físico.
+  La retirada individual de URL todavía depende de UserDefaults.
+- [Island conserva el caché anterior](eagle-island-cache-swap-2026-12-14.md)
+  hasta publicar fotogramas y manifiesto. Si falla cualquiera de esos pasos,
+  intenta devolver el directorio anterior; si también falla la reversión,
+  conserva el respaldo privado y declara error. Pasaron 70 escenarios del
+  paquete en simulador y los verificadores de catálogo y flujo. No hay aún
+  recuperación automática de ese respaldo tras reiniciar.
+- El [buffer de Prepare](eagle-prepare-diagnostic-attempt-boundary-2026-12-14.md)
+  invalida temporizadores del intento anterior y vacía los mensajes nativos
+  pendientes antes de publicar el resultado. Un progreso tardío ya no puede
+  reemplazar el valor terminal. Los [dos contadores de DarkSword](eagle-darksword-progress-retry-2026-12-14.md)
+  reinician el progreso general y el tramo de escaneo al repetir Prepare;
+  sus fallos anteriores se reprodujeron con los cuerpos C reales. No cambian
+  el resultado, los sockets ni la admisión del motor. Un callback C que llega
+  después de instalar un intento nuevo aún carece de ID para atribuirlo.
+
+El [gate de persistencia del logger](eagle-diagnostic-persistence-boundary-2026-12-14.md)
+probó segunda instancia, apertura fallida y pérdida de cola volátil tras una
+caída. Sigue siendo laboratorio: LogsView, ShareLink y las rutas nativas no
+comparten todavía un único recibo de escritura. La
+[auditoría de aislamiento](eagle-prepare-actor-isolation-audit-2026-12-14.md)
+reprodujo un trap en un fixture con comprobaciones estrictas de actor. No
+demuestra un cierre de Eagle Release; cambiar de hilo el logger sin preservar
+el orden de escritura sería prematuro. Ambos cortes añaden solo scripts y
+documentación.
+
+En la integración, `verify_release_suite.py` terminó **370/371**, con ocho
+exclusiones declaradas. El único fallo fue el pin histórico de `darksword.m`
+en el verificador de logs, que aún esperaba el código anterior al reinicio de
+progreso. Tras revisar y fijar las tres funciones cambiadas, el test aislado
+y `--retry-failed` pasaron **1/1**. La compilación combinada Release iOS sin
+firma terminó con código 0; `file` identificó Mach-O `arm64e` y el verificador
+del bundle confirmó XPF enlazado y `libgrabkernel2` ausente. Persisten los 33
+avisos conocidos de aislamiento de actor en Prepare. El laboratorio de
+aislamiento pasó por separado. No se generó IPA ni se ejecutaron Prepare,
+Apply o Restore en iPhone durante esta revisión. Las ramas originales se
+conservan.
+
 ## Versiones y criterio de apertura
 
 En hardware admitido, iOS 26.0/26.0.1 puede intentar Prepare con el motor
