@@ -1,6 +1,6 @@
 # Eagle 1.0.7 (103): alcance y pruebas de dispositivo
 
-Esta build de prueba sale de `integration/eagle-stability-2026-12-13`. Conserva
+Esta candidata de prueba sale de `integration/eagle-stability-2026-12-13`. Conserva
 `origin/main` e `independence/integration` sin cambios. Integra selectivamente
 el Swift visual de `feature/eagle-card-gallery`, conservando solo recursos de
 origen documentado y las rutas existentes de Apply y Restore. El detalle de
@@ -20,6 +20,20 @@ la selección visual está en
   estado de Custom Media en Gallery/Aura/Scenes; 56 resultados de Gallery
   Apply/Restore; y 29 708 casos de consumo de resultados de Aura. La
   compilación genérica iOS y el paquete final se registran por separado.
+- Los 12 verificadores que no habían pasado en aquella ejecución se repitieron
+  después de reparar cuatro fixtures, aislar los dos timeouts de carga del Mac
+  y usar un simulador iOS 26.5 ya iniciado para los seis casos de UIKit. Pasaron
+  **12/12**; las ocho exclusiones declaradas del runner siguen aparte. Esta
+  repetición complementa la ejecución anterior, no es una nueva ejecución
+  completa de 407 verificadores sobre un único commit.
+- La rama integrada compiló Release iPhoneOS sin firma tras los cortes de
+  Custom Overwrite, Custom Media y reserva nativa. El ejecutable resultante es
+  Mach-O `arm64e`, versión 1.0.7 (103). Las comprobaciones del bundle no
+  encontraron componente ejecutable Lara ni `libgrabkernel2`; XPF sigue
+  presente. Este resultado prueba compilación y empaquetado de la app sin
+  firma, no instalación, efecto visible o Restore en hardware. **No se ha
+  creado el IPA 103**: quedan puertas de código abiertas y el usuario pidió
+  empaquetar solo al terminarlas.
 - El reporte previo de un iPhone 16 Pro con iOS 18.6.2 confirma que un IPA
   anterior aplicó y restauró Dock Custom Media y Aura con fluidez. No valida
   automáticamente esta build 103. Un tester comunicó Prepare en iOS 26, pero
