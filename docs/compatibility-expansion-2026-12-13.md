@@ -1,6 +1,6 @@
 # Compatibilidad y expansión segura — 2026-12-13
 
-Rama de integración: `integration/eagle-general-visual`. Este registro distingue
+Rama de integración: `integration/eagle-stability-2026-12-13`. Este registro distingue
 admisión de Prepare, disponibilidad del ejecutor de efectos y resultado físico.
 No amplía ninguna matriz ni declara compatibilidad nueva.
 
@@ -116,3 +116,13 @@ preferencia verificado por Eagle del efecto visible tras respring y reinicio.
 Restore informa que el ajuste está desactivado, tanto si la clave está ausente
 como si está presente con valor `false`. No cambió su admisión ni la puerta del
 renderer de temas Dock/Island.
+
+La restauración de dígitos de Passcode desde Styles verifica ahora la retirada
+de su registro de recuperación antes de declarar éxito. Si ya verificó las
+imágenes restauradas pero no puede confirmar la limpieza, informa un estado
+incierto, conserva Undo y continúa con Card y fondos. El mensaje pide pausar
+los cambios de Styles hasta revisar el estado, porque el registro puede haber
+desaparecido tras la retirada y antes de la comprobación final. Véase
+[el análisis y las pruebas de limpieza](experiments/eagle-styles-passcode-restore-cleanup-2026-12-15.md).
+Esta corrección no demuestra todavía la restauración física de Styles Passcode
+ni cambia la compatibilidad de iOS 26.
