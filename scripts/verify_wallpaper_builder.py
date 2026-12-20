@@ -9,6 +9,7 @@ import uuid
 
 from eagle_project_paths import app_source_path
 from eagle_simulator_fixture_device import shared_simulator
+from eagle_wallpaper_error_contract import verify_error_source
 
 repo = Path(__file__).resolve().parents[1]
 historic_view_path = "lara/views/wallpapers/AnimatedWallpapersView.swift"
@@ -75,12 +76,8 @@ assert normalized.count(new_return) == 2 and normalized.count(new_cleanup) == 2
 normalized = normalized.replace(new_return, old_return).replace(new_cleanup, old_cleanup)
 normalized = normalized.replace(jpeg_renderer, "        let renderer = UIGraphicsImageRenderer(size: size)", 1)
 assert normalized == previous[start:].replace("LaraL10n", "EagleLocalization")
-error_start = previous.index("enum AnimatedWallpaperError:")
-error_end = previous.index("nonisolated enum PosterBoardWriter", error_start)
 error_path = app_source_path("EagleCore/Wallpapers/EagleAnimatedWallpaperError.swift")
-assert (repo / error_path).read_text() == "import Foundation\n\n" + previous[error_start:error_end].replace(
-    "enum AnimatedWallpaperError:", "nonisolated enum AnimatedWallpaperError:", 1
-).replace("LaraL10n", "EagleLocalization").rstrip() + "\n"
+verify_error_source((repo / error_path).read_text())
 view = (repo / view_path).read_text()
 assert "enum AnimatedWallpaperBuilder" not in view and "enum AnimatedWallpaperError" not in view
 assert "AnimatedWallpaperBuilder.maximumDuration" in view

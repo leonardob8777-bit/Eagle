@@ -3,6 +3,30 @@ import UIKit
 
 @main struct Checks {
     @MainActor static func main() async throws {
+        let defaults = UserDefaults.standard
+        let previousLanguage = defaults.object(forKey: EagleLanguage.storageKey)
+        defer {
+            if let previousLanguage { defaults.set(previousLanguage, forKey: EagleLanguage.storageKey) }
+            else { defaults.removeObject(forKey: EagleLanguage.storageKey) }
+        }
+        let errors: [AnimatedWallpaperError] = [
+            .invalidVideo, .videoTooLong, .cancelled, .noFrames, .posterBoardNotFound,
+            .posterBoardUnavailable, .installationFailed, .invalidDescriptor,
+            .descriptorAlreadyExists,
+        ]
+        for language in [EagleLanguage.english, .spanish] {
+            defaults.set(language.rawValue, forKey: EagleLanguage.storageKey)
+            precondition(errors.allSatisfy { !($0.errorDescription ?? "").isEmpty })
+            let failure = AnimatedWallpaperError.installationFailed.errorDescription ?? ""
+            if language == .english {
+                precondition(failure.contains("could not confirm whether") && failure.contains("Check"))
+                precondition(!failure.contains("was not changed"))
+            } else {
+                precondition(failure.contains("no pudo confirmar si") && failure.contains("antes de"))
+                precondition(!failure.contains("No se modificó"))
+            }
+        }
+        defaults.set(EagleLanguage.english.rawValue, forKey: EagleLanguage.storageKey)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
