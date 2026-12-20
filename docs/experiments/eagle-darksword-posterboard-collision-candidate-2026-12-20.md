@@ -23,7 +23,16 @@ Neither host test proves a normal import on an iPhone. The guard alone cannot
 prevent a concurrent replacement *after* `lstat`, and the batch rollback and
 failed-import cleanup remain unsafe in production; they have only a host
 quarantine candidate on branch
-`experiment/eagle-darksword-posterboard-rollback-race-2026-12-20`.
+`experiment/eagle-ds-pb-owner-receipt-20261220` (`da923a6a`). That host
+laboratory carries a staged identity through pending/installed receipts and
+tests crashes and substituted destinations. Production still passes URLs only
+through batch rollback and user Restore; the real `.Trash` move, iOS sandbox
+permissions and selective recovery need signed-device evidence before that
+candidate can be integrated.
+The current diagnostic Restore formats `Removed <UUID>` after a generic access
+check; that check does not read back the UUID or prove which descriptor was
+removed. The candidate also assumes both source and private quarantine
+directories are owned by the current user, which must be checked on device.
 The collision refusal was integrated separately from quarantine. Its
 user-facing error and ordinary import still need device regression testing
 before release. A metadata-denied `lstat` now fails closed even if a subsequent
