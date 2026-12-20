@@ -19,6 +19,18 @@ El [inventario de referencias residuales](eagle-lara-residual-inventory-2026-12-
 identifica cada lectura histórica, respaldo, nombre de instalación y crédito
 que sigue presente en la aplicación.
 
+**Corte de mantenimiento del 20 de diciembre:** la app Release build 103
+compiló para `arm64e` y pasó `verify_no_lara_runtime_dependency.py --app`.
+Seis verificadores de PosterBoard, builder, colección de fondos, Passcode y
+Dock dejaron de consultar archivos `lara/` en commits antiguos y ahora
+comprueban el código Eagle actual con fixtures de comportamiento y mutaciones
+deliberadas. Aún hay 83 verificadores que consultan fuentes históricas de
+Lara mediante Git; son referencias de prueba, no módulos que la app cargue.
+Su migración debe conservar la cobertura original, especialmente en las rutas
+nativas. El laboratorio `EagleVnodeReadAccess` aisló tres llamadas directas de
+lectura en una rama experimental, pero todavía delega en DarkSword y no se
+integró como prueba de independencia adicional.
+
 `TweaksView` no tiene una entrada de navegación desde que Eagle sustituyó esa pestaña en `4f37b2e1` (agosto de 2026). Por ello `ota.m`, `screentime.m` y `findcachedataoff.m` son candidatos a uso inactivo en la interfaz actual, pero conservan rutas de producto para OTA, Screen Time y MobileGestalt. Borrarlos ahora impediría recuperar esas herramientas sin una nueva implementación. `decrypt.m` no es inactivo: además de App Decrypt, sus funciones de proceso sirven a Dock, Island, Aura, Styles y Wallpapers. DarkSword, PE y RemoteCall siguen activos en Prepare y los efectos. La limpieza de código nativo debe basarse en alcance funcional y pruebas de regreso, no solo en que el enlazador descarte un símbolo de la navegación actual.
 
 La ruta OTA inactiva merece una puerta adicional antes de volver a exponerse:
