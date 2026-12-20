@@ -74,13 +74,13 @@ private enum CompleteStyleEngineError: LocalizedError {
         case .passcodeVerificationFailed:
             return EagleLocalization.text(en: "A passcode digit did not match after writing. Eagle could not verify that change.", es: "Un número del código no coincidió después de escribirlo. Eagle no pudo verificar ese cambio.")
         case .passcodeRecoveryUnverified:
-            return EagleLocalization.text(en: "Eagle could not verify that all previous passcode digits were restored. Check Restore Original before applying another theme.", es: "Eagle no pudo verificar que se restauraran todos los números anteriores del código. Comprueba Restaurar original antes de aplicar otro tema.")
+            return EagleLocalization.text(en: "Eagle could not verify that all previous passcode digits were restored. Review the saved recovery images before applying another theme.", es: "Eagle no pudo verificar que se restauraran todas las imágenes anteriores de los números del código. Revisa las imágenes guardadas para recuperación antes de aplicar otro tema.")
         case .passcodeOriginalBackupFailed:
-            return EagleLocalization.text(en: "The original passcode digits could not be saved safely.", es: "No se pudieron guardar de forma segura los números originales del código.")
+            return EagleLocalization.text(en: "The previous passcode digit images could not be saved safely.", es: "No se pudieron guardar de forma segura las imágenes anteriores de los números del código.")
         case .passcodeOriginalCleanupFailed:
             return EagleLocalization.text(
-                en: "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
-                es: "Se verificaron las imágenes originales de los números, pero no terminó la limpieza del registro de recuperación. Repite Restaurar antes de aplicar otro estilo."
+                en: "Saved digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
+                es: "Se verificaron las imágenes guardadas de los números, pero no terminó la limpieza del registro de recuperación. Repite Restaurar antes de aplicar otro estilo."
             )
         case .unsafeRecoveryTarget:
             return EagleLocalization.text(
@@ -89,8 +89,8 @@ private enum CompleteStyleEngineError: LocalizedError {
             )
         case .passcodeOriginalMissingAfterChange:
             return EagleLocalization.text(
-                en: "A recent Styles or Guardian passcode change has no saved original digit images. Eagle kept Undo and did not change Passcode. Review the recovery point before using Passcode Restore.",
-                es: "Un cambio reciente del código en Estilos o Guardian no tiene imágenes originales guardadas. Eagle conservó Deshacer y no cambió el código. Revisa el punto de recuperación antes de usar Restaurar en Código."
+                en: "A recent Styles or Guardian passcode change has no saved previous digit images. Eagle kept Undo and did not change Passcode. Review the recovery point before using Passcode Restore.",
+                es: "Un cambio reciente del código en Estilos o Guardian no tiene imágenes anteriores guardadas. Eagle conservó Deshacer y no cambió el código. Revisa el punto de recuperación antes de usar Restaurar en Código."
             )
         case .passcodeSafetyRecordFailed:
             return EagleLocalization.text(
@@ -102,7 +102,7 @@ private enum CompleteStyleEngineError: LocalizedError {
         case .cardImageFailed:
             return EagleLocalization.text(en: "The card design could not be generated.", es: "No se pudo generar el diseño de la tarjeta.")
         case .cardBackupFailed:
-            return EagleLocalization.text(en: "The original card could not be saved, so Eagle made no change.", es: "No se pudo conservar la tarjeta original; Eagle no realizó el cambio.")
+            return EagleLocalization.text(en: "The card backup could not be saved or verified, so Eagle made no change.", es: "No se pudo guardar o verificar la copia de la tarjeta; Eagle no realizó el cambio.")
         case .cardWriteFailed(let message):
             return EagleLocalization.text(en: "The card could not be updated: \(message)", es: "No se pudo actualizar la tarjeta: \(message)")
         case .undoPreparationFailed(let component):
@@ -1038,7 +1038,7 @@ final class CompleteStyleManager: ObservableObject {
                 message = EagleLocalization.text(en: "None of the selected parts could be applied.", es: "No se pudo aplicar ninguna de las partes elegidas.")
             }
             if changed, !undoSaved {
-                message += EagleLocalization.text(en: " The originals remain protected, but Undo is unavailable for this action.", es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción.")
+                message += EagleLocalization.text(en: " The saved recovery files remain protected, but Undo is unavailable for this action.", es: " Los archivos de recuperación guardados siguen protegidos, pero Deshacer no está disponible para esta acción.")
             }
             if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
                 message += EagleLocalization.text(
@@ -1364,8 +1364,8 @@ final class CompleteStyleManager: ObservableObject {
             }
             if changed, !undoSaved {
                 message += EagleLocalization.text(
-                    en: " The originals remain protected, but Undo is unavailable for this action.",
-                    es: " Los originales siguen protegidos, pero Deshacer no está disponible para esta acción."
+                    en: " The saved recovery files remain protected, but Undo is unavailable for this action.",
+                    es: " Los archivos de recuperación guardados siguen protegidos, pero Deshacer no está disponible para esta acción."
                 )
             }
             if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
@@ -1923,7 +1923,7 @@ final class CompleteStyleManager: ObservableObject {
 
         isWorking = true
         progress = 0
-        stage = EagleLocalization.text(en: "Restoring originals", es: "Restaurando originales")
+        stage = EagleLocalization.text(en: "Restoring saved appearance", es: "Restaurando apariencia guardada")
 
         Task {
             defer { reservations.release() }
@@ -1942,9 +1942,9 @@ final class CompleteStyleManager: ObservableObject {
                     component: .passcode,
                     state: restored ? .applied : .skipped,
                     detail: restored
-                        ? EagleLocalization.text(en: "Original digits restored", es: "Números originales restaurados")
+                        ? EagleLocalization.text(en: "Saved digit images restored", es: "Imágenes guardadas de los números restauradas")
                         : (alreadyRestored
-                            ? EagleLocalization.text(en: "Passcode was already restored and verified", es: "El código ya estaba restaurado y verificado")
+                            ? EagleLocalization.text(en: "Saved digit images were already restored and verified", es: "Las imágenes guardadas de los números ya estaban restauradas y verificadas")
                             : EagleLocalization.text(en: "No passcode backup was available", es: "No había respaldo del código"))
                 ))
             } catch let error as EagleStyleRecoveryReadError {
@@ -1973,7 +1973,7 @@ final class CompleteStyleManager: ObservableObject {
                     component: .card,
                     state: restored ? .applied : .skipped,
                     detail: restored
-                        ? EagleLocalization.text(en: "Original card restored", es: "Tarjeta original restaurada")
+                        ? EagleLocalization.text(en: "Saved card image restored", es: "Imagen guardada de la tarjeta restaurada")
                         : EagleLocalization.text(en: "No card backup was available", es: "No había respaldo de tarjeta")
                 ))
             } catch {
@@ -2037,7 +2037,7 @@ final class CompleteStyleManager: ObservableObject {
             progress = 1
             stage = failed
                 ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
-                : EagleLocalization.text(en: "Originals restored", es: "Originales restaurados")
+                : EagleLocalization.text(en: "Restore completed", es: "Restauración completada")
             isWorking = false
             let resultMessage: String
             if passcodeCleanupUncertain {
@@ -2883,8 +2883,8 @@ enum CompleteCardStyleEngine {
         )
         guard outcome == .applied || outcome == .alreadyDesired else {
             throw CompleteStyleEngineError.cardWriteFailed(EagleLocalization.text(
-                en: "The card write could not be verified. The original backup is kept.",
-                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia original."
+                en: "The card write could not be verified. The saved card backup is kept.",
+                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia guardada de la tarjeta."
             ))
         }
     }
@@ -3371,7 +3371,7 @@ struct CompleteStylesView: View {
                     Menu {
                         Button(role: .destructive) { confirmRestore = true } label: {
                             Label(
-                                EagleLocalization.text(en: "Restore originals", es: "Restaurar originales"),
+                                EagleLocalization.text(en: "Restore saved appearance", es: "Restaurar apariencia guardada"),
                                 systemImage: "arrow.uturn.backward"
                             )
                         }
@@ -3393,7 +3393,7 @@ struct CompleteStylesView: View {
         .onAppear { manager.refreshCompatibility() }
         .onChange(of: mgr.sbxready) { _ in manager.refreshCompatibility() }
         .confirmationDialog(
-            EagleLocalization.text(en: "Restore the originals?", es: "¿Restaurar los originales?"),
+            EagleLocalization.text(en: "Restore saved appearance?", es: "¿Restaurar la apariencia guardada?"),
             isPresented: $confirmRestore,
             titleVisibility: .visible
         ) {

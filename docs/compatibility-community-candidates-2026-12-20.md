@@ -102,26 +102,34 @@ demuestra que todas las firmas remotas posteriores vayan a funcionar.
 
 Las puertas estrictas preexistentes de PAC y limpieza EXC_GUARD siguen rojas
 en los laboratorios de fallo inyectado; el caso histórico de Passcode sin
-copia original no puede reconstruir con certeza bytes perdidos antes del
-registro actual. Los nuevos intentos 16.x conservan su etiqueta experimental.
+copia verificable no puede reconstruir con certeza bytes perdidos antes del
+registro actual. Restore repone la imagen guardada, que puede ser un tema
+anterior y no la apariencia de fábrica. Los nuevos intentos 16.x conservan
+su etiqueta experimental.
 Estos resultados son independientes de la admisión por versión y se registran
 en [la matriz de estabilidad 103](experiments/eagle-build-103-test-matrix-2026-12-15.md)
 y el [análisis de EXC_GUARD](experiments/eagle-exc-guard-strict-gate-2026-12-19.md).
 
 ## Verificación de esta rama
 
-La matriz de Prepare pública y de laboratorio pasó 70/70 casos. La suite de
-regresión final pasó 427/428 en la ejecución completa, con ocho exclusiones
-declaradas. El único fallo fue el pin de fuente nativa que detectó la nueva
-comprobación PAC de iOS 16; se registró ese bloque exacto sin desproteger el
-resto de `RemoteCall.m`, y la repetición específica pasó 1/1. Antes también
-se actualizó el arnés de Gallery para el nuevo contrato de resultado nativo.
+La matriz de Prepare pública y de laboratorio pasó 70/70 casos. La ejecución
+completa más reciente de la suite registró **426/429** verificadores aprobados,
+con ocho exclusiones declaradas. Una expectativa estática quedó desactualizada
+al separar la capacidad de Wallet y Passcode; dos verificadores agotaron el
+tiempo esperando el primer arranque del simulador iOS 26.5. Se ajustó esa
+expectativa y el tiempo de espera del arranque; la repetición específica pasó
+**3/3**. Esto no convierte las puertas estrictas de PAC, EXC_GUARD o Passcode
+histórico en verdes. El pin de fuente nativa para la comprobación PAC de iOS 16
+se registró por bloque en una ronda anterior y pasó su repetición específica.
 También pasaron los contratos nativos extraídos de iOS 26 para staging, Restore
 de etiquetas duplicadas, conservación de vistas originales y fallos de lectura.
-La compilación Release para iPhoneOS, arm64e, sin firma terminó correctamente
-como Eagle 1.0.7 (103). Esto acredita compilación y comprobaciones estáticas o
-simuladas; no acredita instalación, efecto visible ni Restore físico de las
-rutas nuevas.
+La compilación Release para iPhoneOS, `arm64e`, sin firma terminó correctamente
+tras los avisos y textos finales de Restore. También pasaron las pruebas
+dirigidas de recuperación de Styles, entrada de Passcode Restore, traducciones
+y galería Card. La puerta estricta del caso histórico de Passcode sigue con
+salida 2: la copia de una imagen temática no demuestra fábrica. Ninguna de
+estas pruebas acredita instalación, efecto visible ni Restore físico de las
+rutas nuevas; no se generó un IPA.
 
 Antes de un IPA de prueba general faltan cerrar las puertas estrictas de
 propiedad de excepciones PAC, observación de limpieza EXC_GUARD y el caso

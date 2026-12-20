@@ -587,7 +587,7 @@ import Foundation
                 "verified released receipt became a Restore failure")
         let passcode = manager.lastResult?.components.first
         require(passcode?.component == .passcode && passcode?.state == .skipped &&
-                passcode?.detail == "Passcode was already restored and verified",
+                passcode?.detail == "Saved digit images were already restored and verified",
                 "verified released receipt was reported as missing backup")
         require(primaryRestores == 0 && fallbackRestores == 0,
                 "already restored state called a Passcode writer")

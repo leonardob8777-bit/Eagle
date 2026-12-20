@@ -316,9 +316,9 @@ def verify_passcode_cleanup_source(root):
         "if !failed {"
     ) < manager.index("try CompleteStyleUndoStore.shared.clear()")
     messages = (
-        "Original digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
+        "Saved digit images were verified, but cleanup of their recovery record did not finish. Retry Restore before applying another style.",
         "The digit images were restored, but cleanup of their recovery record needs another attempt. Eagle kept Undo. Card and wallpaper results are listed below.",
-        "Passcode was already restored and verified",
+        "Saved digit images were already restored and verified",
     )
     assert all(message in current for message in messages)
     for language in ("Chinese", "Russian", "Vietnamese"):

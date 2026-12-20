@@ -17,6 +17,16 @@ passcode = (ROOT / app_source_path(
     "EagleServices/Passcode/EaglePasscodeThemeManager.swift"
 )).read_text()
 passcode_view = (ROOT / app_source_path("views/tweaks/passcode/PasscodeView.swift")).read_text()
+assert 'en: "Saved digit images restored"' in styles
+assert 'en: "Restore completed"' in styles
+assert 'en: "Original digits restored"' not in styles
+assert 'en: "Originals restored"' not in styles
+assert 'en: "Saved card image restored"' in styles
+assert 'en: "The card backup could not be saved or verified, so Eagle made no change."' in styles
+assert 'en: "The card write could not be verified. The saved card backup is kept."' in styles
+assert 'en: "Original card restored"' not in styles
+assert 'en: "Restore saved digit images"' in passcode_view
+assert "a Styles theme may reappear" in passcode_view
 storage = (ROOT / app_source_path(
     "EagleAdapters/Styles/EagleStyleRecoveryStorage.swift"
 )).read_text()
@@ -388,6 +398,9 @@ if !CommandLine.arguments.contains("--guard-only") {
     try legacyDirect.restoreBackup(targetPath: legacyTarget.path)
     require(try! Data(contentsOf: legacyTarget) == stylesTheme,
             "legacy Direct Restore did not return to the ambiguous theme")
+    require(try! Data(contentsOf: legacyTarget) != factory,
+            "legacy Direct Restore incorrectly claimed the lost pre-Styles image")
+    print("PASS: legacy Direct Restore returns to the saved pre-Apply checkpoint")
     print("RED: legacy Styles history without its original record remains ambiguous")
     if CommandLine.arguments.contains("--production-gate") { exit(2) }
 }

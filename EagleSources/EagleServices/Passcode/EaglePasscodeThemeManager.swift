@@ -257,8 +257,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private func missingOriginal() -> NSError {
         NSError(domain: "PasscodeTheme", code: 4, userInfo: [
             NSLocalizedDescriptionKey: EagleLocalization.text(
-                en: "The original digit backup is missing or unreadable.",
-                es: "La copia del número original falta o no se puede leer."
+                en: "The saved digit image is missing or unreadable.",
+                es: "Falta la imagen guardada del número o no se puede leer."
             )
         ])
     }
@@ -266,8 +266,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private func uncertainStylesOriginal() -> NSError {
         NSError(domain: "PasscodeTheme", code: 11, userInfo: [
             NSLocalizedDescriptionKey: EagleLocalization.text(
-                en: "Eagle cannot verify a new Passcode original while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.",
-                es: "Eagle no puede verificar un nuevo original del código mientras la recuperación de Estilos o Guardian esté activa o incierta. Revísala antes de aplicar un tema directo del código."
+                en: "Eagle cannot verify a new Passcode backup while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.",
+                es: "Eagle no puede verificar una nueva copia del código mientras la recuperación de Estilos o Guardian esté activa o sea incierta. Revísala antes de aplicar un tema directo del código."
             )
         ])
     }
@@ -448,8 +448,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
               !data.isEmpty, data.count <= 8 * 1024 * 1024 else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The original digit backup is missing or unreadable.",
-                    es: "La copia del número original falta o no se puede leer."
+                    en: "The saved digit image is missing or unreadable.",
+                    es: "Falta la imagen guardada del número o no se puede leer."
                 )
             ])
         }
@@ -475,12 +475,12 @@ final class EaglePasscodeThemeManager: ObservableObject {
             throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
                 NSLocalizedDescriptionKey: recovered
                     ? EagleLocalization.text(
-                        en: "The original digit was not verified. The previous image is preserved.",
-                        es: "No se verificó el número original. Se conserva la imagen anterior."
+                        en: "The saved digit image was not verified. The previous image is preserved.",
+                        es: "No se verificó la imagen guardada del número. Se conserva la imagen anterior."
                     )
                     : EagleLocalization.text(
-                        en: "The original digit and recovery could not be verified. Its backup is retained.",
-                        es: "No se pudieron verificar el número original ni la recuperación. Se conserva su copia."
+                        en: "The saved digit image and recovery could not be verified. Its backup is retained.",
+                        es: "No se pudieron verificar la imagen guardada del número ni la recuperación. Se conserva su copia."
                     )
             ])
         }
@@ -520,8 +520,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
             guard missingTargets.isEmpty else {
                 throw NSError(domain: "PasscodeTheme", code: 10, userInfo: [
                     NSLocalizedDescriptionKey: EagleLocalization.text(
-                        en: "An original digit backup has no matching file in the current passcode layout. No digits were changed.",
-                        es: "Una copia original no tiene archivo correspondiente en el diseño actual del código. No se cambió ningún número."
+                        en: "A saved digit image has no matching file in the current passcode layout. No digits were changed.",
+                        es: "Una imagen guardada de un número no tiene archivo correspondiente en el diseño actual del código. No se cambió ningún número."
                     )
                 ])
             }
@@ -537,8 +537,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
               }) else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "An original digit backup is missing or unreadable. No digits were changed.",
-                    es: "Falta una copia original o no se puede leer. No se cambió ningún número."
+                    en: "A saved digit image is missing or unreadable. No digits were changed.",
+                    es: "Falta una imagen guardada de un número o no se puede leer. No se cambió ningún número."
                 )
             ])
         }
@@ -547,8 +547,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
         guard !allTargets.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 5, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "No original digit backups were found to restore.",
-                    es: "No se encontraron copias de números originales para restaurar."
+                    en: "No saved digit images were found to restore.",
+                    es: "No se encontraron imágenes guardadas de los números para restaurar."
                 )
             ])
         }
@@ -559,8 +559,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
             guard originalDataIfAvailable(targetPath: path) != nil else {
                 throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                     NSLocalizedDescriptionKey: EagleLocalization.text(
-                        en: "An original digit backup is missing or unreadable. No digits were changed.",
-                        es: "Falta una copia original o no se puede leer. No se cambió ningún número."
+                        en: "A saved digit image is missing or unreadable. No digits were changed.",
+                        es: "Falta una imagen guardada de un número o no se puede leer. No se cambió ningún número."
                     )
                 ])
             }
@@ -587,8 +587,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
         if !failures.isEmpty {
             throw NSError(domain: "PasscodeTheme", code: 6, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "Could not restore \(failures.count) digit files. Original backups are retained.",
-                    es: "No se pudieron restaurar \(failures.count) archivos de números. Se conservan las copias originales."
+                    en: "Could not restore \(failures.count) digit files. Saved backups are retained.",
+                    es: "No se pudieron restaurar \(failures.count) archivos de números. Se conservan las copias guardadas."
                 ) + "\n" + failures.joined(separator: "\n")
             ])
         }
@@ -610,16 +610,16 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 domain: "PasscodeTheme",
                 code: 4,
                 userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The original digit could not be saved.",
-                    es: "No se pudo guardar el número original."
+                    en: "The previous digit image could not be saved.",
+                    es: "No se pudo guardar la imagen anterior del número."
                 )]
             )
         }
         guard markOriginalRequired(targetPath) else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "The original digit backup is missing or unreadable.",
-                    es: "La copia del número original falta o no se puede leer."
+                    en: "The saved digit image is missing or unreadable.",
+                    es: "Falta la imagen guardada del número o no se puede leer."
                 )
             ])
         }
@@ -650,8 +650,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
                     es: "El número no se aplicó. Se conserva la imagen anterior."
                 )
                 : EagleLocalization.text(
-                    en: "The digit could not be applied or recovered. Its original backup is retained; use Restore to retry recovery.",
-                    es: "No se pudo aplicar ni recuperar el número. Se conserva su copia original; usa Restaurar para reintentar la recuperación."
+                    en: "The digit could not be applied or recovered. Its saved backup is retained; use Restore to retry recovery.",
+                    es: "No se pudo aplicar ni recuperar el número. Se conserva su copia guardada; usa Restaurar para reintentar la recuperación."
                 )
             throw NSError(domain: "PasscodeTheme", code: 2, userInfo: [NSLocalizedDescriptionKey: detail])
         }

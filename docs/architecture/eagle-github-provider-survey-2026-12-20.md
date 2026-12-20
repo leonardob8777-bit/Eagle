@@ -200,3 +200,13 @@ con ocho exclusiones declaradas. Una compilación Release para iPhoneOS,
 `arm64e`, sin firma terminó correctamente después de los cambios nativos de
 KAMUI. Esas pruebas no demuestran acceso de hotd0g, AirTraffic o KAMUI en un
 dispositivo.
+
+**Revisión posterior de integración:** el resultado 428/428 corresponde a la
+ronda de esta investigación. Después se añadieron contratos de sesión para
+Wallet/Passcode, diario previo a copia de KAMUI y avisos de las rutas de
+Wallpaper. La siguiente ejecución completa registró 426/429; una expectativa
+estática quedó antigua tras separar capacidades y dos pruebas agotaron el
+tiempo en el primer arranque del simulador iOS 26.5. La repetición de esas tres
+pruebas pasó 3/3 tras actualizar la expectativa y dar más tiempo al arranque.
+Las puertas estrictas PAC, EXC_GUARD y el caso histórico de Passcode siguen
+separadas de esa suite y no se consideran aprobadas.
