@@ -161,11 +161,11 @@ verificadores aprobados y ocho exclusiones. El único fallo fue una igualdad
 textual con un error histórico de Lara, no una ejecución de fondos en
 simulador. Tras sustituirla por comprobaciones de mensajes actuales y de
 ejecución, el reintento pasó **1/1**. Los 430 registros de la primera pasada
-y el registro del reintento existen en carpetas de ejecución distintas. Seis
+y el registro del reintento existen en carpetas de ejecución distintas. Siete
 verificadores de PosterBoard, builder, colección de fondos, Passcode y Dock ya
 no requieren el historial Git de Lara. Sus fixtures host/simulador y pruebas
 de mutaciones también pasaron tras la suite, sin cambiar código de la app.
-El inventario actual aún encuentra 83 verificadores con referencias históricas
+El inventario actual aún encuentra 82 verificadores con referencias históricas
 `lara/` y consultas a Git; son deuda de mantenimiento, no dependencias
 ejecutables. Ninguna de estas
 comprobaciones prueba Apply/Restore visible en un dispositivo o cierra las
@@ -189,3 +189,32 @@ independencia de ejecución respecto de Lara está comprobada, pero la
 y los proveedores parciales alternativos siguen pendientes. La ruta
 experimental PosterBoard requiere además un Restore que no pueda borrar otros
 descriptores; la contención actual evita ofrecer un Apply sin esa garantía.
+
+### Revisión posterior de compatibilidad y recuperación
+
+Una revisión independiente de las pantallas y la admisión no encontró otra
+restricción general que se pueda quitar: Prepare ya deja intentar el rango
+del motor, y Dock, Island y Custom Media disponen de rutas separadas para
+26.0–26.0.1. Volvieron a pasar 70/70 casos de Prepare, la comprobación pasiva
+de iOS 26 y la identidad de SpringBoard. Battery Aura y algunas recetas
+clásicas siguen limitadas por sus propias superficies o por Restore aún no
+verificado; abrirlas solo en la interfaz no añadiría una ruta funcional.
+
+El catálogo Dock pasó 5.504 casos independientes y rechazó tres mutaciones
+del decodificador sin consultar un commit de Lara. El diagnóstico de
+PosterBoard ya no anuncia una eliminación concreta cuando su Restore solo
+devuelve sin error: el aviso indica expresamente que el UUID y el efecto
+visible no se comprobaron. Pasaron sus pruebas en Swift 5 y 6, las traducciones
+EN/ES/ZH/RU/VI y una nueva compilación Release iPhoneOS `arm64e` sin firma.
+El binario de esa compilación pasó la comprobación de ausencia de componentes
+ejecutables Lara. No se generó IPA.
+
+El laboratorio PAC S1 `experiment/eagle-pac-s1-preimage-2026-12-20`
+(`18452b1e`) modeló captura previa, dueño de excepción y fallos por etapa:
+13 abortos pendientes, 22 salidas inciertas en cuarentena y tres traspasos
+simulados, sin PC/LR crudos. El laboratorio EXC_GUARD
+`experiment/eagle-guard-uncertain-20261220` (`bff63f18`) ejecutó las siete
+salidas extraídas de producción en 158 casos con sanitizadores y conservó
+el dueño ante limpieza no verificada. Ninguno demuestra una respuesta Mach
+segura en un iPhone ni supera las puertas estrictas; ambos permanecen fuera
+de producción.

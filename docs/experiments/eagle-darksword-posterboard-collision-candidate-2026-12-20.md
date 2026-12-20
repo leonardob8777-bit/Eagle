@@ -29,11 +29,13 @@ tests crashes and substituted destinations. Production still passes URLs only
 through batch rollback and user Restore; the real `.Trash` move, iOS sandbox
 permissions and selective recovery need signed-device evidence before that
 candidate can be integrated.
-The diagnostic Restore method formats `Removed <UUID>` after a generic access
-check; that check does not read back the UUID or prove which descriptor was
-removed. Gallery does not currently call that method while experimental
-mutation is paused. The candidate also assumes both source and private quarantine
-directories are owned by the current user, which must be checked on device.
+The diagnostic Restore method now reports only that its request returned
+without error; it explicitly leaves exact UUID removal and visible effect
+unverified. The generic before/after access checks do not read back the UUID
+or prove which descriptor was removed. Gallery does not currently call that
+method while experimental mutation is paused. The candidate also assumes
+both source and private quarantine directories are owned by the current user,
+which must be checked on device.
 The collision refusal was integrated separately from quarantine. Its
 user-facing error and ordinary import still need device regression testing
 before release. A metadata-denied `lstat` now fails closed even if a subsequent
