@@ -6,9 +6,10 @@ nonisolated enum EaglePosterBoardAccesses {
     static var selected: any EaglePosterBoardAccess {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(version) {
-            let choice = EagleKamuiBridge.latestInstalledAdapterIdentifier()
-                ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)
-            if choice == "worse_query" && version.majorVersion == 27 && version.minorVersion == 2 {
+            let recorded = EagleKamuiBridge.latestInstalledAdapterIdentifier()
+            let choice = recorded ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)
+            if choice == "worse_query" &&
+                (recorded != nil || (version.majorVersion == 27 && version.minorVersion == 2)) {
                 return EagleWorseQueryPosterBoardAccess()
             }
             return EagleKamuiPosterBoardAccess()
@@ -73,7 +74,7 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
     let maximumDescriptorsPerInstall = 1
 
     @MainActor var canAttemptAccess: Bool {
-        EaglePosterBoardExperimentPolicy.permitsKamuiProbe(
+        !EaglePosterBoardExperimentPolicy.mutationPaused && EaglePosterBoardExperimentPolicy.permitsKamuiProbe(
             ProcessInfo.processInfo.operatingSystemVersion
         ) && EagleKamuiBridge.hasUsableAppGroup()
     }
@@ -81,6 +82,7 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
         let snapshot = EagleKamuiBridge.diagnosticSnapshot()
         let receiptStatus = snapshot["receiptStatus"] as? String ?? "unknown"
+        let receiptAdapter = snapshot["receiptAdapter"] as? String ?? "unknown"
         let receiptError = snapshot["receiptError"] as? String ?? ""
         let receiptDetail = receiptError.isEmpty ? "" : "; receiptError=\(receiptError)"
         return EaglePosterBoardDiagnosis(
@@ -89,7 +91,7 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
             build: eagleSystemBuild() ?? "unknown", installationMethod: installationMethod,
             appGroups: snapshot["appGroups"] as? [String] ?? [],
             candidatePaths: snapshot["candidatePaths"] as? [String] ?? [],
-            detail: "Entitlements and paths only; sandbox token not requested; receipt=\(receiptStatus)\(receiptDetail)"
+            detail: "Entitlements and paths only; sandbox token not requested; receipt=\(receiptStatus); receiptAdapter=\(receiptAdapter)\(receiptDetail)"
         )
     }
 
@@ -97,16 +99,24 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
         let probe = try EagleKamuiBridge.verifyAccess()
         let counts = probe["descriptorCounts"] as? [String: Int] ?? [:]
         let summary = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ", ")
-        return EaglePosterBoardAccessResult(canRead: true, canWrite: true, writeProbeVerified: true,
-                                     detail: "class-7 App Group lease; \(summary)")
+        return EaglePosterBoardAccessResult(canRead: true,
+            canWrite: !EaglePosterBoardExperimentPolicy.mutationPaused,
+            writeProbeVerified: true,
+            detail: "class-7 App Group lease; \(summary); mutationAllowed=\(!EaglePosterBoardExperimentPolicy.mutationPaused)")
     }
 
     func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
+        guard !EaglePosterBoardExperimentPolicy.mutationPaused else {
+            throw EagleWallpaperError.experimentalRestorePaused
+        }
         let path = try EagleKamuiBridge.installDescriptor(descriptor, provider: provider)
         return PosterBoardInstallResult(destination: URL(fileURLWithPath: path), wasCreated: true)
     }
 
     func restoreDescriptor(at destination: URL) throws {
+        guard !EaglePosterBoardExperimentPolicy.mutationPaused else {
+            throw EagleWallpaperError.experimentalRestorePaused
+        }
         _ = try EagleKamuiBridge.restoreDescriptor(atPath: destination.path)
     }
 
@@ -125,13 +135,15 @@ nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
 
     @MainActor var canAttemptAccess: Bool {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        return version.majorVersion == 27 && version.minorVersion == 2 &&
+        return !EaglePosterBoardExperimentPolicy.mutationPaused &&
+            version.majorVersion == 27 && version.minorVersion == 2 &&
             EagleKamuiBridge.hasUsableAppGroup()
     }
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
         let snapshot = EagleKamuiBridge.diagnosticSnapshot()
         let receiptStatus = snapshot["receiptStatus"] as? String ?? "unknown"
+        let receiptAdapter = snapshot["receiptAdapter"] as? String ?? "unknown"
         let receiptError = snapshot["receiptError"] as? String ?? ""
         let receiptDetail = receiptError.isEmpty ? "" : "; receiptError=\(receiptError)"
         return EaglePosterBoardDiagnosis(
@@ -140,7 +152,7 @@ nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
             build: eagleSystemBuild() ?? "unknown", installationMethod: installationMethod,
             appGroups: snapshot["appGroups"] as? [String] ?? [],
             candidatePaths: snapshot["candidatePaths"] as? [String] ?? [],
-            detail: "Class-7 flag variant; entitlements and paths only; token not requested; receipt=\(receiptStatus)\(receiptDetail)"
+            detail: "Class-7 flag variant; entitlements and paths only; token not requested; receipt=\(receiptStatus); receiptAdapter=\(receiptAdapter)\(receiptDetail)"
         )
     }
 
@@ -148,16 +160,24 @@ nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
         let probe = try EagleKamuiBridge.verifyWorseQueryAccess()
         let counts = probe["descriptorCounts"] as? [String: Int] ?? [:]
         let summary = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ", ")
-        return EaglePosterBoardAccessResult(canRead: true, canWrite: true,
-            writeProbeVerified: true, detail: "worse_query class-7 flag variant; \(summary)")
+        return EaglePosterBoardAccessResult(canRead: true,
+            canWrite: !EaglePosterBoardExperimentPolicy.mutationPaused,
+            writeProbeVerified: true,
+            detail: "worse_query class-7 flag variant; \(summary); mutationAllowed=\(!EaglePosterBoardExperimentPolicy.mutationPaused)")
     }
 
     func installDescriptor(_ descriptor: URL, provider: String) throws -> PosterBoardInstallResult {
+        guard !EaglePosterBoardExperimentPolicy.mutationPaused else {
+            throw EagleWallpaperError.experimentalRestorePaused
+        }
         let path = try EagleKamuiBridge.installWorseQueryDescriptor(descriptor, provider: provider)
         return PosterBoardInstallResult(destination: URL(fileURLWithPath: path), wasCreated: true)
     }
 
     func restoreDescriptor(at destination: URL) throws {
+        guard !EaglePosterBoardExperimentPolicy.mutationPaused else {
+            throw EagleWallpaperError.experimentalRestorePaused
+        }
         _ = try EagleKamuiBridge.restoreWorseQueryDescriptor(atPath: destination.path)
     }
 

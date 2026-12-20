@@ -7,6 +7,7 @@ nonisolated struct EagleCompatibilityFeatures {
         case unsupportedOS
         case islandUnavailable
         case experimental
+        case experimentalPaused
     }
 
     let prepareAllowed: Bool
@@ -16,11 +17,12 @@ nonisolated struct EagleCompatibilityFeatures {
     let walletMutationReady: Bool
     let canApplyIslandOnDevice: Bool
     let experimentalWallpapers: Bool
+    let wallpaperExperimentPaused: Bool
     let canAttemptWallpaperInstallation: Bool
 
     var wallpaperInstallation: Status {
         if experimentalWallpapers {
-            return .experimental
+            return wallpaperExperimentPaused ? .experimentalPaused : .experimental
         }
         return prepareStatus(ready: canAttemptWallpaperInstallation)
     }

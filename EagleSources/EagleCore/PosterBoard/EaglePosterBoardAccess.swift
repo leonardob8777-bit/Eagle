@@ -4,6 +4,15 @@ import Foundation
 /// releases can only enter the separate, receipt-based PosterBoard experiment.
 /// This is a gallery route, not an Eagle Prepare capability declaration.
 nonisolated enum EaglePosterBoardExperimentPolicy {
+    // A host race fixture reproduced deletion of another descriptor during
+    // selective Restore. Keep mutation unavailable until a restore with
+    // descriptor ownership and crash recovery is validated on device.
+    static let mutationPaused = true
+
+    static func mutationPaused(for identifier: String) -> Bool {
+        mutationPaused && (identifier == "kamui" || identifier == "worse_query")
+    }
+
     static func usesExperimentalRoute(_ version: OperatingSystemVersion) -> Bool {
         (version.majorVersion == 26 && version.minorVersion >= 1) ||
             version.majorVersion == 27

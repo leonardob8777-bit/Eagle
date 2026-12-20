@@ -24,7 +24,10 @@ assert "EagleKamuiBridge.hasUsableAppGroup()" in adapter
 assert "EagleKamuiBridge.hasSignedAppGroupEntitlement()" not in adapter
 assert adapter.count('snapshot["receiptStatus"] as? String') == 2
 assert adapter.count('snapshot["receiptError"] as? String') == 2
-assert 'choice == "worse_query" && version.majorVersion == 27 && version.minorVersion == 2' in adapter
+assert 'let recorded = EagleKamuiBridge.latestInstalledAdapterIdentifier()' in adapter
+assert 'choice == "worse_query" &&' in adapter
+assert 'recorded != nil || (version.majorVersion == 27 && version.minorVersion == 2)' in adapter
+assert adapter.count('snapshot["receiptAdapter"] as? String') == 2
 assert "EaglePosterBoardExperimentPolicy.usesExperimentalRoute(" in access
 assert "EaglePosterBoardExperimentPolicy.usesExperimentalRoute(" in store
 assert "version.majorVersion == 26 && version.minorVersion >= 1" in bridge

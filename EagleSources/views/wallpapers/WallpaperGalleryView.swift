@@ -13,6 +13,7 @@ nonisolated enum EagleWallpaperRouteNotice {
     enum Gallery: Equatable {
         case ordinary
         case versionUnavailable
+        case restorePaused
         case signedAppGroupRequired
         case canCheckAccess
     }
@@ -32,6 +33,7 @@ nonisolated enum EagleWallpaperRouteNotice {
         guard EaglePosterBoardExperimentPolicy.permitsKamuiProbe(version) else {
             return .versionUnavailable
         }
+        if EaglePosterBoardExperimentPolicy.mutationPaused { return .restorePaused }
         return canAttempt ? .canCheckAccess : .signedAppGroupRequired
     }
 }
@@ -169,13 +171,22 @@ struct WallpaperGalleryView: View {
                EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        restoreLatestKamuiWallpaper()
+                        if EaglePosterBoardExperimentPolicy.mutationPaused {
+                            diagnoseKamuiAccess(method: kamuiInstallMethod)
+                        } else {
+                            restoreLatestKamuiWallpaper()
+                        }
                     } label: {
-                        Image(systemName: "arrow.uturn.backward.circle")
+                        Image(systemName: EaglePosterBoardExperimentPolicy.mutationPaused
+                            ? "doc.text.magnifyingglass" : "arrow.uturn.backward.circle")
                     }
                     .accessibilityLabel(EagleLocalization.text(
-                        en: "Restore last adapter test wallpaper",
-                        es: "Restaurar el último fondo de prueba del adaptador"
+                        en: EaglePosterBoardExperimentPolicy.mutationPaused
+                            ? "Check wallpaper recovery status"
+                            : "Restore last adapter test wallpaper",
+                        es: EaglePosterBoardExperimentPolicy.mutationPaused
+                            ? "Consultar el estado de recuperación del fondo"
+                            : "Restaurar el último fondo de prueba del adaptador"
                     ))
                     .disabled(gallery.installingID != nil)
                 }
@@ -212,16 +223,16 @@ struct WallpaperGalleryView: View {
                     .textInputAutocapitalization(.never)
                     Section {
                         Text(EagleLocalization.text(
-                            en: "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery uses a separate signed App Group route.",
-                            es: "Crear puede enviar con un ID de PosterBoard guardado en versiones elegibles de iOS, pero no puede releer ni restaurar ese elemento. Galería usa otra ruta con un App Group firmado."
+                            en: "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery's separate App Group import and Restore are paused.",
+                            es: "Crear puede enviar con un ID de PosterBoard guardado en versiones elegibles de iOS, pero no puede releer ni restaurar ese elemento. La importación y Restaurar de Galería mediante App Group están en pausa."
                         ))
                         Text(EagleLocalization.text(
                             en: "Check access reads PosterBoard and creates then removes a temporary test file. It does not add a wallpaper.",
                             es: "Comprobar acceso lee PosterBoard y crea y elimina un archivo temporal de prueba. No agrega un fondo."
                         ))
                         Text(EagleLocalization.text(
-                            en: "Test one item. Check it appears in Wallpapers, then Restore and confirm it disappears. If Restore fails, keep Eagle installed and export a report from Compatibility.",
-                            es: "Prueba un elemento. Comprueba que aparece en Fondos; luego usa Restaurar y confirma que desaparece. Si falla, conserva Eagle instalada y exporta un reporte desde Compatibilidad."
+                            en: "An existing test wallpaper may still have a saved recovery record. Keep Eagle installed and export a report from Compatibility before changing it manually.",
+                            es: "Un fondo de prueba anterior puede conservar un registro de recuperación. Mantén Eagle instalada y exporta un reporte desde Compatibilidad antes de cambiarlo manualmente."
                         ))
                     }
                     Button(EagleLocalization.text(en: "Record read-only diagnosis", es: "Registrar diagnóstico sin cambios")) {
@@ -540,6 +551,8 @@ private struct EagleWallpaperDetail: View {
                 en: "Gallery's adapter is outside its declared iOS range. An App Group alone cannot enable this version.",
                 es: "El adaptador de Galería está fuera de su rango de iOS declarado. Un App Group por sí solo no habilita esta versión."
             )
+        case .restorePaused:
+            return EagleWallpaperError.experimentalRestorePaused.localizedDescription
         case .signedAppGroupRequired:
             return EagleLocalization.text(
                 en: "Gallery needs a signed, usable App Group. Create's saved-ID route is separate and cannot verify or restore its item.",

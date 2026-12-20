@@ -47,6 +47,18 @@ static NSError *EKError(NSInteger code, NSString *message) {
                           userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 
+// The manifest-to-delete race can remove a different PosterBoard descriptor.
+// Keep access diagnosis available, but do not start a new installation or
+// automatically remove a recorded item until selective Restore can prove
+// ownership atomically. This guard is shared by Kamui and worse_query.
+static BOOL EKExperimentalDescriptorMutationEnabled(void) {
+    return NO;
+}
+
+static NSError *EKMutationPausedError(void) {
+    return EKError(33, @"Experimental wallpaper installation and automatic Restore are paused while selective deletion is under review. Eagle kept the recovery receipt for manual review.");
+}
+
 typedef void *(*EKCreate)(void);
 typedef void (*EKSetNumber)(void *, uint64_t);
 typedef void (*EKSetObject)(void *, void *);
@@ -724,8 +736,16 @@ static BOOL EKFinishRecordedRestore(NSMutableArray *receipts, NSUInteger receipt
     NSArray *receipts = EKCurrentReceipts(&journalPresent, &receiptError);
     NSString *receiptStatus = !receipts ? @"error" :
         (journalPresent ? @"journal" : (receipts.count ? @"legacy" : @"none"));
+    NSString *receiptAdapter = !receipts ? @"unavailable" : @"none";
+    if (receipts.count) {
+        id last = receipts.lastObject;
+        NSString *recorded = [last isKindOfClass:NSDictionary.class] ? last[@"engine"] : nil;
+        receiptAdapter = [recorded isEqualToString:WorseQueryStrategy] ? WorseQueryStrategy :
+            ([recorded isEqualToString:KamuiStrategy] ? KamuiStrategy : @"unknown");
+    }
     return @{ @"appGroups": EKEntitledGroups(), @"candidatePaths": candidates,
               @"receiptStatus": receiptStatus,
+              @"receiptAdapter": receiptAdapter,
               @"receiptError": receiptError.localizedDescription ?: @"" };
 }
 
@@ -805,6 +825,12 @@ static BOOL EKFinishRecordedRestore(NSMutableArray *receipts, NSUInteger receipt
 
 + (NSString *)installDescriptor:(NSURL *)descriptor provider:(NSString *)provider
                        strategy:(NSString *)strategy error:(NSError **)error {
+    // Refuse before a journal, copy, or failed-readback cleanup can touch a
+    // descriptor. The UI is not the security boundary for this native method.
+    if (!EKExperimentalDescriptorMutationEnabled()) {
+        if (error) *error = EKMutationPausedError();
+        return nil;
+    }
     [EKLock() lock];
     @try {
     NSArray *existing = EKCurrentReceipts(NULL, error);
@@ -885,6 +911,12 @@ static BOOL EKFinishRecordedRestore(NSMutableArray *receipts, NSUInteger receipt
 }
 
 + (BOOL)restoreDescriptorAtPath:(NSString *)path strategy:(NSString *)strategy error:(NSError **)error {
+    // Preserve every existing receipt and descriptor; even a matching manifest
+    // is not proof that a later path-based recursive delete selects that inode.
+    if (!EKExperimentalDescriptorMutationEnabled()) {
+        if (error) *error = EKMutationPausedError();
+        return NO;
+    }
     [EKLock() lock];
     @try {
     BOOL journalPresent = NO;

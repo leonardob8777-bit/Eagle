@@ -36,6 +36,11 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         guard installingID == nil else { return }
         let engine = EaglePosterBoardAccesses.selected
         let prepared = access.isPrepared()
+        if EaglePosterBoardExperimentPolicy.mutationPaused(for: engine.identifier) {
+            didInstall = false
+            resultMessage = EagleWallpaperError.experimentalRestorePaused.localizedDescription
+            return
+        }
         if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
             ProcessInfo.processInfo.operatingSystemVersion
         ),

@@ -38,6 +38,8 @@ struct EagleCompatibilityCenterView: View {
             walletMutationReady: !simulator && walletAccess.canMutate,
             canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
             experimentalWallpapers: experimentalWallpapers,
+            wallpaperExperimentPaused: experimentalWallpapers &&
+                EaglePosterBoardExperimentPolicy.mutationPaused,
             canAttemptWallpaperInstallation: !simulator && !experimentalWallpapers &&
                 EagleWallpaperGalleryAccess.live.canAttemptInstallation()
         )
@@ -141,13 +143,13 @@ struct EagleCompatibilityCenterView: View {
                         ))
                     }
                     Text(EagleLocalization.text(
-                        en: "Kamui and worse_query are wallpaper experiments with device testing pending.",
-                        es: "Kamui y worse_query son experimentos de fondos pendientes de prueba en dispositivo."
+                        en: "Kamui and worse_query remain diagnostic wallpaper experiments. Import and Restore are paused while selective removal is unsafe.",
+                        es: "Kamui y worse_query siguen como experimentos de diagnóstico de fondos. Importar y Restaurar están en pausa mientras la eliminación selectiva no sea segura."
                     ))
                     if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
                         Text(EagleLocalization.text(
-                            en: "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery uses separate signed App Group access for its test and selective Restore.",
-                            es: "Crear puede enviar con un ID de PosterBoard guardado, pero no puede verificar ni restaurar ese elemento. Galería usa otro acceso con App Group firmado para su prueba y restauración selectiva."
+                            en: "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery's separate App Group import and Restore are paused until selective removal is safe.",
+                            es: "Crear puede enviar con un ID de PosterBoard guardado, pero no puede verificar ni restaurar ese elemento. La importación y Restaurar de Galería mediante App Group están en pausa hasta que la eliminación selectiva sea segura."
                         ))
                     }
                 }
@@ -307,6 +309,8 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
         case .experimental:
             return EagleLocalization.text(en: "Device testing pending", es: "Prueba en dispositivo pendiente")
+        case .experimentalPaused:
+            return EagleLocalization.text(en: "Import and Restore paused", es: "Importar y Restaurar en pausa")
         }
     }
 

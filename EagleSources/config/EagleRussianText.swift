@@ -126,6 +126,16 @@ nonisolated enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "Check wallpaper recovery status": "Проверить состояние восстановления обоев",
+        "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "«Создать» может отправить объект по сохранённому ID PosterBoard, но Eagle не сможет проверить или восстановить его. После добавления проверьте «Обои». Импорт и восстановление Галереи через App Group приостановлены.",
+        "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "«Создать» не может использовать сохранённый ID PosterBoard здесь. Галерея может показать диагностику App Group, но импорт и восстановление приостановлены.",
+        "Import and Restore paused": "Импорт и восстановление приостановлены",
+        "Experimental PosterBoard import and Restore are paused because Restore could remove another wallpaper. Saved recovery records are kept; read-only diagnosis remains available.": "Экспериментальные импорт и восстановление PosterBoard приостановлены: восстановление может удалить другие обои. Сохранённые записи восстановления остаются; доступна диагностика без изменений.",
+        "Review saved wallpaper recovery record": "Просмотреть сохранённую запись восстановления обоев",
+        "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery's separate App Group import and Restore are paused.": "На подходящих версиях iOS «Создать» может отправить объект по сохранённому ID PosterBoard, но не может прочитать его обратно или восстановить. Отдельные импорт и восстановление Галереи через App Group приостановлены.",
+        "An existing test wallpaper may still have a saved recovery record. Keep Eagle installed and export a report from Compatibility before changing it manually.": "Для ранее добавленных тестовых обоев может сохраняться запись восстановления. Не удаляйте Eagle и экспортируйте отчёт из раздела «Совместимость» перед ручным изменением.",
+        "Kamui and worse_query remain diagnostic wallpaper experiments. Import and Restore are paused while selective removal is unsafe.": "Kamui и worse_query остаются диагностическими экспериментами с обоями. Импорт и восстановление приостановлены, пока выборочное удаление небезопасно.",
+        "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery's separate App Group import and Restore are paused until selective removal is safe.": "«Создать» может отправить объект по сохранённому ID PosterBoard, но не может проверить или восстановить его. Отдельные импорт и восстановление Галереи через App Group приостановлены, пока выборочное удаление небезопасно.",
         "Restore saved card design": "Восстановить сохранённый дизайн карты",
         "Prepare to restore saved card design": "Подготовить устройство для восстановления сохранённого дизайна карты",
         "Restore saved card ending": "Восстановить сохранённые последние цифры карты",

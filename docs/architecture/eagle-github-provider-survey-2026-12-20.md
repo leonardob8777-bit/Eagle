@@ -176,8 +176,11 @@ IPA y no habilitan Card o Passcode por ahora.
 
 ## Orden de trabajo propuesto
 
-1. Completar la prueba física del PosterBoard KAMUI ya integrado, con App
-   Group firmado y Restore selectivo. Esto aprovecha código existente.
+1. Resolver la carrera de Restore selectivo de PosterBoard antes de probar una
+   instalación KAMUI en un dispositivo. Después, comprobar App Group firmado,
+   Apply visible y Restore sin afectar descriptores vecinos. El
+   [bloqueo actual](../experiments/eagle-posterboard-mutation-pause-2026-12-20.md)
+   conserva el diagnóstico y los recibos.
 2. Separar en Eagle las capacidades de descubrir y modificar Card/Passcode,
    manteniendo DarkSword como único proveedor activo. Estudiar hotd0g en un
    laboratorio de lectura Wallet después de resolver ciclo de vida del token,

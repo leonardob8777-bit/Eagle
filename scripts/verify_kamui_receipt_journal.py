@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-kamui-journal-") as directory:
         "publish", "verify-after-restart", "missing-location", "fail-parent-fsync", "fail-file-fsync", "fail-rename",
         "fail-directory-fsync", "partial-file", "symlink-root", "symlink-file",
         "public-file", "public-root", "conflicting-mirror", "malformed-legacy",
-        "anchor-errors", "direct-descriptor-path",
+        "anchor-errors", "direct-descriptor-path", "native-mutations-paused",
         "legacy", "retry-after-mirror-failure", "stale-identical-mirror", "truncated-target",
         "orphan-budget",
         "manifest-budget",

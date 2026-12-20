@@ -99,6 +99,59 @@ int main(int argc, const char **argv) {
             return 0;
         }
         Clean(root);
+        if ([mode isEqualToString:@"native-mutations-paused"]) {
+            NSString *target = [parent stringByAppendingPathComponent:
+                @"3A7A42A4-5A08-48CF-A333-2DB023B056D0"];
+            Require([NSFileManager.defaultManager createDirectoryAtPath:target
+                   withIntermediateDirectories:NO attributes:nil error:nil], @"descriptor create failed");
+            for (NSString *name in @[@"a", @"b", @"c", @"d"]) {
+                Require([name writeToFile:[target stringByAppendingPathComponent:name]
+                               atomically:NO encoding:NSUTF8StringEncoding error:nil],
+                        @"descriptor file create failed");
+            }
+            NSDictionary *manifest = EKManifest(target);
+            Require(manifest.count == 4, @"descriptor manifest missing");
+            NSString *provider = @"com.apple.MercuryPoster";
+            for (NSString *strategy in @[@"kamui", @"worse_query"]) {
+                NSDictionary *saved = @{ @"path": target, @"engine": strategy,
+                                          @"manifest": manifest };
+                error = nil;
+                Require(EKPublishJournal(saved, &error),
+                        error.localizedDescription ?: @"receipt publish failed");
+                [NSUserDefaults.standardUserDefaults setObject:@[saved] forKey:ReceiptKey];
+                Require([NSUserDefaults.standardUserDefaults synchronize], @"receipt mirror sync failed");
+                NSDictionary *diagnostic = [EagleKamuiBridge diagnosticSnapshot];
+                Require([diagnostic[@"receiptAdapter"] isEqualToString:strategy],
+                        @"diagnosis lost the adapter recorded by the receipt");
+
+                error = nil;
+                NSString *installed = [strategy isEqualToString:@"kamui"]
+                    ? [EagleKamuiBridge installDescriptor:[NSURL fileURLWithPath:target]
+                                                 provider:provider error:&error]
+                    : [EagleKamuiBridge installWorseQueryDescriptor:[NSURL fileURLWithPath:target]
+                                                            provider:provider error:&error];
+                Require(installed == nil && [error.domain isEqualToString:EagleKamuiErrorDomain] &&
+                        error.code == 33, @"native install bypassed the mutation pause");
+
+                error = nil;
+                BOOL restored = [strategy isEqualToString:@"kamui"]
+                    ? [EagleKamuiBridge restoreDescriptorAtPath:target error:&error]
+                    : [EagleKamuiBridge restoreWorseQueryDescriptorAtPath:target error:&error];
+                Require(!restored && [error.domain isEqualToString:EagleKamuiErrorDomain] &&
+                        error.code == 33, @"native Restore bypassed the mutation pause");
+                BOOL journalPresent = NO;
+                error = nil;
+                Require([EKCurrentReceipts(&journalPresent, &error) isEqualToArray:@[saved]] &&
+                        journalPresent && error == nil, @"mutation pause changed a receipt");
+                Require([EKManifest(target) isEqualToDictionary:manifest],
+                        @"mutation pause changed the descriptor");
+                Require(EKRemoveJournal(&error), error.localizedDescription ?: @"receipt cleanup failed");
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:ReceiptKey];
+                Require([NSUserDefaults.standardUserDefaults synchronize], @"receipt mirror cleanup failed");
+            }
+            puts("PASS: native Kamui and worse_query install/Restore refuse before descriptor or receipt mutation");
+            return 0;
+        }
         if ([mode isEqualToString:@"missing-location"]) {
             [NSUserDefaults.standardUserDefaults setObject:@[receipt] forKey:ReceiptKey];
             Require(unsetenv("EAGLE_KAMUI_JOURNAL_TEST_ROOT") == 0,

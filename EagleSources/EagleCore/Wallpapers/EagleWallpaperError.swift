@@ -10,6 +10,7 @@ nonisolated enum EagleWallpaperError: LocalizedError {
     case tooManyArchiveEntries
     case prepareRequiredForMultipleWallpapers
     case restoreUnverified
+    case experimentalRestorePaused
     case requiresIOS(Int)
     case unsupportedExtension
 
@@ -59,6 +60,11 @@ nonisolated enum EagleWallpaperError: LocalizedError {
             return EagleLocalization.text(
                 en: "Wallpaper import failed and Eagle could not verify removal of every new item. Inspect Wallpapers before retrying.",
                 es: "Falló la importación y Eagle no pudo comprobar que se retiraran todos los elementos nuevos. Revisa Fondos antes de volver a intentarlo."
+            )
+        case .experimentalRestorePaused:
+            return EagleLocalization.text(
+                en: "Experimental PosterBoard import and Restore are paused because Restore could remove another wallpaper. Saved recovery records are kept; read-only diagnosis remains available.",
+                es: "La importación y Restaurar experimentales de PosterBoard están en pausa porque Restaurar podría eliminar otro fondo. Se conservan los registros de recuperación; el diagnóstico sin cambios sigue disponible."
             )
         case .requiresIOS(let major):
             return EagleLocalization.text(

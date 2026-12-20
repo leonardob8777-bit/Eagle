@@ -21,7 +21,7 @@ struct EaglePosterBoardDiagnosticService {
             let proof = try await Task.detached(priority: .userInitiated) {
                 try engine.verifyAccess()
             }.value
-            record("(posterboard access) engine=\(engine.identifier) verified=YES \(proof.detail)")
+            record("(posterboard access) engine=\(engine.identifier) probeVerified=\(proof.writeProbeVerified) canInstall=\(proof.canWrite) \(proof.detail)")
             return proof.detail
         } catch {
             record("(posterboard access) engine=\(engine.identifier) verified=NO error=\(error.localizedDescription)")
@@ -35,6 +35,11 @@ struct EaglePosterBoardDiagnosticService {
         method: String
     ) async -> String {
         _ = await diagnose(engine: engine, method: method)
+        if EaglePosterBoardExperimentPolicy.mutationPaused(for: engine.identifier) {
+            let message = EagleWallpaperError.experimentalRestorePaused.localizedDescription
+            record("(posterboard restore) paused=YES engine=\(engine.identifier)")
+            return message
+        }
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 let before = try engine.verifyAccess()

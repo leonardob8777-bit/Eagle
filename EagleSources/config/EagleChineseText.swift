@@ -148,6 +148,16 @@ nonisolated enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Check wallpaper recovery status": "查看壁纸恢复状态",
+        "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "“创建”可使用已保存的 PosterBoard ID 发送项目，但 Eagle 无法验证或恢复。添加后请在“壁纸”中检查。图库通过 App Group 执行的导入和恢复已暂停。",
+        "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "“创建”无法在这里使用已保存的 PosterBoard ID。图库仍可显示 App Group 诊断，但导入和恢复已暂停。",
+        "Import and Restore paused": "导入和恢复已暂停",
+        "Experimental PosterBoard import and Restore are paused because Restore could remove another wallpaper. Saved recovery records are kept; read-only diagnosis remains available.": "PosterBoard 的实验性导入和恢复已暂停，因为恢复操作可能删除其他壁纸。已保存的恢复记录会保留；仍可使用只读诊断。",
+        "Review saved wallpaper recovery record": "查看已保存的壁纸恢复记录",
+        "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery's separate App Group import and Restore are paused.": "在符合条件的 iOS 版本上，“创建”可以使用已保存的 PosterBoard ID 发送项目，但无法回读或恢复。图库通过 App Group 执行的独立导入和恢复已暂停。",
+        "An existing test wallpaper may still have a saved recovery record. Keep Eagle installed and export a report from Compatibility before changing it manually.": "之前的测试壁纸可能仍有已保存的恢复记录。手动更改之前，请保留 Eagle 并从“兼容性”导出报告。",
+        "Kamui and worse_query remain diagnostic wallpaper experiments. Import and Restore are paused while selective removal is unsafe.": "Kamui 和 worse_query 仍仅用于壁纸诊断实验。在选择性移除尚不安全时，导入和恢复已暂停。",
+        "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery's separate App Group import and Restore are paused until selective removal is safe.": "“创建”可使用已保存的 PosterBoard ID 发送项目，但无法验证或恢复。图库通过 App Group 执行的独立导入和恢复将暂停，直到选择性移除安全为止。",
         "Restore saved card design": "恢复已保存的卡片设计",
         "Prepare to restore saved card design": "先准备设备，再恢复已保存的卡片设计",
         "Restore saved card ending": "恢复已保存的卡片尾号",

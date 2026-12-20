@@ -5,6 +5,12 @@ La [matriz del 13 de diciembre de 2026](eagle-alternative-access-routes-2026-12-
 registra la selección experimental posterior para iOS 26.1+ de la serie 26.
 Sus pruebas físicas siguen pendientes.
 
+**Estado posterior, 20 de diciembre:** la importación y Restore automáticos de
+Kamui y worse_query están [pausados](eagle-posterboard-mutation-pause-2026-12-20.md).
+Una prueba de carrera reprodujo el borrado de otro descriptor; el flujo de
+instalación/restauración descrito abajo es histórico y no está habilitado en
+la rama de integración actual. El diagnóstico y los recibos se conservan.
+
 Branch: `experiment/kamui-tendies`, created from tag `v1.0.7` (`a49db9b`).
 This is a single-function experiment, not an iOS 27 support declaration.
 The current access comparison and tester procedure are in

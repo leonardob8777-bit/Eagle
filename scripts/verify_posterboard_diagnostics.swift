@@ -1,5 +1,9 @@
 import Foundation
 
+nonisolated enum EagleLocalization {
+    static func text(en: String, es: String) -> String { en }
+}
+
 @MainActor final class FixtureLogger {
     func log(_ message: String) {}
 }
@@ -12,7 +16,7 @@ nonisolated enum FixtureError: LocalizedError {
 }
 
 nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Sendable {
-    let identifier = "fixture"
+    let identifier: String
     let sourceCommit = "reference"
     let maximumDescriptorsPerInstall = 1
     @MainActor var canAttemptAccess: Bool { true }
@@ -20,7 +24,10 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
     private let lock = NSLock()
     private var events: [String] = []
     let failure: String?
-    init(failure: String? = nil) { self.failure = failure }
+    init(identifier: String = "fixture", failure: String? = nil) {
+        self.identifier = identifier
+        self.failure = failure
+    }
 
     func snapshot() -> [String] {
         lock.lock()
@@ -74,7 +81,7 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
         let detail = await service.verify(engine: verified, method: "signed")
         precondition(detail == "verified")
         precondition(verified.snapshot() == ["diagnose:signed", "verify"])
-        precondition(logs.last == "(posterboard access) engine=fixture verified=YES verified")
+        precondition(logs.last == "(posterboard access) engine=fixture probeVerified=true canInstall=true verified")
 
         logs = []
         let denied = RecordingAccess(failure: "verify")
@@ -102,6 +109,16 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
                 precondition(result == "Removed item. Before: verified. After: verified.")
             }
             precondition(logs.count == 2)
+        }
+        for adapter in ["kamui", "worse_query"] {
+            logs = []
+            let paused = RecordingAccess(identifier: adapter)
+            let pauseMessage = await service.restore(
+                engine: paused, destination: destination, method: "signed"
+            )
+            precondition(paused.snapshot() == ["diagnose:signed"])
+            precondition(pauseMessage == EagleWallpaperError.experimentalRestorePaused.localizedDescription)
+            precondition(logs.last == "(posterboard restore) paused=YES engine=\(adapter)")
         }
         print("PASS: read-only diagnosis, explicit verification, selective restore order and failure propagation")
     }

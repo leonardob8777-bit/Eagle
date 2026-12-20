@@ -58,11 +58,15 @@ No public compatibility claim follows from compiling either variant.
 `EaglePosterBoardAccess` is Eagle-owned. The shared `.tendies` installer expands
 and validates a package once, then calls the selected adapter for diagnosis,
 access verification, descriptor installation, and exact-path restoration.
+**Current status:** the experimental adapters and their shared native bridge
+reject descriptor installation and Restore before touching a descriptor or
+receipt. A deterministic race could otherwise delete another wallpaper;
+see the [mutation pause](eagle-posterboard-mutation-pause-2026-12-20.md).
 The two class-7 adapters live in `EagleAdapters/PosterBoard`; their native
 bridge is limited to PosterBoard. DarkSword continues through its existing
 `PosterBoardWriter` path. The picker selects the variant manually on iOS 27.2.
 While a receipt is pending, Eagle pins the recorded adapter and disables
-switching until the test item is restored.
+switching. Existing receipts remain available for diagnosis and manual review.
 
 The read-only diagnostic records the device model, OS version/build, upstream
 adapter commit, tester-selected installation method, App Group entitlements, and
@@ -72,7 +76,7 @@ three provider directories, and creates/removes one temporary probe. Only that
 second step can report verified access. Missing entitlement, token, metadata,
 directory, or write permission stops the install with an error.
 
-Each experimental installation is limited to one descriptor. Before copying, Eagle
+The paused implementation limits each experimental installation to one descriptor. Before copying, Eagle
 publishes a versioned receipt in its private Application Support directory. The
 receipt contains the exact destination, the adapter identifier, and a SHA-256
 manifest of every file and directory. Eagle synchronizes the file and its parent
@@ -101,15 +105,21 @@ before the atomic rename can leave temporary files; eight such files stop a
 new installation until they are reviewed. These host checks do not establish iOS device durability or visual
 wallpaper behavior.
 
-Restore still checks the manifest before removing the descriptor directory.
+The disabled Restore path checks the manifest before removing the descriptor directory.
 PosterBoard could change that directory between the check and the removal;
-the sibling-name check would not catch new content inside it. This route must
-remain experimental until an exact, recoverable quarantine step reduces that
-race and a signed-device test confirms removal and Restore. The temporary
+the sibling-name check would not catch new content inside it. The host
+laboratory reproduced deletion of a different descriptor, so the route is
+blocked until a recoverable ownership step closes that race and a signed-device
+test confirms removal and Restore. The temporary
 write-access probe can also remain after a process crash and needs its own
 recovery rule before a stable release.
 
-## Reproducible physical test
+## Future physical test after a safe Restore is implemented
+
+The current build supports steps 1–3 for diagnosis only. **Do not perform
+steps 4–6 with the paused bridge**; they describe the validation required
+after the race is resolved and the native mutation gate is deliberately
+reopened.
 
 1. Record device model, exact iOS version/build, Eagle commit, signer/profile,
    effective `com.apple.security.application-groups`, and installation method.

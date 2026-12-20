@@ -40,11 +40,11 @@ import Foundation
         precondition(Route.creator(prepared: false, savedUUIDRoute: false, experimental: true) == .experimentalUnavailable)
         precondition(!EaglePosterBoardUUID.supportsSavedUUID(version: os(26, 2, 0)))
         precondition(Route.gallery(version: os(18, 6, 2), experimental: false, canAttempt: true) == .ordinary)
-        precondition(Route.gallery(version: os(26, 1, 0), experimental: true, canAttempt: false) == .signedAppGroupRequired)
-        precondition(Route.gallery(version: os(26, 1, 0), experimental: true, canAttempt: true) == .canCheckAccess)
+        precondition(Route.gallery(version: os(26, 1, 0), experimental: true, canAttempt: false) == .restorePaused)
+        precondition(Route.gallery(version: os(26, 1, 0), experimental: true, canAttempt: true) == .restorePaused)
         precondition(Route.gallery(version: os(27, 0, 0), experimental: true, canAttempt: true) == .versionUnavailable)
-        precondition(Route.gallery(version: os(27, 0, 1), experimental: true, canAttempt: false) == .signedAppGroupRequired)
-        precondition(Route.gallery(version: os(27, 2, 0), experimental: true, canAttempt: true) == .canCheckAccess)
+        precondition(Route.gallery(version: os(27, 0, 1), experimental: true, canAttempt: false) == .restorePaused)
+        precondition(Route.gallery(version: os(27, 2, 0), experimental: true, canAttempt: true) == .restorePaused)
         precondition(Route.gallery(version: os(27, 3, 0), experimental: true, canAttempt: true) == .versionUnavailable)
         print("PASS: 13 Creator/Gallery route notice cases; no native access")
     }
@@ -73,13 +73,16 @@ assert 'systemImage: experimentalRouteStatus == .canCheckAccess' in gallery
 assert '"checkmark.shield" : "exclamationmark.triangle"' in gallery
 assert "if EagleWallpaperGalleryAccess.showsExperimentalInstallation" in compatibility
 assert '.disabled(!canInstall || gallery.installingID != nil || isIncompatible)' in gallery
+assert "if EaglePosterBoardExperimentPolicy.mutationPaused { return .restorePaused }" in route_model
+assert "if EaglePosterBoardExperimentPolicy.mutationPaused {\n                            diagnoseKamuiAccess" in gallery
 
 english = re.findall(r'en: "([^"\\]*(?:\\.[^"\\]*)*)"', route_model + creator + gallery + compatibility)
 notice_keys = [key for key in english if key.startswith((
-    "Create can send", "Create cannot use", "Check access reads", "Test one item.",
+    "Create can send", "Create cannot use", "Check access reads", "An existing test wallpaper",
     "Gallery's adapter", "Gallery needs a signed", "Gallery can check", "Create may send",
+    "Kamui and worse_query remain",
 ))]
-assert len(notice_keys) == 9 and len(set(notice_keys)) == 9, notice_keys
+assert len(notice_keys) == 10 and len(set(notice_keys)) == 10, notice_keys
 for language in ("Chinese", "Russian", "Vietnamese"):
     translations = source(f"config/Eagle{language}Text.swift")
     table = dict(re.findall(r'^\s*("(?:\\.|[^"\\])*"):\s*("(?:\\.|[^"\\])*"),?$', translations, re.M))
@@ -87,4 +90,4 @@ for language in ("Chinese", "Russian", "Vietnamese"):
     for key in notice_keys:
         assert decoded.get(key) and decoded[key] != key, (language, key)
 
-print("PASS: nine route notices translated in Chinese, Russian and Vietnamese; buttons and gates unchanged")
+print("PASS: ten route notices translated in Chinese, Russian and Vietnamese; paused mutation has a distinct notice")

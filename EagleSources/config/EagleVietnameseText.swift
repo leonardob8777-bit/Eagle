@@ -126,6 +126,16 @@ nonisolated enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Check wallpaper recovery status": "Kiểm tra trạng thái khôi phục hình nền",
+        "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "Tạo có thể gửi mục bằng ID PosterBoard đã lưu nhưng Eagle không thể xác minh hoặc khôi phục mục đó. Hãy kiểm tra trong Hình nền sau khi thêm. Việc nhập và Khôi phục của Thư viện qua App Group đã tạm dừng.",
+        "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "Tạo không thể dùng ID PosterBoard đã lưu ở đây. Thư viện vẫn có thể hiển thị chẩn đoán App Group, nhưng việc nhập và Khôi phục đã tạm dừng.",
+        "Import and Restore paused": "Đã tạm dừng Nhập và Khôi phục",
+        "Experimental PosterBoard import and Restore are paused because Restore could remove another wallpaper. Saved recovery records are kept; read-only diagnosis remains available.": "Việc nhập và Khôi phục PosterBoard thử nghiệm đã tạm dừng vì Khôi phục có thể xóa hình nền khác. Các bản ghi khôi phục đã lưu được giữ lại; vẫn có thể xem chẩn đoán chỉ đọc.",
+        "Review saved wallpaper recovery record": "Xem bản ghi khôi phục hình nền đã lưu",
+        "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery's separate App Group import and Restore are paused.": "Trên các phiên bản iOS phù hợp, Tạo có thể gửi mục bằng ID PosterBoard đã lưu nhưng không thể đọc lại hoặc khôi phục mục đó. Việc nhập và Khôi phục riêng của Thư viện qua App Group đã tạm dừng.",
+        "An existing test wallpaper may still have a saved recovery record. Keep Eagle installed and export a report from Compatibility before changing it manually.": "Hình nền thử nghiệm trước đó có thể vẫn có bản ghi khôi phục đã lưu. Hãy giữ Eagle trên máy và xuất báo cáo từ Tương thích trước khi thay đổi thủ công.",
+        "Kamui and worse_query remain diagnostic wallpaper experiments. Import and Restore are paused while selective removal is unsafe.": "Kamui và worse_query vẫn là thử nghiệm chẩn đoán hình nền. Việc nhập và Khôi phục đã tạm dừng khi xóa chọn lọc chưa an toàn.",
+        "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery's separate App Group import and Restore are paused until selective removal is safe.": "Tạo có thể gửi mục bằng ID PosterBoard đã lưu nhưng không thể xác minh hoặc khôi phục mục đó. Việc nhập và Khôi phục riêng của Thư viện qua App Group tạm dừng cho đến khi xóa chọn lọc an toàn.",
         "Restore saved card design": "Khôi phục thiết kế thẻ đã lưu",
         "Prepare to restore saved card design": "Chuẩn bị thiết bị để khôi phục thiết kế thẻ đã lưu",
         "Restore saved card ending": "Khôi phục số đuôi thẻ đã lưu",

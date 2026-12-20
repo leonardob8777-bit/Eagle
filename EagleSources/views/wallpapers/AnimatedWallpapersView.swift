@@ -101,13 +101,13 @@ struct AnimatedWallpapersView: View {
         ) {
         case .savedUUIDWriteOnly:
             return EagleLocalization.text(
-                en: "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery uses a separate App Group route.",
-                es: "Crear puede enviar con un ID de PosterBoard guardado, pero Eagle no puede verificar ni restaurar este elemento. Comprueba Fondos después de agregarlo. Galería usa otra ruta con App Group."
+                en: "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.",
+                es: "Crear puede enviar con un ID de PosterBoard guardado, pero Eagle no puede verificar ni restaurar este elemento. Comprueba Fondos después de agregarlo. La importación y Restaurar de Galería mediante App Group están en pausa."
             )
         case .experimentalUnavailable:
             return EagleLocalization.text(
-                en: "Create cannot use a saved PosterBoard ID here. Gallery may offer a separate App Group test if this iOS version and signature qualify.",
-                es: "Crear no puede usar aquí un ID de PosterBoard guardado. Galería puede ofrecer otra prueba con App Group si la versión de iOS y la firma cumplen los requisitos."
+                en: "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.",
+                es: "Crear no puede usar aquí un ID de PosterBoard guardado. Galería puede mostrar el diagnóstico de App Group, pero su importación y Restaurar están en pausa."
             )
         case .prepared, .requiresPrepare:
             return nil

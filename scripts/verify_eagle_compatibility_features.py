@@ -20,6 +20,7 @@ func check(
     walletMutationReady: Bool? = nil,
     canApplyIslandOnDevice: Bool = true,
     experimentalWallpapers: Bool = false,
+    wallpaperExperimentPaused: Bool = false,
     canAttemptWallpaperInstallation: Bool = false,
     wallpaper: Status,
     effects: Status,
@@ -36,6 +37,7 @@ func check(
         walletMutationReady: walletMutationReady ?? sandboxReady,
         canApplyIslandOnDevice: canApplyIslandOnDevice,
         experimentalWallpapers: experimentalWallpapers,
+        wallpaperExperimentPaused: wallpaperExperimentPaused,
         canAttemptWallpaperInstallation: canAttemptWallpaperInstallation
     )
     precondition(features.wallpaperInstallation == wallpaper, scenario + ": wallpaper")
@@ -69,6 +71,10 @@ check("experimental wallpaper with admission", experimentalWallpapers: true,
       canAttemptWallpaperInstallation: true,
       wallpaper: .experimental, effects: .requiresPrepare,
       island: .requiresPrepare, passcodeAndWallet: .requiresPrepare)
+check("experimental wallpaper mutation paused", experimentalWallpapers: true,
+      wallpaperExperimentPaused: true,
+      wallpaper: .experimentalPaused, effects: .requiresPrepare,
+      island: .requiresPrepare, passcodeAndWallet: .requiresPrepare)
 check("Island hardware unconfirmed before Prepare", canApplyIslandOnDevice: false,
       wallpaper: .requiresPrepare, effects: .requiresPrepare,
       island: .islandUnavailable, passcodeAndWallet: .requiresPrepare)
@@ -95,7 +101,7 @@ check("Passcode ready without Wallet", passcodeReady: true,
       wallpaper: .requiresPrepare, effects: .requiresPrepare,
       island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
       passcode: .checksRequired)
-print("PASS: 14 read-only scenarios, including independent Wallet and Passcode status")
+print("PASS: 15 read-only scenarios, including independent Wallet and Passcode status")
 """
 
 

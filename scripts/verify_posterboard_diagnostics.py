@@ -8,6 +8,7 @@ import tempfile
 repo = Path(__file__).resolve().parents[1]
 sources = [
     app_source_path("EagleCore/PosterBoard/EaglePosterBoardAccess.swift"),
+    app_source_path("EagleCore/Wallpapers/EagleWallpaperError.swift"),
     app_source_path("EagleServices/Wallpapers/EaglePosterBoardDiagnosticService.swift"),
     "scripts/verify_posterboard_diagnostics.swift",
 ]

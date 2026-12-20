@@ -58,9 +58,13 @@ dentro de una sesión DarkSword parcialmente ejecutada.
 y [hotd0g](https://github.com/lostfnm/hotd0g) son rutas de acceso a archivos
 con alcance y requisitos propios; no entregan la llamada remota a SpringBoard
 ni las primitivas completas de DarkSword. Eagle conserva un experimento de
-PosterBoard con acceso y restauración selectiva para versiones posteriores,
-pero no anuncia esas rutas como Prepare ni como compatibilidad de todos los
-efectos. No se copió un motor externo a la ruta estable. La
+PosterBoard para versiones posteriores, pero **su importación y Restore están
+pausados**: un laboratorio reprodujo una carrera capaz de borrar otro
+descriptor. Se mantienen diagnóstico y recibos. Esas rutas no se anuncian
+como Prepare ni como compatibilidad de todos los efectos. No se copió un motor
+externo a la ruta estable. La
+[contención específica](experiments/eagle-posterboard-mutation-pause-2026-12-20.md)
+registra las entradas bloqueadas y el trabajo de recuperación pendiente. La
 [comparación técnica](architecture/eagle-engine-alternatives-2026-12-15.md)
 registra procedencia, licencias y capacidades pendientes. La
 [búsqueda ampliada](architecture/eagle-github-provider-survey-2026-12-20.md)
@@ -71,7 +75,7 @@ la capacidad se decide por función, destino, build y firma efectiva.
 | Proveedor parcial | Rango y destino declarados por el autor | Siguiente contrato útil para Eagle |
 | --- | --- | --- |
 | hotd0g | Declara iOS 15.0–27.3 RC y lectura/escritura de rutas móviles bajo `Library`, `Media` y `Containers`; código GPL-3.0. | Probar un adaptador aislado de archivos para un destino concreto como Passcode, con descriptor sin enlaces, backup, lectura posterior y Restore; no ofrece RemoteCall. |
-| worse_query | Declara iOS 26.0–26.7.2 y 27.2, exige App Group y enumera contenedores concretos. | Continuar el piloto PosterBoard con firma App Group real y recibo de restauración selectiva; no exponerlo como acceso global a archivos ni como motor Dock/Island. |
+| worse_query | Declara iOS 26.0–26.7.2 y 27.2, exige App Group y enumera contenedores concretos. | La comparación PosterBoard permanece diagnóstica. Resolver primero la carrera de Restore selectivo y luego comprobar firma App Group real; no exponerlo como acceso global a archivos ni como motor Dock/Island. |
 
 Estas son capacidades publicadas por sus autores, no resultados de Eagle en
 dispositivos. La ruta hotd0g aún no se ha incorporado: antes hay que revisar
@@ -129,7 +133,9 @@ dirigidas de recuperación de Styles, entrada de Passcode Restore, traducciones
 y galería Card. La puerta estricta del caso histórico de Passcode sigue con
 salida 2: la copia de una imagen temática no demuestra fábrica. Ninguna de
 estas pruebas acredita instalación, efecto visible ni Restore físico de las
-rutas nuevas; no se generó un IPA.
+rutas nuevas. Otra compilación Release pasó después de la contención de
+PosterBoard; el binario compilado no contiene componentes ejecutables Lara.
+No se generó un IPA.
 
 Antes de un IPA de prueba general faltan cerrar las puertas estrictas de
 propiedad de excepciones PAC, observación de limpieza EXC_GUARD y el caso
@@ -137,4 +143,6 @@ histórico de Passcode anterior al diario de respaldo. En este último caso,
 los bytes originales ya perdidos no pueden inferirse de forma segura. La
 independencia de ejecución respecto de Lara está comprobada, pero la
 [independencia de mantenimiento del código nativo](architecture/eagle-lara-exit-2026-12-15.md)
-y los proveedores parciales alternativos siguen pendientes.
+y los proveedores parciales alternativos siguen pendientes. La ruta
+experimental PosterBoard requiere además un Restore que no pueda borrar otros
+descriptores; la contención actual evita ofrecer un Apply sin esa garantía.
