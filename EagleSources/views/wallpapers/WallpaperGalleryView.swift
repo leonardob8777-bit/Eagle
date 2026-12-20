@@ -1,6 +1,41 @@
 import SwiftUI
 import AVKit
 
+/// Presentation only. Installation and restoration still use their existing access gates.
+nonisolated enum EagleWallpaperRouteNotice {
+    enum Creator: Equatable {
+        case prepared
+        case savedUUIDWriteOnly
+        case experimentalUnavailable
+        case requiresPrepare
+    }
+
+    enum Gallery: Equatable {
+        case ordinary
+        case versionUnavailable
+        case signedAppGroupRequired
+        case canCheckAccess
+    }
+
+    static func creator(prepared: Bool, savedUUIDRoute: Bool, experimental: Bool) -> Creator {
+        if prepared { return .prepared }
+        if savedUUIDRoute { return .savedUUIDWriteOnly }
+        return experimental ? .experimentalUnavailable : .requiresPrepare
+    }
+
+    static func gallery(
+        version: OperatingSystemVersion,
+        experimental: Bool,
+        canAttempt: Bool
+    ) -> Gallery {
+        guard experimental else { return .ordinary }
+        guard EaglePosterBoardExperimentPolicy.permitsKamuiProbe(version) else {
+            return .versionUnavailable
+        }
+        return canAttempt ? .canCheckAccess : .signedAppGroupRequired
+    }
+}
+
 struct WallpaperGalleryView: View {
     let matchingWallpaperID: String?
     @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
@@ -175,6 +210,20 @@ struct WallpaperGalleryView: View {
                         text: $kamuiInstallMethod
                     )
                     .textInputAutocapitalization(.never)
+                    Section {
+                        Text(EagleLocalization.text(
+                            en: "Create can send with a saved PosterBoard ID on eligible iOS versions, but cannot read back or restore that item. Gallery uses a separate signed App Group route.",
+                            es: "Crear puede enviar con un ID de PosterBoard guardado en versiones elegibles de iOS, pero no puede releer ni restaurar ese elemento. Galería usa otra ruta con un App Group firmado."
+                        ))
+                        Text(EagleLocalization.text(
+                            en: "Check access reads PosterBoard and creates then removes a temporary test file. It does not add a wallpaper.",
+                            es: "Comprobar acceso lee PosterBoard y crea y elimina un archivo temporal de prueba. No agrega un fondo."
+                        ))
+                        Text(EagleLocalization.text(
+                            en: "Test one item. Check it appears in Wallpapers, then Restore and confirm it disappears. If Restore fails, keep Eagle installed and export a report from Compatibility.",
+                            es: "Prueba un elemento. Comprueba que aparece en Fondos; luego usa Restaurar y confirma que desaparece. Si falla, conserva Eagle instalada y exporta un reporte desde Compatibilidad."
+                        ))
+                    }
                     Button(EagleLocalization.text(en: "Record read-only diagnosis", es: "Registrar diagnóstico sin cambios")) {
                         let method = kamuiInstallMethod.trimmingCharacters(in: .whitespacesAndNewlines)
                         kamuiInstallMethod = method
@@ -473,6 +522,36 @@ private struct EagleWallpaperDetail: View {
     private var isPosterBoardExperiment: Bool {
         EagleWallpaperGalleryAccess.showsExperimentalInstallation
     }
+
+    private var experimentalRouteStatus: EagleWallpaperRouteNotice.Gallery {
+        EagleWallpaperRouteNotice.gallery(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            experimental: isPosterBoardExperiment,
+            canAttempt: canInstall
+        )
+    }
+
+    private var experimentalRouteNotice: String {
+        switch experimentalRouteStatus {
+        case .ordinary:
+            return ""
+        case .versionUnavailable:
+            return EagleLocalization.text(
+                en: "Gallery's adapter is outside its declared iOS range. An App Group alone cannot enable this version.",
+                es: "El adaptador de Galería está fuera de su rango de iOS declarado. Un App Group por sí solo no habilita esta versión."
+            )
+        case .signedAppGroupRequired:
+            return EagleLocalization.text(
+                en: "Gallery needs a signed, usable App Group. Create's saved-ID route is separate and cannot verify or restore its item.",
+                es: "Galería necesita un App Group firmado y utilizable. La ruta de Crear con ID guardado es distinta y no puede verificar ni restaurar su elemento."
+            )
+        case .canCheckAccess:
+            return EagleLocalization.text(
+                en: "Gallery can check App Group access. Check it before adding one test item; then confirm the item appears and Restore removes it.",
+                es: "Galería puede comprobar el acceso con App Group. Hazlo antes de agregar un elemento de prueba; luego confirma que aparece y que Restaurar lo retira."
+            )
+        }
+    }
     @State private var shareImage: EagleWallpaperShareImage?
 
     private var isInstalling: Bool {
@@ -559,14 +638,12 @@ private struct EagleWallpaperDetail: View {
                 }
                 if isPosterBoardExperiment {
                     Label(
-                        canInstall
-                            ? EagleLocalization.text(en: "Experimental wallpaper test: check access in the gallery before adding one item.",
-                                            es: "Prueba experimental de fondos: comprueba el acceso en la galería antes de agregar un elemento.")
-                            : EagleLocalization.text(en: "This test requires an App Group in the installed app's signature.",
-                                            es: "Esta prueba requiere un App Group en la firma de la app instalada."),
-                        systemImage: "checkmark.shield"
+                        experimentalRouteNotice,
+                        systemImage: experimentalRouteStatus == .canCheckAccess
+                            ? "checkmark.shield" : "exclamationmark.triangle"
                     )
                     .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(12)
                 }
             }

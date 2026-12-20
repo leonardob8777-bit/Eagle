@@ -93,6 +93,27 @@ struct AnimatedWallpapersView: View {
         access.isPrepared() || (!savedPosterBoardUUID.isEmpty && EaglePosterBoardUUID.allowsInstallWithoutPreparing)
     }
 
+    private var routeNotice: String? {
+        switch EagleWallpaperRouteNotice.creator(
+            prepared: access.isPrepared(),
+            savedUUIDRoute: !savedPosterBoardUUID.isEmpty && EaglePosterBoardUUID.allowsInstallWithoutPreparing,
+            experimental: EagleWallpaperGalleryAccess.showsExperimentalInstallation
+        ) {
+        case .savedUUIDWriteOnly:
+            return EagleLocalization.text(
+                en: "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery uses a separate App Group route.",
+                es: "Crear puede enviar con un ID de PosterBoard guardado, pero Eagle no puede verificar ni restaurar este elemento. Comprueba Fondos después de agregarlo. Galería usa otra ruta con App Group."
+            )
+        case .experimentalUnavailable:
+            return EagleLocalization.text(
+                en: "Create cannot use a saved PosterBoard ID here. Gallery may offer a separate App Group test if this iOS version and signature qualify.",
+                es: "Crear no puede usar aquí un ID de PosterBoard guardado. Galería puede ofrecer otra prueba con App Group si la versión de iOS y la firma cumplen los requisitos."
+            )
+        case .prepared, .requiresPrepare:
+            return nil
+        }
+    }
+
     @State private var pickerItem: PhotosPickerItem?
     @State private var movie: EagleWallpaperMovie?
     @State private var player: AVPlayer?
@@ -354,6 +375,13 @@ struct AnimatedWallpapersView: View {
     @ViewBuilder
     private var installArea: some View {
         VStack(spacing: 12) {
+            if let routeNotice {
+                Text(routeNotice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if installer.isWorking {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {

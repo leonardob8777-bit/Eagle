@@ -144,6 +144,12 @@ struct EagleCompatibilityCenterView: View {
                         en: "Kamui and worse_query are wallpaper experiments with device testing pending.",
                         es: "Kamui y worse_query son experimentos de fondos pendientes de prueba en dispositivo."
                     ))
+                    if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
+                        Text(EagleLocalization.text(
+                            en: "Create may send with a saved PosterBoard ID but cannot verify or restore that item. Gallery uses separate signed App Group access for its test and selective Restore.",
+                            es: "Crear puede enviar con un ID de PosterBoard guardado, pero no puede verificar ni restaurar ese elemento. Galería usa otro acceso con App Group firmado para su prueba y restauración selectiva."
+                        ))
+                    }
                 }
             }
 
