@@ -17,6 +17,8 @@ enum PhotoSnapshotChecks {
         var gifSnapshot: EagleCustomMediaPhotoSnapshot? = try EagleCustomMediaPhotoSnapshot.capture(gifSource)
         let gifCopy = gifSnapshot!.file.url
         precondition(gifCopy.pathExtension == "img")
+        precondition(gifCopy.deletingLastPathComponent().lastPathComponent == "EagleMediaDrafts",
+                     "Photo drafts must stay outside the shared temporary directory")
         let gifSize = try EagleCustomMediaDecoder.regularFileSize(gifCopy)
         precondition(gifSize == gifBytes.count)
         try Data([0, 1, 2, 3]).write(to: gifSource)
@@ -66,6 +68,39 @@ enum PhotoSnapshotChecks {
         precondition(!fm.fileExists(atPath: old.path))
         precondition(fm.fileExists(atPath: active.path))
 
-        print("PASS: photo/GIF decode uses a bounded owned snapshot; source changes cannot alter saved bytes")
+        // The shared tmp directory may contain hundreds of unrelated files.
+        // New drafts live in their own directory, so each bounded scan can
+        // still reach a stale owned file without repeatedly starting over.
+        let crowded = root.appendingPathComponent("crowded", isDirectory: true)
+        try fm.createDirectory(at: crowded, withIntermediateDirectories: false)
+        for index in 0..<300 {
+            try Data([1]).write(to: crowded.appendingPathComponent(
+                String(format: "unrelated-%04d.tmp", index)
+            ))
+        }
+        let privateDrafts = try EagleCustomMediaImportDrafts.ownedDirectory(in: crowded)
+        precondition(privateDrafts.deletingLastPathComponent() == crowded)
+        let abandoned = privateDrafts.appendingPathComponent(
+            "EagleMedia-\(UUID().uuidString)-\(UUID().uuidString).img"
+        )
+        try Data([2]).write(to: abandoned)
+        precondition(EagleCustomMediaImportDrafts.pruneOrphans(
+            in: privateDrafts, maximumScannedEntries: 256
+        ) == 1 && !fm.fileExists(atPath: abandoned.path),
+        "Crowded shared tmp prevented cleanup of a private draft")
+        let linkedRoot = root.appendingPathComponent("linked-root", isDirectory: true)
+        try fm.createDirectory(at: linkedRoot, withIntermediateDirectories: false)
+        try fm.createSymbolicLink(
+            at: linkedRoot.appendingPathComponent("EagleMediaDrafts", isDirectory: true),
+            withDestinationURL: privateDrafts
+        )
+        precondition((try? EagleCustomMediaImportDrafts.ownedDirectory(in: linkedRoot)) == nil,
+                     "An occupied draft directory symlink was accepted")
+        try fm.setAttributes([.posixPermissions: 0o722], ofItemAtPath: privateDrafts.path)
+        precondition((try? EagleCustomMediaImportDrafts.ownedDirectory(in: crowded)) == nil,
+                     "A group/other-writable draft directory was reused")
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: privateDrafts.path)
+
+        print("PASS: photo/GIF decode uses a bounded owned snapshot; private draft cleanup resists crowded tmp")
     }
 }

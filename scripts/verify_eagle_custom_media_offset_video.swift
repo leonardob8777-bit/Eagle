@@ -33,6 +33,20 @@ enum OffsetVideoChecks {
         )
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
+        let transferSource = root.appendingPathComponent("transfer-source.mov")
+        let transferBytes = Data([1, 2, 3, 4])
+        try transferBytes.write(to: transferSource)
+        var transfer: EagleCustomMediaMovieTransfer? = try await EagleCustomMediaMovieTransfer.copy(
+            transferSource
+        )
+        let transferDraft = transfer!.file.url
+        precondition(transferDraft.deletingLastPathComponent().lastPathComponent == "EagleMediaDrafts",
+                     "Movie transfer did not use the private draft directory")
+        let transferredBytes = try Data(contentsOf: transferDraft)
+        precondition(transferredBytes == transferBytes)
+        transfer = nil
+        precondition(!FileManager.default.fileExists(atPath: transferDraft.path),
+                     "Completed movie transfer retained its private draft")
         let drafts = root.appendingPathComponent("import-drafts", isDirectory: true)
         try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: false)
         let pickerSource = drafts.appendingPathComponent("EagleMedia-\(UUID().uuidString).mov")

@@ -33,7 +33,47 @@ nonisolated final class EagleCustomMediaTemporaryFile: @unchecked Sendable {
 nonisolated enum EagleCustomMediaImportDrafts {
     static let sessionID = UUID()
     private static let prefix = "EagleMedia-"
+    private static let directoryName = "EagleMediaDrafts"
     private static let extensions: Set<String> = ["mov", "mp4", "m4v", "img"]
+
+    /// Keep new drafts separate from PhotosPicker and other temporary files.
+    /// A bounded scan of a crowded shared tmp directory can repeatedly stop
+    /// before reaching an abandoned EagleMedia file. Older flat drafts are
+    /// still pruned best-effort by the import callers.
+    static func ownedDirectory(
+        in temporaryDirectory: URL, fileManager: FileManager = .default
+    ) throws -> URL {
+        var parent = stat()
+        guard lstat(temporaryDirectory.path, &parent) == 0,
+              parent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        let directory = temporaryDirectory.appendingPathComponent(
+            directoryName, isDirectory: true
+        )
+        do {
+            try fileManager.createDirectory(
+                at: directory, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            // Foundation reports an existing directory differently across
+            // hosts. Reuse it only after checking its direct filesystem type.
+            var existing = stat()
+            guard lstat(directory.path, &existing) == 0,
+                  existing.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+                throw error
+            }
+        }
+        var current = stat()
+        guard lstat(directory.path, &current) == 0,
+              current.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              current.st_uid == geteuid(), current.st_dev == parent.st_dev,
+              current.st_mode & mode_t(0o022) == 0 else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        return directory
+    }
 
     static func destination(in temporaryDirectory: URL, format: EagleCustomMediaFormat) -> URL {
         temporaryDirectory.appendingPathComponent(
@@ -126,7 +166,13 @@ nonisolated struct EagleCustomMediaPhotoSnapshot: Sendable {
         EagleCustomMediaImportDrafts.pruneOrphans(
             in: fm.temporaryDirectory, excluding: source, fileManager: fm
         )
-        let destination = EagleCustomMediaImportDrafts.photoSnapshotDestination(in: fm.temporaryDirectory)
+        let drafts = try EagleCustomMediaImportDrafts.ownedDirectory(
+            in: fm.temporaryDirectory, fileManager: fm
+        )
+        EagleCustomMediaImportDrafts.pruneOrphans(
+            in: drafts, excluding: source, fileManager: fm
+        )
+        let destination = EagleCustomMediaImportDrafts.photoSnapshotDestination(in: drafts)
         do {
             try EagleBoundedDownloadedData.copyLocalFile(
                 source, to: destination, maximumBytes: Int(EagleCustomMediaPolicy.maxPhotoInputBytes)
@@ -237,7 +283,7 @@ nonisolated struct EagleCustomMediaPhotoTransfer: Transferable {
     }
 }
 
-private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @unchecked Sendable {
+nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @unchecked Sendable {
     let file: EagleCustomMediaTemporaryFile
     let format: EagleCustomMediaFormat
 
@@ -253,7 +299,7 @@ private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @un
     }
 
     @concurrent
-    private static func copy(_ source: URL) async throws -> Self {
+    static func copy(_ source: URL) async throws -> Self {
         try Task.checkCancellation()
         let size = try EagleCustomMediaDecoder.regularFileSize(source)
         guard size <= EagleCustomMediaPolicy.maxVideoInputBytes else {
@@ -269,8 +315,14 @@ private nonisolated final class EagleCustomMediaMovieTransfer: Transferable, @un
         EagleCustomMediaImportDrafts.pruneOrphans(
             in: fm.temporaryDirectory, excluding: source, fileManager: fm
         )
+        let drafts = try EagleCustomMediaImportDrafts.ownedDirectory(
+            in: fm.temporaryDirectory, fileManager: fm
+        )
+        EagleCustomMediaImportDrafts.pruneOrphans(
+            in: drafts, excluding: source, fileManager: fm
+        )
         let destination = EagleCustomMediaImportDrafts.destination(
-            in: fm.temporaryDirectory, format: format
+            in: drafts, format: format
         )
         do {
             try EagleBoundedDownloadedData.copyLocalFile(
