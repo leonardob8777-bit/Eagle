@@ -5,24 +5,11 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from verify_posterboard_safety import verify_source_changes
+from verify_posterboard_safety import verify_writer_source
 
 repo = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/wallpapers/AnimatedWallpapersView.swift")
-previous = subprocess.check_output(["git", "show", "e6e1442:lara/views/wallpapers/AnimatedWallpapersView.swift"], cwd=repo, text=True)
-start = previous.index("nonisolated enum PosterBoardWriter")
-writer = (repo / app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")).read_text()
-expected = previous[start:].replace(
-    "    private static func descriptorFingerprint(at descriptor: URL) throws -> DescriptorFingerprint {",
-    "    private static func descriptorFingerprint(at descriptor: URL) throws -> DescriptorFingerprint {\n"
-    "        let descriptor = descriptor.resolvingSymlinksInPath().standardizedFileURL", 1,
-)
-expected = expected.replace(
-    "            guard values.isRegularFile == true else { continue }",
-    "            guard values.isRegularFile == true else { continue }\n"
-    "            let file = file.resolvingSymlinksInPath().standardizedFileURL", 1,
-)
-assert verify_source_changes(repo) == "import CryptoKit\nimport Foundation\nimport ObjectiveC\n\n" + expected
+writer = verify_writer_source(repo)
 assert "enum PosterBoardWriter" not in (repo / view_path).read_text()
 
 fixture = r"""
