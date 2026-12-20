@@ -48,6 +48,20 @@ tamaño ni `O_NOFOLLOW`. Un piloto Wallet debe aislar la concesión, cerrarla,
 acotar entradas y bytes, rechazar enlaces y mapear un fallo de lectura a
 «ilegible», nunca a «vacío». No se porta el shim tal cual.
 
+La revisión posterior de [WQ Files 0.9.75](https://github.com/kolbicz/WQFiles/releases/tag/v0.9.75)
+aporta una integración pública de **dos proveedores parciales**: declara
+`worse_query` para iOS 26 y parte de 27 cuando la firma conserva un App Group,
+y `hotd0g` para iOS 15–18 y cuando falta ese App Group o la primera ruta deja
+de funcionar. Su [README](https://github.com/kolbicz/WQFiles/blob/main/README.md)
+describe pruebas propias de lectura y edición de archivos, respaldo antes de
+escribir, comprobación de identidad e informes de fallo. También documenta que
+hotd0g puede necesitar un FileProvider carrier en iOS 18/27 y que la conexión
+XPC puede fallar aun con firma válida. Es evidencia útil para un adaptador
+**por archivo** de Eagle; no demuestra que WQ Files alcance la caché exacta de
+Wallet o Passcode, ni entrega RemoteCall, Restore de Eagle o compatibilidad
+global. Su implementación es GPL-3.0-or-later y requiere revisión de
+procedencia antes de reutilizar código.
+
 La rama local `experiment/eagle-hotd0g-wallet-read-20261220` conserva un
 laboratorio separado (`95dfcccd`), fuera del proyecto Xcode. Limita el
 listado a 128 entradas, inspecciona solo ocho bytes por imagen PNG, evita
@@ -97,6 +111,7 @@ etiqueta global de versión. Requiere diagnóstico exacto en dispositivo.
 | --- | --- | --- |
 | [Erosion](https://github.com/jailbreakdotparty/Erosion/blob/main/README.md), [mond](https://github.com/rooootdev/mond) y [WorkTweaks](https://github.com/madebybabang/WorkTweaks-IOS) | Matrices de funciones, rutas y fallos de MobileGestalt. | Integran `worse_query`, `bad_query` o AirLift existentes; su rango de app no se transfiere a todas las funciones Eagle. |
 | [Placard](https://github.com/frs0n/placard), [Pocket-Poster](https://github.com/hoishce/Pocket-Poster) y [WorkPlot](https://github.com/gievano/WorkPlot) | Importación, vista previa y manejo de `.tendies`. | Envoltorios de MCM/`worse_query`/`bad_query`; varios tienen reset amplio de PosterBoard que Eagle no debe adoptar. |
+| [WQ Files](https://github.com/kolbicz/WQFiles/blob/main/README.md) | Selección de `worse_query`/`hotd0g`, concesiones parciales, respaldos y lectura posterior por archivo. | Integra los dos proveedores anteriores; su acceso a archivos no constituye Prepare ni RemoteCall de Eagle. |
 | [FilzaSlop](https://github.com/0xjohnnydev/FilzaSlop) / [MobileHouseArrest-PoC](https://github.com/0xjohnnydev/MobileHouseArrest-PoC) | Límites de importación, backups y ruta MCM condicionada. | La ruta exige identidad de firma específica y no equivale a instalación habitual de Eagle; no se encontró licencia en la raíz examinada. |
 
 ## Encaje con el código de Eagle
