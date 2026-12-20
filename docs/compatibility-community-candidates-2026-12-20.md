@@ -137,6 +137,36 @@ rutas nuevas. Otra compilación Release pasó después de la contención de
 PosterBoard; el binario compilado no contiene componentes ejecutables Lara.
 No se generó un IPA.
 
+### Verificación posterior del corte de estabilidad
+
+La revisión posterior `e1764384` dejó de reemplazar un descriptor de
+PosterBoard cuando un UUID nuevo encuentra el destino ocupado, incluso si
+era un enlace colgante. Los ensayos host de colisión, preferencias, staging
+y bloqueo de importaciones pasaron. Esta protección no resuelve un cambio
+concurrente posterior al `lstat`, ni el borrado por ruta durante un fallo o
+Restore; esos casos permanecen en laboratorios aislados. El mensaje de
+instalación fallida ya no afirma que la colección quedó intacta cuando Eagle
+no pudo comprobarlo.
+
+El informe de soporte ahora cruza la versión del renderer con la admisión de
+Prepare: iPhone18/iPad17 con MIE en 26.0 y un sistema 26.0.2 ya no aparecen
+como «versión admitida», mientras iOS 16 puede intentar Prepare sin prometer
+el renderer. La matriz siguió pasando **70/70**. La compilación Release sin
+firma de build 103 terminó en `arm64e`; la app compilada pasó la guarda
+de ausencia de componentes ejecutables Lara. El checkout visual de Claude no
+presentó diferencias posteriores al snapshot ya integrado.
+
+La nueva ejecución aislada de `verify_release_suite.py` registró **429/430**
+verificadores aprobados y ocho exclusiones. El único fallo fue una igualdad
+textual con un error histórico de Lara, no una ejecución de fondos en
+simulador. Tras sustituirla por comprobaciones de mensajes actuales y de
+ejecución, el reintento pasó **1/1**. Los 430 registros de la primera pasada
+y el registro del reintento existen en carpetas de ejecución distintas. Dos
+verificadores de PosterBoard ya no requieren el historial Git de Lara; sus
+pruebas host y cuatro mutaciones inseguras también pasaron. Ninguna de estas
+comprobaciones prueba Apply/Restore visible en un dispositivo o cierra las
+puertas estrictas de PAC, EXC_GUARD y Passcode histórico. No se generó IPA.
+
 Antes de un IPA de prueba general faltan cerrar las puertas estrictas de
 propiedad de excepciones PAC, observación de limpieza EXC_GUARD y el caso
 histórico de Passcode anterior al diario de respaldo. En este último caso,
