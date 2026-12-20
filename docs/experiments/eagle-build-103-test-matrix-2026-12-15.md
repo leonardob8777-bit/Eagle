@@ -9,31 +9,34 @@ la selección visual está en
 
 ## Evidencia local y límites
 
-- La suite completa sobre `416eb980` ejecutó 407 comprobadores: 395 pasaron,
-  4 encontraron fixtures anteriores a los cambios visuales, 2 agotaron el
-  tiempo por contención del Mac y 6 no llegaron a ejecutar la app porque el
-  Simulator temporal se quedó en `bootstatus`. Ocho comprobadores requieren
-  entradas manuales o artefactos históricos y quedaron excluidos por el runner.
-- Los cuatro fixtures se actualizaron para sus superficies actuales. Las
-  pruebas dirigidas posteriores comprobaron Card Gallery con diez temas,
-  favoritos y tema activo; serialización Card/Styles; protección de borrado y
-  estado de Custom Media en Gallery/Aura/Scenes; 56 resultados de Gallery
-  Apply/Restore; y 29 708 casos de consumo de resultados de Aura. La
-  compilación genérica iOS y el paquete final se registran por separado.
-- Los 12 verificadores que no habían pasado en aquella ejecución se repitieron
-  después de reparar cuatro fixtures, aislar los dos timeouts de carga del Mac
-  y usar un simulador iOS 26.5 ya iniciado para los seis casos de UIKit. Pasaron
-  **12/12**; las ocho exclusiones declaradas del runner siguen aparte. Esta
-  repetición complementa la ejecución anterior, no es una nueva ejecución
-  completa de 407 verificadores sobre un único commit.
-- La rama integrada compiló Release iPhoneOS sin firma tras los cortes de
-  Custom Overwrite, Custom Media y reserva nativa. El ejecutable resultante es
-  Mach-O `arm64e`, versión 1.0.7 (103). Las comprobaciones del bundle no
-  encontraron componente ejecutable Lara ni `libgrabkernel2`; XPF sigue
-  presente. Este resultado prueba compilación y empaquetado de la app sin
-  firma, no instalación, efecto visible o Restore en hardware. **No se ha
-  creado el IPA 103**: quedan puertas de código abiertas y el usuario pidió
-  empaquetar solo al terminarlas.
+- La ejecución completa sobre `f3dd0330` terminó **425/425**, con ocho
+  verificadores excluidos por requerir un IPA, artefactos o entradas manuales.
+  Incluye compilación aislada Debug y Release del núcleo, almacenamiento y
+  recuperación, Passcode, Card, medios personalizados, Aura, Scenes, Dock,
+  Island y pruebas UIKit en un simulador iOS 26.5. El resultado reproducible
+  está en `build/release-103-f3dd0330.log` y
+  `build/release-95-checks/results.json`. El simulador comprueba la interfaz y
+  lógica local; no prueba efectos de sistema en iOS 26.
+- La app compiló Release iPhoneOS sin firma en `f3dd0330`, sin errores ni
+  avisos en `build/main-f3dd0330-release.log`. El ejecutable es Mach-O
+  `arm64e`, versión 1.0.7 (103); el guard del bundle no encontró componentes
+  ejecutables Lara. Esto prueba compilación y contenido de la app, no su
+  instalación, efecto visible o Restore en hardware.
+- Una Escena mixta solo aplica Dock/iconos si su Style creó y confirmó un Undo
+  ligado al token de esa Escena. Si falta un pack o falla Undo, registra el
+  bloqueo y deja esas partes sin cambiar. Guardian tampoco inicia Restore
+  mientras la Escena reserva Styles. Las pruebas host y la revisión de fuente
+  pasaron; el cruce físico sigue sin probarse.
+- Las puertas estrictas se ejecutaron aparte: vida de helpers PAC y
+  recuperación Guardian/Undo de Passcode pasaron. `signState` sigue rojo por
+  respuestas PC/LR crudas y dos excepciones pendientes; EXC_GUARD sigue rojo
+  por limpiezas sin lectura comprobable; Passcode histórico sigue rojo si una
+  acción anterior perdió sus bytes de fábrica antes del registro actual. No
+  se trataron estos resultados como fallos de la suite ordinaria ni se
+  desactivaron las puertas.
+- **No se ha creado el IPA 103.** Quedan esas puertas nativas y la prueba
+  física de esta build; el usuario pidió empaquetar al finalizar el trabajo,
+  no antes.
 - El reporte previo de un iPhone 16 Pro con iOS 18.6.2 confirma que un IPA
   anterior aplicó y restauró Dock Custom Media y Aura con fluidez. No valida
   automáticamente esta build 103. Un tester comunicó Prepare en iOS 26, pero
