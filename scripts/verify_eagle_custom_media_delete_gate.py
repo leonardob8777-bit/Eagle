@@ -16,6 +16,8 @@ assert "guard !mustRestoreBeforeDeleting(asset) else" in delete_method
 badge = declaration(view, "    private func isVerifiedActive(")
 guard = declaration(view, "    private func mustRestoreBeforeDeleting(")
 assert "EagleSpringBoardEffectIdentity.isCurrent(" in badge
+assert "surface: surface == .island ? .island : .dock" in badge
+assert "modelIdentifier: devicemachine()" in badge
 assert "supportsRenderer" not in guard
 assert badge.count("ProcessInfo.processInfo.operatingSystemVersion") == 1
 version = "ProcessInfo.processInfo.operatingSystemVersion"
@@ -29,7 +31,9 @@ fixture = '''import Foundation
 @MainActor let fixtureSuiteName = "test.eagle.media.delete." + UUID().uuidString
 @MainActor let fixtureDefaults = UserDefaults(suiteName: fixtureSuiteName)!
 @MainActor var fixturePID: Int32 = 0
+@MainActor var fixtureMachine = "iPhone15,2"
 @MainActor func find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { fixturePID }
+@MainActor func devicemachine() -> String { fixtureMachine }
 
 @MainActor final class MediaDeleteGateFixture {
     let surface: EagleCustomMediaSurface
@@ -62,6 +66,19 @@ fixture = '''import Foundation
             fixturePID = 321
             precondition(fixture.isVerifiedActive(asset))
             precondition(fixture.mustRestoreBeforeDeleting(asset), "Matching PID must protect active media")
+            fixture.testVersion = OperatingSystemVersion(majorVersion: 16, minorVersion: 6, patchVersion: 0)
+            fixtureMachine = surface == .island ? "iPhone15,2" : "iPhone14,5"
+            precondition(fixture.isVerifiedActive(asset), "Admitted iOS 16 surface and model can show a matching receipt")
+            fixtureMachine = "iPad13,1"
+            precondition(!fixture.isVerifiedActive(asset), "iPad must not claim an iPhone renderer receipt")
+            precondition(fixture.mustRestoreBeforeDeleting(asset), "Unknown hardware admission must preserve imported media")
+            if surface == .island {
+                fixtureMachine = "iPhone14,5"
+                precondition(!fixture.isVerifiedActive(asset), "iOS 16 Island badge requires 14 Pro hardware")
+                precondition(fixture.mustRestoreBeforeDeleting(asset), "Rejected Island hardware still protects media")
+            }
+            fixtureMachine = "iPhone15,2"
+            fixture.testVersion = OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2)
             defaults.set(0, forKey: "eagle.auraStudio.activeFlags")
             precondition(!fixture.isVerifiedActive(asset), "Unverified state has no active badge")
             precondition(fixture.mustRestoreBeforeDeleting(asset),

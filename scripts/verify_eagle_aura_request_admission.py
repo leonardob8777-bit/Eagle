@@ -77,7 +77,8 @@ SIGNATURE = """func admit(
         requestedFlags: UInt32,
         requestedTarget: EagleAuraStudioTarget?,
         version: OperatingSystemVersion,
-        displayIsZoomed: Bool
+        displayIsZoomed: Bool,
+        modelIdentifier: String = ""
     ) -> EagleAuraStudioTarget? {"""
 
 
@@ -132,7 +133,14 @@ def expected_core():
                 "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.",
                 "Aura Studio utiliza actualmente las superficies verificadas de SpringBoard en iOS 17 y 18."
             ))''',
-        '''guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+        '''let rendererAdmitted = requestedTarget.map {
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                version,
+                surface: $0 == .island ? .island : .dock,
+                modelIdentifier: modelIdentifier
+            )
+        } ?? EagleSpringBoardEffectIdentity.supportsRenderer(version)
+        guard rendererAdmitted else {
             finish(localizedText(
                 "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
                 "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."
@@ -152,7 +160,7 @@ def verify_texts(view, core):
 def main():
     repo = Path(__file__).resolve().parents[1]
     live_view = (repo / app_source_path("views/new/AuraStudioView.swift")).read_text()
-    assert "            version: version,\n            displayIsZoomed: display.isDisplayZoomed" in live_view
+    assert "            version: version,\n            displayIsZoomed: display.isDisplayZoomed,\n            modelIdentifier: islandCompatibility.modelIdentifier" in live_view
     view = read_aura_view(repo)
     core = (repo / CORE).read_text()
     verify_texts(view, core)
@@ -168,6 +176,8 @@ def main():
         (1, "!localSafetyBlocked(), !remoteSafetyLocked()", "!remoteSafetyLocked(), !localSafetyBlocked()"),
         (1, "!operationInProgress(), beginGate()", "beginGate(), !operationInProgress()"),
         (1, "EagleSpringBoardEffectIdentity.supportsRenderer(version)", "version.majorVersion >= 17"),
+        (1, "surface: $0 == .island ? .island : .dock", "surface: .dock"),
+        (1, "modelIdentifier: modelIdentifier", "modelIdentifier: \"iPhone15,2\""),
         (1, "requestedFlags.nonzeroBitCount == 1", "requestedFlags.nonzeroBitCount > 0"),
         (1, "operationTarget == readSelectedTarget()", "operationTarget == .island"),
         (1, "return operationTarget", "return .island"),
@@ -195,7 +205,14 @@ def main():
                 en: "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.",
                 es: "Aura Studio utiliza actualmente las superficies verificadas de SpringBoard en iOS 17 y 18."
             ))''',
-        '''guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+        '''let rendererAdmitted = requestedTarget.map {
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                version,
+                surface: $0 == .island ? .island : .dock,
+                modelIdentifier: modelIdentifier
+            )
+        } ?? EagleSpringBoardEffectIdentity.supportsRenderer(version)
+        guard rendererAdmitted else {
             finish(message: LaraL10n.text(
                 en: "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
                 es: "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."
@@ -205,13 +222,16 @@ def main():
     import verify_eagle_aura_request_preparation as preparation
     request_signature = signature.replace("func evaluate(", "func request(").replace(
         "-> AuraStudioTarget?", "-> EagleAuraStudioRequestParameters<GalleryPosition>?")
-    fixture += "\n@MainActor struct PublicHost: Host { let context: Context\n" + signature + "\n" + reference + "\n        return operationTarget\n    }\n"
-    fixture += request_signature + "\n" + reference + "\n" + preparation.original() + "\n" + preparation.RETURN + "\n}\n}\n"
+    fixture += "\n@MainActor struct PublicHost: Host { let context: Context\n" + signature + "\nlet modelIdentifier = context.modelIdentifier\n" + reference + "\n        return operationTarget\n    }\n"
+    fixture += request_signature + "\nlet modelIdentifier = context.modelIdentifier\n" + reference + "\n" + preparation.original() + "\n" + preparation.RETURN + "\n}\n}\n"
     fixture += "\n@MainActor struct OwnedHost: Host { let context: Context\n" + CONTROLLER.replace("private var ", "var ") + "\n" + signature + "\n"
-    fixture += "return requestAdmission.admit(operation: operation, operationID: operationID, mode: mode, requestedProfileMode: requestedProfileMode, requestedFlags: requestedFlags, requestedTarget: requestedTarget, version: version, displayIsZoomed: display.isDisplayZoomed)\n}\n"
+    fixture += "return requestAdmission.admit(operation: operation, operationID: operationID, mode: mode, requestedProfileMode: requestedProfileMode, requestedFlags: requestedFlags, requestedTarget: requestedTarget, version: version, displayIsZoomed: display.isDisplayZoomed, modelIdentifier: context.modelIdentifier)\n}\n"
     fixture += request_signature + "\n" + BRIDGE.replace(
         "else { return }", "else { return nil }"
-    ).replace("majorVersion: version.majorVersion", "version: version") + "\n" + preparation.BRIDGE + "\n" + preparation.RETURN + "\n}\n}\n"
+    ).replace("majorVersion: version.majorVersion", "version: version").replace(
+        "displayIsZoomed: display.isDisplayZoomed",
+        "displayIsZoomed: display.isDisplayZoomed, modelIdentifier: context.modelIdentifier"
+    ) + "\n" + preparation.BRIDGE + "\n" + preparation.RETURN + "\n}\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-admission-") as temporary:
         source = Path(temporary) / "Fixture.swift"
         source.write_text(fixture)
@@ -230,7 +250,7 @@ def main():
                 str(source), "-o", str(binary),
             ], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
-    print("PASS: public request admission/full-screen reversal; fourteen rejected mutations; no native execution", flush=True)
+    print(f"PASS: public request admission/full-screen reversal; {len(mutations)} rejected mutations; no native execution", flush=True)
 
 
 if __name__ == "__main__":

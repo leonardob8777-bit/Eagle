@@ -78,7 +78,10 @@ final class IslandGalleryExecutor {
             return failure(en: "Choose an Island photo or video.", es: "Elige una foto o un video para Island.")
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version, surface: .island,
+            modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
+        ),
               eagleSupportAssessment().allowsPrepare else {
             return failure(
                 en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
@@ -153,7 +156,10 @@ final class IslandGalleryExecutor {
                 es: "Detén la ejecución de Xcode y abre Eagle manualmente desde Inicio antes de aplicar un estilo."
             )
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version, surface: .island,
+            modelIdentifier: compatibility.modelIdentifier
+        ),
               eagleSupportAssessment().allowsPrepare else {
             return failure(
                 en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
@@ -381,7 +387,7 @@ final class IslandGalleryExecutor {
         if restoring {
             clearVerifiedIsland(springBoardPID: response.springBoardPID)
             log("verified", "action=restore result=\(response.result) receipt=surface-readback")
-            if version.majorVersion == 26 {
+            if [16, 26].contains(version.majorVersion) {
                 return IslandGalleryApplyResult(
                     succeeded: true,
                     message: EagleLocalization.text(
@@ -410,7 +416,7 @@ final class IslandGalleryExecutor {
             shadowIntensity: Double(requestedShadowIntensity) / 100.0
         )
         log("verified", "action=apply result=\(response.result) receipt=surface-readback")
-        if version.majorVersion == 26 {
+        if [16, 26].contains(version.majorVersion) {
             return IslandGalleryApplyResult(
                 succeeded: true,
                 message: EagleLocalization.text(

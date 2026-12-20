@@ -151,6 +151,12 @@ nonisolated enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "On this iOS release, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.": "在此 iOS 版本上，SpringBoard 的回执无法确认可见效果。请在设备上检查应用和恢复；若有任何一步失败，请分享诊断报告。",
+        "iOS 16 uses a candidate Island renderer. The color may differ from this preview; check Apply and Restore on your device.": "iOS 16 使用候选灵动岛渲染器。颜色可能与此预览不同；请在设备上检查应用和恢复。",
+        "Tint has no verified Island target on this iOS release. The previous effect was left unchanged.": "此 iOS 版本的灵动岛色调没有经过验证的目标。之前的效果保持不变。",
+        "The Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.": "无法验证灵动岛状态。请打开兼容性中心生成诊断报告，然后彻底关闭并重新打开 Eagle，再尝试恢复。",
+        "Tint is available only on iOS 18. The previous effect was left unchanged.": "Tint 仅在 iOS 18 上可用。之前的效果保持不变。",
+        "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.": "iOS 16 使用候选原生渲染器。应用和恢复仍需在设备上目视检查。",
         "Access before": "访问前",
         "Access after": "访问后",
         "Check wallpaper recovery status": "查看壁纸恢复状态",

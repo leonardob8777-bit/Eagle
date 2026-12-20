@@ -19,7 +19,7 @@ assert "results: components.map { queuedResult(for: $0, in: scene, version: vers
 start = executor.index("    func apply(\n        _ profile: EagleSceneAuraProfile,")
 preflight = executor[start:executor.index("        let operationID =", start)]
 checks = (
-    "guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else",
+    "guard EagleSpringBoardEffectIdentity.supportsRenderer(\n            version,",
     "guard EagleFeaturePolicy.allowsSceneAura(",
     "guard EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura else",
     "guard manager.dsready else",
@@ -42,9 +42,12 @@ enum EagleSceneAuraTarget { case island, dock }
 
 @MainActor struct EagleDynamicIslandCompatibility {
     static var islandAvailable = true
+    static var machine = "iPhone15,2"
     static var current: Self { .init() }
     var canAttemptLiveIslandAura: Bool { Self.islandAvailable }
+    var modelIdentifier: String { Self.machine }
 }
+func devicemachine() -> String { EagleDynamicIslandCompatibility.machine }
 
 struct EagleScene {
     var selectedPartCount = 0
@@ -83,6 +86,7 @@ struct EagleScene {
             }
         }
         let ios17 = Gate(testVersion: .init(majorVersion: 17, minorVersion: 7, patchVersion: 0))
+        let ios16 = Gate(testVersion: .init(majorVersion: 16, minorVersion: 6, patchVersion: 0))
         let ios18 = Gate(testVersion: .init(majorVersion: 18, minorVersion: 6, patchVersion: 2))
         let ios26 = Gate(testVersion: .init(majorVersion: 26, minorVersion: 0, patchVersion: 0))
         let ios2601 = Gate(testVersion: .init(majorVersion: 26, minorVersion: 0, patchVersion: 1))
@@ -96,6 +100,16 @@ struct EagleScene {
         let mixedStyle = EagleScene(selectedPartCount: 1, dockAura: glow)
 
         EagleFeaturePolicy.persist(.beta)
+        precondition(!ios16.requiresNoPrepare(dock), "iOS 16 iPhone Dock candidate waits for Prepare")
+        precondition(!ios16.requiresNoPrepare(island), "iOS 16 iPhone 14 Pro Island candidate waits for Prepare")
+        precondition(ios16.queuedState(.dockAura, in: dock) == .pending)
+        precondition(ios16.queuedState(.islandAura, in: island) == .pending)
+        EagleDynamicIslandCompatibility.machine = "iPhone14,5"
+        precondition(!ios16.requiresNoPrepare(dock), "iOS 16 non-Pro iPhone Dock still waits for Prepare")
+        precondition(ios16.requiresNoPrepare(island), "iOS 16 non-Pro Island is unavailable")
+        precondition(ios16.queuedState(.islandAura, in: island) == .pending)
+        precondition(ios16.queuedDetail(.islandAura, in: island).contains("recheck Aura eligibility"))
+        EagleDynamicIslandCompatibility.machine = "iPhone15,2"
         precondition(!ios26.requiresNoPrepare(dock), "iOS 26 Dock Aura requires Prepare")
         precondition(!ios26.requiresNoPrepare(island), "iOS 26 Island Aura requires Prepare")
         precondition(!ios2601.requiresNoPrepare(dock), "iOS 26.0.1 Dock Aura requires Prepare")
@@ -148,7 +162,7 @@ struct EagleScene {
         precondition(ios18.requiresNoPrepare(mixedTint), "Both access gates admit mixed Scene after channel switch")
         precondition(queuedBeforeChannelChange.contains("recheck Aura eligibility"),
                      "Saved pending report must remain truthful after Advanced to Laboratory switch")
-        print("PASS: iOS 17/18 and 26.0/.0.1 Aura require Prepare; 26.0.2/26.1 skip; mixed Scenes retain access and channel recheck")
+        print("PASS: iOS 16/17/18 and 26.0/.0.1 Aura require Prepare when admitted; 26.0.2/26.1 skip; mixed Scenes retain access and channel recheck")
     }
 }
 '''.replace("/* EXACT_GATE */", gate.replace(

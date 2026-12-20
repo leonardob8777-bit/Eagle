@@ -19,7 +19,7 @@ SCOPED_RESTORE_EN = "This Restore covers only the selected aura. Check the visib
 SCOPED_RESTORE_ES = "Esta restauración abarca solo el aura seleccionada. Comprueba el resultado visible."
 MARKERS = ["private func successMessage(", "private func message(for result:", "private func names(for flags:"]
 BRIDGES = ["private func successMessage(\n        appliedFlags: UInt32,\n        requestedFlags: UInt32,\n        restoring: Bool,\n        motionDegraded: Bool,\n        appliedMode: AuraStudioMode?\n    ) -> String {\n        resultFeedback.successMessage(\n            appliedFlags: appliedFlags,\n            requestedFlags: requestedFlags,\n            restoring: restoring,\n            motionDegraded: motionDegraded,\n            appliedMode: appliedMode\n        )\n    }","private func message(for result: Int32) -> String {\n        resultFeedback.message(for: result)\n    }","private func names(for flags: UInt32) -> [String] {\n        resultFeedback.names(for: flags)\n    }"]
-IOS26_SUCCESS_GUARD = '''        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+IOS26_SUCCESS_GUARD = '''        if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             if restoring {
                 return EagleLocalization.text(
                     en: "SpringBoard reported Aura restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
@@ -33,7 +33,7 @@ IOS26_SUCCESS_GUARD = '''        if ProcessInfo.processInfo.operatingSystemVersi
         }
 '''
 IOS26_UNVERIFIED_MESSAGE = '''        if result == -24,
-           ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+           [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             return EagleLocalization.text(
                 en: "SpringBoard could not verify the previous Aura after a failed change. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying.",
                 es: "SpringBoard no pudo verificar el Aura anterior después de un cambio fallido. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
@@ -137,7 +137,8 @@ def read_aura_view(repo):
     # match the pinned public and adapter baselines below.
     source = replace_once(
         source,
-        "            version: version,\n            displayIsZoomed: display.isDisplayZoomed",
+        "            version: version,\n            displayIsZoomed: display.isDisplayZoomed,\n"
+        "            modelIdentifier: islandCompatibility.modelIdentifier",
         "            majorVersion: version.majorVersion,\n            displayIsZoomed: display.isDisplayZoomed",
     )
     source = replace_once(source, IOS26_SUCCESS_GUARD, "")

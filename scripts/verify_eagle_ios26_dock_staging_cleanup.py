@@ -60,6 +60,7 @@ static const NSInteger kEagleDockAuraStagingTag = 0xEA727;
 static const NSInteger kEagleDockAuraGlowStagingTag = 0xEA728;
 static const NSInteger kEagleDockAuraTag = 0xEA725;
 static const NSInteger kEagleDockAuraGlowTag = 0xEA726;
+static bool gEagleIOS16DockRendererActive = false;
 static struct { bool budgetExceeded; bool cleanupBudgetExceeded; } gEagleRuntimeCache;
 static uint64_t gSuperview[4096];
 static uint64_t gTag[4096];
@@ -112,6 +113,14 @@ static uint64_t eagle_main_msg(RemoteCall *proc, uint64_t object,
     if (!strcmp(selector, "new")) return gNextView++;
     if (!strcmp(selector, "layer")) return object + 100;
     return 600;
+}
+static uint64_t eagle_main_read(RemoteCall *proc, uint64_t object,
+                                const char *selector, uint64_t a, uint64_t b,
+                                uint64_t c, uint64_t d, bool *succeededOut) {
+    (void)proc; (void)object; (void)selector; (void)a; (void)b;
+    (void)c; (void)d; (void)succeededOut;
+    // The iOS 26 fixture must never enter the iOS 16-specific read path.
+    __builtin_trap();
 }
 static uint64_t remote_msg(RemoteCall *proc, uint64_t object,
                            uint64_t selector, uint64_t a, uint64_t b,

@@ -30,7 +30,8 @@ struct EagleAuraStudioRequestAdmission {
         requestedFlags: UInt32,
         requestedTarget: EagleAuraStudioTarget?,
         version: OperatingSystemVersion,
-        displayIsZoomed: Bool
+        displayIsZoomed: Bool,
+        modelIdentifier: String = ""
     ) -> EagleAuraStudioTarget? {
         // The camera aperture is fixed hardware, while Display Zoom changes
         // SpringBoard's private window coordinate space between device
@@ -77,7 +78,14 @@ struct EagleAuraStudioRequestAdmission {
             ))
             return nil
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+        let rendererAdmitted = requestedTarget.map {
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                version,
+                surface: $0 == .island ? .island : .dock,
+                modelIdentifier: modelIdentifier
+            )
+        } ?? EagleSpringBoardEffectIdentity.supportsRenderer(version)
+        guard rendererAdmitted else {
             finish(localizedText(
                 "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
                 "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."

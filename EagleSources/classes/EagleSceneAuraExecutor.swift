@@ -54,7 +54,11 @@ final class EagleSceneAuraExecutor {
         let component = target.component
         let version = ProcessInfo.processInfo.operatingSystemVersion
 
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version,
+            surface: target == .island ? .island : .dock,
+            modelIdentifier: devicemachine()
+        ) else {
             return result(
                 component,
                 .skipped,
@@ -215,10 +219,10 @@ final class EagleSceneAuraExecutor {
             return result(
                 component,
                 .applied,
-                en: version.majorVersion == 26
+                en: [16, 26].contains(version.majorVersion)
                     ? "SpringBoard reported a static Glow instead of the requested effect. Check its visible result on your device."
                     : "The requested effect was unavailable; native verification preserved a static Glow.",
-                es: version.majorVersion == 26
+                es: [16, 26].contains(version.majorVersion)
                     ? "SpringBoard registró un Brillo estático en lugar del efecto solicitado. Comprueba el resultado visible en el dispositivo."
                     : "El efecto solicitado no estaba disponible; la verificación nativa conservó un Brillo estático."
             )
@@ -274,10 +278,10 @@ final class EagleSceneAuraExecutor {
         return result(
             component,
             .applied,
-            en: version.majorVersion == 26
+            en: [16, 26].contains(version.majorVersion)
                 ? "SpringBoard reported \(target.displayName) \(profile.mode.localizedName). Check the visible result and Restore on your device."
                 : "\(target.displayName) \(profile.mode.localizedName) was applied and verified independently.",
-            es: version.majorVersion == 26
+            es: [16, 26].contains(version.majorVersion)
                 ? "SpringBoard registró \(profile.mode.localizedName) de \(target.displayName). Comprueba el resultado visible y Restaurar en el dispositivo."
                 : "\(profile.mode.localizedName) de \(target.displayName) se aplicó y verificó de forma independiente."
         )

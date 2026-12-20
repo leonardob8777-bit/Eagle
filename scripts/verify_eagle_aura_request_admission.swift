@@ -9,6 +9,10 @@ struct AuraStudioNotice { let message: String }
 
 @MainActor final class Context {
     var bits = 0
+    var modelIdentifier: String {
+        bits & 512 != 0 ? "iPad13,1" :
+            (bits & 256 != 0 ? "iPhone14,5" : "iPhone15,2")
+    }
     var spanish = false
     var selections: [AuraStudioTarget] = [.island]
     var selectionIndex = 0
@@ -248,6 +252,14 @@ extension Host {
         compare(.apply(.glow), 32, .dock, 26, false, 0, false, [.dock], minor: 1, patch: 0)
         precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
         compare(.apply(.glow), 32, .dock, 18, false, 0, false, [.dock], minor: 7, patch: 2)
+        precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
+        compare(.apply(.glow), 1, .island, 16, false, 0, false, [.island])
+        precondition(owned.context.gateAcquired && owned.context.finishMessage == nil)
+        compare(.apply(.glow), 1, .island, 16, false, 256, false, [.island])
+        precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
+        compare(.apply(.glow), 32, .dock, 16, false, 256, false, [.dock])
+        precondition(owned.context.gateAcquired && owned.context.finishMessage == nil)
+        compare(.apply(.glow), 32, .dock, 16, false, 512, false, [.dock])
         precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
         // Reusing a host cannot bypass the shared gate between acceptance and UI begin.
         for context in [old.context, owned.context] { context.configure(0, false, [.dock]) }

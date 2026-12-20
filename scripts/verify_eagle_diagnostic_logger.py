@@ -547,7 +547,7 @@ def verify_sources(repo):
     expected_diagnostics = project_prepare_admission_label(expected_diagnostics)
     current_diagnostics = (repo / path).read_text()
     runtime_snapshot = (
-        "        \\(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator))\n"
+        "        \\(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator, modelIdentifier: devicemachine()))\n"
     )
     assert current_diagnostics.count(runtime_snapshot) == 1, "Prepare runtime snapshot missing or duplicated"
     binary_identity = "        Executable UUID (binary only): \\(EagleExecutableIdentity.currentUUID)\n"

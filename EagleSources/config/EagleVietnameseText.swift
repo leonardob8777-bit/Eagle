@@ -129,6 +129,12 @@ nonisolated enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "On this iOS release, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.": "Trên phiên bản iOS này, phản hồi của SpringBoard không xác nhận hiệu ứng hiển thị. Hãy kiểm tra Áp dụng và Khôi phục trên thiết bị; nếu bước nào thất bại, hãy chia sẻ báo cáo chẩn đoán.",
+        "iOS 16 uses a candidate Island renderer. The color may differ from this preview; check Apply and Restore on your device.": "iOS 16 dùng bộ dựng hình Dynamic Island thử nghiệm. Màu có thể khác bản xem trước; hãy kiểm tra Áp dụng và Khôi phục trên thiết bị.",
+        "Tint has no verified Island target on this iOS release. The previous effect was left unchanged.": "Tint chưa có mục tiêu Dynamic Island được xác minh trên phiên bản iOS này. Hiệu ứng trước đó vẫn giữ nguyên.",
+        "The Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.": "Không thể xác minh trạng thái Dynamic Island. Hãy mở mục Tương thích để tạo báo cáo chẩn đoán, sau đó đóng hẳn và mở lại Eagle trước khi thử Khôi phục.",
+        "Tint is available only on iOS 18. The previous effect was left unchanged.": "Tint chỉ khả dụng trên iOS 18. Hiệu ứng trước đó vẫn giữ nguyên.",
+        "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.": "iOS 16 dùng bộ dựng hình gốc thử nghiệm. Vẫn cần kiểm tra trực quan Áp dụng và Khôi phục trên thiết bị.",
         "Access before": "Truy cập trước",
         "Access after": "Truy cập sau",
         "Check wallpaper recovery status": "Kiểm tra trạng thái khôi phục hình nền",

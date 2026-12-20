@@ -129,6 +129,12 @@ nonisolated enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "On this iOS release, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.": "В этой версии iOS ответ SpringBoard не подтверждает видимый результат. Проверьте применение и восстановление на устройстве и отправьте диагностический отчёт, если что-то не сработает.",
+        "iOS 16 uses a candidate Island renderer. The color may differ from this preview; check Apply and Restore on your device.": "В iOS 16 используется экспериментальный рендерер Dynamic Island. Цвет может отличаться от предварительного просмотра; проверьте применение и восстановление на устройстве.",
+        "Tint has no verified Island target on this iOS release. The previous effect was left unchanged.": "Для Tint на Dynamic Island в этой версии iOS нет проверенной цели. Предыдущий эффект сохранён.",
+        "The Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.": "Не удалось проверить состояние Dynamic Island. Откройте раздел совместимости, создайте диагностический отчёт, затем полностью закройте и снова откройте Eagle перед повторным восстановлением.",
+        "Tint is available only on iOS 18. The previous effect was left unchanged.": "Tint доступен только в iOS 18. Предыдущий эффект сохранён.",
+        "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.": "В iOS 16 используется экспериментальный нативный рендерер. Применение и восстановление необходимо проверить визуально на устройстве.",
         "Access before": "Доступ до",
         "Access after": "Доступ после",
         "Check wallpaper recovery status": "Проверить состояние восстановления обоев",

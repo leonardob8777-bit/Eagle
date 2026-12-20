@@ -867,13 +867,17 @@ struct DockGalleryView: View {
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: activeSpringBoardPID,
             currentPID: currentPID,
-            version: ProcessInfo.processInfo.operatingSystemVersion
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            surface: .dock,
+            modelIdentifier: devicemachine()
         )
     }
 
     private var systemEffectsSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
-            ProcessInfo.processInfo.operatingSystemVersion
+            ProcessInfo.processInfo.operatingSystemVersion,
+            surface: .dock,
+            modelIdentifier: devicemachine()
         )
     }
 

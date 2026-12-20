@@ -48,7 +48,9 @@ VERIFIED_DOCK = '''private var hasVerifiedDock: Bool {
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: activeSpringBoardPID,
             currentPID: currentPID,
-            version: ProcessInfo.processInfo.operatingSystemVersion
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            surface: .dock,
+            modelIdentifier: devicemachine()
         )
     }'''
 
@@ -185,7 +187,19 @@ def verify_negatives(public, current, core):
         except (AssertionError, ValueError):
             continue
         raise AssertionError(f"Stored-selection mutation escaped rejection: {old}")
-    return len(cases)
+    verified = declaration(current, "private var hasVerifiedDock: Bool")
+    for old, new in (
+        ("surface: .dock", "surface: .island"),
+        ("modelIdentifier: devicemachine()", 'modelIdentifier: ""'),
+    ):
+        altered = replace_counted(verified, old, new)
+        changed = replace_counted(current, verified, altered)
+        try:
+            verify_contract(public, changed, core)
+        except (AssertionError, ValueError):
+            continue
+        raise AssertionError(f"Stored-selection surface mutation escaped rejection: {old}")
+    return len(cases) + 2
 
 
 def host_fixtures(public, current):

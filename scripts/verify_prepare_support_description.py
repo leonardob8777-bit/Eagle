@@ -37,6 +37,32 @@ check(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
       "iPhone18,1", "unavailable [device.mie.unsupported]")
 check(OperatingSystemVersion(majorVersion: 26, minorVersion: 2, patchVersion: 0),
       "iPhone17,1", "unavailable [ios26.after-26.0.1.unsupported]")
+let ios16 = OperatingSystemVersion(majorVersion: 16, minorVersion: 6, patchVersion: 0)
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(ios16))
+for model in ["iPhone15,2", "iPhone15,3"] {
+    precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
+        ios16, surface: .island, modelIdentifier: model))
+    precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
+        ios16, surface: .dock, modelIdentifier: model))
+}
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    ios16, surface: .island, modelIdentifier: "iPhone14,5"))
+precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
+    ios16, surface: .dock, modelIdentifier: "iPhone14,5"))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    ios16, surface: .dock, modelIdentifier: "iPad13,1"))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 15, minorVersion: 8, patchVersion: 0),
+    surface: .dock, modelIdentifier: "iPhone15,2"))
+precondition(EagleSpringBoardEffectIdentity.isCurrent(
+    storedPID: 101, currentPID: 101, version: ios16,
+    surface: .island, modelIdentifier: "iPhone15,2"))
+precondition(!EagleSpringBoardEffectIdentity.isCurrent(
+    storedPID: 101, currentPID: 102, version: ios16,
+    surface: .island, modelIdentifier: "iPhone15,2"))
+precondition(!EagleSpringBoardEffectIdentity.isCurrent(
+    storedPID: 101, currentPID: 101, version: ios16,
+    surface: .island, modelIdentifier: "iPhone14,5"))
 precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 17, minorVersion: 0, patchVersion: 0)))
 precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
@@ -79,12 +105,17 @@ snapshot = (ROOT / app_source_path("classes/EagleSupportSnapshot.swift")).read_t
 diagnostic = (ROOT / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
 center = (ROOT / app_source_path("views/new/EagleCompatibilityCenterView.swift")).read_text()
 assert "EaglePrepareSupportDescription.text(" in snapshot
-assert "EagleSpringBoardEffectIdentity.supportsRenderer(operatingSystem)" in snapshot
-assert '"Dock/Island renderer: \\(rendererStatus)"' in snapshot
+assert "operatingSystem, surface: .dock, modelIdentifier: island.modelIdentifier" in snapshot
+assert "operatingSystem, surface: .island, modelIdentifier: island.modelIdentifier" in snapshot
+assert '"Dock renderer: \\(dockRenderer)"' in snapshot
+assert '"Island renderer: \\(islandRenderer)"' in snapshot
+assert "candidate admitted; live host and visible effect not checked" in snapshot
 assert "EaglePrepareSupportDescription.text(support, simulator: isSimulator)" in diagnostic
 assert "case .possible:\n            return support.allowsPrepare" in center
 assert "support.allowsPrepare && !island.isSimulator" in center
 assert "prepareAllowed: prepareAllowedOnDevice" in center
+assert "dockEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(" in center
+assert "islandEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(" in center
 assert "effectsReady: !simulator && accessManager.dsready" in center
 assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
 assert "walletMutationReady: !simulator && walletAccess.canMutate" in center

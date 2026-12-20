@@ -14,7 +14,7 @@ support = (ROOT / app_source_path("classes/EagleSupportSnapshot.swift")).read_te
 diagnostic = (ROOT / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
 method = declaration(support, "    static func runtimeText(")
 assert "EagleSupportSnapshot.runtimeText(\n                manager: accessManager," in support
-assert "EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator)" in diagnostic
+assert "EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator, modelIdentifier: devicemachine())" in diagnostic
 assert "prepareFreshRemoteCall" not in method and "eagle_set_aura_studio" not in method
 
 swift = "\n".join((
@@ -53,26 +53,38 @@ let manager = EagleAccessManager()
 let initial = EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios26, simulator: false, support: allowed)
 precondition(initial.contains("Prepare stage: not attempted in this app session"))
-precondition(initial.contains("Dock/Island effect: version admitted; effect not checked"))
+precondition(initial.contains("Dock effect: version admitted; live host and effect not checked"))
+precondition(initial.contains("Island effect: version admitted; live host and effect not checked"))
 precondition(initial.contains("SpringBoard session ready (app flag): false"))
 for blocked in [mieIPhone, mieIPad] {
     precondition(!blocked.allowsPrepare)
     let text = EagleSupportSnapshot.runtimeText(
         manager: manager, version: ios26, simulator: false, support: blocked)
-    precondition(text.contains("Dock/Island effect: blocked [Prepare admission]"))
-    precondition(!text.contains("version admitted; effect not checked"))
+    precondition(text.contains("Dock effect: blocked [Prepare admission]"))
+    precondition(text.contains("Island effect: blocked [Prepare admission]"))
+    precondition(!text.contains("version admitted; live host and effect not checked"))
 }
 precondition(EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios26, simulator: false, support: allowedIPad)
-    .contains("Dock/Island effect: version admitted; effect not checked"))
+    .contains("Dock effect: version admitted; live host and effect not checked"))
 precondition(possibleIOS16.allowsPrepare)
-precondition(EagleSupportSnapshot.runtimeText(
-    manager: manager, version: ios16, simulator: false, support: possibleIOS16)
-    .contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
+let dockOnly16 = EagleSupportSnapshot.runtimeText(
+    manager: manager, version: ios16, simulator: false,
+    support: possibleIOS16, modelIdentifier: "iPhone14,2")
+precondition(dockOnly16.contains(
+    "Dock effect: candidate admitted; live host and visible effect not checked"))
+precondition(dockOnly16.contains("Island effect: blocked [Island renderer]"))
+let islandAndDock16 = EagleSupportSnapshot.runtimeText(
+    manager: manager, version: ios16, simulator: false,
+    support: possibleIOS16, modelIdentifier: "iPhone15,2")
+precondition(islandAndDock16.contains(
+    "Island effect: candidate admitted; live host and visible effect not checked"))
+precondition(islandAndDock16.contains(
+    "Dock effect: candidate admitted; live host and visible effect not checked"))
 precondition(!blockedIOS2602.allowsPrepare)
 precondition(EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios2602, simulator: false, support: blockedIOS2602)
-    .contains("Dock/Island effect: blocked [Prepare admission]"))
+    .contains("Dock effect: blocked [Prepare admission]"))
 manager.dsattempted = true
 manager.dsfailed = true
 manager.hasOffsets = true
@@ -99,14 +111,15 @@ precondition(prepared.contains("Kernel offset data present (app flag): true"))
 precondition(prepared.contains("Sandbox ready (app flag): true"))
 precondition(prepared.contains("SpringBoard session ready (app flag): true"))
 precondition(prepared.contains("Remote call safety locked: true"))
-precondition(prepared.contains("Dock/Island effect: version admitted; effect not checked"))
+precondition(prepared.contains("Dock effect: version admitted; live host and effect not checked"))
+precondition(prepared.contains("Island effect: version admitted; live host and effect not checked"))
 precondition(EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios26, simulator: false, support: mieIPhone)
-    .contains("Dock/Island effect: blocked [Prepare admission]"))
+    .contains("Dock effect: blocked [Prepare admission]"))
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios18, simulator: false, support: allowedIOS18)
-    .contains("Dock/Island effect: version admitted; effect not checked"))
+    .contains("Dock effect: version admitted; live host and effect not checked"))
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios18, simulator: true, support: allowedIOS18)
-    .contains("Dock/Island effect: blocked [simulator]"))
+    .contains("Dock effect: blocked [simulator]"))
 print("PASS: passive readiness distinguishes Prepare, MIE hardware, session safety and renderer admission")
 ''',
 ))

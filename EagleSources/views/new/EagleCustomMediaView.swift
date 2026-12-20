@@ -211,6 +211,13 @@ struct EagleCustomMediaView: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 .font(.footnote.weight(.semibold))
+            } else if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 {
+                Text(EagleLocalization.text(
+                    en: "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.",
+                    es: "iOS 16 usa un motor nativo candidato. Aplicar y Restaurar aún requieren comprobar el resultado visible en el dispositivo."
+                ))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.orange)
             }
             Text(EagleLocalization.text(
                 en: "Apply sends validated PNG frames through the existing Gallery engine when SpringBoard exposes a compatible host. A preview alone does not change the system. GIF uses its first frame.",
@@ -280,7 +287,9 @@ struct EagleCustomMediaView: View {
 
     private var systemEffectOSSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
-            ProcessInfo.processInfo.operatingSystemVersion
+            ProcessInfo.processInfo.operatingSystemVersion,
+            surface: surface == .island ? .island : .dock,
+            modelIdentifier: devicemachine()
         )
     }
 
@@ -288,10 +297,10 @@ struct EagleCustomMediaView: View {
         VStack(spacing: 8) {
             if let asset = selectedAsset, isVerifiedActive(asset) {
                 Label(EagleLocalization.text(
-                    en: ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
+                    en: [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
                         ? "Registered in SpringBoard; check appearance"
                         : "Applied on this SpringBoard session",
-                    es: ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
+                    es: [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
                         ? "Registrado en SpringBoard; comprueba el aspecto"
                         : "Aplicado en esta sesión de SpringBoard"
                 ),
@@ -368,7 +377,9 @@ struct EagleCustomMediaView: View {
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: savedPID,
             currentPID: currentPID,
-            version: ProcessInfo.processInfo.operatingSystemVersion
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            surface: surface == .island ? .island : .dock,
+            modelIdentifier: devicemachine()
         )
     }
 

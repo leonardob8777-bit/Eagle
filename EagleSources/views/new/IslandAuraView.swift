@@ -196,7 +196,12 @@ struct IslandAuraView: View {
                     .frame(width: 8, height: 8)
                 Text(activeModeRaw == 0
                      ? EagleLocalization.text(en: "No verified aura", es: "Sin aura verificada")
-                     : EagleLocalization.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
+                     : [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+                        ? EagleLocalization.text(
+                            en: "Registered in SpringBoard; check appearance",
+                            es: "Registrado en SpringBoard; comprueba el aspecto"
+                        )
+                        : EagleLocalization.text(en: "Last apply was verified", es: "La última aplicación fue verificada"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -254,6 +259,15 @@ struct IslandAuraView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 {
+                Text(EagleLocalization.text(
+                    en: "iOS 16 uses a candidate Island renderer. The color may differ from this preview; check Apply and Restore on your device.",
+                    es: "iOS 16 usa un motor Island candidato. El color puede diferir de esta vista previa; comprueba Aplicar y Restaurar en el dispositivo."
+                ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
 
             Divider()
 
@@ -386,12 +400,20 @@ struct IslandAuraView: View {
             IslandAuraDiagnostics.log("rejected", "reason=already-applying")
             return
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+        let compatibility = EagleDynamicIslandCompatibility.current
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version, surface: .island,
+            modelIdentifier: compatibility.modelIdentifier
+        ), version.majorVersion != 16 || compatibility.canAttemptLiveIslandAura else {
             IslandAuraDiagnostics.log("rejected", "reason=unsupported-renderer ios=\(versionString) noMutation=1")
             notice = IslandAuraNotice(message: EagleLocalization.text(
                 en: "Island Aura has no verified SpringBoard renderer for this iOS version. Nothing was changed.",
                 es: "Island Aura no tiene un motor de SpringBoard verificado para esta versión de iOS. No se cambió nada."
             ))
+            return
+        }
+        if mode == IslandAuraMode.tint.rawValue && version.majorVersion != 18 {
+            notice = IslandAuraNotice(message: message(for: -17))
             return
         }
         guard !isdebugged() else {
@@ -452,7 +474,7 @@ struct IslandAuraView: View {
                     "result=alive pid=\(targetPID) probe=\(probeResult) errno=\(probeError)"
                 )
             }
-            if version.majorVersion == 26 {
+            if [16, 26].contains(version.majorVersion) {
                 let currentPID = "SpringBoard".withCString { find_process_pid($0) }
                 guard process.pid > 0, process.pid == currentPID else {
                     IslandAuraDiagnostics.log(
@@ -497,9 +519,9 @@ struct IslandAuraView: View {
                         )
                     } else {
                         IslandAuraDiagnostics.log("ui.failure", "result=\(result)")
-                        if version.majorVersion == 26 && (result == -18 || result == -24) {
+                        if [16, 26].contains(version.majorVersion) && (result == -18 || result == -24) {
                             self.activeModeRaw = 0
-                            self.mgr.quarantineRemoteCall(reason: "Island Aura iOS 26 state could not be verified")
+                            self.mgr.quarantineRemoteCall(reason: "Island Aura candidate state could not be verified")
                         }
                         self.notice = IslandAuraNotice(message: self.message(for: result))
                     }
@@ -542,17 +564,17 @@ struct IslandAuraView: View {
     }
 
     private func message(for result: Int32) -> String {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+        if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             switch result {
             case -17:
                 return EagleLocalization.text(
-                    en: "Tint has no verified iOS 26 Island target. The previous effect was left unchanged.",
-                    es: "Color no tiene un destino Island verificado en iOS 26. El efecto anterior no se modificó."
+                    en: "Tint has no verified Island target on this iOS release. The previous effect was left unchanged.",
+                    es: "Color no tiene un destino Island verificado en esta versión de iOS. El efecto anterior no se modificó."
                 )
             case -18, -24:
                 return EagleLocalization.text(
-                    en: "The iOS 26 Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.",
-                    es: "No se pudo verificar el estado de Island en iOS 26. Abre Compatibilidad para crear un reporte de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de intentar Restaurar."
+                    en: "The Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.",
+                    es: "No se pudo verificar el estado de Island. Abre Compatibilidad para crear un reporte de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de intentar Restaurar."
                 )
             default:
                 break
@@ -563,6 +585,11 @@ struct IslandAuraView: View {
             return EagleLocalization.text(
                 en: "Island Aura has no verified SpringBoard renderer for this iOS version. Nothing was changed.",
                 es: "Island Aura no tiene un motor de SpringBoard verificado para esta versión de iOS. No se cambió nada."
+            )
+        case -17:
+            return EagleLocalization.text(
+                en: "Tint is available only on iOS 18. The previous effect was left unchanged.",
+                es: "Color solo está disponible en iOS 18. El efecto anterior no se modificó."
             )
         case -2:
             return EagleLocalization.text(
@@ -618,7 +645,7 @@ struct IslandAuraView: View {
     }
 
     private func successMessage(for result: Int32, mode: Int) -> String {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+        if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             return EagleLocalization.text(
                 en: mode == 0
                     ? "SpringBoard reported Island Aura removal. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report."

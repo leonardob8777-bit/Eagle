@@ -31,8 +31,13 @@ struct EagleCompatibilityCenterView: View {
         return EagleCompatibilityFeatures(
             prepareAllowed: prepareAllowedOnDevice,
             effectsReady: !simulator && accessManager.dsready,
-            effectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
-                ProcessInfo.processInfo.operatingSystemVersion
+            dockEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
+                ProcessInfo.processInfo.operatingSystemVersion,
+                surface: .dock, modelIdentifier: island.modelIdentifier
+            ),
+            islandEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
+                ProcessInfo.processInfo.operatingSystemVersion,
+                surface: .island, modelIdentifier: island.modelIdentifier
             ),
             passcodeReady: !simulator && passcodeAccess.isReady,
             walletMutationReady: !simulator && walletAccess.canMutate,
@@ -106,7 +111,7 @@ struct EagleCompatibilityCenterView: View {
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply Dock themes", es: "Aplicar temas del Dock"),
                     systemImage: "dock.rectangle",
-                    status: features.effects
+                    status: features.dockEffects
                 )
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply Island themes", es: "Aplicar temas de Isla"),
@@ -116,7 +121,7 @@ struct EagleCompatibilityCenterView: View {
                 systemFeatureRow(
                     EagleLocalization.text(en: "Aura Studio", es: "Aura Studio"),
                     systemImage: "sparkles",
-                    status: features.effects
+                    status: features.auraStudio
                 )
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply passcode themes", es: "Aplicar temas del código"),
@@ -136,10 +141,10 @@ struct EagleCompatibilityCenterView: View {
                         en: "Each feature checks its own requirements. Applying and restoring need separate device tests.",
                         es: "Cada función comprueba sus requisitos. La aplicación y la restauración se prueban por separado en el dispositivo."
                     ))
-                    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+                    if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
                         Text(EagleLocalization.text(
-                            en: "On iOS 26, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.",
-                            es: "En iOS 26, una respuesta de SpringBoard no confirma el resultado visible. Comprueba Aplicar y Restaurar en el dispositivo y comparte un reporte de diagnóstico si fallan."
+                            en: "On this iOS release, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.",
+                            es: "En esta versión de iOS, una respuesta de SpringBoard no confirma el resultado visible. Comprueba Aplicar y Restaurar en el dispositivo y comparte un reporte de diagnóstico si fallan."
                         ))
                     }
                     Text(EagleLocalization.text(

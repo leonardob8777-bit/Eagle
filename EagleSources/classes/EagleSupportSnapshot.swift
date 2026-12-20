@@ -47,7 +47,8 @@ enum EagleSupportSnapshot {
         manager: EagleAccessManager,
         version: OperatingSystemVersion,
         simulator: Bool,
-        support: EagleSupportAssessment? = nil
+        support: EagleSupportAssessment? = nil,
+        modelIdentifier: String = ""
     ) -> String {
         let prepareStage: String
         if manager.dsrunning {
@@ -61,23 +62,35 @@ enum EagleSupportSnapshot {
         } else {
             prepareStage = "not attempted in this app session"
         }
-        let renderer: String
+        let rendererBlock: String?
         if simulator {
-            renderer = "blocked [simulator]"
+            rendererBlock = "blocked [simulator]"
         } else if !(support ?? eagleSupportAssessment()).allowsPrepare {
-            renderer = "blocked [Prepare admission]"
-        } else if EagleSpringBoardEffectIdentity.supportsRenderer(version) {
-            renderer = "version admitted; effect not checked"
+            rendererBlock = "blocked [Prepare admission]"
         } else {
-            renderer = "blocked by Dock/Island renderer gate"
+            rendererBlock = nil
         }
+        let admittedText = version.majorVersion == 16
+            ? "candidate admitted; live host and visible effect not checked"
+            : "version admitted; live host and effect not checked"
+        let dockRenderer = rendererBlock ?? (
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .dock, modelIdentifier: modelIdentifier
+            ) ? admittedText : "blocked [Dock renderer]"
+        )
+        let islandRenderer = rendererBlock ?? (
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .island, modelIdentifier: modelIdentifier
+            ) ? admittedText : "blocked [Island renderer]"
+        )
         return [
             "Prepare stage: \(prepareStage)",
             "Kernel offset data present (app flag): \(manager.hasOffsets)",
             "Sandbox ready (app flag): \(manager.sbxready)",
             "SpringBoard session ready (app flag): \(manager.rcready)",
             "Remote call safety locked: \(manager.rcSafetyLocked)",
-            "Dock/Island effect: \(renderer)",
+            "Dock effect: \(dockRenderer)",
+            "Island effect: \(islandRenderer)",
         ].joined(separator: "\n")
     }
 
@@ -106,16 +119,27 @@ enum EagleSupportSnapshot {
         let prepareSupport = EaglePrepareSupportDescription.text(
             support, simulator: island.isSimulator
         )
-        let rendererStatus: String
+        let rendererBlock: String?
         if island.isSimulator {
-            rendererStatus = "blocked [simulator]"
+            rendererBlock = "blocked [simulator]"
         } else if !support.allowsPrepare {
-            rendererStatus = "blocked [Prepare admission]"
-        } else if !EagleSpringBoardEffectIdentity.supportsRenderer(operatingSystem) {
-            rendererStatus = "blocked [iOS renderer version]"
+            rendererBlock = "blocked [Prepare admission]"
         } else {
-            rendererStatus = "version admitted; live host and effect not checked"
+            rendererBlock = nil
         }
+        let admittedText = operatingSystem.majorVersion == 16
+            ? "candidate admitted; live host and visible effect not checked"
+            : "version admitted; live host and effect not checked"
+        let dockRenderer = rendererBlock ?? (
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                operatingSystem, surface: .dock, modelIdentifier: island.modelIdentifier
+            ) ? admittedText : "blocked [Dock renderer]"
+        )
+        let islandRenderer = rendererBlock ?? (
+            EagleSpringBoardEffectIdentity.supportsRenderer(
+                operatingSystem, surface: .island, modelIdentifier: island.modelIdentifier
+            ) ? admittedText : "blocked [Island renderer]"
+        )
 
         return [
             "Eagle Support Snapshot",
@@ -124,7 +148,8 @@ enum EagleSupportSnapshot {
             "Device: \(island.displayModel)",
             "iOS: \(systemVersion) (\(systemBuild))",
             "Prepare support: \(prepareSupport)",
-            "Dock/Island renderer: \(rendererStatus)",
+            "Dock renderer: \(dockRenderer)",
+            "Island renderer: \(islandRenderer)",
             "Dynamic Island hardware: \(island.availability.rawValue)",
             "Feature channel: \(channel.rawValue)",
             "Interface language: \(language.rawValue)",
@@ -163,7 +188,8 @@ struct EagleSupportSnapshotCard: View {
             EagleSupportSnapshot.runtimeText(
                 manager: accessManager,
                 version: ProcessInfo.processInfo.operatingSystemVersion,
-                simulator: EagleDynamicIslandCompatibility.current.isSimulator
+                simulator: EagleDynamicIslandCompatibility.current.isSimulator,
+                modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
             )
     }
 

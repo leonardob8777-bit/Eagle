@@ -2374,16 +2374,20 @@ final class EagleSceneManager: ObservableObject {
         component: EagleSceneComponent,
         version: OperatingSystemVersion
     ) -> Bool {
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else { return false }
         switch component {
         case .islandAura:
             guard let profile = scene.islandAura else { return false }
-            return EagleFeaturePolicy.allowsSceneAura(
+            return EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .island,
+                modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
+            ) && EagleFeaturePolicy.allowsSceneAura(
                 profile.mode, target: .island, operatingSystemVersion: version
             ) && EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
         case .dockAura:
             guard let profile = scene.dockAura else { return false }
-            return EagleFeaturePolicy.allowsSceneAura(
+            return EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .dock, modelIdentifier: devicemachine()
+            ) && EagleFeaturePolicy.allowsSceneAura(
                 profile.mode, target: .dock, operatingSystemVersion: version
             )
         default:

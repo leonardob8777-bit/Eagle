@@ -190,7 +190,7 @@ def swiftui_fixture(current):
     preferences = "\n".join(storage_declaration(current, name) for name in FIELDS)
     verified = declaration(current, "private var hasVerifiedDock: Bool")
     mapping = declaration(current, MAPPING_MARKER)
-    return "import Foundation\nimport SwiftUI\nfunc find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { 0 }\n" + r"""
+    return "import Foundation\nimport SwiftUI\nfunc find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { 0 }\nfunc devicemachine() -> String { \"iPhone15,2\" }\n" + r"""
 private struct LifecycleBindingFixture: View {
     private typealias DockGalleryStyle = EagleDockGalleryBuiltInTheme
     @Environment(\.scenePhase) private var scenePhase

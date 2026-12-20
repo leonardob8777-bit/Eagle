@@ -110,12 +110,16 @@ struct IslandGalleryView: View {
         return EagleSpringBoardEffectIdentity.isCurrent(
             storedPID: activeSpringBoardPID,
             currentPID: currentPID,
-            version: ProcessInfo.processInfo.operatingSystemVersion
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            surface: .island,
+            modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
         )
     }
     private var systemEffectsSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
-            ProcessInfo.processInfo.operatingSystemVersion
+            ProcessInfo.processInfo.operatingSystemVersion,
+            surface: .island,
+            modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
         )
     }
     private func isActive(_ item: IslandGalleryArtwork) -> Bool {

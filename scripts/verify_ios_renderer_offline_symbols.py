@@ -3,6 +3,7 @@
 
 import json
 import plistlib
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,8 +26,12 @@ assert "version.minorVersion == 0 && version.patchVersion <= 1" in identity
 assert "rc_runtime_is_ios26_effect_candidate()" in native
 assert "eagle_aura_apply_dock_ios26" in native
 assert "eagle_aura_restore_dock_ios26" in native
-for executor in (island_executor, dock_executor):
-    assert "EagleSpringBoardEffectIdentity.supportsRenderer(version)" in executor
+for executor, surface in ((island_executor, ".island"), (dock_executor, ".dock")):
+    assert re.search(
+        rf"EagleSpringBoardEffectIdentity\.supportsRenderer\(\s*version,\s*"
+        rf"surface: {re.escape(surface)},\s*modelIdentifier: [\w.()]+",
+        executor,
+    )
     assert "eagleSupportAssessment().allowsPrepare" in executor
 assert all(forbidden not in tool_source for forbidden in (
     "RemoteCall", "ds_run(", "ds_kwrite", "simctl", "SpringBoard.app/",

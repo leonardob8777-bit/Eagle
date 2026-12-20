@@ -1,6 +1,7 @@
 # Puertas de compatibilidad para pruebas de la comunidad — 20 de diciembre de 2026
 
-Rama: `integration/eagle-stability-2026-12-13`. Esta matriz distingue **admisión
+Base: `integration/eagle-stability-2026-12-13`; candidato iOS 16:
+`feature/eagle-ios16-native-renderer-20261220`. Esta matriz distingue **admisión
 del motor**, **intento de una función**, **lectura nativa posterior**, **efecto
 visible** y **Restore**. Los tres últimos no se deducen de una compilación.
 
@@ -13,7 +14,7 @@ la etiqueta «posible» de 16.x no se convierte en «probado».
 
 | Versión y hardware elegible | Prepare | Funciones después de Prepare |
 | --- | --- | --- |
-| iPhone/iPad con iOS/iPadOS 16.x | Intento manual experimental con aviso y reporte | Las rutas de archivos comprueban su destino y copia antes de escribir. Hide Dock exige las dos recetas exactas. El renderer de Island/Dock/Aura aún no tiene host nativo 16. |
+| iPhone/iPad con iOS/iPadOS 16.x | Intento manual experimental con aviso y reporte | Las rutas de archivos comprueban su destino y copia antes de escribir. Hide Dock exige las dos recetas exactas. Esta rama añade un candidato nativo de Island para iPhone 14 Pro/Max y de Dock para iPhone; ambos exigen host real, lectura posterior y Restore. Battery Aura y Dock flotante de iPad quedan separados. No hay prueba física del efecto. |
 | iOS/iPadOS 17.0–18.7.1 | Admitido | Conserva los renderizadores 17/18 y las rutas de archivos actuales, con sus comprobaciones propias. |
 | iOS/iPadOS 26.0–26.0.1 | Admitido | Island y Dock Gallery, Custom Media, Aura Studio y Scenes pueden intentar rutas nativas 26 separadas. Hide Dock puede intentar su ruta de archivos. Cada una falla si falta el host o el material esperado. Battery Aura conserva su límite técnico 17/18. |
 | iOS 18.7.2+, 26.0.2+ o hardware MIE/futuro no reconocido | No se inicia DarkSword completo | Los proveedores parciales de archivos/fondos se evalúan por separado; no se presenta Prepare como disponible. |
@@ -34,6 +35,11 @@ recupera la apariencia. Un host ausente termina antes de escribir; un
 rollback incierto retira la insignia local y pone en cuarentena la sesión.
 Los detalles y códigos están en el
 [candidato nativo de iOS 26](experiments/eagle-ios26-renderer-candidate-2026-12-20.md).
+
+El [candidato de iOS 16](experiments/eagle-ios16-native-renderer-candidate-2026-12-20.md)
+abre Island y Dock por superficie y hardware elegible. Su resultado positivo
+también significa lectura nativa, no apariencia visible comprobada. Las rutas
+de iOS 17/18 y 26 permanecen separadas.
 
 Passcode y Styles conservan la prioridad de cachés TelephonyUI 8–15. Si no
 existen, pueden descubrir una generación numérica posterior únicamente
@@ -151,7 +157,7 @@ no pudo comprobarlo.
 El informe de soporte ahora cruza la versión del renderer con la admisión de
 Prepare: iPhone18/iPad17 con MIE en 26.0 y un sistema 26.0.2 ya no aparecen
 como «versión admitida», mientras iOS 16 puede intentar Prepare sin prometer
-el renderer. La matriz siguió pasando **70/70**. La compilación Release sin
+un efecto visible del candidato nativo. La matriz siguió pasando **70/70**. La compilación Release sin
 firma de build 103 terminó en `arm64e`; la app compilada pasó la guarda
 de ausencia de componentes ejecutables Lara. El checkout visual de Claude no
 presentó diferencias posteriores al snapshot ya integrado.

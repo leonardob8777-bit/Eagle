@@ -1131,7 +1131,8 @@ struct AuraStudioView: View {
             requestedFlags: requestedFlags,
             requestedTarget: requestedTarget,
             version: version,
-            displayIsZoomed: display.isDisplayZoomed
+            displayIsZoomed: display.isDisplayZoomed,
+            modelIdentifier: islandCompatibility.modelIdentifier
         ) else { return }
 
         let steps = EagleAuraStudioOperation.steps(
@@ -1588,7 +1589,7 @@ struct AuraStudioView: View {
         motionDegraded: Bool,
         appliedMode: AuraStudioMode?
     ) -> String {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+        if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             if restoring {
                 return EagleLocalization.text(
                     en: "SpringBoard reported Aura restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
@@ -1611,7 +1612,7 @@ struct AuraStudioView: View {
 
     private func message(for result: Int32) -> String {
         if result == -24,
-           ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+           [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             return EagleLocalization.text(
                 en: "SpringBoard could not verify the previous Aura after a failed change. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying.",
                 es: "SpringBoard no pudo verificar el Aura anterior después de un cambio fallido. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de reintentar."

@@ -14,7 +14,8 @@ func check(
     _ scenario: String,
     prepareAllowed: Bool = true,
     effectsReady: Bool = false,
-    effectsSupportedOS: Bool = true,
+    dockEffectsSupportedOS: Bool = true,
+    islandEffectsSupportedOS: Bool = true,
     sandboxReady: Bool = false,
     passcodeReady: Bool? = nil,
     walletMutationReady: Bool? = nil,
@@ -25,6 +26,7 @@ func check(
     wallpaper: Status,
     effects: Status,
     island: Status,
+    aura: Status? = nil,
     passcodeAndWallet: Status,
     passcode: Status? = nil,
     wallet: Status? = nil
@@ -32,7 +34,8 @@ func check(
     let features = EagleCompatibilityFeatures(
         prepareAllowed: prepareAllowed,
         effectsReady: effectsReady,
-        effectsSupportedOS: effectsSupportedOS,
+        dockEffectsSupportedOS: dockEffectsSupportedOS,
+        islandEffectsSupportedOS: islandEffectsSupportedOS,
         passcodeReady: passcodeReady ?? sandboxReady,
         walletMutationReady: walletMutationReady ?? sandboxReady,
         canApplyIslandOnDevice: canApplyIslandOnDevice,
@@ -41,8 +44,9 @@ func check(
         canAttemptWallpaperInstallation: canAttemptWallpaperInstallation
     )
     precondition(features.wallpaperInstallation == wallpaper, scenario + ": wallpaper")
-    precondition(features.effects == effects, scenario + ": effects")
+    precondition(features.dockEffects == effects, scenario + ": Dock effects")
     precondition(features.islandEffects == island, scenario + ": island")
+    precondition(features.auraStudio == (aura ?? effects), scenario + ": Aura Studio")
     precondition(features.passcodeThemes == (passcode ?? passcodeAndWallet), scenario + ": passcode")
     precondition(features.walletArtwork == (wallet ?? passcodeAndWallet), scenario + ": wallet")
 }
@@ -86,13 +90,24 @@ check("current readiness is separate from Prepare admission", prepareAllowed: fa
       effectsReady: true, sandboxReady: true,
       wallpaper: .prepareUnavailable, effects: .checksRequired,
       island: .checksRequired, passcodeAndWallet: .checksRequired)
-check("iOS 26 before Prepare", effectsSupportedOS: false,
+check("unsupported renderer before Prepare", dockEffectsSupportedOS: false,
+      islandEffectsSupportedOS: false,
       wallpaper: .requiresPrepare, effects: .unsupportedOS,
-      island: .unsupportedOS, passcodeAndWallet: .requiresPrepare)
-check("iOS 26 after Prepare", effectsReady: true, effectsSupportedOS: false,
+      island: .unsupportedOS, aura: .unsupportedOS,
+      passcodeAndWallet: .requiresPrepare)
+check("unsupported renderer after Prepare", effectsReady: true,
+      dockEffectsSupportedOS: false, islandEffectsSupportedOS: false,
       sandboxReady: true, canAttemptWallpaperInstallation: true,
       wallpaper: .checksRequired, effects: .unsupportedOS,
-      island: .unsupportedOS, passcodeAndWallet: .checksRequired)
+      island: .unsupportedOS, aura: .unsupportedOS,
+      passcodeAndWallet: .checksRequired)
+check("Dock-only iOS 16 candidate", islandEffectsSupportedOS: false,
+      wallpaper: .requiresPrepare, effects: .requiresPrepare,
+      island: .unsupportedOS, passcodeAndWallet: .requiresPrepare)
+check("Island-only candidate", dockEffectsSupportedOS: false,
+      wallpaper: .requiresPrepare, effects: .unsupportedOS,
+      island: .requiresPrepare, aura: .requiresPrepare,
+      passcodeAndWallet: .requiresPrepare)
 check("Wallet ready without Passcode", walletMutationReady: true,
       wallpaper: .requiresPrepare, effects: .requiresPrepare,
       island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
@@ -101,7 +116,7 @@ check("Passcode ready without Wallet", passcodeReady: true,
       wallpaper: .requiresPrepare, effects: .requiresPrepare,
       island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
       passcode: .checksRequired)
-print("PASS: 15 read-only scenarios, including independent Wallet and Passcode status")
+print("PASS: 17 read-only scenarios, including independent Island, Dock, Wallet and Passcode status")
 """
 
 
@@ -113,6 +128,9 @@ def main():
     assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
     assert "status: features.passcodeThemes" in center
     assert "status: features.walletArtwork" in center
+    assert "status: features.dockEffects" in center
+    assert "status: features.islandEffects" in center
+    assert "status: features.auraStudio" in center
     with tempfile.TemporaryDirectory(prefix="eagle-compatibility-features-") as directory:
         source = Path(directory) / "main.swift"
         executable = Path(directory) / "checks"

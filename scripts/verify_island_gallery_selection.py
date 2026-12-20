@@ -65,10 +65,17 @@ struct UISelectionFeedbackGenerator { func selectionChanged() {} }
     ProcessProbe.count += 1
     return 42
 }
+struct EagleDynamicIslandCompatibility {
+    static let current = Self()
+    let modelIdentifier = "iPhone15,2"
+}
 enum EagleSpringBoardEffectIdentity {
+    enum Surface { case island, dock }
     static func isCurrent(storedPID: Int, currentPID: Int32,
-                          version: OperatingSystemVersion) -> Bool {
-        storedPID == Int(currentPID) && storedPID > 0
+                          version: OperatingSystemVersion,
+                          surface: Surface, modelIdentifier: String) -> Bool {
+        assert(surface == .island && modelIdentifier == "iPhone15,2")
+        return storedPID == Int(currentPID) && storedPID > 0
     }
 }
 @MainActor final class Harness {

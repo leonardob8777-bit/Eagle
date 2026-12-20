@@ -54,7 +54,9 @@ final class DockGalleryExecutor {
             return failure(en: "Choose a Dock photo or video.", es: "Elige una foto o un video para el Dock.")
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version, surface: .dock, modelIdentifier: devicemachine()
+        ),
               eagleSupportAssessment().allowsPrepare else {
             return failure(
                 en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
@@ -136,7 +138,9 @@ final class DockGalleryExecutor {
                 es: "Abre Eagle manualmente desde Inicio antes de aplicar un tema del Dock."
             )
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+            version, surface: .dock, modelIdentifier: devicemachine()
+        ),
               eagleSupportAssessment().allowsPrepare else {
             return failure(
                 en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
@@ -304,21 +308,21 @@ final class DockGalleryExecutor {
                 nativeResult: response.result
             )
         }
-        if version.majorVersion == 26 && response.result == -20 {
+        if [16, 26].contains(version.majorVersion) && response.result == -20 {
             return failure(
                 en: "SpringBoard did not expose the expected Dock host. Nothing was applied. Open Compatibility to create a diagnostic report for this device.",
                 es: "SpringBoard no expuso el host esperado del Dock. No se aplicó nada. Abre Compatibilidad para crear un informe de diagnóstico de este dispositivo.",
                 nativeResult: response.result
             )
         }
-        if version.majorVersion == 26 && response.result == -21 {
+        if [16, 26].contains(version.majorVersion) && response.result == -21 {
             return failure(
                 en: "The Dock change failed verification. Open Compatibility to create a diagnostic report, then try a different theme or Restore.",
                 es: "El cambio del Dock no pasó la verificación. Abre Compatibilidad para crear un informe de diagnóstico y luego prueba otro tema o Restaurar.",
                 nativeResult: response.result
             )
         }
-        if version.majorVersion == 26 && response.result == -19 {
+        if [16, 26].contains(version.majorVersion) && response.result == -19 {
             // The previous pair may have been reattached, but that is not a
             // verified Restore receipt after an unhealthy remote operation.
             clearVerifiedDock()
@@ -351,7 +355,7 @@ final class DockGalleryExecutor {
         if restoring {
             clearVerifiedDock(springBoardPID: response.springBoardPID)
             log("verified", "action=restore result=\(response.result) receipt=surface-readback")
-            if version.majorVersion == 26 {
+            if [16, 26].contains(version.majorVersion) {
                 return DockGalleryApplyResult(
                     succeeded: true,
                     message: EagleLocalization.text(
@@ -381,7 +385,7 @@ final class DockGalleryExecutor {
         }
         UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
         log("verified", "action=apply result=\(response.result) receipt=surface-readback")
-        if version.majorVersion == 26 {
+        if [16, 26].contains(version.majorVersion) {
             return DockGalleryApplyResult(
                 succeeded: true,
                 message: EagleLocalization.text(

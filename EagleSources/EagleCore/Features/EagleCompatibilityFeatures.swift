@@ -12,7 +12,8 @@ nonisolated struct EagleCompatibilityFeatures {
 
     let prepareAllowed: Bool
     let effectsReady: Bool
-    let effectsSupportedOS: Bool
+    let dockEffectsSupportedOS: Bool
+    let islandEffectsSupportedOS: Bool
     let passcodeReady: Bool
     let walletMutationReady: Bool
     let canApplyIslandOnDevice: Bool
@@ -27,13 +28,23 @@ nonisolated struct EagleCompatibilityFeatures {
         return prepareStatus(ready: canAttemptWallpaperInstallation)
     }
 
-    var effects: Status {
-        guard effectsSupportedOS else { return .unsupportedOS }
+    var dockEffects: Status {
+        guard dockEffectsSupportedOS else { return .unsupportedOS }
         return prepareStatus(ready: effectsReady)
     }
 
     var islandEffects: Status {
-        canApplyIslandOnDevice ? effects : .islandUnavailable
+        guard islandEffectsSupportedOS else { return .unsupportedOS }
+        return canApplyIslandOnDevice
+            ? prepareStatus(ready: effectsReady) : .islandUnavailable
+    }
+
+    var auraStudio: Status {
+        guard dockEffectsSupportedOS ||
+                (islandEffectsSupportedOS && canApplyIslandOnDevice) else {
+            return .unsupportedOS
+        }
+        return prepareStatus(ready: effectsReady)
     }
 
     var passcodeThemes: Status {
