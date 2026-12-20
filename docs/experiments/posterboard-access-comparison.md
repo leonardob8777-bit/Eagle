@@ -72,14 +72,42 @@ three provider directories, and creates/removes one temporary probe. Only that
 second step can report verified access. Missing entitlement, token, metadata,
 directory, or write permission stops the install with an error.
 
-Each experimental installation is limited to one descriptor. The receipt is written before
-copy and contains the exact destination plus a SHA-256 manifest of every file
-and directory plus the adapter identifier. After copy, Eagle compares a readback manifest. Restore accepts
+Each experimental installation is limited to one descriptor. Before copying, Eagle
+publishes a versioned receipt in its private Application Support directory. The
+receipt contains the exact destination, the adapter identifier, and a SHA-256
+manifest of every file and directory. Eagle synchronizes the file and its parent
+directories before copying; a failed sync or atomic rename blocks the copy.
+If the last directory sync fails after rename, the file can still be visible.
+That is a pending cleanup record, not proof of durable publication; no
+descriptor copy was started. Once adapter access is verified, Restore of its
+absent UUID target clears that record without removing a sibling.
+The older UserDefaults receipt remains a mirror and existing UserDefaults-only
+receipts remain readable. A corrupt or conflicting file blocks installation and
+restore, with `receiptStatus` and `receiptError` in the read-only diagnostic.
+After copy, Eagle compares a readback manifest. Restore accepts
 only a recorded path whose current content matches that manifest (or a subset
-if a copy was interrupted), then checks that sibling entries remain. Old
+of complete files if a copy stopped between files), then checks that sibling
+entries remain. A file interrupted mid-copy has a different hash: Restore
+refuses to remove it and requires manual review. Old
 path-only receipts fail closed and require manual review. No general reset,
 foreign-descriptor deletion, MobileGestalt edit, or automatic respring is used.
 Eagle blocks another wallpaper attempt while a test receipt is pending.
+After removal, Eagle synchronizes the UserDefaults mirror before deleting the
+file receipt. If synchronization fails, the recorded path remains available for
+an idempotent retry; a missing recorded target never authorizes deleting a
+sibling. An interrupted temporary receipt file cannot authorize restoration.
+The receipt is bounded to 2 MiB and 4,096 manifest entries. Repeated crashes
+before the atomic rename can leave temporary files; eight such files stop a
+new installation until they are reviewed. These host checks do not establish iOS device durability or visual
+wallpaper behavior.
+
+Restore still checks the manifest before removing the descriptor directory.
+PosterBoard could change that directory between the check and the removal;
+the sibling-name check would not catch new content inside it. This route must
+remain experimental until an exact, recoverable quarantine step reduces that
+race and a signed-device test confirms removal and Restore. The temporary
+write-access probe can also remain after a process crash and needs its own
+recovery rule before a stable release.
 
 ## Reproducible physical test
 

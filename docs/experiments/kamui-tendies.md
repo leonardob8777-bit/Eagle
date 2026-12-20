@@ -102,10 +102,14 @@ Keep an independent backup of the original PosterBoard state.
    entries remain and the test item is gone. If counts differ or a source
    wallpaper is missing, stop and preserve device logs and backups.
 
-The restore action never calls Kamui's general descriptor reset. The exact
-path journal is stored in Eagle's app preferences before the copy, so a failed
-or interrupted attempt can be targeted for cleanup. Do not uninstall Eagle
-before restoration because the journal is app-local.
+The restore action never calls Kamui's general descriptor reset. Eagle writes
+the exact path and file manifest to a private, synced Application Support
+receipt before the copy; it also mirrors that receipt in app preferences. A
+failed or interrupted attempt can therefore be targeted for cleanup after a
+restart. The older preferences-only receipts remain readable. Do not uninstall
+Eagle before restoration because both receipts are app-local. Corrupt or
+conflicting receipts stop automatic removal; preserve the app and diagnostic.
+See [the receipt and recovery details](posterboard-access-comparison.md).
 
 ## Results as of 2026-11-08
 

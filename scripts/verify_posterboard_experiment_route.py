@@ -22,6 +22,8 @@ assert "if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(version)" in a
 assert "return EagleDarkSwordPosterBoardAccess()" in adapter
 assert "EagleKamuiBridge.hasUsableAppGroup()" in adapter
 assert "EagleKamuiBridge.hasSignedAppGroupEntitlement()" not in adapter
+assert adapter.count('snapshot["receiptStatus"] as? String') == 2
+assert adapter.count('snapshot["receiptError"] as? String') == 2
 assert 'choice == "worse_query" && version.majorVersion == 27 && version.minorVersion == 2' in adapter
 assert "EaglePosterBoardExperimentPolicy.usesExperimentalRoute(" in access
 assert "EaglePosterBoardExperimentPolicy.usesExperimentalRoute(" in store
@@ -31,7 +33,11 @@ assert "return [self hasSignedAppGroupEntitlement] && EKGroupID() != nil;" in br
 assert "if (![self verifyAccessForStrategy:strategy error:error]) return nil;" in bridge
 assert "BOOL leaseOK = EKWithLease(candidate, strategy" in bridge
 assert "if (found && leaseOK)" in bridge
-assert "[receipts addObject:@{ @\"path\": destination, @\"manifest\": manifest, @\"engine\": strategy }];" in bridge
+assert "if (!EKPublishJournal(receipt, error)) return nil;" in bridge
+assert "EKCurrentReceipts(&journalPresent, error)" in bridge
+assert "return ok && EKFinishRecordedRestore(receipts, receiptIndex, journalPresent, error);" in bridge
+assert "if (!EKValidLegacyReceipt(receipt))" in bridge
+assert "if (!EKRecordedPathIsDirectDescriptor(path, container))" in bridge
 assert "Only a recorded experimental installation can be restored" in bridge
 assert "EKManifestIsSubset(observed, expectedManifest)" in bridge
 assert "ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 &&" in view

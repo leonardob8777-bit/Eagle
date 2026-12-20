@@ -107,7 +107,11 @@ etiqueta global de versión. Requiere diagnóstico exacto en dispositivo.
    globales de otros proyectos. La
    [revisión de la concesión KAMUI](../experiments/eagle-kamui-crash-recovery-2026-12-13.md)
    bloquea una ruta guardada inválida y exige limpieza completa del enlace
-   antes de aceptar un contenedor descubierto.
+   antes de aceptar un contenedor descubierto. El adaptador experimental
+   publica además un recibo privado antes de copiar y recupera el destino
+   exacto tras un reinicio. Quedan pendientes la prueba firmada en iPhone y
+   la carrera entre verificar y borrar un descriptor que cambie a la vez;
+   véase la [comparación de PosterBoard](../experiments/posterboard-access-comparison.md).
 2. **Wallet:** `EagleWalletCardDiscovery.listEntries` permite un primer piloto
    de solo lectura. Para Apply hace falta enumerar, respaldar, escribir, releer
    el destino y restaurar bytes; `EagleWalletCardAccess.sandboxReady` debe

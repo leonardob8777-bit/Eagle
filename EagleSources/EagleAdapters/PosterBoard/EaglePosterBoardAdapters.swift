@@ -80,13 +80,16 @@ nonisolated struct EagleKamuiPosterBoardAccess: EaglePosterBoardAccess {
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
         let snapshot = EagleKamuiBridge.diagnosticSnapshot()
+        let receiptStatus = snapshot["receiptStatus"] as? String ?? "unknown"
+        let receiptError = snapshot["receiptError"] as? String ?? ""
+        let receiptDetail = receiptError.isEmpty ? "" : "; receiptError=\(receiptError)"
         return EaglePosterBoardDiagnosis(
             engine: identifier, sourceCommit: sourceCommit, machine: devicemachine(),
             version: ProcessInfo.processInfo.operatingSystemVersionString,
             build: eagleSystemBuild() ?? "unknown", installationMethod: installationMethod,
             appGroups: snapshot["appGroups"] as? [String] ?? [],
             candidatePaths: snapshot["candidatePaths"] as? [String] ?? [],
-            detail: "Entitlements and paths only; sandbox token not requested"
+            detail: "Entitlements and paths only; sandbox token not requested; receipt=\(receiptStatus)\(receiptDetail)"
         )
     }
 
@@ -128,13 +131,16 @@ nonisolated struct EagleWorseQueryPosterBoardAccess: EaglePosterBoardAccess {
 
     func diagnose(installationMethod: String) -> EaglePosterBoardDiagnosis {
         let snapshot = EagleKamuiBridge.diagnosticSnapshot()
+        let receiptStatus = snapshot["receiptStatus"] as? String ?? "unknown"
+        let receiptError = snapshot["receiptError"] as? String ?? ""
+        let receiptDetail = receiptError.isEmpty ? "" : "; receiptError=\(receiptError)"
         return EaglePosterBoardDiagnosis(
             engine: identifier, sourceCommit: sourceCommit, machine: devicemachine(),
             version: ProcessInfo.processInfo.operatingSystemVersionString,
             build: eagleSystemBuild() ?? "unknown", installationMethod: installationMethod,
             appGroups: snapshot["appGroups"] as? [String] ?? [],
             candidatePaths: snapshot["candidatePaths"] as? [String] ?? [],
-            detail: "Class-7 flag variant; entitlements and paths only; token not requested"
+            detail: "Class-7 flag variant; entitlements and paths only; token not requested; receipt=\(receiptStatus)\(receiptDetail)"
         )
     }
 

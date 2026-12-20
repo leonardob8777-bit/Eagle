@@ -13,6 +13,7 @@
 #import <unistd.h>
 #import <errno.h>
 #import <string.h>
+#import <dirent.h>
 #import <CommonCrypto/CommonDigest.h>
 
 static NSString * const EagleKamuiErrorDomain = @"EagleKamui";
@@ -21,6 +22,25 @@ static NSString * const PBStore = @"Library/Application Support/PRBPosterExtensi
 static NSString * const ReceiptKey = @"eagle.kamui.wallpaperReceipts";
 static NSString * const KamuiStrategy = @"kamui";
 static NSString * const WorseQueryStrategy = @"worse_query";
+static const char * const EKJournalName = "pending.plist";
+static const off_t EKMaximumJournalBytes = 2 * 1024 * 1024;
+static const NSUInteger EKMaximumManifestEntries = 4096;
+static const NSUInteger EKMaximumOrphanTemps = 8;
+
+// The host fixture substitutes these calls. Production uses the real POSIX
+// operations; renameatx_np is available from iOS 10 in the device SDK.
+#ifndef EKJournalFsync
+#define EKJournalFsync fsync
+#endif
+#ifndef EKJournalRename
+#define EKJournalRename renameatx_np
+#endif
+#ifndef EKReceiptSynchronize
+#define EKReceiptSynchronize() [NSUserDefaults.standardUserDefaults synchronize]
+#endif
+#ifndef EKJournalAnchorFstat
+#define EKJournalAnchorFstat fstat
+#endif
 
 static NSError *EKError(NSInteger code, NSString *message) {
     return [NSError errorWithDomain:EagleKamuiErrorDomain code:code
@@ -219,6 +239,7 @@ static NSString *EKPosterBoardContainer(NSString *strategy, NSError **error) {
         __block BOOL found = NO;
         NSError *leaseError = nil;
         BOOL leaseOK = EKWithLease(candidate, strategy, ^BOOL(NSString *link, NSError **localError) {
+            (void)localError;
             NSString *store = [link stringByAppendingPathComponent:@"Library/Application Support/PRBPosterExtensionDataStore"];
             NSString *metadata = [link stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
             NSDictionary *values = [NSDictionary dictionaryWithContentsOfFile:metadata];
@@ -284,6 +305,7 @@ static NSDictionary<NSString *, NSString *> *EKManifest(NSString *root) {
     if (!entries) return nil;
     NSMutableDictionary<NSString *, NSString *> *manifest = [NSMutableDictionary dictionary];
     for (NSString *child in entries) {
+        if (manifest.count >= EKMaximumManifestEntries) return nil;
         NSString *path = [root stringByAppendingPathComponent:child];
         struct stat st;
         if (lstat(path.fileSystemRepresentation, &st) != 0) return nil;
@@ -305,6 +327,365 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
     for (NSString *path in observed) {
         if (![observed[path] isEqualToString:expected[path]]) return NO;
     }
+    return YES;
+}
+
+static NSString *EKJournalDirectory(void) {
+#ifdef EAGLE_KAMUI_JOURNAL_TESTING
+    const char *testing = getenv("EAGLE_KAMUI_JOURNAL_TEST_ROOT");
+    return testing && testing[0] == '/' ? [NSString stringWithUTF8String:testing] : nil;
+#else
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                           inDomains:NSUserDomainMask].firstObject;
+    return support ? [support.path stringByAppendingPathComponent:@"EaglePosterBoardReceipts"] : nil;
+#endif
+}
+
+/// Never follow a redirected journal directory. A missing directory means
+/// there is no new-format receipt; a malformed one is an error, not absence.
+static int EKOpenJournalDirectory(BOOL create, NSError **error) {
+    NSString *root = EKJournalDirectory();
+    if (!root) {
+        if (error) *error = EKError(27, @"PosterBoard receipt location is unavailable");
+        errno = EIO; // Unknown location is not proof that no journal exists.
+        return -1;
+    }
+    NSString *parent = root.stringByDeletingLastPathComponent;
+    NSString *anchor = parent.stringByDeletingLastPathComponent;
+    int anchorFD = open(anchor.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    if (anchorFD < 0) {
+        if (error) *error = EKError(27, @"PosterBoard receipt parent directory is unavailable");
+        return -1;
+    }
+    if (EKJournalAnchorFstat(anchorFD, &st) != 0) {
+        int failure = errno;
+        close(anchorFD);
+        errno = failure;
+        if (error) *error = EKError(27, @"PosterBoard receipt parent directory could not be checked");
+        return -1;
+    }
+    if (!S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+        close(anchorFD);
+        errno = EACCES;
+        if (error) *error = EKError(28, @"PosterBoard receipt parent directory is redirected");
+        return -1;
+    }
+    const char *parentName = parent.lastPathComponent.UTF8String;
+    int parentFD = openat(anchorFD, parentName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parentFD < 0 && errno == ENOENT && create &&
+        mkdirat(anchorFD, parentName, 0700) == 0) {
+        parentFD = openat(anchorFD, parentName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    }
+    int savedErrno = errno;
+    if (parentFD < 0) {
+        close(anchorFD);
+        errno = savedErrno;
+        if (error && errno != ENOENT) *error = EKError(27, @"PosterBoard receipt parent directory could not be opened");
+        return -1;
+    }
+    if (fstat(parentFD, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+        close(parentFD);
+        close(anchorFD);
+        errno = EACCES;
+        if (error) *error = EKError(28, @"PosterBoard receipt parent directory is redirected");
+        return -1;
+    }
+    const char *rootName = root.lastPathComponent.UTF8String;
+    int rootFD = openat(parentFD, rootName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (rootFD < 0 && errno == ENOENT && create &&
+        mkdirat(parentFD, rootName, 0700) == 0) {
+        rootFD = openat(parentFD, rootName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    }
+    savedErrno = errno;
+    if (rootFD >= 0 && (fstat(rootFD, &st) != 0 || !S_ISDIR(st.st_mode) ||
+                        st.st_uid != getuid() || (st.st_mode & 077) != 0)) {
+        close(rootFD);
+        rootFD = -1;
+        savedErrno = EACCES;
+    }
+    // Re-sync both parent entries on every publish. A prior failed sync may
+    // have left the directories visible without making them crash-durable.
+    if (rootFD >= 0 && create &&
+        (EKJournalFsync(anchorFD) != 0 || EKJournalFsync(parentFD) != 0)) {
+        close(rootFD);
+        rootFD = -1;
+        savedErrno = EIO;
+    }
+    close(parentFD);
+    close(anchorFD);
+    if (rootFD < 0) {
+        errno = savedErrno;
+        if (error && errno != ENOENT) *error = EKError(27, @"PosterBoard receipt directory is redirected, not private, or not durable");
+    }
+    return rootFD;
+}
+
+static BOOL EKValidJournalReceipt(id value) {
+    if (![value isKindOfClass:NSDictionary.class]) return NO;
+    NSString *path = value[@"path"];
+    NSString *engine = value[@"engine"];
+    NSDictionary *manifest = value[@"manifest"];
+    if (![path isKindOfClass:NSString.class] || path.length < 1 || path.length > 2048 ||
+        ![[NSUUID alloc] initWithUUIDString:path.lastPathComponent] ||
+        ![engine isKindOfClass:NSString.class] ||
+        !([engine isEqualToString:KamuiStrategy] || [engine isEqualToString:WorseQueryStrategy]) ||
+        ![manifest isKindOfClass:NSDictionary.class] ||
+        manifest.count > EKMaximumManifestEntries) return NO;
+    NSUInteger files = 0;
+    for (id key in manifest) {
+        id mark = manifest[key];
+        if (![key isKindOfClass:NSString.class] || [key length] == 0 || [key length] > 1024 ||
+            [key hasPrefix:@"/"] || [[key pathComponents] containsObject:@".."] ||
+            ![mark isKindOfClass:NSString.class]) return NO;
+        if ([mark isEqualToString:@"directory"]) continue;
+        if (![mark hasPrefix:@"sha256:"] || [mark length] != 71) return NO;
+        NSString *hex = [mark substringFromIndex:7];
+        NSCharacterSet *invalid = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
+        if ([hex rangeOfCharacterFromSet:invalid].location != NSNotFound) return NO;
+        files++;
+    }
+    return files >= 4;
+}
+
+/// Keep old path-only receipts visible for manual review. Validate the type of
+/// every field before a legacy value reaches Swift or the restore selector.
+static BOOL EKValidLegacyReceipt(id value) {
+    if ([value isKindOfClass:NSString.class]) {
+        return [value length] > 0 && [value length] <= 2048;
+    }
+    if (![value isKindOfClass:NSDictionary.class]) return NO;
+    NSString *path = value[@"path"];
+    id engine = value[@"engine"];
+    id manifest = value[@"manifest"];
+    if (![path isKindOfClass:NSString.class] || path.length == 0 || path.length > 2048 ||
+        (engine && (![engine isKindOfClass:NSString.class] ||
+                    !([engine isEqualToString:KamuiStrategy] ||
+                      [engine isEqualToString:WorseQueryStrategy])))) return NO;
+    if (!manifest) return YES; // Existing path-only dictionary: no automatic removal.
+    if (![manifest isKindOfClass:NSDictionary.class]) return NO;
+    NSMutableDictionary *normalized = [value mutableCopy];
+    if (!engine) normalized[@"engine"] = KamuiStrategy;
+    return EKValidJournalReceipt(normalized);
+}
+
+/// A confirmed file is the authority after a crash. Legacy UserDefaults-only
+/// receipts remain readable, but never override a corrupt or conflicting file.
+static NSArray *EKCurrentReceipts(BOOL *journalPresent, NSError **error) {
+    if (journalPresent) *journalPresent = NO;
+    int dir = EKOpenJournalDirectory(NO, error);
+    if (dir < 0) {
+        if (error && *error) return nil;
+        if (errno != ENOENT) {
+            if (error) *error = EKError(27, @"PosterBoard receipt directory is unreadable");
+            return nil;
+        }
+    }
+    id fromFile = nil;
+    if (dir >= 0) {
+        int fd = openat(dir, EKJournalName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0 && errno != ENOENT) {
+            if (error) *error = EKError(29, @"PosterBoard receipt file is unreadable");
+            close(dir);
+            return nil;
+        }
+        if (fd >= 0) {
+            if (journalPresent) *journalPresent = YES;
+            struct stat before, after;
+            BOOL valid = fstat(fd, &before) == 0 && S_ISREG(before.st_mode) &&
+                before.st_uid == getuid() && before.st_nlink == 1 &&
+                (before.st_mode & 077) == 0 && before.st_size > 0 &&
+                before.st_size <= EKMaximumJournalBytes;
+            NSMutableData *data = valid ? [NSMutableData dataWithLength:(NSUInteger)before.st_size] : nil;
+            size_t position = 0;
+            while (valid && position < data.length) {
+                ssize_t count = read(fd, (char *)data.mutableBytes + position, data.length - position);
+                if (count > 0) position += (size_t)count;
+                else if (count < 0 && errno == EINTR) continue;
+                else valid = NO;
+            }
+            valid = valid && fstat(fd, &after) == 0 &&
+                before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
+                before.st_size == after.st_size;
+            close(fd);
+            if (valid) {
+                id record = [NSPropertyListSerialization propertyListWithData:data
+                    options:NSPropertyListImmutable format:NULL error:nil];
+                if ([record isKindOfClass:NSDictionary.class] &&
+                    [record[@"version"] isEqual:@1] && EKValidJournalReceipt(record[@"receipt"])) {
+                    fromFile = record[@"receipt"];
+                }
+            }
+            if (!fromFile) {
+                if (error) *error = EKError(29, @"PosterBoard receipt is incomplete or changed; keep the app and request manual recovery");
+                close(dir);
+                return nil;
+            }
+        }
+        close(dir);
+    }
+    id legacy = [NSUserDefaults.standardUserDefaults objectForKey:ReceiptKey];
+    if (legacy && ![legacy isKindOfClass:NSArray.class]) {
+        if (error) *error = EKError(29, @"Older PosterBoard receipt is malformed");
+        return nil;
+    }
+    NSArray *preferences = legacy ?: @[];
+    for (id receipt in preferences) {
+        if (!EKValidLegacyReceipt(receipt)) {
+            if (error) *error = EKError(29, @"Older PosterBoard receipt is malformed; no descriptor was removed");
+            return nil;
+        }
+    }
+    if (fromFile) {
+        if (preferences.count && ![preferences isEqualToArray:@[fromFile]]) {
+            if (error) *error = EKError(29, @"PosterBoard receipt sources disagree; no descriptor was removed");
+            return nil;
+        }
+        return @[fromFile];
+    }
+    return preferences;
+}
+
+/// A crash before rename may leave a partial temporary file. It is never a
+/// receipt; cap accumulation instead of deleting files from a later process.
+static BOOL EKTemporaryBudgetAvailable(int dir, NSError **error) {
+    int listing = dup(dir);
+    DIR *stream = listing >= 0 ? fdopendir(listing) : NULL;
+    if (!stream) {
+        if (listing >= 0) close(listing);
+        if (error) *error = EKError(30, @"PosterBoard receipt directory could not be counted");
+        return NO;
+    }
+    NSUInteger count = 0;
+    struct dirent *entry;
+    errno = 0;
+    while ((entry = readdir(stream))) {
+        if (strncmp(entry->d_name, ".pending-", 9) == 0) count++;
+        if (count >= EKMaximumOrphanTemps) break;
+        errno = 0;
+    }
+    BOOL complete = count >= EKMaximumOrphanTemps || errno == 0;
+    closedir(stream);
+    if (!complete || count >= EKMaximumOrphanTemps) {
+        if (error) *error = EKError(30, count >= EKMaximumOrphanTemps
+            ? @"PosterBoard receipt has too many interrupted temporary files; preserve the app for review"
+            : @"PosterBoard receipt directory could not be counted");
+        return NO;
+    }
+    return YES;
+}
+
+/// Publish exactly one receipt before touching PosterBoard. fsync of the file
+/// and containing directory makes a crash before the copy recoverable.
+static BOOL EKPublishJournal(NSDictionary *receipt, NSError **error) {
+    if (!EKValidJournalReceipt(receipt)) {
+        if (error) *error = EKError(29, @"PosterBoard receipt cannot be serialized safely");
+        return NO;
+    }
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:@{ @"version": @1, @"receipt": receipt }
+        format:NSPropertyListBinaryFormat_v1_0 options:0 error:error];
+    if (!data || data.length > (NSUInteger)EKMaximumJournalBytes) return NO;
+    int dir = EKOpenJournalDirectory(YES, error);
+    if (dir < 0) return NO;
+    if (!EKTemporaryBudgetAvailable(dir, error)) {
+        close(dir);
+        return NO;
+    }
+    NSString *temporary = [@".pending-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    int fd = openat(dir, temporary.UTF8String, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        if (error) *error = EKError(30, @"PosterBoard receipt temporary file could not be created");
+        close(dir);
+        return NO;
+    }
+    BOOL written = YES;
+    size_t position = 0;
+    while (position < data.length) {
+        ssize_t count = write(fd, (const char *)data.bytes + position, data.length - position);
+        if (count > 0) position += (size_t)count;
+        else if (count < 0 && errno == EINTR) continue;
+        else { written = NO; break; }
+    }
+    written = written && EKJournalFsync(fd) == 0;
+    if (close(fd) != 0) written = NO;
+    if (written) written = EKJournalRename(dir, temporary.UTF8String,
+                                           dir, EKJournalName, RENAME_EXCL) == 0;
+    if (written) written = EKJournalFsync(dir) == 0;
+    if (!written) {
+        // A failed directory sync can leave a valid pending file. Never copy
+        // the descriptor in that state; a later restore can clear the receipt.
+        unlinkat(dir, temporary.UTF8String, 0);
+        if (error) *error = EKError(30, @"PosterBoard receipt could not be durably published; no wallpaper was copied");
+    }
+    close(dir);
+    return written;
+}
+
+static BOOL EKRemoveJournal(NSError **error) {
+    int dir = EKOpenJournalDirectory(NO, error);
+    if (dir < 0) return errno == ENOENT && (!error || !*error);
+    if (unlinkat(dir, EKJournalName, 0) != 0) {
+        if (error) *error = EKError(31, @"PosterBoard receipt could not be removed");
+        close(dir);
+        return NO;
+    }
+    BOOL synced = EKJournalFsync(dir) == 0;
+    close(dir);
+    if (!synced && error) *error = EKError(31, @"PosterBoard receipt removal could not be confirmed");
+    return synced;
+}
+
+/// The lease caller supplies an already verified PosterBoard path. A missing
+/// target is a successful retry after an interrupted removal, not permission
+/// to delete any sibling descriptor.
+static BOOL EKRestoreRecordedTarget(NSString *target, NSDictionary *expectedManifest, NSError **error) {
+    struct stat targetStat;
+    if (lstat(target.fileSystemRepresentation, &targetStat) != 0) {
+        if (errno == ENOENT) return YES;
+        if (error) *error = EKError(22, @"Could not inspect the recorded test descriptor");
+        return NO;
+    }
+    NSDictionary *observed = EKManifest(target);
+    if (!observed || !EKManifestIsSubset(observed, expectedManifest)) {
+        if (error) *error = EKError(20, @"Test descriptor changed after installation; refusing to remove it");
+        return NO;
+    }
+    NSString *parent = [target stringByDeletingLastPathComponent];
+    NSArray *before = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:error];
+    if (!before) return NO;
+    if (![NSFileManager.defaultManager removeItemAtPath:target error:error]) return NO;
+    NSArray *after = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:error];
+    NSMutableSet *expected = [NSMutableSet setWithArray:before];
+    [expected removeObject:target.lastPathComponent];
+    BOOL preserved = after && [expected isEqualToSet:[NSSet setWithArray:after]];
+    if (!preserved && error) *error = EKError(21, @"Test item was removed, but other PosterBoard entries changed; preserve logs and backup");
+    return preserved;
+}
+
+/// A receipt may name exactly one UUID directly below a known provider's
+/// descriptors directory. A nested path must not target another descriptor.
+static BOOL EKRecordedPathIsDirectDescriptor(NSString *path, NSString *container) {
+    NSString *leaf = path.lastPathComponent;
+    if (![[NSUUID alloc] initWithUUIDString:leaf]) return NO;
+    for (NSString *allowed in EKProviders()) {
+        NSString *prefix = [container stringByAppendingPathComponent:
+            [[PBStore stringByAppendingPathComponent:allowed] stringByAppendingPathComponent:@"descriptors"]];
+        if ([path isEqualToString:[prefix stringByAppendingPathComponent:leaf]]) return YES;
+    }
+    return NO;
+}
+
+/// Keep the confirmed file until the older preferences mirror has also been
+/// saved. A failed mirror sync leaves the exact-path file for a safe retry.
+static BOOL EKFinishRecordedRestore(NSMutableArray *receipts, NSUInteger receiptIndex,
+                                    BOOL journalPresent, NSError **error) {
+    [receipts removeObjectAtIndex:receiptIndex];
+    [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
+    if (!EKReceiptSynchronize()) {
+        if (error) *error = EKError(31, @"PosterBoard receipt mirror removal could not be confirmed");
+        return NO;
+    }
+    if (journalPresent && !EKRemoveJournal(error)) return NO;
     return YES;
 }
 
@@ -338,7 +719,14 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
     if (saved.length && ![candidates containsObject:saved]) {
         candidates = [@[saved] arrayByAddingObjectsFromArray:candidates];
     }
-    return @{ @"appGroups": EKEntitledGroups(), @"candidatePaths": candidates };
+    BOOL journalPresent = NO;
+    NSError *receiptError = nil;
+    NSArray *receipts = EKCurrentReceipts(&journalPresent, &receiptError);
+    NSString *receiptStatus = !receipts ? @"error" :
+        (journalPresent ? @"journal" : (receipts.count ? @"legacy" : @"none"));
+    return @{ @"appGroups": EKEntitledGroups(), @"candidatePaths": candidates,
+              @"receiptStatus": receiptStatus,
+              @"receiptError": receiptError.localizedDescription ?: @"" };
 }
 
 + (BOOL)hasUsableAppGroup {
@@ -417,7 +805,11 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 
 + (NSString *)installDescriptor:(NSURL *)descriptor provider:(NSString *)provider
                        strategy:(NSString *)strategy error:(NSError **)error {
-    if ([NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].count > 0) {
+    [EKLock() lock];
+    @try {
+    NSArray *existing = EKCurrentReceipts(NULL, error);
+    if (!existing) return nil;
+    if (existing.count > 0) {
         if (error) *error = EKError(23, @"Restore the recorded wallpaper test item before starting another adapter test");
         return nil;
     }
@@ -440,10 +832,13 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
         return nil;
     }
     // Journal before the write, so an interrupted copy can still be removed by exact path.
-    NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
-    [receipts addObject:@{ @"path": destination, @"manifest": manifest, @"engine": strategy }];
-    [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
-    [NSUserDefaults.standardUserDefaults synchronize];
+    NSDictionary *receipt = @{ @"path": destination, @"manifest": manifest, @"engine": strategy };
+    if (!EKPublishJournal(receipt, error)) return nil;
+    [NSUserDefaults.standardUserDefaults setObject:@[receipt] forKey:ReceiptKey];
+    if (!EKReceiptSynchronize()) {
+        if (error) *error = EKError(30, @"PosterBoard receipt mirror could not be saved; no wallpaper was copied");
+        return nil;
+    }
     __block BOOL created = NO;
     BOOL ok = EKWithLease(container, strategy, ^BOOL(NSString *link, NSError **localError) {
         NSString *parent = [[link stringByAppendingPathComponent:relative] stringByDeletingLastPathComponent];
@@ -465,16 +860,17 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
     }, error);
     if (!ok || !created) return nil;
     return destination;
+    } @finally { [EKLock() unlock]; }
 }
 
 + (NSString *)latestInstalledDescriptorPath {
-    id last = [NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].lastObject;
+    id last = EKCurrentReceipts(NULL, NULL).lastObject;
     return [last isKindOfClass:NSDictionary.class] ? last[@"path"] :
         ([last isKindOfClass:NSString.class] ? last : nil);
 }
 
 + (NSString *)latestInstalledAdapterIdentifier {
-    id last = [NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey].lastObject;
+    id last = EKCurrentReceipts(NULL, NULL).lastObject;
     if (!last) return nil;
     NSString *engine = [last isKindOfClass:NSDictionary.class] ? last[@"engine"] : nil;
     return [engine isEqualToString:WorseQueryStrategy] ? WorseQueryStrategy : KamuiStrategy;
@@ -489,8 +885,15 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
 }
 
 + (BOOL)restoreDescriptorAtPath:(NSString *)path strategy:(NSString *)strategy error:(NSError **)error {
-    NSMutableArray *receipts = [[NSUserDefaults.standardUserDefaults arrayForKey:ReceiptKey] mutableCopy] ?: [NSMutableArray array];
+    [EKLock() lock];
+    @try {
+    BOOL journalPresent = NO;
+    NSArray *existing = EKCurrentReceipts(&journalPresent, error);
+    if (!existing) return NO;
+    NSMutableArray *receipts = [existing mutableCopy];
     NSUInteger receiptIndex = [receipts indexOfObjectPassingTest:^BOOL(id entry, NSUInteger idx, BOOL *stop) {
+        (void)idx;
+        (void)stop;
         NSString *storedPath = [entry isKindOfClass:NSDictionary.class] ? entry[@"path"] : entry;
         return [storedPath isKindOfClass:NSString.class] && [storedPath isEqualToString:path];
     }];
@@ -512,45 +915,15 @@ static BOOL EKManifestIsSubset(NSDictionary<NSString *, NSString *> *observed,
     }
     NSString *container = EKPosterBoardContainer(strategy, error);
     if (!container) return NO;
-    BOOL valid = NO;
-    for (NSString *allowed in EKProviders()) {
-        NSString *prefix = [container stringByAppendingPathComponent:[[PBStore stringByAppendingPathComponent:allowed]
-                                                                   stringByAppendingPathComponent:@"descriptors"]];
-        if ([path hasPrefix:[prefix stringByAppendingString:@"/"]] &&
-            [[NSUUID alloc] initWithUUIDString:path.lastPathComponent]) valid = YES;
-    }
-    if (!valid) {
+    if (!EKRecordedPathIsDirectDescriptor(path, container)) {
         if (error) *error = EKError(15, @"Recorded path is outside PosterBoard descriptors");
         return NO;
     }
     BOOL ok = EKWithLease(container, strategy, ^BOOL(NSString *link, NSError **localError) {
         NSString *target = [link stringByAppendingString:[path substringFromIndex:container.length]];
-        struct stat targetStat;
-        if (lstat(target.fileSystemRepresentation, &targetStat) != 0) {
-            if (errno == ENOENT) return YES;
-            if (localError) *localError = EKError(22, @"Could not inspect the recorded test descriptor");
-            return NO;
-        }
-        NSDictionary *observed = EKManifest(target);
-        if (!observed || !EKManifestIsSubset(observed, expectedManifest)) {
-            if (localError) *localError = EKError(20, @"Test descriptor changed after installation; refusing to remove it");
-            return NO;
-        }
-        NSString *parent = [target stringByDeletingLastPathComponent];
-        NSArray *before = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:localError];
-        if (!before) return NO;
-        if (![NSFileManager.defaultManager removeItemAtPath:target error:localError]) return NO;
-        NSArray *after = [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:localError];
-        NSMutableSet *expected = [NSMutableSet setWithArray:before];
-        [expected removeObject:target.lastPathComponent];
-        BOOL preserved = after && [expected isEqualToSet:[NSSet setWithArray:after]];
-        if (!preserved && localError) *localError = EKError(21, @"Test item was removed, but other PosterBoard entries changed; preserve logs and backup");
-        return preserved;
+        return EKRestoreRecordedTarget(target, expectedManifest, localError);
     }, error);
-    if (ok) {
-        [receipts removeObjectAtIndex:receiptIndex];
-        [NSUserDefaults.standardUserDefaults setObject:receipts forKey:ReceiptKey];
-    }
-    return ok;
+    return ok && EKFinishRecordedRestore(receipts, receiptIndex, journalPresent, error);
+    } @finally { [EKLock() unlock]; }
 }
 @end
