@@ -134,8 +134,8 @@ struct CardThemeGalleryView: View {
                             }
                         } label: {
                             Label(access.canMutate
-                                  ? EagleLocalization.text(en: "Restore original card design", es: "Restaurar diseño original")
-                                  : EagleLocalization.text(en: "Prepare to restore original card", es: "Prepara para restaurar la tarjeta original"),
+                                  ? EagleLocalization.text(en: "Restore saved card design", es: "Restaurar diseño guardado de la tarjeta")
+                                  : EagleLocalization.text(en: "Prepare to restore saved card design", es: "Prepara para restaurar el diseño guardado de la tarjeta"),
                                   systemImage: "arrow.uturn.backward")
                                 .frame(maxWidth: .infinity)
                         }

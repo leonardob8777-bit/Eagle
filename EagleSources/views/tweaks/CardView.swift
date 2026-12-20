@@ -96,7 +96,7 @@ struct CardView: View {
                         Button(role: .destructive) {
                             onrestore(card)
                         } label: {
-                            Label(EagleLocalization.text(en: "Restore original", es: "Restaurar original"), systemImage: "arrow.uturn.backward")
+                            Label(EagleLocalization.text(en: "Restore saved card design", es: "Restaurar diseño guardado de la tarjeta"), systemImage: "arrow.uturn.backward")
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -333,7 +333,7 @@ struct CardView: View {
                 }
             }
             if let card = pendingnumcard, haspassjsonbackup(card: card) {
-                Button(EagleLocalization.text(en: "Restore original", es: "Restaurar original"), role: .destructive) {
+                Button(EagleLocalization.text(en: "Restore saved card ending", es: "Restaurar terminación guardada"), role: .destructive) {
                     restorepassjson(card: card)
                 }
             }
@@ -716,8 +716,8 @@ struct CardView: View {
         guard backupifneeded(card: card) else {
             promptforrespring = false
             status = EagleLocalization.text(
-                en: "The original card design could not be backed up. No changes were made.",
-                es: "No se pudo guardar una copia del diseño original. No se realizó ningún cambio."
+                en: "The card design backup could not be saved or verified. No changes were made.",
+                es: "No se pudo guardar o verificar la copia del diseño de la tarjeta. No se realizó ningún cambio."
             )
             return
         }
@@ -748,8 +748,8 @@ struct CardView: View {
                 )
             } else {
                 status = EagleLocalization.text(
-                    en: "The card may have changed, but recovery could not be verified. The original backup is kept.",
-                    es: "La tarjeta pudo cambiar, pero no se pudo verificar la recuperación. Se conserva la copia original."
+                    en: "The card may have changed, but recovery could not be verified. The saved backup is kept.",
+                    es: "La tarjeta pudo cambiar, pero no se pudo verificar la recuperación. Se conserva la copia guardada."
                 )
             }
         } else if observed == previous {
@@ -761,8 +761,8 @@ struct CardView: View {
         } else {
             promptforrespring = false
             status = EagleLocalization.text(
-                en: "The card write could not be verified. The original backup is kept.",
-                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia original."
+                en: "The card write could not be verified. The saved backup is kept.",
+                es: "No se pudo verificar la escritura de la tarjeta. Se conserva la copia guardada."
             )
         }
     }
@@ -785,11 +785,11 @@ struct CardView: View {
         defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         let backuppath = card.imgpath + ".backup"
         guard backupService.backupExists(path: backuppath) else {
-            status = EagleLocalization.text(en: "There is no original backup for this card yet.", es: "Todavía no existe una copia original para esta tarjeta.")
+            status = EagleLocalization.text(en: "There is no saved design backup for this card yet.", es: "Todavía no existe una copia guardada del diseño de esta tarjeta.")
             return
         }
         guard let data = backupService.readVerifiedBackup(path: backuppath, maximumSize: 16 * 1024 * 1024) else {
-            status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
+            status = EagleLocalization.text(en: "The saved design backup could not be read.", es: "No se pudo leer la copia guardada del diseño.")
             return
         }
         guard let previous = fileAccess.readCompletePreferLocal(
@@ -810,7 +810,7 @@ struct CardView: View {
             updateActiveThemes()
             clearcache(for: card)
             promptforrespring = true
-            status = EagleLocalization.text(en: "The original design was restored. Restart the interface now?", es: "Se restauró el diseño original. ¿Quieres reiniciar la interfaz ahora?")
+            status = EagleLocalization.text(en: "The saved card design was restored. Restart the interface now?", es: "Se restauró el diseño guardado de la tarjeta. ¿Quieres reiniciar la interfaz ahora?")
         } else if observed != previous {
             let rollbackAccepted = fileAccess.writePreferLocal(path: card.imgpath, data: previous)
             let restored = fileAccess.readCompletePreferLocal(
@@ -820,18 +820,18 @@ struct CardView: View {
             if rollbackAccepted && restored { clearcache(for: card) }
             status = rollbackAccepted && restored
                 ? EagleLocalization.text(
-                    en: "The original design could not be verified. Your previous design was restored.",
-                    es: "No se pudo verificar el diseño original. Se restauró tu diseño anterior."
+                    en: "The saved design could not be verified. Your previous design was restored.",
+                    es: "No se pudo verificar el diseño guardado. Se restauró tu diseño anterior."
                 )
                 : EagleLocalization.text(
-                    en: "The original design could not be verified, and recovery is uncertain. The backup is kept.",
-                    es: "No se pudo verificar el diseño original y la recuperación es incierta. Se conserva la copia."
+                    en: "The saved design could not be verified, and recovery is uncertain. The backup is kept.",
+                    es: "No se pudo verificar el diseño guardado y la recuperación es incierta. Se conserva la copia."
                 )
         } else {
             promptforrespring = false
             status = EagleLocalization.text(
-                en: "The original design could not be verified after writing. The backup is kept.",
-                es: "No se pudo verificar el diseño original después de escribirlo. Se conserva la copia."
+                en: "The saved design could not be verified after writing. The backup is kept.",
+                es: "No se pudo verificar el diseño guardado después de escribirlo. Se conserva la copia."
             )
         }
     }
@@ -900,8 +900,8 @@ struct CardView: View {
         }
         guard backuppassjsonifneeded(card: card) else {
             status = EagleLocalization.text(
-                en: "The original card information could not be backed up. No changes were made.",
-                es: "No se pudo guardar una copia de la información original. No se realizó ningún cambio."
+                en: "The card information backup could not be saved or verified. No changes were made.",
+                es: "No se pudo guardar o verificar la copia de la información de la tarjeta. No se realizó ningún cambio."
             )
             return
         }
@@ -925,7 +925,7 @@ struct CardView: View {
             currentcardnum = document.suffix ?? ""
             status = EagleLocalization.text(en: "The card change could not be verified. The previous information was restored.", es: "No se pudo verificar el cambio de la tarjeta. Se restauró la información anterior.")
         case .recoveryUnverified:
-            status = EagleLocalization.text(en: "The card change and recovery could not be verified. The original backup was kept.", es: "No se pudo verificar el cambio ni la recuperación de la tarjeta. Se conservó la copia original.")
+            status = EagleLocalization.text(en: "The card change and recovery could not be verified. The saved backup was kept.", es: "No se pudo verificar el cambio ni la recuperación de la tarjeta. Se conservó la copia guardada.")
         }
     }
 
@@ -939,12 +939,12 @@ struct CardView: View {
         defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         let backup = passjsonbackuppath(for: card)
         guard backupService.backupExists(path: backup) else {
-            status = EagleLocalization.text(en: "There is no original information backup for this card.", es: "No existe una copia original de la información de esta tarjeta.")
+            status = EagleLocalization.text(en: "There is no saved information backup for this card.", es: "No existe una copia guardada de la información de esta tarjeta.")
             return
         }
         guard let data = backupService.readVerifiedBackup(path: backup, maximumSize: 512 * 1024),
               let originalDocument = EagleWalletPassDocument(data: data) else {
-            status = EagleLocalization.text(en: "The original backup could not be read.", es: "No se pudo leer la copia original.")
+            status = EagleLocalization.text(en: "The saved information backup could not be read.", es: "No se pudo leer la copia guardada de la información.")
             return
         }
         guard let previous = readpassjson(for: card) else {
@@ -955,18 +955,18 @@ struct CardView: View {
         case .applied:
             clearcache(for: card)
             currentcardnum = originalDocument.suffix ?? ""
-            status = EagleLocalization.text(en: "The original card ending was restored.", es: "Se restauró la terminación original.")
+            status = EagleLocalization.text(en: "The saved card ending was restored.", es: "Se restauró la terminación guardada de la tarjeta.")
         case .alreadyDesired:
             currentcardnum = originalDocument.suffix ?? ""
-            status = EagleLocalization.text(en: "The original card ending is already present.", es: "La terminación original ya está presente.")
+            status = EagleLocalization.text(en: "The saved card ending is already present.", es: "La terminación guardada de la tarjeta ya está presente.")
         case .unchanged:
-            status = EagleLocalization.text(en: "The original card ending was not restored. The previous information is intact.", es: "No se restauró la terminación original. La información anterior sigue intacta.")
+            status = EagleLocalization.text(en: "The saved card ending was not restored. The previous information is intact.", es: "No se restauró la terminación guardada de la tarjeta. La información anterior sigue intacta.")
         case .recovered:
             clearcache(for: card)
             currentcardnum = EagleWalletPassDocument(data: previous)?.suffix ?? ""
-            status = EagleLocalization.text(en: "The original ending could not be verified. The previous information was restored.", es: "No se pudo verificar la terminación original. Se restauró la información anterior.")
+            status = EagleLocalization.text(en: "The saved ending could not be verified. The previous information was restored.", es: "No se pudo verificar la terminación guardada. Se restauró la información anterior.")
         case .recoveryUnverified:
-            status = EagleLocalization.text(en: "The original ending and recovery could not be verified. The backup was kept.", es: "No se pudo verificar la terminación original ni la recuperación. Se conservó la copia.")
+            status = EagleLocalization.text(en: "The saved ending and recovery could not be verified. The backup was kept.", es: "No se pudo verificar la terminación guardada ni la recuperación. Se conservó la copia.")
         }
     }
 

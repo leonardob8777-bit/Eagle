@@ -13,6 +13,14 @@ completa y el marcador de copia inválida siguen a cargo de
 está incompleta o no se puede leer. La regla de primera copia al aplicar no
 cambia.
 
+La primera copia guarda el diseño y la información que tenía esa tarjeta
+cuando Eagle hizo su primer cambio. Puede contener un tema o una terminación
+modificada antes por otra herramienta; no certifica el estado de fábrica. Los
+botones de Card y de su galería ahora dicen **Restaurar diseño guardado** o
+**Restaurar terminación guardada**, y los resultados hablan de la copia
+verificada. La operación y el respaldo son los mismos; solo se aclara qué
+estado puede recuperar Eagle.
+
 El fixture de `verify_wallet_card_backup_service.py` simula una copia visible
 sólo por VFS y una ausente, y comprueba que Card ofrece la ruta correcta sin
 sobrescribir la copia. También pasaron los verificadores de acceso a archivos
