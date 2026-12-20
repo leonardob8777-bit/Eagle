@@ -48,7 +48,7 @@ de enlaces e identidad.
 ## Alcance de otros motores
 
 DarkSword sigue siendo la ruta principal de Prepare y de los efectos actuales.
-La incorporación de hotd0g o worse_query sería **aditiva y por función**:
+La incorporación de cualquier proveedor adicional sería **aditiva y por función**:
 un destino de archivo o PosterBoard podría usar su propio proveedor cuando
 se demuestre su acceso, lectura posterior y Restore en la versión concreta.
 La selección ocurre antes de esa operación; nunca se cambia de proveedor
@@ -62,7 +62,11 @@ PosterBoard con acceso y restauración selectiva para versiones posteriores,
 pero no anuncia esas rutas como Prepare ni como compatibilidad de todos los
 efectos. No se copió un motor externo a la ruta estable. La
 [comparación técnica](architecture/eagle-engine-alternatives-2026-12-15.md)
-registra procedencia, licencias y capacidades pendientes.
+registra procedencia, licencias y capacidades pendientes. La
+[búsqueda ampliada](architecture/eagle-github-provider-survey-2026-12-20.md)
+incluye AirLift/AirCard, Geod-MCM, BookRestore, KFD, MDC y proyectos de
+PosterBoard. Sus rangos publicados tampoco habilitan Prepare ni Apply global:
+la capacidad se decide por función, destino, build y firma efectiva.
 
 | Proveedor parcial | Rango y destino declarados por el autor | Siguiente contrato útil para Eagle |
 | --- | --- | --- |

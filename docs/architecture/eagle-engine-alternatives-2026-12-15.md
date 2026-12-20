@@ -4,10 +4,13 @@
 > Island/Dock para iOS 26.0/.0.1; no incorporó otro motor de Prepare. Véanse la
 > [matriz comunitaria](../compatibility-community-candidates-2026-12-20.md)
 > y el [informe nativo](../experiments/eagle-ios26-renderer-candidate-2026-12-20.md).
+> La [búsqueda ampliada de proyectos públicos](eagle-github-provider-survey-2026-12-20.md)
+> separa AirTraffic, MCM, BookRestore y rutas antiguas KFD/MDC de los
+> envoltorios que reutilizan las mismas primitivas.
 
 **Regla de arquitectura:** DarkSword permanece como motor principal de Prepare
-y de todos los efectos que ya funcionan con él. hotd0g y worse_query se evalúan
-como proveedores **aditivos por función** para abrir destinos concretos en
+y de todos los efectos que ya funcionan con él. Los proveedores de acceso
+adicionales se evalúan **por función** para abrir destinos concretos en
 versiones donde DarkSword no llega. No desplazan DarkSword, no cambian una
 sesión ya preparada y no se presentan como Prepare completo. Eagle también
 busca separar el mantenimiento de su DarkSword de Lara; la procedencia de

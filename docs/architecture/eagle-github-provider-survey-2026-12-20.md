@@ -1,0 +1,125 @@
+# Más proyectos públicos para ampliar Eagle — 20 de diciembre de 2026
+
+Rama examinada: `integration/eagle-stability-2026-12-13`, desde `2416184b`.
+Esta revisión amplía la [comparación de motores](eagle-engine-alternatives-2026-12-15.md)
+y la [matriz comunitaria](../compatibility-community-candidates-2026-12-20.md).
+Se revisaron declaraciones, código y licencias de repositorios públicos;
+ninguno se ha ejecutado en un dispositivo con Eagle durante esta revisión.
+
+## Decisión de arquitectura
+
+**DarkSword conserva Prepare y todas sus funciones actuales.** Los proyectos
+adicionales son candidatos para conceder una capacidad concreta a una función
+concreta, por versión, build, firma y destino. Un acceso parcial no puede marcar
+`dsready`, `sbxready` o `vfsready` globalmente: esos indicadores habilitan otras
+funciones que el nuevo proveedor quizá no puede realizar. Tampoco se cambia
+de proveedor a mitad de una sesión DarkSword.
+
+La palabra «compatible» en un README puede significar que se obtuvo un token,
+que se transfirió un archivo o que apareció un efecto. Eagle debe registrar
+separadamente acceso al destino, lectura inicial, escritura, lectura posterior,
+efecto visible y Restore del mismo objeto. Esta distinción importa especialmente
+para Card, Passcode y PosterBoard.
+
+## Familias que sí añaden una ruta de acceso
+
+| Familia y fuentes principales | Alcance publicado | Posible función Eagle | Límite comprobado en fuentes |
+| --- | --- | --- | --- |
+| [AirLift](https://github.com/0xjohnnydev/airlift/blob/main/README.md) / [AirCard-iOS](https://github.com/Mak5er/AirCard-iOS/blob/main/README.md), AirTraffic con emparejamiento y VPN local | AirCard declara Card y Passcode en iOS 18–26.x; `.tendies` en 27.0–27.0.1 y 27.2 beta 1–2. Requiere pairing importado en 18–26 y LocalDevVPN. Raíz MIT en ambos. | Piloto independiente de Card/Passcode, empezando por lectura. PosterBoard solo con recibo selectivo. | El PoC AirLift leyó de vuelta y retiró un **archivo nuevo** de `/var/tmp` en 27.0 build 24A437; eso no demuestra sobrescribir una caché existente. AirCard no verifica por lectura del destino final el éxito que muestra su ruta de escritura. |
+| [Geod-MCM-PoC](https://github.com/0xjohnnydev/Geod-MCM-PoC/blob/main/README.md), variante MCM class 12 | Declara iOS 26 y betas 1–4 de iOS 27 para un directorio **fijo** de MobileGestalt. | Diagnóstico de acceso MobileGestalt en versiones fuera de DarkSword. | Su PoC obtiene un token y abre el destino con lectura/escritura; no demuestra aplicar un cambio, observarlo ni restaurarlo. No se encontró una licencia en la raíz revisada: no copiar código. |
+| [KAMUI](https://github.com/Asuka4scape-team/kamui-escape/blob/main/README.md), rutas MCM | Declara MobileGestalt y PosterBoard en parte de iOS 26/27. Su ruta class 7 necesita App Group efectivo. MIT. | Continuar el adaptador experimental PosterBoard que Eagle ya tiene. | La ruta class 7 pertenece a la familia de `worse_query`; no es un segundo motor de kernel. El [Reset de KAMUI](https://github.com/Asuka4scape-team/kamui-escape/blob/main/src/PosterBoardVC.m) borra descriptores de los tres proveedores, incluso los originales: Eagle debe conservar su Restore selectivo. |
+| [PureKFD v6](https://github.com/Lrdsnow/PureKFD/blob/v6/README.md), [libkfd](https://github.com/felix-pb/kfd/blob/main/README.md) y [Cowabunga](https://github.com/leminlimez/Cowabunga/blob/main/README.md) | KFD/MacDirtyCow/SparseRestore cubren segmentos antiguos, sobre todo iOS 16; PureKFD declara hasta 18.0/18.1 beta 4. SparseRestore en la app requiere pairing y WireGuard. | Referencia para una función de archivo específica en iOS 16 cuando el Prepare experimental no termine. | No abre iOS 26. `libkfd` solo entrega primitivas kernel y depende de modelo, método y offsets; Cowabunga está archivado. [PureKFD tiene licencias por componente](https://github.com/Lrdsnow/PureKFD/blob/v6/LICENSE.yaml), incluso un componente MDC sin licencia identificada. |
+| [Nugget/BookRestore](https://github.com/leminlimez/Nugget/releases/tag/v7.0) | Declara MobileGestalt en 18.2–26.1 y 26.2 beta 1. Raíz AGPL-3.0. | Posible flujo **acompañado por Mac/PC**, por ejemplo exportar un ajuste verificable. | Requiere ordenador, Developer Mode y túnel. No es un proveedor que pueda incorporarse sin más al IPA de Eagle. El [PoC bookrestore archivado](https://github.com/jailbreakdotparty/bookrestore) no debe tomarse como implementación funcional. |
+
+La [API de hotd0g](https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/Hotd0gShim.h)
+y la [ruta `worse_query`](https://github.com/forcequitOS/worse_query/blob/main/README.md)
+siguen en la comparación anterior: hotd0g ofrece acceso parcial a rutas móviles,
+pero su API pública no entrega escritura ni liberación de concesión; worse_query
+exige App Group y enumera destinos concretos. Ninguna concede RemoteCall a
+SpringBoard.
+
+### Advertencias concretas de las implementaciones
+
+En el commit [`40640c4d`](https://github.com/Mak5er/AirCard-iOS/commit/40640c4d827aeab8d798285b57d24fcf6be070d0),
+[`exploit.rs`](https://github.com/Mak5er/AirCard-iOS/blob/40640c4d827aeab8d798285b57d24fcf6be070d0/rust-core/src/exploit.rs#L1338)
+de AirCard comprueba archivos preparados en AFC y envía `FileComplete`, pero
+sus rutas de escritura por directorio, lote e individual devuelven éxito sin
+leer de vuelta el **destino final**. Su snapshot/restauración de
+`Books/Sync/Books.plist` protege el mecanismo de transferencia, no los bytes
+originales de Wallet, TelephonyUI o PosterBoard. Antes de usar esa familia en
+Eagle se necesita una transacción por destino con copia propia y lectura final
+real. [Un reporte de AirCard](https://github.com/Mak5er/AirCard-iOS/issues/9)
+mostró además un `.tendies` aparentemente enviado que no apareció en el
+selector; el autor marcó una corrección posterior, sin validar el flujo Eagle.
+
+[WorstGestalt](https://github.com/GoldensHQ/worstgestalt/blob/main/README.md)
+combina `worse_query` con una estrategia `bad_query` class 13; no es una familia
+independiente. Afirma escribir MobileGestalt en iOS 26, guarda respaldo y relee
+bytes, y su registro de PosterBoard restaura solo los descriptores instalados.
+Es una referencia de diseño GPL-3.0-or-later. **Su afirmación de iOS 26 entra en
+tensión con el [README original de `bad_query`](https://github.com/forcequitOS/bad_query/blob/main/README.md),
+que lista SystemGroup solo para iOS 27, y con
+[Erosion](https://github.com/jailbreakdotparty/Erosion/blob/main/README.md),
+que declara MobileGestalt no escribible en iOS 26 por su ruta.** Puede haber
+estrategias o builds diferentes; no se puede resolver esa diferencia con una
+etiqueta global de versión. Requiere diagnóstico exacto en dispositivo.
+
+## Proyectos útiles como referencia, sin una primitiva nueva
+
+| Proyecto | Qué permite estudiar | Por qué no cuenta como otro motor |
+| --- | --- | --- |
+| [Erosion](https://github.com/jailbreakdotparty/Erosion/blob/main/README.md), [mond](https://github.com/rooootdev/mond) y [WorkTweaks](https://github.com/madebybabang/WorkTweaks-IOS) | Matrices de funciones, rutas y fallos de MobileGestalt. | Integran `worse_query`, `bad_query` o AirLift existentes; su rango de app no se transfiere a todas las funciones Eagle. |
+| [Placard](https://github.com/frs0n/placard), [Pocket-Poster](https://github.com/hoishce/Pocket-Poster) y [WorkPlot](https://github.com/gievano/WorkPlot) | Importación, vista previa y manejo de `.tendies`. | Envoltorios de MCM/`worse_query`/`bad_query`; varios tienen reset amplio de PosterBoard que Eagle no debe adoptar. |
+| [FilzaSlop](https://github.com/0xjohnnydev/FilzaSlop) / [MobileHouseArrest-PoC](https://github.com/0xjohnnydev/MobileHouseArrest-PoC) | Límites de importación, backups y ruta MCM condicionada. | La ruta exige identidad de firma específica y no equivale a instalación habitual de Eagle; no se encontró licencia en la raíz examinada. |
+
+## Encaje con el código de Eagle
+
+1. **PosterBoard:** `EaglePosterBoardAccess` y `EaglePosterBoardAccesses.selected`
+   ya permiten elegir el acceso por operación. Mantener recibo de un solo
+   descriptor, lectura posterior y Restore selectivo. No importar resets
+   globales de otros proyectos.
+2. **Wallet:** `EagleWalletCardDiscovery.listEntries` permite un primer piloto
+   de solo lectura. Para Apply hace falta enumerar, respaldar, escribir, releer
+   el destino y restaurar bytes; `EagleWalletCardAccess.sandboxReady` debe
+   depender de una capacidad Wallet específica, no de `sbxready` global.
+3. **Passcode:** `EaglePasscodeFileAccess` es la frontera de archivos. El
+   proveedor debe cumplir `lstat` y `open(O_NOFOLLOW)` sobre la caché
+   TelephonyUI exacta, más el respaldo y Restore actuales. Adaptar el gate
+   de `EaglePasscodeScreenAccess` únicamente cuando esa ruta funcione.
+4. **MobileGestalt:** Geod-MCM y las estrategias de WorstGestalt merecen un
+   diagnóstico aislado del archivo exacto. Un token o `open(O_RDWR)` no es
+   Apply; no tocar preferencias ni publicar compatibilidad general por ese
+   resultado.
+5. **Dock/Island/Aura/Scenes:** sus operaciones actuales necesitan una sesión
+   RemoteCall de SpringBoard. Los proveedores de archivo anteriores no aportan
+   ese servicio y no deben habilitar sus botones por inferencia.
+
+El contrato mínimo de un proveedor nuevo es: modelo y build de iOS conocidos;
+firma/entitlements efectivos; acceso probado a la ruta exacta; lectura íntegra
+del original; respaldo durable; escritura; lectura íntegra igual a lo deseado;
+efecto visible registrado por separado; Restore con lectura idéntica al
+original. En un fallo se retira la disponibilidad de **esa función** y se
+conserva el respaldo para diagnóstico. `EagleVerifiedFileTransaction` ya
+representa parte de este contrato para operaciones de archivo; hay que
+reutilizarlo donde el proveedor entregue semántica equivalente.
+
+## Orden de trabajo propuesto
+
+1. Completar la prueba física del PosterBoard KAMUI ya integrado, con App
+   Group firmado y Restore selectivo. Esto aprovecha código existente.
+2. Construir un piloto de **lectura** Wallet mediante AirTraffic, aislado de
+   Prepare y sin cambiar readiness global. Antes de Apply, demostrar acceso a
+   los bytes finales y recuperación del destino en un dispositivo de prueba.
+3. Evaluar Passcode con el mismo transporte solo si sus operaciones cumplen
+   identidad, enlaces, copia y Restore de la caché activa. No trasladar el
+   «éxito» de AirCard como prueba del sistema.
+4. Comparar Geod-MCM y WorstGestalt para MobileGestalt con permiso de código
+   claro y tuple exacta de dispositivo/build. Si el acceso es real, diseñar
+   una transacción propia antes de exponer Apply.
+5. Mantener KFD/MDC/SparseRestore como investigación específica iOS 16–18;
+   su integración se prioriza solo si un destino concreto queda fuera de la
+   ruta Eagle existente y se demuestra mejora frente al riesgo de regresión.
+
+**Estado de esta revisión:** investigación documental y de código. No se
+incorporó código externo, no se modificó la selección de motores, no se
+hicieron pruebas físicas de los candidatos y no se generó un IPA.
