@@ -28,6 +28,14 @@ def main():
         methods += recovery.BRIDGES if owned else recovery.originals()
         methods += [failure.BRIDGE if owned else failure.original()]
         body = "\n".join(methods)
+        if not owned:
+            # The public operation fixture still describes the old Restore
+            # wording. Project only Eagle's intentional selected-aura copy
+            # onto that host before comparing full journeys and state events.
+            assert body.count(feedback.OLD_RESTORE_EN) == 1
+            assert body.count(feedback.OLD_RESTORE_ES) == 1
+            body = body.replace(feedback.OLD_RESTORE_EN, feedback.SCOPED_RESTORE_EN)
+            body = body.replace(feedback.OLD_RESTORE_ES, feedback.SCOPED_RESTORE_ES)
         fixture += "@MainActor struct " + name + ": Host {\nlet context: Context\n"
         fixture += "func begin() {\n" + begin + "\n}\n"
         fixture += "func finishError(_ message: String) { finish(message: message) }\n"
