@@ -114,7 +114,8 @@ import UIKit
         let animationFiles = FileManager.default.enumerator(
             at: animated.descriptorURL, includingPropertiesForKeys: nil
         )!.allObjects.compactMap { $0 as? URL }
-        precondition(animationFiles.filter { $0.pathExtension == "jpg" }.count >= 2)
+        let videoFrames = animationFiles.filter { $0.pathExtension == "jpg" }
+        precondition(videoFrames.count >= 2 && videoFrames.count <= AnimatedWallpaperBuilder.maximumFrames)
         for frame in animationFiles.filter({ $0.pathExtension == "jpg" }) {
             let decoded = UIImage(contentsOfFile: frame.path)?.cgImage
             precondition(decoded?.width == 64 && decoded?.height == 96)
@@ -122,6 +123,39 @@ import UIKit
         let caml = animationFiles.filter { $0.lastPathComponent == "main.caml" }
         let contents = try caml.map { try String(contentsOf: $0, encoding: .utf8) }
         precondition(contents.contains { $0.contains("autoreverses=\"1\"") })
+        precondition(contents.contains { $0.contains("repeatCount=\"inf\"") })
+        for descriptor in [still.descriptorURL, animated.descriptorURL] {
+            let identifierData = try Data(contentsOf: descriptor.appendingPathComponent(
+                "com.apple.posterkit.provider.descriptor.identifier"
+            ))
+            let identifier = String(data: identifierData, encoding: .utf8)!
+            let roleData = try Data(contentsOf: descriptor.appendingPathComponent(
+                "com.apple.posterkit.role.identifier"
+            ))
+            precondition(String(data: roleData, encoding: .utf8) == "PRPosterRoleLockScreen")
+            let providerInfo = try Data(contentsOf: descriptor.appendingPathComponent("providerInfo.plist"))
+            precondition(providerInfo.count > 64)
+            let descriptorContents = descriptor.appendingPathComponent("versions/1/contents")
+            let userInfoData = try Data(contentsOf: descriptorContents.appendingPathComponent(
+                "com.apple.posterkit.provider.contents.userInfo"
+            ))
+            let userInfo = try PropertyListSerialization.propertyList(
+                from: userInfoData, format: nil
+            ) as! [String: Any]
+            precondition(String(describing: userInfo["wallpaperRepresentingIdentifier"]!) == identifier)
+            let name = userInfo["wallpaperRepresentingFileName"] as! String
+            let wallpaperData = try Data(contentsOf: descriptorContents.appendingPathComponent(name)
+                .appendingPathComponent("Wallpaper.plist"))
+            let wallpaper = try PropertyListSerialization.propertyList(
+                from: wallpaperData, format: nil
+            ) as! [String: Any]
+            let assets = wallpaper["assets"] as! [String: Any]
+            let lockAndHome = assets["lockAndHome"] as! [String: Any]
+            let standard = lockAndHome["default"] as! [String: Any]
+            precondition(standard["type"] as? String == "LayeredAnimation")
+            precondition(standard["backgroundAnimationFileName"] is String)
+            precondition(standard["floatingAnimationFileNameKey"] is String)
+        }
         func workDirectories() throws -> Set<String> {
             Set(try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("EaglePoster-") })
         }
