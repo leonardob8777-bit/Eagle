@@ -115,9 +115,9 @@ nonisolated enum EagleThemeArchiveExtractor {
             }
         }
 
-        log("contents:")
-
-        if let e = FileManager.default.enumerator(at: destination, includingPropertiesForKeys: nil) { for case let fileURL as URL in e { log(fileURL.path) } }
+        // Each accepted output was logged above. Reopening the destination by
+        // path for a final listing could follow an ancestor swapped after the
+        // descriptor-anchored extraction and disclose unrelated filenames.
     }
 
     private static func openContainedDirectory(root: Int32, components: [String]) throws -> Int32 {
