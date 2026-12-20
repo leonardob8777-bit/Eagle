@@ -87,7 +87,9 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
                     at: source, to: destination, archiveLog: { _ in }, log: { _ in }
                 )
             } catch { failed = true }
-            let outsideFile = outside.appendingPathComponent("0.png")
+            let outsideFile = outside.appendingPathComponent(
+                position == "parent" ? "output/0.png" : "0.png"
+            )
             if position == "leaf" {
                 precondition(!failed, "Leaf symlink should be replaced inside extraction root")
                 let outsideBytes = try Data(contentsOf: outsideFile)
@@ -99,13 +101,17 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
                 precondition((try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil,
                              "Leaf symlink was not replaced")
             } else {
-                precondition(failed, "Root/nested symlink should reject the archive")
+                precondition(failed, "Ancestor or nested symlink should reject the archive")
                 precondition(!fm.fileExists(atPath: outsideFile.path),
                              "ZIP entry escaped through destination symlink")
+                if position == "parent" {
+                    precondition(!fm.fileExists(atPath: outside.appendingPathComponent("output").path),
+                                 "Extractor created a directory through a parent symlink")
+                }
                 precondition((try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil,
                              "Extractor changed someone else's symlink")
             }
-            print("PASS: \(position) symlink stayed inside extraction root")
+            print("PASS: \(position) symlink did not redirect extraction")
             return
         }
         precondition(CommandLine.arguments[1] == "ordinary")
@@ -239,6 +245,13 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     root_outside = work / "root-outside"
     root_outside.mkdir()
     root_destination.symlink_to(root_outside, target_is_directory=True)
+    parent_nominal = work / "parent-nominal"
+    parent_outside = work / "parent-outside"
+    parent_nominal.mkdir()
+    parent_outside.mkdir()
+    parent_link = parent_nominal / "link"
+    parent_link.symlink_to(parent_outside, target_is_directory=True)
+    parent_destination = parent_link / "output"
     leaf_destination = work / "leaf-destination"
     leaf_outside = work / "leaf-outside"
     leaf_destination.mkdir()
@@ -247,6 +260,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     leaf_link = leaf_destination / "0.png"
     leaf_link.symlink_to(leaf_outside / "0.png")
     symlink_cases = [
+        ("parent", simple_zip, parent_destination, parent_outside, parent_link),
         ("root", simple_zip, root_destination, root_outside, root_destination),
         ("nested", nested_zip, nested_destination, nested_outside, nested_link),
         ("leaf", simple_zip, leaf_destination, leaf_outside, leaf_link),
@@ -297,6 +311,6 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
                   ", ".join(failures), file=sys.stderr)
             sys.exit(1)
     else:
-        print("SKIP: strict root/nested/leaf symlink contracts pending production fix")
+        print("SKIP: strict parent/root/nested/leaf symlink contracts pending production fix")
 
 print("PASS: Icon and Passcode callers use bounded shared extractor in fresh temporary directories")

@@ -1,8 +1,10 @@
 # Theme ZIP extraction: independent safety gate
 
-Branch: experiment/eagle-theme-archive-oracle-20261220, based on integration
-commit d216aea0. This branch changes only the theme archive verifier; it does
-not change the extractor or an app binary.
+The verifier started on `experiment/eagle-theme-archive-oracle-20261220` and
+the parent-link case was added on
+`experiment/eagle-theme-parent-symlink-gate-20261220` from integration
+`607fb7e4`. These branches change only the theme archive verifier and this
+note; they do not change the extractor or an app binary.
 
 The old verifier reconstructed an icon extractor from historical Lara Git
 sources and compared it with current Eagle behavior. The new fixture compiles
@@ -18,6 +20,8 @@ no Git history.
 
 The strict cases create disposable directories:
 
+    work/parent-nominal/link -> work/parent-outside
+    destination: work/parent-nominal/link/output
     work/root-destination -> work/root-outside
     work/nested-destination/digits -> work/nested-outside
     work/leaf-destination/0.png -> work/leaf-outside/0.png
@@ -40,18 +44,35 @@ root, as long as the outside target remains unchanged.
     FAIL: preexisting destination symlink escape: root, nested, leaf
 
 This is the RED baseline at d216aea0, not the current integration result.
-Integration commit 1451c78e opens the extraction root and each directory
-without following links, then publishes a leaf file through its opened parent
-directory. The updated verifier was run against that source via
---extractor-source and passed all three positions:
+Integration commit 1451c78e opens the extraction root and each child
+directory without following links, then publishes a leaf file through its
+opened parent directory. It closes the root, nested, and leaf cases. A second
+review reproduced a remaining escape in that intermediate source: a symlink
+in the **parent of the destination** is followed by the path-based
+`createDirectory` before the root descriptor is opened. Extraction returns
+without error and writes `work/parent-outside/output/0.png`.
+
+The expanded gate is RED only for that parent case on 1451c78e:
+
+    GIT_DIR=/dev/null python3 scripts/verify_theme_archive_extractor.py
+    PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP
+    PASS: three extractor regressions rejected without historical Lara source
+    FAIL: preexisting destination symlink escape: parent
+
+The candidate under integration review anchors creation and traversal at a
+trusted app temporary-directory descriptor. Its relative components use
+`openat` with `O_NOFOLLOW` and `mkdirat`. The updated verifier was run against
+that candidate via `--extractor-source`; ordinary import, duplicate entries
+and all four link positions passed:
 
     GIT_DIR=/dev/null python3 scripts/verify_theme_archive_extractor.py \
       --extractor-source /Users/leonardobaptiste/.codex/worktrees/eagle-stability-integration/Eagle/EagleSources/EagleCore/Archives/EagleThemeArchiveExtractor.swift
     PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP
     PASS: three extractor regressions rejected without historical Lara source
-    PASS: root symlink stayed inside extraction root
-    PASS: nested symlink stayed inside extraction root
-    PASS: leaf symlink stayed inside extraction root
+    PASS: parent symlink did not redirect extraction
+    PASS: root symlink did not redirect extraction
+    PASS: nested symlink did not redirect extraction
+    PASS: leaf symlink did not redirect extraction
 
 To run the other contracts against an old source while characterizing a fix:
 
@@ -61,5 +82,6 @@ This skip option is only a characterization mode; it does not make the strict
 gate green on old source. The runner uses temporary files, never the device theme library
 or system files. Its CRC/write cases assert that extraction stops before the
 following entry. Caller cleanup and a physical import/Restore remain separate.
-The optional --extractor-source path lets this branch test a candidate fix in
-another worktree without editing its production source.
+The optional `--extractor-source` path lets this branch test a candidate fix
+in another worktree without editing its production source. The gate also
+checks that a rejected parent link creates **no directory** through it.
