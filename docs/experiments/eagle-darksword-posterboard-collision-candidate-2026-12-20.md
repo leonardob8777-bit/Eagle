@@ -23,7 +23,7 @@ Neither host test proves a normal import on an iPhone. The guard alone cannot
 prevent a concurrent replacement *after* `lstat`, and the batch rollback and
 failed-import cleanup remain unsafe in production; they have only a host
 quarantine candidate on branch
-`experiment/eagle-ds-pb-owner-receipt-20261220` (`da923a6a`). That host
+`experiment/eagle-ds-pb-owner-receipt-20261220` (`80d07708`). That host
 laboratory carries a staged identity through pending/installed receipts and
 tests crashes and substituted destinations. Production still passes URLs only
 through batch rollback and user Restore; the real `.Trash` move, iOS sandbox
