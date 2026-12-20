@@ -31,8 +31,8 @@ struct EagleAuraStudioResultFeedback {
                 )
             }
             return localizedText(
-                "Removed and verified: \(removedText). The original system appearance is restored.",
-                "Eliminado y verificado: \(removedText). Se restauró la apariencia original del sistema."
+                "Removed and verified: \(removedText). This Restore covers only the selected aura. Check the visible result.",
+                "Eliminado y verificado: \(removedText). Esta restauración abarca solo el aura seleccionada. Comprueba el resultado visible."
             )
         }
         let applied = names(for: appliedFlags)

@@ -72,6 +72,18 @@ extension EagleAuraStudioMode {
                 }}
             }}
         }
-        print("PASS: Aura feedback \(comparisons) public/owned results; \(events) ordered localization/title events; both languages, flags, partial/restored/degraded and error paths")
+        Runtime.spanish = false
+        let scopedEnglish = owned.successMessage(
+            appliedFlags: Flag.island, requestedFlags: Flag.island,
+            restoring: true, motionDegraded: false, appliedMode: nil
+        )
+        precondition(scopedEnglish == "Removed and verified: Island. This Restore covers only the selected aura. Check the visible result.")
+        Runtime.spanish = true
+        let scopedSpanish = owned.successMessage(
+            appliedFlags: Flag.dock, requestedFlags: Flag.dock,
+            restoring: true, motionDegraded: false, appliedMode: nil
+        )
+        precondition(scopedSpanish == "Eliminado y verificado: Dock. Esta restauración abarca solo el aura seleccionada. Comprueba el resultado visible.")
+        print("PASS: Aura feedback \(comparisons) results with scoped Restore projection; \(events) ordered localization/title events; both languages, flags, partial/restored/degraded and error paths")
     }
 }

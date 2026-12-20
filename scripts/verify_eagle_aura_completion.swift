@@ -128,6 +128,18 @@ extension Host {
                 }}
             }}
         }}
+        // Restore is scoped to one surface: removing Island must retain an
+        // independently verified Dock, so a whole-system reset claim is false.
+        let scopedInput = Input(
+            retained: 32, applied: 0, removed: 1, requested: 1,
+            removing: true, pid: 123, mode: 0, degraded: false,
+            unavailable: nil, fallback: nil
+        )
+        let scopedContext = Context()
+        Runtime.context = scopedContext
+        OwnedHost(context: scopedContext, input: scopedInput).completeSuccess()
+        precondition(scopedContext.fields["activeFlagsRaw"] == 32)
+        precondition(scopedContext.events.contains("success.message:1|1|true|false|-1"))
         print("PASS: Aura completion \(scenarios) public/owned cases and \(events) ordered events; state/report/reset/gate/message/notice parity")
     }
 }

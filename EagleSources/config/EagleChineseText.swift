@@ -57,6 +57,7 @@ nonisolated enum EagleChineseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], chinese: "已移除并验证：{0}。此次恢复仅针对所选光环。请检查可见效果。"),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], chinese: "对 {0} 的恢复请求已返回，未报错。尚未确认该描述符是否已移除，也未确认壁纸的可见效果。"),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], chinese: "SpringBoard 已记录灵动岛的{0}。请在设备上检查可见效果并尝试恢复。"),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], chinese: "SpringBoard 已记录程序坞的{0}。请在设备上检查可见效果并尝试恢复。"),

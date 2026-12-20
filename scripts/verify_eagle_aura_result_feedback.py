@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exact public Aura result wording/decisions, callbacks and source boundary parity."""
+"""Check public Aura decisions with an explicit scoped Restore wording delta."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,6 +13,10 @@ VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
+OLD_RESTORE_EN = "The original system appearance is restored."
+OLD_RESTORE_ES = "Se restauró la apariencia original del sistema."
+SCOPED_RESTORE_EN = "This Restore covers only the selected aura. Check the visible result."
+SCOPED_RESTORE_ES = "Esta restauración abarca solo el aura seleccionada. Comprueba el resultado visible."
 MARKERS = ["private func successMessage(", "private func message(for result:", "private func names(for flags:"]
 BRIDGES = ["private func successMessage(\n        appliedFlags: UInt32,\n        requestedFlags: UInt32,\n        restoring: Bool,\n        motionDegraded: Bool,\n        appliedMode: AuraStudioMode?\n    ) -> String {\n        resultFeedback.successMessage(\n            appliedFlags: appliedFlags,\n            requestedFlags: requestedFlags,\n            restoring: restoring,\n            motionDegraded: motionDegraded,\n            appliedMode: appliedMode\n        )\n    }","private func message(for result: Int32) -> String {\n        resultFeedback.message(for: result)\n    }","private func names(for flags: UInt32) -> [String] {\n        resultFeedback.names(for: flags)\n    }"]
 IOS26_SUCCESS_GUARD = '''        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
@@ -170,7 +174,14 @@ def verify_texts(view, core):
     from verify_eagle_aura_mode import BRIDGE as MODE_BRIDGE, MARKER as MODE_MARKER
     restored = replace_once(inline_policy(view), MODE_BRIDGE, declaration(public_file(), MODE_MARKER))
     assert restored == public_file(), "Unrelated UI/native/result-classification logic changed"
-    assert compact(core) == compact(expected_core()), "Result decision or wording changed"
+    assert core.count(SCOPED_RESTORE_EN) == 1 and core.count(SCOPED_RESTORE_ES) == 1, (
+        "Aura Restore lost its scoped outcome wording"
+    )
+    assert OLD_RESTORE_EN not in core and OLD_RESTORE_ES not in core
+    historical_wording = core.replace(SCOPED_RESTORE_EN, OLD_RESTORE_EN).replace(
+        SCOPED_RESTORE_ES, OLD_RESTORE_ES
+    )
+    assert compact(historical_wording) == compact(expected_core()), "Result decision or wording changed"
 
 def main():
     repo = Path(__file__).resolve().parents[1]
@@ -190,6 +201,7 @@ def main():
         (1, "modeTitle(appliedMode)", '""'),
         (1, 'names.append("Dock")', 'names.append("Island")'),
         (1, "No unavailable surface was reported as active.", "All surfaces are active."),
+        (1, SCOPED_RESTORE_EN, OLD_RESTORE_EN),
     ]
     for index, before, after in cases:
         texts = [view, core]
@@ -202,11 +214,14 @@ def main():
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation {before}")
-    print(f"PASS: complete public result text/decision parity; whole-screen/native reversal; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: public Aura result decisions with scoped Restore wording; whole-screen/native reversal; {len(cases)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_result_feedback.swift").read_text()
     for name, members in (("PublicHost", originals()), ("OwnedHost", BRIDGES)):
         # Expose only these exact source methods to the comparison fixture.
         body = "\n".join(members).replace("private func", "func")
+        if name == "PublicHost":
+            body = replace_once(body, OLD_RESTORE_EN, SCOPED_RESTORE_EN)
+            body = replace_once(body, OLD_RESTORE_ES, SCOPED_RESTORE_ES)
         fixture += "\n@MainActor struct " + name + " {\n" + body + "\n" + (CONTROLLER if name == "OwnedHost" else "") + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-result-feedback-") as temporary:
         source = Path(temporary) / "Fixture.swift"; source.write_text(fixture)

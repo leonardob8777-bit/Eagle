@@ -35,6 +35,7 @@ nonisolated enum EagleRussianText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], russian: "Удалено и проверено: {0}. Это восстановление касается только выбранной ауры. Проверьте видимый результат."),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], russian: "Запрос на восстановление {0} завершился без ошибки. Удаление этого дескриптора и видимый эффект на обоях не подтверждены."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], russian: "SpringBoard зарегистрировал {0} для Dynamic Island. Проверьте видимый результат и восстановление на устройстве."),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], russian: "SpringBoard зарегистрировал {0} для Dock. Проверьте видимый результат и восстановление на устройстве."),

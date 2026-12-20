@@ -35,6 +35,7 @@ nonisolated enum EagleVietnameseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], vietnamese: "Đã gỡ và xác minh: {0}. Lần khôi phục này chỉ áp dụng cho Aura đã chọn. Hãy kiểm tra kết quả hiển thị."),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], vietnamese: "Yêu cầu khôi phục {0} đã trả về mà không báo lỗi. Chưa xác minh việc gỡ đúng bộ mô tả này hoặc hiệu ứng hiển thị trên hình nền."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], vietnamese: "SpringBoard đã ghi nhận {0} cho Dynamic Island. Hãy kiểm tra kết quả hiển thị và Khôi phục trên thiết bị."),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], vietnamese: "SpringBoard đã ghi nhận {0} cho Dock. Hãy kiểm tra kết quả hiển thị và Khôi phục trên thiết bị."),
