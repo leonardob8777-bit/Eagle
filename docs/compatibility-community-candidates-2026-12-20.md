@@ -161,11 +161,12 @@ verificadores aprobados y ocho exclusiones. El único fallo fue una igualdad
 textual con un error histórico de Lara, no una ejecución de fondos en
 simulador. Tras sustituirla por comprobaciones de mensajes actuales y de
 ejecución, el reintento pasó **1/1**. Los 430 registros de la primera pasada
-y el registro del reintento existen en carpetas de ejecución distintas. Siete
-verificadores de PosterBoard, builder, colección de fondos, Passcode y Dock ya
+y el registro del reintento existen en carpetas de ejecución distintas. Ocho
+verificadores de PosterBoard, builder, colección de fondos, Passcode, Dock y
+archivos de temas ya
 no requieren el historial Git de Lara. Sus fixtures host/simulador y pruebas
 de mutaciones también pasaron tras la suite, sin cambiar código de la app.
-El inventario actual aún encuentra 82 verificadores con referencias históricas
+El inventario actual aún encuentra 81 verificadores con referencias históricas
 `lara/` y consultas a Git; son deuda de mantenimiento, no dependencias
 ejecutables. Ninguna de estas
 comprobaciones prueba Apply/Restore visible en un dispositivo o cierra las

@@ -21,10 +21,10 @@ que sigue presente en la aplicación.
 
 **Corte de mantenimiento del 20 de diciembre:** la app Release build 103
 compiló para `arm64e` y pasó `verify_no_lara_runtime_dependency.py --app`.
-Siete verificadores de PosterBoard, builder, colección de fondos, Passcode y
-Dock dejaron de consultar archivos `lara/` en commits antiguos y ahora
+Ocho verificadores de PosterBoard, builder, colección de fondos, Passcode,
+Dock y archivos de temas dejaron de consultar archivos `lara/` en commits antiguos y ahora
 comprueban el código Eagle actual con fixtures de comportamiento y mutaciones
-deliberadas. Aún hay 82 verificadores que consultan fuentes históricas de
+deliberadas. Aún hay 81 verificadores que consultan fuentes históricas de
 Lara mediante Git; son referencias de prueba, no módulos que la app cargue.
 Su migración debe conservar la cobertura original, especialmente en las rutas
 nativas. El laboratorio `EagleVnodeReadAccess` aisló tres llamadas directas de
