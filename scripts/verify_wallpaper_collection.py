@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Compare the production wallpaper collection with the previous screen logic."""
+"""Verify wallpaper collection behavior against an independent fixture table."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
 
 repo = Path(__file__).resolve().parents[1]
-historic_view_path = "lara/views/wallpapers/WallpaperGalleryView.swift"
 view_path = app_source_path("views/wallpapers/WallpaperGalleryView.swift")
-previous = subprocess.check_output(["git", "show", f"8732bfe:{historic_view_path}"], cwd=repo, text=True)
-body = declaration(previous, "private var displayedItems:")
 bridge = r"""private var displayedItems: [EagleWallpaper] {
         EagleWallpaperCollection.visible(
             gallery.wallpapers,
@@ -23,14 +21,6 @@ bridge = r"""private var displayedItems: [EagleWallpaper] {
         )
     }"""
 assert declaration((repo / view_path).read_text(), "private var displayedItems:") == bridge
-signature = """static func reference(
-        _ wallpapers: [EagleWallpaper], matchingWallpaperID: String?,
-        showsFavoritesOnly: Bool, favoriteIDsJSON: String, searchText: String,
-        sort: ([EagleWallpaper]) -> [EagleWallpaper]
-    ) -> [EagleWallpaper]"""
-reference = body.replace("private var displayedItems: [EagleWallpaper]", signature, 1).replace(
-    "gallery.wallpapers.filter", "wallpapers.filter"
-).replace("likes.sortedByLikes(items, .wallpaper, id: \\.id)", "sort(items)")
 fixture = r"""
 import Foundation
 
@@ -46,21 +36,29 @@ import Foundation
             return try JSONDecoder().decode(EagleWallpaper.self, from: JSONSerialization.data(withJSONObject: entry))
         }
         let items = try [item("one"), item("two"), item("paired", listed: false), item("future", minimumIOS: 999)]
+        // The expected IDs are fixture facts, not a copy of visible(_:).
+        let galleryIDs = ["one", "two"]
+        let IDsByMatch = [
+            "one": ["one"], "paired": ["paired"], "future": [], "missing": [],
+        ]
+        let searchesWithMatches: Set<String> = ["", "RED", "blue", "display-only", "artist", " "]
         var scenarios = 0
         for matching in [nil, "one", "paired", "future", "missing"] as [String?] {
             for favoritesOnly in [false, true] {
                 for favorites in ["[]", "[\"one\",\"paired\"]", "invalid"] {
                     for search in ["", "RED", "blue", "display-only", "artist", "missing", " Red ", " "] {
                         for reversed in [false, true] {
-                            var oldInputs: [[String]] = []
-                            var newInputs: [[String]] = []
-                            let expected = reference(items, matchingWallpaperID: matching,
-                                showsFavoritesOnly: favoritesOnly, favoriteIDsJSON: favorites, searchText: search,
-                                sort: { values in oldInputs.append(values.map(\.id)); return reversed ? Array(values.reversed()) : values })
+                            let candidates = matching.map { IDsByMatch[$0]! } ?? galleryIDs
+                            let selected = favoritesOnly
+                                ? candidates.filter { favorites == "[\"one\",\"paired\"]" && ["one", "paired"].contains($0) }
+                                : candidates
+                            let ordered = reversed ? Array(selected.reversed()) : selected
+                            let expectedIDs = searchesWithMatches.contains(search) ? ordered : []
+                            var sortInputs: [[String]] = []
                             let actual = EagleWallpaperCollection.visible(items, matchingWallpaperID: matching,
                                 showsFavoritesOnly: favoritesOnly, favoriteIDsJSON: favorites, searchText: search,
-                                sort: { values in newInputs.append(values.map(\.id)); return reversed ? Array(values.reversed()) : values })
-                            precondition(expected == actual && oldInputs == newInputs && newInputs.count == 1)
+                                sort: { values in sortInputs.append(values.map(\.id)); return reversed ? Array(values.reversed()) : values })
+                            precondition(actual.map(\.id) == expectedIDs && sortInputs == [selected])
                             scenarios += 1
                         }
                     }
@@ -79,11 +77,18 @@ import Foundation
         precondition(!removed.isFavorite && removed.json == #"["two"]"#)
         let recovered = EagleWallpaperFavorites.toggled("paired", in: "invalid")
         precondition(recovered.isFavorite && recovered.json == #"["paired"]"#)
+        precondition(scenarios == 480)
         print("PASS: \(scenarios) collection scenarios, compatible and companion items, favorite decoding, search and sort ordering")
         print("PASS: favorite addition, removal, and recovery from malformed storage")
     }
 """
-fixture += "\n    @MainActor " + reference + "\n}\n"
+fixture += "\n}\n"
+assert len(sys.argv) in (1, 3) and (len(sys.argv) == 1 or sys.argv[1] == "--source"), (
+    "usage: verify_wallpaper_collection.py [--source collection.swift]"
+)
+collection_source = Path(sys.argv[2]) if len(sys.argv) == 3 else repo / app_source_path(
+    "EagleCore/Wallpapers/EagleWallpaperCollection.swift"
+)
 with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-collection-") as directory:
     folder = Path(directory)
     source = folder / "Checks.swift"
@@ -93,11 +98,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-collection-") as direct
         app_source_path("EagleCore/Localization/EagleLocalization.swift"),
         app_source_path("EagleCore/Wallpapers/EagleWallpaper.swift"),
         app_source_path("EagleCore/Wallpapers/EagleWallpaperFavorites.swift"),
-        app_source_path("EagleCore/Wallpapers/EagleWallpaperCollection.swift"),
     ]
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
-        *[str(repo / path) for path in sources], str(source), "-o", str(binary),
+        *[str(repo / path) for path in sources], str(collection_source), str(source), "-o", str(binary),
     ], check=True)
+    print("COMPILED: wallpaper collection behavior fixture", flush=True)
     subprocess.run([str(binary)], check=True, timeout=20)
