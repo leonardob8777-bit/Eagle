@@ -44,7 +44,8 @@ assert "maximumEntryBytes: UInt64 = 16 * 1024 * 1024" in source
 assert "maximumExpandedBytes: UInt64 = 128 * 1024 * 1024" in source
 assert "maximumEntries = 4096" in source
 assert "let normalizedPath = entry.path.replacingOccurrences(of: \"\\\\\", with: \"/\")" in source
-assert "guard !normalizedPath.contains(\"..\")" in source
+assert "!normalizedPath.contains(\"..\")" in source
+assert "!normalizedPath.hasPrefix(\"/\")" in source
 assert source.count("if isArchiveMetadata(normalizedPath) {") == 1
 assert "try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)" in icon
 assert icon.index("try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)") < icon.index(
@@ -269,14 +270,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     binary = compile_fixture(work, extractor, "verify")
     subprocess.run([str(binary), "ordinary", *cases], cwd=work, check=True, timeout=30)
     mutations = {
-        "allow-traversal": (
-            'guard !normalizedPath.contains(".."), !components.isEmpty,'
-            if 'guard !normalizedPath.contains(".."), !components.isEmpty,' in source
-            else 'guard !normalizedPath.contains("..") else',
-            'guard true, !components.isEmpty,'
-            if 'guard !normalizedPath.contains(".."), !components.isEmpty,' in source
-            else 'guard true else',
-        ),
+        "allow-traversal": ('!normalizedPath.contains("..")', 'true'),
         "keep-metadata": ('if isArchiveMetadata(normalizedPath) {', 'if false {'),
         "continue-after-failure": (
             'log("extract fail: \\(entry.path) to \\(error.localizedDescription)")\n'

@@ -75,14 +75,16 @@ nonisolated enum EagleThemeArchiveExtractor {
                 log("skip archive metadata: \(normalizedPath)")
                 continue
             }
-            var components = normalizedPath.split(
-                separator: "/", omittingEmptySubsequences: false
-            ).map(String.init)
-            if entry.isDirectory, components.last == "" { components.removeLast() }
+            // FileManager previously accepted repeated separators and `.` in
+            // ordinary ZIP names. Collapse those harmless components before
+            // the descriptor walk, while refusing absolute and parent paths.
+            let components = normalizedPath.split(separator: "/")
+                .map(String.init).filter { $0 != "." }
             let outputURL = destination.appendingPathComponent(normalizedPath)
             log("output: \(outputURL.path)")
-            guard !normalizedPath.contains(".."), !components.isEmpty,
-                  components.allSatisfy({ !$0.isEmpty && $0 != "." &&
+            guard !normalizedPath.hasPrefix("/"), !normalizedPath.contains(".."),
+                  !components.isEmpty,
+                  components.allSatisfy({ !$0.isEmpty &&
                       !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
                 log("skip path traversal: \(normalizedPath)")
                 continue
@@ -151,11 +153,11 @@ nonisolated enum EagleThemeArchiveExtractor {
         // entry (including a symlink) without following it, preserving the
         // previous ZIP duplicate-entry behavior inside the extraction root.
         let temporaryName = ".EagleTheme-\(UUID().uuidString)"
-        let descriptor = temporaryName.withCString {
+        var descriptor = temporaryName.withCString {
             Darwin.openat(parent, $0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o666))
         }
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        defer { _ = Darwin.close(descriptor) }
+        defer { if descriptor >= 0 { _ = Darwin.close(descriptor) } }
         var published = false
         defer {
             if !published {
@@ -172,6 +174,11 @@ nonisolated enum EagleThemeArchiveExtractor {
                 written += count
             }
         }
+        guard Darwin.close(descriptor) == 0 else {
+            descriptor = -1
+            throw CocoaError(.fileWriteUnknown)
+        }
+        descriptor = -1
         let moved = temporaryName.withCString { source in
             name.withCString { target in Darwin.renameat(parent, source, parent, target) }
         }
