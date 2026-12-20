@@ -209,6 +209,72 @@ enum CustomFrameChecks {
         precondition(EagleCustomMediaFrameDrafts.pruneOrphans(in: crowdedAlias) == 0,
                      "Prune followed a root symlink")
 
+        // Characterize the shared-temp scan limit before routing new frame
+        // packages through their own directory. Select a stale package after
+        // 256 unrelated entries in the exact readdir order used by prune.
+        let starved = temp.appendingPathComponent("starved-frames", isDirectory: true)
+        try FileManager.default.createDirectory(at: starved, withIntermediateDirectories: false)
+        for index in 0..<600 {
+            try Data([1]).write(to: starved.appendingPathComponent(
+                String(format: "unrelated-%04d.tmp", index)
+            ))
+        }
+        let hiddenNames = (0..<40).map { _ in
+            "EagleCustomFrames-\(UUID().uuidString)-\(UUID().uuidString)"
+        }
+        for name in hiddenNames {
+            try FileManager.default.createDirectory(
+                at: starved.appendingPathComponent(name, isDirectory: true),
+                withIntermediateDirectories: false
+            )
+        }
+        guard let stream = opendir(starved.path) else { preconditionFailure("Cannot list test directory") }
+        var unrelatedAhead = 0
+        var anchor: String?
+        while let entry = readdir(stream) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes -> String in
+                let length = bytes.firstIndex(of: 0) ?? bytes.count
+                return String(decoding: bytes.prefix(length), as: UTF8.self)
+            }
+            if name.hasPrefix("unrelated-") { unrelatedAhead += 1 }
+            if unrelatedAhead >= 256 && hiddenNames.contains(name) {
+                anchor = name
+                break
+            }
+        }
+        closedir(stream)
+        guard let anchor else { preconditionFailure("Host did not place a stale package beyond scan cap") }
+        for _ in 0..<20 { _ = EagleCustomMediaFrameDrafts.pruneOrphans(in: starved) }
+        precondition(FileManager.default.fileExists(
+            atPath: starved.appendingPathComponent(anchor).path
+        ), "Shared tmp scan unexpectedly reached the late package")
+        let privateDrafts = try EagleCustomMediaFrameDrafts.ownedDirectory(in: starved)
+        let privateStale = EagleCustomMediaFrameDrafts.newDirectory(in: privateDrafts)
+        try FileManager.default.createDirectory(
+            at: privateStale, withIntermediateDirectories: false
+        )
+        precondition(EagleCustomMediaFrameDrafts.pruneOrphans(
+            in: privateDrafts, currentSession: UUID()
+        ) == 1 && !FileManager.default.fileExists(atPath: privateStale.path),
+        "Private frame draft root did not reach its stale package")
+        let linkedDraftRoot = temp.appendingPathComponent("linked-frame-root", isDirectory: true)
+        try FileManager.default.createDirectory(at: linkedDraftRoot, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(
+            at: linkedDraftRoot.appendingPathComponent("EagleFrameDrafts", isDirectory: true),
+            withDestinationURL: privateDrafts
+        )
+        precondition((try? EagleCustomMediaFrameDrafts.ownedDirectory(in: linkedDraftRoot)) == nil,
+                     "Symlinked frame draft root was accepted")
+        let writableDraftRoot = temp.appendingPathComponent("writable-frame-root", isDirectory: true)
+        try FileManager.default.createDirectory(at: writableDraftRoot, withIntermediateDirectories: false)
+        let writablePrivate = writableDraftRoot.appendingPathComponent("EagleFrameDrafts", isDirectory: true)
+        try FileManager.default.createDirectory(at: writablePrivate, withIntermediateDirectories: false)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o722], ofItemAtPath: writablePrivate.path
+        )
+        precondition((try? EagleCustomMediaFrameDrafts.ownedDirectory(in: writableDraftRoot)) == nil,
+                     "Group/other-writable frame draft root was accepted")
+
         let source = temp.appendingPathComponent("source.png")
         try makeSource().write(to: source)
 
@@ -221,6 +287,8 @@ enum CustomFrameChecks {
         let dockPackage = try await EagleCustomMediaFrameRenderer.prepare(
             asset: dock, source: source, maskImage: nil
         )
+        precondition(dockPackage.directory.deletingLastPathComponent().lastPathComponent ==
+                     "EagleFrameDrafts", "Rendered frames stayed in shared tmp")
         precondition(dockPackage.frameCount == 1)
         let dockBytes = try Data(contentsOf: dockPackage.directory.appendingPathComponent("frame01.png"))
         let dockHash = SHA256.hash(data: dockBytes).map { String(format: "%02x", $0) }.joined()
@@ -355,7 +423,8 @@ enum CustomFrameChecks {
         } catch let error as CocoaError where error.code == .fileWriteUnknown { }
         precondition(setrlimit(RLIMIT_FSIZE, &previous) == 0)
         let packagePrefix = "EagleCustomFrames-\(EagleCustomMediaFrameDrafts.sessionID.uuidString)-"
-        let leftovers = try fm.contentsOfDirectory(atPath: temp.path)
+        let privateRoot = try EagleCustomMediaFrameDrafts.ownedDirectory(in: temp)
+        let leftovers = try fm.contentsOfDirectory(atPath: privateRoot.path)
             .filter { $0.hasPrefix(packagePrefix) }
         precondition(leftovers.isEmpty, "A failed frame write left a partial package")
         precondition(fm.fileExists(atPath: source.path))

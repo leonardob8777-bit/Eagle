@@ -62,8 +62,45 @@ nonisolated struct EagleCustomMediaFrameFileIdentity: Sendable {
 nonisolated enum EagleCustomMediaFrameDrafts {
     static let sessionID = UUID()
     private static let prefix = "EagleCustomFrames-"
+    private static let directoryName = "EagleFrameDrafts"
     private static let maximumFrames = 17
     private static let maximumFrameBytes: off_t = 2 * 1_048_576
+
+    /// A shared tmp scan can stop at its cap before seeing old frame packages.
+    /// Keep new packages in a private directory whose direct filesystem type
+    /// and owner are verified before cleanup or render writes.
+    static func ownedDirectory(
+        in temporaryDirectory: URL, fileManager: FileManager = .default
+    ) throws -> URL {
+        var parent = stat()
+        guard lstat(temporaryDirectory.path, &parent) == 0,
+              parent.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        let directory = temporaryDirectory.appendingPathComponent(
+            directoryName, isDirectory: true
+        )
+        do {
+            try fileManager.createDirectory(
+                at: directory, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            var existing = stat()
+            guard lstat(directory.path, &existing) == 0,
+                  existing.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+                throw error
+            }
+        }
+        var current = stat()
+        guard lstat(directory.path, &current) == 0,
+              current.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              current.st_uid == geteuid(), current.st_dev == parent.st_dev,
+              current.st_mode & mode_t(0o022) == 0 else {
+            throw EagleCustomMediaError.libraryUnavailable
+        }
+        return directory
+    }
 
     static func newDirectory(in temporaryDirectory: URL) -> URL {
         temporaryDirectory.appendingPathComponent(
@@ -390,8 +427,11 @@ nonisolated enum EagleCustomMediaFrameRenderer {
     ) throws -> EagleCustomMediaFramePackage {
         try Task.checkCancellation()
         let fm = FileManager.default
+        // Old releases placed frame packages directly under shared tmp.
         EagleCustomMediaFrameDrafts.pruneOrphans(in: fm.temporaryDirectory)
-        let directory = EagleCustomMediaFrameDrafts.newDirectory(in: fm.temporaryDirectory)
+        let drafts = try EagleCustomMediaFrameDrafts.ownedDirectory(in: fm.temporaryDirectory)
+        EagleCustomMediaFrameDrafts.pruneOrphans(in: drafts)
+        let directory = EagleCustomMediaFrameDrafts.newDirectory(in: drafts)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false,
                                attributes: [.posixPermissions: 0o700])
         guard let identity = EagleCustomMediaFrameDirectoryIdentity(directory) else {
