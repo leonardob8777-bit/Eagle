@@ -8,7 +8,8 @@ The old verifier reconstructed an icon extractor from historical Lara Git
 sources and compared it with current Eagle behavior. The new fixture compiles
 the current EagleZIPArchive and EagleThemeArchiveExtractor directly. It checks
 stored and deflated entries, Windows separators, metadata and traversal
-skips, CRC failure, file/directory collision, malformed ZIP, and three
+skips, last-write-wins for duplicate ZIP filenames, CRC failure,
+file/directory collision, malformed ZIP, and three
 deliberate regressions. It also checks that Icon and Passcode callers copy
 archives into freshly named temporary directories before extraction. It needs
 no Git history.
@@ -34,7 +35,7 @@ replacing the link atomically with a regular file inside the extraction
 root, as long as the outside target remains unchanged.
 
     GIT_DIR=/dev/null python3 scripts/verify_theme_archive_extractor.py
-    PASS: stored/deflated entries, metadata/traversal skips, CRC/write stop and malformed ZIP
+    PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP
     PASS: three extractor regressions rejected without historical Lara source
     FAIL: preexisting destination symlink escape: root, nested, leaf
 
@@ -46,7 +47,7 @@ directory. The updated verifier was run against that source via
 
     GIT_DIR=/dev/null python3 scripts/verify_theme_archive_extractor.py \
       --extractor-source /Users/leonardobaptiste/.codex/worktrees/eagle-stability-integration/Eagle/EagleSources/EagleCore/Archives/EagleThemeArchiveExtractor.swift
-    PASS: stored/deflated entries, metadata/traversal skips, CRC/write stop and malformed ZIP
+    PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP
     PASS: three extractor regressions rejected without historical Lara source
     PASS: root symlink stayed inside extraction root
     PASS: nested symlink stayed inside extraction root

@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import warnings
 import zipfile
 
 from eagle_project_paths import app_source_path
@@ -143,6 +144,10 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
                 precondition(tree["/collision"] == Data("file".utf8))
                 precondition(tree["/1.png"] == nil,
                              "Extractor continued after write failure")
+            } else if name.hasPrefix("duplicate-") {
+                precondition(!failed, "Duplicate regular ZIP entries were rejected")
+                precondition(tree == ["/same.png": Data("second".utf8)],
+                             "Last duplicate entry did not replace the first")
             } else {
                 precondition(name == "malformed.passthm" && failed && tree.isEmpty,
                              "Malformed archive was accepted")
@@ -150,7 +155,7 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
             precondition(!fm.fileExists(atPath: base.appendingPathComponent("escape.png").path))
             precondition(!fm.fileExists(atPath: base.appendingPathComponent("escape2.png").path))
         }
-        print("PASS: stored/deflated entries, metadata/traversal skips, CRC/write stop and malformed ZIP")
+        print("PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP")
     }
 }
 '''
@@ -208,6 +213,14 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
         output.writestr("collision/0.png", b"cannot write")
         output.writestr("1.png", b"still imported")
     fixture("write-failure", buffer.getvalue())
+    buffer = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Duplicate name:",
+                                category=UserWarning)
+        with zipfile.ZipFile(buffer, "w") as output:
+            output.writestr("same.png", b"first")
+            output.writestr("same.png", b"second")
+    fixture("duplicate-last-wins", buffer.getvalue())
     fixture("malformed", b"not a ZIP")
 
     nested_zip = work / "nested-symlink.passthm"
