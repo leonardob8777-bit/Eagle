@@ -46,7 +46,14 @@ def check(path):
 
 def main():
     global OUT
-    retry = '--retry-failed' in sys.argv
+    args = sys.argv[1:]
+    if args in (['-h'], ['--help']):
+        print('usage: verify_release_suite.py [--retry-failed]')
+        return 0
+    if args not in ([], ['--retry-failed']):
+        print('usage: verify_release_suite.py [--retry-failed]', file=sys.stderr)
+        return 2
+    retry = args == ['--retry-failed']
     failed_names = None
     if retry:
         previous = json.loads((OUT / 'results.json').read_text())
