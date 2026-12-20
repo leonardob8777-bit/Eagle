@@ -47,6 +47,13 @@ de enlaces e identidad.
 
 ## Alcance de otros motores
 
+DarkSword sigue siendo la ruta principal de Prepare y de los efectos actuales.
+La incorporación de hotd0g o worse_query sería **aditiva y por función**:
+un destino de archivo o PosterBoard podría usar su propio proveedor cuando
+se demuestre su acceso, lectura posterior y Restore en la versión concreta.
+La selección ocurre antes de esa operación; nunca se cambia de proveedor
+dentro de una sesión DarkSword parcialmente ejecutada.
+
 [worse_query](https://github.com/forcequitOS/worse_query/blob/main/README.md)
 y [hotd0g](https://github.com/lostfnm/hotd0g) son rutas de acceso a archivos
 con alcance y requisitos propios; no entregan la llamada remota a SpringBoard

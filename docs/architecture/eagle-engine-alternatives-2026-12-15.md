@@ -1,21 +1,23 @@
-# Alternativas públicas al motor nativo de Eagle — 15 de diciembre de 2026
+# Proveedores adicionales para ampliar Eagle — 15 de diciembre de 2026
 
 > Revisión posterior: Eagle mantiene DarkSword y añadió candidatos propios de
 > Island/Dock para iOS 26.0/.0.1; no incorporó otro motor de Prepare. Véanse la
 > [matriz comunitaria](../compatibility-community-candidates-2026-12-20.md)
 > y el [informe nativo](../experiments/eagle-ios26-renderer-candidate-2026-12-20.md).
 
-**Aclaración de objetivo:** Eagle busca conservar DarkSword y separar su
-implementación de Lara. Esta comparación de otros mecanismos sirve para medir
-capacidades parciales y límites de iOS; no recomienda eliminar DarkSword. La
-procedencia y equivalencia de implementaciones DarkSword independientes se
-auditan por separado antes de cambiar código nativo.
+**Regla de arquitectura:** DarkSword permanece como motor principal de Prepare
+y de todos los efectos que ya funcionan con él. hotd0g y worse_query se evalúan
+como proveedores **aditivos por función** para abrir destinos concretos en
+versiones donde DarkSword no llega. No desplazan DarkSword, no cambian una
+sesión ya preparada y no se presentan como Prepare completo. Eagle también
+busca separar el mantenimiento de su DarkSword de Lara; la procedencia de
+implementaciones de esa misma familia se audita por separado.
 
 ## Alcance y conclusión
 
 Esta revisión compara la capacidad publicada por cada proyecto con las capacidades que Eagle necesita. «Compatible» en un README no equivale a Prepare, efecto visual y restauración probados en el mismo dispositivo. No se ha incorporado código externo ni se ha cambiado el motor de la aplicación en esta rama.
 
-**No encontré un reemplazo público, con licencia y prueba suficiente, que proporcione a Eagle todas las capacidades de DarkSword/RemoteCall de forma independiente en iOS 17, 18 y 26.** Hay proyectos que pueden aportar una ruta parcial de archivos y otros que mejoran el empaquetado de DarkSword. Los últimos siguen expuestos al límite del mismo fallo de kernel. El trabajo de independización útil consiste en separar capacidades y consumidores, conservar la ruta que funciona y añadir proveedores verificables por función.
+**Los mecanismos revisados no aportan por sí solos todas las capacidades de DarkSword/RemoteCall.** Algunos pueden ampliar rutas de archivos y otros aportan mejoras para la familia DarkSword. El trabajo útil consiste en separar capacidades y consumidores, conservar la ruta que funciona y añadir proveedores verificables por función.
 
 Revisión del 20 de diciembre: [W0lfSword 1.4.0](https://github.com/kaffeindecaf/W0lfSword/releases/tag/v1.4.0)
 publicó una prueba de su cadena en iPhone 14/A15 con iOS 26.0.1, no en
@@ -26,7 +28,7 @@ la ruta A18 sigue desactivada en el código, y su
 no ofrece los servicios completos de Eagle. Ninguno cambia la decisión de
 integración.
 
-## Contrato real que habría que sustituir
+## Contrato del motor principal que se conserva
 
 En el checkout `416eb980`, `EaglePrepareEngineRegistry` solo registra `EagleDarkSwordPrepareEngine`. Este entra con `ds_run()` y verifica `ds_is_ready`, proceso/tarea propios y base de kernel. El protocolo de Prepare contempla lectura/escritura VFS, primitivas de kernel, tokens de sandbox, propiedad APFS, permisos de archivos, ASLR y captura de kernelcache. El inventario `scripts/verify_eagle_engine_native_boundary.py` registra **376 llamadas directas `ds_*` en 14 archivos fuera del núcleo y su adaptador**; `RemoteCall` y consumidores VFS/APFS no dependen exclusivamente del protocolo. `darksword.m` aún llama `krw_sockets_leak_forever()`, por lo que la vida útil y la limpieza del backend requieren diseño y prueba explícitos. El número cuenta llamadas directas, no equivalencia de motores.
 
@@ -34,7 +36,7 @@ Eagle ya integra una ruta experimental KAMUI para PosterBoard en iOS 27, con rec
 
 ## Matriz de candidatos
 
-| Proyecto | Alcance declarado y procedencia | Licencia observada | ¿Sustituye KRW + RemoteCall de Eagle? |
+| Proyecto | Alcance declarado y procedencia | Licencia observada | ¿Aporta KRW + RemoteCall completos? |
 | --- | --- | --- | --- |
 | [Cyanide](https://github.com/kolbicz/Cyanide/blob/main/README.md) | Fork de `darksword-kexploit-fun`; declara 17.0–18.7.1 y 26.0–26.0.1, excluye 26.1+, A19 y M5 por MIE. Anuncia mejoras de uso y pruebas en algunos modelos, no prueba de efectos Eagle en iOS 26. | [AGPL-3.0](https://github.com/kolbicz/Cyanide/blob/main/LICENSE); revisar procedencia de sus archivos heredados. | **No**. Misma familia de fallo; podría aportar ideas de estabilidad tras revisión y pruebas. |
 | [Infern0](https://github.com/Nnnnnnn274/infern0/blob/main/README.md) | Continuación de Cyanide que conserva DarkSword y RemoteCall; su catálogo todavía incluye Lara Font Manager, Lara VFS File Manager y Lara Settings. Declara 17.0–18.7.1 y 26.0–26.0.1, con variación por dispositivo y paquete. | [AGPL-3.0](https://github.com/Nnnnnnn274/infern0/blob/main/LICENSE) en la raíz; los créditos incluyen contribuciones de Lara y otros autores. | **No**. El fork tampoco demuestra la ruta completa de Apply y Restore de Eagle en A18 con iOS 26 ni elimina la procedencia Lara. |
@@ -73,5 +75,5 @@ Una diferencia concreta de estabilidad es que W0lfSword [limita a 500 los intent
 
 1. Conservar DarkSword como proveedor existente para los dispositivos y efectos probados. Reducir dependencias globales de sus consumidores mediante un contrato por capacidad (`kernel`, `VFS/archivos`, `sandbox`, `APFS`, `RemoteCall`, `PosterBoard`) con estado de disponibilidad y resultado verificado. El contrato actual de Prepare es un inicio, no el límite de la migración.
 2. Conservar y probar el piloto KAMUI/PosterBoard existente con firma App Group real, versión exacta, lectura posterior y restauración selectiva. Evaluar hotd0g o worse_query en una rama aislada **solo** para destinos de archivo concretos que Eagle pueda leer y restaurar. No anunciar esa ruta como «motor independiente completo» ni usarla para simular efectos de Dock/Island.
-3. Exigir a cualquier sustituto completo: procedencia y licencia por archivo; soporte explícito de kernel R/W y llamada remota; semántica PAC/MIE y offsets por compilación; VFS/sandbox/APFS equivalentes; teardown definido; pruebas de fallo y cierre; evidencia física por función y restauración. Si no cumple uno de esos puntos, integrarlo únicamente como proveedor parcial.
+3. Para cada proveedor adicional, exigir procedencia y licencia por archivo, un destino verificable, ciclo de vida definido, pruebas de fallo y restauración. Declarar solamente las capacidades que realmente aporta; kernel R/W y RemoteCall siguen perteneciendo a DarkSword salvo que se desarrolle y valide expresamente otro contrato completo en una iniciativa distinta.
 4. Construir una matriz física con modelo, chip, iOS **y build**, método de firma/entitlements e IPA/commit: Prepare, primitivas, destino, efecto visible, lectura posterior, reversión y comportamiento tras cierre. Mantener «no verificado» donde falte evidencia. Por ahora no se ha probado aquí un motor alternativo en dispositivo ni se ha generado IPA.
