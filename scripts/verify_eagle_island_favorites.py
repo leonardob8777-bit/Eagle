@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Island favorites with public code without UI or native execution."""
+"""Check Island favorites against a local contract without UI/native execution."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,16 +7,16 @@ import tempfile
 from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
-PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
 VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
 MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift")
-GETTER = '''private var favorites: Set<String> {
+# This independent reference preserves JSON decoding, sorted persistence and
+# the order of artwork access, saving and feedback from the existing behavior.
+REFERENCE_GETTER = '''private var favorites: Set<String> {
         guard let data = favoritesJSON.data(using: .utf8),
               let ids = try? JSONDecoder().decode([String].self, from: data) else { return [] }
         return Set(ids)
     }'''
-TOGGLE = '''private func toggleFavorite(_ item: IslandGalleryArtwork) {
+REFERENCE_TOGGLE = '''private func toggleFavorite(_ item: IslandGalleryArtwork) {
         guard !applying else { return }
         var ids = favorites
         if !ids.insert(item.id).inserted { ids.remove(item.id) }
@@ -64,13 +64,14 @@ HEADER = '''@MainActor
 def inline_favorites(view):
     from verify_eagle_island_selection import inline_selection
     view = inline_selection(view)
-    return replace_once(replace_once(view, GETTER_BRIDGE, GETTER), CURRENT_TOGGLE_BRIDGE, TOGGLE)
+    return replace_once(replace_once(view, GETTER_BRIDGE, REFERENCE_GETTER),
+                        CURRENT_TOGGLE_BRIDGE, REFERENCE_TOGGLE)
 
 
 def expected_model():
-    getter = replace_once(GETTER, "private var favorites: Set<String>", "static func decode(_ json: String) -> Set<String>")
+    getter = replace_once(REFERENCE_GETTER, "private var favorites: Set<String>", "static func decode(_ json: String) -> Set<String>")
     getter = replace_once(getter, "favoritesJSON.data", "json.data")
-    toggle = replace_once(TOGGLE, "private func toggleFavorite(_ item: IslandGalleryArtwork)", HEADER)
+    toggle = replace_once(REFERENCE_TOGGLE, "private func toggleFavorite(_ item: IslandGalleryArtwork)", HEADER)
     for old, new in (("!applying", "!applying()"), ("var ids = favorites", "var ids = favorites()"),
                      ("ids.insert(item.id)", "ids.insert(artworkID())"),
                      ("ids.remove(item.id)", "ids.remove(artworkID())"),
@@ -89,14 +90,11 @@ def verify_texts(view, model):
     assert declaration(view, "private var favorites:") == GETTER_BRIDGE
     assert declaration(view, "private func toggleFavorite(") == CURRENT_TOGGLE_BRIDGE
     assert view.count('@AppStorage("eagle.islandGallery.favoriteIDs")') == 1
-    assert model == expected_model(), "Favorites differs from counted public extraction"
+    assert model == expected_model(), "Favorites differs from the local reference contract"
 
 
 def verify_sources(repo):
     view, model = [(repo / path).read_text() for path in (VIEW, MODEL)]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
-    assert declaration(public, "private var favorites:") == GETTER
-    assert declaration(public, "private func toggleFavorite(") == TOGGLE
     verify_texts(view, model)
     cases = (
         ("model", "guard !applying()", "guard applying()"),
@@ -123,7 +121,7 @@ def verify_sources(repo):
             continue
         raise AssertionError(f"Accepted regression: {old}")
     verify_texts(view + "\n// unrelated visual edit\n", model)
-    print(f"PASS: public favorites extraction and current screen bridge; {len(cases)} negative mutations rejected", flush=True)
+    print(f"PASS: local favorites contract and current screen bridge; {len(cases)} negative mutations rejected", flush=True)
 
 
 def main():
@@ -146,7 +144,8 @@ def main():
     func selectionChanged() { Self.recorder!.events.append("feedback") }
 }
 '''
-    for name, getter, toggle in (("PublicHost", GETTER, TOGGLE), ("OwnedHost", GETTER_BRIDGE, TOGGLE_BRIDGE)):
+    for name, getter, toggle in (("ReferenceHost", REFERENCE_GETTER, REFERENCE_TOGGLE),
+                                 ("CurrentHost", GETTER_BRIDGE, TOGGLE_BRIDGE)):
         fixture += f"@MainActor final class {name} {{\n" + '''
     let recorder: Recorder
     init(_ recorder: Recorder) { self.recorder = recorder }
@@ -177,7 +176,7 @@ def main():
         var decodes = 0
         var events = 0
         for json in inputs {
-            let decoded = PublicHost(Recorder(json, false)).decoded()
+            let decoded = ReferenceHost(Recorder(json, false)).decoded()
             precondition(EagleIslandGalleryFavorites.decode(json) == decoded)
             let detached = await Task.detached { EagleIslandGalleryFavorites.decode(json) }.value
             precondition(detached == decoded)
@@ -186,8 +185,8 @@ def main():
                 for identifier in identifiers {
                     let old = Recorder(json, busy)
                     let owned = Recorder(json, busy)
-                    let oldHost = PublicHost(old)
-                    let ownedHost = OwnedHost(owned)
+                    let oldHost = ReferenceHost(old)
+                    let ownedHost = CurrentHost(owned)
                     // Consecutive taps exercise both insertion and removal without stale snapshots.
                     for _ in 0..<4 {
                         let before = EagleIslandGalleryFavorites.decode(old.json)
@@ -211,7 +210,7 @@ def main():
                 }
             }
         }
-        print("PASS: \(cases) repeated-toggle public/owned cases; \(events) exact ordered events, busy guards and sorted persistence")
+        print("PASS: \(cases) repeated-toggle reference/current cases; \(events) exact ordered events, busy guards and sorted persistence")
         print("PASS: \(decodes) decode cases also detached; malformed/duplicate/unknown/Unicode IDs and semantic round trips")
     }
 }

@@ -73,7 +73,14 @@ def injected_block():
 
 
 def verify_texts(media, package):
-    assert hashlib.sha256(inline_package(media).encode()).hexdigest() == "d2cb9a8b5defb58465e8bb0e4d397f108a861ea2e7196a6db6612e39bc1ee680", "Unrelated media/catalog edit"
+    # This package check predates the catalog's typed source result. Project only
+    # that facade return type back to its reviewed package-era spelling.
+    package_era_media = replace_once(
+        media,
+        "async throws -> EagleIslandGalleryCatalogResult<IslandLiveTheme>",
+        "async throws -> [IslandLiveTheme]",
+    )
+    assert hashlib.sha256(inline_package(package_era_media).encode()).hexdigest() == "d2cb9a8b5defb58465e8bb0e4d397f108a861ea2e7196a6db6612e39bc1ee680", "Unrelated media/catalog edit"
     recovery_call = '''            if let backup = try verifiedBackup(in: root, for: destination, manifest: manifest) {
                 return EagleIslandLiveFrameReceipt(directory: backup,
                                                    frameSHA256: manifest.frameSHA256)
@@ -305,6 +312,7 @@ def main():
                         "-target", f"{platform.machine()}-apple-ios16.0-simulator", "-sdk", sdk,
                         str(repo / MODEL), str(repo / ARCHIVE),
                         str(repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+                        str(repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift")),
                         str(repo / app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift")),
                         str(repo / PACKAGE), str(source),
                         str(repo / "scripts/verify_eagle_island_package.swift"), "-o", str(binary)], check=True, timeout=55)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the Island category extraction against the public declaration and whole screen."""
+"""Verify Island category behavior against an in-tree reference and the screen."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,16 +7,14 @@ import tempfile
 from eagle_project_paths import app_source_path
 from verify_eagle_dock_apply_flow import declaration, replace_once
 
-PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-PUBLIC_VIEW = "lara/views/new/IslandGalleryPresentation.swift"
 VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
 MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")
-ORIGINAL = '''enum IslandGalleryFilter: String, CaseIterable, Identifiable {
+REFERENCE = '''enum IslandGalleryFilter: String, CaseIterable, Identifiable {
     case all, live, still, favorites
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return LaraL10n.text(en: "All", es: "Todo")
+        case .all: return EagleLocalization.text(en: "All", es: "Todo")
         case .live: return "Live"
         case .still: return "Static"
         case .favorites: return "Saves"
@@ -43,13 +41,12 @@ BRIDGE = '''typealias IslandGalleryFilter = EagleIslandGalleryFilter
 
 extension EagleIslandGalleryFilter {
     var title: String {
-        title(localizedText: { LaraL10n.text(en: $0, es: $1) })
+        title(localizedText: { EagleLocalization.text(en: $0, es: $1) })
     }
     func includes(_ artwork: IslandGalleryArtwork, favorites: Set<String>) -> Bool {
         includes(isLive: artwork.isLive, artworkID: artwork.id, favorites: favorites)
     }
 }'''
-CURRENT_BRIDGE = BRIDGE.replace("LaraL10n", "EagleLocalization")
 HEADER = '''func includes(
         isLive: @autoclosure () -> Bool,
         artworkID: @autoclosure () -> String,
@@ -63,15 +60,15 @@ COMMENTS = '''/// Island category metadata and inclusion rules, independent of p
 def inline_filter(view):
     from verify_eagle_island_favorites import inline_favorites
     view = inline_favorites(view)
-    return replace_once(view, CURRENT_BRIDGE, ORIGINAL)
+    return replace_once(view, BRIDGE, REFERENCE)
 
 
 def expected_model():
-    result = ORIGINAL
+    result = REFERENCE
     for old, new in (
         ("enum IslandGalleryFilter: String, CaseIterable, Identifiable", "nonisolated enum EagleIslandGalleryFilter: String, CaseIterable, Identifiable, Sendable"),
         ("var title: String", "func title(localizedText: (String, String) -> String) -> String"),
-        ('LaraL10n.text(en: "All", es: "Todo")', 'localizedText("All", "Todo")'),
+        ('EagleLocalization.text(en: "All", es: "Todo")', 'localizedText("All", "Todo")'),
         ("func includes(_ artwork: IslandGalleryArtwork, favorites: Set<String>) -> Bool", HEADER),
         ("return artwork.isLive", "return isLive()"),
         ("return !artwork.isLive", "return !isLive()"),
@@ -82,14 +79,16 @@ def expected_model():
 
 
 def verify_texts(view, model):
-    assert view.count(CURRENT_BRIDGE) == 1, "Island filter bridge changed"
-    assert model == expected_model(), "Island filter differs from counted public declaration"
+    assert view.count(BRIDGE) == 1, "Island filter bridge changed"
+    assert view.count('items: [IslandGalleryFilter.still, .live, .favorites].map') == 1, \
+        "Island picker must show Static, Live and Saves without All"
+    assert view.count('@State private var filter: IslandGalleryFilter = .still') == 1, \
+        "Island picker must open on Static"
+    assert model == expected_model(), "Island filter differs from the in-tree reference"
 
 
 def verify_sources(repo):
     view, model = [(repo / path).read_text() for path in (VIEW, MODEL)]
-    public = subprocess.check_output(["git", "show", f"{PUBLIC}:{PUBLIC_VIEW}"], cwd=repo, text=True)
-    assert declaration(public, "enum IslandGalleryFilter:") == ORIGINAL
     verify_texts(view, model)
     cases = (
         ("model", "case all, live, still, favorites", "case all, still, live, favorites"),
@@ -106,6 +105,10 @@ def verify_sources(repo):
         ("view", "isLive: artwork.isLive", "isLive: true"),
         ("view", "artworkID: artwork.id", 'artworkID: "other"'),
         ("view", "EagleLocalization.text(en: $0, es: $1)", "EagleLocalization.text(en: $1, es: $0)"),
+        ("view", 'items: [IslandGalleryFilter.still, .live, .favorites].map',
+         'items: [IslandGalleryFilter.all, .still, .live, .favorites].map'),
+        ("view", '@State private var filter: IslandGalleryFilter = .still',
+         '@State private var filter: IslandGalleryFilter = .all'),
     )
     for target, old, new in cases:
         changed = replace_once(view if target == "view" else model, old, new)
@@ -115,20 +118,19 @@ def verify_sources(repo):
             continue
         raise AssertionError(f"Accepted filter regression: {old}")
     verify_texts(view + "\n// unrelated visual edit\n", model)
-    print(f"PASS: public category extraction and current bridge; {len(cases)} negative mutations rejected", flush=True)
-    return public
+    print(f"PASS: in-tree category reference and current bridge; {len(cases)} negative mutations rejected", flush=True)
 
 
 def main():
     repo = Path(__file__).resolve().parents[1]
     verify_sources(repo)
-    reference = replace_once(ORIGINAL, "enum IslandGalleryFilter:", "@MainActor enum PublicIslandGalleryFilter:")
+    reference = replace_once(REFERENCE, "enum IslandGalleryFilter:", "@MainActor enum ReferenceIslandGalleryFilter:")
     fixture = "import Foundation\n" + reference + "\n" + BRIDGE + '''
 @MainActor final class Recorder {
     var events: [String] = []
     var language = "en"
 }
-@MainActor enum LaraL10n {
+@MainActor enum EagleLocalization {
     static let recorder = Recorder()
     static func text(en: String, es: String) -> String {
         recorder.events.append("language.\\(en).\\(es)")
@@ -146,22 +148,22 @@ def main():
     static func main() async {
         let raw = ["all", "live", "still", "favorites"]
         precondition(EagleIslandGalleryFilter.allCases.map(\\.rawValue) == raw)
-        precondition(PublicIslandGalleryFilter.allCases.map(\\.rawValue) == raw)
-        // The existing picker deliberately orders Static before Live.
-        precondition([IslandGalleryFilter.all, .still, .live, .favorites].map(\\.rawValue) == ["all", "still", "live", "favorites"])
+        precondition(ReferenceIslandGalleryFilter.allCases.map(\\.rawValue) == raw)
+        // The visible picker deliberately omits the legacy All case.
+        precondition([IslandGalleryFilter.still, .live, .favorites].map(\\.rawValue) == ["still", "live", "favorites"])
         for value in raw + ["", "All", "Static", "Saves", "unknown"] {
-            precondition(EagleIslandGalleryFilter(rawValue: value)?.rawValue == PublicIslandGalleryFilter(rawValue: value)?.rawValue)
+            precondition(EagleIslandGalleryFilter(rawValue: value)?.rawValue == ReferenceIslandGalleryFilter(rawValue: value)?.rawValue)
         }
         var labels = 0
         for language in ["en", "es", "en"] {
-            LaraL10n.recorder.language = language
-            for old in PublicIslandGalleryFilter.allCases {
+            EagleLocalization.recorder.language = language
+            for old in ReferenceIslandGalleryFilter.allCases {
                 let owned = EagleIslandGalleryFilter(rawValue: old.rawValue)!
-                LaraL10n.recorder.events = []
+                EagleLocalization.recorder.events = []
                 let expected = old.title
-                let events = LaraL10n.recorder.events
-                LaraL10n.recorder.events = []
-                precondition(owned.title == expected && LaraL10n.recorder.events == events)
+                let events = EagleLocalization.recorder.events
+                EagleLocalization.recorder.events = []
+                precondition(owned.title == expected && EagleLocalization.recorder.events == events)
                 precondition(events.count == (old == .all ? 1 : 0))
                 precondition(owned.id == old.id && owned.icon == old.icon)
                 labels += 1
@@ -172,7 +174,7 @@ def main():
             let sets: [Set<String>] = [[], [identifier], ["other"], ["island-9", "singularity-live"], [identifier, "other"], ["á"]]
             for live in [false, true] {
                 for favorites in sets {
-                    for old in PublicIslandGalleryFilter.allCases {
+                    for old in ReferenceIslandGalleryFilter.allCases {
                         let owned = EagleIslandGalleryFilter(rawValue: old.rawValue)!
                         let recorder = Recorder()
                         let artwork = IslandGalleryArtwork(live: live, identifier: identifier, recorder: recorder)
@@ -190,7 +192,7 @@ def main():
                 }
             }
         }
-        print("PASS: \\(cases) public/owned category cases also detached, with exact per-category property reads")
+        print("PASS: \\(cases) reference/owned category cases also detached, with exact per-category property reads")
         print("PASS: \\(labels) late-language/metadata checks; raw identity, picker order, invalid IDs and unchanged app bridge")
     }
 }

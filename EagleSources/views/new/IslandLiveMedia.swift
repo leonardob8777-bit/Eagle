@@ -12,7 +12,7 @@ nonisolated enum IslandLiveMedia {
     static let previewURL = URL(string: "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/previews/island/singularity-live.gif")!
     static let posterURL = URL(string: "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/previews/island/singularity-live.png")!
 
-    static func loadCatalog(force: Bool = false) async throws -> [IslandLiveTheme] {
+    static func loadCatalog(force: Bool = false) async throws -> EagleIslandGalleryCatalogResult<IslandLiveTheme> {
         try await EagleIslandGalleryCatalogLoader.loadCatalog(force: force)
     }
 

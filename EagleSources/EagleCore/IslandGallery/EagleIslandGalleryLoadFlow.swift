@@ -1,5 +1,22 @@
 import Foundation
 
+nonisolated enum EagleIslandGalleryCatalogSource: Sendable, Equatable {
+    case network
+    case cache
+}
+
+nonisolated struct EagleIslandGalleryCatalogResult<Theme: Sendable>: Sendable {
+    let themes: [Theme]
+    let source: EagleIslandGalleryCatalogSource
+}
+
+nonisolated enum EagleIslandGalleryLoadStatus: Sendable, Equatable {
+    case idle
+    case fresh
+    case cached
+    case failed
+}
+
 /// Coordinates screen loading and recovery; transport and UI state stay injected.
 /// Runs in the caller's task, preserving cancellation and main-actor ordering.
 @MainActor
@@ -8,9 +25,10 @@ enum EagleIslandGalleryLoadFlow {
         force: Bool = false,
         readLoading: () -> Bool,
         writeLoading: (Bool) -> Void,
-        fetch: @MainActor (Bool) async throws -> [Theme],
+        hasCurrentThemes: () -> Bool,
+        fetch: @MainActor (Bool) async throws -> EagleIslandGalleryCatalogResult<Theme>,
         writeThemes: ([Theme]) -> Void,
-        writeFailed: (Bool) -> Void,
+        writeStatus: (EagleIslandGalleryLoadStatus) -> Void,
         restoreSelection: () -> Void,
         synchronizeSelection: () -> Void
     ) async {
@@ -18,14 +36,18 @@ enum EagleIslandGalleryLoadFlow {
         writeLoading(true)
         defer { writeLoading(false) }
         do {
-            let themes = try await fetch(force)
+            let result = try await fetch(force)
             guard !Task.isCancelled else { return }
-            writeThemes(themes)
-            writeFailed(false)
-            restoreSelection()
-            synchronizeSelection()
+            // A stale disk copy must not replace a newer in-memory collection or
+            // the user's current selection after a failed refresh.
+            if result.source == .network || !hasCurrentThemes() {
+                writeThemes(result.themes)
+                restoreSelection()
+                synchronizeSelection()
+            }
+            writeStatus(result.source == .network ? .fresh : .cached)
         } catch {
-            if !Task.isCancelled { writeFailed(true) }
+            if !Task.isCancelled { writeStatus(.failed) }
         }
     }
 }

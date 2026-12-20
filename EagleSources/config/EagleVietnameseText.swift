@@ -1161,6 +1161,7 @@ nonisolated enum EagleVietnameseText {
         "The Island appeared without an editable visual layer. Nothing was changed.": "Island xuất hiện mà không có lớp hình ảnh chỉnh sửa được. Không có gì thay đổi.",
         "The Island setting could not be verified. Retry its status before another change.": "Không thể xác minh cài đặt Island. Hãy thử lại trạng thái trước thay đổi tiếp theo.",
         "The Live collection couldn't be refreshed.": "Không thể làm mới bộ sưu tập Động.",
+        "The Live collection couldn't be refreshed. Showing previously loaded themes.": "Không thể làm mới bộ sưu tập Động. Đang hiển thị các chủ đề đã tải trước đó.",
         "The SpringBoard session did not provide an isolated call thread. Eagle stopped before changing anything.": "Phiên SpringBoard không cung cấp luồng gọi riêng biệt. Eagle đã dừng trước khi thay đổi gì.",
         "The SpringBoard session did not provide an isolated call thread. Nothing was changed.": "Phiên SpringBoard không cung cấp luồng gọi riêng biệt. Không có gì thay đổi.",
         "The SpringBoard session is no longer alive. Reopen Eagle and prepare access again.": "Phiên SpringBoard không còn hoạt động. Hãy mở lại Eagle và chuẩn bị quyền truy cập lần nữa.",

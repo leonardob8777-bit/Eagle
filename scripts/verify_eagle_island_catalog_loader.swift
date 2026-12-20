@@ -39,7 +39,7 @@ nonisolated struct Result: Equatable {
 }
 
 @main struct Checks {
-    nonisolated static func exercise(root: URL, owned: Bool, force: Bool, failure: Int, network: Int,
+    nonisolated static func exercise(root: URL, force: Bool, failure: Int, network: Int,
                                     cache: Int, a: Data, b: Data) async throws -> Result {
         let fm = FileManager.default
         let events = Events()
@@ -89,13 +89,11 @@ nonisolated struct Result: Equatable {
         }
         let value: String
         do {
-            let themes: [EagleIslandGalleryTheme]
-            if owned {
-                themes = try await EagleIslandGalleryCatalogLoader.loadCatalog(force: force, fileManager: files, fetch: fetch)
-            } else {
-                themes = try await PublicLoader.loadCatalog(force: force, fileManager: files, fetch: fetch)
-            }
-            value = "ok:" + themes.map { "\($0.id)|\($0.title)|\($0.manifest.sha256)" }.joined(separator: ",")
+            let result = try await EagleIslandGalleryCatalogLoader.loadCatalog(
+                force: force, fileManager: files, fetch: fetch
+            )
+            value = "ok:\(result.source == .network ? "network" : "cache"):" +
+                result.themes.map { "\($0.id)|\($0.title)|\($0.manifest.sha256)" }.joined(separator: ",")
         } catch {
             let error = error as NSError
             value = "error:\(error.domain):\(error.code)"
@@ -103,20 +101,26 @@ nonisolated struct Result: Equatable {
         let after = try? Data(contentsOf: saved)
         var isDirectory: ObjCBool = false
         _ = fm.fileExists(atPath: saved.path, isDirectory: &isDirectory)
+        precondition(isDirectory.boolValue == (cache == 7), "Unexpected cache occupant change")
         if failure > 0 {
-            precondition(events.values == (failure == 1 ? ["root"] : ["root", "mkdir"]))
-            precondition(value.hasPrefix("error:") && after == oldSaved)
+            precondition(events.values == (failure == 1 ? ["root", "fetch"] : ["root", "mkdir", "fetch"]))
+            precondition(after == oldSaved, "Unavailable cache was changed")
         } else {
             precondition(events.values == ["root", "mkdir", "fetch"])
             if network <= 2 && cache != 7 {
-                precondition(value.hasPrefix("ok:"))
                 precondition(after == (network == 0 ? a : network == 1 ? b : exactData))
             } else {
-                precondition(after == oldSaved)
-                if (1...3).contains(cache) {
-                    precondition(value.hasPrefix("ok:"))
-                } else { precondition(value.hasPrefix("error:")) }
+                precondition(after == oldSaved, "Invalid response or unwritable cache changed storage")
             }
+        }
+        if network <= 2 {
+            let expectedID = network == 1 ? "blue-flame" : "singularity-live"
+            precondition(value.hasPrefix("ok:network:\(expectedID)|"), "Valid network catalog was discarded")
+        } else if failure == 0 && (1...3).contains(cache) {
+            let expectedID = cache == 2 ? "blue-flame" : "singularity-live"
+            precondition(value.hasPrefix("ok:cache:\(expectedID)|"), "Valid cache fallback was not used")
+        } else {
+            precondition(value.hasPrefix("error:"), "Invalid network without usable cache was accepted")
         }
         return Result(value: value, events: events.values, saved: after, directory: isDirectory.boolValue)
     }
@@ -131,11 +135,8 @@ nonisolated struct Result: Equatable {
                 for cache in 0...7 {
                     for network in 0...10 {
                         let caseRoot = root.appendingPathComponent("case-\(count)", isDirectory: true)
-                        let old = try await exercise(root: caseRoot.appendingPathComponent("public"), owned: false,
-                                                     force: force, failure: failure, network: network, cache: cache, a: a, b: b)
-                        let new = try await exercise(root: caseRoot.appendingPathComponent("owned"), owned: true,
-                                                     force: force, failure: failure, network: network, cache: cache, a: a, b: b)
-                        precondition(old == new, "Parity failure \(force)/\(failure)/\(cache)/\(network)")
+                        _ = try await exercise(root: caseRoot.appendingPathComponent("owned"),
+                                               force: force, failure: failure, network: network, cache: cache, a: a, b: b)
                         // Only this temporary fixture's known case directory is removed.
                         try FileManager.default.removeItem(at: caseRoot)
                         count += 1
@@ -143,8 +144,8 @@ nonisolated struct Result: Equatable {
                 }
             }
         }
-        print("PASS: \(count) public/owned catalog cases with real temporary disk and injected transport")
-        print("PASS: exact request/force policy, setup errors before fetch, HTTP/body/size validation, atomic save and disk fallback, injected cancellation and unchanged cache on failure")
-        print("PASS: result/error domain+code, ordered setup/fetch events and final cache bytes agree; no live network/native/app execution")
+        print("PASS: \(count) independent catalog cases with real temporary disk and injected transport")
+        print("PASS: validated network survives cache setup/write failure; invalid network uses only a verified cache")
+        print("PASS: exact request/force policy, HTTP/body/size validation, atomic save and unchanged cache on failure; no live network/native/app execution")
     }
 }

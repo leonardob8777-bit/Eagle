@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Island transport/cache extraction with temporary files and injected transport."""
+"""Verify Island transport and optional cache with temporary files and injected transport."""
 from pathlib import Path
 import hashlib
 import json
@@ -14,16 +14,51 @@ MEDIA = app_source_path("views/new/IslandLiveMedia.swift")
 LOADER = app_source_path("EagleAdapters/IslandGallery/EagleIslandGalleryCatalogLoader.swift")
 MODEL = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift")
 MARKER = "static func loadCatalog("
-BRIDGE = '''static func loadCatalog(force: Bool = false) async throws -> [IslandLiveTheme] {
+BRIDGE = '''static func loadCatalog(force: Bool = false) async throws -> EagleIslandGalleryCatalogResult<IslandLiveTheme> {
         try await EagleIslandGalleryCatalogLoader.loadCatalog(force: force)
     }'''
-HEADER = '''static func loadCatalog(
+LOAD_CONTRACT = '''static func loadCatalog(
         force: Bool = false,
         fileManager: FileManager = .default,
         fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
             try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 2 * 1024 * 1024)
         }
-    ) async throws -> [EagleIslandGalleryTheme]'''
+    ) async throws -> EagleIslandGalleryCatalogResult<EagleIslandGalleryTheme> {
+        let fm = fileManager
+        let saved: URL?
+        do {
+            let root = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("EagleGallery/Island", isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            saved = root.appendingPathComponent("island-gallery-v1.json")
+        } catch {
+            // A cache failure must not prevent a valid network catalog from loading.
+            saved = nil
+        }
+        var request = URLRequest(url: URL(string: "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/catalogs/island-gallery-v1.json")!)
+        request.timeoutInterval = 25
+        request.cachePolicy = force ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+        do {
+            let (data, response) = try await fetch(request)
+            guard let response = response as? HTTPURLResponse,
+                  response.statusCode == 200, data.count <= 2 * 1024 * 1024 else { throw URLError(.badServerResponse) }
+            let catalog = try JSONDecoder().decode(EagleIslandGalleryCatalog.self, from: data)
+            guard catalog.isSupported else { throw URLError(.cannotParseResponse) }
+            if let saved {
+                // The validated response remains usable if persistence fails.
+                try? data.write(to: saved, options: .atomic)
+            }
+            return EagleIslandGalleryCatalogResult(themes: catalog.themes, source: .network)
+        } catch {
+            if Task.isCancelled { throw error }
+            guard let saved else { throw error }
+            let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)
+            guard data.count <= 2 * 1024 * 1024 else { throw URLError(.cannotParseResponse) }
+            let catalog = try JSONDecoder().decode(EagleIslandGalleryCatalog.self, from: data)
+            guard catalog.isSupported else { throw URLError(.cannotParseResponse) }
+            return EagleIslandGalleryCatalogResult(themes: catalog.themes, source: .cache)
+        }
+    }'''
 PREFIX = '''import Darwin
 import Foundation
 
@@ -45,27 +80,11 @@ def inline_catalog_loader(media):
     return replace_once(media, BRIDGE, original())
 
 
-def injected_reference():
-    method = original()
-    for old, new in (
-        ("static func loadCatalog(force: Bool = false) async throws -> [IslandLiveTheme]", HEADER),
-        ("let fm = FileManager.default", "let fm = fileManager"),
-        ("try await URLSession.shared.data(for: request)", "try await fetch(request)"),
-    ):
-        method = replace_once(method, old, new)
-    assert method.count("IslandLiveCatalog.self") == 2
-    return method.replace("IslandLiveCatalog.self", "EagleIslandGalleryCatalog.self")
-
-
 def verify_texts(media, loader):
     assert hashlib.sha256(inline_catalog_loader(media).encode()).hexdigest() == "7687fe79e838d8a5515dfc041594fc704517d00cab6b38cc76eef36637e1d9ee", "Unrelated media/package change"
-    bounded = injected_reference().replace(
-        "let data = try Data(contentsOf: saved)",
-        "let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)",
-    )
     reader = declaration(loader, "static func readCachedCatalog(")
-    assert loader == PREFIX + bounded + "\n\n    " + reader + "\n}\n", \
-        "Loader differs from public transport or bounded cache fallback"
+    assert loader == PREFIX + LOAD_CONTRACT + "\n\n    " + reader + "\n}\n", \
+        "Loader differs from the reviewed network, optional-cache or bounded fallback contract"
 
 
 def verify_sources(repo):
@@ -84,7 +103,11 @@ def verify_sources(repo):
         (1, "force ? .reloadIgnoringLocalCacheData", "!force ? .reloadIgnoringLocalCacheData"),
         (1, "response.statusCode == 200", "response.statusCode < 400"),
         (1, "data.count <= 2 * 1024 * 1024 else { throw URLError(.badServerResponse)", "data.count < 2 * 1024 * 1024 else { throw URLError(.badServerResponse)"),
-        (1, "try data.write(to: saved, options: .atomic)", "// skipped cache write"),
+        (1, "try? data.write(to: saved, options: .atomic)", "try data.write(to: saved, options: .atomic)"),
+        (1, "saved = nil", "throw error"),
+        (1, "guard let saved else { throw error }", "throw error"),
+        (1, "if Task.isCancelled { throw error }", "// cancelled tasks still read disk"),
+        (1, "source: .cache", "source: .network"),
         (1, "let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)",
          "throw error\n            let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)"),
         (1, "guard data.count <= 2 * 1024 * 1024", "guard data.count <= 3 * 1024 * 1024"),
@@ -97,14 +120,13 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted regression: {before}")
-    print(f"PASS: complete public catalog loader and exact default ports/bridge; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: reviewed network/cache contract and exact default ports/bridge; {len(cases)} rejected mutations", flush=True)
 
 
 def main():
     repo = Path(__file__).resolve().parents[1]
     verify_sources(repo)
     fixture = (repo / "scripts/verify_eagle_island_catalog_loader.swift").read_text()
-    fixture += "\nnonisolated enum PublicLoader {\n    " + injected_reference() + "\n}\n"
     from verify_eagle_island_catalog import theme
     with tempfile.TemporaryDirectory(prefix="eagle-island-catalog-loader-") as directory:
         work = Path(directory)
@@ -116,6 +138,7 @@ def main():
                         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
                         str(repo / MODEL),
                         str(repo / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+                        str(repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift")),
                         str(repo / LOADER), str(source), "-o", str(binary)], check=True, timeout=55)
         subprocess.run([str(binary), str(work)], check=True, timeout=55)
 

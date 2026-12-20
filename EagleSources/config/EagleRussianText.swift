@@ -1164,6 +1164,7 @@ nonisolated enum EagleRussianText {
         "The Island appeared without an editable visual layer. Nothing was changed.": "Island появился без редактируемого визуального слоя. Ничего не изменено.",
         "The Island setting could not be verified. Retry its status before another change.": "Не удалось проверить настройку Island. Повторите проверку статуса перед следующим изменением.",
         "The Live collection couldn't be refreshed.": "Не удалось обновить живую коллекцию.",
+        "The Live collection couldn't be refreshed. Showing previously loaded themes.": "Не удалось обновить живую коллекцию. Показаны ранее загруженные темы.",
         "The SpringBoard session did not provide an isolated call thread. Eagle stopped before changing anything.": "Сеанс SpringBoard не предоставил изолированный поток вызовов. Eagle остановился, ничего не изменив.",
         "The SpringBoard session did not provide an isolated call thread. Nothing was changed.": "Сеанс SpringBoard не предоставил изолированный поток вызовов. Ничего не изменено.",
         "The SpringBoard session is no longer alive. Reopen Eagle and prepare access again.": "Сеанс SpringBoard больше не активен. Снова откройте Eagle и подготовьте доступ заново.",

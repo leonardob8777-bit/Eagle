@@ -1186,6 +1186,7 @@ nonisolated enum EagleChineseText {
         "The Island appeared without an editable visual layer. Nothing was changed.": "灵动岛出现了，但没有可编辑的视觉图层，未进行任何更改。",
         "The Island setting could not be verified. Retry its status before another change.": "无法验证灵动岛设置。请先重试其状态再进行其他更改。",
         "The Live collection couldn't be refreshed.": "无法刷新动态合集。",
+        "The Live collection couldn't be refreshed. Showing previously loaded themes.": "无法刷新动态合集，正在显示之前加载的主题。",
         "The SpringBoard session did not provide an isolated call thread. Eagle stopped before changing anything.": "SpringBoard 会话未提供独立的调用线程，Eagle 在更改任何内容前已停止。",
         "The SpringBoard session did not provide an isolated call thread. Nothing was changed.": "SpringBoard 会话未提供独立的调用线程，未进行任何更改。",
         "The SpringBoard session is no longer alive. Reopen Eagle and prepare access again.": "SpringBoard 会话已失效。请重新打开 Eagle 并再次准备访问权限。",

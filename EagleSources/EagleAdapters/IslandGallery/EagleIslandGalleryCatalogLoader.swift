@@ -10,12 +10,18 @@ nonisolated enum EagleIslandGalleryCatalogLoader {
         fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
             try await EagleBoundedDownloadedData.fetch($0, maximumBytes: 2 * 1024 * 1024)
         }
-    ) async throws -> [EagleIslandGalleryTheme] {
+    ) async throws -> EagleIslandGalleryCatalogResult<EagleIslandGalleryTheme> {
         let fm = fileManager
-        let root = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("EagleGallery/Island", isDirectory: true)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let saved = root.appendingPathComponent("island-gallery-v1.json")
+        let saved: URL?
+        do {
+            let root = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("EagleGallery/Island", isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            saved = root.appendingPathComponent("island-gallery-v1.json")
+        } catch {
+            // A cache failure must not prevent a valid network catalog from loading.
+            saved = nil
+        }
         var request = URLRequest(url: URL(string: "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/catalogs/island-gallery-v1.json")!)
         request.timeoutInterval = 25
         request.cachePolicy = force ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
@@ -25,14 +31,19 @@ nonisolated enum EagleIslandGalleryCatalogLoader {
                   response.statusCode == 200, data.count <= 2 * 1024 * 1024 else { throw URLError(.badServerResponse) }
             let catalog = try JSONDecoder().decode(EagleIslandGalleryCatalog.self, from: data)
             guard catalog.isSupported else { throw URLError(.cannotParseResponse) }
-            try data.write(to: saved, options: .atomic)
-            return catalog.themes
+            if let saved {
+                // The validated response remains usable if persistence fails.
+                try? data.write(to: saved, options: .atomic)
+            }
+            return EagleIslandGalleryCatalogResult(themes: catalog.themes, source: .network)
         } catch {
+            if Task.isCancelled { throw error }
+            guard let saved else { throw error }
             let data = try readCachedCatalog(at: saved, maximumBytes: 2 * 1024 * 1024)
             guard data.count <= 2 * 1024 * 1024 else { throw URLError(.cannotParseResponse) }
             let catalog = try JSONDecoder().decode(EagleIslandGalleryCatalog.self, from: data)
             guard catalog.isSupported else { throw URLError(.cannotParseResponse) }
-            return catalog.themes
+            return EagleIslandGalleryCatalogResult(themes: catalog.themes, source: .cache)
         }
     }
 

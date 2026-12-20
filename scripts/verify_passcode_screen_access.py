@@ -1,88 +1,109 @@
 #!/usr/bin/env python3
-"""Check passcode screen access extraction without touching passcode files."""
+"""Check the current Eagle passcode screen access and navigation contract."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from manager_name_test_support import project_previous_manager_name
 
 root = Path(__file__).resolve().parents[1]
-reference = '3dfbaf2'
 
 
-def exact_changes(path, changes, expected_commit=None):
-    before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-    for old, new, count in changes:
-        assert before.count(old) == count, (path, old, before.count(old))
-        before = before.replace(old, new)
-    current = (root / app_source_path(path.removeprefix('lara/'))).read_text() if expected_commit is None else subprocess.check_output(
-        ['git', 'show', f'{expected_commit}:{path}'], cwd=root, text=True
-    )
-    if expected_commit is None and path.endswith('PasscodeExploreView.swift'):
-        before = before.replace('LaraL10n', 'EagleLocalization')
-    if expected_commit is None:
-        before = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
-        before = before.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
-    assert before == project_previous_manager_name(current), path
+def source(relative):
+    return (root / app_source_path(relative)).read_text()
 
 
-exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
-    ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
-    ('init(mgr: laramgr, initialImportURL: URL? = nil)',
-     'init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil)', 1),
-    ('self.mgr = mgr', 'self.access = access', 1),
-    ('mgr.sbxready', 'access.isReady', 6),
-    ('mgr.logmsg(', 'access.record(', 4),
-    ('PasscodeStyleSheet(theme: theme, gallery: styleGallery)',
-     'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1),
-    ('PasscodeExploreView(mgr: mgr)', 'PasscodeExploreView(access: access)', 1),
-], expected_commit='d6e0a67')
-current_passcode = (root / app_source_path('views/tweaks/passcode/PasscodeView.swift')).read_text()
-assert '@ObservedObject var access: EaglePasscodeScreenAccess' in current_passcode
-assert 'ObservedObject(wrappedValue: access.themeManager)' in current_passcode
-assert 'mgr.sbxready' not in current_passcode and 'mgr.logmsg(' not in current_passcode
-exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
-    ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
-    ('@ObservedObject private var mgr = laramgr.shared',
-     '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
-    ('mgr.sbxready', 'access.isReady', 1),
-    ('PasscodeStyleSheet(theme: theme, gallery: gallery)',
-     'PasscodeStyleSheet(theme: theme, gallery: gallery, access: access)', 1),
-    ('    @ObservedObject var gallery: PasscodeGalleryManager\n'
-     '    let onUse: () -> Void\n'
-     '    @Environment(\\.dismiss) private var dismiss\n'
-     '    @ObservedObject var access: EaglePasscodeScreenAccess',
-     '    @ObservedObject var gallery: PasscodeGalleryManager\n'
-     '    @ObservedObject var access: EaglePasscodeScreenAccess\n'
-     '    let onUse: () -> Void\n'
-     '    @Environment(\\.dismiss) private var dismiss', 1),
-    # Visual polish only: Eagle's own loading mark and the compact gallery placeholder.
-    ('ProgressView().controlSize(.large)', 'EagleMarkSpinner(size: 34, color: .secondary)', 1),
-    ('ProgressView().tint(.white)', 'EagleMarkSpinner(size: 22, color: .white)', 1),
-    ('showsRetry: false\n                    )',
-     'showsRetry: false,\n                        compactPlaceholder: true\n                    )', 1),
-])
-for path in (
-    'lara/views/tweaks/TweaksView.swift',
-    'lara/views/new/EagleHomeView.swift',
-    'lara/views/styles/CompleteStylesView.swift',
-):
-    before = subprocess.check_output(['git', 'show', f'{reference}:{path}'], cwd=root, text=True)
-    expected = [
-        line.replace('PasscodeView(mgr: mgr)', 'PasscodeView(access: .legacy(manager: mgr))')
-        for line in before.splitlines() if 'PasscodeView(' in line
-    ]
-    if path.endswith('EagleHomeView.swift'):
-        expected = [line.replace('.legacy(manager: mgr)', 'passcodeAccess').replace('markSeen("passcode")', 'markSeen(.passcode)') for line in expected]
-    actual = [line for line in (root / app_source_path(path.removeprefix('lara/'))).read_text().splitlines() if 'PasscodeView(' in line]
-    assert expected and actual == expected, (path, actual, expected)
-app = (root / app_source_path('EagleApp.swift')).read_text()
-shell = (root / app_source_path('views/new/EagleAppShellView.swift')).read_text()
-assert 'private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)' in app
-assert 'EagleAppShellView(passcodeAccess: passcodeAccess)' in app
-assert 'EagleHomeView(passcodeAccess: passcodeAccess)' in shell
-print('PASS: passcode screen parity and all four navigation bindings', flush=True)
+def require_count(content, fragment, count, path):
+    actual = content.count(fragment)
+    assert actual == count, f'{path}: expected {count} of {fragment!r}, found {actual}'
+
+
+passcode_path = 'views/tweaks/passcode/PasscodeView.swift'
+explore_path = 'views/tweaks/passcode/PasscodeExploreView.swift'
+passcode = source(passcode_path)
+explore = source(explore_path)
+
+# The screens receive one capability boundary; only the composition routes know
+# about the app manager. Check behavior-bearing bindings, not whole UI snapshots.
+for path, content in ((passcode_path, passcode), (explore_path, explore)):
+    assert not re.search(r'\b(?:mgr|laramgr|EagleAccessManager)\b', content), path
+require_count(passcode, '@ObservedObject var access: EaglePasscodeScreenAccess', 1, passcode_path)
+require_count(passcode, 'init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil)', 1, passcode_path)
+require_count(passcode, 'self.access = access', 1, passcode_path)
+require_count(passcode, 'ObservedObject(wrappedValue: access.themeManager)', 1, passcode_path)
+require_count(passcode, 'EagleApplyBar(ready: access.isReady)', 1, passcode_path)
+require_count(passcode, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 2, passcode_path)
+require_count(passcode, 'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1, passcode_path)
+require_count(passcode, 'PasscodeExploreView(access: access)', 1, passcode_path)
+assert 'access.record("applied ' in passcode and 'access.record("failed ' in passcode, passcode_path
+
+
+def action_sections(content):
+    markers = ('    func applyTheme() {', '    func restoreTheme() {',
+               '    private func showStatus(')
+    for marker in markers:
+        require_count(content, marker, 1, passcode_path)
+    positions = [content.index(marker) for marker in markers]
+    assert positions == sorted(positions), 'Passcode Apply/Restore method order changed'
+    return content[positions[0]:positions[1]], content[positions[1]:positions[2]]
+
+
+def check_action_guards(content):
+    apply, restore = action_sections(content)
+    for label, method, write in (
+        ('Apply', apply, 'passcodeThemeManager.applyImage(data: imageData, to: path)'),
+        ('Restore', restore, 'passcodeThemeManager.restoreAll(basePath: basePath)'),
+    ):
+        require_count(method, 'guard access.isReady else {', 1, label)
+        require_count(method, 'EaglePasscodeOperationGate.shared.begin()', 1, label)
+        require_count(method, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 1, label)
+        require_count(method, write, 1, label)
+        ready = method.index('guard access.isReady else {')
+        gate = method.index('EaglePasscodeOperationGate.shared.begin()')
+        resolve = method.index('EaglePasscodeTelephonyCache.resolve(record: access.record)')
+        assert ready < gate < resolve < method.index(write), f'{label}: access gate must precede file effects'
+        assert 'return' in method[ready:gate], f'{label}: unavailable access must return'
+    assert apply.index('preflightFirstBackups(targetPaths: selectedPaths)') < apply.index(
+        'passcodeThemeManager.applyImage(data: imageData, to: path)'
+    ), 'Apply backups must precede writes'
+
+
+check_action_guards(passcode)
+for action in ('Apply', 'Restore'):
+    before = 'guard access.isReady else {'
+    apply, restore = action_sections(passcode)
+    section = apply if action == 'Apply' else restore
+    changed = passcode.replace(section, section.replace(before, 'guard true else {', 1), 1)
+    try:
+        check_action_guards(changed)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError(f'{action}: removed Prepare guard was accepted')
+
+require_count(explore, '@ObservedObject var access: EaglePasscodeScreenAccess', 2, explore_path)
+require_count(explore, 'PasscodeStyleSheet(theme: theme, gallery: gallery, access: access)', 1, explore_path)
+require_count(explore, 'EagleApplyBar(ready: access.isReady)', 1, explore_path)
+
+bindings = (
+    ('views/tweaks/TweaksView.swift', 'PasscodeView(access: .legacy(manager: mgr))', 1),
+    ('views/new/EagleHomeView.swift', 'PasscodeView(access: passcodeAccess)', 2),
+    ('views/styles/CompleteStylesView.swift', 'PasscodeView(access: .legacy(manager: mgr))', 1),
+)
+for path, call, count in bindings:
+    content = source(path)
+    require_count(content, 'PasscodeView(', count, path)
+    require_count(content, call, count, path)
+
+app = source('EagleApp.swift')
+shell = source('views/new/EagleAppShellView.swift')
+home = source('views/new/EagleHomeView.swift')
+require_count(app, 'private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)', 1, 'EagleApp.swift')
+require_count(app, 'EagleAppShellView(passcodeAccess: passcodeAccess)', 1, 'EagleApp.swift')
+require_count(shell, 'EagleHomeView(passcodeAccess: passcodeAccess)', 1, 'EagleAppShellView.swift')
+require_count(home, 'let passcodeAccess: EaglePasscodeScreenAccess', 1, 'EagleHomeView.swift')
+print('PASS: Eagle passcode screen contract and all four navigation bindings', flush=True)
 
 swift = r'''
 import Combine

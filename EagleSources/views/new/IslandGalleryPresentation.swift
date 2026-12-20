@@ -55,7 +55,7 @@ struct IslandGalleryView: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var liveThemes: [IslandLiveTheme] = []
     @State private var loading = false
-    @State private var loadFailed = false
+    @State private var catalogStatus: EagleIslandGalleryLoadStatus = .idle
     // No "All" chip: the gallery opens on Static, or on Live when the chosen style is live.
     @State private var filter: IslandGalleryFilter = .still
     @State private var filterChosenByUser = false
@@ -154,7 +154,7 @@ struct IslandGalleryView: View {
                             .id("island-featured")
                     }
                     collectionSection(proxy: proxy)
-                    if loadFailed { catalogRetry }
+                    if catalogStatus == .cached || catalogStatus == .failed { catalogRetry }
                     if loading {
                         HStack(spacing: 8) {
                             EagleRainbowSpinner(size: 16)
@@ -470,7 +470,12 @@ struct IslandGalleryView: View {
     private var catalogRetry: some View {
         HStack(spacing: 12) {
             Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
-            Text(EagleLocalization.text(en: "The Live collection couldn't be refreshed.", es: "No pudimos actualizar la colección Live."))
+            Text(catalogStatus == .cached
+                ? EagleLocalization.text(
+                    en: "The Live collection couldn't be refreshed. Showing previously loaded themes.",
+                    es: "No pudimos actualizar la colección Live. Mostramos los temas cargados anteriormente."
+                )
+                : EagleLocalization.text(en: "The Live collection couldn't be refreshed.", es: "No pudimos actualizar la colección Live."))
                 .font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) { Task { await loadCatalog(force: true) } }
@@ -671,9 +676,10 @@ struct IslandGalleryView: View {
             force: force,
             readLoading: { loading },
             writeLoading: { loading = $0 },
+            hasCurrentThemes: { !liveThemes.isEmpty },
             fetch: { try await IslandLiveMedia.loadCatalog(force: $0) },
             writeThemes: { liveThemes = $0 },
-            writeFailed: { loadFailed = $0 },
+            writeStatus: { catalogStatus = $0 },
             restoreSelection: {
                 restoreSelection()
                 chooseInitialFilterForSelectedArtwork()

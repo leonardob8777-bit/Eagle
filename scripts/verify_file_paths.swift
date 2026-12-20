@@ -98,7 +98,7 @@ typealias santanderitem = EagleFileItem
             precondition(bytes == Data(name.utf8))
         }
         try verifyPasteAndReplace(in: scratch)
-        print("PASS: \(searchCases.count) searches and \(copyCases.count) copy names match bb0ecc3; symlink target is not traversed and existing files are preserved")
+        print("PASS: \(searchCases.count) searches and \(copyCases.count) copy names match the local reference; symlink target is not traversed and existing files are preserved")
         print("PASS: create and rename normalize \(proposedNames.count) valid names and reject \(invalidNames.count) invalid names with matching messages; unchanged rename is a no-op")
     }
 
