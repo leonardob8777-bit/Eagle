@@ -10,7 +10,7 @@ nonisolated private func traced(
     func readExpectedHeight() -> Int { reads.append("expectedHeight"); return expectedHeight }
     let matches: Bool
     if original {
-        matches = publicDockFrameDimensions(
+        matches = referenceDockFrameDimensions(
             width: readWidth(), height: readHeight(),
             expectedWidth: readExpectedWidth(), expectedHeight: readExpectedHeight()
         )
@@ -34,7 +34,7 @@ private enum EagleDockFrameDimensionsContract {
             for height in actual {
                 for expectedWidth in widths {
                     for expectedHeight in heights {
-                        let original = publicDockFrameDimensions(
+                        let original = referenceDockFrameDimensions(
                             width: width, height: height,
                             expectedWidth: expectedWidth, expectedHeight: expectedHeight
                         )
@@ -67,6 +67,6 @@ private enum EagleDockFrameDimensionsContract {
             EagleDockGalleryFrameDimensions.matches(width: 1146, height: 318, expectedWidth: 1146, expectedHeight: 318)
         }.value
         precondition(detached)
-        print("PASS: \(checked) public dimension parity cases, nil/extreme values, exact lazy getter order and UI-independent execution")
+        print("PASS: \(checked) Dock dimension contract cases, nil/extreme values, exact lazy getter order and UI-independent execution")
     }
 }
