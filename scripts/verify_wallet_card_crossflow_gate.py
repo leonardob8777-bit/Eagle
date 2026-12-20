@@ -63,7 +63,7 @@ assert "preparingRestore = true" in restore
 assert "if showPrepare && preparingRestore && !access.sandboxReady" in gallery
 
 style_cases = (
-    ("func apply(selection: CompleteStyleSelection)", "card: selection.cardPack != nil"),
+    ("func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil)", "card: selection.cardPack != nil"),
     ("func apply(custom selection: CompleteCustomStyleSelection)", "card: selection.cardImage != nil"),
     ("func undoLastStyle()", "card: snapshot.changedComponents.contains(CompleteStyleComponent.card.rawValue)"),
     ("func restoreOriginals()", "card: true"),

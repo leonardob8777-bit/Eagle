@@ -21,6 +21,15 @@ que sigue presente en la aplicación.
 
 `TweaksView` no tiene una entrada de navegación desde que Eagle sustituyó esa pestaña en `4f37b2e1` (agosto de 2026). Por ello `ota.m`, `screentime.m` y `findcachedataoff.m` son candidatos a uso inactivo en la interfaz actual, pero conservan rutas de producto para OTA, Screen Time y MobileGestalt. Borrarlos ahora impediría recuperar esas herramientas sin una nueva implementación. `decrypt.m` no es inactivo: además de App Decrypt, sus funciones de proceso sirven a Dock, Island, Aura, Styles y Wallpapers. DarkSword, PE y RemoteCall siguen activos en Prepare y los efectos. La limpieza de código nativo debe basarse en alcance funcional y pruebas de regreso, no solo en que el enlazador descarte un símbolo de la navegación actual.
 
+La ruta OTA inactiva merece una puerta adicional antes de volver a exponerse:
+`ota.m` reemplaza preferencias de catálogo y flags internos con escritura
+atómica seguida de `chmod`, sin conservar ni verificar la clase de protección
+del archivo original. `screentime.m` también restaura una copia mediante
+`rename` y verifica propietario y modo, pero no esa clase. MobileGestalt y
+Passcode activos escriben sobre el inode existente y no comparten ese
+reemplazo. Antes de reabrir OTA o Screen Time hay que comprobar en dispositivo
+la clase de protección, el resultado tras reinicio y Restore.
+
 ## Decisión sobre ClearSword
 
 [ClearSword](https://github.com/TheRealClarity/ClearSword/blob/master/README.md) es un puerto del exploit de kernel que anuncia hasta iOS 26.0.1; esa cifra no amplía por sí sola la versión superior admitida por la ruta DarkSword actual de Eagle. Su [implementación A18 está comentada](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.c#L238-L253), y su [API](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.h) no proporciona RemoteCall ni los servicios de aplicación de Eagle. El repositorio público no declara licencia. La [integración en Dopamine 3.x](https://github.com/opa334/Dopamine/tree/3.x/Application/Dopamine/Exploits/ClearSword) tampoco presenta una ruta completa de Eagle para A18; el [soporte iOS 26 de Dopamine](https://github.com/opa334/Dopamine/blob/3.x/README.md) está limitado a A12/A13. No se incorpora ClearSword a producción con esta evidencia.

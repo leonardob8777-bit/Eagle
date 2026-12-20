@@ -12,6 +12,10 @@ manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text
 bridge = '''@MainActor final class Logger {
     var messages: [String] = []
     func log(_ message: String) { precondition(Thread.isMainThread); messages.append(message) }
+    func presentNativeLog(_ message: String) {
+        precondition(Thread.isMainThread)
+        DispatchQueue.main.async { self.messages.append(message) }
+    }
 }
 let globallogger = Logger()
 @MainActor final class Host {
@@ -121,8 +125,10 @@ import Foundation
         host.enqueueDSProgress(0.6)
     }
     precondition(group.wait(timeout: .now() + 2) == .success)
-    waitFor { host.logHistory.text == "bridge message\n" }
-    precondition(globallogger.messages == ["bridge message"] && host.dsprogress == 0.6)
+    waitFor {
+        host.logHistory.text == "bridge message\n" &&
+            globallogger.messages == ["bridge message"] && host.dsprogress == 0.6
+    }
     // Invalid callbacks must not replace a valid value waiting in the batch.
     host.enqueueDSProgress(0.75)
     host.enqueueDSProgress(.nan)
@@ -150,8 +156,7 @@ import Foundation
     host.enqueueDSLog("previous tail")
     host.enqueueDSProgress(0.82)
     host.installPrepareAttempt("next-attempt")
-    precondition(globallogger.messages.last == "previous tail",
-                 "Pending lines were not preserved on retry")
+    waitFor { globallogger.messages.last == "previous tail" }
     host.dsrunning = true
     host.dsprogress = 0
     RunLoop.current.run(until: Date().addingTimeInterval(0.08))
@@ -161,8 +166,10 @@ import Foundation
     host.enqueueDSLog("completion tail")
     host.enqueueDSProgress(0.93)
     host.flushPrepareDiagnostics()
-    precondition(globallogger.messages.last == "completion tail" && host.dsprogress == 0.93,
+    precondition(host.dsprogress == 0.93 &&
+                 host.logHistory.text.hasSuffix("completion tail\n"),
                  "Worker completion did not synchronously drain the final batch")
+    waitFor { globallogger.messages.last == "completion tail" }
     host.dsrunning = false
     host.dsprogress = 1
     RunLoop.current.run(until: Date().addingTimeInterval(0.08))

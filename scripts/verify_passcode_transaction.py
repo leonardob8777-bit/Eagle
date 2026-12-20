@@ -26,8 +26,33 @@ enum CompleteStyleEngineError: Error {
     case passcodeVerificationFailed, passcodeTargetsIncomplete, incompletePasscode
     case passcodePackageTooLarge, passcodeSnapshotChanged
     case passcodeWriteFailed(String), passcodeOriginalBackupFailed, passcodeRecoveryUnverified
+    case unsafeRecoveryTarget, passcodeOriginalMissingAfterChange, passcodeSafetyRecordFailed
 }
 struct CompleteStyleFileSnapshot { let path: String; let data: Data }
+final class EagleStylePasscodeMutationJournal {
+    struct Entry: Hashable { let path: String; let byteCount: Int }
+    enum State { case absent, active, released([Entry]) }
+    static let shared = EagleStylePasscodeMutationJournal()
+    var state: State = .absent
+    var failNextMark = false
+    var marks = 0
+    func load() throws -> State { state }
+    func markActive() throws {
+        if failNextMark {
+            failNextMark = false
+            throw CompleteStyleEngineError.passcodeSafetyRecordFailed
+        }
+        marks += 1
+        state = .active
+    }
+    func matchesReleased(_ entries: [Entry], read: (String, Int) -> Data?) -> Bool { false }
+    func validateReleasePayload(originals: [CompleteStyleFileSnapshot]) throws -> [Entry] { [] }
+}
+final class CompletePasscodeOriginalStore {
+    static let shared = CompletePasscodeOriginalStore()
+    func load() throws -> [CompleteStyleFileSnapshot]? { nil }
+    func saveIfNeeded(_ files: [CompleteStyleFileSnapshot], requireDurableExisting: Bool) throws {}
+}
 struct EaglePasscodeWriteResult { let ok: Bool; let message: String }
 struct EaglePasscodeFileAccess {
     let read: (String, Int) -> Data?
@@ -79,7 +104,8 @@ enum Engine {
     static func read(_ path: String, maximumSize: Int) -> Data? { EagleAccessManager.shared.files[path] }
 '''
 swift += "\n".join(block(marker) for marker in [
-    "static func restoreSnapshot(", "static func apply(", "private static func rollback(",
+    "static func restoreSnapshot(", "private static func rearmReleasedOriginalsIfNeeded(",
+    "static func apply(", "private static func rollback(",
 ]) + "\n}\n"
 swift += r'''
 func mustThrow(_ action: () throws -> Void) {
@@ -103,6 +129,16 @@ func expectSnapshotChanged(_ action: () throws -> Void) {
         return
     } catch {
         fatalError("Wrong stale snapshot error: \(error)")
+    }
+}
+func expectSafetyRecordFailure(_ action: () throws -> Void) {
+    do {
+        try action()
+        fatalError("Expected blocked mutation without journal")
+    } catch CompleteStyleEngineError.passcodeSafetyRecordFailed {
+        return
+    } catch {
+        fatalError("Wrong journal failure: \(error)")
     }
 }
 let native = EagleAccessManager.shared
@@ -155,6 +191,28 @@ if let scenario = CommandLine.arguments.dropFirst().first {
         precondition(native.writes == 0 && native.files[variant] != nil,
                      "Late cache variant reached a native write")
         print("PASS: new-variant-after-snapshot rejected before any write")
+        exit(0)
+    case "journal-failure":
+        EagleStylePasscodeMutationJournal.shared.failNextMark = true
+        expectSafetyRecordFailure { _ = try Engine.apply(images: images, rollbackFiles: snapshots) }
+        precondition(native.writes == 0 && native.files == original,
+                     "Apply wrote a digit after the mutation journal failed")
+        print("PASS: journal-failure rejected before any write")
+        exit(0)
+    case "restore-journal-failure":
+        EagleStylePasscodeMutationJournal.shared.failNextMark = true
+        expectSafetyRecordFailure { _ = try Engine.restoreSnapshot(snapshots) }
+        precondition(native.writes == 0 && native.files == original,
+                     "Restore wrote a digit after the mutation journal failed")
+        print("PASS: restore-journal-failure rejected before any write")
+        exit(0)
+    case "unsafe-restore-target":
+        mustThrow { _ = try Engine.restoreSnapshot(
+            snapshots + [CompleteStyleFileSnapshot(path: "/outside/digit.png", data: Data("x".utf8))]
+        ) }
+        precondition(native.writes == 0 && native.files == original,
+                     "Unlisted Restore target reached a native write")
+        print("PASS: unsafe-restore-target rejected before any write")
         exit(0)
     default: fatalError("Unknown scenario")
     }
@@ -215,7 +273,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-transaction-") as direct
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(binary)], check=True)
     cases = [sys.argv[1:]] if len(sys.argv) > 1 else [
         [], ["duplicate-original"], ["changed-after-snapshot"],
-        ["new-variant-after-snapshot"],
+        ["new-variant-after-snapshot"], ["journal-failure"],
+        ["restore-journal-failure"], ["unsafe-restore-target"],
     ]
     for case in cases:
         subprocess.run([str(binary), *case], check=True)

@@ -2,6 +2,8 @@
 
 Fecha: 15 de diciembre de 2026. Base auditada: `444f04bb` en la rama aislada
 `audit/eagle-lara-residual-20261215`.
+Inventario actualizado el 20 de diciembre sobre la rama de integración para
+incluir la lectura pasiva de originales de Passcode.
 
 ## Alcance y resultado
 
@@ -31,6 +33,7 @@ eliminaría atribución veraz.
 | Estilos completos | `EagleAdapters/Styles/EagleActiveStyleStorage.swift` y `EagleStyleWallpaperPathStorage.swift` | Importan selección activa y rutas de fondos desde `lara.completeStyles.*`; los vaciados Eagle son autoritativos. | El estilo anterior desaparecería o volvería después de Restore/clear. |
 | Composiciones guardadas | `EagleAdapters/Styles/EagleCompositionStore.swift` | Migra `LaraMatches/Matches.plist` a `EagleMatches` con copia comprobada y sin reemplazar un destino existente. | Desaparecerían composiciones guardadas por usuarios anteriores. |
 | Recuperación de estilos | `EagleAdapters/Styles/EagleStyleRecoveryStorage.swift` | Lee y migra `LaraCompleteStyles` en Application Support, incluidos Undo, cambio pendiente y Passcode original; publica los registros juntos. | Restore podría no encontrar los originales o usar un conjunto incompleto. |
+| Procedencia de Passcode | `EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift` | Comprueba pasivamente si existe un original de Styles en `LaraCompleteStyles` cuando todavía no hay autoridad Eagle. | Apply directo podría adoptar como «original» un dígito tematizado por una instalación anterior. |
 | Caché de estilos | `EagleAdapters/Styles/EagleStyleResourceCache.swift` | Importa entradas verificadas desde `LaraCompleteStyles` en Caches solo cuando la entrada Eagle aún no existe y no se ha retirado. | Se perderían recursos antiguos; un cambio de prioridad podría resucitar recursos eliminados. |
 | Fuentes guardadas | `EagleAdapters/Fonts/EagleBundledFontCatalog.swift` | Descubre y valida fuentes existentes en `FontRepos/larafonts` y `EmojiRepos/larafonts`; el repositorio actual publica bajo su nombre propio. | El catálogo dejaría de mostrar fuentes y emoji guardados antes. |
 | Passcode original | `EagleCore/Passcode/EaglePasscodeBackupLocations.swift` y `EagleServices/Passcode/EaglePasscodeThemeManager.swift` | Permiten leer originales de `.DO-NOT-DELETE-lara/PasscodeThemes` y comparar la disposición exacta antes de Restore. | Se podría perder la única copia del dígito original y fallar una restauración. |
@@ -96,8 +99,9 @@ fuentes e historial de logs. Se ejecutaron sobre archivos/preferencias aislados
 o como verificaciones de fuentes. No se hizo IPA ni prueba física en esta
 auditoría.
 
-La guarda `scripts/verify_eagle_lara_residual_surface.py` fija los 29
-literales Lara presentes en 18 archivos de producción. Falla si aparece un
+La guarda `scripts/verify_eagle_lara_residual_surface.py` fija los 30
+literales Lara presentes en 19 archivos de producción tras incorporar la
+lectura pasiva de procedencia de Passcode. Falla si aparece un
 literal nuevo o desaparece una lectura heredada sin actualizar este inventario
 y la prueba de migración correspondiente. Ignora coincidencias casuales como
 `declarations`. Es una guarda de revisión de fuentes, no un análisis semántico

@@ -29,12 +29,17 @@ store = block(source, "private final class CompletePasscodeOriginalStore")
 store = store.replace("private final class", "final class", 1)
 store = once(store, "    private let storage = EagleStyleRecoveryStorage.shared\n", "")
 store = once(store, block(store, "    private var fileURL:"), "    private let fileURL: URL")
-store = once(store, "        let url = try fileURL\n", "        let url = fileURL\n")
+assert store.count("        let url = try fileURL\n") == 2
+store = store.replace("        let url = try fileURL\n", "        let url = fileURL\n")
+store = once(store,
+    "        guard let durableIdentity, let url = try? fileURL else { return false }\n",
+    "        guard let durableIdentity else { return false }\n        let url = fileURL\n")
 store = once(store, block(store, "private init()"), r'''init() { fileURL = rootURL.appendingPathComponent("originals.plist") }''')
 assert "EagleStyleRecoveryStorage" not in store and "storage." not in store, "Fixture retained production storage"
 swift = r'''
 import Darwin
 import Foundation
+import CryptoKit
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
 struct CompleteStyleFileSnapshot: Codable, Equatable { let path: String; let data: Data }
 enum CompleteStyleEngineError: Error { case passcodeOriginalBackupFailed }

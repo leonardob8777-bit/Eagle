@@ -40,7 +40,7 @@ for method in ("func applyTheme()", "func restoreTheme()"):
     assert body.count("EaglePasscodeOperationGate.shared.end(passcodeToken)") == 1
 
 style_cases = (
-    ("func apply(selection: CompleteStyleSelection)", "passcode: selection.passcodePack != nil"),
+    ("func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil)", "passcode: selection.passcodePack != nil"),
     ("func apply(custom selection: CompleteCustomStyleSelection)", "passcode: selection.passcodeImages != nil"),
     ("func undoLastStyle()", "passcode: snapshot.changedComponents.contains(CompleteStyleComponent.passcode.rawValue)"),
     ("func restoreOriginals()", "passcode: true"),

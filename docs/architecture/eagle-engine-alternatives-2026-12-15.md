@@ -12,6 +12,15 @@ Esta revisión compara la capacidad publicada por cada proyecto con las capacida
 
 **No encontré un reemplazo público, con licencia y prueba suficiente, que proporcione a Eagle todas las capacidades de DarkSword/RemoteCall de forma independiente en iOS 17, 18 y 26.** Hay proyectos que pueden aportar una ruta parcial de archivos y otros que mejoran el empaquetado de DarkSword. Los últimos siguen expuestos al límite del mismo fallo de kernel. El trabajo de independización útil consiste en separar capacidades y consumidores, conservar la ruta que funciona y añadir proveedores verificables por función.
 
+Revisión del 20 de diciembre: [W0lfSword 1.4.0](https://github.com/kaffeindecaf/W0lfSword/releases/tag/v1.4.0)
+publicó una prueba de su cadena en iPhone 14/A15 con iOS 26.0.1, no en
+A18 ni de los efectos y Restore de Eagle. En
+[ClearSword](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.c)
+la ruta A18 sigue desactivada en el código, y su
+[API pública](https://github.com/TheRealClarity/ClearSword/blob/master/clearsword/poc.h)
+no ofrece los servicios completos de Eagle. Ninguno cambia la decisión de
+integración.
+
 ## Contrato real que habría que sustituir
 
 En el checkout `416eb980`, `EaglePrepareEngineRegistry` solo registra `EagleDarkSwordPrepareEngine`. Este entra con `ds_run()` y verifica `ds_is_ready`, proceso/tarea propios y base de kernel. El protocolo de Prepare contempla lectura/escritura VFS, primitivas de kernel, tokens de sandbox, propiedad APFS, permisos de archivos, ASLR y captura de kernelcache. El inventario `scripts/verify_eagle_engine_native_boundary.py` registra **376 llamadas directas `ds_*` en 14 archivos fuera del núcleo y su adaptador**; `RemoteCall` y consumidores VFS/APFS no dependen exclusivamente del protocolo. `darksword.m` aún llama `krw_sockets_leak_forever()`, por lo que la vida útil y la limpieza del backend requieren diseño y prueba explícitos. El número cuenta llamadas directas, no equivalencia de motores.
