@@ -257,3 +257,24 @@ Aura Studio Restore indica ahora que cubre solo el aura elegida; Battery Aura
 Restore informa el número de vistas procesadas y pide comprobar sus colores.
 Las llamadas nativas permanecen iguales. Estas correcciones evitan anunciar
 una apariencia original que Eagle no ha releído ni comprobado visiblemente.
+
+### Resultado integrado de esta ronda
+
+En `22c614df`, `xcodebuild` Release para iPhoneOS terminó sin firma con un
+ejecutable `arm64e` (SHA-256
+`d485b1b75b9b8aa93d5e6a0c50a1007cd148378877bdbb7f5e14e37cafabb747`).
+La aplicación compilada pasó `verify_no_lara_runtime_dependency.py --app`.
+Después, la nueva pasada completa de `verify_release_suite.py` terminó
+**431/431 aprobados, ocho exclusiones explícitas**. Los 431 registros existen
+en `build/release-95-checks/run-7nvfr7hu`; la primera pasada de esta ronda
+se interrumpió para corregir un contrato de prueba de Aura y una regresión
+de separadores ZIP y no se cuenta como resultado completo. La rama principal
+terminó limpia. No se generó IPA.
+
+Estos resultados no cambian las tres puertas estrictas: el traspaso PAC sin
+respuesta verificable, la limpieza EXC_GUARD fallida y los respaldos
+históricos de Passcode anteriores al diario siguen pendientes. Tampoco
+demuestran que Apply o Restore de una función nueva sea visible en iOS 26,
+ni que los proveedores alternativos alcancen un destino exacto en un equipo
+firmado. La admisión de Prepare y el resultado físico de cada función deben
+registrarse por separado.
