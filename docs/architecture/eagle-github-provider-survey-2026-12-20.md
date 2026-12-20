@@ -56,7 +56,11 @@ de funcionar. Su [README](https://github.com/kolbicz/WQFiles/blob/main/README.md
 describe pruebas propias de lectura y edición de archivos, respaldo antes de
 escribir, comprobación de identidad e informes de fallo. También documenta que
 hotd0g puede necesitar un FileProvider carrier en iOS 18/27 y que la conexión
-XPC puede fallar aun con firma válida. Es evidencia útil para un adaptador
+XPC puede fallar aun con firma válida. Su tabla de rutas limita
+`/private/var/mobile/Library` en las versiones probadas, y
+[Facet #69](https://github.com/huami1314/Facet/issues/69) registra un fallo de
+concesión a `/private/var/mobile/Library/Passes/Cards` en iOS 18.7.8 aun
+después de conectar con XPC. Es evidencia útil para un adaptador
 **por archivo** de Eagle; no demuestra que WQ Files alcance la caché exacta de
 Wallet o Passcode, ni entrega RemoteCall, Restore de Eagle o compatibilidad
 global. Su implementación es GPL-3.0-or-later y requiere revisión de

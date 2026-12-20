@@ -13,8 +13,9 @@ and remains unchanged.
 
 `verify_posterboard_writer.py` proves an absent destination passes the guard
 and existing directory/symlink entries remain. `verify_posterboard_safety.py`
-still compiles and exercises the writer's host import fixture, while pinning
-the rest of its source against integration commit `5367b5d1`. The
+compiles and exercises the writer's host import fixture, and checks critical
+call order in current Eagle source without requiring a historical Lara commit.
+The
 `descriptorAlreadyExists` message now states that an occupied destination was
 left unchanged in English, Spanish, Chinese, Russian and Vietnamese.
 
