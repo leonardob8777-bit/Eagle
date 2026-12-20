@@ -6,8 +6,10 @@ No app publication or physical-device access. Simulator-owning gates run seriall
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'build/release-95-checks'
@@ -60,6 +62,10 @@ def main():
         failed_names = {r['script'] for r in previous['results'] if r['status'] != 'passed'}
         OUT = ROOT / 'build/release-95-rechecks'
     OUT.mkdir(parents=True, exist_ok=True)
+    output_root = OUT
+    # Each run owns its logs. An interrupted attempt must not overwrite logs
+    # referenced by the last complete results.json.
+    OUT = Path(tempfile.mkdtemp(prefix='run-', dir=output_root))
     paths = sorted(p for p in (ROOT / 'scripts').glob('verify_*.py') if p.name not in EXCLUDED)
     if failed_names is not None:
         paths = [p for p in paths if p.name in failed_names]
@@ -73,6 +79,9 @@ def main():
     results += [check(p) for p in simulator]
     report = {'results': results, 'excluded': EXCLUDED}
     (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
+    pending_report = output_root / ('.results-' + OUT.name + '.json')
+    pending_report.write_text(json.dumps(report, indent=2) + '\n')
+    os.replace(pending_report, output_root / 'results.json')
     failures = [r for r in results if r['status'] != 'passed']
     print(f"SUMMARY: {len(results) - len(failures)}/{len(results)} passed; {len(EXCLUDED)} exclusions", flush=True)
     return bool(failures)
