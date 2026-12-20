@@ -21,11 +21,15 @@ from eagle_project_paths import app_source_path
 parser = argparse.ArgumentParser()
 parser.add_argument("--skip-symlink-contract", action="store_true",
                     help="run ordinary fixtures while the symlink fix is pending")
+parser.add_argument("--extractor-source", type=Path,
+                    help="use a candidate extractor source from another worktree")
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[1]
 archive = root / app_source_path("EagleCore/Archives/EagleZIPArchive.swift")
-extractor = root / app_source_path("EagleCore/Archives/EagleThemeArchiveExtractor.swift")
+extractor = args.extractor_source or root / app_source_path(
+    "EagleCore/Archives/EagleThemeArchiveExtractor.swift"
+)
 icon = (root / app_source_path("classes/tweaks/darkboard/IconThemeManager.swift")).read_text()
 passcode = (root / app_source_path("EagleServices/Passcode/EaglePasscodePackageImporter.swift")).read_text()
 source = extractor.read_text()
@@ -39,7 +43,7 @@ assert "maximumEntryBytes: UInt64 = 16 * 1024 * 1024" in source
 assert "maximumExpandedBytes: UInt64 = 128 * 1024 * 1024" in source
 assert "maximumEntries = 4096" in source
 assert "let normalizedPath = entry.path.replacingOccurrences(of: \"\\\\\", with: \"/\")" in source
-assert "guard !normalizedPath.contains(\"..\") else" in source
+assert "guard !normalizedPath.contains(\"..\")" in source
 assert source.count("if isArchiveMetadata(normalizedPath) {") == 1
 assert "try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)" in icon
 assert icon.index("try EagleThemeArchiveExtractor.copyArchive(at: workingURL, to: archivePath)") < icon.index(
@@ -74,19 +78,33 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
             let source = URL(fileURLWithPath: CommandLine.arguments[2])
             let destination = URL(fileURLWithPath: CommandLine.arguments[3])
             let outside = URL(fileURLWithPath: CommandLine.arguments[4])
+            let link = URL(fileURLWithPath: CommandLine.arguments[5])
+            let position = CommandLine.arguments[6]
             var failed = false
             do {
                 try EagleThemeArchiveExtractor.extract(
                     at: source, to: destination, archiveLog: { _ in }, log: { _ in }
                 )
             } catch { failed = true }
-            precondition(failed, "Preexisting symlink should reject the archive")
-            precondition(!fm.fileExists(atPath: outside.appendingPathComponent("0.png").path),
-                         "ZIP entry escaped through destination symlink")
-            precondition((try? fm.destinationOfSymbolicLink(
-                atPath: destination.appendingPathComponent("digits").path
-            )) != nil, "Extractor changed someone else's symlink")
-            print("PASS: preexisting destination symlink rejected; outside bytes unchanged")
+            let outsideFile = outside.appendingPathComponent("0.png")
+            if position == "leaf" {
+                precondition(!failed, "Leaf symlink should be replaced inside extraction root")
+                let outsideBytes = try Data(contentsOf: outsideFile)
+                let insideBytes = try Data(contentsOf: link)
+                precondition(outsideBytes == Data("original".utf8),
+                             "Leaf symlink target was overwritten")
+                precondition(insideBytes == Data("new".utf8),
+                             "Leaf output was not published")
+                precondition((try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil,
+                             "Leaf symlink was not replaced")
+            } else {
+                precondition(failed, "Root/nested symlink should reject the archive")
+                precondition(!fm.fileExists(atPath: outsideFile.path),
+                             "ZIP entry escaped through destination symlink")
+                precondition((try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil,
+                             "Extractor changed someone else's symlink")
+            }
+            print("PASS: \(position) symlink stayed inside extraction root")
             return
         }
         precondition(CommandLine.arguments[1] == "ordinary")
@@ -192,20 +210,46 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     fixture("write-failure", buffer.getvalue())
     fixture("malformed", b"not a ZIP")
 
-    symlink_zip = work / "symlink.passthm"
-    with zipfile.ZipFile(symlink_zip, "w") as output:
+    nested_zip = work / "nested-symlink.passthm"
+    with zipfile.ZipFile(nested_zip, "w") as output:
         output.writestr("digits/0.png", b"outside")
-    destination = work / "link-destination"
-    outside = work / "outside"
-    destination.mkdir()
-    outside.mkdir()
-    (destination / "digits").symlink_to(outside, target_is_directory=True)
+    simple_zip = work / "simple-symlink.passthm"
+    with zipfile.ZipFile(simple_zip, "w") as output:
+        output.writestr("0.png", b"new")
+    nested_destination = work / "nested-destination"
+    nested_outside = work / "nested-outside"
+    nested_destination.mkdir()
+    nested_outside.mkdir()
+    nested_link = nested_destination / "digits"
+    nested_link.symlink_to(nested_outside, target_is_directory=True)
+    root_destination = work / "root-destination"
+    root_outside = work / "root-outside"
+    root_outside.mkdir()
+    root_destination.symlink_to(root_outside, target_is_directory=True)
+    leaf_destination = work / "leaf-destination"
+    leaf_outside = work / "leaf-outside"
+    leaf_destination.mkdir()
+    leaf_outside.mkdir()
+    (leaf_outside / "0.png").write_bytes(b"original")
+    leaf_link = leaf_destination / "0.png"
+    leaf_link.symlink_to(leaf_outside / "0.png")
+    symlink_cases = [
+        ("root", simple_zip, root_destination, root_outside, root_destination),
+        ("nested", nested_zip, nested_destination, nested_outside, nested_link),
+        ("leaf", simple_zip, leaf_destination, leaf_outside, leaf_link),
+    ]
 
     binary = compile_fixture(work, extractor, "verify")
     subprocess.run([str(binary), "ordinary", *cases], cwd=work, check=True, timeout=30)
     mutations = {
-        "allow-traversal": ('guard !normalizedPath.contains("..") else',
-                            'guard true else'),
+        "allow-traversal": (
+            'guard !normalizedPath.contains(".."), !components.isEmpty,'
+            if 'guard !normalizedPath.contains(".."), !components.isEmpty,' in source
+            else 'guard !normalizedPath.contains("..") else',
+            'guard true, !components.isEmpty,'
+            if 'guard !normalizedPath.contains(".."), !components.isEmpty,' in source
+            else 'guard true else',
+        ),
         "keep-metadata": ('if isArchiveMetadata(normalizedPath) {', 'if false {'),
         "continue-after-failure": (
             'log("extract fail: \\(entry.path) to \\(error.localizedDescription)")\n'
@@ -225,14 +269,21 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     print("PASS: three extractor regressions rejected without historical Lara source", flush=True)
 
     if not args.skip_symlink_contract:
-        result = subprocess.run([
-            str(binary), "symlink", str(symlink_zip), str(destination), str(outside),
-        ], cwd=work, capture_output=True, text=True, timeout=30)
-        if result.returncode != 0 or (outside / "0.png").exists():
-            print("FAIL: preexisting destination symlink allowed a ZIP write outside extraction", file=sys.stderr)
+        failures = []
+        for position, zip_path, destination, outside, link in symlink_cases:
+            result = subprocess.run([
+                str(binary), "symlink", str(zip_path), str(destination),
+                str(outside), str(link), position,
+            ], cwd=work, capture_output=True, text=True, timeout=30)
+            if result.returncode != 0:
+                failures.append(position)
+            else:
+                print(result.stdout.strip())
+        if failures:
+            print("FAIL: preexisting destination symlink escape: " +
+                  ", ".join(failures), file=sys.stderr)
             sys.exit(1)
-        print(result.stdout.strip())
     else:
-        print("SKIP: strict preexisting symlink contract pending production fix")
+        print("SKIP: strict root/nested/leaf symlink contracts pending production fix")
 
 print("PASS: Icon and Passcode callers use bounded shared extractor in fresh temporary directories")
