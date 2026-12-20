@@ -69,11 +69,8 @@ nonisolated private struct Failure: Equatable, Sendable {
         underlyingCode = underlying?.code
     }
 
-    // The reference catalog has a distinct type name; all theme decoding uses
-    // the exact production type already checked against the public predecessor.
     private static func normalize(_ value: String) -> String {
-        value.replacingOccurrences(of: "PublicDockGalleryCatalog", with: "Catalog")
-            .replacingOccurrences(of: "EagleDockGalleryCatalog", with: "Catalog")
+        value.replacingOccurrences(of: "EagleDockGalleryCatalog", with: "Catalog")
     }
 }
 
@@ -90,22 +87,21 @@ nonisolated private func outcome(_ operation: () throws -> [EagleDockGalleryThem
 nonisolated private enum Expectation {
     case ids([String])
     case failure(String)
+    case rejected
 }
 
 nonisolated private struct Checks {
     private(set) var count = 0
 
     @discardableResult
-    mutating func verify(_ data: Data, _ label: String, expected: Expectation? = nil) -> Outcome {
-        let old = outcome { try publicDockCatalogDecode(data) }
+    mutating func verify(_ data: Data, _ label: String, expected: Expectation) -> Outcome {
         let actual = outcome { try EagleDockGalleryCatalog.decodeSupportedThemes(from: data) }
-        precondition(old == actual, "Public catalog parity failed: \(label)\n\(old)\n\(actual)")
         switch (expected, actual) {
         case (.ids(let ids), .accepted(let themes)):
             precondition(themes.map(\.id) == ids, "Unexpected selected order: \(label)")
         case (.failure(let kind), .rejected(let failure)):
             precondition(failure.kind == kind, "Unexpected rejection: \(label), \(failure)")
-        case (nil, _): break
+        case (.rejected, .rejected): break
         default: preconditionFailure("Expected acceptance/rejection differs: \(label)")
         }
         count += 1
@@ -131,24 +127,28 @@ private enum EagleDockCatalogContract {
         checks.verify(try catalog([]), "empty", expected: .ids([]))
         checks.verify(try catalog([unsupported]), "all filtered", expected: .ids([]))
         checks.verify(try catalog([still, unsupported, live, still, live]), "order and duplicates", expected: .ids(["still", "live", "still", "live"]))
+        for unsafeID in ["", ".", "..", "../outside", "folder/theme", "folder\\theme", "line\nfeed"] {
+            checks.verify(try catalog([still, theme(["id": unsafeID]), live]),
+                          "unsafe cache identifier", expected: .ids(["still", "live"]))
+        }
         for schema in [Int.min, -1, 0, 1, 2, Int.max] {
             checks.verify(try catalog([still, live], schema: schema), "schema \(schema)", expected: schema == 1 ? .ids(["still", "live"]) : .failure("schema"))
         }
         for badSchema: Any in [NSNull(), "1", true, 1.5, [], [:]] {
-            checks.verify(try catalog([still], schema: badSchema), "schema type")
+            checks.verify(try catalog([still], schema: badSchema), "schema type", expected: .rejected)
         }
         checks.verify(try json(["themes": [still]]), "missing schema", expected: .failure("missing"))
         checks.verify(try json(["schemaVersion": 1]), "missing themes", expected: .failure("missing"))
         checks.verify(try json(["schema_version": 1, "themes": [still]]), "default key strategy", expected: .failure("missing"))
         for root: Any in [NSNull(), [], "catalog", 1, true] {
-            checks.verify(try json(root), "root shape")
+            checks.verify(try json(root), "root shape", expected: .rejected)
         }
         for schema in [1, 2] {
             for value: Any in [NSNull(), "themes", 1, true, [:]] {
-                checks.verify(try json(["schemaVersion": schema, "themes": value]), "themes shape with schema \(schema)")
+                checks.verify(try json(["schemaVersion": schema, "themes": value]), "themes shape with schema \(schema)", expected: .rejected)
             }
             for entry: Any in [NSNull(), "theme", 1, true, [], [:]] {
-                checks.verify(try catalog([still, entry, live], schema: schema), "bad theme entry with schema \(schema)")
+                checks.verify(try catalog([still, entry, live], schema: schema), "bad theme entry with schema \(schema)", expected: .rejected)
             }
         }
 
@@ -228,9 +228,9 @@ private enum EagleDockCatalogContract {
         }
 
         for raw in ["", "{", "[] trailing", "{\"schemaVersion\":1,\"themes\":[}", "{\"schemaVersion\":1,\"themes\":[{\"fps\":NaN}]}", "{\"schemaVersion\":9223372036854775808,\"themes\":[]}"] {
-            checks.verify(Data(raw.utf8), "malformed raw JSON")
+            checks.verify(Data(raw.utf8), "malformed raw JSON", expected: .rejected)
         }
-        checks.verify(Data([0xFF, 0xFE, 0xFF]), "malformed encoding")
+        checks.verify(Data([0xFF, 0xFE, 0xFF]), "malformed encoding", expected: .rejected)
         let object = "{\"schemaVersion\":1,\"themes\":[]}"
         checks.verify(object.data(using: .utf16)!, "default UTF-16 JSON decoding", expected: .ids([]))
         var padded = try catalog([still])
@@ -249,6 +249,6 @@ private enum EagleDockCatalogContract {
         precondition(detached.1.map(\.id) == ["still", "live", "still"])
         let direct = try EagleDockGalleryCatalog.decodeSupportedThemes(from: encoded)
         precondition(detached.1 == direct)
-        print("PASS: \(checks.count) public catalog parity cases, complete field/order/duplicate retention, default decoder and structural errors, schema precedence, support boundaries and detached Sendable execution")
+        print("PASS: \(checks.count) independent catalog cases: complete field/order/duplicate retention, default decoder and structural errors, schema precedence, support boundaries and detached Sendable execution")
     }
 }
