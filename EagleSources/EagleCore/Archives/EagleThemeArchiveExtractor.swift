@@ -17,17 +17,33 @@ nonisolated enum EagleThemeArchiveExtractor {
         log: (String) -> Void
     ) throws {
         guard destination.isFileURL else { throw CocoaError(.fileWriteInvalidFileName) }
-        try FileManager.default.createDirectory(
-            at: destination,
-            withIntermediateDirectories: true
-        )
-        // Hold the destination directory itself. Every child is opened below
-        // this descriptor with O_NOFOLLOW, so a pre-existing symlink inside
-        // the extraction tree cannot redirect a write outside it.
-        let rootDescriptor = destination.path.withCString {
+        // All current callers stage under the app's private temporary root.
+        // Walk from that trusted directory, rather than opening the final
+        // destination by path: an ancestor symlink would otherwise be
+        // followed before O_NOFOLLOW could inspect the final component.
+        let temporaryRoot = FileManager.default.temporaryDirectory.standardizedFileURL
+        let destinationPath = destination.standardizedFileURL.path
+        let rootPath = temporaryRoot.path
+        guard destinationPath.hasPrefix(rootPath + "/") else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let relative = String(destinationPath.dropFirst(rootPath.count + 1))
+        let destinationComponents = relative.split(
+            separator: "/", omittingEmptySubsequences: false
+        ).map(String.init)
+        guard !destinationComponents.isEmpty,
+              destinationComponents.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." &&
+                  !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let temporaryDescriptor = temporaryRoot.path.withCString {
             Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
-        guard rootDescriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard temporaryDescriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(temporaryDescriptor) }
+        let rootDescriptor = try openContainedDirectory(
+            root: temporaryDescriptor, components: destinationComponents
+        )
         defer { _ = Darwin.close(rootDescriptor) }
 
         let archive = try ZipArchive(
