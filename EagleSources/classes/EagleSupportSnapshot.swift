@@ -46,7 +46,8 @@ enum EagleSupportSnapshot {
     static func runtimeText(
         manager: EagleAccessManager,
         version: OperatingSystemVersion,
-        simulator: Bool
+        simulator: Bool,
+        support: EagleSupportAssessment? = nil
     ) -> String {
         let prepareStage: String
         if manager.dsrunning {
@@ -63,6 +64,8 @@ enum EagleSupportSnapshot {
         let renderer: String
         if simulator {
             renderer = "blocked [simulator]"
+        } else if !(support ?? eagleSupportAssessment()).allowsPrepare {
+            renderer = "blocked [Prepare admission]"
         } else if EagleSpringBoardEffectIdentity.supportsRenderer(version) {
             renderer = "version admitted; effect not checked"
         } else {
