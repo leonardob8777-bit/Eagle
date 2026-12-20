@@ -16,10 +16,19 @@ nonisolated enum EagleThemeArchiveExtractor {
         archiveLog: @escaping @Sendable (String) -> Void,
         log: (String) -> Void
     ) throws {
+        guard destination.isFileURL else { throw CocoaError(.fileWriteInvalidFileName) }
         try FileManager.default.createDirectory(
             at: destination,
             withIntermediateDirectories: true
         )
+        // Hold the destination directory itself. Every child is opened below
+        // this descriptor with O_NOFOLLOW, so a pre-existing symlink inside
+        // the extraction tree cannot redirect a write outside it.
+        let rootDescriptor = destination.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootDescriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(rootDescriptor) }
 
         let archive = try ZipArchive(
             data: readArchiveData(at: source), log: archiveLog,
@@ -50,18 +59,23 @@ nonisolated enum EagleThemeArchiveExtractor {
                 log("skip archive metadata: \(normalizedPath)")
                 continue
             }
+            var components = normalizedPath.split(
+                separator: "/", omittingEmptySubsequences: false
+            ).map(String.init)
+            if entry.isDirectory, components.last == "" { components.removeLast() }
             let outputURL = destination.appendingPathComponent(normalizedPath)
-
             log("output: \(outputURL.path)")
-
-            guard !normalizedPath.contains("..") else {
+            guard !normalizedPath.contains(".."), !components.isEmpty,
+                  components.allSatisfy({ !$0.isEmpty && $0 != "." &&
+                      !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
                 log("skip path traversal: \(normalizedPath)")
                 continue
             }
 
             if entry.isDirectory {
                 do {
-                    try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+                    let directory = try openContainedDirectory(root: rootDescriptor, components: components)
+                    _ = Darwin.close(directory)
                 } catch {
                     log("mkdir fail: \(error.localizedDescription)")
                     throw error
@@ -70,11 +84,13 @@ nonisolated enum EagleThemeArchiveExtractor {
             } else {
 
                 do {
-                    try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     let extracted = try archive.extract(entry)
                     log("extracted size: \(extracted.count)")
-
-                    try extracted.write(to: outputURL)
+                    let parent = try openContainedDirectory(
+                        root: rootDescriptor, components: Array(components.dropLast())
+                    )
+                    defer { _ = Darwin.close(parent) }
+                    try writeContainedFile(extracted, name: components[components.count - 1], parent: parent)
                     log("wrote to file")
                 } catch {
                     log("extract fail: \(entry.path) to \(error.localizedDescription)")
@@ -86,6 +102,65 @@ nonisolated enum EagleThemeArchiveExtractor {
         log("contents:")
 
         if let e = FileManager.default.enumerator(at: destination, includingPropertiesForKeys: nil) { for case let fileURL as URL in e { log(fileURL.path) } }
+    }
+
+    private static func openContainedDirectory(root: Int32, components: [String]) throws -> Int32 {
+        var current = Darwin.dup(root)
+        guard current >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            for component in components {
+                var next = component.withCString {
+                    Darwin.openat(current, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                }
+                if next < 0, errno == ENOENT {
+                    let created = component.withCString { Darwin.mkdirat(current, $0, mode_t(0o755)) }
+                    guard created == 0 || errno == EEXIST else { throw CocoaError(.fileWriteUnknown) }
+                    next = component.withCString {
+                        Darwin.openat(current, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    }
+                }
+                guard next >= 0 else { throw CocoaError(.fileWriteUnknown) }
+                _ = Darwin.close(current)
+                current = next
+            }
+            return current
+        } catch {
+            _ = Darwin.close(current)
+            throw error
+        }
+    }
+
+    private static func writeContainedFile(_ data: Data, name: String, parent: Int32) throws {
+        // Publish by directory descriptor. renameat replaces an existing leaf
+        // entry (including a symlink) without following it, preserving the
+        // previous ZIP duplicate-entry behavior inside the extraction root.
+        let temporaryName = ".EagleTheme-\(UUID().uuidString)"
+        let descriptor = temporaryName.withCString {
+            Darwin.openat(parent, $0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o666))
+        }
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(descriptor) }
+        var published = false
+        defer {
+            if !published {
+                _ = temporaryName.withCString { Darwin.unlinkat(parent, $0, 0) }
+            }
+        }
+        try data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            var written = 0
+            while written < bytes.count {
+                let count = Darwin.write(descriptor, base.advanced(by: written), bytes.count - written)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { throw CocoaError(.fileWriteUnknown) }
+                written += count
+            }
+        }
+        let moved = temporaryName.withCString { source in
+            name.withCString { target in Darwin.renameat(parent, source, parent, target) }
+        }
+        guard moved == 0 else { throw CocoaError(.fileWriteUnknown) }
+        published = true
     }
 
     private static func isArchiveMetadata(_ normalizedPath: String) -> Bool {
