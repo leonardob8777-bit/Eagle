@@ -171,6 +171,15 @@ ejecutables. Ninguna de estas
 comprobaciones prueba Apply/Restore visible en un dispositivo o cierra las
 puertas estrictas de PAC, EXC_GUARD y Passcode histórico. No se generó IPA.
 
+Las tres puertas estrictas se repitieron después de este corte y siguen
+bloqueadas: PAC `--production-gate` terminó con código 2 por dos excepciones
+pendientes y 14 traspasos de PC/LR sin firma verificable; EXC_GUARD
+`--require-clean` terminó con código 1 por cuatro fallos de limpieza reproducidos
+tanto en modo normal como con sanitizadores; Passcode histórico
+`--production-gate` terminó con código 2 porque una instalación antigua sin
+su registro original no puede demostrar bytes de fábrica. No se alteraron
+estos gates para obtener un resultado verde artificial.
+
 Antes de un IPA de prueba general faltan cerrar las puertas estrictas de
 propiedad de excepciones PAC, observación de limpieza EXC_GUARD y el caso
 histórico de Passcode anterior al diario de respaldo. En este último caso,
