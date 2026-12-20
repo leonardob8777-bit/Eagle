@@ -242,6 +242,26 @@ struct EagleAccessView: View {
                     }
                 }
 
+                if [.ios16Experimental, .ipados16Unverified].contains(eagleSupportAssessment().reason) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(EagleLocalization.text(
+                                en: eagleSupportAssessment().message(spanish: false),
+                                es: eagleSupportAssessment().message(spanish: true)
+                            ))
+                            Text(EagleLocalization.text(
+                                en: "If it fails or the device restarts, use the report button below this card.",
+                                es: "Si falla o el dispositivo se reinicia, usa el botón de reporte debajo de esta tarjeta."
+                            ))
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Button(action: tapPrepare) {
                     EaglePrepareButtonLabel(
                         title: finishing ? EagleLocalization.text(en: "Ready", es: "Listo") : buttonTitle,
@@ -295,6 +315,9 @@ struct EagleAccessView: View {
         }
 #endif
         if case .failed = state { return EagleLocalization.text(en: "Try again", es: "Intentar otra vez") }
+        if devicemachine().hasPrefix("iPad") {
+            return EagleLocalization.text(en: "Prepare iPad", es: "Preparar iPad")
+        }
         return EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone")
     }
 

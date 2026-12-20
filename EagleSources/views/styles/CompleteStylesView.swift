@@ -2166,7 +2166,12 @@ enum CompletePasscodeStyleEngine {
                 return path
             }
         }
-        return nil
+        // Newer cache generations are selected only when exactly one folder
+        // has a bounded, complete and coherent PNG digit layout. Existing
+        // snapshot and byte-for-byte preflight still run before any write.
+        guard let candidate = EaglePasscodeTelephonyCache.uniqueNewerCache(),
+              hasAllDigits(targetPaths(in: candidate)) else { return nil }
+        return candidate
     }
 
     static func images(from data: Data) throws -> [String: Data] {

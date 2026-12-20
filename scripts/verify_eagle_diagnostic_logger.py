@@ -577,6 +577,29 @@ def verify_sources(repo):
     ):
         baseline_method = declaration(expected_diagnostics, marker)
         expected_diagnostics = once(expected_diagnostics, baseline_method, current_method)
+    expected_diagnostics = once(
+        expected_diagnostics,
+        'If Prepare fails or the iPhone restarts, create and share this report.',
+        'If Prepare or Apply fails, or the device restarts, create and share this report.',
+    )
+    expected_diagnostics = once(
+        expected_diagnostics,
+        'Si Preparar falla o el iPhone se reinicia, crea y comparte este reporte.',
+        'Si Preparar o Aplicar falla, o el dispositivo se reinicia, crea y comparte este reporte.',
+    )
+    for old, new in (
+        ('Passive, user-triggered diagnostics for Prepare.',
+         'Passive, user-triggered diagnostics for Prepare and Apply.'),
+        ('en: "Prepare diagnostics"', 'en: "Prepare and Apply diagnostics"'),
+        ('es: "Diagnóstico de preparación"', 'es: "Diagnóstico de Preparar y Aplicar"'),
+        ('en: "Share Prepare Report"', 'en: "Share Diagnostic Report"'),
+        ('es: "Compartir reporte de preparación"', 'es: "Compartir reporte de diagnóstico"'),
+        ('en: "Create New Prepare Report"', 'en: "Create New Diagnostic Report"'),
+        ('es: "Crear nuevo reporte de preparación"', 'es: "Crear nuevo reporte de diagnóstico"'),
+        ('en: "Create Prepare Report"', 'en: "Create Diagnostic Report"'),
+        ('es: "Crear reporte de preparación"', 'es: "Crear reporte de diagnóstico"'),
+    ):
+        expected_diagnostics = once(expected_diagnostics, old, new)
     assert current_diagnostics == expected_diagnostics, f"Unrelated consumer changed: {path}"
 
     previous_preferences = public_source(repo, "lara/config/EaglePreferenceMigration.swift")

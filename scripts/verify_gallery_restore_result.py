@@ -22,7 +22,11 @@ for surface in ("Island", "Dock"):
     body = source[start:end]
     assert body.count(f"clearVerified{surface}(springBoardPID: response.springBoardPID)") == 1
     evaluators.append(f"""
-    func evaluate{surface}(_ response: Response, restoring: Bool) -> Result {{
+    func evaluate{surface}(
+        _ response: Response,
+        restoring: Bool,
+        version: OperatingSystemVersion = .init(majorVersion: 18, minorVersion: 6, patchVersion: 2)
+    ) -> Result {{
 {body}
         return Result(succeeded: true, message: "apply admitted")
     }}
@@ -51,9 +55,13 @@ enum EagleLocalization { static func text(en: String, es: String) -> String { en
     let islandFlag: UInt32 = 1
     let dockFlag: UInt32 = 1 << 5
     var restoredPID: Int32?
+    func log(_ stage: String, _ detail: String) { _ = stage; _ = detail }
     func clearVerifiedIsland(springBoardPID: Int32? = nil) { restoredPID = springBoardPID }
     func clearVerifiedDock(springBoardPID: Int32? = nil) { restoredPID = springBoardPID }
-    func failure(en: String, es: String) -> Result { Result(succeeded: false, message: en) }
+    func failure(en: String, es: String, nativeResult: Int32? = nil) -> Result {
+        _ = nativeResult
+        return Result(succeeded: false, message: en)
+    }
 ''' + "\n".join(evaluators) + r'''
 }
 struct Failure: Error { let message: String }
@@ -95,6 +103,17 @@ func check(_ condition: Bool, _ message: String) throws {
                     }
                 }
             }
+            let ios26 = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 1)
+            let island26 = Harness().evaluateIsland(Response(result: 0), restoring: true, version: ios26)
+            try check(island26.succeeded && island26.message.contains("SpringBoard reported"),
+                      "iOS 26 Island Restore receipt must request a visible check")
+            let dock26 = Harness().evaluateDock(Response(result: 0), restoring: true, version: ios26)
+            try check(dock26.succeeded && dock26.message.contains("SpringBoard reported"),
+                      "iOS 26 Dock Restore receipt must request a visible check")
+            let uncertain = Harness()
+            let uncertainResult = uncertain.evaluateDock(Response(result: -24), restoring: false, version: ios26)
+            try check(!uncertainResult.succeeded && uncertain.manager.locked,
+                      "iOS 26 uncertain Dock rollback must quarantine")
             print("PASS: \(cases) production Gallery result cases; zero-only restore, Apply flags, verified-state clearing and transport quarantine")
         } catch { print("FAIL: \(error)"); exit(1) }
     }

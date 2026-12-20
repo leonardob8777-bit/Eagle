@@ -21,6 +21,17 @@ private struct EagleDockBackgroundResult {
     var offersRespring = false
 }
 
+/// A recipe attempt is available wherever Eagle's full Prepare path is
+/// admitted. The exact pair of material files and its schema are checked by
+/// `EagleDockRecipes` before the first VFS write; a missing iOS 16/26 recipe
+/// fails without modifying the system. The private kernel-only lab cannot
+/// initialize the VFS path used here.
+private enum EagleDockRecipeAdmission {
+    static func allows(_ support: EagleSupportAssessment) -> Bool {
+        support.allowsPrepare && support.reason != .iphone16IOS185KernelStageLab
+    }
+}
+
 @MainActor
 private final class EagleDockBackgroundController: ObservableObject {
     static let shared = EagleDockBackgroundController()
@@ -49,9 +60,9 @@ private final class EagleDockBackgroundController: ObservableObject {
                            es: "Espera a que termine la operación y vuelve a Eagle.")
         }
         guard manager.dsready, manager.hasOffsets,
-              (17...18).contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) else {
-            return failure(en: "Prepare Eagle access first. Requires compatible iOS 17–18.",
-                           es: "Prepara el acceso de Eagle. Requiere iOS 17–18 compatible.")
+              EagleDockRecipeAdmission.allows(eagleSupportAssessment()) else {
+            return failure(en: "Prepare Eagle access before changing the Dock background.",
+                           es: "Prepara el acceso de Eagle antes de cambiar el fondo del Dock.")
         }
         operationInProgress = true
         manager.fileopinprogress = true
@@ -158,7 +169,7 @@ struct HideDockIslandView: View {
         EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
     }
     private var dockSupported: Bool {
-        (17...18).contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        EagleDockRecipeAdmission.allows(eagleSupportAssessment())
     }
 
     var body: some View {
@@ -317,7 +328,7 @@ struct HideDockIslandView: View {
                 ))
                 .font(.subheadline.weight(.semibold))
                 Text(!dockSupported
-                     ? EagleLocalization.text(en: "Requires iOS 17–18", es: "Requiere iOS 17–18")
+                     ? EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
                      : mgr.dsready
                      ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
                      : EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero"))

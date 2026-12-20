@@ -58,8 +58,8 @@ final class EagleSceneAuraExecutor {
             return result(
                 component,
                 .skipped,
-                en: "Live Aura is currently verified only on iOS 17 and iOS 18.",
-                es: "Aura en vivo está verificada actualmente solo en iOS 17 y iOS 18."
+                en: "The Aura renderer is unavailable on this iOS version.",
+                es: "El motor visual de Aura no está disponible en esta versión de iOS."
             )
         }
         guard EagleFeaturePolicy.allowsSceneAura(
@@ -110,7 +110,7 @@ final class EagleSceneAuraExecutor {
             }
         }
         guard let process = preparation.0 else {
-            log("session.failed", operationID, target, preparation.1 ?? "unknown")
+            log("session.failed", operationID, target, "transportError=\(preparation.1?.isEmpty == false)")
             return result(
                 component,
                 .failed,
@@ -173,7 +173,8 @@ final class EagleSceneAuraExecutor {
             operationID,
             target,
             "result=\(response.result) target=\(response.targetPID) current=\(response.springBoardPID) " +
-                "healthy=\(response.healthy) timeout=\(response.timedOut) error=\(response.error ?? "none")"
+                "healthy=\(response.healthy) timeout=\(response.timedOut) " +
+                    "transportError=\(response.error?.isEmpty == false)"
         )
 
         guard response.targetPID == response.springBoardPID else {
@@ -214,8 +215,12 @@ final class EagleSceneAuraExecutor {
             return result(
                 component,
                 .applied,
-                en: "The requested effect was unavailable; native verification preserved a static Glow.",
-                es: "El efecto solicitado no estaba disponible; la verificación nativa conservó un Brillo estático."
+                en: version.majorVersion == 26
+                    ? "SpringBoard reported a static Glow instead of the requested effect. Check its visible result on your device."
+                    : "The requested effect was unavailable; native verification preserved a static Glow.",
+                es: version.majorVersion == 26
+                    ? "SpringBoard registró un Brillo estático en lugar del efecto solicitado. Comprueba el resultado visible en el dispositivo."
+                    : "El efecto solicitado no estaba disponible; la verificación nativa conservó un Brillo estático."
             )
         }
         if [-2, -17, -20].contains(response.result) {
@@ -269,8 +274,12 @@ final class EagleSceneAuraExecutor {
         return result(
             component,
             .applied,
-            en: "\(target.displayName) \(profile.mode.localizedName) was applied and verified independently.",
-            es: "\(profile.mode.localizedName) de \(target.displayName) se aplicó y verificó de forma independiente."
+            en: version.majorVersion == 26
+                ? "SpringBoard reported \(target.displayName) \(profile.mode.localizedName). Check the visible result and Restore on your device."
+                : "\(target.displayName) \(profile.mode.localizedName) was applied and verified independently.",
+            es: version.majorVersion == 26
+                ? "SpringBoard registró \(profile.mode.localizedName) de \(target.displayName). Comprueba el resultado visible y Restaurar en el dispositivo."
+                : "\(profile.mode.localizedName) de \(target.displayName) se aplicó y verificó de forma independiente."
         )
     }
 

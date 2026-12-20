@@ -1,5 +1,9 @@
 # Compatibilidad y expansión segura — 2026-12-13
 
+> Este documento conserva el estado y las decisiones de diciembre 13–15.
+> La matriz de admisión y los candidatos actuales para pruebas comunitarias
+> están en [Compatibilidad para pruebas de la comunidad](compatibility-community-candidates-2026-12-20.md).
+
 Rama de integración: `integration/eagle-stability-2026-12-13`. Este registro distingue
 admisión de Prepare, disponibilidad del ejecutor de efectos y resultado físico.
 No amplía ninguna matriz ni declara compatibilidad nueva.

@@ -213,8 +213,8 @@ struct EagleCustomMediaView: View {
                 .font(.footnote.weight(.semibold))
             }
             Text(EagleLocalization.text(
-                en: "Apply sends verified PNG frames through the existing Gallery engine on supported iOS 17/18 devices. A preview alone does not change the system. GIF uses its first frame.",
-                es: "Aplicar envía fotogramas PNG verificados mediante el motor Gallery existente en dispositivos iOS 17/18 compatibles. La vista previa no cambia el sistema. GIF usa su primer fotograma."
+                en: "Apply sends validated PNG frames through the existing Gallery engine when SpringBoard exposes a compatible host. A preview alone does not change the system. GIF uses its first frame.",
+                es: "Aplicar envía fotogramas PNG validados mediante el motor Gallery existente cuando SpringBoard expone un host compatible. La vista previa no cambia el sistema. GIF usa su primer fotograma."
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -287,7 +287,14 @@ struct EagleCustomMediaView: View {
     private var applyBar: some View {
         VStack(spacing: 8) {
             if let asset = selectedAsset, isVerifiedActive(asset) {
-                Label(EagleLocalization.text(en: "Applied on this SpringBoard session", es: "Aplicado en esta sesión de SpringBoard"),
+                Label(EagleLocalization.text(
+                    en: ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
+                        ? "Registered in SpringBoard; check appearance"
+                        : "Applied on this SpringBoard session",
+                    es: ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
+                        ? "Registrado en SpringBoard; comprueba el aspecto"
+                        : "Aplicado en esta sesión de SpringBoard"
+                ),
                       systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.green)

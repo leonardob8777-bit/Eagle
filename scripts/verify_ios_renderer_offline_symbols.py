@@ -20,10 +20,14 @@ island_executor = (ROOT / app_source_path(
 dock_executor = (ROOT / app_source_path(
     "EagleAdapters/Access/EagleDockGalleryExecutor.swift")).read_text()
 tool_source = (ROOT / "scripts/ios_renderer_offline_symbols.py").read_text()
-assert "version.majorVersion == 17 || version.majorVersion == 18" in identity
-assert "if (iosMajor != 17 && iosMajor != 18)" in native
-assert "guard version.majorVersion == 17 || version.majorVersion == 18" in island_executor
-assert "guard version.majorVersion == 17 || version.majorVersion == 18" in dock_executor
+assert "case 26:" in identity
+assert "version.minorVersion == 0 && version.patchVersion <= 1" in identity
+assert "rc_runtime_is_ios26_effect_candidate()" in native
+assert "eagle_aura_apply_dock_ios26" in native
+assert "eagle_aura_restore_dock_ios26" in native
+for executor in (island_executor, dock_executor):
+    assert "EagleSpringBoardEffectIdentity.supportsRenderer(version)" in executor
+    assert "eagleSupportAssessment().allowsPrepare" in executor
 assert all(forbidden not in tool_source for forbidden in (
     "RemoteCall", "ds_run(", "ds_kwrite", "simctl", "SpringBoard.app/",
 ))
@@ -160,4 +164,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-ios-renderer-symbols-") as direct
     finally:
         probe.NM_TIMEOUT_SECONDS = time_bound
 
-print("PASS: offline symbols distinguish candidate methods from live hosts; iOS 26 effect gates remain closed")
+print("PASS: offline symbols remain candidate evidence; exact iOS 26 native attempt and Prepare gates stay separate from visible effect proof")

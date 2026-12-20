@@ -1,5 +1,9 @@
 # Eagle 1.0.7 (103): alcance y pruebas de dispositivo
 
+> Registro histórico de la candidata 103. La rama de integración abrió
+> después intentos nuevos de Prepare y del renderer iOS 26; consulte la
+> [matriz comunitaria actual](../compatibility-community-candidates-2026-12-20.md).
+
 Esta candidata de prueba sale de `integration/eagle-stability-2026-12-13`. Conserva
 `origin/main` e `independence/integration` sin cambios. Integra selectivamente
 el Swift visual de `feature/eagle-card-gallery`, conservando solo recursos de

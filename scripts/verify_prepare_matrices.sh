@@ -36,4 +36,4 @@ compile_and_run public
 echo "Verifying laboratory Prepare support matrix..."
 compile_and_run laboratory -D EAGLE_A18_PREPARE_LAB
 
-echo "Prepare support matrices passed (62/62)."
+echo "Prepare support matrices passed (70/70)."

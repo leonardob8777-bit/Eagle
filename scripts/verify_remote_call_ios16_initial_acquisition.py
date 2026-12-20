@@ -31,6 +31,9 @@ assert initializer.index("_excGuardPreparationAttempted = true;") < initializer.
 )
 start_marker = "mach_port_t firstExceptionPort = createexcport();"
 end_marker = "self.threadList = [NSMutableArray new];"
+assert initializer.index("if (is_pac_supported() && !pacsignworks())") < initializer.index(
+    start_marker
+), "PAC preflight must precede exception-port creation"
 start = initializer.index(start_marker)
 end = initializer.index(end_marker, start)
 acquisition = initializer[start:end]

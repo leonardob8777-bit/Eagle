@@ -1,5 +1,10 @@
 # Alternativas públicas al motor nativo de Eagle — 15 de diciembre de 2026
 
+> Revisión posterior: Eagle mantiene DarkSword y añadió candidatos propios de
+> Island/Dock para iOS 26.0/.0.1; no incorporó otro motor de Prepare. Véanse la
+> [matriz comunitaria](../compatibility-community-candidates-2026-12-20.md)
+> y el [informe nativo](../experiments/eagle-ios26-renderer-candidate-2026-12-20.md).
+
 **Aclaración de objetivo:** Eagle busca conservar DarkSword y separar su
 implementación de Lara. Esta comparación de otros mecanismos sirve para medir
 capacidades parciales y límites de iOS; no recomienda eliminar DarkSword. La

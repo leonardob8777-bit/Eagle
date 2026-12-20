@@ -197,7 +197,7 @@ private enum VerifyPrepareSupportMatrix {
                 machine: "iPad13,1",
                 build: nil,
                 expectedStatus: .possible,
-                expectedReason: .ios16Experimental
+                expectedReason: .ipados16Unverified
             ),
         ]
 
@@ -223,22 +223,22 @@ private enum VerifyPrepareSupportMatrix {
 
         let gateCases = [
             PrepareGateCase(
-                name: "unverified iOS 16.1 fails closed",
+                name: "experimental iPhone iOS 16.1 can report a Prepare attempt",
                 version: .init(majorVersion: 16, minorVersion: 1, patchVersion: 0),
                 machine: "iPhone15,3",
-                expectedAllowsPrepare: false
+                expectedAllowsPrepare: true
             ),
             PrepareGateCase(
-                name: "unverified iOS 16.1.1 fails closed",
+                name: "experimental iPhone iOS 16.1.1 can report a Prepare attempt",
                 version: .init(majorVersion: 16, minorVersion: 1, patchVersion: 1),
                 machine: "iPhone15,3",
-                expectedAllowsPrepare: false
+                expectedAllowsPrepare: true
             ),
             PrepareGateCase(
-                name: "unverified iOS 16.2 fails closed",
+                name: "experimental iPhone iOS 16.2 can report a Prepare attempt",
                 version: .init(majorVersion: 16, minorVersion: 2, patchVersion: 0),
                 machine: "iPhone15,3",
-                expectedAllowsPrepare: false
+                expectedAllowsPrepare: true
             ),
             PrepareGateCase(
                 name: "tested iOS 16.7.2 remains available",
@@ -277,10 +277,22 @@ private enum VerifyPrepareSupportMatrix {
                 expectedAllowsPrepare: false
             ),
             PrepareGateCase(
-                name: "iPadOS 16.7.2 remains blocked",
+                name: "iPadOS 16.7.2 remains an experimental attempt",
                 version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
                 machine: "iPad13,1",
-                expectedAllowsPrepare: false
+                expectedAllowsPrepare: true
+            ),
+            PrepareGateCase(
+                name: "A15 iPadOS 16 can attempt Prepare",
+                version: .init(majorVersion: 16, minorVersion: 6, patchVersion: 0),
+                machine: "iPad14,1",
+                expectedAllowsPrepare: true
+            ),
+            PrepareGateCase(
+                name: "M2 iPadOS 16 can attempt Prepare",
+                version: .init(majorVersion: 16, minorVersion: 6, patchVersion: 0),
+                machine: "iPad14,3",
+                expectedAllowsPrepare: true
             ),
             PrepareGateCase(
                 name: "iPadOS 18.7.1 boundary remains available",
@@ -343,6 +355,30 @@ private enum VerifyPrepareSupportMatrix {
         if EagleAccessComposition.select(for: unavailable) != nil {
             failures += 1
             fputs("FAIL: iOS 27 must not gain a full Prepare route without an engine\n", stderr)
+        }
+        let experimentalIPhone = EagleAccessContext(
+            version: .init(majorVersion: 16, minorVersion: 1, patchVersion: 0),
+            machine: "iPhone15,3",
+            systemBuild: nil
+        )
+        if EagleAccessComposition.select(for: experimentalIPhone) !=
+            EagleAccessRoute(engineID: "darksword", scope: .fullPrepare) {
+            failures += 1
+            fputs("FAIL: eligible iOS 16 iPhone must reach manual DarkSword Prepare\n", stderr)
+        } else {
+            print("PASS: experimental iPhone iOS 16 selects manual full Prepare")
+        }
+        let experimentalIPad = EagleAccessContext(
+            version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+            machine: "iPad13,1",
+            systemBuild: nil
+        )
+        if EagleAccessComposition.select(for: experimentalIPad) !=
+            EagleAccessRoute(engineID: "darksword", scope: .fullPrepare) {
+            failures += 1
+            fputs("FAIL: eligible iPadOS 16 must reach manual DarkSword Prepare\n", stderr)
+        } else {
+            print("PASS: experimental iPadOS 16 selects manual full Prepare")
         }
         let fieldContext = EagleAccessContext(
             version: .init(majorVersion: 18, minorVersion: 5, patchVersion: 0),

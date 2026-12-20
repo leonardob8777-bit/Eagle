@@ -24,7 +24,9 @@ func check(
 }
 
 check(OperatingSystemVersion(majorVersion: 16, minorVersion: 6, patchVersion: 0),
-      "iPhone14,5", "unavailable [ios16.experimental]")
+      "iPhone14,5", "possible [ios16.experimental]")
+check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+      "iPad13,1", "possible [ipados16.engine-unverified]")
 check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
       "iPhone14,5", "testedNeedsMoreTesting [ios16.7.2.tested-limited]")
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2),
@@ -40,9 +42,15 @@ precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
 precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2)))
 precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 18, minorVersion: 7, patchVersion: 2)))
+precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)))
-precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+precondition(EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 1)))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 2)))
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
+    OperatingSystemVersion(majorVersion: 26, minorVersion: 1, patchVersion: 0)))
 #if EAGLE_A18_PREPARE_LAB
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 5, patchVersion: 0),
       "iPhone17,3", "kernel-stage-only [iphone17,3-ios18.5.kernel-stage-lab]", build: "22F76")

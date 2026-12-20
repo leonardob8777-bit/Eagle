@@ -103,6 +103,7 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/IslandGallery/EagleIslandGalleryActionFlow.swift",
     "EagleCore/Features/EagleReleaseChannelPolicy.swift",
     "EagleCore/Features/EagleCompatibilityFeatures.swift",
+    "EagleCore/Features/EagleSpringBoardEffectIdentity.swift",
     "EagleCore/Home/EagleHomeToolRoute.swift",
     "EagleCore/Gallery/EagleGalleryNewsRecord.swift",
     "EagleCore/Localization/EagleLocalization.swift",

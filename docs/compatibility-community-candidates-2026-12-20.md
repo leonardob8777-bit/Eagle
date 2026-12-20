@@ -1,0 +1,121 @@
+# Puertas de compatibilidad para pruebas de la comunidad — 20 de diciembre de 2026
+
+Rama: `integration/eagle-stability-2026-12-13`. Esta matriz distingue **admisión
+del motor**, **intento de una función**, **lectura nativa posterior**, **efecto
+visible** y **Restore**. Los tres últimos no se deducen de una compilación.
+
+La [matriz pública de Lara](https://github.com/rooootdev/lara/blob/main/README.md)
+declara iOS 16.x como posible (con offsets aún no establecidos para todas las
+combinaciones), 16.7.2 probado en un A12, 17.0–18.7.1 y 26.0–26.0.1 como
+compatibles, y excluye 18.7.2+ y 26.1+. También excluye MIE en A19/M5. Eagle
+admite intentos en ese mismo rango del motor en hardware de la era conocida;
+la etiqueta «posible» de 16.x no se convierte en «probado».
+
+| Versión y hardware elegible | Prepare | Funciones después de Prepare |
+| --- | --- | --- |
+| iPhone/iPad con iOS/iPadOS 16.x | Intento manual experimental con aviso y reporte | Las rutas de archivos comprueban su destino y copia antes de escribir. Hide Dock exige las dos recetas exactas. El renderer de Island/Dock/Aura aún no tiene host nativo 16. |
+| iOS/iPadOS 17.0–18.7.1 | Admitido | Conserva los renderizadores 17/18 y las rutas de archivos actuales, con sus comprobaciones propias. |
+| iOS/iPadOS 26.0–26.0.1 | Admitido | Island y Dock Gallery, Custom Media, Aura Studio y Scenes pueden intentar rutas nativas 26 separadas. Hide Dock puede intentar su ruta de archivos. Cada una falla si falta el host o el material esperado. Battery Aura conserva su límite técnico 17/18. |
+| iOS 18.7.2+, 26.0.2+ o hardware MIE/futuro no reconocido | No se inicia DarkSword completo | Los proveedores parciales de archivos/fondos se evalúan por separado; no se presenta Prepare como disponible. |
+
+Prepare no ejecuta una comprobación física previa de todos los offsets y SoC.
+Por eso las combinaciones 16.x son una **posibilidad de prueba**, no una
+garantía de que el exploit termine; un fallo puede reiniciar el dispositivo.
+La pantalla Access avisa junto al botón y el informe manual incluye modelo,
+build de iOS, build y UUID del ejecutable de Eagle, estado de Prepare,
+diagnóstico de admisión y fragmentos limitados de logs. Los intentos de
+Gallery registran acción, versión/build, resultado nativo y estado de
+verificación sin incluir rutas de recursos importados.
+
+En iOS 26, un resultado positivo de SpringBoard verifica solamente las
+etiquetas/host que Eagle pudo releer en esa sesión. El usuario debe comprobar
+por separado si el efecto se ve, si persiste durante el uso y si Restore
+recupera la apariencia. Un host ausente termina antes de escribir; un
+rollback incierto retira la insignia local y pone en cuarentena la sesión.
+Los detalles y códigos están en el
+[candidato nativo de iOS 26](experiments/eagle-ios26-renderer-candidate-2026-12-20.md).
+
+Passcode y Styles conservan la prioridad de cachés TelephonyUI 8–15. Si no
+existen, pueden descubrir una generación numérica posterior únicamente
+cuando hay un candidato único con variantes completas 0–9, archivos PNG
+regulares, tamaños acotados y lectura sin seguir enlaces. Si el diseño cambió,
+o hay dos candidatos completos, no escriben. Esto permite recibir reportes
+de formatos nuevos sin adivinar la carpeta activa ni perder Undo/Restore.
+La ruta nueva exige acceso local verificable; un destino visible solo por VFS
+no se elige porque el contrato actual no ofrece una comprobación equivalente
+de enlaces e identidad.
+
+## Alcance de otros motores
+
+[worse_query](https://github.com/forcequitOS/worse_query/blob/main/README.md)
+y [hotd0g](https://github.com/lostfnm/hotd0g) son rutas de acceso a archivos
+con alcance y requisitos propios; no entregan la llamada remota a SpringBoard
+ni las primitivas completas de DarkSword. Eagle conserva un experimento de
+PosterBoard con acceso y restauración selectiva para versiones posteriores,
+pero no anuncia esas rutas como Prepare ni como compatibilidad de todos los
+efectos. No se copió un motor externo a la ruta estable. La
+[comparación técnica](architecture/eagle-engine-alternatives-2026-12-15.md)
+registra procedencia, licencias y capacidades pendientes.
+
+| Proveedor parcial | Rango y destino declarados por el autor | Siguiente contrato útil para Eagle |
+| --- | --- | --- |
+| hotd0g | Declara iOS 15.0–27.3 RC y lectura/escritura de rutas móviles bajo `Library`, `Media` y `Containers`; código GPL-3.0. | Probar un adaptador aislado de archivos para un destino concreto como Passcode, con descriptor sin enlaces, backup, lectura posterior y Restore; no ofrece RemoteCall. |
+| worse_query | Declara iOS 26.0–26.7.2 y 27.2, exige App Group y enumera contenedores concretos. | Continuar el piloto PosterBoard con firma App Group real y recibo de restauración selectiva; no exponerlo como acceso global a archivos ni como motor Dock/Island. |
+
+Estas son capacidades publicadas por sus autores, no resultados de Eagle en
+dispositivos. La ruta hotd0g aún no se ha incorporado: antes hay que revisar
+procedencia/licencia por archivo y demostrar que su acceso llega al archivo
+exacto sin perder las garantías de recuperación de la función elegida.
+
+La [API pública de hotd0g](https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/Hotd0gShim.h)
+ofrece concesión, estado, listado y lectura, pero no una función de escritura
+ni de liberación de concesión. Su ejemplo compila desde iOS 17 aunque el
+README declara un rango mayor. Un piloto Passcode requeriría una capacidad
+independiente de `sbxready`, concesión y cierre por archivo, tiempos máximos,
+escritura verificable y la misma política de respaldo/Restore; no basta con
+mostrar el botón en iOS 26.1+. worse_query tampoco declara acceso a la caché
+TelephonyUI. La comparación de estos contratos es el siguiente trabajo de
+compatibilidad parcial, no una restricción añadida a DarkSword.
+
+## Evidencia que falta
+
+Para cada combinación nueva, registrar modelo exacto, build de iOS, IPA/build
+de Eagle y resultados separados de Prepare, Apply, lectura posterior, efecto
+visible, Restore y reinicios. El primer reporte de un fallo debe incluir el
+informe de diagnóstico creado manualmente desde Access o Compatibilidad.
+No hay prueba física de las rutas 16.x ni del nuevo renderer 26 en esta rama.
+En iOS 16, RemoteCall comprueba antes de crear puertos de excepción que el
+contexto local pueda firmar punteros PAC, igual que la ruta posterior; un
+fallo termina esa función antes de tocar SpringBoard. Esta comprobación no
+demuestra que todas las firmas remotas posteriores vayan a funcionar.
+
+Las puertas estrictas preexistentes de PAC y limpieza EXC_GUARD siguen rojas
+en los laboratorios de fallo inyectado; el caso histórico de Passcode sin
+copia original no puede reconstruir con certeza bytes perdidos antes del
+registro actual. Los nuevos intentos 16.x conservan su etiqueta experimental.
+Estos resultados son independientes de la admisión por versión y se registran
+en [la matriz de estabilidad 103](experiments/eagle-build-103-test-matrix-2026-12-15.md)
+y el [análisis de EXC_GUARD](experiments/eagle-exc-guard-strict-gate-2026-12-19.md).
+
+## Verificación de esta rama
+
+La matriz de Prepare pública y de laboratorio pasó 70/70 casos. La suite de
+regresión final pasó 427/428 en la ejecución completa, con ocho exclusiones
+declaradas. El único fallo fue el pin de fuente nativa que detectó la nueva
+comprobación PAC de iOS 16; se registró ese bloque exacto sin desproteger el
+resto de `RemoteCall.m`, y la repetición específica pasó 1/1. Antes también
+se actualizó el arnés de Gallery para el nuevo contrato de resultado nativo.
+También pasaron los contratos nativos extraídos de iOS 26 para staging, Restore
+de etiquetas duplicadas, conservación de vistas originales y fallos de lectura.
+La compilación Release para iPhoneOS, arm64e, sin firma terminó correctamente
+como Eagle 1.0.7 (103). Esto acredita compilación y comprobaciones estáticas o
+simuladas; no acredita instalación, efecto visible ni Restore físico de las
+rutas nuevas.
+
+Antes de un IPA de prueba general faltan cerrar las puertas estrictas de
+propiedad de excepciones PAC, observación de limpieza EXC_GUARD y el caso
+histórico de Passcode anterior al diario de respaldo. En este último caso,
+los bytes originales ya perdidos no pueden inferirse de forma segura. La
+independencia de ejecución respecto de Lara está comprobada, pero la
+[independencia de mantenimiento del código nativo](architecture/eagle-lara-exit-2026-12-15.md)
+y los proveedores parciales alternativos siguen pendientes.

@@ -3,7 +3,7 @@ import UIKit
 import Combine
 import Darwin
 
-/// Passive, user-triggered diagnostics for Prepare.
+/// Passive, user-triggered diagnostics for Prepare and Apply.
 ///
 /// A report is assembled only after the user asks for one. Prepare writes one
 /// tiny durable checkpoint only at broad phase boundaries, never while
@@ -87,7 +87,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
         let olderLogText = previousSessions.dropFirst().first.map { readTail($0, maximumBytes: 256 * 1024) }
             ?? "<not available>"
         let report = """
-        Eagle Prepare Diagnostic
+        Eagle Prepare and Apply Diagnostic
         Generated only after the user requested this report.
         Report creation never starts automatically and adds no live Prepare observer.
         Prepare updates one small checkpoint only outside DarkSword's race.
@@ -362,8 +362,8 @@ struct EaglePrepareCrashReportCard: View {
                     .foregroundStyle(.orange)
 
                 Text(EagleLocalization.text(
-                    en: "Prepare diagnostics",
-                    es: "Diagnóstico de preparación"
+                    en: "Prepare and Apply diagnostics",
+                    es: "Diagnóstico de Preparar y Aplicar"
                 ))
                     .font(.subheadline.weight(.semibold))
 
@@ -371,8 +371,8 @@ struct EaglePrepareCrashReportCard: View {
             }
 
             Text(EagleLocalization.text(
-                en: "If Prepare fails or the iPhone restarts, create and share this report.",
-                es: "Si Preparar falla o el iPhone se reinicia, crea y comparte este reporte."
+                en: "If Prepare or Apply fails, or the device restarts, create and share this report.",
+                es: "Si Preparar o Aplicar falla, o el dispositivo se reinicia, crea y comparte este reporte."
             ))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -381,7 +381,7 @@ struct EaglePrepareCrashReportCard: View {
             if let url = diagnostics.reportURL {
                 ShareLink(item: url) {
                     Label(
-                        EagleLocalization.text(en: "Share Prepare Report", es: "Compartir reporte de preparación"),
+                        EagleLocalization.text(en: "Share Diagnostic Report", es: "Compartir reporte de diagnóstico"),
                         systemImage: "square.and.arrow.up"
                     )
                     .frame(maxWidth: .infinity)
@@ -392,14 +392,14 @@ struct EaglePrepareCrashReportCard: View {
                 .disabled(diagnostics.isCreatingReport)
 
                 createReportButton(EagleLocalization.text(
-                    en: "Create New Prepare Report",
-                    es: "Crear nuevo reporte de preparación"
+                    en: "Create New Diagnostic Report",
+                    es: "Crear nuevo reporte de diagnóstico"
                 ))
                 .buttonStyle(.bordered)
             } else {
                 createReportButton(EagleLocalization.text(
-                    en: "Create Prepare Report",
-                    es: "Crear reporte de preparación"
+                    en: "Create Diagnostic Report",
+                    es: "Crear reporte de diagnóstico"
                 ))
                 .buttonStyle(.borderedProminent)
             }

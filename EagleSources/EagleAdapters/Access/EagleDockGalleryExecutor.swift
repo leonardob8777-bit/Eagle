@@ -53,11 +53,12 @@ final class DockGalleryExecutor {
         guard asset.surface == .dock else {
             return failure(en: "Choose a Dock photo or video.", es: "Elige una foto o un video para el Dock.")
         }
-        let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-        guard majorVersion == 17 || majorVersion == 18 else {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+              eagleSupportAssessment().allowsPrepare else {
             return failure(
-                en: "Dock Gallery is available only on iOS 17 and iOS 18.",
-                es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
+                en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
+                es: "Esta versión de iOS o dispositivo no tiene un motor del Dock admitido. No se cambió nada."
             )
         }
         let preparedGeneration = operationGate.generation
@@ -102,6 +103,7 @@ final class DockGalleryExecutor {
         intensity: Double = 0.72,
         restoring: Bool
     ) async -> DockGalleryApplyResult {
+        log("request", "action=\(restoring ? "restore" : "apply")")
         guard operationGate.begin() else {
             return failure(
                 en: "A Dock update is already running. Please wait.",
@@ -134,10 +136,11 @@ final class DockGalleryExecutor {
                 es: "Abre Eagle manualmente desde Inicio antes de aplicar un tema del Dock."
             )
         }
-        guard version.majorVersion == 17 || version.majorVersion == 18 else {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+              eagleSupportAssessment().allowsPrepare else {
             return failure(
-                en: "Dock Gallery is available only on iOS 17 and iOS 18.",
-                es: "Galería Dock está disponible solo en iOS 17 y iOS 18."
+                en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
+                es: "Esta versión de iOS o dispositivo no tiene un motor del Dock admitido. No se cambió nada."
             )
         }
         let frameReceipt: EagleDockGalleryFrameReceipt?
@@ -250,6 +253,13 @@ final class DockGalleryExecutor {
                 ))
             }
         }
+        log(
+            "native.end",
+            "action=\(restoring ? "restore" : "apply") result=\(response.result) " +
+                "pidMatch=\(response.targetPID == response.springBoardPID) " +
+                "healthy=\(response.healthy) timeout=\(response.timedOut) " +
+                "transportError=\(response.error?.isEmpty == false)"
+        )
 
         guard response.targetPID == response.springBoardPID else {
             clearVerifiedDock()
@@ -258,7 +268,8 @@ final class DockGalleryExecutor {
             )
             return failure(
                 en: "SpringBoard restarted during verification. The theme was not marked as applied.",
-                es: "SpringBoard se reinició durante la verificación. El tema no se marcó como aplicado."
+                es: "SpringBoard se reinició durante la verificación. El tema no se marcó como aplicado.",
+                nativeResult: response.result
             )
         }
         guard response.healthy,
@@ -270,19 +281,59 @@ final class DockGalleryExecutor {
             )
             return failure(
                 en: "The protected Dock call became unhealthy. Fully close and reopen Eagle.",
-                es: "La llamada protegida del Dock dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo."
+                es: "La llamada protegida del Dock dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo.",
+                nativeResult: response.result
             )
         }
         if response.result == -29 {
             return failure(
                 en: "Dock frame identity could not be configured. Nothing changed.",
-                es: "No se pudo configurar la identidad de los fotogramas del Dock. Nada cambió."
+                es: "No se pudo configurar la identidad de los fotogramas del Dock. Nada cambió.",
+                nativeResult: response.result
+            )
+        }
+        if response.result == -24 {
+            // A failed rollback cannot prove that either the old or new
+            // overlay remains visible. Drop the verified badge, retain the
+            // imported source for recovery, and require a fresh app session.
+            clearVerifiedDock()
+            manager.quarantineRemoteCall(reason: "Dock Gallery rollback could not be verified")
+            return failure(
+                en: "The Dock rollback could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before trying Restore.",
+                es: "No se pudo verificar la reversión del Dock. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de intentar Restaurar.",
+                nativeResult: response.result
+            )
+        }
+        if version.majorVersion == 26 && response.result == -20 {
+            return failure(
+                en: "SpringBoard did not expose the expected Dock host. Nothing was applied. Open Compatibility to create a diagnostic report for this device.",
+                es: "SpringBoard no expuso el host esperado del Dock. No se aplicó nada. Abre Compatibilidad para crear un informe de diagnóstico de este dispositivo.",
+                nativeResult: response.result
+            )
+        }
+        if version.majorVersion == 26 && response.result == -21 {
+            return failure(
+                en: "The Dock change failed verification. Open Compatibility to create a diagnostic report, then try a different theme or Restore.",
+                es: "El cambio del Dock no pasó la verificación. Abre Compatibilidad para crear un informe de diagnóstico y luego prueba otro tema o Restaurar.",
+                nativeResult: response.result
+            )
+        }
+        if version.majorVersion == 26 && response.result == -19 {
+            // The previous pair may have been reattached, but that is not a
+            // verified Restore receipt after an unhealthy remote operation.
+            clearVerifiedDock()
+            manager.quarantineRemoteCall(reason: "Dock Gallery restore could not be verified")
+            return failure(
+                en: "SpringBoard did not verify Dock restoration. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying.",
+                es: "SpringBoard no verificó la restauración del Dock. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de reintentar.",
+                nativeResult: response.result
             )
         }
         guard response.result >= 0 else {
             return failure(
                 en: "The Dock theme returned result \(response.result) and was not applied.",
-                es: "El tema del Dock devolvió el resultado \(response.result) y no se aplicó."
+                es: "El tema del Dock devolvió el resultado \(response.result) y no se aplicó.",
+                nativeResult: response.result
             )
         }
         let flags = UInt32(bitPattern: response.result)
@@ -292,12 +343,23 @@ final class DockGalleryExecutor {
             clearVerifiedDock()
             return failure(
                 en: "SpringBoard returned without verifying the Dock surface.",
-                es: "SpringBoard terminó sin verificar la superficie del Dock."
+                es: "SpringBoard terminó sin verificar la superficie del Dock.",
+                nativeResult: response.result
             )
         }
 
         if restoring {
             clearVerifiedDock(springBoardPID: response.springBoardPID)
+            log("verified", "action=restore result=\(response.result) receipt=surface-readback")
+            if version.majorVersion == 26 {
+                return DockGalleryApplyResult(
+                    succeeded: true,
+                    message: EagleLocalization.text(
+                        en: "SpringBoard reported Dock restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                        es: "SpringBoard informó que restauró el Dock. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                    )
+                )
+            }
             return DockGalleryApplyResult(
                 succeeded: true,
                 message: EagleLocalization.text(
@@ -307,7 +369,8 @@ final class DockGalleryExecutor {
             )
         }
         guard style != nil || remote != nil || customID != nil else {
-            return failure(en: "No theme was selected.", es: "No se seleccionó ningún tema.")
+            return failure(en: "No theme was selected.", es: "No se seleccionó ningún tema.",
+                           nativeResult: response.result)
         }
         if let style {
             persistVerified(style, springBoardPID: response.springBoardPID)
@@ -317,6 +380,16 @@ final class DockGalleryExecutor {
             persistVerified(customID: customID, springBoardPID: response.springBoardPID)
         }
         UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
+        log("verified", "action=apply result=\(response.result) receipt=surface-readback")
+        if version.majorVersion == 26 {
+            return DockGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(
+                    en: "SpringBoard reported the Dock change. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                    es: "SpringBoard informó el cambio del Dock. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                )
+            )
+        }
         let title = style?.title ?? remote?.localizedTitle ?? EagleLocalization.text(en: "Custom media", es: "Archivo propio")
         return DockGalleryApplyResult(
             succeeded: true,
@@ -413,8 +486,17 @@ final class DockGalleryExecutor {
         }
     }
 
-    private func failure(en: String, es: String) -> DockGalleryApplyResult {
-        DockGalleryApplyResult(
+    private func failure(en: String, es: String, nativeResult: Int32? = nil) -> DockGalleryApplyResult {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let os = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        let build = String((eagleSystemBuild() ?? "unknown").prefix(24))
+        log(
+            "failure",
+            "surface=dock ios=\(os) build=\(build) " +
+                "native=\(nativeResult.map { String($0) } ?? "not-invoked") " +
+                "verification=\(nativeResult == nil ? "not-run" : "failed")"
+        )
+        return DockGalleryApplyResult(
             succeeded: false,
             message: EagleLocalization.text(en: en, es: es)
         )
@@ -422,6 +504,10 @@ final class DockGalleryExecutor {
 
     nonisolated private static func readSpringBoardPID() -> Int32 {
         "SpringBoard".withCString { find_process_pid($0) }
+    }
+
+    private func log(_ stage: String, _ detail: String) {
+        globallogger.log("(eagle.dock.gallery) stage=\(stage) \(detail)")
     }
 }
 

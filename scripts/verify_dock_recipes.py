@@ -20,7 +20,7 @@ func mustThrow(_ body: () throws -> Void) {
     do { try body(); fatalError("Expected rejection") } catch {}
 }
 let originals = try EagleDockRecipes.names.map { try Data(contentsOf: fixtures.appendingPathComponent($0)) }
-for scenario in ["repeat", "legacy", "no-op", "partial", "rollback-failure", "corrupt-backup", "missing-original", "size-change", "cancel", "external", "identity"] {
+for scenario in ["repeat", "legacy", "no-op", "partial", "rollback-failure", "corrupt-backup", "missing-original", "missing-file", "unknown-schema", "size-change", "cancel", "external", "identity"] {
     let folder = rootURL.appendingPathComponent(scenario)
     let files = folder.appendingPathComponent("system")
     let backups = folder.appendingPathComponent("backup")
@@ -40,7 +40,19 @@ for scenario in ["repeat", "legacy", "no-op", "partial", "rollback-failure", "co
         }
         try! data.write(to: URL(fileURLWithPath: path)); return true
     }
-    if scenario == "repeat" {
+    if scenario == "missing-file" || scenario == "unknown-schema" {
+        let first = files.appendingPathComponent(EagleDockRecipes.names[0])
+        if scenario == "missing-file" {
+            try fm.removeItem(at: first)
+        } else {
+            let unrelated = try PropertyListSerialization.data(
+                fromPropertyList: ["unrelated": 1], format: .binary, options: 0)
+            try unrelated.write(to: first)
+        }
+        mustThrow { try engine.setHidden(true, write: writer) }
+        require(writes == 0, "Unknown or missing material does not reach VFS")
+        require(!fm.fileExists(atPath: engine.snapshotURL.path), "Unknown material does not create a misleading backup")
+    } else if scenario == "repeat" {
         for _ in 0..<12 {
             try engine.setHidden(true, write: writer)
             require(try! engine.state() == .hidden, "Hidden state comes from disk")

@@ -77,11 +77,12 @@ final class IslandGalleryExecutor {
         guard asset.surface == .island else {
             return failure(en: "Choose an Island photo or video.", es: "Elige una foto o un video para Island.")
         }
-        let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-        guard majorVersion == 17 || majorVersion == 18 else {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+              eagleSupportAssessment().allowsPrepare else {
             return failure(
-                en: "Island Gallery is verified only on iOS 17 and iOS 18.",
-                es: "Galería Island está verificada solo en iOS 17 y iOS 18."
+                en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
+                es: "Esta versión de iOS o dispositivo no tiene un motor Island admitido. No se cambió nada."
             )
         }
         let preparedGeneration = operationGate.generation
@@ -128,6 +129,7 @@ final class IslandGalleryExecutor {
                            es: "Vuelve a Eagle antes de aplicar un tema.")
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
+        log("request", "action=\(restoring ? "restore" : "apply")")
         let position = restoring
             ? GalleryPosition(x: 0, y: 0)
             : GalleryPosition.saved("island")
@@ -151,10 +153,11 @@ final class IslandGalleryExecutor {
                 es: "Detén la ejecución de Xcode y abre Eagle manualmente desde Inicio antes de aplicar un estilo."
             )
         }
-        guard version.majorVersion == 17 || version.majorVersion == 18 else {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version),
+              eagleSupportAssessment().allowsPrepare else {
             return failure(
-                en: "Island Gallery is verified only on iOS 17 and iOS 18.",
-                es: "Galería Island está verificada solo en iOS 17 y iOS 18."
+                en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
+                es: "Esta versión de iOS o dispositivo no tiene un motor Island admitido. No se cambió nada."
             )
         }
         guard compatibility.canAttemptLiveIslandAura else {
@@ -209,7 +212,8 @@ final class IslandGalleryExecutor {
         log(
             "begin",
             "op=\(operationID) action=\(restoring ? "restore" : "apply") " +
-                "mode=\(style?.rawValue ?? 0) liveID=\(customID?.uuidString ?? liveTheme?.id ?? "singularity-live") device=\(compatibility.modelIdentifier) " +
+                "mode=\(style?.rawValue ?? 0) source=\(customID == nil ? (liveTheme == nil ? "built-in" : "catalog") : "imported") " +
+                "device=\(compatibility.modelIdentifier) " +
                 "display=\(AuraStudioDisplayGeometry.current.isDisplayZoomed ? "zoomed" : "standard")"
         )
 
@@ -302,7 +306,7 @@ final class IslandGalleryExecutor {
             "native.end",
             "op=\(operationID) result=\(response.result) target=\(response.targetPID) " +
                 "current=\(response.springBoardPID) healthy=\(response.healthy) " +
-                "timeout=\(response.timedOut) error=\(response.error ?? "none")"
+                "timeout=\(response.timedOut) transportError=\(response.error?.isEmpty == false)"
         )
 
         guard response.targetPID == response.springBoardPID else {
@@ -310,7 +314,8 @@ final class IslandGalleryExecutor {
             manager.quarantineRemoteCall(reason: "SpringBoard restarted during Island Gallery verification")
             return failure(
                 en: "SpringBoard restarted during verification. The style was not reported as applied.",
-                es: "SpringBoard se reinició durante la verificación. El estilo no se marcó como aplicado."
+                es: "SpringBoard se reinició durante la verificación. El estilo no se marcó como aplicado.",
+                nativeResult: response.result
             )
         }
         guard response.healthy,
@@ -322,25 +327,29 @@ final class IslandGalleryExecutor {
             )
             return failure(
                 en: "The protected call channel became unhealthy. Fully close and reopen Eagle before retrying.",
-                es: "El canal protegido dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
+                es: "El canal protegido dejó de estar disponible. Cierra Eagle completamente y vuelve a abrirlo antes de reintentar.",
+                nativeResult: response.result
             )
         }
         if response.result == -29 {
             return failure(
                 en: "Island frame identity could not be configured. Nothing was changed.",
-                es: "No se pudo configurar la identidad de Island. No se cambió nada."
+                es: "No se pudo configurar la identidad de Island. No se cambió nada.",
+                nativeResult: response.result
             )
         }
         if response.result == -12 {
             return failure(
                 en: "The new Island could not be read back safely, so Eagle removed it and preserved the previous verified Island. You may retry without restarting.",
-                es: "No se pudo verificar la Island nueva, así que Eagle la eliminó y conservó la Island verificada anterior. Puedes reintentar sin reiniciar."
+                es: "No se pudo verificar la Island nueva, así que Eagle la eliminó y conservó la Island verificada anterior. Puedes reintentar sin reiniciar.",
+                nativeResult: response.result
             )
         }
         if [-2, -17, -20].contains(response.result) {
             return failure(
                 en: "SpringBoard did not expose the verified Island surface in its current state. Nothing was changed.",
-                es: "SpringBoard no expuso la superficie Island verificada en su estado actual. No se cambió nada."
+                es: "SpringBoard no expuso la superficie Island verificada en su estado actual. Nada cambió.",
+                nativeResult: response.result
             )
         }
         guard response.result >= 0 else {
@@ -350,7 +359,8 @@ final class IslandGalleryExecutor {
             )
             return failure(
                 en: "Native Apply returned unverified result \(response.result). Fully close and reopen Eagle before retrying.",
-                es: "Aplicar devolvió el resultado no verificado \(response.result). Cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
+                es: "Aplicar devolvió el resultado no verificado \(response.result). Cierra Eagle completamente y vuelve a abrirlo antes de reintentar.",
+                nativeResult: response.result
             )
         }
 
@@ -363,12 +373,23 @@ final class IslandGalleryExecutor {
             manager.quarantineRemoteCall(reason: "Island Gallery did not verify its requested host")
             return failure(
                 en: "SpringBoard returned without verifying Dynamic Island.",
-                es: "SpringBoard terminó sin verificar Dynamic Island."
+                es: "SpringBoard terminó sin verificar Dynamic Island.",
+                nativeResult: response.result
             )
         }
 
         if restoring {
             clearVerifiedIsland(springBoardPID: response.springBoardPID)
+            log("verified", "action=restore result=\(response.result) receipt=surface-readback")
+            if version.majorVersion == 26 {
+                return IslandGalleryApplyResult(
+                    succeeded: true,
+                    message: EagleLocalization.text(
+                        en: "SpringBoard reported Island restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                        es: "SpringBoard informó que restauró Island. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                    )
+                )
+            }
             return IslandGalleryApplyResult(
                 succeeded: true,
                 message: EagleLocalization.text(
@@ -378,7 +399,8 @@ final class IslandGalleryExecutor {
             )
         }
         guard let style else {
-            return failure(en: "No style was selected.", es: "No se seleccionó ningún estilo.")
+            return failure(en: "No style was selected.", es: "No se seleccionó ningún estilo.",
+                           nativeResult: response.result)
         }
         persistVerified(
             style: style,
@@ -387,6 +409,16 @@ final class IslandGalleryExecutor {
             customID: customID,
             shadowIntensity: Double(requestedShadowIntensity) / 100.0
         )
+        log("verified", "action=apply result=\(response.result) receipt=surface-readback")
+        if version.majorVersion == 26 {
+            return IslandGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(
+                    en: "SpringBoard reported the Island change. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                    es: "SpringBoard informó el cambio de Island. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                )
+            )
+        }
         let title = customID == nil
             ? (liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title)
             : EagleLocalization.text(en: "Custom media", es: "Archivo propio")
@@ -491,8 +523,17 @@ final class IslandGalleryExecutor {
         }
     }
 
-    private func failure(en: String, es: String) -> IslandGalleryApplyResult {
-        IslandGalleryApplyResult(
+    private func failure(en: String, es: String, nativeResult: Int32? = nil) -> IslandGalleryApplyResult {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let os = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        let build = String((eagleSystemBuild() ?? "unknown").prefix(24))
+        log(
+            "failure",
+            "surface=island ios=\(os) build=\(build) " +
+                "native=\(nativeResult.map { String($0) } ?? "not-invoked") " +
+                "verification=\(nativeResult == nil ? "not-run" : "failed")"
+        )
+        return IslandGalleryApplyResult(
             succeeded: false,
             message: EagleLocalization.text(en: en, es: es)
         )

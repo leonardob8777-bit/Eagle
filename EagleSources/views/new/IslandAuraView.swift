@@ -452,6 +452,21 @@ struct IslandAuraView: View {
                     "result=alive pid=\(targetPID) probe=\(probeResult) errno=\(probeError)"
                 )
             }
+            if version.majorVersion == 26 {
+                let currentPID = "SpringBoard".withCString { find_process_pid($0) }
+                guard process.pid > 0, process.pid == currentPID else {
+                    IslandAuraDiagnostics.log(
+                        "session.invalid",
+                        "reason=springboard-pid-changed target=\(process.pid) current=\(currentPID)"
+                    )
+                    self.mgr.quarantineRemoteCall(reason: "Island Aura SpringBoard PID changed before Apply")
+                    self.finish(stage: "session.invalid", message: EagleLocalization.text(
+                        en: "SpringBoard restarted before Island Aura. Reopen Eagle and Prepare again.",
+                        es: "SpringBoard se reinició antes de Island Aura. Abre Eagle de nuevo y vuelve a Preparar."
+                    ))
+                    return
+                }
+            }
 
             let redValue = Int32(max(0, min(255, Int((self.red * 255).rounded()))))
             let greenValue = Int32(max(0, min(255, Int((self.green * 255).rounded()))))
@@ -482,6 +497,10 @@ struct IslandAuraView: View {
                         )
                     } else {
                         IslandAuraDiagnostics.log("ui.failure", "result=\(result)")
+                        if version.majorVersion == 26 && (result == -18 || result == -24) {
+                            self.activeModeRaw = 0
+                            self.mgr.quarantineRemoteCall(reason: "Island Aura iOS 26 state could not be verified")
+                        }
                         self.notice = IslandAuraNotice(message: self.message(for: result))
                     }
                 }
@@ -523,6 +542,22 @@ struct IslandAuraView: View {
     }
 
     private func message(for result: Int32) -> String {
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            switch result {
+            case -17:
+                return EagleLocalization.text(
+                    en: "Tint has no verified iOS 26 Island target. The previous effect was left unchanged.",
+                    es: "Color no tiene un destino Island verificado en iOS 26. El efecto anterior no se modificó."
+                )
+            case -18, -24:
+                return EagleLocalization.text(
+                    en: "The iOS 26 Island state could not be verified. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying Restore.",
+                    es: "No se pudo verificar el estado de Island en iOS 26. Abre Compatibilidad para crear un reporte de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de intentar Restaurar."
+                )
+            default:
+                break
+            }
+        }
         switch result {
         case -5:
             return EagleLocalization.text(
@@ -583,6 +618,16 @@ struct IslandAuraView: View {
     }
 
     private func successMessage(for result: Int32, mode: Int) -> String {
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            return EagleLocalization.text(
+                en: mode == 0
+                    ? "SpringBoard reported Island Aura removal. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report."
+                    : "SpringBoard reported the Island Aura change. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                es: mode == 0
+                    ? "SpringBoard registró la eliminación de Island Aura. Comprueba el resultado visible en el dispositivo. Si difiere, abre Compatibilidad para crear un reporte de diagnóstico."
+                    : "SpringBoard registró el cambio de Island Aura. Comprueba el resultado visible en el dispositivo. Si difiere, abre Compatibilidad para crear un reporte de diagnóstico."
+            )
+        }
         if mode == 0 {
             return EagleLocalization.text(
                 en: "The custom aura was removed and the Dynamic Island is black again.",

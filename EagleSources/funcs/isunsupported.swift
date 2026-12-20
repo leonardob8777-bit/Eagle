@@ -30,6 +30,7 @@ enum EagleSupportReason: String, Equatable {
     case iphone16IOS185FieldRestart = "iphone17,3-ios18.5.field-restart"
     case iphone16IOS185KernelStageLab = "iphone17,3-ios18.5.kernel-stage-lab"
     case ios16Experimental = "ios16.experimental"
+    case ipados16Unverified = "ipados16.engine-unverified"
     case ios1672LimitedTesting = "ios16.7.2.tested-limited"
     case ios17Through1871 = "ios17.0-ios18.7.1.supported"
     case ios260Through2601 = "ios26.0-ios26.0.1.supported"
@@ -47,11 +48,9 @@ struct EagleSupportAssessment: Equatable {
     let reason: EagleSupportReason
 
     var allowsPrepare: Bool {
-        // "Possible" is a discovery label, not evidence that a public kernel
-        // attempt is safe. The exact A18 lab route is intentionally one-shot;
-        // unverified iOS 16 tuples remain visible but fail closed.
+        // iOS/iPadOS 16 on eligible hardware is a manual experimental attempt.
+        // The exact A18 kernel-stage lab remains separate from full Prepare.
         if reason == .iphone16IOS185KernelStageLab { return true }
-        if reason == .ios16Experimental { return false }
         return status.allowsPrepare
     }
 
@@ -69,8 +68,12 @@ struct EagleSupportAssessment: Equatable {
                 : "This private build probes only the kernel stage on iPhone 16 with iOS 18.5; it does not open the sandbox or enable the full flow."
         case .ios16Experimental:
             return spanish
-                ? "Esta versión de iOS 16 todavía no tiene una combinación de dispositivo y compilación validada. Preparar está bloqueado para evitar reinicios."
-                : "This iOS 16 release does not yet have a validated device/build combination. Prepare is blocked to prevent restarts."
+                ? "iOS 16 es experimental en este iPhone. Puedes intentar Preparar y enviar un reporte si falla; el dispositivo podría reiniciarse."
+                : "iOS 16 is experimental on this iPhone. You can try Prepare and send a report if it fails; the device may restart."
+        case .ipados16Unverified:
+            return spanish
+                ? "iPadOS 16 es experimental en este iPad. Puedes intentar Preparar y enviar un reporte si falla; el dispositivo podría reiniciarse."
+                : "iPadOS 16 is experimental on this iPad. You can try Prepare and send a report if it fails; the device may restart."
         case .ios1672LimitedTesting:
             return spanish
                 ? "iOS 16.7.2 fue probado, pero todavía necesita pruebas en más dispositivos."
@@ -81,8 +84,8 @@ struct EagleSupportAssessment: Equatable {
                 : "This release is inside the supported iOS 17.0 through iOS 18.7.1 range."
         case .ios260Through2601:
             return spanish
-                ? "Preparar acceso está admitido en iOS 26.0 y 26.0.1 para hardware compatible. Los efectos Island, Dock y Aura siguen bloqueados hasta validación física."
-                : "Prepare access is admitted on iOS 26.0 and 26.0.1 for eligible hardware. Island, Dock and Aura effects remain blocked until physical validation."
+                ? "Preparar está admitido en iOS 26.0 y 26.0.1 para hardware compatible. Puedes intentar Dock, Island y Aura si SpringBoard expone el host esperado; comprueba el resultado visible y Restaurar en el dispositivo."
+                : "Prepare is admitted on iOS 26.0 and 26.0.1 for eligible hardware. You can try Dock, Island and Aura when SpringBoard exposes the expected host; check the visible result and Restore on the device."
         case .belowIOS16:
             return spanish
                 ? "Las versiones anteriores a iOS 16 no son compatibles."
@@ -262,10 +265,10 @@ func eagleSupportAssessment(
         return EagleSupportAssessment(status: .unsupported, reason: .belowIOS16)
 
     case 16:
-        // The 16.7.2 report belongs to an iPhone. No iPadOS 16 route has been
-        // validated for Eagle, so do not promote that one-device exception.
+        // The 16.7.2 tested report belongs to an iPhone. iPadOS 16 remains
+        // Possible, with the same manual engine attempt and no tested claim.
         if machine.hasPrefix("iPad") {
-            return EagleSupportAssessment(status: .possible, reason: .ios16Experimental)
+            return EagleSupportAssessment(status: .possible, reason: .ipados16Unverified)
         }
         if version.minorVersion == 7, version.patchVersion == 2 {
             return EagleSupportAssessment(

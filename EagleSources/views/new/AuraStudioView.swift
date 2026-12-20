@@ -1130,7 +1130,7 @@ struct AuraStudioView: View {
             requestedProfileMode: requestedProfileMode,
             requestedFlags: requestedFlags,
             requestedTarget: requestedTarget,
-            majorVersion: version.majorVersion,
+            version: version,
             displayIsZoomed: display.isDisplayZoomed
         ) else { return }
 
@@ -1588,7 +1588,19 @@ struct AuraStudioView: View {
         motionDegraded: Bool,
         appliedMode: AuraStudioMode?
     ) -> String {
-        resultFeedback.successMessage(
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            if restoring {
+                return EagleLocalization.text(
+                    en: "SpringBoard reported Aura restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                    es: "SpringBoard informó que restauró Aura. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                )
+            }
+            return EagleLocalization.text(
+                en: "SpringBoard reported the Aura change. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                es: "SpringBoard informó el cambio de Aura. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+            )
+        }
+        return resultFeedback.successMessage(
             appliedFlags: appliedFlags,
             requestedFlags: requestedFlags,
             restoring: restoring,
@@ -1598,7 +1610,14 @@ struct AuraStudioView: View {
     }
 
     private func message(for result: Int32) -> String {
-        resultFeedback.message(for: result)
+        if result == -24,
+           ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            return EagleLocalization.text(
+                en: "SpringBoard could not verify the previous Aura after a failed change. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying.",
+                es: "SpringBoard no pudo verificar el Aura anterior después de un cambio fallido. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
+            )
+        }
+        return resultFeedback.message(for: result)
     }
 
     private func names(for flags: UInt32) -> [String] {

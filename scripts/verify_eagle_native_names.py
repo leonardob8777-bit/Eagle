@@ -53,6 +53,15 @@ REVIEWED_SBX_PROBES = {
 # its observed AST bit; the four injection and seven clear paths are unchanged.
 REVIEWED_REMOTE_CALL_SHA256 = "5be3f363640f7bee98a703ce222c893b5a6538b9be9c7f2de47372973e64d8d2"
 REVIEWED_REMOTE_CALL_QUARANTINE_SHA256 = "ef0fc4cff5a0e47919099bd8c9afa821426c795dc9634c867989efcf7049eb97"
+IOS16_PAC_PREFLIGHT = """    // Match the later iOS route: reject a launch context that cannot sign
+    // arm64e pointers before creating exception ports or touching EXC_GUARD.
+    // A successful preflight does not guarantee later remote PAC operations.
+    if (is_pac_supported() && !pacsignworks()) {
+        self.lastError = @"iOS16 RemoteCall needs an arm64e/PAC-capable launch context.";
+        return -1;
+    }
+
+"""
 OLD_THREAD_LIST_RELEASE = "    self.threadList = [NSMutableArray new];\n    _trojanMem = 0;"
 QUARANTINED_THREAD_LIST_RELEASE = """    // A quarantined exception port may still refer to one of these threads.
     // Keep their identities with the retained session as evidence; any later
@@ -109,17 +118,26 @@ def verify_sources(root):
                 "if (![self.remoteCall remoteRead:", "free(buf);",
             )), "Remote string length/read gate changed"
             expected = expected.replace(original_getter, bounded_getter, 1)
-            # Revert only this reviewed quarantine cut and require the prior
-            # whole-file pin as well as the new whole-file pin. A new digest
-            # alone would hide unrelated changes in this sensitive method.
-            assert actual.count(QUARANTINED_THREAD_LIST_RELEASE) == 1
-            previous = actual.replace(
+            # The iOS 16 PAC preflight is an exact, early-only cut. Remove
+            # only that reviewed addition before comparing the prior pinned
+            # whole file, so other RemoteCall changes still fail this gate.
+            assert actual.count(IOS16_PAC_PREFLIGHT) == 1
+            ios16_initializer = declaration(
+                actual,
+                "- (int)initRemoteCallForProcessIOS16:(const char *)process useMigFilterBypass:(BOOL)useMigFilterBypass {",
+            )
+            assert ios16_initializer.index(IOS16_PAC_PREFLIGHT) < ios16_initializer.index(
+                "mach_port_t firstExceptionPort = createexcport();"
+            )
+            without_preflight = actual.replace(IOS16_PAC_PREFLIGHT, "", 1)
+            assert sha256(without_preflight.encode()).hexdigest() == REVIEWED_REMOTE_CALL_QUARANTINE_SHA256, \
+                f"RemoteCall changed beyond reviewed iOS16 PAC preflight: {path}"
+            assert without_preflight.count(QUARANTINED_THREAD_LIST_RELEASE) == 1
+            previous = without_preflight.replace(
                 QUARANTINED_THREAD_LIST_RELEASE, OLD_THREAD_LIST_RELEASE, 1
             )
             assert sha256(previous.encode()).hexdigest() == REVIEWED_REMOTE_CALL_SHA256, \
                 f"RemoteCall changed beyond the reviewed thread-list retention: {path}"
-            assert sha256(actual.encode()).hexdigest() == REVIEWED_REMOTE_CALL_QUARANTINE_SHA256, \
-                f"Reviewed RemoteCall quarantine cut changed: {path}"
             teardown = declaration(actual, "- (int)destroyRemoteCall {")
             assert teardown.index("BOOL retainExceptionPorts =") < teardown.index(
                 QUARANTINED_THREAD_LIST_RELEASE

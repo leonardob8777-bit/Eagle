@@ -8,8 +8,8 @@ struct EaglePrepareReportButton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(EagleLocalization.text(
-                en: "If Prepare fails or the iPhone restarts, create and share this report.",
-                es: "Si Preparar falla o el iPhone se reinicia, crea y comparte este reporte."
+                en: "If Prepare or Apply fails, or the device restarts, create and share this report.",
+                es: "Si Preparar o Aplicar falla, o el dispositivo se reinicia, crea y comparte este reporte."
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -18,7 +18,7 @@ struct EaglePrepareReportButton: View {
             if let url = diagnostics.reportURL {
                 ShareLink(item: url) {
                     Label(
-                        EagleLocalization.text(en: "Share Prepare Report", es: "Compartir reporte de preparación"),
+                        EagleLocalization.text(en: "Share Diagnostic Report", es: "Compartir reporte de diagnóstico"),
                         systemImage: "square.and.arrow.up"
                     )
                     .frame(maxWidth: .infinity)
@@ -29,14 +29,14 @@ struct EaglePrepareReportButton: View {
                 .disabled(diagnostics.isCreatingReport)
 
                 createReportButton(EagleLocalization.text(
-                    en: "Create New Prepare Report",
-                    es: "Crear nuevo reporte de preparación"
+                    en: "Create New Diagnostic Report",
+                    es: "Crear nuevo reporte de diagnóstico"
                 ))
                 .buttonStyle(.bordered)
             } else {
                 createReportButton(EagleLocalization.text(
-                    en: "Create Prepare Report",
-                    es: "Crear reporte de preparación"
+                    en: "Create Diagnostic Report",
+                    es: "Crear reporte de diagnóstico"
                 ))
                 .buttonStyle(.borderedProminent)
             }

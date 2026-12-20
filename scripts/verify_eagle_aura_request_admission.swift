@@ -150,10 +150,10 @@ extension Host {
         var scenarios = 0, effects = 0, admitted = 0
         func compare(_ operation: AuraStudioOperation, _ flags: UInt32, _ target: AuraStudioTarget?,
                      _ version: Int, _ zoom: Bool, _ bits: Int, _ spanish: Bool,
-                     _ selection: [AuraStudioTarget]) {
+                     _ selection: [AuraStudioTarget], minor: Int = 0, patch: Int = 1) {
             old.context.configure(bits, spanish, selection)
             owned.context.configure(bits, spanish, selection)
-            let os = OperatingSystemVersion(majorVersion: version, minorVersion: 0, patchVersion: 1)
+            let os = OperatingSystemVersion(majorVersion: version, minorVersion: minor, patchVersion: patch)
             World.context = old.context
             let a = old.evaluate(operation, "TEST0001", operation.nativeMode,
                 operation.requestedProfileMode, flags, target, os, Display(isDisplayZoomed: zoom))
@@ -242,7 +242,13 @@ extension Host {
         precondition(owned.context.gateAcquired && owned.context.finishMessage == nil)
         precondition(!owned.context.events.contains { $0.hasPrefix("policy.") })
         compare(.apply(.glow), 32, .dock, 26, false, 0, false, [.dock])
-        precondition(owned.context.finishMessage?.contains("iOS 17 and 18") == true)
+        precondition(owned.context.gateAcquired && owned.context.finishMessage == nil)
+        compare(.apply(.glow), 32, .dock, 26, false, 0, false, [.dock], minor: 0, patch: 2)
+        precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
+        compare(.apply(.glow), 32, .dock, 26, false, 0, false, [.dock], minor: 1, patch: 0)
+        precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
+        compare(.apply(.glow), 32, .dock, 18, false, 0, false, [.dock], minor: 7, patch: 2)
+        precondition(owned.context.finishMessage?.contains("no admitted Aura Studio renderer") == true)
         // Reusing a host cannot bypass the shared gate between acceptance and UI begin.
         for context in [old.context, owned.context] { context.configure(0, false, [.dock]) }
         let os = OperatingSystemVersion(majorVersion: 18, minorVersion: 0, patchVersion: 0)

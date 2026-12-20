@@ -29,7 +29,7 @@ struct EagleAuraStudioRequestAdmission {
         requestedProfileMode: EagleAuraStudioMode,
         requestedFlags: UInt32,
         requestedTarget: EagleAuraStudioTarget?,
-        majorVersion: Int,
+        version: OperatingSystemVersion,
         displayIsZoomed: Bool
     ) -> EagleAuraStudioTarget? {
         // The camera aperture is fixed hardware, while Display Zoom changes
@@ -77,16 +77,16 @@ struct EagleAuraStudioRequestAdmission {
             ))
             return nil
         }
-        guard majorVersion == 17 || majorVersion == 18 else {
+        guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
             finish(localizedText(
-                "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.",
-                "Aura Studio utiliza actualmente las superficies verificadas de SpringBoard en iOS 17 y 18."
+                "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
+                "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."
             ))
             return nil
         }
         guard operation.isRemoving ||
                 mode != EagleAuraStudioMode.tint.rawValue ||
-                majorVersion == 18 else {
+                version.majorVersion == 18 else {
             finish(errorMessage(-17))
             return nil
         }

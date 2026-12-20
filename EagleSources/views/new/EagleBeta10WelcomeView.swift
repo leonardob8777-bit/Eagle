@@ -483,8 +483,8 @@ struct EagleBeta10WelcomeView: View {
     private var compatibilityCard: some View {
         welcomeCard {
             Text(EagleLocalization.text(
-                en: "This update does not add support for new iOS versions. Check your device in Access → Compatibility.",
-                es: "Esta actualización no añade soporte para nuevas versiones de iOS. Consulta tu dispositivo en Acceso → Compatibilidad."
+                en: "Prepare is available on the engine's admitted versions. Each effect checks its own target; verify Apply and Restore on your device. See Access → Compatibility.",
+                es: "Preparar está disponible en las versiones admitidas por el motor. Cada efecto comprueba su propio destino; verifica Aplicar y Restaurar en el dispositivo. Consulta Acceso → Compatibilidad."
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)

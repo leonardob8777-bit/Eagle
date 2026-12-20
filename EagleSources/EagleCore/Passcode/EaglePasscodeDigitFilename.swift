@@ -9,7 +9,7 @@ nonisolated enum EaglePasscodeDigitFilename {
 
         // TelephonyUI's "2" is a format marker, not the displayed digit.
         // Resolve this format before searching generic numeric separators.
-        for value in 0...9 where name.contains("other-2-\(value)--dark") {
+        for value in 0...9 where name.contains("other-2-\(value)--") {
             return String(value)
         }
         for value in 0...9 {

@@ -76,7 +76,7 @@ SIGNATURE = """func admit(
         requestedProfileMode: EagleAuraStudioMode,
         requestedFlags: UInt32,
         requestedTarget: EagleAuraStudioTarget?,
-        majorVersion: Int,
+        version: OperatingSystemVersion,
         displayIsZoomed: Bool
     ) -> EagleAuraStudioTarget? {"""
 
@@ -111,7 +111,6 @@ def expected_core():
         ("!islandCompatibility.canAttemptLiveIslandAura", "!islandCanAttempt()", 1),
         ("islandHardwareUnavailableMessage", "islandUnavailableMessage()", 1),
         ("!isdebugged()", "!debuggerAttached()", 1),
-        ("version.majorVersion", "majorVersion", 3),
         ("AuraStudioMode.tint", "EagleAuraStudioMode.tint", 1),
         ("message(for: -17)", "errorMessage(-17)", 1),
         ("mgr.dsready", "accessReady()", 1),
@@ -126,6 +125,19 @@ def expected_core():
     for before, after, count in substitutions:
         assert source.count(before) == count, (before, source.count(before), count)
         source = source.replace(before, after)
+    source = replace_once(
+        source,
+        '''guard version.majorVersion == 17 || version.majorVersion == 18 else {
+            finish(localizedText(
+                "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.",
+                "Aura Studio utiliza actualmente las superficies verificadas de SpringBoard en iOS 17 y 18."
+            ))''',
+        '''guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+            finish(localizedText(
+                "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
+                "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."
+            ))''',
+    )
     return PREFIX + SIGNATURE + "\n" + source + "\n        return operationTarget\n    }\n}\n"
 
 
@@ -139,6 +151,8 @@ def verify_texts(view, core):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
+    live_view = (repo / app_source_path("views/new/AuraStudioView.swift")).read_text()
+    assert "            version: version,\n            displayIsZoomed: display.isDisplayZoomed" in live_view
     view = read_aura_view(repo)
     core = (repo / CORE).read_text()
     verify_texts(view, core)
@@ -153,7 +167,7 @@ def main():
         (0, "displayIsZoomed: display.isDisplayZoomed", "displayIsZoomed: false"),
         (1, "!localSafetyBlocked(), !remoteSafetyLocked()", "!remoteSafetyLocked(), !localSafetyBlocked()"),
         (1, "!operationInProgress(), beginGate()", "beginGate(), !operationInProgress()"),
-        (1, "majorVersion == 17 || majorVersion == 18", "majorVersion >= 17"),
+        (1, "EagleSpringBoardEffectIdentity.supportsRenderer(version)", "version.majorVersion >= 17"),
         (1, "requestedFlags.nonzeroBitCount == 1", "requestedFlags.nonzeroBitCount > 0"),
         (1, "operationTarget == readSelectedTarget()", "operationTarget == .island"),
         (1, "return operationTarget", "return .island"),
@@ -174,6 +188,19 @@ def main():
         _ requestedTarget: AuraStudioTarget?, _ version: OperatingSystemVersion,
         _ display: Display) -> AuraStudioTarget? {"""
     reference = original().replace("            return\n", "            return nil\n")
+    reference = replace_once(
+        reference,
+        '''guard version.majorVersion == 17 || version.majorVersion == 18 else {
+            finish(message: LaraL10n.text(
+                en: "Aura Studio currently targets the verified iOS 17 and 18 SpringBoard surfaces.",
+                es: "Aura Studio utiliza actualmente las superficies verificadas de SpringBoard en iOS 17 y 18."
+            ))''',
+        '''guard EagleSpringBoardEffectIdentity.supportsRenderer(version) else {
+            finish(message: LaraL10n.text(
+                en: "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
+                es: "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."
+            ))''',
+    )
     fixture = (repo / "scripts/verify_eagle_aura_request_admission.swift").read_text()
     import verify_eagle_aura_request_preparation as preparation
     request_signature = signature.replace("func evaluate(", "func request(").replace(
@@ -181,8 +208,10 @@ def main():
     fixture += "\n@MainActor struct PublicHost: Host { let context: Context\n" + signature + "\n" + reference + "\n        return operationTarget\n    }\n"
     fixture += request_signature + "\n" + reference + "\n" + preparation.original() + "\n" + preparation.RETURN + "\n}\n}\n"
     fixture += "\n@MainActor struct OwnedHost: Host { let context: Context\n" + CONTROLLER.replace("private var ", "var ") + "\n" + signature + "\n"
-    fixture += "return requestAdmission.admit(operation: operation, operationID: operationID, mode: mode, requestedProfileMode: requestedProfileMode, requestedFlags: requestedFlags, requestedTarget: requestedTarget, majorVersion: version.majorVersion, displayIsZoomed: display.isDisplayZoomed)\n}\n"
-    fixture += request_signature + "\n" + BRIDGE.replace("else { return }", "else { return nil }") + "\n" + preparation.BRIDGE + "\n" + preparation.RETURN + "\n}\n}\n"
+    fixture += "return requestAdmission.admit(operation: operation, operationID: operationID, mode: mode, requestedProfileMode: requestedProfileMode, requestedFlags: requestedFlags, requestedTarget: requestedTarget, version: version, displayIsZoomed: display.isDisplayZoomed)\n}\n"
+    fixture += request_signature + "\n" + BRIDGE.replace(
+        "else { return }", "else { return nil }"
+    ).replace("majorVersion: version.majorVersion", "version: version") + "\n" + preparation.BRIDGE + "\n" + preparation.RETURN + "\n}\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-admission-") as temporary:
         source = Path(temporary) / "Fixture.swift"
         source.write_text(fixture)
@@ -192,6 +221,7 @@ def main():
                 "xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                 "-warnings-as-errors", "-parse-as-library", *flags,
                 str(repo / CORE), str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")),
+                str(repo / app_source_path("EagleCore/Features/EagleSpringBoardEffectIdentity.swift")),
                 str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")),
                 str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioOperationPlan.swift")),
                 str(repo / preparation.CORE),

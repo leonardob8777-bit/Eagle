@@ -65,7 +65,10 @@ struct EagleCompatibilityCenterView: View {
                     color: .blue
                 )
 
-                Text(support.message(spanish: EagleLocalization.language == .spanish))
+                Text(EagleLocalization.text(
+                    en: support.message(spanish: false),
+                    es: support.message(spanish: true)
+                ))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -128,6 +131,12 @@ struct EagleCompatibilityCenterView: View {
                         en: "Each feature checks its own requirements. Applying and restoring need separate device tests.",
                         es: "Cada función comprueba sus requisitos. La aplicación y la restauración se prueban por separado en el dispositivo."
                     ))
+                    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+                        Text(EagleLocalization.text(
+                            en: "On iOS 26, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.",
+                            es: "En iOS 26, una respuesta de SpringBoard no confirma el resultado visible. Comprueba Aplicar y Restaurar en el dispositivo y comparte un reporte de diagnóstico si fallan."
+                        ))
+                    }
                     Text(EagleLocalization.text(
                         en: "Kamui and worse_query are wallpaper experiments with device testing pending.",
                         es: "Kamui y worse_query son experimentos de fondos pendientes de prueba en dispositivo."
@@ -284,7 +293,7 @@ struct EagleCompatibilityCenterView: View {
         case .checksRequired:
             return EagleLocalization.text(en: "Checked when applying", es: "Se comprueba al aplicar")
         case .unsupportedOS:
-            return EagleLocalization.text(en: "Requires iOS 17 or 18", es: "Requiere iOS 17 o 18")
+            return EagleLocalization.text(en: "Renderer unavailable on this iOS", es: "El motor visual no está disponible en este iOS")
         case .islandUnavailable:
             return EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
         case .experimental:

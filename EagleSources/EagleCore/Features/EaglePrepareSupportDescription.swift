@@ -1,7 +1,8 @@
 import Foundation
 
 /// A report label for Prepare admission. Product status and permission to run
-/// Prepare differ for unverified iOS 16 tuples and the private kernel-stage lab.
+/// Prepare differ for the private kernel-stage lab. Eligible iPhone/iPad
+/// iOS 16 tuples remain Possible and can be tried manually.
 enum EaglePrepareSupportDescription {
     static func text(_ support: EagleSupportAssessment, simulator: Bool) -> String {
         if simulator { return "unavailable [simulator]" }

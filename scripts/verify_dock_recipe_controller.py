@@ -32,6 +32,15 @@ final class UIApplication {
 }
 final class Logger { func log(_ value: String) {}; func flushToDisk() {} }
 let globallogger = Logger()
+enum EagleSupportReason { case ios16Experimental, ios260Through2601, ios26After2601, iphone16IOS185KernelStageLab }
+struct EagleSupportAssessment {
+    let allowsPrepare: Bool
+    let reason: EagleSupportReason
+}
+enum SupportState {
+    static var assessment = EagleSupportAssessment(allowsPrepare: true, reason: .ios260Through2601)
+}
+func eagleSupportAssessment() -> EagleSupportAssessment { SupportState.assessment }
 struct EagleDockRecipes {
     static let systemDirectory = URL(fileURLWithPath: "/unused")
     enum State { case original, hidden, mixed }
@@ -67,6 +76,10 @@ tests = r'''
         let controller = EagleDockBackgroundController.shared
         let scenario = CommandLine.arguments[1]
         switch scenario {
+        case "ios16": SupportState.assessment = .init(allowsPrepare: true, reason: .ios16Experimental)
+        case "ios26": SupportState.assessment = .init(allowsPrepare: true, reason: .ios260Through2601)
+        case "ios261": SupportState.assessment = .init(allowsPrepare: false, reason: .ios26After2601)
+        case "kernel-only": SupportState.assessment = .init(allowsPrepare: true, reason: .iphone16IOS185KernelStageLab)
         case "fresh": mgr.vfsready = false
         case "init-failed": mgr.vfsready = false; mgr.initSucceeds = false
         case "write-failed": mgr.writeSucceeds = false
@@ -78,7 +91,7 @@ tests = r'''
         default: break
         }
         let result = await controller.setHidden(true)
-        let success = ["fresh", "repeat"].contains(scenario)
+        let success = ["fresh", "repeat", "ios16", "ios26"].contains(scenario)
         precondition(result.succeeded == success && result.offersRespring == success)
         precondition(!mgr.fileopinprogress && app.assertions == 0)
         if success {
@@ -97,5 +110,6 @@ with tempfile.TemporaryDirectory(prefix="eagle-recipe-controller-") as tmp:
     code.write_text(stub + controller + tests)
     binary = tmp / "check"
     subprocess.run(["swiftc", "-swift-version", "5", "-parse-as-library", str(code), "-o", str(binary)], check=True)
-    for scenario in ["fresh", "repeat", "init-failed", "write-failed", "background", "cancel-prepare", "busy"]:
+    for scenario in ["fresh", "repeat", "ios16", "ios26", "ios261", "kernel-only",
+                     "init-failed", "write-failed", "background", "cancel-prepare", "busy"]:
         subprocess.run([str(binary), scenario], check=True)

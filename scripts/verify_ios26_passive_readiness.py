@@ -42,7 +42,7 @@ let ios26 = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersi
 let manager = EagleAccessManager()
 let initial = EagleSupportSnapshot.runtimeText(manager: manager, version: ios26, simulator: false)
 precondition(initial.contains("Prepare stage: not attempted in this app session"))
-precondition(initial.contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
+precondition(initial.contains("Dock/Island effect: version admitted; effect not checked"))
 precondition(initial.contains("SpringBoard session ready (app flag): false"))
 manager.dsattempted = true
 manager.dsfailed = true
@@ -69,7 +69,7 @@ precondition(prepared.contains("Kernel offset data present (app flag): true"))
 precondition(prepared.contains("Sandbox ready (app flag): true"))
 precondition(prepared.contains("SpringBoard session ready (app flag): true"))
 precondition(prepared.contains("Remote call safety locked: true"))
-precondition(prepared.contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
+precondition(prepared.contains("Dock/Island effect: version admitted; effect not checked"))
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios18, simulator: false)
     .contains("Dock/Island effect: version admitted; effect not checked"))
 precondition(EagleSupportSnapshot.runtimeText(manager: manager, version: ios18, simulator: true)

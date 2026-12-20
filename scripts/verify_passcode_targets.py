@@ -44,7 +44,37 @@ import Foundation
         precondition(targets["0"] == [cache.appendingPathComponent("0.png").path])
         precondition(targets["1"] == [cache.appendingPathComponent("nested/other-2-1--dark.PNG").path])
         precondition(targets["2"] == [cache.appendingPathComponent("nested/2.png").path])
-        print("PASS: missing cache, empty cache, nested PNG digits and ignored extensions")
+        precondition(EaglePasscodeDigitFilename.digit(in: "other-2-3--light.png") == "3")
+
+        let newer = root.appendingPathComponent("TelephonyUI-16")
+        try FileManager.default.createDirectory(at: newer, withIntermediateDirectories: true)
+        let png = Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])
+        for variant in ["dark", "light"] {
+            for digit in 0...9 {
+                try png.write(to: newer.appendingPathComponent("other-2-\(digit)--\(variant).png"))
+            }
+        }
+        precondition(EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
+                     "two complete variants should be admitted")
+        let missingDigit = newer.appendingPathComponent("other-2-9--light.png")
+        try FileManager.default.removeItem(at: missingDigit)
+        precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
+                     "partial variant must fail before writes")
+        try png.write(to: missingDigit)
+        let badImage = newer.appendingPathComponent("other-2-7--dark.png")
+        try Data(repeating: 0, count: 12).write(to: badImage)
+        precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
+                     "invalid PNG header must fail")
+        try png.write(to: badImage)
+        let linkedDirectory = root.appendingPathComponent("TelephonyUI-18")
+        try FileManager.default.createSymbolicLink(at: linkedDirectory, withDestinationURL: newer)
+        precondition(!EaglePasscodeTargets.isCompleteCandidate(at: linkedDirectory.path),
+                     "linked candidate root must fail")
+        let link = newer.appendingPathComponent("linked.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: badImage)
+        precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
+                     "a linked entry must not be followed")
+        print("PASS: legacy target discovery and complete bounded newer-cache variants")
     }
 }
 '''

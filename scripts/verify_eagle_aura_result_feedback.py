@@ -15,6 +15,27 @@ ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 MARKERS = ["private func successMessage(", "private func message(for result:", "private func names(for flags:"]
 BRIDGES = ["private func successMessage(\n        appliedFlags: UInt32,\n        requestedFlags: UInt32,\n        restoring: Bool,\n        motionDegraded: Bool,\n        appliedMode: AuraStudioMode?\n    ) -> String {\n        resultFeedback.successMessage(\n            appliedFlags: appliedFlags,\n            requestedFlags: requestedFlags,\n            restoring: restoring,\n            motionDegraded: motionDegraded,\n            appliedMode: appliedMode\n        )\n    }","private func message(for result: Int32) -> String {\n        resultFeedback.message(for: result)\n    }","private func names(for flags: UInt32) -> [String] {\n        resultFeedback.names(for: flags)\n    }"]
+IOS26_SUCCESS_GUARD = '''        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            if restoring {
+                return EagleLocalization.text(
+                    en: "SpringBoard reported Aura restoration. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                    es: "SpringBoard informó que restauró Aura. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+                )
+            }
+            return EagleLocalization.text(
+                en: "SpringBoard reported the Aura change. Check the visible result on your device. If it differs, open Compatibility to create a diagnostic report.",
+                es: "SpringBoard informó el cambio de Aura. Comprueba el resultado visible en tu dispositivo. Si es distinto, abre Compatibilidad para crear un informe de diagnóstico."
+            )
+        }
+'''
+IOS26_UNVERIFIED_MESSAGE = '''        if result == -24,
+           ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+            return EagleLocalization.text(
+                en: "SpringBoard could not verify the previous Aura after a failed change. Open Compatibility to create a diagnostic report, then fully close and reopen Eagle before retrying.",
+                es: "SpringBoard no pudo verificar el Aura anterior después de un cambio fallido. Abre Compatibilidad para crear un informe de diagnóstico, cierra Eagle completamente y vuelve a abrirlo antes de reintentar."
+            )
+        }
+'''
 CONTROLLER = "private var resultFeedback: EagleAuraStudioResultFeedback {\n        EagleAuraStudioResultFeedback(\n            islandFlag: Flag.island,\n            screenFlag: Flag.screen,\n            batteryFlag: Flag.battery,\n            dockFlag: Flag.dock,\n            lockFlag: Flag.lock,\n            modeTitle: { $0.title },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        )\n    }"
 PREFIX = "import Foundation\n\n/// Result wording only. Native verification and result classification remain at the caller.\n@MainActor\nstruct EagleAuraStudioResultFeedback {\n    let islandFlag: UInt32\n    let screenFlag: UInt32\n    let batteryFlag: UInt32\n    let dockFlag: UInt32\n    let lockFlag: UInt32\n    let modeTitle: (EagleAuraStudioMode) -> String\n    let localizedText: (String, String) -> String\n\n    "
 SUBSTITUTIONS = [["private func","func",3],["AuraStudioMode","EagleAuraStudioMode",1],["appliedMode.title","modeTitle(appliedMode)",1],["Flag.island","islandFlag",1],["Flag.screen","screenFlag",1],["Flag.battery","batteryFlag",1],["Flag.dock","dockFlag",1],["Flag.lock","lockFlag",1],["LaraL10n.text(","localizedText(",35],["en: \"","\"",35],["es: \"","\"",35]]
@@ -107,6 +128,18 @@ def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    # Project only the exact new iOS 26 admission and receipt wording onto
+    # the historical extraction fixture. All other UI/native code must still
+    # match the pinned public and adapter baselines below.
+    source = replace_once(
+        source,
+        "            version: version,\n            displayIsZoomed: display.isDisplayZoomed",
+        "            majorVersion: version.majorVersion,\n            displayIsZoomed: display.isDisplayZoomed",
+    )
+    source = replace_once(source, IOS26_SUCCESS_GUARD, "")
+    source = replace_once(source, IOS26_UNVERIFIED_MESSAGE, "")
+    source = replace_once(source, "        return resultFeedback.successMessage(\n", "        resultFeedback.successMessage(\n")
+    source = replace_once(source, "        return resultFeedback.message(for: result)\n", "        resultFeedback.message(for: result)\n")
     baseline = subprocess.check_output(["git", "show", f"{ACCESS_BASELINE}:{VIEW}"], cwd=repo, text=True)
     source = restore_access_boundary(source, (repo / ACCESS).read_text(), baseline)
     return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")

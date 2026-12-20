@@ -28,23 +28,59 @@ import Foundation
         precondition(EaglePasscodeTelephonyCache.versions.map { "/var/mobile/Library/Caches/" + $0 } == expected)
         var checked: [String] = []
         var logged: [String] = []
+        var fallbackCalled = false
         let chosen = EaglePasscodeTelephonyCache.resolve(
             directoryExists: { path in
                 checked.append(path)
                 return path == expected[2] || path == expected[4]
             },
+            newerCache: { fallbackCalled = true; return "/test/Caches/TelephonyUI-16" },
             record: { logged.append($0) }
         )
         precondition(chosen == expected[2] && checked == Array(expected.prefix(3)))
+        precondition(!fallbackCalled, "legacy cache must retain priority")
         precondition(logged == ["TelephonyUI cache: " + expected[2]])
         checked.removeAll()
         logged.removeAll()
         precondition(EaglePasscodeTelephonyCache.resolve(
             directoryExists: { path in checked.append(path); return false },
+            newerCache: { nil },
             record: { logged.append($0) }
         ) == nil)
         precondition(checked == expected && logged.isEmpty)
-        print("PASS: cache version priority, early stop, missing directory and exact logging")
+        let root = "/test/Caches"
+        let newer = EaglePasscodeTelephonyCache.newerCandidatePaths(at: root) { _ in
+            ["TelephonyUI-16", "TelephonyUI-17", "TelephonyUI-016", "TelephonyUI-256", "other"]
+        }
+        precondition(newer == [root + "/TelephonyUI-256", root + "/TelephonyUI-17", root + "/TelephonyUI-16"])
+        precondition(EaglePasscodeTelephonyCache.newerCandidatePaths(at: root) { _ in
+            (16...80).map { "TelephonyUI-\($0)" }
+        }.isEmpty, "more than 64 candidates must fail closed, not truncate arbitrarily")
+        precondition(EaglePasscodeTelephonyCache.newerCandidatePaths(at: root) { _ in
+            Array(repeating: "other", count: 1_025)
+        }.isEmpty, "oversized directory listing must fail closed")
+        let selected = EaglePasscodeTelephonyCache.uniqueNewerCache(
+            at: root,
+            listNames: { _ in ["TelephonyUI-16", "TelephonyUI-17"] },
+            directoryExists: { _ in true },
+            isComplete: { $0 == root + "/TelephonyUI-17" }
+        )
+        precondition(selected == root + "/TelephonyUI-17")
+        precondition(EaglePasscodeTelephonyCache.uniqueNewerCache(
+            at: root,
+            listNames: { _ in ["TelephonyUI-16", "TelephonyUI-17"] },
+            directoryExists: { _ in true },
+            isComplete: { _ in true }
+        ) == nil, "ambiguous complete caches must not be chosen")
+        checked.removeAll(); logged.removeAll()
+        let selectedFallback = EaglePasscodeTelephonyCache.resolve(
+            directoryExists: { path in checked.append(path); return false },
+            newerCache: { selected },
+            record: { logged.append($0) }
+        )
+        precondition(selectedFallback == selected && checked == expected)
+        precondition(logged == ["TelephonyUI cache: " + selected! + " [complete candidate]"])
+        print("PASS: legacy priority, bounded numeric discovery, unique validated fallback and exact logging")
     }
 }
 '''
@@ -56,6 +92,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-cache-") as directory:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeDigitFilename.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeTargets.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeTelephonyCache.swift")),
         str(source), "-o", str(binary),
     ], check=True)
