@@ -135,6 +135,15 @@ pero el modelo (cree 15 Pro Max o 14 Pro Max), la build exacta de iOS y el IPA
 no están confirmados. Este resultado se registra aparte del efecto visible de
 cada función.
 
+**Aclaración del 20 de diciembre:** el usuario identificó el equipo como un
+iPhone 16 Pro, aportó el IPA de prueba 1.0.7 (102) y precisó que también
+funcionaron Apply y otras funciones. El
+[registro actualizado](experiments/eagle-device-feedback-ios26-prepare-20261215.md)
+contiene la huella del IPA. El archivo es distinto de las builds 102 y 103 de
+integración; faltan la build exacta de iOS y las funciones y restauraciones
+observadas. Los límites del renderer de Dock/Island/Aura de esta rama siguen
+en iOS 17/18 hasta reconciliar ese reporte con cada ejecutor.
+
 El aviso de «Ocultar Island» en iOS 26 distingue ahora el valor de la
 preferencia verificado por Eagle del efecto visible tras respring y reinicio.
 Restore informa que el ajuste está desactivado, tanto si la clave está ausente
