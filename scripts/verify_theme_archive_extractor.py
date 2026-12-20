@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Exercise current theme ZIP extraction without a historical Lara checkout.
 
-Ordinary fixtures cover stored/deflated entries, metadata and traversal skips,
+Ordinary fixtures cover stored/deflated entries, repeated and dot separators,
+metadata and traversal skips,
 CRC and write failures, and three deliberate extractor regressions. The
 preexisting-destination-symlink contract is strict by default; use
 --skip-symlink-contract only to characterize the other rules before its fix.
@@ -137,6 +138,8 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
                     "/digits/0.png": Data("zero".utf8),
                     "/digits/1.jpg": Data("one".utf8),
                     "/digits/2.jpeg": Data("two".utf8),
+                    "/digits/3.png": Data("three".utf8),
+                    "/digits/4.png": Data("four".utf8),
                     "/empty": Data()
                 ], "Valid archive wrote missing, metadata, or traversal entries: " + name)
                 precondition(messages.contains("skip path traversal: ../escape.png"))
@@ -162,7 +165,7 @@ nonisolated func snapshot(_ root: URL) throws -> [String: Data] {
             precondition(!fm.fileExists(atPath: base.appendingPathComponent("escape.png").path))
             precondition(!fm.fileExists(atPath: base.appendingPathComponent("escape2.png").path))
         }
-        print("PASS: stored/deflated entries, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP")
+        print("PASS: stored/deflated entries, repeated/dot separators, last duplicate wins, metadata/traversal skips, CRC/write stop and malformed ZIP")
     }
 }
 '''
@@ -195,9 +198,12 @@ with tempfile.TemporaryDirectory(prefix="eagle-theme-archive-") as directory:
     for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=compression) as output:
+            # URL-based imports accepted these relative separators. Keep that
+            # valid behavior while directory-FD extraction rejects symlinks.
             for path, data in [
                 ("digits/", b""), ("digits/0.png", b"zero"),
                 ("digits/1.jpg", b"one"), ("digits\\2.jpeg", b"two"),
+                ("digits//3.png", b"three"), ("digits/./4.png", b"four"),
                 ("empty", b""), ("__MACOSX/3.png", b"metadata"),
                 ("digits/.DS_Store", b"metadata"), ("digits/._4.png", b"metadata"),
                 ("../escape.png", b"escape"), ("..\\escape2.png", b"escape"),
