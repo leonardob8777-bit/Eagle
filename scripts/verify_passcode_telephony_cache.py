@@ -5,19 +5,11 @@ import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
+from eagle_passcode_cache_wiring_contract import verify_screen_wiring
 
 root = Path(__file__).resolve().parents[1]
-screen_path = "lara/views/tweaks/passcode/PasscodeView.swift"
-old = subprocess.check_output(["git", "show", f"c24e634:{screen_path}"], cwd=root, text=True)
-options = old[old.index("    let telephonyOptions = ["):old.index("    let passcodeKeys:")]
-resolver = old[old.index("    func resolveTelephonyBasePath()"):old.index("    func restoreTheme()")]
-assert '"TelephonyUI-15"' in options and '"TelephonyUI-8"' in options
-assert 'FileManager.default.fileExists(' in resolver and 'isDir.boolValue' in resolver
-expected = old.replace(options, "").replace(resolver, "")
-expected = expected.replace("resolveTelephonyBasePath()", "EaglePasscodeTelephonyCache.resolve(record: access.record)")
-assert expected == subprocess.check_output(
-    ["git", "show", f"c790e48:{screen_path}"], cwd=root, text=True
-)
+screen_path = app_source_path("views/tweaks/passcode/PasscodeView.swift")
+verify_screen_wiring((root / screen_path).read_text())
 
 runner = r'''
 import Foundation
@@ -98,4 +90,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-cache-") as directory:
         str(source), "-o", str(binary),
     ], check=True)
     subprocess.run([str(binary)], check=True, timeout=20)
-print("PASS: apply and restore call sites preserve prior screen behavior")
+print("PASS: current Apply and Restore screen call sites use the same bounded cache resolver")
