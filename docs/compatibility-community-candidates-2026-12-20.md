@@ -219,3 +219,41 @@ salidas extraídas de producción en 158 casos con sanitizadores y conservó
 el dueño ante limpieza no verificada. Ninguno demuestra una respuesta Mach
 segura en un iPhone ni supera las puertas estrictas; ambos permanecen fuera
 de producción.
+
+### Seguridad de archivos, medios y mensajes de Restore
+
+Una prueba host reprodujo que un archivo de tema podía escribirse fuera del
+destino si ya había un enlace simbólico en el padre, la raíz, una carpeta
+interna o el archivo final. La extracción de temas ahora parte del directorio
+temporal propio y recorre los componentes mediante descriptores sin seguir
+enlaces; publica cada archivo dentro del padre abierto. Los cuatro casos
+maliciosos pasaron tras el cambio, al igual que ZIPs válidos, entradas
+repetidas, separadores repetidos o `.` inocuos, fallos CRC, límites de tamaño
+e importaciones Icon/Passcode. La escritura temporal se cierra con resultado
+comprobado antes de publicar el archivo. La
+[evidencia del extractor](experiments/eagle-theme-archive-symlink-gate-2026-12-20.md)
+separa el fallo original de la corrección. Se retiró el listado diagnóstico
+final que reabría el destino por ruta.
+
+La extracción `.tendies` también mostró desvío con enlaces preexistentes. Su
+escritura ahora usa directorios abiertos y conserva el streaming, CRC y los
+límites de memoria/entradas. Pasaron los ensayos de raíz, carpeta y archivo,
+128 MiB de streaming, 4096/4097 entradas, metadatos, instalador y ruta
+explícita. La [evidencia Tendies](experiments/eagle-tendies-anchored-extraction-2026-12-20.md)
+no habilita la mutación PosterBoard pausada ni demuestra selección/Restore
+físicos.
+
+Fotos y videos importados, y los paquetes temporales de fotogramas, se
+guardan ahora en carpetas propias dentro de tmp. Las pruebas reprodujeron
+que los barridos limitados de la carpeta temporal compartida podían dejar
+borradores antiguos detrás de cientos de archivos ajenos. Pasaron foto/GIF,
+video, frames Dock/Island, eliminación y limpieza tras fallos. Los borradores
+planos de versiones anteriores siguen con limpieza limitada y pueden
+persistir hasta que iOS vacíe tmp; esto no afecta la biblioteca guardada.
+Véanse las [pruebas de importación](experiments/eagle-custom-media-draft-isolation-2026-12-20.md)
+y de [fotogramas](experiments/eagle-frame-draft-isolation-2026-12-20.md).
+
+Aura Studio Restore indica ahora que cubre solo el aura elegida; Battery Aura
+Restore informa el número de vistas procesadas y pide comprobar sus colores.
+Las llamadas nativas permanecen iguales. Estas correcciones evitan anunciar
+una apariencia original que Eagle no ha releído ni comprobado visiblemente.

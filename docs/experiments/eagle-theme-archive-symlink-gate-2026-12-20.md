@@ -85,3 +85,14 @@ following entry. Caller cleanup and a physical import/Restore remain separate.
 The optional `--extractor-source` path lets this branch test a candidate fix
 in another worktree without editing its production source. The gate also
 checks that a rejected parent link creates **no directory** through it.
+
+## Compatibility review after containment
+
+A separate comparison found that the first descriptor-walk implementation
+skipped harmless ZIP names such as `digits//3.png` and `digits/./4.png`, which
+the previous extractor accepted. The current walk collapses empty and `.`
+components while still rejecting absolute paths, `..`, control characters
+and symlink redirection. The stored and deflated fixtures now require both
+names to appear at their normalized destinations. The temporary file's close
+result is also checked before `renameat` publishes it. These host checks do
+not replace physical Icon/Passcode import testing.
