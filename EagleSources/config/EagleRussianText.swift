@@ -35,6 +35,7 @@ nonisolated enum EagleRussianText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], russian: "Запрос на восстановление {0} завершился без ошибки. Удаление этого дескриптора и видимый эффект на обоях не подтверждены."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], russian: "SpringBoard зарегистрировал {0} для Dynamic Island. Проверьте видимый результат и восстановление на устройстве."),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], russian: "SpringBoard зарегистрировал {0} для Dock. Проверьте видимый результат и восстановление на устройстве."),
         Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], russian: "Обои могут быть установлены, но Eagle не смог проверить запись восстановления. {0}"),
@@ -126,6 +127,8 @@ nonisolated enum EagleRussianText {
     ]
 
     private static let table: [String: String] = [
+        "Access before": "Доступ до",
+        "Access after": "Доступ после",
         "Check wallpaper recovery status": "Проверить состояние восстановления обоев",
         "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "«Создать» может отправить объект по сохранённому ID PosterBoard, но Eagle не сможет проверить или восстановить его. После добавления проверьте «Обои». Импорт и восстановление Галереи через App Group приостановлены.",
         "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "«Создать» не может использовать сохранённый ID PosterBoard здесь. Галерея может показать диагностику App Group, но импорт и восстановление приостановлены.",

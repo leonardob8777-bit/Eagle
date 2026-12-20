@@ -57,6 +57,7 @@ nonisolated enum EagleChineseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], chinese: "对 {0} 的恢复请求已返回，未报错。尚未确认该描述符是否已移除，也未确认壁纸的可见效果。"),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], chinese: "SpringBoard 已记录灵动岛的{0}。请在设备上检查可见效果并尝试恢复。"),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], chinese: "SpringBoard 已记录程序坞的{0}。请在设备上检查可见效果并尝试恢复。"),
         Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], chinese: "壁纸可能已安装，但 Eagle 无法验证其恢复记录。{0}"),
@@ -148,6 +149,8 @@ nonisolated enum EagleChineseText {
     ]
 
     private static let table: [String: String] = [
+        "Access before": "访问前",
+        "Access after": "访问后",
         "Check wallpaper recovery status": "查看壁纸恢复状态",
         "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "“创建”可使用已保存的 PosterBoard ID 发送项目，但 Eagle 无法验证或恢复。添加后请在“壁纸”中检查。图库通过 App Group 执行的导入和恢复已暂停。",
         "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "“创建”无法在这里使用已保存的 PosterBoard ID。图库仍可显示 App Group 诊断，但导入和恢复已暂停。",

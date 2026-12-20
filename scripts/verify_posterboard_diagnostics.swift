@@ -1,9 +1,5 @@
 import Foundation
 
-nonisolated enum EagleLocalization {
-    static func text(en: String, es: String) -> String { en }
-}
-
 @MainActor final class FixtureLogger {
     func log(_ message: String) {}
 }
@@ -68,6 +64,13 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
 
 @main struct Checks {
     @MainActor static func main() async {
+        EagleLocalization.chineseText = EagleChineseText.translate
+        EagleLocalization.russianText = EagleRussianText.translate
+        EagleLocalization.vietnameseText = EagleVietnameseText.translate
+        UserDefaults.standard.setVolatileDomain(
+            [EagleLanguage.storageKey: EagleLanguage.english.rawValue],
+            forName: UserDefaults.argumentDomain
+        )
         var logs: [String] = []
         let service = EaglePosterBoardDiagnosticService(record: { logs.append($0) })
         let readOnly = RecordingAccess()
@@ -106,10 +109,36 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
                 precondition(result == "Access denied")
             default:
                 precondition(engine.snapshot() == ["diagnose:signed", "verify", "restore:/receipt/item", "verify"])
-                precondition(result == "Removed item. Before: verified. After: verified.")
+                precondition(result == "Restore request for item returned without error. The exact descriptor removal and visible wallpaper effect are unverified. Access before: verified. Access after: verified.")
             }
             precondition(logs.count == 2)
         }
+        let languageChecks: [(EagleLanguage, String, String, String)] = [
+            (.english, "are unverified", "Access before", "Access after"),
+            (.spanish, "No se han comprobado", "Acceso antes", "Acceso después"),
+            (.chinese, "尚未确认", "访问前", "访问后"),
+            (.russian, "не подтверждены", "Доступ до", "Доступ после"),
+            (.vietnamese, "Chưa xác minh", "Truy cập trước", "Truy cập sau")
+        ]
+        for (language, uncertainty, beforeLabel, afterLabel) in languageChecks {
+            UserDefaults.standard.setVolatileDomain(
+                [EagleLanguage.storageKey: language.rawValue],
+                forName: UserDefaults.argumentDomain
+            )
+            precondition(EagleLocalization.language == language)
+            logs = []
+            let engine = RecordingAccess()
+            let message = await service.restore(
+                engine: engine, destination: destination, method: "signed"
+            )
+            precondition(engine.snapshot() == ["diagnose:signed", "verify", "restore:/receipt/item", "verify"])
+            precondition(message.contains("item") && message.contains(uncertainty))
+            precondition(message.contains("\(beforeLabel): verified."))
+            precondition(message.contains("\(afterLabel): verified."))
+            precondition(!message.hasPrefix("Removed "))
+            precondition(logs.last == "(posterboard restore) \(message)")
+        }
+        UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
         for adapter in ["kamui", "worse_query"] {
             logs = []
             let paused = RecordingAccess(identifier: adapter)
@@ -120,6 +149,6 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
             precondition(pauseMessage == EagleWallpaperError.experimentalRestorePaused.localizedDescription)
             precondition(logs.last == "(posterboard restore) paused=YES engine=\(adapter)")
         }
-        print("PASS: read-only diagnosis, explicit verification, selective restore order and failure propagation")
+        print("PASS: diagnosis, selective restore order, honest five-language success report and failure propagation")
     }
 }

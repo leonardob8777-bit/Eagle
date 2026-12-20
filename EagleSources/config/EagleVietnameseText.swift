@@ -35,6 +35,7 @@ nonisolated enum EagleVietnameseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], vietnamese: "Yêu cầu khôi phục {0} đã trả về mà không báo lỗi. Chưa xác minh việc gỡ đúng bộ mô tả này hoặc hiệu ứng hiển thị trên hình nền."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], vietnamese: "SpringBoard đã ghi nhận {0} cho Dynamic Island. Hãy kiểm tra kết quả hiển thị và Khôi phục trên thiết bị."),
         Template(english: ["SpringBoard reported Dock ", ". Check the visible result and Restore on your device."], vietnamese: "SpringBoard đã ghi nhận {0} cho Dock. Hãy kiểm tra kết quả hiển thị và Khôi phục trên thiết bị."),
         Template(english: ["The wallpaper may be installed, but Eagle could not verify its recovery record. ", ""], vietnamese: "Hình nền có thể đã được cài đặt, nhưng Eagle không thể xác minh bản ghi khôi phục. {0}"),
@@ -126,6 +127,8 @@ nonisolated enum EagleVietnameseText {
     ]
 
     private static let table: [String: String] = [
+        "Access before": "Truy cập trước",
+        "Access after": "Truy cập sau",
         "Check wallpaper recovery status": "Kiểm tra trạng thái khôi phục hình nền",
         "Create can send using a saved PosterBoard ID, but Eagle cannot verify or restore this item. Check Wallpapers after adding. Gallery's App Group import and Restore are paused.": "Tạo có thể gửi mục bằng ID PosterBoard đã lưu nhưng Eagle không thể xác minh hoặc khôi phục mục đó. Hãy kiểm tra trong Hình nền sau khi thêm. Việc nhập và Khôi phục của Thư viện qua App Group đã tạm dừng.",
         "Create cannot use a saved PosterBoard ID here. Gallery can show App Group diagnosis, but its import and Restore are paused.": "Tạo không thể dùng ID PosterBoard đã lưu ở đây. Thư viện vẫn có thể hiển thị chẩn đoán App Group, nhưng việc nhập và Khôi phục đã tạm dừng.",

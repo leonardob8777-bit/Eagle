@@ -45,7 +45,13 @@ struct EaglePosterBoardDiagnosticService {
                 let before = try engine.verifyAccess()
                 try engine.restoreDescriptor(at: destination)
                 let after = try engine.verifyAccess()
-                return "Removed \(destination.lastPathComponent). Before: \(before.detail). After: \(after.detail)."
+                let status = EagleLocalization.text(
+                    en: "Restore request for \(destination.lastPathComponent) returned without error. The exact descriptor removal and visible wallpaper effect are unverified.",
+                    es: "La solicitud de restauración de \(destination.lastPathComponent) terminó sin error. No se han comprobado la eliminación de ese descriptor ni el efecto visible en el fondo."
+                )
+                let beforeLabel = EagleLocalization.text(en: "Access before", es: "Acceso antes")
+                let afterLabel = EagleLocalization.text(en: "Access after", es: "Acceso después")
+                return "\(status) \(beforeLabel): \(before.detail). \(afterLabel): \(after.detail)."
             }.value
             record("(posterboard restore) \(result)")
             return result
