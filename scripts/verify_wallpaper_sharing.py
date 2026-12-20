@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-share-") as directory:
     try:
         if owned_device:
             run("xcrun", "simctl", "boot", device)
-            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
+            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=300)
         print(run("xcrun", "simctl", "spawn", device, str(binary)), flush=True)
     finally:
         if owned_device:

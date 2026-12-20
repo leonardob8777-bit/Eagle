@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallpaper-builder-") as directory
     try:
         if not shared_device:
             run("xcrun", "simctl", "boot", device)
-            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=180)
+            run("xcrun", "simctl", "bootstatus", device, "-b", timeout=300)
         # A fresh iOS 26 Simulator can spend over a minute initializing Metal
         # for the first AVAssetWriter frame, before this fixture reaches Eagle.
         print(run("xcrun", "simctl", "spawn", device, str(binary), timeout=180), flush=True)

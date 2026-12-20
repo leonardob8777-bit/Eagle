@@ -86,7 +86,8 @@ assert "case .possible:\n            return support.allowsPrepare" in center
 assert "support.allowsPrepare && !island.isSimulator" in center
 assert "prepareAllowed: prepareAllowedOnDevice" in center
 assert "effectsReady: !simulator && accessManager.dsready" in center
-assert "sandboxReady: !simulator && accessManager.sbxready" in center
+assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
+assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
 assert "canAttemptWallpaperInstallation: !simulator" in center
 assert "if island.isSimulator {\n            return EagleLocalization.text(en: \"Prepare unavailable\"" in center
 assert "prepareAllowedOnDevice ? \"checkmark.shield.fill\"" in center

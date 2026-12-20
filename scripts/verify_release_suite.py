@@ -30,8 +30,14 @@ def check(path):
     log = OUT / (path.stem + '.log')
     with log.open('w') as stream:
         try:
+            # A fresh iOS 26.5 simulator can spend over three minutes in data
+            # migration before UIKit tests start. Keep the product assertions
+            # unchanged while allowing those two cold-boot fixtures to finish.
+            timeout = 660 if path.name in {
+                'verify_wallpaper_builder.py', 'verify_wallpaper_sharing.py'
+            } else 360
             result = subprocess.run([sys.executable, str(path)], cwd=ROOT,
-                                    stdout=stream, stderr=subprocess.STDOUT, timeout=360)
+                                    stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
             status = 'passed' if result.returncode == 0 else 'failed'
         except subprocess.TimeoutExpired:
             status = 'timeout'
