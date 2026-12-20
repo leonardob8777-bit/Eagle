@@ -59,7 +59,7 @@ struct CardThemeGalleryView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     preview
 
-                    if showPrepare && !access.sandboxReady && !preparingRestore {
+                    if showPrepare && !access.canMutate && !preparingRestore {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(EagleLocalization.text(
                                 en: "Eagle needs to prepare this iPhone before it can change a Wallet card. Your theme stays selected.",
@@ -123,7 +123,7 @@ struct CardThemeGalleryView: View {
 
                     if hasOriginalBackup {
                         Button(role: .destructive) {
-                            if access.sandboxReady {
+                            if access.canMutate {
                                 dismiss()
                                 onRestoreOriginal()
                             } else {
@@ -133,7 +133,7 @@ struct CardThemeGalleryView: View {
                                 }
                             }
                         } label: {
-                            Label(access.sandboxReady
+                            Label(access.canMutate
                                   ? EagleLocalization.text(en: "Restore original card design", es: "Restaurar diseño original")
                                   : EagleLocalization.text(en: "Prepare to restore original card", es: "Prepara para restaurar la tarjeta original"),
                                   systemImage: "arrow.uturn.backward")
@@ -141,7 +141,7 @@ struct CardThemeGalleryView: View {
                         }
                         .buttonStyle(.bordered)
                         .padding(.top, 8)
-                        if showPrepare && preparingRestore && !access.sandboxReady {
+                        if showPrepare && preparingRestore && !access.canMutate {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(EagleLocalization.text(
                                     en: "Eagle needs Prepare before it can restore this Wallet card.",
@@ -166,9 +166,9 @@ struct CardThemeGalleryView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 // While the Prepare panel is on screen it carries its own button.
-                if let selectedTheme, access.sandboxReady || !showPrepare {
+                if let selectedTheme, access.canMutate || !showPrepare {
                     Button {
-                        if access.sandboxReady {
+                        if access.canMutate {
                             dismiss()
                             onApply(selectedTheme)
                         } else {
@@ -178,7 +178,7 @@ struct CardThemeGalleryView: View {
                             }
                         }
                     } label: {
-                        Text(access.sandboxReady
+                        Text(access.canMutate
                              ? EagleLocalization.text(en: "Apply design", es: "Aplicar diseño")
                              : EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone"))
                             .frame(maxWidth: .infinity)
@@ -214,7 +214,7 @@ struct CardThemeGalleryView: View {
                 if selectedThemeID == nil, let initialThemeID, EagleWalletTheme.contains(initialThemeID) {
                     selectedThemeID = initialThemeID
                     // Opened by tapping a theme without Prepare: ask for it right away.
-                    showPrepare = !access.sandboxReady
+                    showPrepare = !access.canMutate
                 }
             }
         }

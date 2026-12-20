@@ -60,6 +60,7 @@ struct CardView: View {
     private struct cardrow: View {
         let card: carditem
         let ending: String?
+        let canMutate: Bool
         let onreplace: (carditem, replaceoption) -> Void
         let onrestore: (carditem) -> Void
         let oneditnum: (carditem) -> Void
@@ -104,6 +105,7 @@ struct CardView: View {
                             .overlay { Circle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
                     }
                     .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
+                    .disabled(!canMutate)
                 }
                 .padding(.horizontal, 4)
 
@@ -137,6 +139,7 @@ struct CardView: View {
                         .frame(height: 50)
                 }
                 .buttonStyle(CardProminentButtonStyle())
+                .disabled(!canMutate)
             }
         }
     }
@@ -185,7 +188,7 @@ struct CardView: View {
                     }
                 )
 
-                if !access.sandboxReady {
+                if !access.canMutate {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(EagleLocalization.text(
                             en: "Preview any theme now. Applying one to a Wallet card needs Prepare first.",
@@ -196,7 +199,9 @@ struct CardView: View {
                         .eagleBackdropText()
                         EagleAccessView(compact: true)
                     }
-                } else if working {
+                }
+
+                if access.canDiscover && working {
                     HStack(spacing: 12) {
                         EagleMarkSpinner(size: 20, color: .secondary)
                         Text(EagleLocalization.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
@@ -204,7 +209,7 @@ struct CardView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 120)
                     .eagleHeaderCard()
-                } else if cards.isEmpty {
+                } else if access.canDiscover && cards.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: cardScanStatus == .unreadable ? "lock.slash" : "creditcard")
                             .font(.system(size: 30, weight: .medium))
@@ -224,12 +229,14 @@ struct CardView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .eagleHeaderCard()
-                } else {
+                } else if access.canDiscover {
                     ForEach(cards) { card in
                         cardrow(
                             card: card,
                             ending: readcardnum(for: card).flatMap { $0.isEmpty ? nil : $0 },
+                            canMutate: access.canMutate,
                             onreplace: { card, option in
+                                guard access.canMutate else { return }
                                 pendingcard = card
                                 imageRequestID = UUID()
                                 switch option {
@@ -240,10 +247,12 @@ struct CardView: View {
                                 }
                             },
                             onrestore: { card in
+                                guard access.canMutate else { return }
                                 pendingrestorecard = card
                                 restoreimg(card: card)
                             },
                             oneditnum: { card in
+                                guard access.canMutate else { return }
                                 pendingnumcard = card
                                 currentcardnum = readcardnum(for: card) ?? ""
                                 cardnuminput = currentcardnum
@@ -284,7 +293,7 @@ struct CardView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .disabled(working || !access.sandboxReady)
+                .disabled(working || !access.canDiscover)
                 .accessibilityLabel(EagleLocalization.text(en: "Search for cards", es: "Buscar tarjetas"))
             }
         }
@@ -400,7 +409,7 @@ struct CardView: View {
                 activeRequestID: imageRequestID,
                 selected: pendingcard,
                 current: cards,
-                sandboxReady: access.sandboxReady
+                sandboxReady: access.canMutate
             )
             guard admission != .stale else { return }
             let card = pendingcard
@@ -429,11 +438,11 @@ struct CardView: View {
             }
         }
         .onAppear {
-            if access.sandboxReady {
+            if access.canDiscover {
                 refresh()
             }
         }
-        .onChange(of: access.sandboxReady) { ready in
+        .onChange(of: access.canDiscover) { ready in
             if ready {
                 refresh()
             } else {
@@ -450,11 +459,22 @@ struct CardView: View {
                 showCardChooser = false
             }
         }
+        .onChange(of: access.canMutate) { ready in
+            if !ready {
+                imageRequestID = nil
+                pendingcard = nil
+                pendingnumcard = nil
+                pendingrestorecard = nil
+                themeAwaitingCard = nil
+                showCardChooser = false
+                shownumbereditor = false
+            }
+        }
     }
 
     private func canMutateCard(_ card: carditem) -> Bool {
         guard EagleWalletCardMutationAdmission.allows(
-            selected: card, current: cards, sandboxReady: access.sandboxReady
+            selected: card, current: cards, sandboxReady: access.canMutate
         ) else {
             promptforrespring = false
             status = EagleLocalization.text(
@@ -467,7 +487,7 @@ struct CardView: View {
     }
 
     private func refresh() {
-        guard !working, access.sandboxReady else { return }
+        guard !working, access.canDiscover else { return }
         let requestID = UUID()
         cardScanID = requestID
         working = true
@@ -476,7 +496,7 @@ struct CardView: View {
             DispatchQueue.main.async {
                 guard EagleWalletCardScanAdmission.accepts(
                     receivedRequestID: requestID, activeRequestID: self.cardScanID,
-                    sandboxReady: self.access.sandboxReady
+                    sandboxReady: self.access.canDiscover
                 ) else {
                     if self.cardScanID == requestID { self.working = false }
                     return
@@ -505,7 +525,7 @@ struct CardView: View {
     }
 
     private func applyThemeToChosenCard(_ theme: EagleWalletTheme) {
-        guard access.sandboxReady else {
+        guard access.canMutate else {
             themeAwaitingCard = nil
             status = EagleLocalization.text(
                 en: "Card access changed. Search for cards again before applying.",
@@ -535,7 +555,7 @@ struct CardView: View {
 
     private func presentPendingThemeIfReady() {
         guard let theme = themeAwaitingCard, !working else { return }
-        if access.sandboxReady && cards.count > 1 {
+        if access.canMutate && cards.count > 1 {
             showCardChooser = true
         } else {
             applyThemeToChosenCard(theme)
@@ -543,7 +563,7 @@ struct CardView: View {
     }
 
     private func updateActiveThemes() {
-        guard access.sandboxReady else { activeThemeIDs = []; return }
+        guard access.canDiscover else { activeThemeIDs = []; return }
         activeThemeIDs = Set(cards.compactMap { card in
             themeSelection.activeThemeID(
                 for: card,

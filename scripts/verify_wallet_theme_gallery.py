@@ -82,7 +82,7 @@ extension View {
 }
 final class EagleWalletCardAccess: ObservableObject {
     static let live = EagleWalletCardAccess()
-    var sandboxReady = false
+    var canMutate = false
 }
 struct EagleApplyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }

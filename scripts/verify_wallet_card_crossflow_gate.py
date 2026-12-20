@@ -51,16 +51,18 @@ for method, writer in (
 view_access = declaration(card_source, "private func canMutateCard(")
 assert "EagleWalletCardMutationAdmission.allows(" in view_access
 scan = declaration(card_source, "private func refresh(")
-assert "guard !working, access.sandboxReady else { return }" in scan
+assert "guard !working, access.canDiscover else { return }" in scan
 assert "EagleWalletCardScanAdmission.accepts(" in scan
+assert "sandboxReady: self.access.canDiscover" in scan
 assert "self.cards = result.cards" in scan.split("EagleWalletCardScanAdmission.accepts(", 1)[1]
-assert "cardScanID = UUID()" in card_source.split(".onChange(of: access.sandboxReady)", 1)[1]
+assert "cardScanID = UUID()" in card_source.split(".onChange(of: access.canDiscover)", 1)[1]
+assert "sandboxReady: access.canMutate" in view_access
 
 gallery = (ROOT / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()
 restore = gallery.split("if hasOriginalBackup {", 1)[1].split(".buttonStyle(.bordered)", 1)[0]
-assert restore.index("if access.sandboxReady") < restore.index("onRestoreOriginal()")
+assert restore.index("if access.canMutate") < restore.index("onRestoreOriginal()")
 assert "preparingRestore = true" in restore
-assert "if showPrepare && preparingRestore && !access.sandboxReady" in gallery
+assert "if showPrepare && preparingRestore && !access.canMutate" in gallery
 
 style_cases = (
     ("func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil)", "card: selection.cardPack != nil"),

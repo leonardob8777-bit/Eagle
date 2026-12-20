@@ -12,8 +12,10 @@ struct EaglePasscodeFileAccess {
     let read: (_ path: String, _ maximumSize: Int) -> Data?
     let write: (_ path: String, _ data: Data) -> EaglePasscodeWriteResult
 
-    static let live = EaglePasscodeFileAccess(
-        read: { path, maximumSize in
+    /// Bind both file operations to the same prepared DarkSword session. An
+    /// additional provider must supply its own complete read/write boundary.
+    static func darkSword(manager: EagleAccessManager) -> EaglePasscodeFileAccess {
+        EaglePasscodeFileAccess(read: { path, maximumSize in
             guard maximumSize > 0 else { return nil }
             if let attributes = try? FileManager.default.attributesOfItem(atPath: path),
                let size = (attributes[.size] as? NSNumber)?.int64Value {
@@ -23,14 +25,14 @@ struct EaglePasscodeFileAccess {
                     return data
                 }
             }
-            let size = EagleAccessManager.shared.vfssize(path: path)
+            let size = manager.vfssize(path: path)
             guard size > 0, size <= Int64(maximumSize),
-                  let data = EagleAccessManager.shared.vfsread(path: path, maxSize: maximumSize),
+                  let data = manager.vfsread(path: path, maxSize: maximumSize),
                   data.count == Int(size) else { return nil }
             return data
         },
         write: { path, data in
-            let result = EagleAccessManager.shared.overwriteFile(
+            let result = manager.overwriteFile(
                 target: path,
                 data: data
             )
@@ -38,6 +40,8 @@ struct EaglePasscodeFileAccess {
                 ok: result.ok,
                 message: result.message
             )
-        }
-    )
+        })
+    }
+
+    static let live = darkSword(manager: .shared)
 }

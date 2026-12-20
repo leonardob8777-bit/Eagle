@@ -88,9 +88,23 @@ import Combine
 import Foundation
 
 final class EagleAccessManager: ObservableObject {
+    static let shared = EagleAccessManager()
     @Published var sbxready = false
     var messages: [String] = []
+    var file = Data("first".utf8)
+    var reads = 0
+    var writes = 0
     func logmsg(_ value: String) { messages.append(value) }
+    func vfssize(path: String) -> Int64 { Int64(file.count) }
+    func vfsread(path: String, maxSize: Int) -> Data? {
+        reads += 1
+        return file
+    }
+    func overwriteFile(target: String, data: Data) -> (ok: Bool, message: String) {
+        writes += 1
+        file = data
+        return (true, "written")
+    }
 }
 
 @main struct Checks {
@@ -102,6 +116,12 @@ final class EagleAccessManager: ObservableObject {
         precondition(!access.isReady && manager.messages.isEmpty)
         manager.sbxready = true
         precondition(access.isReady)
+        let target = "/passcode-capability-unavailable-\(UUID().uuidString)"
+        precondition(access.fileAccess.read(target, 64) == Data("first".utf8))
+        precondition(manager.reads == 1 && other.reads == 0)
+        precondition(access.fileAccess.write(target, Data("second".utf8)).ok)
+        precondition(manager.writes == 1 && other.writes == 0)
+        precondition(access.fileAccess.read(target, 64) == Data("second".utf8))
         access.record("applied 5 -> /target")
         access.record("failed /other")
         precondition(manager.messages == ["applied 5 -> /target", "failed /other"])
@@ -120,6 +140,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-passcode-screen-access-') as dire
     subprocess.run([
         'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
         '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
+        str(root / app_source_path('EagleServices/Passcode/EaglePasscodeFileAccess.swift')),
         str(root / app_source_path('EagleServices/Passcode/EaglePasscodeScreenAccess.swift')),
         str(test), '-o', str(binary),
     ], check=True)

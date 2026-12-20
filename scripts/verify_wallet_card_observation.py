@@ -13,7 +13,10 @@ assert "@ObservedObject private var access = EagleWalletCardAccess.live" in curr
 assert "private var fileAccess: EagleWalletCardFileAccess { access.files }" in current
 assert "EagleAccessView(compact: true)" in current
 assert current.count("access.respring()") == 1
-assert ".onChange(of: access.sandboxReady)" in current
+assert ".onChange(of: access.canDiscover)" in current
+assert ".onChange(of: access.canMutate)" in current
+assert "guard !working, access.canDiscover else { return }" in current
+assert "selected: card, current: cards, sandboxReady: access.canMutate" in current
 require_no_manager_dependency(current)
 assert "mgr." not in current
 print("PASS: Wallet readiness observation and explicit-only respring", flush=True)
@@ -45,16 +48,37 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         let manager = EagleAccessManager()
         let other = EagleAccessManager()
         let access = EagleWalletCardAccess.legacy(manager: manager)
-        require(!access.sandboxReady && manager.restarts == 0 && manager.reads == 0 && manager.writes == 0,
+        require(!access.canDiscover && !access.canMutate && !access.sandboxReady &&
+                manager.restarts == 0 && manager.reads == 0 && manager.writes == 0,
                 "Construction has no native operation")
         require(access.objectWillChange === manager.objectWillChange,
                 "Eagle access forwards the exact existing observation publisher")
         require(access.files.readVFS(path: "/card", maximumSize: 10) == nil && manager.reads == 0,
                 "Unavailable VFS is not called")
         manager.sbxready = true
-        require(access.sandboxReady && manager.restarts == 0, "Readiness updates without restarting")
+        require(access.canDiscover && access.canMutate && access.sandboxReady && manager.restarts == 0,
+                "Legacy Prepare grants both Wallet capabilities without restarting")
         manager.sbxready = false
-        require(!access.sandboxReady, "Readiness can fall")
+        require(!access.canDiscover && !access.canMutate && !access.sandboxReady,
+                "Legacy readiness can fall for both Wallet capabilities")
+        var inventoryReady = true
+        var editingReady = false
+        let readOnly = EagleWalletCardAccess(
+            objectWillChange: other.objectWillChange,
+            files: .legacy(manager: other),
+            discoveryReadiness: { inventoryReady },
+            mutationReadiness: { editingReady },
+            restartInterface: { other.respring() }
+        )
+        require(readOnly.canDiscover && !readOnly.canMutate && !readOnly.sandboxReady,
+                "Inventory access must not enable Wallet mutations")
+        inventoryReady = false
+        editingReady = true
+        require(!readOnly.canDiscover && !readOnly.canMutate && !readOnly.sandboxReady,
+                "A write-only transport cannot mutate a card it cannot discover")
+        inventoryReady = true
+        require(readOnly.canDiscover && readOnly.canMutate && readOnly.sandboxReady,
+                "Mutation becomes available only when discovery and editing are both ready")
         manager.vfsready = true
         require(access.files.readVFS(path: "/card", maximumSize: 10) == Data([7]) && manager.reads == 1,
                 "File access uses the supplied manager")
