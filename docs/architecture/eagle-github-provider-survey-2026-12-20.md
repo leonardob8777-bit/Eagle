@@ -156,14 +156,15 @@ la capacidad de mutación de Wallet. Hoy ambas se alimentan del mismo Prepare
 DarkSword; esta separación evita que un futuro lector de Wallet aparezca como
 permiso para aplicar temas de Passcode, o viceversa.
 
-Card todavía llama `EagleWalletCardDiscovery()` directamente. Antes de
-registrar un lector alternativo, el escaneo, el lector de imágenes, la copia,
-la escritura y Restore deben pertenecer al **mismo proveedor y generación de
-sesión**. Un cambio de proveedor con `canDiscover == true` en ambos lados no
-dispararía hoy la invalidación basada en el booleano; se necesitará una
-identidad de generación que cancele escaneos y selectores pendientes. Estos
-son bloqueos de la futura integración, sin regresión para el único proveedor
-actual.
+Card toma ahora el lector de inventario y una identidad
+`{proveedor, generación}` del mismo acceso que entrega los archivos. La vista
+descarta escaneos, fotos pendientes y acciones de edición de una generación
+anterior aunque `canDiscover` y `canMutate` continúen en `true`; al renovarse
+la sesión, borra las filas y vuelve a buscar. El proveedor, lector y archivos
+son inmutables dentro de una instancia. Un proveedor nuevo necesitará crear
+su propio acceso completo y pasar las pruebas de copia, escritura, lectura
+final y Restore antes de activarse. No existe aún un selector de proveedores
+Wallet en producción.
 
 Estas fronteras son preparación **interna**, no una declaración de nuevo
 soporte por versión. El transporte AirTraffic y hotd0g permanecen fuera del

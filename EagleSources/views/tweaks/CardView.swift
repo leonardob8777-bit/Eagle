@@ -33,10 +33,12 @@ struct CardView: View {
     @State private var status: String?
     @State private var working = false
     @State private var cardScanID = UUID()
+    @State private var cardsProviderIdentity: EagleWalletCardProviderIdentity?
     @State private var showimgpicker = false
     @State private var showdocpicker = false
     @State private var pendingcard: carditem?
     @State private var imageRequestID: UUID?
+    @State private var imageProviderIdentity: EagleWalletCardProviderIdentity?
     @State private var pickedImage: CardPickedImage?
     @State private var shownumbereditor = false
     @State private var cardnuminput = ""
@@ -229,7 +231,7 @@ struct CardView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .eagleHeaderCard()
-                } else if access.canDiscover {
+                } else if access.admitsDiscovery(cardsProviderIdentity) {
                     ForEach(cards) { card in
                         cardrow(
                             card: card,
@@ -239,6 +241,7 @@ struct CardView: View {
                                 guard access.canMutate else { return }
                                 pendingcard = card
                                 imageRequestID = UUID()
+                                imageProviderIdentity = access.providerIdentity
                                 switch option {
                                 case .photos:
                                     showimgpicker = true
@@ -404,6 +407,13 @@ struct CardView: View {
         .onChange(of: pickedImage?.id) { _ in
             guard let received = pickedImage else { return }
             pickedImage = nil
+            guard access.admitsMutation(imageProviderIdentity),
+                  access.admitsMutation(cardsProviderIdentity) else {
+                pendingcard = nil
+                imageRequestID = nil
+                imageProviderIdentity = nil
+                return
+            }
             let admission = EagleWalletCardPickerAdmission.evaluate(
                 receivedRequestID: received.requestID,
                 activeRequestID: imageRequestID,
@@ -415,6 +425,7 @@ struct CardView: View {
             let card = pendingcard
             pendingcard = nil
             imageRequestID = nil
+            imageProviderIdentity = nil
             guard admission == .ready, let card else {
                 status = EagleLocalization.text(
                     en: "Card access changed. Search for cards again before applying.",
@@ -446,22 +457,17 @@ struct CardView: View {
             if ready {
                 refresh()
             } else {
-                // A previous scan or image picker must not revive a card target
-                // after Prepare has been lost.
-                cardScanID = UUID()
-                cards = []
-                cardScanStatus = .unknownLayout
-                activeThemeIDs = []
-                working = false
-                imageRequestID = nil
-                pendingcard = nil
-                themeAwaitingCard = nil
-                showCardChooser = false
+                invalidateCardContext()
             }
+        }
+        .onChange(of: access.providerIdentity) { _ in
+            invalidateCardContext()
+            if access.canDiscover { refresh() }
         }
         .onChange(of: access.canMutate) { ready in
             if !ready {
                 imageRequestID = nil
+                imageProviderIdentity = nil
                 pendingcard = nil
                 pendingnumcard = nil
                 pendingrestorecard = nil
@@ -472,8 +478,28 @@ struct CardView: View {
         }
     }
 
+    private func invalidateCardContext() {
+        // A scan or picker from an old provider session must not revive an
+        // artwork path even when both readiness flags remain true.
+        cardScanID = UUID()
+        cardsProviderIdentity = nil
+        cards = []
+        cardScanStatus = .unknownLayout
+        activeThemeIDs = []
+        working = false
+        imageRequestID = nil
+        imageProviderIdentity = nil
+        pendingcard = nil
+        pendingnumcard = nil
+        pendingrestorecard = nil
+        themeAwaitingCard = nil
+        showCardChooser = false
+        shownumbereditor = false
+    }
+
     private func canMutateCard(_ card: carditem) -> Bool {
-        guard EagleWalletCardMutationAdmission.allows(
+        guard access.admitsMutation(cardsProviderIdentity),
+              EagleWalletCardMutationAdmission.allows(
             selected: card, current: cards, sandboxReady: access.canMutate
         ) else {
             promptforrespring = false
@@ -489,12 +515,15 @@ struct CardView: View {
     private func refresh() {
         guard !working, access.canDiscover else { return }
         let requestID = UUID()
+        let providerIdentity = access.providerIdentity
+        let scanCards = access.scanCards
         cardScanID = requestID
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = EagleWalletCardDiscovery().scanDetailed()
+            let result = scanCards()
             DispatchQueue.main.async {
-                guard EagleWalletCardScanAdmission.accepts(
+                guard self.access.admitsDiscovery(providerIdentity),
+                      EagleWalletCardScanAdmission.accepts(
                     receivedRequestID: requestID, activeRequestID: self.cardScanID,
                     sandboxReady: self.access.canDiscover
                 ) else {
@@ -502,6 +531,7 @@ struct CardView: View {
                     return
                 }
                 self.cards = result.cards
+                self.cardsProviderIdentity = providerIdentity
                 self.cardScanStatus = result.status
                 self.working = false
                 self.updateActiveThemes()
@@ -525,7 +555,7 @@ struct CardView: View {
     }
 
     private func applyThemeToChosenCard(_ theme: EagleWalletTheme) {
-        guard access.canMutate else {
+        guard access.admitsMutation(cardsProviderIdentity) else {
             themeAwaitingCard = nil
             status = EagleLocalization.text(
                 en: "Card access changed. Search for cards again before applying.",
@@ -563,7 +593,10 @@ struct CardView: View {
     }
 
     private func updateActiveThemes() {
-        guard access.canDiscover else { activeThemeIDs = []; return }
+        guard access.admitsDiscovery(cardsProviderIdentity) else {
+            activeThemeIDs = []
+            return
+        }
         activeThemeIDs = Set(cards.compactMap { card in
             themeSelection.activeThemeID(
                 for: card,

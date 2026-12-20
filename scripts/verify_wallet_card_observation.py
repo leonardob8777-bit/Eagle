@@ -15,8 +15,13 @@ assert "EagleAccessView(compact: true)" in current
 assert current.count("access.respring()") == 1
 assert ".onChange(of: access.canDiscover)" in current
 assert ".onChange(of: access.canMutate)" in current
+assert ".onChange(of: access.providerIdentity)" in current
 assert "guard !working, access.canDiscover else { return }" in current
 assert "selected: card, current: cards, sandboxReady: access.canMutate" in current
+assert "let scanCards = access.scanCards" in current
+assert "self.access.admitsDiscovery(providerIdentity)" in current
+assert "access.admitsMutation(imageProviderIdentity)" in current
+assert "access.admitsMutation(cardsProviderIdentity)" in current
 require_no_manager_dependency(current)
 assert "mgr." not in current
 print("PASS: Wallet readiness observation and explicit-only respring", flush=True)
@@ -68,7 +73,9 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
             files: .legacy(manager: other),
             discoveryReadiness: { inventoryReady },
             mutationReadiness: { editingReady },
-            restartInterface: { other.respring() }
+            restartInterface: { other.respring() },
+            providerIdentifier: "fixture",
+            scanCards: { EagleWalletCardScanResult(cards: [], status: .emptyVerified) }
         )
         require(readOnly.canDiscover && !readOnly.canMutate && !readOnly.sandboxReady,
                 "Inventory access must not enable Wallet mutations")
@@ -79,6 +86,27 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         inventoryReady = true
         require(readOnly.canDiscover && readOnly.canMutate && readOnly.sandboxReady,
                 "Mutation becomes available only when discovery and editing are both ready")
+        require(readOnly.scanCards().status == .emptyVerified,
+                "Inventory uses the reader bound to this provider")
+        let before = readOnly.providerIdentity
+        let pendingScan = readOnly.scanCards()
+        let pendingPicker = before
+        require(readOnly.admitsDiscovery(before) && readOnly.admitsMutation(before),
+                "The current provider session admits its scan and pending picker")
+        readOnly.invalidateProviderSession()
+        require(readOnly.providerIdentity.identifier == "fixture" &&
+                readOnly.providerIdentity.generation != before.generation,
+                "A new provider session invalidates in-flight work while preserving the provider name")
+        require(readOnly.canDiscover && readOnly.canMutate,
+                "Session identity must be independent of unchanged readiness flags")
+        require(pendingScan.status == .emptyVerified &&
+                !readOnly.admitsDiscovery(before),
+                "A completed scan from the previous generation must be rejected")
+        require(!readOnly.admitsMutation(pendingPicker),
+                "A picker from the previous generation must not apply its image")
+        require(readOnly.admitsDiscovery(readOnly.providerIdentity) &&
+                readOnly.admitsMutation(readOnly.providerIdentity),
+                "The renewed session admits only its own inventory and mutation")
         manager.vfsready = true
         require(access.files.readVFS(path: "/card", maximumSize: 10) == Data([7]) && manager.reads == 1,
                 "File access uses the supplied manager")
@@ -98,6 +126,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-wallet-observation-") as director
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
         str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
+        str(root / app_source_path("EagleServices/Wallet/EagleWalletCardDiscovery.swift")),
         str(root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")),
         str(root / app_source_path("EagleServices/Wallet/EagleWalletCardAccess.swift")),
         str(source), "-o", str(binary),

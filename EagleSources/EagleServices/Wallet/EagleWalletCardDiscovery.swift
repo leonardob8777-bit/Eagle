@@ -2,7 +2,7 @@ import Foundation
 
 /// Wallet card inventory extracted from CardView. Discovery reads directory
 /// names only; card editing, backup and restore remain in the feature.
-struct EagleWalletCard: Identifiable, Sendable {
+nonisolated struct EagleWalletCard: Identifiable, Sendable {
     let id: String
     let imgpath: String
     let dirpath: String
@@ -12,8 +12,8 @@ struct EagleWalletCard: Identifiable, Sendable {
 
 /// A readable Wallet folder with no supported artwork is different from a
 /// folder that Eagle could not inspect or a layout Eagle does not recognize.
-struct EagleWalletCardScanResult {
-    enum Status {
+nonisolated struct EagleWalletCardScanResult: Sendable {
+    nonisolated enum Status: Sendable {
         case found
         case emptyVerified
         case unreadable
@@ -24,7 +24,7 @@ struct EagleWalletCardScanResult {
     let status: Status
 }
 
-struct EagleWalletCardDiscovery {
+nonisolated struct EagleWalletCardDiscovery {
     var roots: [String] = [
         "/var/mobile/Library/Passes/Cards",
         "/private/var/mobile/Library/Passes/Cards",

@@ -9,7 +9,8 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
 legacy = (root / app_source_path("views/tweaks/TweaksView.swift")).read_text()
-assert "EagleWalletCardDiscovery().scanDetailed()" in view
+assert "let scanCards = access.scanCards" in view
+assert "let result = scanCards()" in view
 assert "self.cardScanStatus = result.status" in view
 assert "case .unreadable:" in view and "case .unknownLayout:" in view
 assert 'NavigationLink("Card Overwrite", destination: CardView())\n                            .disabled(!mgr.sbxready)' in legacy

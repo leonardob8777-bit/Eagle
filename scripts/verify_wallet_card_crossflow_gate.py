@@ -50,12 +50,19 @@ for method, writer in (
 
 view_access = declaration(card_source, "private func canMutateCard(")
 assert "EagleWalletCardMutationAdmission.allows(" in view_access
+assert "access.admitsMutation(cardsProviderIdentity)" in view_access
 scan = declaration(card_source, "private func refresh(")
 assert "guard !working, access.canDiscover else { return }" in scan
+assert "let scanCards = access.scanCards" in scan
+assert "self.access.admitsDiscovery(providerIdentity)" in scan
 assert "EagleWalletCardScanAdmission.accepts(" in scan
 assert "sandboxReady: self.access.canDiscover" in scan
 assert "self.cards = result.cards" in scan.split("EagleWalletCardScanAdmission.accepts(", 1)[1]
-assert "cardScanID = UUID()" in card_source.split(".onChange(of: access.canDiscover)", 1)[1]
+assert "invalidateCardContext()" in card_source.split(".onChange(of: access.canDiscover)", 1)[1]
+assert "invalidateCardContext()" in card_source.split(".onChange(of: access.providerIdentity)", 1)[1]
+reset = declaration(card_source, "private func invalidateCardContext(")
+assert "cardScanID = UUID()" in reset and "cardsProviderIdentity = nil" in reset
+assert "imageProviderIdentity = nil" in reset and "pendingcard = nil" in reset
 assert "sandboxReady: access.canMutate" in view_access
 
 gallery = (ROOT / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()

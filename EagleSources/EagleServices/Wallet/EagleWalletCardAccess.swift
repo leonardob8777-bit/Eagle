@@ -1,16 +1,33 @@
 import Combine
 import Foundation
 
-/// Observable Wallet access surface. Inventory and mutation are separate
-/// capabilities: a provider that can list cards must not implicitly enable
-/// Apply or Restore. It forwards the supplied publisher for readiness updates.
+/// A Card inventory and its file operations belong to one provider session.
+/// Readiness alone cannot identify a replaced provider with the same flags.
+struct EagleWalletCardProviderIdentity: Equatable, Sendable {
+    let identifier: String
+    let generation: UUID
+}
+
+/// Observable Wallet access surface. Inventory, files and identifier are fixed
+/// for this instance; selecting a different provider requires a new access
+/// instance. A provider that can list cards must not implicitly enable Apply
+/// or Restore. The supplied publisher forwards readiness updates.
 @MainActor
 final class EagleWalletCardAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
     let files: EagleWalletCardFileAccess
+    let scanCards: @Sendable () -> EagleWalletCardScanResult
+    let providerIdentifier: String
     private let discoveryReadiness: () -> Bool
     private let mutationReadiness: () -> Bool
     private let restartInterface: () -> Void
+    private var providerGeneration = UUID()
+
+    var providerIdentity: EagleWalletCardProviderIdentity {
+        EagleWalletCardProviderIdentity(
+            identifier: providerIdentifier, generation: providerGeneration
+        )
+    }
 
     var canDiscover: Bool { discoveryReadiness() }
     // Editing also needs discovery of the exact current card. A write-only
@@ -21,15 +38,31 @@ final class EagleWalletCardAccess: ObservableObject {
     /// to the old sandbox gate while views move to named capabilities.
     var sandboxReady: Bool { canMutate }
 
+    func admitsDiscovery(_ identity: EagleWalletCardProviderIdentity?) -> Bool {
+        guard let identity else { return false }
+        return canDiscover && providerIdentity == identity
+    }
+
+    func admitsMutation(_ identity: EagleWalletCardProviderIdentity?) -> Bool {
+        guard let identity else { return false }
+        return canMutate && providerIdentity == identity
+    }
+
     init(
         objectWillChange: ObservableObjectPublisher,
         files: EagleWalletCardFileAccess,
         discoveryReadiness: @escaping () -> Bool,
         mutationReadiness: @escaping () -> Bool,
-        restartInterface: @escaping () -> Void
+        restartInterface: @escaping () -> Void,
+        providerIdentifier: String = "darksword",
+        scanCards: @escaping @Sendable () -> EagleWalletCardScanResult = {
+            EagleWalletCardDiscovery().scanDetailed()
+        }
     ) {
         self.objectWillChange = objectWillChange
         self.files = files
+        self.scanCards = scanCards
+        self.providerIdentifier = providerIdentifier
         self.discoveryReadiness = discoveryReadiness
         self.mutationReadiness = mutationReadiness
         self.restartInterface = restartInterface
@@ -52,6 +85,13 @@ final class EagleWalletCardAccess: ObservableObject {
 
     func respring() {
         restartInterface()
+    }
+
+    /// Renew only this provider's session. It invalidates in-flight scans and
+    /// selections without changing its reader, files or DarkSword readiness.
+    func invalidateProviderSession() {
+        objectWillChange.send()
+        providerGeneration = UUID()
     }
 }
 
