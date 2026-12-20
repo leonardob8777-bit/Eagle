@@ -16,7 +16,7 @@ TENDIES = ROOT / app_source_path("EagleCore/Wallpapers/EagleTendiesPackage.swift
 
 
 def main() -> None:
-    assert "try archive.extract(entry, to: output)" in TENDIES.read_text()
+    assert "try archive.extract(entry, to: output, parentFD: parent)" in TENDIES.read_text()
     with tempfile.TemporaryDirectory(prefix="eagle-zip-extract-") as directory:
         work = Path(directory)
         large = work / "large.zip"

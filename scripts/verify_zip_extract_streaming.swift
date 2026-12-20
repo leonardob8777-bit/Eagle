@@ -35,6 +35,15 @@ import Foundation
         try stored.extract(small, to: smallOutput)
         let smallBytes = try Data(contentsOf: smallOutput)
         precondition(smallBytes == Data("hello".utf8))
+        let rootFD = root.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        precondition(rootFD >= 0)
+        defer { _ = Darwin.close(rootFD) }
+        let pinnedOutput = root.appendingPathComponent("pinned-hello.txt")
+        try stored.extract(small, to: pinnedOutput, parentFD: rootFD)
+        let pinnedBytes = try Data(contentsOf: pinnedOutput)
+        precondition(pinnedBytes == Data("hello".utf8))
 
         let broken = try ZipArchive(
             data: Data(contentsOf: root.appendingPathComponent("broken.zip")), log: { _ in }
@@ -48,6 +57,14 @@ import Foundation
         precondition(rejected)
         let unchangedBytes = try Data(contentsOf: unchanged)
         precondition(unchangedBytes == Data("previous".utf8))
+        let pinnedUnchanged = root.appendingPathComponent("pinned-unchanged.bin")
+        try Data("previous".utf8).write(to: pinnedUnchanged)
+        var pinnedRejected = false
+        do { try broken.extract(brokenEntry, to: pinnedUnchanged, parentFD: rootFD) }
+        catch { pinnedRejected = true }
+        precondition(pinnedRejected)
+        let pinnedUnchangedBytes = try Data(contentsOf: pinnedUnchanged)
+        precondition(pinnedUnchangedBytes == Data("previous".utf8))
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
         precondition(!names.contains { $0.hasPrefix(".EagleUnzip-") })
 

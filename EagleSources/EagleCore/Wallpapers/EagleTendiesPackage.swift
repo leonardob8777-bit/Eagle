@@ -85,7 +85,11 @@ nonisolated enum EagleTendiesPackage {
     }
 
     private static func extract(_ archive: ZipArchive, to root: URL, log: (String) -> Void) throws {
-        let fm = FileManager.default
+        let rootFD = root.path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard rootFD >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { _ = Darwin.close(rootFD) }
         var extractedFiles = 0
 
         for entry in archive.entries {
@@ -116,15 +120,49 @@ nonisolated enum EagleTendiesPackage {
             }
 
             if entry.isDirectory {
-                try fm.createDirectory(at: output, withIntermediateDirectories: true)
+                let directory = try openContainedDirectory(root: rootFD, components: components)
+                _ = Darwin.close(directory)
             } else {
-                try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try archive.extract(entry, to: output)
+                let parent = try openContainedDirectory(
+                    root: rootFD, components: Array(components.dropLast())
+                )
+                defer { _ = Darwin.close(parent) }
+                try archive.extract(entry, to: output, parentFD: parent)
                 extractedFiles += 1
             }
         }
 
         log("(wallpaper) extracted \(extractedFiles) files into the temporary package")
+    }
+
+    private static func openContainedDirectory(root: Int32, components: [Substring]) throws -> Int32 {
+        var current = Darwin.dup(root)
+        guard current >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            for component in components {
+                var next = component.withCString {
+                    Darwin.openat(current, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                }
+                if next < 0, errno == ENOENT {
+                    let created = component.withCString {
+                        Darwin.mkdirat(current, $0, mode_t(0o777))
+                    }
+                    guard created == 0 || errno == EEXIST else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    next = component.withCString {
+                        Darwin.openat(current, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    }
+                }
+                guard next >= 0 else { throw CocoaError(.fileWriteUnknown) }
+                _ = Darwin.close(current)
+                current = next
+            }
+            return current
+        } catch {
+            _ = Darwin.close(current)
+            throw error
+        }
     }
 
     private static func findDescriptors(in root: URL) throws -> [EagleTendiesDescriptor] {

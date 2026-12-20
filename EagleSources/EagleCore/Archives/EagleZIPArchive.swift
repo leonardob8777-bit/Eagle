@@ -186,19 +186,43 @@ nonisolated public final class ZipArchive {
     /// Extracts a large entry without allocating its expanded size in memory.
     /// The destination changes only after size and CRC validation succeed.
     public func extract(_ entry: ZipEntry, to destination: URL) throws {
+        try extractStreamed(entry, to: destination, parentFD: nil)
+    }
+
+    /// Use a pinned parent directory when an archive supplies relative paths.
+    /// The same streaming/CRC writer publishes with renameat, so neither an
+    /// intermediate directory nor an occupied leaf can redirect the output.
+    func extract(_ entry: ZipEntry, to destination: URL, parentFD: Int32) throws {
+        let name = destination.lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"),
+              !name.contains("\0") else {
+            throw ZipError.corruptArchive("Unsafe entry destination")
+        }
+        try extractStreamed(entry, to: destination, parentFD: parentFD)
+    }
+
+    private func extractStreamed(_ entry: ZipEntry, to destination: URL, parentFD: Int32?) throws {
         guard destination.isFileURL,
               entry.dataOffset <= UInt64(data.count),
               entry.compressedSize <= UInt64(data.count) - entry.dataOffset,
               entry.uncompressedSize <= 256 * 1024 * 1024 else {
             throw ZipError.corruptArchive("Entry or destination out of bounds")
         }
+        let temporaryName = ".EagleUnzip-\(UUID().uuidString)"
         let temporary = destination.deletingLastPathComponent().appendingPathComponent(
-            ".EagleUnzip-\(UUID().uuidString)", isDirectory: false
+            temporaryName, isDirectory: false
         )
-        var descriptor = temporary.path.withCString {
+        var descriptor = temporaryName.withCString { name in
             // Match Data.write(.atomic): package files must remain readable
             // after PosterBoard moves them into its own container.
-            Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o666))
+            if let parentFD {
+                return Darwin.openat(parentFD, name,
+                                     O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                                     mode_t(0o666))
+            }
+            return Darwin.open(temporary.path,
+                               O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                               mode_t(0o666))
         }
         guard descriptor >= 0 else {
             throw CocoaError(.fileWriteUnknown)
@@ -206,7 +230,13 @@ nonisolated public final class ZipArchive {
         var published = false
         defer {
             if descriptor >= 0 { _ = Darwin.close(descriptor) }
-            if !published { _ = temporary.path.withCString { Darwin.unlink($0) } }
+            if !published {
+                if let parentFD {
+                    _ = temporaryName.withCString { Darwin.unlinkat(parentFD, $0, 0) }
+                } else {
+                    _ = temporary.path.withCString { Darwin.unlink($0) }
+                }
+            }
         }
 
         var checksum: uLong = 0
@@ -299,9 +329,19 @@ nonisolated public final class ZipArchive {
             throw CocoaError(.fileWriteUnknown)
         }
         descriptor = -1
-        guard temporary.path.withCString({ source in
-            destination.path.withCString { target in Darwin.rename(source, target) }
-        }) == 0 else {
+        let moved: Int32
+        if let parentFD {
+            moved = temporaryName.withCString { source in
+                destination.lastPathComponent.withCString { target in
+                    Darwin.renameat(parentFD, source, parentFD, target)
+                }
+            }
+        } else {
+            moved = temporary.path.withCString { source in
+                destination.path.withCString { target in Darwin.rename(source, target) }
+            }
+        }
+        guard moved == 0 else {
             throw CocoaError(.fileWriteUnknown)
         }
         published = true
