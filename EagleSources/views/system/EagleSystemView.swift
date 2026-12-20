@@ -2211,6 +2211,9 @@ final class EagleSceneManager: ObservableObject {
         isApplying = true
         Task {
             defer {
+                // An unavailable Style pack or an early Undo failure may leave
+                // this marker unconsumed. Never pass it to the next operation.
+                _ = EagleGuardianTransactionContext.shared.consumeLiveChange()
                 EagleGuardianTransactionContext.shared.releaseScene(sceneReservation)
             }
             if changesLiveConfiguration {
@@ -2264,6 +2267,8 @@ final class EagleSceneManager: ObservableObject {
                 }
             }
 
+            let liveUndoProtected = scene.selectedPartCount == 0 ||
+                CompleteStyleManager.shared.hasConfirmedSceneUndo(for: sceneReservation)
             let completedStyleComponents = hasValidStylePart
                 ? (CompleteStyleManager.shared.consumeSceneResult(for: sceneReservation)?.components ?? [])
                 : []
@@ -2294,13 +2299,24 @@ final class EagleSceneManager: ObservableObject {
             }
 
             if scene.dockCapacity != nil || !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil {
-                let liveResults = await EagleLiveConfigurationController.shared.applyForScene(
-                    dockCapacity: scene.dockCapacity,
-                    iconThemeNames: scene.iconThemeNames,
-                    iconShapeRaw: scene.iconShapeRaw,
-                    applyIcons: !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil
-                )
-                results.append(contentsOf: liveResults)
+                if liveUndoProtected {
+                    let liveResults = await EagleLiveConfigurationController.shared.applyForScene(
+                        dockCapacity: scene.dockCapacity,
+                        iconThemeNames: scene.iconThemeNames,
+                        iconShapeRaw: scene.iconShapeRaw,
+                        applyIcons: !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil
+                    )
+                    results.append(contentsOf: liveResults)
+                } else {
+                    let reason = EagleLocalization.text(
+                        en: "The Style did not save Undo, so Dock and Icons were not changed.",
+                        es: "El Estilo no guardó Deshacer; Dock e Iconos no se cambiaron."
+                    )
+                    for component in [EagleSceneComponent.dockLayout, .icons]
+                        where requestedComponents.contains(component) {
+                        results.append(.init(component: component, state: .failed, detail: reason))
+                    }
+                }
                 updateProgress(results.count, total: requestedComponents.count)
             }
 

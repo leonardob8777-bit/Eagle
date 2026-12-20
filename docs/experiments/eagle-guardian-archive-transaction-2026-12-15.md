@@ -47,6 +47,14 @@ live-only archive or queued mixed Scene from sharing Pending/LastChange with a
 separate Styles action. Scene also keeps a token-bound result receipt because
 the Styles screen can consume its notification while Scene awaits completion.
 The receipt is consumed once when Scene builds its component report.
+Guardian restore checks that reservation before marking Styles busy. A mixed
+Scene applies Dock or icon changes only when its own Style has changed a part
+and the final Undo commit succeeded with the prior live configuration in the
+snapshot. If a referenced Style pack is missing or Undo fails, Eagle reports
+those live parts as blocked and leaves them unchanged. The Scene clears an
+unconsumed live-change marker before releasing its reservation, so a later
+Styles operation cannot inherit it. A live-only Scene still creates its
+recovery point before changing Dock or icons.
 
 ## Verification
 

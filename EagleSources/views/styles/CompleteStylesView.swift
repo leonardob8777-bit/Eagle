@@ -603,6 +603,7 @@ final class CompleteStyleManager: ObservableObject {
     // Scene owns this receipt until it reads the result. StylesView may consume
     // lastResult for its notification while the Scene awaits completion.
     private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?
+    private var sceneUndoReceipt: UUID?
     @Published private(set) var activePackID: String?
     @Published private(set) var activeStyleName: String?
     @Published private(set) var activeVisualPackID: String?
@@ -695,11 +696,19 @@ final class CompleteStyleManager: ObservableObject {
 
     func clearSceneResult(for token: UUID) {
         if sceneResultReceipt?.token == token { sceneResultReceipt = nil }
+        if sceneUndoReceipt == token { sceneUndoReceipt = nil }
+    }
+
+    func hasConfirmedSceneUndo(for token: UUID) -> Bool {
+        sceneUndoReceipt == token
     }
 
     func consumeSceneResult(for token: UUID) -> CompleteStyleRunResult? {
         guard sceneResultReceipt?.token == token else { return nil }
-        defer { sceneResultReceipt = nil }
+        defer {
+            sceneResultReceipt = nil
+            if sceneUndoReceipt == token { sceneUndoReceipt = nil }
+        }
         return sceneResultReceipt?.result
     }
 
@@ -1052,6 +1061,8 @@ final class CompleteStyleManager: ObservableObject {
                 message: message,
                 components: results
             )
+            sceneUndoReceipt = changed && undoSaved && undoSnapshot.changedLiveConfiguration == true
+                ? sceneToken : nil
             rememberSceneResult(for: sceneToken)
             progress = 1
             stage = EagleLocalization.text(en: "Done", es: "Listo")
@@ -1592,6 +1603,7 @@ final class CompleteStyleManager: ObservableObject {
             )
             return
         }
+        guard reserveMutations(passcode: false, card: false) != nil else { return }
         isWorking = true
         progress = 0
         stage = EagleLocalization.text(en: "Verifying recovery point", es: "Verificando punto de recuperación")

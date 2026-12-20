@@ -40,9 +40,11 @@ def style_declaration(marker: str) -> str:
 receipt_methods = "\n".join(style_declaration(marker) for marker in (
     "    private func rememberSceneResult(",
     "    func clearSceneResult(",
+    "    func hasConfirmedSceneUndo(",
     "    func consumeSceneResult(",
 ))
 assert "private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?" in styles
+assert "private var sceneUndoReceipt: UUID?" in styles
 assert styles.count("rememberSceneResult(for: sceneToken)") >= 3
 assert "consumeSceneResult(for: sceneReservation)" in SOURCE
 reserve_styles = styles.split("    private func reserveMutations(", 1)[1].split(
@@ -52,6 +54,10 @@ assert "EagleGuardianTransactionContext.shared.permitsStyleMutation(sceneToken: 
 assert "sceneToken: sceneToken" in styles.split("    func apply(selection:", 1)[1].split(
     "    func apply(custom selection:", 1
 )[0]
+style_apply = style_declaration("    func apply(selection:")
+assert "sceneUndoReceipt = changed && undoSaved && undoSnapshot.changedLiveConfiguration == true" in style_apply
+guardian_restore = style_declaration("    func restoreGuardianCheckpoint(")
+assert guardian_restore.index("guard reserveMutations(passcode: false, card: false) != nil") < guardian_restore.index("isWorking = true")
 
 manager = SOURCE.split("final class EagleSceneManager: ObservableObject {", 1)[1].split(
     "\nstruct EagleNotice:", 1
@@ -71,7 +77,13 @@ assert manager.index("try await EagleGuardianStore.shared.protectLiveChange(") <
 )
 assert manager.index("reserveScene()") < manager.index("isApplying = true")
 assert "releaseScene(sceneReservation)" in manager
+assert manager.index("consumeLiveChange()") < manager.index("releaseScene(sceneReservation)")
 assert "sceneToken: sceneReservation" in manager
+assert manager.index("hasConfirmedSceneUndo(for: sceneReservation)") < manager.index("consumeSceneResult(for: sceneReservation)")
+assert manager.index("let liveUndoProtected =") < manager.index("if liveUndoProtected {") < manager.index(
+    "let liveResults = await EagleLiveConfigurationController.shared.applyForScene("
+)
+assert "The Style did not save Undo, so Dock and Icons were not changed." in manager
 assert manager.index("reloadStorage()") < manager.index("func reloadStorage()")
 assert "let record = try EagleSceneRecordFile.readRecord(at: fileURL)" in manager
 assert "let record = try EagleSceneRecordFile.readRecord(at: lastRunURL)" in manager
@@ -130,6 +142,10 @@ require(context.permitsStyleMutation(sceneToken: nil),
         "direct Styles did not resume after Scene completion")
 let receipt = StyleResultReceiptHarness()
 let sceneResult = CompleteStyleRunResult(id: UUID())
+receipt.confirm(token)
+require(receipt.hasConfirmedSceneUndo(for: token) &&
+        !receipt.hasConfirmedSceneUndo(for: UUID()),
+        "Scene Undo receipt escaped its token")
 receipt.lastResult = sceneResult
 receipt.record(token)
 receipt.lastResult = nil // StylesView consumed its notification.
@@ -137,6 +153,8 @@ require(receipt.consumeSceneResult(for: UUID()) == nil,
         "another Scene consumed this result")
 require(receipt.consumeSceneResult(for: token)?.id == sceneResult.id,
         "StylesView consumption erased Scene's own result")
+require(!receipt.hasConfirmedSceneUndo(for: token),
+        "Scene Undo receipt survived result consumption")
 require(receipt.consumeSceneResult(for: token) == nil,
         "Scene result was reused after consumption")
 struct PendingVisibility {
@@ -274,8 +292,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-scene-record-") as directory:
         "@MainActor final class StyleResultReceiptHarness {\n"
         "    var lastResult: CompleteStyleRunResult?\n"
         "    private var sceneResultReceipt: (token: UUID, result: CompleteStyleRunResult)?\n"
+        "    private var sceneUndoReceipt: UUID?\n"
         + receipt_methods + "\n"
         "    func record(_ token: UUID) { rememberSceneResult(for: token) }\n"
+        "    func confirm(_ token: UUID) { sceneUndoReceipt = token }\n"
         "}\n"
     )
     source.write_text("import Darwin\nimport Foundation\n" + transaction_context + "\n" +
