@@ -1207,6 +1207,7 @@ nonisolated enum EagleChineseText {
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "无法验证受保护的结果，不会自动重试。请彻底关闭 Eagle 并重新打开，返回同一页面后使用“移除”。",
         "The recovery point contains an unsafe or incomplete file record.": "该恢复点包含不安全或不完整的文件记录。",
         "The referenced Style pack is unavailable; this component was not applied.": "引用的样式包不可用，此组件未应用。",
+        "The Style did not save Undo, so Dock and Icons were not changed.": "样式未保存撤销记录，因此程序坞和图标均未更改。",
         "The request completed. Eagle is verifying the saved configuration. Reboot to apply it.": "请求已完成，Eagle 正在验证已保存的配置。重启后生效。",
         "The restored digit could not be verified. Its original backup is retained.": "无法验证已恢复的数字，其原始备份已保留。",
         "The safe compact halo is live and verified. It stays around the compact Island while Live Activities may expand independently.": "安全的紧凑光晕已生效并通过验证。它会围绕紧凑的灵动岛，而实时活动可能独立展开。",

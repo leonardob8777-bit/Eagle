@@ -1185,6 +1185,7 @@ nonisolated enum EagleRussianText {
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Защищённый результат не удалось проверить. Повтор не начнётся. Полностью закройте Eagle, откройте снова, вернитесь на ту же страницу и нажмите «Удалить».",
         "The recovery point contains an unsafe or incomplete file record.": "Точка восстановления содержит небезопасную или неполную запись файла.",
         "The referenced Style pack is unavailable; this component was not applied.": "Указанный пакет стилей недоступен; этот компонент не применён.",
+        "The Style did not save Undo, so Dock and Icons were not changed.": "Стиль не сохранил данные для отмены, поэтому Dock и значки не изменены.",
         "The request completed. Eagle is verifying the saved configuration. Reboot to apply it.": "Запрос выполнен. Eagle проверяет сохранённую конфигурацию. Перезагрузите устройство, чтобы применить её.",
         "The restored digit could not be verified. Its original backup is retained.": "Восстановленную цифру не удалось проверить. Её оригинальная копия сохранена.",
         "The safe compact halo is live and verified. It stays around the compact Island while Live Activities may expand independently.": "Безопасный компактный ореол работает и проверен. Он остаётся вокруг компактного Island, а Live Activities могут раскрываться отдельно.",

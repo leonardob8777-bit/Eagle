@@ -4,6 +4,13 @@ Fecha: 15 de diciembre de 2026. Rama aislada:
 `experiment/eagle-passcode-styles-provenance-20261215`. No hay cambio de
 producción ni IPA en esta rama.
 
+**Estado integrado posterior:** este texto conserva el resultado histórico de
+esa rama. La protección de nuevas escrituras de Styles y el bloqueo de Apply
+directo sin procedencia verificada están integrados; véase
+[el registro de mutación actual](eagle-passcode-mutation-journal-2026-12-15.md).
+La puerta estricta sigue roja para acciones antiguas que perdieron el original
+antes de existir el registro; esos bytes no se pueden reconstruir con certeza.
+
 ## Resultado reproducido
 
 `python3 scripts/verify_passcode_style_presence_lab.py` sigue verde como
@@ -17,7 +24,7 @@ la escritura final de Styles y no ejecuta un efecto en iPhone.
 `python3 scripts/verify_passcode_style_presence_lab.py --production-gate`
 exige que el Apply directo **o** conserve un original previamente verificado
 **o** se niegue antes de escribir y sin guardar bytes tematizados como
-original. En el código actual imprime `RED: direct Apply recorded Styles-themed
+original. En la base de este laboratorio imprimía `RED: direct Apply recorded Styles-themed
 bytes as its original` y sale con código 2. Esta puerta deliberadamente no
 forma parte de la suite verde hasta que exista una implementación segura.
 

@@ -46,6 +46,9 @@ EXPECTED = {
     "EagleSources/EagleCore/Passcode/EaglePasscodeBackupLocations.swift": (
         "/var/mobile/.DO-NOT-DELETE-lara/PasscodeThemes",
     ),
+    "EagleSources/EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift": (
+        "LaraCompleteStyles",
+    ),
     "EagleSources/EagleServices/Diagnostics/EagleDiagnosticLogger.swift": ("lara[",),
     "EagleSources/classes/tweaks/darkboard/IconThemeManager.swift": (
         "/var/mobile/.DO-NOT-DELETE-lara/IconThemes",

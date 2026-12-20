@@ -1,5 +1,13 @@
 # Passcode: copia original perdida tras una aplicación directa
 
+**Estado integrado posterior:** la marca de esta prueba protege la pérdida
+de una copia directa, y el
+[registro de mutación de Styles](eagle-passcode-mutation-journal-2026-12-15.md)
+bloquea nuevas aplicaciones cruzadas sin original comprobado. Los párrafos
+inferiores describen el estado de la primera rama de laboratorio; una acción
+antigua sin recibo y sin copia de fábrica sigue sin poder restaurarse con
+certeza.
+
 ## Fallo reproducido
 
 Con `EaglePasscodeThemeManager` real, el primer Apply guarda los bytes de

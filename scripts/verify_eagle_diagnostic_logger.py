@@ -635,6 +635,7 @@ def verify_sources(repo):
             assert current_lifecycle.count(language_bootstrap) == 1, "Language startup boundary changed"
             current_lifecycle = current_lifecycle.replace(language_bootstrap, "", 1)
             current_lifecycle = once(current_lifecycle, "        EagleMigrateEnginePreferences(.standard)\n", "")
+            current_lifecycle = once(current_lifecycle, "        EagleStyleRecoveryStorage.shared.prewarmLegacyImportIfPresent()\n", "")
             guarded_picker = '''        if let fixMethod = class_getInstanceMethod(
             UIDocumentPickerViewController.self,
             #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:))

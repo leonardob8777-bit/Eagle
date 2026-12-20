@@ -1182,6 +1182,7 @@ nonisolated enum EagleVietnameseText {
         "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.": "Không thể xác minh kết quả được bảo vệ. Sẽ không thử lại. Hãy đóng hẳn Eagle, mở lại, quay về đúng trang đó và dùng Gỡ.",
         "The recovery point contains an unsafe or incomplete file record.": "Điểm khôi phục chứa bản ghi tệp không an toàn hoặc không đầy đủ.",
         "The referenced Style pack is unavailable; this component was not applied.": "Gói Kiểu được tham chiếu không khả dụng; thành phần này chưa được áp dụng.",
+        "The Style did not save Undo, so Dock and Icons were not changed.": "Kiểu không lưu bản ghi Hoàn tác, nên Dock và biểu tượng không được thay đổi.",
         "The request completed. Eagle is verifying the saved configuration. Reboot to apply it.": "Yêu cầu đã hoàn tất. Eagle đang xác minh cấu hình đã lưu. Hãy khởi động lại để áp dụng.",
         "The restored digit could not be verified. Its original backup is retained.": "Không thể xác minh chữ số đã khôi phục. Bản sao lưu gốc được giữ.",
         "The safe compact halo is live and verified. It stays around the compact Island while Live Activities may expand independently.": "Quầng sáng gọn an toàn đang chạy và đã xác minh. Nó nằm quanh Island thu gọn trong khi Hoạt động trực tiếp có thể mở rộng riêng.",

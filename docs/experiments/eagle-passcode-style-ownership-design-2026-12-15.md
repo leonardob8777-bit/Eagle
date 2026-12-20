@@ -2,8 +2,15 @@
 
 Fecha: 15 de diciembre de 2026. Base examinada: `91aa6cef`. Esta rama de
 laboratorio no cambia el target, los respaldos ni la IPA. El gate histórico
-`scripts/verify_passcode_style_presence_lab.py --production-gate` continúa
-rojo: una aplicación directa puede guardar el tema de Styles como «original».
+`scripts/verify_passcode_style_presence_lab.py --production-gate` seguía
+rojo en esa base: una aplicación directa podía guardar el tema de Styles como
+«original».
+
+**Estado integrado posterior:** este documento describe el diseño y la base
+de laboratorio. Las escrituras nuevas de Styles ya usan el
+[registro de mutación](eagle-passcode-mutation-journal-2026-12-15.md), y Apply
+directo se bloquea cuando no puede demostrar el original. La puerta estricta
+permanece roja para acciones anteriores que perdieron su copia de fábrica.
 
 ## Alcance observado en el código
 

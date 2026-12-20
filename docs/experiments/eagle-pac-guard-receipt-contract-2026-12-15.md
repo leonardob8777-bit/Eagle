@@ -20,8 +20,9 @@ sin cambio del motor ni aprobación de compatibilidad.**
   cero y una escritura perdida no se distinguen de una limpieza real. El
   fixture estricto `lab_guard_cleanup_observation.py --require-clean` sigue
   rojo.
-- `threadsetstate` altera `TH_IN_MACH_EXCEPTION` antes de `thread_set_state`:
-  deja el bit temporal tras un fallo y borra un bit preexistente tras éxito.
+- `threadsetstate` ya conserva el valor previo de `TH_IN_MACH_EXCEPTION` tras
+  fallo o éxito y comprueba la escritura, desde `aef11bd3`. La puerta estricta
+  sigue roja por los traspasos `signState` y las excepciones pendientes.
 - `exc.m` recibe `excmsg` con `MACH_RCV_MSG`; `statereply` usa el puerto de
   respuesta de ese mensaje con `MACH_MSG_TYPE_MOVE_SEND_ONCE`. `excmsg` no
   contiene por sí mismo una identidad de hilo inequívoca.
