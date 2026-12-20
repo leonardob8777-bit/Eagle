@@ -38,13 +38,17 @@ enum EagleSupportSnapshot {
     r'''
 }
 
+let ios16 = OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2)
 let ios18 = OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2)
 let ios26 = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+let ios2602 = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 2)
 let allowed = eagleSupportAssessment(version: ios26, machine: "iPhone17,1")
 let allowedIPad = eagleSupportAssessment(version: ios26, machine: "iPad16,3")
 let mieIPhone = eagleSupportAssessment(version: ios26, machine: "iPhone18,1")
 let mieIPad = eagleSupportAssessment(version: ios26, machine: "iPad17,1")
 let allowedIOS18 = eagleSupportAssessment(version: ios18, machine: "iPhone17,1")
+let possibleIOS16 = eagleSupportAssessment(version: ios16, machine: "iPhone14,2")
+let blockedIOS2602 = eagleSupportAssessment(version: ios2602, machine: "iPhone17,1")
 let manager = EagleAccessManager()
 let initial = EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios26, simulator: false, support: allowed)
@@ -61,6 +65,14 @@ for blocked in [mieIPhone, mieIPad] {
 precondition(EagleSupportSnapshot.runtimeText(
     manager: manager, version: ios26, simulator: false, support: allowedIPad)
     .contains("Dock/Island effect: version admitted; effect not checked"))
+precondition(possibleIOS16.allowsPrepare)
+precondition(EagleSupportSnapshot.runtimeText(
+    manager: manager, version: ios16, simulator: false, support: possibleIOS16)
+    .contains("Dock/Island effect: blocked by Dock/Island renderer gate"))
+precondition(!blockedIOS2602.allowsPrepare)
+precondition(EagleSupportSnapshot.runtimeText(
+    manager: manager, version: ios2602, simulator: false, support: blockedIOS2602)
+    .contains("Dock/Island effect: blocked [Prepare admission]"))
 manager.dsattempted = true
 manager.dsfailed = true
 manager.hasOffsets = true
