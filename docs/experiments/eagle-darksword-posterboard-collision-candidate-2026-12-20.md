@@ -1,6 +1,9 @@
-# DarkSword PosterBoard occupied destination candidate
+# DarkSword PosterBoard occupied destination guard
 
-This separate change in the DarkSword rollback laboratory makes
+# Integration
+
+The change reviewed in the DarkSword rollback laboratory was integrated as
+`e1764384`. It makes
 `PosterBoardWriter.install` reject an already present destination, including
 a dangling symlink, using `lstat`. It never deletes an existing UUID merely
 because its fingerprint matched. All current production callers choose a
@@ -17,8 +20,10 @@ left unchanged in English, Spanish, Chinese, Russian and Vietnamese.
 
 Neither host test proves a normal import on an iPhone. The guard alone cannot
 prevent a concurrent replacement *after* `lstat`, and the batch rollback and
-failed-import cleanup remain unsafe in this branch's production source; they
-have only a [host quarantine candidate](eagle-darksword-posterboard-rollback-race-2026-12-20.md).
-This collision refusal is small enough to review for integration separately
-from quarantine, but its user-facing error and ordinary import still need
-device regression testing before release.
+failed-import cleanup remain unsafe in production; they have only a host
+quarantine candidate on branch
+`experiment/eagle-darksword-posterboard-rollback-race-2026-12-20`.
+The collision refusal was integrated separately from quarantine. Its
+user-facing error and ordinary import still need device regression testing
+before release. A metadata-denied `lstat` now fails closed even if a subsequent
+`.Trash` move might have worked; this case also needs a physical check.
