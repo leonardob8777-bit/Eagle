@@ -2,6 +2,8 @@ import SwiftUI
 
 struct EagleCompatibilityCenterView: View {
     @ObservedObject private var accessManager = EagleAccessManager.shared
+    @ObservedObject private var passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
+    @ObservedObject private var walletAccess = EagleWalletCardAccess.live
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @ScaledMetric(relativeTo: .subheadline) private var statusIconSize: CGFloat = 28
@@ -32,7 +34,8 @@ struct EagleCompatibilityCenterView: View {
             effectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
                 ProcessInfo.processInfo.operatingSystemVersion
             ),
-            sandboxReady: !simulator && accessManager.sbxready,
+            passcodeReady: !simulator && passcodeAccess.isReady,
+            walletMutationReady: !simulator && walletAccess.canMutate,
             canApplyIslandOnDevice: island.canAttemptLiveIslandAura,
             experimentalWallpapers: experimentalWallpapers,
             canAttemptWallpaperInstallation: !simulator && !experimentalWallpapers &&
@@ -116,12 +119,12 @@ struct EagleCompatibilityCenterView: View {
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply passcode themes", es: "Aplicar temas del código"),
                     systemImage: "lock",
-                    status: features.passcodeAndWallet
+                    status: features.passcodeThemes
                 )
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply Wallet artwork", es: "Aplicar diseños de Wallet"),
                     systemImage: "creditcard",
-                    status: features.passcodeAndWallet
+                    status: features.walletArtwork
                 )
             } header: {
                 contrastHeader(EagleLocalization.text(en: "Apply on this device", es: "Aplicar en este dispositivo"))

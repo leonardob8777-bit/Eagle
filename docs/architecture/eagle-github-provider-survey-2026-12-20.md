@@ -150,6 +150,11 @@ registró otro proveedor. `PasscodeView` aún usa el
 habilitar un proveedor distinto hay que inyectar la misma capacidad también
 en ese manager. Activar solo el gate de la pantalla sería incorrecto.
 
+El centro de Compatibilidad consulta por separado la capacidad de Passcode y
+la capacidad de mutación de Wallet. Hoy ambas se alimentan del mismo Prepare
+DarkSword; esta separación evita que un futuro lector de Wallet aparezca como
+permiso para aplicar temas de Passcode, o viceversa.
+
 Card todavía llama `EagleWalletCardDiscovery()` directamente. Antes de
 registrar un lector alternativo, el escaneo, el lector de imágenes, la copia,
 la escritura y Restore deben pertenecer al **mismo proveedor y generación de

@@ -16,19 +16,24 @@ func check(
     effectsReady: Bool = false,
     effectsSupportedOS: Bool = true,
     sandboxReady: Bool = false,
+    passcodeReady: Bool? = nil,
+    walletMutationReady: Bool? = nil,
     canApplyIslandOnDevice: Bool = true,
     experimentalWallpapers: Bool = false,
     canAttemptWallpaperInstallation: Bool = false,
     wallpaper: Status,
     effects: Status,
     island: Status,
-    passcodeAndWallet: Status
+    passcodeAndWallet: Status,
+    passcode: Status? = nil,
+    wallet: Status? = nil
 ) {
     let features = EagleCompatibilityFeatures(
         prepareAllowed: prepareAllowed,
         effectsReady: effectsReady,
         effectsSupportedOS: effectsSupportedOS,
-        sandboxReady: sandboxReady,
+        passcodeReady: passcodeReady ?? sandboxReady,
+        walletMutationReady: walletMutationReady ?? sandboxReady,
         canApplyIslandOnDevice: canApplyIslandOnDevice,
         experimentalWallpapers: experimentalWallpapers,
         canAttemptWallpaperInstallation: canAttemptWallpaperInstallation
@@ -36,7 +41,8 @@ func check(
     precondition(features.wallpaperInstallation == wallpaper, scenario + ": wallpaper")
     precondition(features.effects == effects, scenario + ": effects")
     precondition(features.islandEffects == island, scenario + ": island")
-    precondition(features.passcodeAndWallet == passcodeAndWallet, scenario + ": passcode and wallet")
+    precondition(features.passcodeThemes == (passcode ?? passcodeAndWallet), scenario + ": passcode")
+    precondition(features.walletArtwork == (wallet ?? passcodeAndWallet), scenario + ": wallet")
 }
 
 check("before Prepare",
@@ -81,13 +87,26 @@ check("iOS 26 after Prepare", effectsReady: true, effectsSupportedOS: false,
       sandboxReady: true, canAttemptWallpaperInstallation: true,
       wallpaper: .checksRequired, effects: .unsupportedOS,
       island: .unsupportedOS, passcodeAndWallet: .checksRequired)
-print("PASS: 12 read-only scenarios, including iOS 26 Prepare versus SpringBoard effects")
+check("Wallet ready without Passcode", walletMutationReady: true,
+      wallpaper: .requiresPrepare, effects: .requiresPrepare,
+      island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
+      wallet: .checksRequired)
+check("Passcode ready without Wallet", passcodeReady: true,
+      wallpaper: .requiresPrepare, effects: .requiresPrepare,
+      island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
+      passcode: .checksRequired)
+print("PASS: 14 read-only scenarios, including independent Wallet and Passcode status")
 """
 
 
 def main():
     repo = Path(__file__).resolve().parents[1]
     model = repo / app_source_path("EagleCore/Features/EagleCompatibilityFeatures.swift")
+    center = (repo / app_source_path("views/new/EagleCompatibilityCenterView.swift")).read_text()
+    assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
+    assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
+    assert "status: features.passcodeThemes" in center
+    assert "status: features.walletArtwork" in center
     with tempfile.TemporaryDirectory(prefix="eagle-compatibility-features-") as directory:
         source = Path(directory) / "main.swift"
         executable = Path(directory) / "checks"

@@ -12,7 +12,8 @@ nonisolated struct EagleCompatibilityFeatures {
     let prepareAllowed: Bool
     let effectsReady: Bool
     let effectsSupportedOS: Bool
-    let sandboxReady: Bool
+    let passcodeReady: Bool
+    let walletMutationReady: Bool
     let canApplyIslandOnDevice: Bool
     let experimentalWallpapers: Bool
     let canAttemptWallpaperInstallation: Bool
@@ -33,8 +34,12 @@ nonisolated struct EagleCompatibilityFeatures {
         canApplyIslandOnDevice ? effects : .islandUnavailable
     }
 
-    var passcodeAndWallet: Status {
-        prepareStatus(ready: sandboxReady)
+    var passcodeThemes: Status {
+        prepareStatus(ready: passcodeReady)
+    }
+
+    var walletArtwork: Status {
+        prepareStatus(ready: walletMutationReady)
     }
 
     private func prepareStatus(ready: Bool) -> Status {
