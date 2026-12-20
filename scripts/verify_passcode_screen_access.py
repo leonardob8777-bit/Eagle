@@ -40,6 +40,7 @@ exact_changes('lara/views/tweaks/passcode/PasscodeView.swift', [
 ], expected_commit='d6e0a67')
 current_passcode = (root / app_source_path('views/tweaks/passcode/PasscodeView.swift')).read_text()
 assert '@ObservedObject var access: EaglePasscodeScreenAccess' in current_passcode
+assert 'ObservedObject(wrappedValue: access.themeManager)' in current_passcode
 assert 'mgr.sbxready' not in current_passcode and 'mgr.logmsg(' not in current_passcode
 exact_changes('lara/views/tweaks/passcode/PasscodeExploreView.swift', [
     ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EaglePasscodeScreenAccess', 1),
@@ -107,11 +108,22 @@ final class EagleAccessManager: ObservableObject {
     }
 }
 
+final class EaglePasscodeThemeManager {
+    static let shared = EaglePasscodeThemeManager()
+    let fileAccess: EaglePasscodeFileAccess
+    init(fileAccess: EaglePasscodeFileAccess = .live) {
+        self.fileAccess = fileAccess
+    }
+}
+
 @main struct Checks {
     static func main() {
-        let manager = EagleAccessManager()
+        let manager = EagleAccessManager.shared
         let other = EagleAccessManager()
         let access = EaglePasscodeScreenAccess.legacy(manager: manager)
+        let otherAccess = EaglePasscodeScreenAccess.legacy(manager: other)
+        precondition(access.themeManager === EaglePasscodeThemeManager.shared)
+        precondition(otherAccess.themeManager !== EaglePasscodeThemeManager.shared)
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isReady && manager.messages.isEmpty)
         manager.sbxready = true
@@ -119,16 +131,23 @@ final class EagleAccessManager: ObservableObject {
         let target = "/passcode-capability-unavailable-\(UUID().uuidString)"
         precondition(access.fileAccess.read(target, 64) == Data("first".utf8))
         precondition(manager.reads == 1 && other.reads == 0)
-        precondition(access.fileAccess.write(target, Data("second".utf8)).ok)
-        precondition(manager.writes == 1 && other.writes == 0)
+        other.file = Data("alternate".utf8)
+        precondition(otherAccess.themeManager.fileAccess.read(target, 64) == other.file)
+        precondition(other.reads == 1 && manager.reads == 1)
+        precondition(otherAccess.themeManager.fileAccess.write(target, Data("other-theme".utf8)).ok)
+        precondition(other.writes == 1 && manager.writes == 0)
+        precondition(access.themeManager.fileAccess.write(target, Data("second".utf8)).ok)
+        precondition(manager.writes == 1 && other.writes == 1)
         precondition(access.fileAccess.read(target, 64) == Data("second".utf8))
         access.record("applied 5 -> /target")
         access.record("failed /other")
         precondition(manager.messages == ["applied 5 -> /target", "failed /other"])
         manager.sbxready = false
         precondition(!access.isReady)
-        precondition(other.messages.isEmpty && !other.sbxready)
-        print("PASS: live sandbox readiness, manager publisher and exact diagnostic forwarding")
+        other.sbxready = true
+        precondition(otherAccess.isReady && !access.isReady)
+        precondition(other.messages.isEmpty && other.sbxready)
+        print("PASS: passcode gate, theme manager, files and diagnostics use the selected manager")
     }
 }
 '''

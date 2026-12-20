@@ -23,19 +23,22 @@ struct EaglePasscodeCapability {
 /// Observable preparation state and logging for the passcode screens.
 final class EaglePasscodeScreenAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
+    let themeManager: EaglePasscodeThemeManager
     private let capability: EaglePasscodeCapability
     private let log: (String) -> Void
 
     var isReady: Bool { capability.isReady() }
     var fileAccess: EaglePasscodeFileAccess { capability.files }
 
-    init(
+    private init(
         objectWillChange: ObservableObjectPublisher,
         capability: EaglePasscodeCapability,
+        themeManager: EaglePasscodeThemeManager,
         log: @escaping (String) -> Void
     ) {
         self.objectWillChange = objectWillChange
         self.capability = capability
+        self.themeManager = themeManager
         self.log = log
     }
 
@@ -44,9 +47,16 @@ final class EaglePasscodeScreenAccess: ObservableObject {
     }
 
     static func legacy(manager: EagleAccessManager) -> EaglePasscodeScreenAccess {
-        EaglePasscodeScreenAccess(
+        let capability = EaglePasscodeCapability.darkSword(manager: manager)
+        // Preserve the existing shared progress and original backups for the
+        // current app route. A different manager gets its own file boundary.
+        let themeManager = manager === EagleAccessManager.shared
+            ? EaglePasscodeThemeManager.shared
+            : EaglePasscodeThemeManager(fileAccess: capability.files)
+        return EaglePasscodeScreenAccess(
             objectWillChange: manager.objectWillChange,
-            capability: .darkSword(manager: manager),
+            capability: capability,
+            themeManager: themeManager,
             log: { manager.logmsg($0) }
         )
     }

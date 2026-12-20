@@ -37,12 +37,13 @@ struct PasscodeView: View {
     @ObservedObject private var likes = EagleLikes.shared
     @AppStorage(EaglePasscodeFavorites.storageKey) private var favoriteStyleIDsJSON = "[]"
     
-    @ObservedObject private var passcodeThemeManager = EaglePasscodeThemeManager.shared
+    @ObservedObject private var passcodeThemeManager: EaglePasscodeThemeManager
     
     let initialImportURL: URL?
     
     init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil) {
         self.access = access
+        self._passcodeThemeManager = ObservedObject(wrappedValue: access.themeManager)
         self.initialImportURL = initialImportURL
     }
     

@@ -144,11 +144,12 @@ cancelan las ediciones pendientes. La ruta de producción liga **ambas** a
 `EagleAccessManager.sbxready`, de modo que no cambia la admisión DarkSword.
 
 Passcode agrupa su gate de pantalla y sus operaciones de archivo en
-`EaglePasscodeCapability.darkSword(manager:)`, ligadas al mismo manager. No se
-registró otro proveedor. `PasscodeView` aún usa el
-`EaglePasscodeThemeManager.shared` con el acceso de archivo actual; antes de
-habilitar un proveedor distinto hay que inyectar la misma capacidad también
-en ese manager. Activar solo el gate de la pantalla sería incorrecto.
+`EaglePasscodeCapability.darkSword(manager:)`, ligadas al mismo manager.
+`PasscodeView` observa el `EaglePasscodeThemeManager` entregado por ese acceso;
+la ruta productiva conserva la instancia compartida y un manager distinto
+recibe una instancia con sus archivos ligados. No se registró otro proveedor.
+Un proveedor futuro debe crear y conservar un solo `ScreenAccess` para su
+sesión; cambiar únicamente el gate de pantalla sería incorrecto.
 
 El centro de Compatibilidad consulta por separado la capacidad de Passcode y
 la capacidad de mutación de Wallet. Hoy ambas se alimentan del mismo Prepare
