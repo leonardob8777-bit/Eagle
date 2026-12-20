@@ -2,7 +2,7 @@
 
 ## Objetivo de producto
 
-Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSword y poder sostener su propio motor y sus servicios sin instalar ni actualizar Lara. El iPhone 16 Pro con iOS 18.6.2 tiene un reporte físico positivo de Aura Studio y Restore. El usuario aclaró que otro iPhone 16 Pro con iOS 26 ejecutó Prepare, Apply y otras funciones; aportó un IPA 1.0.7 (102) distinto del de esta rama. Aún faltan la build exacta de iOS y la lista de efectos y restauraciones, por lo que ese reporte no se atribuye a todas las superficies ni a la build 103.
+Eagle debe conservar Prepare, Apply y Restore que funcionan hoy, mantener DarkSword y poder sostener su propio motor y sus servicios sin instalar ni actualizar Lara. El iPhone 16 Pro con iOS 18.6.2 tiene un reporte físico positivo de Aura Studio y Restore. Otro tester usó un IPA 1.0.7 (102) distinto del de esta rama y pudo activar Hide Island en una combinación que la versión pública marcaba como no compatible. El usuario aclaró después que no conoce con certeza el modelo, la versión de iOS ni el efecto de Apply o Restore. Ese reporte no se atribuye a iOS 26, a todas las superficies ni a la build 103.
 
 ## Estado medido
 

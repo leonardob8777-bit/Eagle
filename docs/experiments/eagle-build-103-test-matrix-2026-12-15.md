@@ -39,14 +39,15 @@ la selección visual está en
   no antes.
 - El reporte previo de un iPhone 16 Pro con iOS 18.6.2 confirma que un IPA
   anterior aplicó y restauró Dock Custom Media y Aura con fluidez. No valida
-  automáticamente esta build 103. El usuario aclaró que otro iPhone 16 Pro
-  con iOS 26 ejecutó Prepare, Apply y otras funciones. Su IPA aportado es una
-  build 1.0.7 (102), SHA-256
+  automáticamente esta build 103. De otro tester se recuerda la activación de
+  Hide Island en una combinación que la versión pública marcaba como no
+  compatible; el usuario aclaró que no conoce con certeza modelo, versión de
+  iOS ni efecto de Apply o Restore. Su IPA aportado es una build 1.0.7 (102), SHA-256
   `61ceb96055e4276bf60ec524cca51848cda1db282e339a16b14223d80a71c13d`,
-  distinta de la build 102 de integración y de esta candidata 103. Faltan la
-  build exacta de iOS y el desglose de efectos visibles y Restore. El
+  distinta de la build 102 de integración y de esta candidata 103. El
   [registro del tester](eagle-device-feedback-ios26-prepare-20261215.md)
-  conserva el reporte sin atribuirlo a todas las funciones de esta rama.
+  conserva la secuencia de aclaraciones sin atribuirla a iOS 26 ni a los
+  efectos de esta rama.
 - Eagle no carga un administrador o biblioteca Lara en ejecución; el guard de
   empaquetado revisa todos los Mach-O del bundle. Su motor DarkSword y varios
   servicios nativos aún contienen código de procedencia histórica y llamadas

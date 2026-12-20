@@ -1418,10 +1418,10 @@ El modelo no está confirmado (cree 15 Pro Max o 14 Pro Max); faltan la
 versión/build exactas y la identidad del IPA para fijar la combinación probada.
 El informe no valida efectos ni Restore en iOS 26.
 
-**Aclaración del 20 de diciembre:** el usuario informó que en un iPhone 16 Pro
-con iOS 26 también funcionaron Apply y otras funciones, y aportó un IPA 1.0.7
-(102) distinto del de integración. La frase anterior describía el alcance del
-primer reporte. El [registro actualizado](eagle-device-feedback-ios26-prepare-20261215.md)
-conserva la nueva prueba comunicada y su huella; faltan la build exacta de iOS
-y los resultados por función y Restore. El reporte no identifica todavía una
-ruta de renderer para Dock/Island/Aura en la build 103.
+**Aclaración posterior del 20 de diciembre:** el usuario aportó un IPA 1.0.7
+(102) distinto del de integración y explicó que no sabe con certeza el modelo,
+la versión de iOS ni el efecto de Apply o Restore. Recuerda que se pudo activar
+Hide Island en una combinación no admitida por la versión pública. El
+[registro actualizado](eagle-device-feedback-ios26-prepare-20261215.md)
+conserva la secuencia completa; ese recuerdo no identifica una ruta de
+renderer para Dock/Island/Aura en la build 103.
