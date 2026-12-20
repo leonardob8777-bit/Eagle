@@ -64,6 +64,14 @@ static void concurrent_cache(const char *path, void *context) {
 
 int main(int argc, char **argv) {
     CHECK(argc == 2);
+    CHECK(EKLeaseIsPosterBoardContainer(posterBoard));
+    CHECK(EKLeaseIsPosterBoardContainer(
+        "/private/var/mobile/Containers/Data/Application/01234567-89AB-CDEF-0123-456789ABCDEF"));
+    CHECK(!EKLeaseIsPosterBoardContainer("/tmp/unrelated-user-cache"));
+    CHECK(!EKLeaseIsPosterBoardContainer(
+        "/var/mobile/Containers/Data/Application/01234567-89AB-CDEF-0123-456789ABCDEF/Library"));
+    CHECK(!EKLeaseIsPosterBoardContainer(
+        "/var/mobile/Containers/Data/Application/01234567-89AB-CDEF-0123-456789ABCDE"));
 
     Paths normal = paths(argv[1], "normal");
     create_cache(normal);

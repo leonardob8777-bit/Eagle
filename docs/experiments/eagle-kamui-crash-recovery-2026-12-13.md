@@ -40,3 +40,22 @@ pero no elimina una carrera con otro proceso que comparta el App Group entre
 esa comprobación y el borrado. La restauración real tras una interrupción y la
 firma App Group aún necesitan prueba en iPhone. Este cambio no valida que KAMUI
 funcione en iOS 26.1+ ni modifica Prepare, Dock o Island.
+
+## Revisión del 20 de diciembre de 2026
+
+La búsqueda de PosterBoard ya no usa un candidato guardado en preferencias si
+su ruta no es exactamente un contenedor de datos de aplicación con UUID. El
+mismo control se ejecuta al inicio de cada concesión, antes de mover el
+`Caches` original del App Group. Así una preferencia corrupta no puede dejar
+un enlace que la recuperación se niegue después a retirar. La búsqueda
+tampoco acepta un candidato solo por haber visto su metadata: exige que la
+concesión **y su limpieza** hayan terminado correctamente.
+
+El helper de recuperación se probó con rutas válidas, ajenas y descendientes,
+con AddressSanitizer y UndefinedBehaviorSanitizer. Pasaron las matrices de
+ruta experimental y seguridad de importación. La lectura del descriptor en
+el selector de Fondos y Restore físico siguen pendientes de una firma App
+Group efectiva y un dispositivo de prueba. El recibo actual en UserDefaults
+todavía necesita un diseño de diario durable para cubrir fallos de
+persistencia; no se alteró la restauración por subconjunto que permite retirar
+una copia interrumpida.

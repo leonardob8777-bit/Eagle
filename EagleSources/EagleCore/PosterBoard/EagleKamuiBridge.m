@@ -91,6 +91,12 @@ static BOOL EKWithLease(NSString *target, NSString *strategy,
                         BOOL (^operation)(NSString *, NSError **), NSError **error) {
     [EKLock() lock];
     @try {
+        // Recovery only removes links to an exact app-container UUID. Reject a
+        // different target before moving the App Group's original Caches away.
+        if (!EKLeaseIsPosterBoardContainer(target.fileSystemRepresentation)) {
+            if (error) *error = EKError(27, @"PosterBoard lease target is not an app-container UUID");
+            return NO;
+        }
         NSString *group = EKGroupID();
         NSURL *root = group ? [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:group] : nil;
         if (!root) {
@@ -198,6 +204,10 @@ static NSArray<NSString *> *EKCandidateContainers(void) {
 
 static NSString *EKPosterBoardContainer(NSString *strategy, NSError **error) {
     NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"eagle.kamui.posterBoardContainer"];
+    if (saved.length && !EKLeaseIsPosterBoardContainer(saved.fileSystemRepresentation)) {
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eagle.kamui.posterBoardContainer"];
+        saved = nil;
+    }
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
     if (saved.length) {
         [candidates addObject:saved];
@@ -208,7 +218,7 @@ static NSString *EKPosterBoardContainer(NSString *strategy, NSError **error) {
     for (NSString *candidate in candidates) {
         __block BOOL found = NO;
         NSError *leaseError = nil;
-        EKWithLease(candidate, strategy, ^BOOL(NSString *link, NSError **localError) {
+        BOOL leaseOK = EKWithLease(candidate, strategy, ^BOOL(NSString *link, NSError **localError) {
             NSString *store = [link stringByAppendingPathComponent:@"Library/Application Support/PRBPosterExtensionDataStore"];
             NSString *metadata = [link stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
             NSDictionary *values = [NSDictionary dictionaryWithContentsOfFile:metadata];
@@ -218,7 +228,9 @@ static NSString *EKPosterBoardContainer(NSString *strategy, NSError **error) {
             return found;
         }, &leaseError);
         if (leaseError) lastLeaseError = leaseError;
-        if (found) {
+        // Seeing the metadata is insufficient if the lease failed to release
+        // its App Group link afterward. Never cache that candidate as usable.
+        if (found && leaseOK) {
             [NSUserDefaults.standardUserDefaults setObject:candidate forKey:@"eagle.kamui.posterBoardContainer"];
             return candidate;
         }

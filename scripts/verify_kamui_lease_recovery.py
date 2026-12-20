@@ -16,6 +16,8 @@ assert "EKRestoreCaches(caches, backup, error)" in method
 assert "container_query" not in method and "sandbox_extension" not in method
 assert "EagleKamuiBridge.recoverInterruptedLease()" in app
 assert "EagleKamuiLeaseRecovery.h" in bridge
+assert "if (!EKLeaseIsPosterBoardContainer(target.fileSystemRepresentation))" in bridge
+assert "if (saved.length && !EKLeaseIsPosterBoardContainer(saved.fileSystemRepresentation))" in bridge
 
 header_dir = repo / app_source_path("EagleCore/PosterBoard")
 fixture = repo / "scripts/verify_kamui_lease_recovery.c"

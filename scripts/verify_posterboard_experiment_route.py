@@ -29,6 +29,8 @@ assert "version.majorVersion == 26 && version.minorVersion >= 1" in bridge
 assert "0x800000000ULL" not in bridge  # PosterBoard is app data, not App Group target.
 assert "return [self hasSignedAppGroupEntitlement] && EKGroupID() != nil;" in bridge
 assert "if (![self verifyAccessForStrategy:strategy error:error]) return nil;" in bridge
+assert "BOOL leaseOK = EKWithLease(candidate, strategy" in bridge
+assert "if (found && leaseOK)" in bridge
 assert "[receipts addObject:@{ @\"path\": destination, @\"manifest\": manifest, @\"engine\": strategy }];" in bridge
 assert "Only a recorded experimental installation can be restored" in bridge
 assert "EKManifestIsSubset(observed, expectedManifest)" in bridge
