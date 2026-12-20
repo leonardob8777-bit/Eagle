@@ -1281,7 +1281,7 @@ nonisolated enum EagleChineseText {
         "The video plays backward before starting over.": "视频会先倒放再重新开始。",
         "The visual signature could not be rendered.": "无法渲染视觉签名。",
         "The wallpaper collection is not ready on this device yet.": "此设备上的壁纸合集尚未就绪。",
-        "The wallpaper could not be installed. The existing collection was not changed.": "无法安装壁纸，现有合集未更改。",
+        "The wallpaper could not be installed. Eagle could not confirm whether the system collection changed. Check it before trying again.": "无法安装壁纸。Eagle 无法确认系统壁纸合集是否已更改。请检查后再重试。",
         "The wallpaper from the latest change was removed": "已移除最近一次更改添加的壁纸",
         "Themes and Android shapes": "主题与安卓形状",
         "Themes and custom shapes": "主题与自定义形状",

@@ -1259,7 +1259,7 @@ nonisolated enum EagleRussianText {
         "The video plays backward before starting over.": "Видео проигрывается назад, а затем начинается заново.",
         "The visual signature could not be rendered.": "Не удалось отрисовать визуальную подпись.",
         "The wallpaper collection is not ready on this device yet.": "Коллекция обоев на этом устройстве ещё не готова.",
-        "The wallpaper could not be installed. The existing collection was not changed.": "Не удалось установить обои. Текущая коллекция не изменена.",
+        "The wallpaper could not be installed. Eagle could not confirm whether the system collection changed. Check it before trying again.": "Не удалось установить обои. Eagle не может подтвердить, изменилась ли системная коллекция. Проверьте её перед повторной попыткой.",
         "The wallpaper from the latest change was removed": "Обои из последнего изменения удалены",
         "Themes and Android shapes": "Темы и формы Android",
         "Themes and custom shapes": "Темы и свои формы",

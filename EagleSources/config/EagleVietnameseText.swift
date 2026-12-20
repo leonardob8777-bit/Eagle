@@ -1257,7 +1257,7 @@ nonisolated enum EagleVietnameseText {
         "The video plays backward before starting over.": "Video phát ngược trước khi bắt đầu lại.",
         "The visual signature could not be rendered.": "Không thể dựng chữ ký hình ảnh.",
         "The wallpaper collection is not ready on this device yet.": "Bộ sưu tập hình nền trên thiết bị này chưa sẵn sàng.",
-        "The wallpaper could not be installed. The existing collection was not changed.": "Không thể cài hình nền. Bộ sưu tập hiện có không thay đổi.",
+        "The wallpaper could not be installed. Eagle could not confirm whether the system collection changed. Check it before trying again.": "Không thể cài hình nền. Eagle không thể xác nhận bộ sưu tập hình nền hệ thống có thay đổi hay không. Hãy kiểm tra trước khi thử lại.",
         "The wallpaper from the latest change was removed": "Đã gỡ hình nền từ thay đổi gần nhất",
         "Themes and Android shapes": "Chủ đề và hình dạng Android",
         "Themes and custom shapes": "Chủ đề và hình dạng tùy chỉnh",

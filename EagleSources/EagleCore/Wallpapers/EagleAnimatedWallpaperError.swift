@@ -26,7 +26,7 @@ nonisolated enum AnimatedWallpaperError: LocalizedError {
         case .posterBoardUnavailable:
             return EagleLocalization.text(en: "The wallpaper collection is not ready on this device yet.", es: "La colección de fondos todavía no está preparada en este dispositivo.")
         case .installationFailed:
-            return EagleLocalization.text(en: "The wallpaper could not be installed. The existing collection was not changed.", es: "El fondo no pudo instalarse. No se modificó la colección existente.")
+            return EagleLocalization.text(en: "The wallpaper could not be installed. Eagle could not confirm whether the system collection changed. Check it before trying again.", es: "No se pudo instalar el fondo. Eagle no pudo confirmar si cambió la colección del sistema. Revísala antes de intentarlo de nuevo.")
         case .invalidDescriptor:
             return EagleLocalization.text(en: "The package does not contain every file PosterBoard needs.", es: "El paquete no contiene todos los archivos que PosterBoard necesita.")
         case .descriptorAlreadyExists:
