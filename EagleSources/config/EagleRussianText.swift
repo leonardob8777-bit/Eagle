@@ -1293,7 +1293,7 @@ nonisolated enum EagleRussianText {
         "Prepare is available on the engine's admitted versions. Each effect checks its own target; verify Apply and Restore on your device. See Access → Compatibility.": "Подготовка доступна на версиях, допускаемых движком. Каждый эффект проверяет свою цель; проверьте применение и восстановление на устройстве. Подробнее: «Доступ» → «Совместимость».",
         "This verifies the saved launchd configuration. A reboot is required before changes become effective.": "Проверяется сохранённая конфигурация launchd. Чтобы изменения вступили в силу, нужна перезагрузка.",
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "Проверяются две основные записи launchd. Чтобы изменения вступили в силу, нужна перезагрузка.",
-        "This wallpaper already exists, but its current copy is invalid.": "Эти обои уже есть, но их текущая копия повреждена.",
+        "The new wallpaper destination is already occupied. Eagle left it unchanged. Try again.": "Место для новых обоев уже занято. Eagle ничего там не изменил. Повторите попытку.",
         "This wallpaper package does not have a compatible structure.": "У этого пакета обоев несовместимая структура.",
         "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "В этом пакете обоев более 4096 файлов или папок. Выберите пакет поменьше.",
         "This wallpaper requires iOS 26 because of the animations it uses.": "Для этих обоев нужна iOS 26 из-за используемых анимаций.",

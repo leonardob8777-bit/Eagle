@@ -12,6 +12,32 @@ def verify_source_changes(repo):
     path = app_source_path("EagleServices/Wallpapers/EaglePosterBoardWriter.swift")
     previous = subprocess.check_output(["git", "show", "586a55d:lara/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"], cwd=repo, text=True)
     current = (repo / path).read_text()
+    # Laboratory candidate: reverse only the exact collision refusal before
+    # applying the older writer provenance comparison below.
+    baseline = subprocess.check_output([
+        "git", "show", "5367b5d1:EagleSources/EagleServices/Wallpapers/EaglePosterBoardWriter.swift"
+    ], cwd=repo, text=True)
+    fresh_guard = '''        // All current callers use a fresh UUID. A matching fingerprint does
+        // not prove a pre-existing directory is ours, so never remove it to
+        // make room for the new import. lstat also catches dangling symlinks.
+        try rejectExistingDestination(destination)'''
+    old_start = baseline.index("        if fm.fileExists(atPath: destination.path) {")
+    old_end = baseline.index("\n        try importThroughEagleBridge(", old_start)
+    original_branch = baseline[old_start:old_end].rstrip("\n")
+    helper = '''    private static func rejectExistingDestination(_ destination: URL) throws {
+        var state = stat()
+        let result = destination.path.withCString { lstat($0, &state) }
+        if result == 0 { throw AnimatedWallpaperError.descriptorAlreadyExists }
+        guard errno == ENOENT else { throw AnimatedWallpaperError.installationFailed }
+    }
+
+'''
+    assert current.count("import Darwin\n") == 1
+    assert current.count(fresh_guard) == 1 and current.count(helper) == 1
+    current = current.replace("import Darwin\n", "", 1)
+    current = current.replace(fresh_guard, original_branch, 1)
+    current = current.replace(helper, "", 1)
+    assert current == baseline, "Writer collision candidate changed another production path"
     lock = "    private static let installLock = NSLock()\n"
     gate = '''        // Every route below uses the same app-owned .Trash bridge. A second
         // import must not remove that bridge while the first move is active.

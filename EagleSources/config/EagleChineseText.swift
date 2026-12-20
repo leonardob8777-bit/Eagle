@@ -1315,7 +1315,7 @@ nonisolated enum EagleChineseText {
         "Prepare is available on the engine's admitted versions. Each effect checks its own target; verify Apply and Restore on your device. See Access → Compatibility.": "在引擎允许的系统版本上可使用“准备”。每种效果都会检查自己的目标；请在设备上验证“应用”和“恢复”。详情请查看“访问 → 兼容性”。",
         "This verifies the saved launchd configuration. A reboot is required before changes become effective.": "此操作验证已保存的 launchd 配置，需重启后才会生效。",
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "此操作验证两个主要 launchd 条目，需重启后才会生效。",
-        "This wallpaper already exists, but its current copy is invalid.": "该壁纸已存在，但当前副本无效。",
+        "The new wallpaper destination is already occupied. Eagle left it unchanged. Try again.": "新壁纸的目标位置已被占用。Eagle 未更改该位置。请重试。",
         "This wallpaper package does not have a compatible structure.": "此壁纸包的结构不兼容。",
         "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "此壁纸包包含超过 4096 个文件或文件夹。请选择较小的包。",
         "This wallpaper requires iOS 26 because of the animations it uses.": "由于使用了特定动画，此壁纸需要 iOS 26。",

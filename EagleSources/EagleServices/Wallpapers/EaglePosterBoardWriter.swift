@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import ObjectiveC
 
@@ -69,28 +70,10 @@ nonisolated enum PosterBoardWriter {
 
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
 
-        if fm.fileExists(atPath: destination.path) {
-            let existingFingerprint = try descriptorFingerprint(at: destination)
-            guard existingFingerprint == sourceFingerprint else {
-                throw AnimatedWallpaperError.descriptorAlreadyExists
-            }
-            // Older Eagle builds copied descriptors directly. Re-import an
-            // identical entry through the bridge so PosterBoard receives the
-            // filesystem move it uses to discover a new descriptor.
-            try fm.removeItem(at: destination)
-            do {
-                try importThroughEagleBridge(
-                    descriptor: descriptor,
-                    destination: destination,
-                    targetDirectory: target,
-                    expectedFingerprint: sourceFingerprint
-                )
-                return PosterBoardInstallResult(destination: destination, wasCreated: true)
-            } catch {
-                try? fm.copyItem(at: descriptor, to: destination)
-                throw error
-            }
-        }
+        // All current callers use a fresh UUID. A matching fingerprint does
+        // not prove a pre-existing directory is ours, so never remove it to
+        // make room for the new import. lstat also catches dangling symlinks.
+        try rejectExistingDestination(destination)
 
         try importThroughEagleBridge(
             descriptor: descriptor,
@@ -99,6 +82,13 @@ nonisolated enum PosterBoardWriter {
             expectedFingerprint: sourceFingerprint
         )
         return PosterBoardInstallResult(destination: destination, wasCreated: true)
+    }
+
+    private static func rejectExistingDestination(_ destination: URL) throws {
+        var state = stat()
+        let result = destination.path.withCString { lstat($0, &state) }
+        if result == 0 { throw AnimatedWallpaperError.descriptorAlreadyExists }
+        guard errno == ENOENT else { throw AnimatedWallpaperError.installationFailed }
     }
 
     @MainActor

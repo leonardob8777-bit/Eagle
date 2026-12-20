@@ -30,7 +30,7 @@ nonisolated enum AnimatedWallpaperError: LocalizedError {
         case .invalidDescriptor:
             return EagleLocalization.text(en: "The package does not contain every file PosterBoard needs.", es: "El paquete no contiene todos los archivos que PosterBoard necesita.")
         case .descriptorAlreadyExists:
-            return EagleLocalization.text(en: "This wallpaper already exists, but its current copy is invalid.", es: "Este fondo ya existe, pero su copia actual no es válida.")
+            return EagleLocalization.text(en: "The new wallpaper destination is already occupied. Eagle left it unchanged. Try again.", es: "El destino del nuevo fondo ya está ocupado. Eagle lo dejó intacto. Inténtalo de nuevo.")
         }
     }
 }

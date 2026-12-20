@@ -1291,7 +1291,7 @@ nonisolated enum EagleVietnameseText {
         "Prepare is available on the engine's admitted versions. Each effect checks its own target; verify Apply and Restore on your device. See Access → Compatibility.": "Prepare khả dụng trên các phiên bản mà bộ máy cho phép. Mỗi hiệu ứng kiểm tra đích riêng; hãy xác minh Áp dụng và Khôi phục trên thiết bị. Xem Truy cập → Tương thích.",
         "This verifies the saved launchd configuration. A reboot is required before changes become effective.": "Thao tác này xác minh cấu hình launchd đã lưu. Cần khởi động lại để thay đổi có hiệu lực.",
         "This verifies the two primary launchd entries. A reboot is required before changes become effective.": "Thao tác này xác minh hai mục launchd chính. Cần khởi động lại để thay đổi có hiệu lực.",
-        "This wallpaper already exists, but its current copy is invalid.": "Hình nền này đã có, nhưng bản hiện tại không hợp lệ.",
+        "The new wallpaper destination is already occupied. Eagle left it unchanged. Try again.": "Vị trí cho hình nền mới đã được sử dụng. Eagle không thay đổi mục đó. Hãy thử lại.",
         "This wallpaper package does not have a compatible structure.": "Gói hình nền này có cấu trúc không tương thích.",
         "This wallpaper package has more than 4096 files or folders. Choose a smaller package.": "Gói hình nền này có hơn 4096 tệp hoặc thư mục. Hãy chọn gói nhỏ hơn.",
         "This wallpaper requires iOS 26 because of the animations it uses.": "Hình nền này cần iOS 26 vì các hiệu ứng chuyển động nó dùng.",

@@ -50,6 +50,9 @@ extension PosterBoardWriter {
     static func fixtureMatches(_ first: URL, _ second: URL) throws -> Bool {
         try descriptorFingerprint(at: first) == descriptorFingerprint(at: second)
     }
+    static func fixtureRejectExisting(_ destination: URL) throws {
+        try rejectExistingDestination(destination)
+    }
 }
 
 @main struct Checks {
@@ -72,6 +75,22 @@ extension PosterBoardWriter {
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: root) }
+        let freeDestination = root.appendingPathComponent("free-uuid")
+        try PosterBoardWriter.fixtureRejectExisting(freeDestination)
+        try fm.createDirectory(at: freeDestination, withIntermediateDirectories: false)
+        do {
+            try PosterBoardWriter.fixtureRejectExisting(freeDestination)
+            fatalError("Replaced a pre-existing descriptor")
+        } catch AnimatedWallpaperError.descriptorAlreadyExists {}
+        precondition(fm.fileExists(atPath: freeDestination.path))
+        let dangling = root.appendingPathComponent("dangling-uuid")
+        try fm.createSymbolicLink(at: dangling, withDestinationURL: root.appendingPathComponent("absent"))
+        do {
+            try PosterBoardWriter.fixtureRejectExisting(dangling)
+            fatalError("Accepted a dangling destination symlink")
+        } catch AnimatedWallpaperError.descriptorAlreadyExists {}
+        let danglingTarget = try fm.destinationOfSymbolicLink(atPath: dangling.path)
+        precondition(danglingTarget == root.appendingPathComponent("absent").path)
         let first = root.appendingPathComponent("first")
         let second = root.appendingPathComponent("second")
         try fm.createDirectory(at: first.appendingPathComponent("versions/1"), withIntermediateDirectories: true)
@@ -100,7 +119,7 @@ extension PosterBoardWriter {
             _ = try PosterBoardWriter.install(descriptor: first)
             fatalError("Accepted a missing container")
         } catch AnimatedWallpaperError.posterBoardNotFound {}
-        print("PASS: fingerprint equality, missing private selector, corruption, required files and container denial")
+        print("PASS: absent destination proceeds, existing directory/symlink preserved, fingerprint and container checks")
     }
     static func fixtureEqual(_ first: URL, _ second: URL) throws -> Bool {
         try PosterBoardWriter.fixtureMatches(first, second)
