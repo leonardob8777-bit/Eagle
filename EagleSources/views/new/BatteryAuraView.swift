@@ -6,6 +6,21 @@ private struct BatteryAuraNotice: Identifiable {
     let message: String
 }
 
+/// A positive native count means views were processed; their colors were not
+/// read back. Keep that distinction in the Restore notice.
+nonisolated enum BatteryAuraRestoreFeedback {
+    static func message(
+        for processedViews: Int32,
+        localizedText: (String, String) -> String
+    ) -> String? {
+        guard processedViews > 0 else { return nil }
+        return localizedText(
+            "Battery views processed by Restore: \(processedViews). Eagle did not read back their original colors. Check every visible battery view.",
+            "Vistas de batería procesadas por Restaurar: \(processedViews). Eagle no volvió a leer sus colores originales. Comprueba todas las vistas de batería visibles."
+        )
+    }
+}
+
 private enum BatteryAuraStyle: Int, CaseIterable, Identifiable {
     case fill = 1
     case full = 2
@@ -502,10 +517,10 @@ struct BatteryAuraView: View {
                         self.activeStyleRaw = style
                         self.notice = BatteryAuraNotice(
                             message: style == 0
-                                ? EagleLocalization.text(
-                                    en: "The original system battery colors were restored.",
-                                    es: "Se restauraron los colores originales de la batería del sistema."
-                                )
+                                ? (BatteryAuraRestoreFeedback.message(
+                                    for: result,
+                                    localizedText: { EagleLocalization.text(en: $0, es: $1) }
+                                ) ?? self.message(for: result))
                                 : EagleLocalization.text(
                                     en: "Battery Aura was applied and verified on \(result) drawable system view\(result == 1 ? "" : "s"). Return to the Home Screen to see the SpringBoard battery.",
                                     es: "Battery Aura fue aplicada y verificada en \(result) vista\(result == 1 ? "" : "s") dibujable\(result == 1 ? "" : "s") del sistema. Vuelve a la pantalla de inicio para ver la batería de SpringBoard."

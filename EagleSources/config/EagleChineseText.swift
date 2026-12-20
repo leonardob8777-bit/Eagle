@@ -57,6 +57,7 @@ nonisolated enum EagleChineseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Battery views processed by Restore: ", ". Eagle did not read back their original colors. Check every visible battery view."], chinese: "恢复处理的电池视图数：{0}。Eagle 未重新读取其原始颜色。请检查每个可见的电池视图。"),
         Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], chinese: "已移除并验证：{0}。此次恢复仅针对所选光环。请检查可见效果。"),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], chinese: "对 {0} 的恢复请求已返回，未报错。尚未确认该描述符是否已移除，也未确认壁纸的可见效果。"),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], chinese: "SpringBoard 已记录灵动岛的{0}。请在设备上检查可见效果并尝试恢复。"),
@@ -1245,7 +1246,6 @@ nonisolated enum EagleChineseText {
         "Eagle cannot verify a new Passcode backup while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.": "“样式”或 Guardian 的恢复仍在进行或状态不明，Eagle 无法验证新的密码数字备份。请先检查恢复状态，再直接应用密码主题。",
         "A selected digit has no compatible target. No digits were changed.": "选中的某个数字没有兼容的目标文件。没有更改任何数字。",
         "A selected digit image is empty or exceeds 8 MB. No digits were changed.": "选中的某个数字图像为空或超过 8 MB。没有更改任何数字。",
-        "The original system battery colors were restored.": "已恢复系统电池的原始颜色。",
         "The original theme package could not be downloaded or verified. Nothing changed.": "无法下载或验证原始主题包，未进行任何更改。",
         "The package contained PNG files, but none could be read as app icons.": "资源包中包含 PNG 文件，但都无法作为应用图标读取。",
         "The package does not contain every file PosterBoard needs.": "资源包中缺少 PosterBoard 所需的部分文件。",

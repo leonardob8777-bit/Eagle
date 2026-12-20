@@ -35,6 +35,7 @@ nonisolated enum EagleVietnameseText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Battery views processed by Restore: ", ". Eagle did not read back their original colors. Check every visible battery view."], vietnamese: "Số phần hiển thị pin đã được xử lý khi Khôi phục: {0}. Eagle chưa đọc lại màu gốc của chúng. Hãy kiểm tra từng phần hiển thị pin đang thấy."),
         Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], vietnamese: "Đã gỡ và xác minh: {0}. Lần khôi phục này chỉ áp dụng cho Aura đã chọn. Hãy kiểm tra kết quả hiển thị."),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], vietnamese: "Yêu cầu khôi phục {0} đã trả về mà không báo lỗi. Chưa xác minh việc gỡ đúng bộ mô tả này hoặc hiệu ứng hiển thị trên hình nền."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], vietnamese: "SpringBoard đã ghi nhận {0} cho Dynamic Island. Hãy kiểm tra kết quả hiển thị và Khôi phục trên thiết bị."),
@@ -1220,7 +1221,6 @@ nonisolated enum EagleVietnameseText {
         "Eagle cannot verify a new Passcode backup while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.": "Eagle không thể xác minh bản sao lưu mật mã mới khi quá trình khôi phục Kiểu hoặc Guardian còn hoạt động hay chưa rõ trạng thái. Hãy xem lại quá trình khôi phục trước khi áp dụng trực tiếp chủ đề mật mã.",
         "A selected digit has no compatible target. No digits were changed.": "Một chữ số đã chọn không có tệp đích tương thích. Không chữ số nào bị thay đổi.",
         "A selected digit image is empty or exceeds 8 MB. No digits were changed.": "Một ảnh chữ số đã chọn bị trống hoặc vượt quá 8 MB. Không chữ số nào bị thay đổi.",
-        "The original system battery colors were restored.": "Đã khôi phục màu pin hệ thống gốc.",
         "The original theme package could not be downloaded or verified. Nothing changed.": "Không thể tải hoặc xác minh gói chủ đề gốc. Không có gì thay đổi.",
         "The package contained PNG files, but none could be read as app icons.": "Gói có tệp PNG, nhưng không tệp nào đọc được thành biểu tượng ứng dụng.",
         "The package does not contain every file PosterBoard needs.": "Gói không chứa đủ mọi tệp PosterBoard cần.",

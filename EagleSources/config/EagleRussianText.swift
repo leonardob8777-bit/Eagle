@@ -35,6 +35,7 @@ nonisolated enum EagleRussianText {
     }
 
     private static let templates: [Template] = [
+        Template(english: ["Battery views processed by Restore: ", ". Eagle did not read back their original colors. Check every visible battery view."], russian: "Видов батареи, обработанных при восстановлении: {0}. Eagle не перечитал их исходные цвета. Проверьте каждый видимый индикатор батареи."),
         Template(english: ["Removed and verified: ", ". This Restore covers only the selected aura. Check the visible result."], russian: "Удалено и проверено: {0}. Это восстановление касается только выбранной ауры. Проверьте видимый результат."),
         Template(english: ["Restore request for ", " returned without error. The exact descriptor removal and visible wallpaper effect are unverified."], russian: "Запрос на восстановление {0} завершился без ошибки. Удаление этого дескриптора и видимый эффект на обоях не подтверждены."),
         Template(english: ["SpringBoard reported Dynamic Island ", ". Check the visible result and Restore on your device."], russian: "SpringBoard зарегистрировал {0} для Dynamic Island. Проверьте видимый результат и восстановление на устройстве."),
@@ -1223,7 +1224,6 @@ nonisolated enum EagleRussianText {
         "Eagle cannot verify a new Passcode backup while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.": "Пока восстановление «Стилей» или Guardian активно либо его состояние неясно, Eagle не может проверить новую резервную копию код-пароля. Перед прямым применением темы проверьте восстановление.",
         "A selected digit has no compatible target. No digits were changed.": "Для выбранной цифры нет совместимого файла. Ни одна цифра не изменена.",
         "A selected digit image is empty or exceeds 8 MB. No digits were changed.": "Изображение выбранной цифры пустое или превышает 8 МБ. Ни одна цифра не изменена.",
-        "The original system battery colors were restored.": "Оригинальные системные цвета батареи восстановлены.",
         "The original theme package could not be downloaded or verified. Nothing changed.": "Не удалось загрузить или проверить оригинальный пакет темы. Ничего не изменено.",
         "The package contained PNG files, but none could be read as app icons.": "В пакете есть PNG-файлы, но ни один не удалось прочитать как иконку приложения.",
         "The package does not contain every file PosterBoard needs.": "В пакете нет всех файлов, нужных PosterBoard.",
