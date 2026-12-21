@@ -51,6 +51,10 @@ incluidas iOS 18.7.2+ y 26.1+. No afirma que Card o Passcode funcionen en todas
 ellas. El resultado depende también del modelo, build, firma, FileProvider,
 archivo exacto y posibilidad de lectura/escritura. El permiso del transporte,
 los bytes escritos y el efecto visible son comprobaciones diferentes.
+El resumen de soporte y el reporte generado por el usuario incluyen si se
+configuró la carpeta y la etapa segura del último sondeo de Card y Passcode;
+no incluyen rutas, inodos, bookmarks ni tokens. Esto permite distinguir
+`no-inode` de rechazo de permiso al recibir reportes de testers.
 
 El [proyecto original hotd0g](https://github.com/lostfnm/hotd0g) declara un
 escape de sandbox para rutas móviles; la [experiencia de Samae](https://github.com/Mikasa-san/Samae)

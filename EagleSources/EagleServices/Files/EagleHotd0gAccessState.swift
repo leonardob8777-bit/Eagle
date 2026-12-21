@@ -12,6 +12,7 @@ final class EagleHotd0gAccessState: ObservableObject {
     @Published private(set) var generation = UUID()
     @Published private(set) var message: String?
     @Published private(set) var cardProbeMessage: String?
+    @Published private(set) var passcodeProbeStage: String?
 
     private static let maximumBookmarkBytes = 128 * 1024
 
@@ -123,6 +124,7 @@ final class EagleHotd0gAccessState: ObservableObject {
         hasCarrier = true
         message = nil
         cardProbeMessage = nil
+        passcodeProbeStage = nil
         generation = UUID()
     }
 
@@ -138,6 +140,7 @@ final class EagleHotd0gAccessState: ObservableObject {
         hasCarrier = false
         message = nil
         cardProbeMessage = nil
+        passcodeProbeStage = nil
         generation = UUID()
     }
 
@@ -155,6 +158,29 @@ final class EagleHotd0gAccessState: ObservableObject {
 
     func clearCardProbe() {
         cardProbeMessage = nil
+    }
+
+    func recordPasscodeProbe(_ error: Error) {
+        let allowedStages: Set<String> = [
+            "no-inode", "scope", "resolved-path", "consume", "open",
+            "timeout", "carrier-not-configured", "carrier-generation",
+            "carrier-file-provider", "carrier-scope", "listing-limit"
+        ]
+        let stage = (error as? EagleHotd0gTransport.Failure)?.stage
+        passcodeProbeStage = stage.flatMap { allowedStages.contains($0) ? $0 : nil }
+            ?? "cache-check-failed"
+    }
+
+    func recordPasscodeVerified() {
+        passcodeProbeStage = "file-probe-passed; visible-effect-unchecked"
+    }
+
+    func diagnosticText() -> String {
+        [
+            "Alternative file carrier: \(hasCarrier ? "configured" : "not configured")",
+            "Card file probe: \(cardProbeMessage ?? "not verified")",
+            "Passcode file probe: \(passcodeProbeStage ?? "not verified")"
+        ].joined(separator: "\n")
     }
 
     private func ensureNoFeatureOperation() throws {

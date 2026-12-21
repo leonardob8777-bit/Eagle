@@ -227,6 +227,11 @@ struct EagleCompatibilityCenterView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                    if let passcodeProbeStage = alternateFiles.passcodeProbeStage {
+                        Text("Passcode · \(passcodeProbeStage)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
                     contrastHeader(EagleLocalization.text(
                         en: "Alternative file access", es: "Acceso alternativo a archivos"

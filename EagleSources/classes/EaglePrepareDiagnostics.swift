@@ -277,6 +277,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
         iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(systemBuild))
         Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))
         \(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator, modelIdentifier: devicemachine()))
+        \(EagleHotd0gAccessState.shared.diagnosticText())
         Launch context: \(launchContext)
         Locale: \(locale)
         Generated: \(ISO8601DateFormatter().string(from: Date()))

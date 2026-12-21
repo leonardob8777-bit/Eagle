@@ -731,11 +731,13 @@ struct PasscodeView: View {
         defer { checkingAlternative = false }
         do {
             try await access.checkAndSelectAlternative()
+            alternativeCarrier.recordPasscodeVerified()
             showStatus(EagleLocalization.text(
                 en: "The exact Passcode cache and an original digit were read. Apply will back up and verify each selected image; the visible effect still needs a device check.",
                 es: "Se leyeron la caché exacta del código y un número original. Aplicar guardará y verificará cada imagen elegida; aún hay que comprobar el efecto visible en el dispositivo."
             ), keepVisible: true)
         } catch {
+            alternativeCarrier.recordPasscodeProbe(error)
             showStatus(error.localizedDescription, failed: true, keepVisible: true)
         }
     }

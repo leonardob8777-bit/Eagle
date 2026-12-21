@@ -190,7 +190,7 @@ struct EagleSupportSnapshotCard: View {
                 version: ProcessInfo.processInfo.operatingSystemVersion,
                 simulator: EagleDynamicIslandCompatibility.current.isSimulator,
                 modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
-            )
+            ) + "\n" + EagleHotd0gAccessState.shared.diagnosticText()
     }
 
     var body: some View {
