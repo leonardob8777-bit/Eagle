@@ -102,6 +102,25 @@ struct VerifyHotd0gTransport {
         let emptyIdentity = try access.fileIdentity(path: emptyKey)
         let keyIdentity = try access.fileIdentity(path: key)
         precondition(emptyIdentity != keyIdentity)
+        let ordinaryEmptyWritable = try access.canOverwriteExisting(path: emptyKey, maxBytes: 3)
+        precondition(!ordinaryEmptyWritable)
+        expectFailure("empty write probe needs original inode") {
+            _ = try access.canOverwriteExisting(
+                path: emptyKey, maxBytes: 3, allowEmptyTarget: true
+            )
+        }
+        let wrongEmptyWritable = try access.canOverwriteExisting(
+            path: emptyKey, maxBytes: 3, allowEmptyTarget: true,
+            expectedIdentity: keyIdentity
+        )
+        precondition(!wrongEmptyWritable)
+        let boundEmptyWritable = try access.canOverwriteExisting(
+            path: emptyKey, maxBytes: 3, allowEmptyTarget: true,
+            expectedIdentity: emptyIdentity
+        )
+        precondition(boundEmptyWritable)
+        let untouchedEmptySize = try access.fileSize(path: emptyKey)
+        precondition(untouchedEmptySize == 0)
         expectFailure("empty read requires explicit recovery mode") {
             _ = try access.readExact(path: emptyKey, maxBytes: 3)
         }

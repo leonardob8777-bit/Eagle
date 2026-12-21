@@ -336,20 +336,33 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
 
     /// Checks an existing target's write capability without changing bytes.
     func canOverwriteExisting(path: String, maxBytes: Int = 32 * 1_048_576,
-                              expectedGeneration: UInt64? = nil) throws -> Bool {
+                              expectedGeneration: UInt64? = nil,
+                              allowEmptyTarget: Bool = false,
+                              expectedIdentity: FileIdentity? = nil) throws -> Bool {
         lock.lock(); defer { lock.unlock() }
         try requireGeneration(expectedGeneration)
         let canonical = try Self.canonicalFile(path)
         guard maxBytes > 0, maxBytes <= Self.absoluteMaximum else {
             throw Failure(stage: "write-probe-limit", code: nil)
         }
+        guard !allowEmptyTarget || expectedIdentity != nil else {
+            throw Failure(stage: "write-probe-identity-required", code: nil)
+        }
         try grantDirectory(path: (canonical as NSString).deletingLastPathComponent,
                            expectedGeneration: expectedGeneration)
         guard let fd = try? Self.openCheckedFile(canonical, flags: O_WRONLY) else { return false }
         defer { _ = Darwin.close(fd) }
         var info = stat()
-        return fstat(fd, &info) == 0 && Self.isRegular(info) &&
-            info.st_size > 0 && info.st_size <= Int64(maxBytes)
+        guard fstat(fd, &info) == 0, Self.isRegular(info),
+              info.st_size >= 0, (allowEmptyTarget || info.st_size > 0),
+              info.st_size <= Int64(maxBytes),
+              expectedIdentity == nil || Self.identity(of: info) == expectedIdentity else {
+            return false
+        }
+        if expectedIdentity != nil {
+            return (try? Self.requirePathIdentity(canonical, matches: info)) != nil
+        }
+        return true
     }
 
     private func requireGeneration(_ expected: UInt64?) throws {

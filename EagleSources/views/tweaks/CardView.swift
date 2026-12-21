@@ -55,6 +55,12 @@ struct CardView: View {
     @State private var hotd0gArtworkBackups: Set<String> = []
     @State private var hotd0gDocumentBackups: Set<String> = []
     @State private var promptforrespring = false
+    @State private var artworkProbeRequestID = UUID()
+    @State private var artworkProbeCardID: String?
+    @State private var artworkProbePath: String?
+    @State private var artworkProbeChecking = false
+    @State private var artworkWritableCardID: String?
+    @State private var pendingArtworkAction: PendingArtworkAction?
 
     private typealias carditem = EagleWalletCard
 
@@ -62,6 +68,12 @@ struct CardView: View {
         let id = UUID()
         let card: carditem?
         let initialThemeID: String?
+    }
+
+    private enum PendingArtworkAction {
+        case chooseImage(carditem, replaceoption)
+        case applyTheme(EagleWalletTheme, carditem)
+        case applyImage(carditem, Data)
     }
 
     private struct cardrow: View {
@@ -249,16 +261,7 @@ struct CardView: View {
                             ending: readcardnum(for: card).flatMap { $0.isEmpty ? nil : $0 },
                             canMutate: access.canMutate,
                             onreplace: { card, option in
-                                guard access.canMutate else { return }
-                                pendingcard = card
-                                imageRequestID = UUID()
-                                imageProviderIdentity = access.providerIdentity
-                                switch option {
-                                case .photos:
-                                    showimgpicker = true
-                                case .files:
-                                    showdocpicker = true
-                                }
+                                beginArtworkProbe(for: card, action: .chooseImage(card, option))
                             },
                             onrestore: { card in
                                 guard access.canMutate else { return }
@@ -273,6 +276,7 @@ struct CardView: View {
                                 shownumbereditor = true
                             },
                             ongallery: { card in
+                                beginArtworkProbe(for: card)
                                 gallerySession = GallerySession(card: card, initialThemeID: nil)
                             },
                             previewimg: previewimg
@@ -377,8 +381,12 @@ struct CardView: View {
                     hasOriginalBackup: access.providerIdentifier == "hotd0g-card"
                         ? hotd0gArtworkBackups.contains(card.imgpath)
                         : backupService.backupExists(path: access.backupPath(for: card.imgpath)),
+                    hasSelectedCard: true,
+                    selectedCardApplyReady: artworkApplyReady(for: card),
+                    selectedCardApplyChecking: artworkProbeChecking,
                     initialThemeID: session.initialThemeID,
                     onApply: { theme in applyTheme(theme, to: card) },
+                    onCheckSelectedCard: { beginArtworkProbe(for: card) },
                     onRestoreOriginal: { restoreimg(card: card) }
                 )
             } else {
@@ -392,10 +400,14 @@ struct CardView: View {
                               )
                     },
                     hasOriginalBackup: false,
+                    hasSelectedCard: false,
+                    selectedCardApplyReady: false,
+                    selectedCardApplyChecking: false,
                     initialThemeID: session.initialThemeID,
                     // Wait for this sheet to finish closing before applying or
                     // presenting the card chooser.
                     onApply: { theme in themeAwaitingCard = theme },
+                    onCheckSelectedCard: {},
                     onRestoreOriginal: {}
                 )
             }
@@ -410,7 +422,9 @@ struct CardView: View {
                 let description = readcardnum(for: card).flatMap { $0.isEmpty ? nil : "•••• \($0)" }
                     ?? EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet")
                 Button("\(entry.offset + 1). \(description)") {
-                    if let theme = themeAwaitingCard { applyTheme(theme, to: card) }
+                    if let theme = themeAwaitingCard {
+                        beginArtworkProbe(for: card, action: .applyTheme(theme, card))
+                    }
                     themeAwaitingCard = nil
                 }
             }
@@ -428,6 +442,10 @@ struct CardView: View {
                 pendingcard = nil
                 imageRequestID = nil
                 imageProviderIdentity = nil
+                status = EagleLocalization.text(
+                    en: "Card access changed. Search for cards again before applying.",
+                    es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+                )
                 return
             }
             let admission = EagleWalletCardPickerAdmission.evaluate(
@@ -451,7 +469,14 @@ struct CardView: View {
             }
             switch received.result {
             case .loaded(let data):
-                applyreplace(card: card, imgdata: data)
+                if artworkApplyReady(for: card) {
+                    applyreplace(card: card, imgdata: data)
+                } else {
+                    // The picker may return after a refresh invalidated its
+                    // preflight. Keep the bounded image until this exact card
+                    // passes a new read-only check.
+                    beginArtworkProbe(for: card, action: .applyImage(card, data))
+                }
             case .tooLarge:
                 status = EagleLocalization.text(
                     en: "The selected image exceeds Card's size limits. No card was changed.",
@@ -486,6 +511,7 @@ struct CardView: View {
         }
         .onChange(of: access.canMutate) { ready in
             if !ready {
+                cancelArtworkProbe()
                 imageRequestID = nil
                 imageProviderIdentity = nil
                 pendingcard = nil
@@ -501,6 +527,7 @@ struct CardView: View {
     private func invalidateCardContext() {
         // A scan or picker from an old provider session must not revive an
         // artwork path even when both readiness flags remain true.
+        cancelArtworkProbe()
         cardScanID = UUID()
         cardsProviderIdentity = nil
         cards = []
@@ -536,8 +563,98 @@ struct CardView: View {
         return true
     }
 
+    private func artworkApplyReady(for card: carditem) -> Bool {
+        access.canOverwriteArtwork == nil ||
+            (!artworkProbeChecking && artworkWritableCardID == card.id &&
+             artworkProbeCardID == card.id && artworkProbePath == card.imgpath)
+    }
+
+    private func canApplyArtworkCard(_ card: carditem) -> Bool {
+        guard canMutateCard(card) else { return false }
+        guard artworkApplyReady(for: card) else {
+            status = EagleLocalization.text(
+                en: "Check write access for this card before applying its design. No card was changed.",
+                es: "Comprueba el permiso de escritura de esta tarjeta antes de aplicar su diseño. No se cambió ninguna tarjeta."
+            )
+            return false
+        }
+        return true
+    }
+
+    private func cancelArtworkProbe() {
+        artworkProbeRequestID = UUID()
+        artworkProbeCardID = nil
+        artworkProbePath = nil
+        artworkProbeChecking = false
+        artworkWritableCardID = nil
+        pendingArtworkAction = nil
+    }
+
+    private func beginArtworkProbe(
+        for card: carditem, action: PendingArtworkAction? = nil
+    ) {
+        guard canMutateCard(card) else { return }
+        cancelArtworkProbe()
+        let requestID = artworkProbeRequestID
+        let providerIdentity = access.providerIdentity
+        artworkProbeCardID = card.id
+        artworkProbePath = card.imgpath
+        pendingArtworkAction = action
+        guard let canOverwrite = access.canOverwriteArtwork else {
+            artworkWritableCardID = card.id
+            performPendingArtworkAction()
+            return
+        }
+        artworkProbeChecking = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let writable = canOverwrite(card.imgpath)
+            DispatchQueue.main.async {
+                guard self.artworkProbeRequestID == requestID,
+                      self.artworkProbeCardID == card.id,
+                      self.artworkProbePath == card.imgpath,
+                      self.access.admitsMutation(providerIdentity),
+                      self.cardsProviderIdentity == providerIdentity,
+                      EagleWalletCardMutationAdmission.allows(
+                        selected: card, current: self.cards,
+                        sandboxReady: self.access.canMutate
+                      ) else { return }
+                self.artworkProbeChecking = false
+                self.artworkWritableCardID = writable ? card.id : nil
+                if writable {
+                    self.performPendingArtworkAction()
+                } else if self.pendingArtworkAction != nil {
+                    self.pendingArtworkAction = nil
+                    self.status = EagleLocalization.text(
+                        en: "This card's design file is not writable. No card was changed.",
+                        es: "No se puede escribir el diseño de esta tarjeta. No se cambió ninguna tarjeta."
+                    )
+                }
+            }
+        }
+    }
+
+    private func performPendingArtworkAction() {
+        guard let action = pendingArtworkAction else { return }
+        pendingArtworkAction = nil
+        switch action {
+        case .chooseImage(let card, let option):
+            pendingcard = card
+            imageRequestID = UUID()
+            imageProviderIdentity = access.providerIdentity
+            switch option {
+            case .photos: showimgpicker = true
+            case .files: showdocpicker = true
+            }
+        case .applyTheme(let theme, let card):
+            applyTheme(theme, to: card)
+        case .applyImage(let card, let data):
+            applyreplace(card: card, imgdata: data)
+        }
+    }
+
     private func refresh() {
         guard !working, access.canDiscover else { return }
+        cancelArtworkProbe()
         let requestID = UUID()
         let providerIdentity = access.providerIdentity
         let scanCards = access.scanCards
@@ -616,7 +733,7 @@ struct CardView: View {
     }
 
     private func applyTheme(_ theme: EagleWalletTheme, to card: carditem) {
-        guard canMutateCard(card) else { return }
+        guard canApplyArtworkCard(card) else { return }
         guard let data = EagleWalletThemeArtwork.applicationData(for: theme) else {
             status = EagleLocalization.text(
                 en: "The design could not be prepared.",
@@ -649,7 +766,7 @@ struct CardView: View {
             )
         case 1:
             themeAwaitingCard = nil
-            applyTheme(theme, to: cards[0])
+            beginArtworkProbe(for: cards[0], action: .applyTheme(theme, cards[0]))
         default:
             themeAwaitingCard = theme
             // The chooser opens from sheet onDismiss, after the gallery is gone.
@@ -747,7 +864,7 @@ struct CardView: View {
     }
 
     private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
-        guard canMutateCard(card) else { return }
+        guard canApplyArtworkCard(card) else { return }
         guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
             promptforrespring = false
             status = EagleWalletCardOperationGate.busyMessage

@@ -17,6 +17,9 @@ final class EagleWalletCardAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
     let files: EagleWalletCardFileAccess
     let scanCards: @Sendable () -> EagleWalletCardScanResult
+    /// Optional read-only preflight for one selected artwork file. Legacy
+    /// DarkSword access keeps its existing readiness gate.
+    let canOverwriteArtwork: (@Sendable (String) -> Bool)?
     let providerIdentifier: String
     private let discoveryReadiness: () -> Bool
     private let mutationReadiness: () -> Bool
@@ -77,6 +80,7 @@ final class EagleWalletCardAccess: ObservableObject {
         backupLocation: @escaping (String) -> String = { $0 + ".backup" },
         refreshAccessProbe: (() -> Void)? = nil,
         canRefreshProbe: @escaping () -> Bool = { true },
+        canOverwriteArtwork: (@Sendable (String) -> Bool)? = nil,
         scanCards: @escaping @Sendable () -> EagleWalletCardScanResult = {
             EagleWalletCardDiscovery().scanDetailed()
         }
@@ -84,6 +88,7 @@ final class EagleWalletCardAccess: ObservableObject {
         self.objectWillChange = objectWillChange
         self.files = files
         self.scanCards = scanCards
+        self.canOverwriteArtwork = canOverwriteArtwork
         self.providerIdentifier = providerIdentifier
         self.discoveryReadiness = discoveryReadiness
         self.mutationReadiness = mutationReadiness

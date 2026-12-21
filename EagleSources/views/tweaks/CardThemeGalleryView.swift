@@ -6,8 +6,12 @@ struct CardThemeGalleryView: View {
     let currentImage: UIImage?
     let activeThemeID: String?
     let hasOriginalBackup: Bool
+    let hasSelectedCard: Bool
+    let selectedCardApplyReady: Bool
+    let selectedCardApplyChecking: Bool
     var initialThemeID: String? = nil
     let onApply: (EagleWalletTheme) -> Void
+    let onCheckSelectedCard: () -> Void
     let onRestoreOriginal: () -> Void
 
     /// Read-only: the gallery only decides whether to offer Apply or Prepare.
@@ -176,8 +180,12 @@ struct CardThemeGalleryView: View {
                 if let selectedTheme, access.canMutate || !showPrepare {
                     Button {
                         if access.canMutate {
-                            dismiss()
-                            onApply(selectedTheme)
+                            if hasSelectedCard && !selectedCardApplyReady {
+                                onCheckSelectedCard()
+                            } else {
+                                dismiss()
+                                onApply(selectedTheme)
+                            }
                         } else {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
                                 preparingRestore = false
@@ -186,7 +194,13 @@ struct CardThemeGalleryView: View {
                         }
                     } label: {
                         Text(access.canMutate
-                             ? EagleLocalization.text(en: "Apply design", es: "Aplicar diseño")
+                             ? hasSelectedCard
+                                ? selectedCardApplyReady
+                                    ? EagleLocalization.text(en: "Apply design", es: "Aplicar diseño")
+                                    : selectedCardApplyChecking
+                                        ? EagleLocalization.text(en: "Checking card access…", es: "Comprobando acceso a la tarjeta…")
+                                        : EagleLocalization.text(en: "Check card access", es: "Comprobar acceso a la tarjeta")
+                                : EagleLocalization.text(en: "Choose card", es: "Elegir tarjeta")
                              : access.providerIdentifier == "darksword"
                                 ? EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone")
                                 : EagleLocalization.text(en: "Set up file access", es: "Configurar acceso a archivos"))
@@ -195,6 +209,7 @@ struct CardThemeGalleryView: View {
                     // Eagle's own Apply look: the system prominent style takes the app's
                     // white accent and left white text on a white button.
                     .buttonStyle(EagleApplyButtonStyle())
+                    .disabled(access.canMutate && hasSelectedCard && selectedCardApplyChecking)
                     .padding(.horizontal, 20)
                     .padding(.top, 40)
                     .padding(.bottom, 10)

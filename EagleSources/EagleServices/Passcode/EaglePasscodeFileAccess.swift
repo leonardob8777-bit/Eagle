@@ -115,6 +115,28 @@ struct EaglePasscodeFileAccess {
 #endif
 }
 
+/// Recovery-only admission when no readable PNG remains. Each target must be
+/// empty, bound to its own saved original, and writable without mutation.
+nonisolated enum EaglePasscodeRecoveryAdmission {
+    static func allEmptyTargetsVerified<Identity: Equatable>(
+        _ targets: [String: [String]],
+        fileSize: (String) -> Int64?,
+        identity: (String) -> Identity?,
+        hasOriginal: (String, Identity) -> Bool,
+        canWrite: (String, Identity) -> Bool
+    ) -> Bool {
+        guard targets.count == 10 else { return false }
+        let paths = targets.values.flatMap { $0 }
+        guard !paths.isEmpty, paths.count <= 160,
+              Set(paths).count == paths.count else { return false }
+        return paths.allSatisfy { path in
+            guard fileSize(path) == 0, let expected = identity(path),
+                  hasOriginal(path, expected), canWrite(path, expected) else { return false }
+            return true
+        }
+    }
+}
+
 #if os(iOS)
 /// One validated TelephonyUI cache, not a global sandbox-ready flag. The
 /// transport itself serializes file I/O and rejects links or new files.
@@ -357,7 +379,50 @@ nonisolated final class EaglePasscodeHotd0gProvider: @unchecked Sendable {
                 break
             }
         }
-        guard verifiedWritableSample, transport.generation == generation else {
+        var verifiedAllEmptyRecovery = false
+        if recoveringEmpty && !verifiedWritableSample {
+            // With no PNG sample left, the exact 0–9 layout, every v2 original
+            // and every empty inode must independently prove read/write access.
+            verifiedAllEmptyRecovery = EaglePasscodeRecoveryAdmission.allEmptyTargetsVerified(
+                targets,
+                fileSize: { path in
+                    guard let exact = EaglePasscodeAlternatePath.digitPath(
+                        path, cacheRoot: cache
+                    ) else { return nil }
+                    return try? transport.fileSize(
+                        path: exact, expectedGeneration: generation
+                    )
+                },
+                identity: { (path: String) -> EagleHotd0gTransport.FileIdentity? in
+                    guard let exact = EaglePasscodeAlternatePath.digitPath(
+                        path, cacheRoot: cache
+                    ) else { return nil }
+                    return try? transport.fileIdentity(
+                        path: exact, expectedGeneration: generation
+                    )
+                },
+                hasOriginal: { (path: String,
+                                expected: EagleHotd0gTransport.FileIdentity) -> Bool in
+                    EaglePasscodeAlternatePath.digitPath(path, cacheRoot: cache) != nil &&
+                        EaglePasscodeThemeManager.canRecoverEmptyTargetForProbe(
+                            path, device: expected.device, inode: expected.inode
+                        )
+                },
+                canWrite: { (path: String,
+                             expected: EagleHotd0gTransport.FileIdentity) -> Bool in
+                    guard let exact = EaglePasscodeAlternatePath.digitPath(
+                        path, cacheRoot: cache
+                    ) else { return false }
+                    return (try? transport.canOverwriteExisting(
+                        path: exact, maxBytes: 8 * 1024 * 1024,
+                        expectedGeneration: generation, allowEmptyTarget: true,
+                        expectedIdentity: expected
+                    )) == true
+                }
+            )
+        }
+        guard (verifiedWritableSample || verifiedAllEmptyRecovery),
+              transport.generation == generation else {
             throw ProbeError.cacheUnavailable
         }
         return Session(cacheRoot: cache, generation: generation,

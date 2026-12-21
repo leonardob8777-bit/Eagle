@@ -374,6 +374,116 @@ precondition(!v2Manager.canRecoverEmptyTarget(replaced.path))
 let beforeReplaced = try Data(contentsOf: replaced)
 mustThrow { try v2Manager.restoreBackup(targetPath: replaced.path) }
 precondition(try! Data(contentsOf: replaced) == beforeReplaced)
+
+// No nonempty PNG sample remains. Every one of the ten original receipts and
+// the exact existing inode must pass before a recovery-only probe is admitted.
+let allZeroCache = rootURL.appendingPathComponent("TelephonyUI-20")
+try fm.createDirectory(at: allZeroCache, withIntermediateDirectories: true)
+let allZeroPaths = (0...9).map {
+    allZeroCache.appendingPathComponent("other-2-\($0)--dark.png")
+}
+for target in allZeroPaths {
+    try png.write(to: target)
+    try v2Manager.applyImage(data: png + Data([88]), to: target.path)
+    let descriptor = Darwin.open(target.path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
+    precondition(descriptor >= 0 && ftruncate(descriptor, 0) == 0 && fsync(descriptor) == 0)
+    _ = Darwin.close(descriptor)
+}
+func fixtureSize(_ path: String) -> Int64? {
+    var info = stat()
+    guard Darwin.lstat(path, &info) == 0,
+          info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+    return info.st_size
+}
+func fixtureCanWriteEmpty(_ path: String,
+                          _ expected: EaglePasscodeFileAccess.FileIdentity) -> Bool {
+    let descriptor = Darwin.open(path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
+    guard descriptor >= 0 else { return false }
+    defer { _ = Darwin.close(descriptor) }
+    var info = stat()
+    return fstat(descriptor, &info) == 0 &&
+        info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+        info.st_size == 0 && identity(path) == expected
+}
+func allZeroAdmitted(_ targets: [String: [String]]) -> Bool {
+    EaglePasscodeRecoveryAdmission.allEmptyTargetsVerified(
+        targets, fileSize: fixtureSize, identity: identity,
+        hasOriginal: { v2Manager.canRecoverEmptyTarget($0, identity: $1) },
+        canWrite: fixtureCanWriteEmpty
+    )
+}
+precondition(!EaglePasscodeTargets.isCompleteCandidate(at: allZeroCache.path))
+precondition(EaglePasscodeTargets.discoverBounded(at: allZeroCache.path) == nil)
+let allZeroTargets = EaglePasscodeTargets.discoverBounded(
+    at: allZeroCache.path, recoverableEmpty: { v2Manager.canRecoverEmptyTarget($0) }
+)
+precondition(allZeroTargets?.count == 10 && allZeroAdmitted(allZeroTargets!))
+let savedAllZeroTargets = allZeroTargets!.values.flatMap { $0 }.sorted()
+func fixtureReceiptURL(_ path: String) -> URL {
+    let name = v2Locations.currentURL(for: path).lastPathComponent
+    let slot = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+    return v2Backups.deletingLastPathComponent()
+        .appendingPathComponent("OriginalReceipts").appendingPathComponent(slot)
+        .appendingPathExtension("json")
+}
+let lastAllZero = allZeroPaths[9]
+let lastReceipt = fixtureReceiptURL(lastAllZero.path)
+let parkedReceipt = rootURL.appendingPathComponent("parked-receipt")
+try fm.moveItem(at: lastReceipt, to: parkedReceipt)
+precondition(!allZeroAdmitted(allZeroTargets!))
+precondition(EaglePasscodeTargets.discoverBounded(
+    at: allZeroCache.path, recoverableEmpty: { v2Manager.canRecoverEmptyTarget($0) }
+) == nil)
+mustThrow { try v2Manager.restoreAll(
+    basePath: allZeroCache.path, verifiedTargets: savedAllZeroTargets
+) }
+precondition(allZeroPaths.allSatisfy { fixtureSize($0.path) == 0 })
+try fm.moveItem(at: parkedReceipt, to: lastReceipt)
+
+let parkedDigit = rootURL.appendingPathComponent("parked-digit-inode")
+try fm.moveItem(at: lastAllZero, to: parkedDigit)
+try Data().write(to: lastAllZero)
+precondition(identity(lastAllZero.path) != identity(parkedDigit.path))
+precondition(!allZeroAdmitted(allZeroTargets!))
+precondition(EaglePasscodeTargets.discoverBounded(
+    at: allZeroCache.path, recoverableEmpty: { v2Manager.canRecoverEmptyTarget($0) }
+) == nil)
+mustThrow { try v2Manager.restoreAll(
+    basePath: allZeroCache.path, verifiedTargets: savedAllZeroTargets
+) }
+precondition(allZeroPaths.allSatisfy { fixtureSize($0.path) == 0 })
+try fm.removeItem(at: lastAllZero)
+try fm.moveItem(at: parkedDigit, to: lastAllZero)
+precondition(allZeroAdmitted(allZeroTargets!))
+var interruptedFiles = v2Files
+var remainingRecoveryWrites = 1
+interruptedFiles.writeBound = { path, data, allowEmpty, expected in
+    guard remainingRecoveryWrites > 0 else {
+        return .init(ok: false, message: "carrier changed")
+    }
+    remainingRecoveryWrites -= 1
+    return writeFixture(path, data, allowEmpty, expected)
+}
+let interruptedManager = EaglePasscodeThemeManager(
+    fileAccess: interruptedFiles, backupLocations: v2Locations,
+    defaults: testDefaults
+)
+mustThrow { try interruptedManager.restoreAll(
+    basePath: allZeroCache.path, verifiedTargets: savedAllZeroTargets
+) }
+precondition(allZeroPaths.filter { fixtureSize($0.path)! > 0 }.count == 1)
+let partialTargets = EaglePasscodeTargets.discoverBounded(
+    at: allZeroCache.path, recoverableEmpty: { v2Manager.canRecoverEmptyTarget($0) }
+)
+precondition(partialTargets?.count == 10)
+precondition(allZeroPaths.allSatisfy {
+    v2Manager.originalDataIfAvailable(targetPath: $0.path) == png
+})
+try v2Manager.restoreAll(basePath: allZeroCache.path,
+                         verifiedTargets: savedAllZeroTargets)
+precondition(allZeroPaths.allSatisfy { (try? Data(contentsOf: $0)) == png })
+precondition(EaglePasscodeTargets.isCompleteCandidate(at: allZeroCache.path))
+print("PASS: 10 empty digits recover; missing receipt, replaced inode and interrupted batch remain safe")
 print("PASS: v2 zero-byte recovery, route switch, replaced inode and multi-digit snapshot guard")
 print("PASS: all 10 digits, partial rollback, missing/corrupt/unreadable preflight and safe backup reads")
 testDefaults.removePersistentDomain(forName: defaultsDomain)

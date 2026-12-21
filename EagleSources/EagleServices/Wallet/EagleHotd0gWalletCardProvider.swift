@@ -176,6 +176,14 @@ nonisolated enum EagleHotd0gWalletCardProvider {
                 !EagleWalletCardOperationGate.shared.isBusy &&
                     !EaglePasscodeOperationGate.shared.isBusy
             },
+            canOverwriteArtwork: { path in
+                guard let generation = lease.expectedGeneration(for: transport),
+                      let limit = walletLimit(path, writing: true),
+                      limit == maximumArtworkBytes else { return false }
+                return (try? transport.canOverwriteExisting(
+                    path: path, maxBytes: limit, expectedGeneration: generation
+                )) == true && lease.admits(transport)
+            },
             scanCards: {
                 guard let generation = lease.expectedGeneration(for: transport) else {
                     return EagleWalletCardScanResult(cards: [], status: .unreadable)

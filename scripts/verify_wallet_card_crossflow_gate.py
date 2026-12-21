@@ -42,7 +42,11 @@ for method, writer in (
     ("private func restorepassjson(", "writepassjson("),
 ):
     body = declaration(card_source, method)
-    assert body.index("canMutateCard(card)") < body.index("EagleWalletCardOperationGate.shared.begin()")
+    required_gate = (
+        "canApplyArtworkCard(card)" if method == "private func applyreplace("
+        else "canMutateCard(card)"
+    )
+    assert body.index(required_gate) < body.index("EagleWalletCardOperationGate.shared.begin()")
     assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(writer), (
         f"{method} must reserve before writing Card"
     )
@@ -54,6 +58,12 @@ assert card_source.count("EagleWalletCardOperationGate.shared.end(token)") >= 4
 view_access = declaration(card_source, "private func canMutateCard(")
 assert "EagleWalletCardMutationAdmission.allows(" in view_access
 assert "access.admitsMutation(cardsProviderIdentity)" in view_access
+artwork_gate = declaration(card_source, "private func canApplyArtworkCard(")
+assert "canMutateCard(card)" in artwork_gate
+assert "artworkApplyReady(for: card)" in artwork_gate
+assert "canApplyArtworkCard(card)" in declaration(card_source, "private func applyTheme(")
+assert "canOverwriteArtwork" not in declaration(card_source, "private func applycardnum(")
+assert "canOverwriteArtwork" not in declaration(card_source, "private func restorepassjson(")
 scan = declaration(card_source, "private func refresh(")
 assert "guard !working, access.canDiscover else { return }" in scan
 assert "let scanCards = access.scanCards" in scan

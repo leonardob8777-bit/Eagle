@@ -22,6 +22,26 @@ assert "let scanCards = access.scanCards" in current
 assert "self.access.admitsDiscovery(providerIdentity)" in current
 assert "access.admitsMutation(imageProviderIdentity)" in current
 assert "access.admitsMutation(cardsProviderIdentity)" in current
+assert "self.artworkProbeRequestID == requestID" in current
+assert "self.artworkProbeCardID == card.id" in current
+assert "self.artworkProbePath == card.imgpath" in current
+assert "self.access.admitsMutation(providerIdentity)" in current
+assert "self.cardsProviderIdentity == providerIdentity" in current
+assert "cancelArtworkProbe()" in current.split("private func invalidateCardContext()", 1)[1]
+assert "canApplyArtworkCard(card)" in current.split("private func applyreplace(", 1)[1]
+import_result = current.split(".onChange(of: pickedImage?.id)", 1)[1].split(".onAppear {", 1)[0]
+assert "if artworkApplyReady(for: card)" in import_result
+assert "beginArtworkProbe(for: card, action: .applyImage(card, data))" in import_result
+assert "status = EagleLocalization.text(" in import_result.split(
+    "guard access.admitsMutation(imageProviderIdentity)", 1
+)[1].split("let admission", 1)[0]
+provider = (root / app_source_path("EagleServices/Wallet/EagleHotd0gWalletCardProvider.swift")).read_text()
+selected_probe = provider.split("canOverwriteArtwork: { path in", 1)[1].split("scanCards: {", 1)[0]
+assert "lease.expectedGeneration(for: transport)" in selected_probe
+assert "walletLimit(path, writing: true)" in selected_probe
+assert "limit == maximumArtworkBytes" in selected_probe
+assert "transport.canOverwriteExisting(" in selected_probe
+assert "lease.admits(transport)" in selected_probe
 require_no_manager_dependency(current)
 assert "mgr." not in current
 print("PASS: Wallet readiness observation and explicit-only respring", flush=True)
@@ -110,6 +130,21 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(readOnly.admitsDiscovery(readOnly.providerIdentity) &&
                 readOnly.admitsMutation(readOnly.providerIdentity),
                 "The renewed session admits only its own inventory and mutation")
+        let mixedCards = EagleWalletCardAccess(
+            objectWillChange: other.objectWillChange,
+            files: .legacy(manager: other),
+            discoveryReadiness: { true },
+            mutationReadiness: { true },
+            restartInterface: {},
+            providerIdentifier: "fixture-mixed",
+            canOverwriteArtwork: { path in path == "/cards/writable.png" }
+        )
+        require(mixedCards.canMutate &&
+                mixedCards.canOverwriteArtwork?("/cards/writable.png") == true &&
+                mixedCards.canOverwriteArtwork?("/cards/readonly.png") == false,
+                "Global write readiness must not grant Apply to every Card artwork")
+        require(access.canOverwriteArtwork == nil,
+                "Legacy DarkSword keeps its existing readiness route")
         manager.vfsready = true
         require(access.files.readVFS(path: "/card", maximumSize: 10) == Data([7]) && manager.reads == 1,
                 "File access uses the supplied manager")

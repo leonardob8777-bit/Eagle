@@ -38,6 +38,9 @@ Cada operación fija el proveedor y la generación del bookmark. Eagle impide
 cambiar la carpeta durante Apply o Restore. Al olvidarla, libera los permisos
 del transporte y deja de admitir nuevas operaciones. El transporte limita
 rutas, tamaños, enlaces y tipos de archivo y no crea un destino que no existía.
+Antes de Apply de un diseño, Card comprueba sin escribir la imagen de la tarjeta
+elegida y descarta respuestas tardías si cambia la tarjeta o el proveedor. La
+edición de `pass.json` y Restore mantienen sus propios requisitos.
 Card conserva una copia Wallet heredada solo si puede leerla y validarla por
 completo. Si demuestra que no existe, crea una copia privada con recibo de
 integridad sincronizado antes de modificar Wallet. Si la existencia o el
@@ -64,9 +67,11 @@ vuelve a preparar DarkSword después de crear un recibo v2, Apply y Restore
 ordinarios siguen usando su acceso anterior y la copia verificada; la
 recuperación de cero bytes continúa reservada al archivo con identidad
 comprobada por hotd0g.
-El sondeo de recuperación exige además al menos un PNG no vacío, legible y
-escribible en esa caché. Un grupo en el que todos los números quedaron vacíos
-permanece cerrado, aunque existan recibos; requiere diagnóstico aparte.
+Si no queda ningún PNG no vacío, el sondeo permite solo Restore cuando los
+diez números y todas sus variantes tienen un recibo v2 y copia íntegros,
+identidad estable y permiso de escritura comprobado sin modificar bytes.
+La falta de una sola de esas pruebas mantiene la caché cerrada. Apply exige
+siempre el grupo normal de PNG válidos.
 
 Card y Passcode se pueden abrir sin `dsready` para comprobar esta ruta; sus
 botones Apply y Restore siguen sujetos al sondeo y al archivo concreto. Los
