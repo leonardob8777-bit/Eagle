@@ -242,7 +242,8 @@ struct EagleAccessView: View {
                     }
                 }
 
-                if [.ios16Experimental, .ipados16Unverified].contains(eagleSupportAssessment().reason) {
+                if [.ios16Experimental, .ipados16Unverified,
+                    .iphone16IOS185FieldWarning].contains(eagleSupportAssessment().reason) {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(EagleLocalization.text(

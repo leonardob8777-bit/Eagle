@@ -28,6 +28,7 @@ enum EagleSupportStatus: String, Equatable {
 /// shared Prepare report can be searched and compared across languages.
 enum EagleSupportReason: String, Equatable {
     case iphone16IOS185FieldRestart = "iphone17,3-ios18.5.field-restart"
+    case iphone16IOS185FieldWarning = "iphone17,3-ios18.5.field-warning"
     case iphone16IOS185KernelStageLab = "iphone17,3-ios18.5.kernel-stage-lab"
     case ios16Experimental = "ios16.experimental"
     case ipados16Unverified = "ipados16.engine-unverified"
@@ -62,6 +63,10 @@ struct EagleSupportAssessment: Equatable {
             return spanish
                 ? "Preparar puede reiniciar el iPhone 16 con iOS 18.5. Eagle bloqueó esta combinación antes de ejecutar el motor de acceso."
                 : "Prepare can restart iPhone 16 on iOS 18.5. Eagle blocked this combination before running the access engine."
+        case .iphone16IOS185FieldWarning:
+            return spanish
+                ? "Se han comunicado reinicios al Preparar un iPhone 16 con iOS 18.5. El intento sigue disponible; anota la build exacta y envía un reporte si falla."
+                : "Prepare restarts have been reported on iPhone 16 with iOS 18.5. The attempt remains available; record the exact build and report any failure."
         case .iphone16IOS185KernelStageLab:
             return spanish
                 ? "Esta compilación privada prueba solamente la etapa del kernel en iPhone 16 con iOS 18.5; no abre el sandbox ni habilita el flujo completo."
@@ -286,6 +291,15 @@ func eagleSupportAssessment(
     case 18:
         let isAtOrBefore1871 = version.minorVersion < 7 ||
             (version.minorVersion == 7 && version.patchVersion <= 1)
+        // Field restart reports concern iPhone17,3 on iOS 18.5. Preserve the
+        // public Prepare route while avoiding a verified-support claim for an
+        // exact combination that build 104 has not been tested on.
+        if machine == "iPhone17,3", version.minorVersion == 5 {
+            return EagleSupportAssessment(
+                status: .possible,
+                reason: .iphone16IOS185FieldWarning
+            )
+        }
         return isAtOrBefore1871
             ? EagleSupportAssessment(status: .supported, reason: .ios17Through1871)
             : EagleSupportAssessment(status: .unsupported, reason: .ios1872OrNewer)

@@ -24,11 +24,13 @@ private enum VerifyPrepareSupportMatrix {
         let exactFieldReason = EagleSupportReason.iphone16IOS185KernelStageLab
         let otherFieldStatus = EagleSupportStatus.unsupported
         let otherFieldReason = EagleSupportReason.iphone16IOS185FieldRestart
+        let reported185AllowsPrepare = false
 #else
-        let exactFieldStatus = EagleSupportStatus.supported
-        let exactFieldReason = EagleSupportReason.ios17Through1871
-        let otherFieldStatus = EagleSupportStatus.supported
-        let otherFieldReason = EagleSupportReason.ios17Through1871
+        let exactFieldStatus = EagleSupportStatus.possible
+        let exactFieldReason = EagleSupportReason.iphone16IOS185FieldWarning
+        let otherFieldStatus = EagleSupportStatus.possible
+        let otherFieldReason = EagleSupportReason.iphone16IOS185FieldWarning
+        let reported185AllowsPrepare = true
 #endif
         let cases = [
             MatrixCase(
@@ -254,6 +256,12 @@ private enum VerifyPrepareSupportMatrix {
         }
 
         let gateCases = [
+            PrepareGateCase(
+                name: "reported iPhone 16 iOS 18.5 risk follows selected route",
+                version: .init(majorVersion: 18, minorVersion: 5, patchVersion: 0),
+                machine: "iPhone17,3",
+                expectedAllowsPrepare: reported185AllowsPrepare
+            ),
             PrepareGateCase(
                 name: "experimental iPhone iOS 16.1 can report a Prepare attempt",
                 version: .init(majorVersion: 16, minorVersion: 1, patchVersion: 0),
