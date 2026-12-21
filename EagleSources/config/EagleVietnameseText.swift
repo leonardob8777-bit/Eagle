@@ -695,6 +695,7 @@ nonisolated enum EagleVietnameseText {
         "Everything is created on your iPhone. Eagle never uploads your photo or video.": "Mọi thứ được tạo trên iPhone của bạn. Eagle không bao giờ tải lên ảnh hay video của bạn.",
         "Exact digits from the package": "Chữ số chính xác từ gói",
         "Executable files and paths": "Tệp thực thi và đường dẫn",
+        "Experimental": "Thử nghiệm",
         "Expert controls": "Điều khiển chuyên sâu",
         "Explore": "Khám phá",
         "Explore all": "Xem tất cả",

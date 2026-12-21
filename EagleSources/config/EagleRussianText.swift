@@ -698,6 +698,7 @@ nonisolated enum EagleRussianText {
         "Everything is created on your iPhone. Eagle never uploads your photo or video.": "Всё создаётся на вашем iPhone. Eagle никогда не загружает ваши фото или видео.",
         "Exact digits from the package": "Точные цифры из пакета",
         "Executable files and paths": "Исполняемые файлы и пути",
+        "Experimental": "Экспериментально",
         "Expert controls": "Экспертные настройки",
         "Explore": "Обзор",
         "Explore all": "Смотреть все",

@@ -720,6 +720,7 @@ nonisolated enum EagleChineseText {
         "Everything is created on your iPhone. Eagle never uploads your photo or video.": "一切都在你的 iPhone 上生成，Eagle 绝不会上传你的照片或视频。",
         "Exact digits from the package": "来自资源包的精确数字",
         "Executable files and paths": "可执行文件与路径",
+        "Experimental": "实验性",
         "Expert controls": "专家控制",
         "Explore": "探索",
         "Explore all": "探索全部",
