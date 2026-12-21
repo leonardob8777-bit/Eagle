@@ -83,6 +83,12 @@ extension View {
 final class EagleWalletCardAccess: ObservableObject {
     static let live = EagleWalletCardAccess()
     var canMutate = false
+    var providerIdentifier = "darksword"
+    func refreshProbeIfNeeded() {}
+}
+final class EagleHotd0gAccessState: ObservableObject {
+    static let shared = EagleHotd0gAccessState()
+    @Published var generation = UUID()
 }
 struct EagleApplyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }

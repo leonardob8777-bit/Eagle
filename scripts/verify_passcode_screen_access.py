@@ -31,7 +31,9 @@ for path, content in ((passcode_path, passcode), (explore_path, explore)):
 require_count(passcode, '@ObservedObject var access: EaglePasscodeScreenAccess', 1, passcode_path)
 require_count(passcode, 'init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil)', 1, passcode_path)
 require_count(passcode, 'self.access = access', 1, passcode_path)
-require_count(passcode, 'ObservedObject(wrappedValue: access.themeManager)', 1, passcode_path)
+require_count(passcode, 'ObservedObject(wrappedValue: access.originalThemeManager)', 1, passcode_path)
+require_count(passcode, 'ObservedObject(wrappedValue: access.alternativeThemeManager)', 1, passcode_path)
+require_count(passcode, 'private var passcodeThemeManager: EaglePasscodeThemeManager { access.themeManager }', 1, passcode_path)
 require_count(passcode, 'EagleApplyBar(ready: access.isReady)', 1, passcode_path)
 require_count(passcode, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 2, passcode_path)
 require_count(passcode, 'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1, passcode_path)
@@ -53,7 +55,7 @@ def check_action_guards(content):
     apply, restore = action_sections(content)
     for label, method, write in (
         ('Apply', apply, 'passcodeThemeManager.applyImage(data: imageData, to: path)'),
-        ('Restore', restore, 'passcodeThemeManager.restoreAll(basePath: basePath)'),
+        ('Restore', restore, 'passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)'),
     ):
         require_count(method, 'guard access.isReady else {', 1, label)
         require_count(method, 'EaglePasscodeOperationGate.shared.begin()', 1, label)
@@ -95,6 +97,8 @@ for path, call, count in bindings:
     content = source(path)
     require_count(content, 'PasscodeView(', count, path)
     require_count(content, call, count, path)
+legacy_tweaks = source('views/tweaks/TweaksView.swift')
+assert 'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))\n                            .disabled(!mgr.sbxready)' not in legacy_tweaks, 'Passcode must open for the alternative access probe'
 
 app = source('EagleApp.swift')
 shell = source('views/new/EagleAppShellView.swift')

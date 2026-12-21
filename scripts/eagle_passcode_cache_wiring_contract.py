@@ -32,7 +32,10 @@ def verify_screen_wiring(screen):
             f"{name} must stop when the cache cannot be identified"
         )
 
-    ordered(apply, RESOLVER, "guard let targets = EaglePasscodeTargets.discover(at: basePath) else {",
+    ordered(apply, RESOLVER, "let targets = access.isAlternativeSelected",
+            "EaglePasscodeTargets.discoverBounded(at: basePath)",
+            "EaglePasscodeTargets.discover(at: basePath)", "guard let targets else {",
             "passcodeThemeManager.preflightFirstBackups(targetPaths: selectedPaths)",
             "passcodeThemeManager.applyImage(data: imageData, to: path)")
-    ordered(restore, RESOLVER, "passcodeThemeManager.restoreAll(basePath: basePath)")
+    ordered(restore, RESOLVER, "EaglePasscodeTargets.discoverBounded(at: basePath)",
+            "passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)")

@@ -56,10 +56,15 @@ import Foundation
         }
         precondition(EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
                      "two complete variants should be admitted")
+        let bounded = EaglePasscodeTargets.discoverBounded(at: newer.path)
+        precondition(bounded?.count == 10 && bounded?.values.allSatisfy({ $0.count == 2 }) == true,
+                     "bounded Apply and Restore must see every verified variant")
         let missingDigit = newer.appendingPathComponent("other-2-9--light.png")
         try FileManager.default.removeItem(at: missingDigit)
         precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
                      "partial variant must fail before writes")
+        precondition(EaglePasscodeTargets.discoverBounded(at: newer.path) == nil,
+                     "bounded discovery must reject incomplete digits")
         try png.write(to: missingDigit)
         let badImage = newer.appendingPathComponent("other-2-7--dark.png")
         try Data(repeating: 0, count: 12).write(to: badImage)
@@ -74,6 +79,14 @@ import Foundation
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: badImage)
         precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),
                      "a linked entry must not be followed")
+        precondition(EaglePasscodeTargets.discoverBounded(at: newer.path) == nil,
+                     "bounded discovery must reject linked entries")
+        try FileManager.default.removeItem(at: link)
+        for number in 0..<493 {
+            try Data([0]).write(to: newer.appendingPathComponent("extra-\(number).txt"))
+        }
+        precondition(EaglePasscodeTargets.discoverBounded(at: newer.path) == nil,
+                     "a cache over the 512-entry budget must stop before Apply or Restore")
         print("PASS: legacy target discovery and complete bounded newer-cache variants")
     }
 }

@@ -1,13 +1,16 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct EagleCompatibilityCenterView: View {
     @ObservedObject private var accessManager = EagleAccessManager.shared
     @ObservedObject private var passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @ObservedObject private var walletAccess = EagleWalletCardAccess.live
+    @ObservedObject private var alternateFiles = EagleHotd0gAccessState.shared
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @ScaledMetric(relativeTo: .subheadline) private var statusIconSize: CGFloat = 28
     @State private var showingLogs = false
+    @State private var choosingCarrierFolder = false
 
     private var channel: EagleReleaseChannel {
         EagleFeaturePolicy.channel(from: channelRaw)
@@ -126,12 +129,17 @@ struct EagleCompatibilityCenterView: View {
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply passcode themes", es: "Aplicar temas del código"),
                     systemImage: "lock",
-                    status: features.passcodeThemes
+                    status: features.passcodeThemes,
+                    overrideValue: !passcodeAccess.isReady && !accessManager.dsready && !island.isSimulator
+                        ? alternativeFileStatus : nil
                 )
                 systemFeatureRow(
                     EagleLocalization.text(en: "Apply Wallet artwork", es: "Aplicar diseños de Wallet"),
                     systemImage: "creditcard",
-                    status: features.walletArtwork
+                    status: features.walletArtwork,
+                    overrideValue: walletAccess.providerIdentifier == "hotd0g-card" &&
+                        !walletAccess.canMutate && !island.isSimulator
+                        ? alternativeFileStatus : nil
                 )
             } header: {
                 contrastHeader(EagleLocalization.text(en: "Apply on this device", es: "Aplicar en este dispositivo"))
@@ -157,6 +165,82 @@ struct EagleCompatibilityCenterView: View {
                             es: "Crear puede enviar con un ID de PosterBoard guardado, pero no puede verificar ni restaurar ese elemento. La importación y Restaurar de Galería mediante App Group están en pausa hasta que la eliminación selectiva sea segura."
                         ))
                     }
+                }
+            }
+
+            if (!support.allowsPrepare || !accessManager.dsready || alternateFiles.hasCarrier) &&
+                !island.isSimulator {
+                Section {
+                    Button {
+                        choosingCarrierFolder = true
+                    } label: {
+                        Label(
+                            walletAccess.providerIdentifier == "hotd0g-card"
+                                ? EagleLocalization.text(
+                                    en: "Choose access folder for Card and Passcode",
+                                    es: "Elegir carpeta de acceso para Card y Passcode"
+                                  )
+                                : EagleLocalization.text(
+                                    en: "Choose access folder for Passcode",
+                                    es: "Elegir carpeta de acceso para Passcode"
+                                  ),
+                            systemImage: "folder.badge.plus"
+                        )
+                    }
+                    if alternateFiles.hasCarrier {
+                        Label(
+                            walletAccess.providerIdentifier == "hotd0g-card"
+                                ? EagleLocalization.text(
+                                    en: "Folder saved. Card and Passcode check their own files when opened.",
+                                    es: "Carpeta guardada. Card y Passcode comprueban sus propios archivos al abrirse."
+                                  )
+                                : EagleLocalization.text(
+                                    en: "Folder saved. Passcode checks its exact cache when requested.",
+                                    es: "Carpeta guardada. Passcode comprueba su caché exacta cuando lo solicitas."
+                                  ),
+                            systemImage: "checkmark.circle"
+                        )
+                        .foregroundStyle(.secondary)
+                        if walletAccess.providerIdentifier == "hotd0g-card" {
+                            Button {
+                                walletAccess.refreshProbe()
+                            } label: {
+                                Label(
+                                    EagleLocalization.text(
+                                        en: "Check Card access again",
+                                        es: "Volver a comprobar el acceso a Card"
+                                    ),
+                                    systemImage: "arrow.clockwise"
+                                )
+                            }
+                        }
+                        Button(EagleLocalization.text(en: "Forget access folder", es: "Olvidar carpeta de acceso")) {
+                            do { try alternateFiles.clear() }
+                            catch { alternateFiles.record(error) }
+                        }
+                    }
+                    if let message = alternateFiles.message {
+                        Text(message).foregroundStyle(.red)
+                    }
+                    if let cardProbeMessage = alternateFiles.cardProbeMessage {
+                        Text("Card · \(cardProbeMessage)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    contrastHeader(EagleLocalization.text(
+                        en: "Alternative file access", es: "Acceso alternativo a archivos"
+                    ))
+                } footer: {
+                    Text(walletAccess.providerIdentifier == "hotd0g-card"
+                        ? EagleLocalization.text(
+                            en: "Choose a folder under On My iPhone. This does not run Prepare or enable Island and Dock. Card and Passcode become available only after checking their exact files. Forgetting the folder releases Eagle's file grants.",
+                            es: "Elige una carpeta en En mi iPhone. Esto no ejecuta Preparar ni habilita Isla y Dock. Card y Passcode solo estarán disponibles tras comprobar sus archivos exactos. Olvidar la carpeta libera los permisos de archivo de Eagle."
+                          )
+                        : EagleLocalization.text(
+                            en: "Choose a folder under On My iPhone. This does not run Prepare. Passcode must verify its exact cache; Card continues using Prepare on this iOS. Forgetting the folder releases Eagle's file grants.",
+                            es: "Elige una carpeta en En mi iPhone. Esto no ejecuta Preparar. Passcode debe verificar su caché exacta; Card sigue usando Preparar en este iOS. Olvidar la carpeta libera los permisos de archivo de Eagle."
+                          ))
                 }
             }
 
@@ -273,6 +357,25 @@ struct EagleCompatibilityCenterView: View {
         .sheet(isPresented: $showingLogs) {
             LogsView(logger: globallogger)
         }
+        .onAppear { walletAccess.refreshProbeIfNeeded() }
+        .onChange(of: alternateFiles.generation) { _ in
+            walletAccess.refreshProbeIfNeeded()
+            passcodeAccess.refreshAlternativeAvailability()
+        }
+        .fileImporter(
+            isPresented: $choosingCarrierFolder,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                do { try alternateFiles.configure(url: url) }
+                catch { alternateFiles.record(error) }
+            case .failure(let error):
+                alternateFiles.record(error)
+            }
+        }
     }
 
     private func contrastHeader(_ title: String) -> some View {
@@ -290,14 +393,21 @@ struct EagleCompatibilityCenterView: View {
     private func systemFeatureRow(
         _ title: String,
         systemImage: String,
-        status: EagleCompatibilityFeatures.Status
+        status: EagleCompatibilityFeatures.Status,
+        overrideValue: String? = nil
     ) -> some View {
         statusRow(
             title: title,
-            value: featureStatusTitle(status),
+            value: overrideValue ?? featureStatusTitle(status),
             systemImage: systemImage,
             color: status == .checksRequired ? .blue : .secondary
         )
+    }
+
+    private var alternativeFileStatus: String {
+        alternateFiles.hasCarrier
+            ? EagleLocalization.text(en: "File access not verified", es: "Acceso a archivos sin verificar")
+            : EagleLocalization.text(en: "Choose access folder", es: "Elige una carpeta de acceso")
     }
 
     private func featureStatusTitle(_ status: EagleCompatibilityFeatures.Status) -> String {

@@ -30,7 +30,16 @@ for binding in (
 host = app_source_path("views/tweaks/TweaksView.swift")
 host_current = (root / host).read_text()
 host_reviewed = subprocess.check_output(["git", "show", f"4587e5d0:{host}"], cwd=root, text=True)
-assert host_current == host_reviewed, "Tools host changed since reviewed recovery flow"
+host_expected = host_reviewed.replace(
+    'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))\n'
+    '                            .disabled(!mgr.sbxready)',
+    'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))',
+).replace(
+    'NavigationLink("Card Overwrite", destination: CardView())\n'
+    '                            .disabled(!mgr.sbxready)',
+    'NavigationLink("Card Overwrite", destination: CardView())',
+)
+assert host_current == host_expected, "Tools host changed outside Card/Passcode entry access"
 assert 'NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))' in host_current
 
 swift = r'''

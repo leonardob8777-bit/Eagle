@@ -36,4 +36,11 @@ def normalize_tweaks_host(source):
         'NavigationLink("Card Overwrite", destination: CardView())\n'
         '                            .disabled(!mgr.sbxready)',
     )
+    # Passcode can open to configure its separate file-access probe. Apply and
+    # Restore remain gated inside PasscodeView by the selected capability.
+    source = source.replace(
+        'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))\n'
+        '                            .disabled(!mgr.sbxready)',
+        'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))',
+    )
     return source.replace('LaraL10n.', 'EagleLocalization.')

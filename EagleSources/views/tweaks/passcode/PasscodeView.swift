@@ -35,15 +35,27 @@ struct PasscodeView: View {
     @State private var openedStyle: PasscodeGalleryTheme?
     @ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared
     @ObservedObject private var likes = EagleLikes.shared
+#if os(iOS)
+    @ObservedObject private var alternativeCarrier = EagleHotd0gAccessState.shared
+    @State private var checkingAlternative = false
+#endif
     @AppStorage(EaglePasscodeFavorites.storageKey) private var favoriteStyleIDsJSON = "[]"
     
-    @ObservedObject private var passcodeThemeManager: EaglePasscodeThemeManager
+    @ObservedObject private var originalPasscodeThemeManager: EaglePasscodeThemeManager
+#if os(iOS)
+    @ObservedObject private var alternativePasscodeThemeManager: EaglePasscodeThemeManager
+#endif
+
+    private var passcodeThemeManager: EaglePasscodeThemeManager { access.themeManager }
     
     let initialImportURL: URL?
     
     init(access: EaglePasscodeScreenAccess, initialImportURL: URL? = nil) {
         self.access = access
-        self._passcodeThemeManager = ObservedObject(wrappedValue: access.themeManager)
+        self._originalPasscodeThemeManager = ObservedObject(wrappedValue: access.originalThemeManager)
+#if os(iOS)
+        self._alternativePasscodeThemeManager = ObservedObject(wrappedValue: access.alternativeThemeManager)
+#endif
         self.initialImportURL = initialImportURL
     }
     
@@ -173,6 +185,35 @@ struct PasscodeView: View {
                         )
                     }
                     .disabled(processing || passcodeThemeManager.isApplying || !access.isReady)
+
+#if os(iOS)
+                    Divider()
+                    Button {
+                        Task { await checkAlternativePasscode() }
+                    } label: {
+                        Label(
+                            EagleLocalization.text(en: "Check alternative Passcode access", es: "Comprobar acceso alternativo al código"),
+                            systemImage: "checkmark.shield"
+                        )
+                    }
+                    .disabled(
+                        !alternativeCarrier.hasCarrier || access.isDarkSwordReady ||
+                        processing || passcodeThemeManager.isApplying || checkingAlternative ||
+                        EaglePasscodeOperationGate.shared.isBusy
+                    )
+                    if access.isAlternativeSelected {
+                        Button {
+                            access.selectDarkSword()
+                        } label: {
+                            Label(
+                                EagleLocalization.text(en: "Use original access", es: "Usar acceso original"),
+                                systemImage: "arrow.uturn.backward"
+                            )
+                        }
+                        .disabled(processing || passcodeThemeManager.isApplying ||
+                                  EaglePasscodeOperationGate.shared.isBusy)
+                    }
+#endif
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -223,6 +264,15 @@ struct PasscodeView: View {
         .task {
             await EagleLikes.shared.refresh(.passcode, favorites: EaglePasscodeFavorites.decode(favoriteStyleIDsJSON))
         }
+#if os(iOS)
+        .onChange(of: alternativeCarrier.generation) { _ in
+            access.refreshAlternativeAvailability()
+            if access.isAlternativeSelected && alternativeCarrier.hasCarrier &&
+                !processing && !passcodeThemeManager.isApplying {
+                Task { await checkAlternativePasscode() }
+            }
+        }
+#endif
     }
 
     /// The keypad as the lock screen shows it, on a complete iPhone: the loaded style's digits on
@@ -446,7 +496,12 @@ struct PasscodeView: View {
         guard !processing && !passcodeThemeManager.isApplying && !selectedKeys.isEmpty else { return }
         styleLoadID = UUID()
         guard access.isReady else {
-            showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
+            showStatus(access.isAlternativeSelected ? EagleLocalization.text(
+                en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
+                es: "La caché alternativa del código cambió o caducó el acceso. Comprueba el acceso de nuevo; no se cambió ningún número."
+            ) : EagleLocalization.text(
+                en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."
+            ), failed: true, keepVisible: true)
             return
         }
         guard let passcodeToken = EaglePasscodeOperationGate.shared.begin() else {
@@ -475,8 +530,20 @@ struct PasscodeView: View {
                 }
                 return
             }
+            guard access.acceptsCache(basePath) else {
+                DispatchQueue.main.async {
+                    showStatus(EagleLocalization.text(
+                        en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
+                        es: "La caché alternativa del código cambió o caducó el acceso. Comprueba el acceso de nuevo; no se cambió ningún número."
+                    ), failed: true, keepVisible: true)
+                }
+                return
+            }
 
-            guard let targets = EaglePasscodeTargets.discover(at: basePath) else {
+            let targets = access.isAlternativeSelected
+                ? EaglePasscodeTargets.discoverBounded(at: basePath)
+                : EaglePasscodeTargets.discover(at: basePath)
+            guard let targets else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the current digits could not be located.", es: "Error: no se pudieron localizar los números actuales."), failed: true, keepVisible: true)
                 }
@@ -554,7 +621,12 @@ struct PasscodeView: View {
 
                 if failCount == 0 {
                     passcodeThemeManager.message = EagleLocalization.text(en: "Done", es: "Listo")
-                    showStatus(EagleLocalization.text(en: "The style was applied successfully.", es: "El estilo se aplicó correctamente."), keepVisible: true)
+                    showStatus(access.isAlternativeSelected ? EagleLocalization.text(
+                        en: "The digit files were written and read back. Confirm their visible appearance on the device.",
+                        es: "Se escribieron y releyeron los archivos de los números. Confirma su apariencia visible en el dispositivo."
+                    ) : EagleLocalization.text(
+                        en: "The style was applied successfully.", es: "El estilo se aplicó correctamente."
+                    ), keepVisible: true)
                 } else {
                     passcodeThemeManager.message = EagleLocalization.text(en: "Finished with errors", es: "Terminado con errores")
                     showStatus(EagleLocalization.text(
@@ -570,7 +642,12 @@ struct PasscodeView: View {
         guard !processing && !passcodeThemeManager.isApplying else { return }
         styleLoadID = UUID()
         guard access.isReady else {
-            showStatus(EagleLocalization.text(en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."), failed: true, keepVisible: true)
+            showStatus(access.isAlternativeSelected ? EagleLocalization.text(
+                en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
+                es: "La caché alternativa del código cambió o caducó el acceso. Comprueba el acceso de nuevo; no se cambió ningún número."
+            ) : EagleLocalization.text(
+                en: "Error: prepare Eagle first.", es: "Error: prepara el acceso de Eagle primero."
+            ), failed: true, keepVisible: true)
             return
         }
         guard let passcodeToken = EaglePasscodeOperationGate.shared.begin() else {
@@ -597,16 +674,45 @@ struct PasscodeView: View {
                 }
                 return
             }
+            guard access.acceptsCache(basePath) else {
+                DispatchQueue.main.async {
+                    showStatus(EagleLocalization.text(
+                        en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
+                        es: "La caché alternativa del código cambió o caducó el acceso. Comprueba el acceso de nuevo; no se cambió ningún número."
+                    ), failed: true, keepVisible: true)
+                }
+                return
+            }
 
+            let verifiedTargets: [String]?
+            if access.isAlternativeSelected {
+                guard let discovered = EaglePasscodeTargets.discoverBounded(at: basePath) else {
+                    DispatchQueue.main.async {
+                        showStatus(EagleLocalization.text(
+                            en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
+                            es: "La caché alternativa del código cambió o caducó el acceso. Comprueba el acceso de nuevo; no se cambió ningún número."
+                        ), failed: true, keepVisible: true)
+                    }
+                    return
+                }
+                verifiedTargets = discovered.values.flatMap { $0 }.sorted()
+            } else {
+                verifiedTargets = nil
+            }
             do {
-                try passcodeThemeManager.restoreAll(basePath: basePath) { msg in
+                try passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets) { msg in
                     access.record(msg)
                 }
                 DispatchQueue.main.async {
                     passcodeThemeManager.progress = 1
                     selectedKeys.removeAll()
                     loadedStyleName = nil
-                    showStatus(EagleLocalization.text(en: "Saved digit images restored.", es: "Se restauraron las imágenes guardadas de los números."), keepVisible: true)
+                    showStatus(access.isAlternativeSelected ? EagleLocalization.text(
+                        en: "The saved digit files were restored and read back. Confirm their visible appearance on the device.",
+                        es: "Se restauraron y releyeron los archivos guardados de los números. Confirma su apariencia visible en el dispositivo."
+                    ) : EagleLocalization.text(
+                        en: "Saved digit images restored.", es: "Se restauraron las imágenes guardadas de los números."
+                    ), keepVisible: true)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -615,6 +721,25 @@ struct PasscodeView: View {
             }
         }
     }
+
+#if os(iOS)
+    @MainActor
+    private func checkAlternativePasscode() async {
+        guard !checkingAlternative, !processing, !passcodeThemeManager.isApplying,
+              !EaglePasscodeOperationGate.shared.isBusy else { return }
+        checkingAlternative = true
+        defer { checkingAlternative = false }
+        do {
+            try await access.checkAndSelectAlternative()
+            showStatus(EagleLocalization.text(
+                en: "The exact Passcode cache and an original digit were read. Apply will back up and verify each selected image; the visible effect still needs a device check.",
+                es: "Se leyeron la caché exacta del código y un número original. Aplicar guardará y verificará cada imagen elegida; aún hay que comprobar el efecto visible en el dispositivo."
+            ), keepVisible: true)
+        } catch {
+            showStatus(error.localizedDescription, failed: true, keepVisible: true)
+        }
+    }
+#endif
 
     private func showStatus(_ message: String, failed: Bool = false, keepVisible: Bool = false) {
         statusIsError = failed

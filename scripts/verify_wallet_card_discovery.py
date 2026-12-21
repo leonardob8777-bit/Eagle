@@ -13,7 +13,8 @@ assert "let scanCards = access.scanCards" in view
 assert "let result = scanCards()" in view
 assert "self.cardScanStatus = result.status" in view
 assert "case .unreadable:" in view and "case .unknownLayout:" in view
-assert 'NavigationLink("Card Overwrite", destination: CardView())\n                            .disabled(!mgr.sbxready)' in legacy
+assert 'NavigationLink("Card Overwrite", destination: CardView())' in legacy
+assert 'NavigationLink("Card Overwrite", destination: CardView())\n                            .disabled(!mgr.sbxready)' not in legacy, 'Card must open for its alternative access probe'
 
 fixture = r'''
 import Foundation

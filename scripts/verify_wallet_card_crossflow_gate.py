@@ -46,7 +46,10 @@ for method, writer in (
     assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(writer), (
         f"{method} must reserve before writing Card"
     )
-    assert "defer { EagleWalletCardOperationGate.shared.end(cardToken) }" in body
+    assert "EagleWalletCardOperationGate.shared.end(cardToken)" in body or (
+        "hotd0g-card" in body and "token: cardToken" in body
+    ), f"{method} must retain or transfer its Card operation token"
+assert card_source.count("EagleWalletCardOperationGate.shared.end(token)") >= 4
 
 view_access = declaration(card_source, "private func canMutateCard(")
 assert "EagleWalletCardMutationAdmission.allows(" in view_access

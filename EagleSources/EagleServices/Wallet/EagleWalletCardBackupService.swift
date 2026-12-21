@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-enum EagleWalletCardBackupResult: Equatable {
+nonisolated enum EagleWalletCardBackupResult: Equatable {
     case existing
     case created
     case failed
@@ -10,14 +10,16 @@ enum EagleWalletCardBackupResult: Equatable {
 
 /// Wallet's first-copy rule for card artwork and pass.json. A failed source
 /// read or backup write must be reported so the caller can stop the edit.
-@MainActor
-struct EagleWalletCardBackupService {
+nonisolated struct EagleWalletCardBackupService {
     let files: EagleWalletCardFileAccess
     var fileManager: FileManager = .default
     var defaults: UserDefaults = .standard
     var receiptRoot: URL = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask
     )[0].appendingPathComponent("EagleWalletBackupReceipts", isDirectory: true)
+    var protectedBackupRoot: URL = FileManager.default.urls(
+        for: .applicationSupportDirectory, in: .userDomainMask
+    )[0].appendingPathComponent("EagleHotd0gCardOriginals", isDirectory: true)
     private static let invalidBackupsKey = "eagle.wallet.invalidBackups"
     private static let maximumReceiptBytes = 1024
 
@@ -41,6 +43,59 @@ struct EagleWalletCardBackupService {
     private func receiptURL(for backup: String) -> URL {
         let name = digest(Data(backup.utf8))
         return receiptRoot.appendingPathComponent(name).appendingPathExtension("json")
+    }
+
+    /// New private Card originals always require a receipt. UserDefaults can
+    /// lose its pending marker after a crash; that must not promote a partial
+    /// private file into an unreceipted legacy Wallet original.
+    private func requiresReceipt(_ backup: String) -> Bool {
+        let root = protectedBackupRoot.standardizedFileURL.path + "/"
+        guard backup.hasPrefix(root) else { return false }
+        let name = String(backup.dropFirst(root.count))
+        guard name.count == 71, name.hasSuffix(".backup"),
+              !name.contains("/") else { return false }
+        return name.dropLast(7).utf8.allSatisfy {
+            (48...57).contains($0) || (97...102).contains($0)
+        }
+    }
+
+    /// A private original cannot be trusted after a crash unless its receipt
+    /// and the directory entry naming it were committed first. Legacy Wallet
+    /// receipts retain their existing behavior.
+    private func synchronizePrivateReceipt(at url: URL) -> Bool {
+        #if os(iOS)
+        do {
+            try fileManager.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+                 .posixPermissions: 0o600], ofItemAtPath: url.path
+            )
+        } catch { return false }
+        #endif
+        let fd = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return false }
+        var info = stat()
+        let fileSynced = fstat(fd, &info) == 0 &&
+            info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            info.st_nlink == 1 &&
+            info.st_size > 0 && info.st_size <= Self.maximumReceiptBytes &&
+            fsync(fd) == 0
+        _ = Darwin.close(fd)
+        guard fileSynced else { return false }
+        let rootFD = Darwin.open(
+            receiptRoot.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
+        )
+        guard rootFD >= 0 else { return false }
+        let rootSynced = fsync(rootFD) == 0
+        _ = Darwin.close(rootFD)
+        guard rootSynced else { return false }
+        let parentFD = Darwin.open(
+            receiptRoot.deletingLastPathComponent().path,
+            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
+        )
+        guard parentFD >= 0 else { return false }
+        let parentSynced = fsync(parentFD) == 0
+        _ = Darwin.close(parentFD)
+        return parentSynced
     }
 
     private func receiptState(for backup: String) -> ReceiptState {
@@ -127,6 +182,9 @@ struct EagleWalletCardBackupService {
             guard encoded.count <= Self.maximumReceiptBytes else { return false }
             let url = receiptURL(for: backup)
             try encoded.write(to: url, options: .atomic)
+            if requiresReceipt(backup), !synchronizePrivateReceipt(at: url) {
+                return false
+            }
             if case .valid(let saved) = receiptState(for: backup) {
                 return saved == receipt
             }
@@ -169,6 +227,7 @@ struct EagleWalletCardBackupService {
         case .invalid:
             return nil
         case .absent:
+            guard !requiresReceipt(path) else { return nil }
             // A legacy pending marker without a receipt cannot prove that an
             // interrupted write finished. Preserve its fail-closed behavior.
             guard let requiredPaths = receiptRequiredPaths(),

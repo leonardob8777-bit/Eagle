@@ -9,6 +9,12 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 view_path = app_source_path("views/tweaks/CardView.swift")
 current = (root / view_path).read_text()
+service_source = (root / app_source_path("EagleServices/Wallet/EagleWalletCardBackupService.swift")).read_text()
+receipt_publish = service_source.split("private func persistReceipt(", 1)[1].split("private func receiptRequiredPaths(", 1)[0]
+assert receipt_publish.index("try encoded.write(to: url, options: .atomic)") < receipt_publish.index(
+    "synchronizePrivateReceipt(at: url)"
+) < receipt_publish.index("receiptState(for: backup)", receipt_publish.index("synchronizePrivateReceipt(at: url)"))
+assert all(f"fsync({descriptor})" in service_source for descriptor in ("fd", "rootFD", "parentFD"))
 # Card now includes a new gallery, so whole-file comparison with the original
 # Lara view would reject intentional UI changes. Keep the safety ordering gate.
 for method, backup in [("restoreimg", "backuppath"), ("restorepassjson", "backup")]:
@@ -30,7 +36,10 @@ assert "No changes were made." in image_apply and "No changes were made." in jso
 assert image_apply.index("fileAccess.writePreferLocal(") < image_apply.index("observed == data")
 assert image_apply.index("observed == data") < image_apply.index("themeSelection.markApplied(")
 assert "CardThemeGalleryView(" in current and "onRestoreOriginal:" in current
-assert "hasOriginalBackup: backupService.backupExists(path: card.imgpath + \".backup\")" in current
+assert "hotd0gArtworkBackups.contains(card.imgpath)" in current
+assert "backupService.backupExists(path: access.backupPath(for: card.imgpath))" in current
+assert "backup: access.backupPath(for: card.imgpath)" in current
+assert "access.backupPath(for: passjsonpath(for: card))" in current
 assert "guard backupService.backupExists(path: backuppath) else" in current
 assert "backupService.backupExists(path: passjsonbackuppath(for: card))" in current
 assert "guard backupService.backupExists(path: backup) else" in current
@@ -343,6 +352,27 @@ nonisolated final class DroppedMarkerDefaults: UserDefaults, @unchecked Sendable
         ) == .created, "A verified marker retry can create the original backup")
         require(droppedService.readVerifiedBackup(path: droppedBackup.path, maximumSize: 4096) == Data([4, 5]),
                 "Verified retry reads its exact backup bytes")
+        let privateRoot = root.appendingPathComponent("private-originals")
+        try FileManager.default.createDirectory(at: privateRoot, withIntermediateDirectories: false)
+        let privateBackup = privateRoot.appendingPathComponent(
+            String(repeating: "a", count: 64) + ".backup"
+        )
+        try Data([4, 5]).write(to: privateBackup)
+        let strictPrivate = EagleWalletCardBackupService(
+            files: files, defaults: defaults, receiptRoot: receiptRoot,
+            protectedBackupRoot: privateRoot
+        )
+        require(strictPrivate.readVerifiedBackup(path: privateBackup.path, maximumSize: 4096) == nil,
+                "A private backup without a receipt is never a legacy original")
+        require(strictPrivate.saveIfMissing(
+            source: source.path, backup: privateBackup.path, maximumSize: 4096
+        ) == .failed, "An unreceipted private file cannot be adopted")
+        try FileManager.default.removeItem(at: privateBackup)
+        require(strictPrivate.saveIfMissing(
+            source: source.path, backup: privateBackup.path, maximumSize: 4096
+        ) == .created, "A new private original receives a verified receipt")
+        require(strictPrivate.readVerifiedBackup(path: privateBackup.path, maximumSize: 4096) == Data([4, 5]),
+                "A receipted private original remains readable")
         print("PASS: first-copy bytes, preserved existing backups, read/write failures, unverified retry and restore rejection, verified retry and VFS fallback")
     }
 }

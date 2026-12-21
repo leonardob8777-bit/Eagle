@@ -2,7 +2,7 @@ import Foundation
 
 /// Pure pass.json decoding and suffix preparation. The Wallet view retains
 /// original-backup, write, cache and restoration decisions.
-struct EagleWalletPassDocument {
+nonisolated struct EagleWalletPassDocument {
     private let fields: [String: Any]
 
     init?(data: Data) {

@@ -84,6 +84,16 @@ for digit in 0...9 {
 }
 precondition(EaglePasscodeDigitFilename.digit(in: "folder-2-/preview.png") == nil)
 precondition(EaglePasscodeDigitFilename.digit(in: "10.png") == nil)
+let verifiedTargets = (0...9).map {
+    cache.appendingPathComponent("other-2-\($0)--dark.png").path
+}
+let beforeInvalidTargets = native.writes
+mustThrow {
+    try manager.restoreAll(basePath: cache.path,
+                           verifiedTargets: [rootURL.appendingPathComponent("outside/0.png").path])
+}
+precondition(native.writes == beforeInvalidTargets,
+             "a foreign bounded target must be rejected before any Restore write")
 // A damaged later backup or an unreadable current target must stop the whole
 // batch before any otherwise healthy digit is restored.
 let preflightTarget = cache.appendingPathComponent("other-2-5--dark.png")
@@ -119,7 +129,7 @@ for digit in 0...9 where digit != 5 {
 precondition(try Data(contentsOf: unmodified) == Data("untouched".utf8))
 precondition(manager.hasBackup(targetPath: failing.path))
 native.failPath = nil
-try manager.restoreAll(basePath: cache.path)
+try manager.restoreAll(basePath: cache.path, verifiedTargets: verifiedTargets)
 precondition(try Data(contentsOf: failing) == Data("original-5".utf8))
 try Data("still-themed".utf8).write(to: failing)
 native.dropPath = failing.path

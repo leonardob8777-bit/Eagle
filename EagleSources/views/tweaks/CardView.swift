@@ -25,6 +25,7 @@ private struct CardPickedImage {
 
 struct CardView: View {
     @ObservedObject private var access = EagleWalletCardAccess.live
+    @ObservedObject private var hotd0gState = EagleHotd0gAccessState.shared
     private var fileAccess: EagleWalletCardFileAccess { access.files }
     private var backupService: EagleWalletCardBackupService { .init(files: fileAccess) }
     private var themeSelection: EagleWalletThemeSelection { .init() }
@@ -49,6 +50,10 @@ struct CardView: View {
     @State private var themeAwaitingCard: EagleWalletTheme?
     @State private var showCardChooser = false
     @State private var activeThemeIDs: Set<String> = []
+    @State private var hotd0gArtwork: [String: Data] = [:]
+    @State private var hotd0gEndings: [String: String] = [:]
+    @State private var hotd0gArtworkBackups: Set<String> = []
+    @State private var hotd0gDocumentBackups: Set<String> = []
     @State private var promptforrespring = false
 
     private typealias carditem = EagleWalletCard
@@ -192,14 +197,20 @@ struct CardView: View {
 
                 if !access.canMutate {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(EagleLocalization.text(
-                            en: "Preview any theme now. Applying one to a Wallet card needs Prepare first.",
-                            es: "Puedes ver cualquier tema ahora. Para aplicarlo a una tarjeta de Wallet, primero hace falta Prepare."
-                        ))
+                        Text(access.providerIdentifier == "darksword"
+                             ? EagleLocalization.text(
+                                en: "Preview any theme now. Applying one to a Wallet card needs Prepare first.",
+                                es: "Puedes ver cualquier tema ahora. Para aplicarlo a una tarjeta de Wallet, primero hace falta Prepare."
+                             ) : EagleLocalization.text(
+                                en: "Preview themes now. Set up file access in Compatibility; Card will verify the exact Wallet files before Apply.",
+                                es: "Previsualiza los temas. Configura el acceso a archivos en Compatibilidad; Card verificará los archivos exactos de Wallet antes de Aplicar."
+                             ))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .eagleBackdropText()
-                        EagleAccessView(compact: true)
+                        if access.providerIdentifier == "darksword" {
+                            EagleAccessView(compact: true)
+                        }
                     }
                 }
 
@@ -357,12 +368,15 @@ struct CardView: View {
                     currentImage: previewimg(for: card),
                     activeThemeID: themeSelection.activeThemeID(
                         for: card,
-                        currentArtwork: fileAccess.readCompletePreferLocal(
-                            path: card.imgpath,
-                            maximumSize: 16 * 1024 * 1024
-                        )
+                        currentArtwork: access.providerIdentifier == "hotd0g-card"
+                            ? hotd0gArtwork[card.imgpath]
+                            : fileAccess.readCompletePreferLocal(
+                                path: card.imgpath, maximumSize: 16 * 1024 * 1024
+                              )
                     ),
-                    hasOriginalBackup: backupService.backupExists(path: card.imgpath + ".backup"),
+                    hasOriginalBackup: access.providerIdentifier == "hotd0g-card"
+                        ? hotd0gArtworkBackups.contains(card.imgpath)
+                        : backupService.backupExists(path: access.backupPath(for: card.imgpath)),
                     initialThemeID: session.initialThemeID,
                     onApply: { theme in applyTheme(theme, to: card) },
                     onRestoreOriginal: { restoreimg(card: card) }
@@ -371,9 +385,11 @@ struct CardView: View {
                 CardThemeGalleryView(
                     currentImage: cards.count == 1 ? previewimg(for: cards[0]) : nil,
                     activeThemeID: themeSelection.activeThemeID(forOnlyCardIn: cards) { card in
-                        fileAccess.readCompletePreferLocal(
-                            path: card.imgpath, maximumSize: 16 * 1024 * 1024
-                        )
+                        access.providerIdentifier == "hotd0g-card"
+                            ? hotd0gArtwork[card.imgpath]
+                            : fileAccess.readCompletePreferLocal(
+                                path: card.imgpath, maximumSize: 16 * 1024 * 1024
+                              )
                     },
                     hasOriginalBackup: false,
                     initialThemeID: session.initialThemeID,
@@ -449,9 +465,13 @@ struct CardView: View {
             }
         }
         .onAppear {
+            access.refreshProbeIfNeeded()
             if access.canDiscover {
                 refresh()
             }
+        }
+        .onChange(of: hotd0gState.generation) { _ in
+            access.refreshProbeIfNeeded()
         }
         .onChange(of: access.canDiscover) { ready in
             if ready {
@@ -486,6 +506,10 @@ struct CardView: View {
         cards = []
         cardScanStatus = .unknownLayout
         activeThemeIDs = []
+        hotd0gArtwork = [:]
+        hotd0gEndings = [:]
+        hotd0gArtworkBackups = []
+        hotd0gDocumentBackups = []
         working = false
         imageRequestID = nil
         imageProviderIdentity = nil
@@ -517,10 +541,55 @@ struct CardView: View {
         let requestID = UUID()
         let providerIdentity = access.providerIdentity
         let scanCards = access.scanCards
+        let useHotd0g = access.providerIdentifier == "hotd0g-card"
+        let files = fileAccess
         cardScanID = requestID
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
             let result = scanCards()
+            var artwork: [String: Data] = [:]
+            var endings: [String: String] = [:]
+            var artworkBackups: Set<String> = []
+            var documentBackups: Set<String> = []
+            if useHotd0g {
+                var totalArtworkBytes = 0
+                var totalDocumentBytes = 0
+                for card in result.cards.prefix(128) {
+                    let artworkSize = files.vfsFileSize(card.imgpath)
+                    if artworkSize > 0,
+                       artworkSize <= Int64(32 * 1024 * 1024 - totalArtworkBytes),
+                       artworkSize <= 16 * 1024 * 1024,
+                       let data = files.readCompletePreferLocal(
+                        path: card.imgpath, maximumSize: 16 * 1024 * 1024
+                       ) {
+                        artwork[card.imgpath] = data
+                        totalArtworkBytes += data.count
+                    }
+                    let document = card.dirpath + "/pass.json"
+                    let documentSize = files.vfsFileSize(document)
+                    if documentSize > 0,
+                       documentSize <= Int64(8 * 1024 * 1024 - totalDocumentBytes),
+                       documentSize <= 512 * 1024,
+                       let data = files.readCompletePreferLocal(
+                        path: document, maximumSize: 512 * 1024
+                       ) {
+                        totalDocumentBytes += data.count
+                        if let ending = EagleWalletPassDocument(data: data)?.suffix {
+                            endings[card.dirpath] = ending
+                        }
+                    }
+                    if EagleHotd0gWalletCardProvider.hasPossibleBackup(
+                        for: card.imgpath, files: files
+                    ) {
+                        artworkBackups.insert(card.imgpath)
+                    }
+                    if EagleHotd0gWalletCardProvider.hasPossibleBackup(
+                        for: document, files: files
+                    ) {
+                        documentBackups.insert(card.dirpath)
+                    }
+                }
+            }
             DispatchQueue.main.async {
                 guard self.access.admitsDiscovery(providerIdentity),
                       EagleWalletCardScanAdmission.accepts(
@@ -531,6 +600,10 @@ struct CardView: View {
                     return
                 }
                 self.cards = result.cards
+                self.hotd0gArtwork = artwork
+                self.hotd0gEndings = endings
+                self.hotd0gArtworkBackups = artworkBackups
+                self.hotd0gDocumentBackups = documentBackups
                 self.cardsProviderIdentity = providerIdentity
                 self.cardScanStatus = result.status
                 self.working = false
@@ -600,7 +673,9 @@ struct CardView: View {
         activeThemeIDs = Set(cards.compactMap { card in
             themeSelection.activeThemeID(
                 for: card,
-                currentArtwork: fileAccess.readCompletePreferLocal(path: card.imgpath, maximumSize: 16 * 1024 * 1024)
+                currentArtwork: access.providerIdentifier == "hotd0g-card"
+                    ? hotd0gArtwork[card.imgpath]
+                    : fileAccess.readCompletePreferLocal(path: card.imgpath, maximumSize: 16 * 1024 * 1024)
             )
         })
     }
@@ -637,6 +712,13 @@ struct CardView: View {
     }
 
     private func previewimg(for card: carditem) -> UIImage? {
+        if access.providerIdentifier == "hotd0g-card" {
+            guard let data = hotd0gArtwork[card.imgpath],
+                  let image = EagleWalletCardArtworkDecoder.decode(data, maximumDimension: 640) else {
+                return nil
+            }
+            return UIImage(cgImage: image)
+        }
         let lower = card.bgfilename.lowercased()
         if lower.hasSuffix(".pdf") {
             // PDFKit otherwise opens and parses an unbounded Wallet file on the
@@ -671,7 +753,8 @@ struct CardView: View {
             status = EagleWalletCardOperationGate.busyMessage
             return
         }
-        defer { EagleWalletCardOperationGate.shared.end(cardToken) }
+        var handedToWorker = false
+        defer { if !handedToWorker { EagleWalletCardOperationGate.shared.end(cardToken) } }
         guard let decoded = EagleWalletCardArtworkDecoder.decode(imgdata) else {
             status = EagleLocalization.text(en: "That image could not be read.", es: "No se pudo leer esa imagen.")
             return
@@ -701,6 +784,11 @@ struct CardView: View {
                 en: "The prepared card design exceeds the 16 MB limit. No card was changed.",
                 es: "El diseño preparado supera el límite de 16 MB. No se cambió la tarjeta."
             )
+            return
+        }
+        if access.providerIdentifier == "hotd0g-card" {
+            handedToWorker = true
+            applyHotd0gArtwork(card: card, data: data, themeID: themeID, token: cardToken)
             return
         }
 
@@ -770,7 +858,7 @@ struct CardView: View {
     private func backupifneeded(card: carditem) -> Bool {
         backupService.saveIfMissing(
             source: card.imgpath,
-            backup: card.imgpath + ".backup",
+            backup: access.backupPath(for: card.imgpath),
             maximumSize: 16 * 1024 * 1024
         ) != .failed
     }
@@ -782,8 +870,12 @@ struct CardView: View {
             status = EagleWalletCardOperationGate.busyMessage
             return
         }
+        if access.providerIdentifier == "hotd0g-card" {
+            restoreHotd0gArtwork(card: card, token: cardToken)
+            return
+        }
         defer { EagleWalletCardOperationGate.shared.end(cardToken) }
-        let backuppath = card.imgpath + ".backup"
+        let backuppath = access.backupPath(for: card.imgpath)
         guard backupService.backupExists(path: backuppath) else {
             status = EagleLocalization.text(en: "There is no saved design backup for this card yet.", es: "Todavía no existe una copia guardada del diseño de esta tarjeta.")
             return
@@ -841,11 +933,14 @@ struct CardView: View {
     }
 
     private func passjsonbackuppath(for card: carditem) -> String {
-        card.dirpath + "/pass.json.backup"
+        access.backupPath(for: passjsonpath(for: card))
     }
 
     private func haspassjsonbackup(card: carditem) -> Bool {
-        backupService.backupExists(path: passjsonbackuppath(for: card))
+        if access.providerIdentifier == "hotd0g-card" {
+            return hotd0gDocumentBackups.contains(card.dirpath)
+        }
+        return backupService.backupExists(path: passjsonbackuppath(for: card))
     }
 
     private func readpassjson(for card: carditem) -> Data? {
@@ -870,6 +965,9 @@ struct CardView: View {
     }
 
     private func readcardnum(for card: carditem) -> String? {
+        if access.providerIdentifier == "hotd0g-card" {
+            return hotd0gEndings[card.dirpath]
+        }
         guard let data = readpassjson(for: card),
               let suffix = EagleWalletPassDocument(data: data)?.suffix else {
             return nil
@@ -890,6 +988,10 @@ struct CardView: View {
         guard canMutateCard(card) else { return }
         guard let cardToken = EagleWalletCardOperationGate.shared.begin() else {
             status = EagleWalletCardOperationGate.busyMessage
+            return
+        }
+        if access.providerIdentifier == "hotd0g-card" {
+            editHotd0gSuffix(card: card, input: newsuffix, token: cardToken)
             return
         }
         defer { EagleWalletCardOperationGate.shared.end(cardToken) }
@@ -936,6 +1038,10 @@ struct CardView: View {
             status = EagleWalletCardOperationGate.busyMessage
             return
         }
+        if access.providerIdentifier == "hotd0g-card" {
+            restoreHotd0gSuffix(card: card, token: cardToken)
+            return
+        }
         defer { EagleWalletCardOperationGate.shared.end(cardToken) }
         let backup = passjsonbackuppath(for: card)
         guard backupService.backupExists(path: backup) else {
@@ -970,7 +1076,136 @@ struct CardView: View {
         }
     }
 
+    private func applyHotd0gArtwork(
+        card: carditem, data: Data, themeID: String?, token: UUID
+    ) {
+        let files = fileAccess
+        DispatchQueue.global(qos: .userInitiated).async {
+            let worker = EagleHotd0gWalletCardProvider.worker(files: files, card: card)
+            let result = worker.applyArtwork(data)
+            DispatchQueue.main.async {
+                EagleWalletCardOperationGate.shared.end(token)
+                promptforrespring = false
+                switch result {
+                case .unreadableCurrent:
+                    status = EagleLocalization.text(en: "The current card design could not be read. No changes were made.", es: "No se pudo leer el diseño actual de la tarjeta. No se realizó ningún cambio.")
+                case .backupFailed:
+                    status = EagleLocalization.text(en: "The original card design could not be backed up and verified. No changes were made.", es: "No se pudo guardar y verificar el diseño original de la tarjeta. No se realizó ningún cambio.")
+                case .transaction(.applied), .transaction(.alreadyDesired):
+                    if let themeID { themeSelection.markApplied(themeID, to: card, artwork: data) }
+                    else { themeSelection.clearActive(for: card) }
+                    status = EagleLocalization.text(en: "Card bytes were written and read back. Check Wallet for the visible result.", es: "Se escribieron y verificaron los datos de la tarjeta. Comprueba el resultado visible en Wallet.")
+                case .transaction(.unchanged):
+                    status = EagleLocalization.text(en: "The design was not applied. The previous bytes are intact.", es: "No se aplicó el diseño. Los datos anteriores siguen intactos.")
+                case .transaction(.recovered):
+                    status = EagleLocalization.text(en: "The design could not be verified. The previous bytes were restored and checked.", es: "No se pudo verificar el diseño. Se restauraron y comprobaron los datos anteriores.")
+                case .transaction(.recoveryUnverified):
+                    status = EagleLocalization.text(en: "The card write or recovery is uncertain. The original backup is kept.", es: "La escritura o recuperación de la tarjeta es incierta. Se conserva la copia original.")
+                case .missingBackup, .unreadableBackup:
+                    status = EagleLocalization.text(en: "The original card backup is unavailable. No changes were made.", es: "La copia original de la tarjeta no está disponible. No se realizó ningún cambio.")
+                }
+                refresh()
+            }
+        }
+    }
+
+    private func restoreHotd0gArtwork(card: carditem, token: UUID) {
+        let files = fileAccess
+        DispatchQueue.global(qos: .userInitiated).async {
+            let worker = EagleHotd0gWalletCardProvider.worker(files: files, card: card)
+            let result = worker.restoreArtwork()
+            DispatchQueue.main.async {
+                EagleWalletCardOperationGate.shared.end(token)
+                promptforrespring = false
+                switch result {
+                case .missingBackup:
+                    status = EagleLocalization.text(en: "There is no saved original for this card.", es: "No hay un original guardado para esta tarjeta.")
+                case .unreadableBackup:
+                    status = EagleLocalization.text(en: "The saved original could not be verified. No changes were made.", es: "No se pudo verificar el original guardado. No se realizó ningún cambio.")
+                case .unreadableCurrent:
+                    status = EagleLocalization.text(en: "The current card could not be read. No changes were made.", es: "No se pudo leer la tarjeta actual. No se realizó ningún cambio.")
+                case .transaction(.applied), .transaction(.alreadyDesired):
+                    themeSelection.clearActive(for: card)
+                    status = EagleLocalization.text(en: "Original card bytes were restored and read back. Check Wallet for the visible result.", es: "Se restauraron y verificaron los datos originales. Comprueba el resultado visible en Wallet.")
+                case .transaction(.unchanged):
+                    status = EagleLocalization.text(en: "The original could not be applied. The previous bytes are intact.", es: "No se pudo aplicar el original. Los datos anteriores siguen intactos.")
+                case .transaction(.recovered):
+                    status = EagleLocalization.text(en: "Restore was not verified. The previous bytes were recovered.", es: "No se verificó la restauración. Se recuperaron los datos anteriores.")
+                case .transaction(.recoveryUnverified):
+                    status = EagleLocalization.text(en: "Restore or recovery is uncertain. The original backup is kept.", es: "La restauración o recuperación es incierta. Se conserva la copia original.")
+                case .backupFailed:
+                    status = EagleLocalization.text(en: "The original backup could not be verified.", es: "No se pudo verificar la copia original.")
+                }
+                refresh()
+            }
+        }
+    }
+
+    private func editHotd0gSuffix(card: carditem, input: String, token: UUID) {
+        let files = fileAccess
+        DispatchQueue.global(qos: .userInitiated).async {
+            let worker = EagleHotd0gWalletCardProvider.worker(files: files, card: card)
+            let result = worker.editSuffix(input)
+            DispatchQueue.main.async {
+                EagleWalletCardOperationGate.shared.end(token)
+                switch result {
+                case .unreadableCurrent:
+                    status = EagleLocalization.text(en: "The card information could not be read. No changes were made.", es: "No se pudo leer la información de la tarjeta. No se realizó ningún cambio.")
+                case .backupFailed:
+                    status = EagleLocalization.text(en: "The card information backup could not be verified. No changes were made.", es: "No se pudo verificar la copia de la tarjeta. No se realizó ningún cambio.")
+                case .invalidDesired:
+                    status = EagleLocalization.text(en: "The new card ending could not be prepared.", es: "No se pudo preparar la nueva terminación.")
+                case .transaction(.applied, let ending), .transaction(.alreadyDesired, let ending):
+                    currentcardnum = ending
+                    status = EagleLocalization.text(en: "Card information bytes were written and read back. Check Wallet for the visible result.", es: "Se escribieron y verificaron los datos de la tarjeta. Comprueba el resultado visible en Wallet.")
+                case .transaction(.unchanged, _):
+                    status = EagleLocalization.text(en: "The card ending was not changed. Previous bytes are intact.", es: "La terminación no cambió. Los datos anteriores siguen intactos.")
+                case .transaction(.recovered, _):
+                    status = EagleLocalization.text(en: "The ending could not be verified. Previous bytes were restored.", es: "No se pudo verificar la terminación. Se restauraron los datos anteriores.")
+                case .transaction(.recoveryUnverified, _):
+                    status = EagleLocalization.text(en: "The card write or recovery is uncertain. The original backup is kept.", es: "La escritura o recuperación es incierta. Se conserva la copia original.")
+                case .missingBackup, .unreadableBackup:
+                    status = EagleLocalization.text(en: "The original card information is unavailable.", es: "La información original de la tarjeta no está disponible.")
+                }
+                refresh()
+            }
+        }
+    }
+
+    private func restoreHotd0gSuffix(card: carditem, token: UUID) {
+        let files = fileAccess
+        DispatchQueue.global(qos: .userInitiated).async {
+            let worker = EagleHotd0gWalletCardProvider.worker(files: files, card: card)
+            let result = worker.restoreSuffix()
+            DispatchQueue.main.async {
+                EagleWalletCardOperationGate.shared.end(token)
+                switch result {
+                case .missingBackup:
+                    status = EagleLocalization.text(en: "There is no saved original card ending.", es: "No hay una terminación original guardada.")
+                case .unreadableBackup:
+                    status = EagleLocalization.text(en: "The saved original could not be verified. No changes were made.", es: "No se pudo verificar el original guardado. No se realizó ningún cambio.")
+                case .unreadableCurrent:
+                    status = EagleLocalization.text(en: "The current card information could not be read. No changes were made.", es: "No se pudo leer la información actual. No se realizó ningún cambio.")
+                case .transaction(.applied, let ending), .transaction(.alreadyDesired, let ending):
+                    currentcardnum = ending
+                    status = EagleLocalization.text(en: "Original card information bytes were restored and read back. Check Wallet for the visible result.", es: "Se restauraron y verificaron los datos originales. Comprueba el resultado visible en Wallet.")
+                case .transaction(.unchanged, _):
+                    status = EagleLocalization.text(en: "The original was not applied. Previous bytes are intact.", es: "No se aplicó el original. Los datos anteriores siguen intactos.")
+                case .transaction(.recovered, _):
+                    status = EagleLocalization.text(en: "Restore was not verified. Previous bytes were recovered.", es: "No se verificó la restauración. Se recuperaron los datos anteriores.")
+                case .transaction(.recoveryUnverified, _):
+                    status = EagleLocalization.text(en: "Restore or recovery is uncertain. The original backup is kept.", es: "La restauración o recuperación es incierta. Se conserva la copia original.")
+                case .backupFailed, .invalidDesired:
+                    status = EagleLocalization.text(en: "The saved original card information is unavailable.", es: "La información original guardada no está disponible.")
+                }
+                refresh()
+            }
+        }
+    }
+
     private func clearcache(for card: carditem) {
+        // The file-scoped provider never owns Wallet's cache directory.
+        guard access.providerIdentifier == "darksword" else { return }
         let fm = FileManager.default
         let cachepath = EagleWalletCardCachePath.path(for: card.dirpath)
         if fm.fileExists(atPath: cachepath) {

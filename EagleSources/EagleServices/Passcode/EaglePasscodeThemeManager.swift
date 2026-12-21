@@ -486,19 +486,46 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
     }
 
-    func restoreAll(basePath: String, logmsg: ((String) -> Void)? = nil) throws {
+    func restoreAll(
+        basePath: String,
+        verifiedTargets: [String]? = nil,
+        logmsg: ((String) -> Void)? = nil
+    ) throws {
         let fm = FileManager.default
-        guard let enumerator = fm.enumerator(atPath: basePath) else {
-            throw NSError(domain: "PasscodeTheme", code: 3,
-                          userInfo: [NSLocalizedDescriptionKey: "Failed to enumerate cache"])
-        }
-
         var currentTargets: [String] = []
-        for case let file as String in enumerator {
-            guard file.lowercased().hasSuffix(".png") else { continue }
-            let fullPath = "\(basePath)/\(file)"
-            if EaglePasscodeDigitFilename.digit(in: file) != nil {
-                currentTargets.append(fullPath)
+        if let verifiedTargets {
+            let prefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
+            guard verifiedTargets.count <= 160,
+                  Set(verifiedTargets).count == verifiedTargets.count,
+                  verifiedTargets.allSatisfy({ path in
+                      guard path.hasPrefix(prefix), path.utf8.count <= prefix.utf8.count + 512 else {
+                          return false
+                      }
+                      let relative = path.dropFirst(prefix.count)
+                      let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
+                      return !parts.isEmpty && parts.count <= 7 &&
+                          parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) &&
+                          relative.lowercased().hasSuffix(".png") &&
+                          EaglePasscodeDigitFilename.digit(in: String(relative)) != nil
+                  }) else {
+                throw NSError(domain: "PasscodeTheme", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
+                                en: "The exact Passcode cache and an original digit could not be verified. No files were changed.",
+                                es: "No se pudieron verificar la caché exacta del código ni un número original. No se cambió ningún archivo."
+                              )])
+            }
+            currentTargets = verifiedTargets
+        } else {
+            guard let enumerator = fm.enumerator(atPath: basePath) else {
+                throw NSError(domain: "PasscodeTheme", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "Failed to enumerate cache"])
+            }
+            for case let file as String in enumerator {
+                guard file.lowercased().hasSuffix(".png") else { continue }
+                let fullPath = "\(basePath)/\(file)"
+                if EaglePasscodeDigitFilename.digit(in: file) != nil {
+                    currentTargets.append(fullPath)
+                }
             }
         }
 

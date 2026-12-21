@@ -31,14 +31,12 @@ struct TweaksView: View {
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
                     if EagleFeatureProfile.includes(.passcodeTheme) {
                         NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "Apps", icon: "app")) {
                     if EagleFeatureProfile.includes(.cardOverwrite) {
                         NavigationLink("Card Overwrite", destination: CardView())
-                            .disabled(!mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.appDecrypt) {
                         NavigationLink("App Decrypt", destination: DecryptView(access: .legacy(manager: mgr)))

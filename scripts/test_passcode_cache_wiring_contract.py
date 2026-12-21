@@ -31,8 +31,8 @@ class PasscodeCacheWiringTests(unittest.TestCase):
 
     def test_restore_must_use_resolved_path(self):
         changed = self.changed_once(
-            "passcodeThemeManager.restoreAll(basePath: basePath)",
-            'passcodeThemeManager.restoreAll(basePath: "/tmp")',
+            "passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)",
+            'passcodeThemeManager.restoreAll(basePath: "/tmp", verifiedTargets: verifiedTargets)',
         )
         with self.assertRaises(AssertionError):
             verify_screen_wiring(changed)

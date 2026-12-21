@@ -10,6 +10,7 @@ final class EagleWalletCardOperationGate {
     static let shared = EagleWalletCardOperationGate()
 
     private var activeToken: UUID?
+    var isBusy: Bool { activeToken != nil }
 
     private init() {}
 

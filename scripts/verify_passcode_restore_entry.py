@@ -44,9 +44,11 @@ restore = between(view, "    func restoreTheme() {", "    private func showStatu
 assert "guard !processing && !passcodeThemeManager.isApplying else { return }" in restore
 assert "styleLoadID = UUID()" in restore  # Invalidate an earlier gallery download.
 assert "guard access.isReady else" in restore
-assert "passcodeThemeManager.restoreAll(basePath: basePath)" in restore
+assert "passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)" in restore
+assert "EaglePasscodeTargets.discoverBounded(at: basePath)" in restore
 assert 'en: "Restore saved digit images"' in restore
 assert 'en: "Saved digit images restored."' in restore
+assert 'en: "The saved digit files were restored and read back. Confirm their visible appearance on the device."' in restore
 assert "keepVisible: true" in restore
 assert "failed: true, keepVisible: true" in restore
 
@@ -67,7 +69,7 @@ assert "EagleNotifications.shared.result(!failed," in status
 assert 'statusMessage = keepVisible || message.contains("\\n") || message.hasSuffix("…") ? message : ""' in status
 assert status.index("EagleNotifications.shared.result(!failed,") < status.index("statusMessage = keepVisible")
 assert "PasscodeStatusBanner(message: statusMessage, isError: statusIsError)" in view
-assert "showStatus(EagleLocalization.text(en: \"Saved digit images restored.\"" in restore
+assert "showStatus(access.isAlternativeSelected ? EagleLocalization.text(" in restore
 assert "keepVisible: true" in restore
 assert 'hasPrefix("Error")' not in view
 assert '"Restore original digits"' not in view

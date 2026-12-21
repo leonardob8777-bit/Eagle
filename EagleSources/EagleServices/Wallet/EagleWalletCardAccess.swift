@@ -21,6 +21,9 @@ final class EagleWalletCardAccess: ObservableObject {
     private let discoveryReadiness: () -> Bool
     private let mutationReadiness: () -> Bool
     private let restartInterface: () -> Void
+    private let backupLocation: (String) -> String
+    private let refreshAccessProbe: (() -> Void)?
+    private let canRefreshProbe: () -> Bool
     private var providerGeneration = UUID()
 
     var providerIdentity: EagleWalletCardProviderIdentity {
@@ -37,6 +40,22 @@ final class EagleWalletCardAccess: ObservableObject {
     /// Existing callers use this as their mutation gate. Keep it equivalent
     /// to the old sandbox gate while views move to named capabilities.
     var sandboxReady: Bool { canMutate }
+
+    func backupPath(for target: String) -> String { backupLocation(target) }
+
+    /// The legacy route has no separate probe. A file provider may refresh its
+    /// exact Wallet access after the user changes its carrier.
+    func refreshProbeIfNeeded() {
+        guard canRefreshProbe() else { return }
+        if !canDiscover { refreshAccessProbe?() }
+    }
+
+    /// Explicit retry can recheck write access without clearing a readable
+    /// Card inventory whenever a gallery is merely opened.
+    func refreshProbe() {
+        guard canRefreshProbe() else { return }
+        refreshAccessProbe?()
+    }
 
     func admitsDiscovery(_ identity: EagleWalletCardProviderIdentity?) -> Bool {
         guard let identity else { return false }
@@ -55,6 +74,9 @@ final class EagleWalletCardAccess: ObservableObject {
         mutationReadiness: @escaping () -> Bool,
         restartInterface: @escaping () -> Void,
         providerIdentifier: String = "darksword",
+        backupLocation: @escaping (String) -> String = { $0 + ".backup" },
+        refreshAccessProbe: (() -> Void)? = nil,
+        canRefreshProbe: @escaping () -> Bool = { true },
         scanCards: @escaping @Sendable () -> EagleWalletCardScanResult = {
             EagleWalletCardDiscovery().scanDetailed()
         }
@@ -66,6 +88,9 @@ final class EagleWalletCardAccess: ObservableObject {
         self.discoveryReadiness = discoveryReadiness
         self.mutationReadiness = mutationReadiness
         self.restartInterface = restartInterface
+        self.backupLocation = backupLocation
+        self.refreshAccessProbe = refreshAccessProbe
+        self.canRefreshProbe = canRefreshProbe
     }
 
     convenience init(
@@ -96,7 +121,7 @@ final class EagleWalletCardAccess: ObservableObject {
 }
 
 extension EagleWalletCardAccess {
-    static let live = legacy(manager: EagleAccessManager.shared)
+    static let live: EagleWalletCardAccess = eagleWalletCardLiveAccess()
 
     static func legacy(manager: EagleAccessManager) -> EagleWalletCardAccess {
         EagleWalletCardAccess(

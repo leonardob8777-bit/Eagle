@@ -23,22 +23,54 @@ struct EaglePasscodeCapability {
 /// Observable preparation state and logging for the passcode screens.
 final class EaglePasscodeScreenAccess: ObservableObject {
     let objectWillChange: ObservableObjectPublisher
-    let themeManager: EaglePasscodeThemeManager
+    let originalThemeManager: EaglePasscodeThemeManager
+#if os(iOS)
+    let alternativeThemeManager: EaglePasscodeThemeManager
+#endif
     private let capability: EaglePasscodeCapability
     private let log: (String) -> Void
+    private let usesSharedManager: Bool
 
-    var isReady: Bool { capability.isReady() }
-    var fileAccess: EaglePasscodeFileAccess { capability.files }
+    var themeManager: EaglePasscodeThemeManager {
+#if os(iOS)
+        if usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected {
+            return alternativeThemeManager
+        }
+#endif
+        return originalThemeManager
+    }
+
+    var isReady: Bool {
+#if os(iOS)
+        if usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected {
+            return EaglePasscodeHotd0gProvider.shared.isReady
+        }
+#endif
+        return capability.isReady()
+    }
+    var fileAccess: EaglePasscodeFileAccess {
+#if os(iOS)
+        if usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected {
+            return .hotd0g
+        }
+#endif
+        return capability.files
+    }
 
     private init(
         objectWillChange: ObservableObjectPublisher,
         capability: EaglePasscodeCapability,
-        themeManager: EaglePasscodeThemeManager,
+        originalThemeManager: EaglePasscodeThemeManager,
+        usesSharedManager: Bool,
         log: @escaping (String) -> Void
     ) {
         self.objectWillChange = objectWillChange
         self.capability = capability
-        self.themeManager = themeManager
+        self.originalThemeManager = originalThemeManager
+#if os(iOS)
+        self.alternativeThemeManager = EaglePasscodeThemeManager(fileAccess: .hotd0g)
+#endif
+        self.usesSharedManager = usesSharedManager
         self.log = log
     }
 
@@ -50,14 +82,66 @@ final class EaglePasscodeScreenAccess: ObservableObject {
         let capability = EaglePasscodeCapability.darkSword(manager: manager)
         // Preserve the existing shared progress and original backups for the
         // current app route. A different manager gets its own file boundary.
-        let themeManager = manager === EagleAccessManager.shared
+        let originalThemeManager = manager === EagleAccessManager.shared
             ? EaglePasscodeThemeManager.shared
             : EaglePasscodeThemeManager(fileAccess: capability.files)
         return EaglePasscodeScreenAccess(
             objectWillChange: manager.objectWillChange,
             capability: capability,
-            themeManager: themeManager,
+            originalThemeManager: originalThemeManager,
+            usesSharedManager: manager === EagleAccessManager.shared,
             log: { manager.logmsg($0) }
         )
     }
+
+#if os(iOS)
+    var isDarkSwordReady: Bool { capability.isReady() }
+    var isAlternativeSelected: Bool {
+        usesSharedManager && EaglePasscodeHotd0gProvider.shared.isSelected
+    }
+
+    /// A carrier and sandbox token alone never activate Passcode. Probe the
+    /// exact cache and a complete original digit on a worker first.
+    @MainActor
+    func checkAndSelectAlternative() async throws {
+        guard usesSharedManager, !EaglePasscodeOperationGate.shared.isBusy,
+              !capability.isReady() else {
+            throw EaglePasscodeHotd0gProvider.ProbeError.cacheUnavailable
+        }
+        let session = try await Task.detached(priority: .userInitiated) {
+            try EaglePasscodeHotd0gProvider.shared.probe()
+        }.value
+        guard !EaglePasscodeOperationGate.shared.isBusy,
+              !capability.isReady(),
+              EaglePasscodeHotd0gProvider.shared.select(session) else {
+            throw EaglePasscodeHotd0gProvider.ProbeError.cacheUnavailable
+        }
+        objectWillChange.send()
+    }
+
+    @MainActor
+    func selectDarkSword() {
+        guard usesSharedManager, !EaglePasscodeOperationGate.shared.isBusy else { return }
+        EaglePasscodeHotd0gProvider.shared.clear()
+        objectWillChange.send()
+    }
+
+    @MainActor
+    func refreshAlternativeAvailability() {
+        guard usesSharedManager else { return }
+        objectWillChange.send()
+    }
+
+    /// The existing resolver must still see the probed exact directory. The
+    /// file boundary rejects every different cache even if discovery races.
+    func acceptsCache(_ path: String) -> Bool {
+        guard usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected else { return true }
+        guard EaglePasscodeHotd0gProvider.shared.isReady else { return false }
+        return EaglePasscodeAlternatePath.cacheRoot(path) ==
+            EaglePasscodeHotd0gProvider.shared.selectedCacheRoot &&
+            EaglePasscodeTargets.isCompleteCandidate(at: path)
+    }
+#else
+    func acceptsCache(_ path: String) -> Bool { true }
+#endif
 }

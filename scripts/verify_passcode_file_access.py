@@ -72,6 +72,24 @@ require(EagleAccessManager.shared.writePath == missingPath && EagleAccessManager
 EagleAccessManager.shared.writeResult = (false, "denied")
 require(access.write(missingPath, payload) == EaglePasscodeWriteResult(ok: false, message: "denied"),
         "Failed write result changed")
+let cache = "/private/var/mobile/Library/Caches/TelephonyUI-16"
+require(EaglePasscodeAlternatePath.cacheRoot("/var/mobile/Library/Caches/TelephonyUI-16") == cache,
+        "The /var alias did not normalize to the exact cache")
+require(EaglePasscodeAlternatePath.digitPath("/var/mobile/Library/Caches/TelephonyUI-16/0.png",
+                                            cacheRoot: cache) == cache + "/0.png",
+        "An exact digit under the verified cache was rejected")
+for rejected in [
+    "/private/var/mobile/Library/Caches/TelephonyUI-15/0.png",
+    cache + "/../TelephonyUI-15/0.png",
+    cache + "//0.png",
+    cache + "/other.txt",
+    cache + "/a/b/c/d/e/f/g/0.png"
+] {
+    require(EaglePasscodeAlternatePath.digitPath(rejected, cacheRoot: cache) == nil,
+            "A foreign or malformed digit path was accepted: \(rejected)")
+}
+require(EaglePasscodeAlternatePath.cacheRoot(cache + "/extra") == nil,
+        "A nested directory was accepted as the cache root")
 print("PASS: passcode local read, VFS fallback and write result boundary")
 '''
     )

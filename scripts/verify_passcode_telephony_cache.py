@@ -10,6 +10,10 @@ from eagle_passcode_cache_wiring_contract import verify_screen_wiring
 root = Path(__file__).resolve().parents[1]
 screen_path = app_source_path("views/tweaks/passcode/PasscodeView.swift")
 verify_screen_wiring((root / screen_path).read_text())
+alternate_access = (root / app_source_path("EagleServices/Passcode/EaglePasscodeFileAccess.swift")).read_text()
+assert "EaglePasscodeTelephonyCache.uniqueNewerCache(" in alternate_access, (
+    "Alternative Passcode probe must use the same unique complete newer-cache rule"
+)
 
 runner = r'''
 import Foundation

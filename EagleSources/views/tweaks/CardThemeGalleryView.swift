@@ -12,6 +12,7 @@ struct CardThemeGalleryView: View {
 
     /// Read-only: the gallery only decides whether to offer Apply or Prepare.
     @ObservedObject private var access = EagleWalletCardAccess.live
+    @ObservedObject private var hotd0gState = EagleHotd0gAccessState.shared
     /// Themes come from Eagle-Gallery; the hearts count publicly like Eagle's other galleries.
     @ObservedObject private var store = EagleCardThemeStore.shared
     @ObservedObject private var likes = EagleLikes.shared
@@ -61,13 +62,19 @@ struct CardThemeGalleryView: View {
 
                     if showPrepare && !access.canMutate && !preparingRestore {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(EagleLocalization.text(
-                                en: "Eagle needs to prepare this iPhone before it can change a Wallet card. Your theme stays selected.",
-                                es: "Eagle necesita preparar este iPhone antes de cambiar una tarjeta de Wallet. Tu tema sigue seleccionado."
-                            ))
+                            Text(access.providerIdentifier == "darksword"
+                                 ? EagleLocalization.text(
+                                    en: "Eagle needs to prepare this iPhone before it can change a Wallet card. Your theme stays selected.",
+                                    es: "Eagle necesita preparar este iPhone antes de cambiar una tarjeta de Wallet. Tu tema sigue seleccionado."
+                                 ) : EagleLocalization.text(
+                                    en: "Configure file access in Compatibility, then return to Card. Eagle must verify your exact Wallet card before applying a design.",
+                                    es: "Configura el acceso a archivos en Compatibilidad y vuelve a Card. Eagle debe verificar tu tarjeta de Wallet antes de aplicar un diseño."
+                                 ))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            EagleAccessView(compact: true)
+                            if access.providerIdentifier == "darksword" {
+                                EagleAccessView(compact: true)
+                            }
                         }
                         .id("prepare")
                     }
@@ -180,7 +187,9 @@ struct CardThemeGalleryView: View {
                     } label: {
                         Text(access.canMutate
                              ? EagleLocalization.text(en: "Apply design", es: "Aplicar diseño")
-                             : EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone"))
+                             : access.providerIdentifier == "darksword"
+                                ? EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone")
+                                : EagleLocalization.text(en: "Set up file access", es: "Configurar acceso a archivos"))
                             .frame(maxWidth: .infinity)
                     }
                     // Eagle's own Apply look: the system prominent style takes the app's
@@ -210,12 +219,17 @@ struct CardThemeGalleryView: View {
                 await likes.refresh(.card, favorites: EagleWalletThemeSelection().favorites())
             }
             .onAppear {
+                access.refreshProbeIfNeeded()
                 favoriteIDs = EagleWalletThemeSelection().favorites()
                 if selectedThemeID == nil, let initialThemeID, EagleWalletTheme.contains(initialThemeID) {
                     selectedThemeID = initialThemeID
                     // Opened by tapping a theme without Prepare: ask for it right away.
                     showPrepare = !access.canMutate
                 }
+            }
+            .onChange(of: hotd0gState.generation) { _ in
+                access.refreshProbeIfNeeded()
+                showPrepare = !access.canMutate
             }
         }
     }

@@ -48,6 +48,9 @@ import Foundation
     }
 }
 func require(_ condition: Bool, _ message: String) { precondition(condition, message) }
+@MainActor func eagleWalletCardLiveAccess() -> EagleWalletCardAccess {
+    .legacy(manager: EagleAccessManager.shared)
+}
 @main struct Tests {
     @MainActor static func main() {
         let manager = EagleAccessManager()

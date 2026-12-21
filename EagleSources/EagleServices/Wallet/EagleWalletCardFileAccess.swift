@@ -4,13 +4,17 @@ import Foundation
 /// Wallet card file operations. The view retains card selection, backup,
 /// restore and user confirmation; this boundary keeps the existing local-first
 /// reads and writes with VFS fallback.
-@MainActor
-struct EagleWalletCardFileAccess {
+nonisolated struct EagleWalletCardFileAccess {
     let vfsReady: () -> Bool
     let vfsRead: (_ path: String, _ maximumSize: Int) -> Data?
     let vfsWrite: (_ path: String, _ data: Data) -> Bool
 
     var vfsFileSize: (String) -> Int64 = { _ in -1 }
+    /// A provider with a dedicated, checked file path uses these operations
+    /// instead of the legacy local-first write. This prevents an atomic rename
+    /// from bypassing its existing-file and descriptor checks.
+    var completeRead: ((_ path: String, _ maximumSize: Int) -> Data?)? = nil
+    var checkedWrite: ((_ path: String, _ data: Data) -> Bool)? = nil
 
     func readVFS(path: String, maximumSize: Int) -> Data? {
         guard vfsReady() else { return nil }
@@ -18,6 +22,7 @@ struct EagleWalletCardFileAccess {
     }
 
     func readPreferLocal(path: String, maximumSize: Int) -> Data? {
+        if let completeRead { return completeRead(path, maximumSize) }
         if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
             return data.count > maximumSize ? data.prefix(maximumSize) : data
         }
@@ -26,6 +31,7 @@ struct EagleWalletCardFileAccess {
 
     /// Destructive edits and backups require a full file, never a preview prefix.
     func readCompletePreferLocal(path: String, maximumSize: Int) -> Data? {
+        if let completeRead { return completeRead(path, maximumSize) }
         guard maximumSize > 0 else { return nil }
         var localInfo = stat()
         if Darwin.lstat(path, &localInfo) == 0 {
@@ -48,6 +54,7 @@ struct EagleWalletCardFileAccess {
     }
 
     func writePreferLocal(path: String, data: Data) -> Bool {
+        if let checkedWrite { return checkedWrite(path, data) }
         do {
             print("(card) writing to \(path)")
             try data.write(to: URL(fileURLWithPath: path), options: .atomic)
@@ -62,6 +69,7 @@ struct EagleWalletCardFileAccess {
 /// Temporary bridge for the current native VFS operations. It captures the
 /// supplied manager rather than consulting a global singleton.
 extension EagleWalletCardFileAccess {
+    @MainActor
     static func legacy(manager: EagleAccessManager) -> Self {
         Self(
             vfsReady: { manager.vfsready },
