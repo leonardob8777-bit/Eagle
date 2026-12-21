@@ -35,7 +35,8 @@ require_count(passcode, 'ObservedObject(wrappedValue: access.originalThemeManage
 require_count(passcode, 'ObservedObject(wrappedValue: access.alternativeThemeManager)', 1, passcode_path)
 require_count(passcode, 'private var passcodeThemeManager: EaglePasscodeThemeManager { access.themeManager }', 1, passcode_path)
 require_count(passcode, 'EagleApplyBar(ready: access.isReady)', 1, passcode_path)
-require_count(passcode, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 2, passcode_path)
+require_count(passcode, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 1, passcode_path)
+require_count(passcode, 'access.restoreCachePath(record: access.record)', 1, passcode_path)
 require_count(passcode, 'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1, passcode_path)
 require_count(passcode, 'PasscodeExploreView(access: access)', 1, passcode_path)
 assert 'access.record("applied ' in passcode and 'access.record("failed ' in passcode, passcode_path
@@ -53,22 +54,28 @@ def action_sections(content):
 
 def check_action_guards(content):
     apply, restore = action_sections(content)
-    for label, method, write in (
-        ('Apply', apply, 'passcodeThemeManager.applyImage(data: imageData, to: path)'),
-        ('Restore', restore, 'passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)'),
+    for label, method, write, resolver in (
+        ('Apply', apply, 'passcodeThemeManager.applyImage(',
+         'EaglePasscodeTelephonyCache.resolve(record: access.record)'),
+        ('Restore', restore,
+         'passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)',
+         'access.restoreCachePath(record: access.record)'),
     ):
         require_count(method, 'guard access.isReady else {', 1, label)
         require_count(method, 'EaglePasscodeOperationGate.shared.begin()', 1, label)
-        require_count(method, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 1, label)
+        require_count(method, resolver, 1, label)
         require_count(method, write, 1, label)
         ready = method.index('guard access.isReady else {')
         gate = method.index('EaglePasscodeOperationGate.shared.begin()')
-        resolve = method.index('EaglePasscodeTelephonyCache.resolve(record: access.record)')
+        resolve = method.index(resolver)
         assert ready < gate < resolve < method.index(write), f'{label}: access gate must precede file effects'
         assert 'return' in method[ready:gate], f'{label}: unavailable access must return'
     assert apply.index('preflightFirstBackups(targetPaths: selectedPaths)') < apply.index(
-        'passcodeThemeManager.applyImage(data: imageData, to: path)'
+        'passcodeThemeManager.applyImage('
     ), 'Apply backups must precede writes'
+    assert 'expectedCurrent: preflightSnapshots[path]' in apply, (
+        'Each digit must still match the preflight snapshot before its write'
+    )
 
 
 check_action_guards(passcode)
@@ -112,6 +119,9 @@ print('PASS: Eagle passcode screen contract and all four navigation bindings', f
 swift = r'''
 import Combine
 import Foundation
+nonisolated enum EaglePasscodeTelephonyCache {
+    static func resolve(record: (String) -> Void) -> String? { nil }
+}
 
 final class EagleAccessManager: ObservableObject {
     static let shared = EagleAccessManager()

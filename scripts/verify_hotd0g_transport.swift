@@ -76,6 +76,56 @@ struct VerifyHotd0gTransport {
         precondition(keyWritable)
         print("PASS: bounded existing-file write and readback")
 
+        // A failed write must leave a nonempty file so the verified original
+        // can still be restored after an interruption.
+        EagleHotd0gTransport.testWriteLimit = 0
+        expectFailure("interrupted before first byte preserves target") {
+            try access.overwriteExisting(path: key, data: Data([9, 9, 9]), maxBytes: 3)
+        }
+        EagleHotd0gTransport.testWriteLimit = nil
+        let preserved = try access.readExact(path: key, maxBytes: 3)
+        precondition(preserved == Data([7, 8]))
+        EagleHotd0gTransport.testWriteLimit = 1
+        expectFailure("interrupted short write leaves recoverable target") {
+            try access.overwriteExisting(path: key, data: Data([9, 9, 9]), maxBytes: 3)
+        }
+        EagleHotd0gTransport.testWriteLimit = nil
+        let partial = try access.readExact(path: key, maxBytes: 3)
+        precondition(partial == Data([9, 8]))
+        try access.overwriteExisting(path: key, data: Data([7, 8]), maxBytes: 3)
+        let recovered = try access.readExact(path: key, maxBytes: 3)
+        precondition(recovered == Data([7, 8]))
+        print("PASS: interrupted writes remain recoverable")
+
+        let emptyKey = telephony + "/en-3-native--white.png"
+        try Data().write(to: URL(fileURLWithPath: emptyKey))
+        let emptyIdentity = try access.fileIdentity(path: emptyKey)
+        let keyIdentity = try access.fileIdentity(path: key)
+        precondition(emptyIdentity != keyIdentity)
+        expectFailure("empty read requires explicit recovery mode") {
+            _ = try access.readExact(path: emptyKey, maxBytes: 3)
+        }
+        let emptyData = try access.readExact(path: emptyKey, maxBytes: 3,
+                                             allowEmpty: true, expectedIdentity: emptyIdentity)
+        precondition(emptyData.isEmpty)
+        expectFailure("ordinary write refuses empty target") {
+            try access.overwriteExisting(path: emptyKey, data: Data([7]), maxBytes: 3)
+        }
+        expectFailure("empty write requires bound identity") {
+            try access.overwriteExisting(path: emptyKey, data: Data([7]), maxBytes: 3,
+                                         allowEmptyTarget: true)
+        }
+        expectFailure("empty write refuses different inode") {
+            try access.overwriteExisting(path: emptyKey, data: Data([7]), maxBytes: 3,
+                                         allowEmptyTarget: true, expectedIdentity: keyIdentity)
+        }
+        try access.overwriteExisting(path: emptyKey, data: Data([7]), maxBytes: 3,
+                                     allowEmptyTarget: true, expectedIdentity: emptyIdentity)
+        let recoveredEmpty = try access.readExact(path: emptyKey, maxBytes: 3,
+                                                   expectedIdentity: emptyIdentity)
+        precondition(recoveredEmpty == Data([7]))
+        print("PASS: zero-byte recovery requires original inode")
+
         expectFailure("outside feature denied") {
             try access.grantDirectory(path: root + "/Preferences")
         }

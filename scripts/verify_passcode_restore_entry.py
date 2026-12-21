@@ -45,7 +45,10 @@ assert "guard !processing && !passcodeThemeManager.isApplying else { return }" i
 assert "styleLoadID = UUID()" in restore  # Invalidate an earlier gallery download.
 assert "guard access.isReady else" in restore
 assert "passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)" in restore
-assert "EaglePasscodeTargets.discoverBounded(at: basePath)" in restore
+assert "EaglePasscodeTargets.discoverBounded(" in restore
+assert "recoverableEmpty: { passcodeThemeManager.canRecoverEmptyTarget($0) }" in restore
+assert "access.acceptsCache(basePath, forRestore: true)" in restore
+assert "access.restoreCachePath(record: access.record)" in restore
 assert 'en: "Restore saved digit images"' in restore
 assert 'en: "Saved digit images restored."' in restore
 assert 'en: "The saved digit files were restored and read back. Confirm their visible appearance on the device."' in restore
@@ -54,6 +57,7 @@ assert "failed: true, keepVisible: true" in restore
 
 apply = between(view, "    func applyTheme() {", "    func restoreTheme() {")
 assert "styleLoadID = UUID()" in apply
+assert "EaglePasscodeTargets.discoverBounded(at: basePath)" in apply
 
 use_style = between(view, "    private func useStyle(", "    func handleFileImport(")
 assert "let requestID = UUID()" in use_style

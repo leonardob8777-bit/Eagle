@@ -23,6 +23,8 @@ enum AuraStudioTarget: CaseIterable {
 struct Configuration {
     var local = false
     var remote = false
+    var prepareAdmitted = true
+    var rendererAdmitted = true
     var ready = true
     var busy = false
     var flags: UInt32 = 1
@@ -192,6 +194,26 @@ extension CapabilityHost {
                     events += firstEvents.count
                     changingActions += 1
                 }
+            }
+        }
+        // Prepare can be ready from an older session while the selected
+        // surface has no admitted renderer. The presentation must never offer
+        // an Apply that request admission will reject before the native call.
+        for spanish in [false, true] {
+            Trace.spanish = spanish
+            for (prepareAdmitted, rendererAdmitted) in [(false, true), (true, false), (false, false)] {
+                let config = Configuration(
+                    prepareAdmitted: prepareAdmitted,
+                    rendererAdmitted: rendererAdmitted,
+                    ready: true,
+                    flags: 1
+                )
+                let host = OwnedHost(context: Context(config))
+                precondition(host.selectedCapabilityTitle == (spanish
+                    ? "No hay un motor Aura admitido" : "No admitted Aura renderer"))
+                precondition(host.selectedCapabilityDescription.contains(spanish
+                    ? "No se enviará nada a SpringBoard" : "Nothing will be sent to SpringBoard"))
+                precondition(host.isApplyButtonDisabled)
             }
         }
         print("PASS: \(scenarios) capability scenarios, \(actions) presentation reads, \(changingActions) sustained changing-state reads, \(events) ordered events; lazy safety/access reads, both languages and no native calls")

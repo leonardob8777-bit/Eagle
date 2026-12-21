@@ -56,6 +56,14 @@ final class EaglePasscodeScreenAccess: ObservableObject {
 #endif
         return capability.files
     }
+    var isRecoveryOnly: Bool {
+#if os(iOS)
+        return usesSharedManager && EaglePasscodeHotd0gProvider.shared.isSelected &&
+            EaglePasscodeHotd0gProvider.shared.isRecoveryOnly
+#else
+        return false
+#endif
+    }
 
     private init(
         objectWillChange: ObservableObjectPublisher,
@@ -134,14 +142,43 @@ final class EaglePasscodeScreenAccess: ObservableObject {
 
     /// The existing resolver must still see the probed exact directory. The
     /// file boundary rejects every different cache even if discovery races.
-    func acceptsCache(_ path: String) -> Bool {
+    func acceptsCache(_ path: String, forRestore: Bool = false) -> Bool {
         guard usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected else { return true }
         guard EaglePasscodeHotd0gProvider.shared.isReady else { return false }
-        return EaglePasscodeAlternatePath.cacheRoot(path) ==
-            EaglePasscodeHotd0gProvider.shared.selectedCacheRoot &&
-            EaglePasscodeTargets.isCompleteCandidate(at: path)
+        guard EaglePasscodeAlternatePath.cacheRoot(path) ==
+                EaglePasscodeHotd0gProvider.shared.selectedCacheRoot else { return false }
+        if forRestore {
+            return EaglePasscodeTargets.isCompleteCandidate(
+                at: path, recoverableEmpty: {
+                    alternativeThemeManager.canRecoverEmptyTarget($0)
+                }
+            )
+        }
+        return EaglePasscodeTargets.isCompleteCandidate(at: path)
+    }
+
+    func restoreCachePath(record: (String) -> Void) -> String? {
+        if usesSharedManager, EaglePasscodeHotd0gProvider.shared.isSelected,
+           EaglePasscodeHotd0gProvider.shared.isReady,
+           let selected = EaglePasscodeHotd0gProvider.shared.selectedCacheRoot {
+            let historical = selected.hasPrefix("/private/var/")
+                ? String(selected.dropFirst("/private".count)) : selected
+            record("TelephonyUI restore cache: \(historical)")
+            return historical
+        }
+        return EaglePasscodeTelephonyCache.resolve(record: record)
+    }
+
+    func finishRecoveryIfComplete() {
+        guard usesSharedManager else { return }
+        EaglePasscodeHotd0gProvider.shared.finishRecoveryIfComplete()
+        objectWillChange.send()
     }
 #else
-    func acceptsCache(_ path: String) -> Bool { true }
+    func acceptsCache(_ path: String, forRestore: Bool = false) -> Bool { true }
+    func restoreCachePath(record: (String) -> Void) -> String? {
+        EaglePasscodeTelephonyCache.resolve(record: record)
+    }
+    func finishRecoveryIfComplete() {}
 #endif
 }

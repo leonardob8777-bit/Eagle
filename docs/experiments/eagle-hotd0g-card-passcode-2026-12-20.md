@@ -44,6 +44,34 @@ integridad sincronizado antes de modificar Wallet. Si la existencia o el
 contenido son inciertos, bloquea Apply; no redefine la apariencia actual como
 «original» por defecto. Restore vuelve a la ubicación elegida inicialmente.
 
+## Recuperación ante una escritura interrumpida
+
+El transporte escribe los nuevos bytes antes de ajustar el tamaño del archivo
+y exige sincronización y lectura posterior. Card y Passcode guardan el original
+antes de la primera escritura. Las copias privadas nuevas incluyen un recibo
+v2 con la identidad del archivo original; Restore puede reparar un destino de
+cero bytes únicamente si el recibo, la copia y el mismo archivo siguen
+verificados. Una copia heredada o un recibo v1 permiten Restore ordinario,
+pero no autorizan esa reparación excepcional. Si no se puede comprobar la
+identidad o la escritura de recuperación, Eagle conserva la copia y reporta
+el fallo sin tratar los cero bytes como un estado válido al cual regresar.
+
+Antes de Apply, Passcode compara cada dígito con la lectura obtenida durante
+el preflight de todo el grupo; si cambió entre la copia y su turno de escritura,
+detiene ese destino. Esto también permite aplicar un tema nuevo sobre otro tema
+de Eagle sin confundir la imagen actual con el original guardado. Si el usuario
+vuelve a preparar DarkSword después de crear un recibo v2, Apply y Restore
+ordinarios siguen usando su acceso anterior y la copia verificada; la
+recuperación de cero bytes continúa reservada al archivo con identidad
+comprobada por hotd0g.
+El sondeo de recuperación exige además al menos un PNG no vacío, legible y
+escribible en esa caché. Un grupo en el que todos los números quedaron vacíos
+permanece cerrado, aunque existan recibos; requiere diagnóstico aparte.
+
+Card y Passcode se pueden abrir sin `dsready` para comprobar esta ruta; sus
+botones Apply y Restore siguen sujetos al sondeo y al archivo concreto. Los
+otros enlaces de Tweaks conservan el gate de DarkSword.
+
 ## Compatibilidad y evidencia
 
 Esta ruta **permite sondear por destino** en versiones que DarkSword no admite,

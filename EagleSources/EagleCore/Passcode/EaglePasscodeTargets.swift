@@ -11,23 +11,28 @@ nonisolated enum EaglePasscodeTargets {
     /// and compares their bytes again before its first write.
     static func isCompleteCandidate(
         at basePath: String,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        recoverableEmpty: (String) -> Bool = { _ in false }
     ) -> Bool {
-        completeCandidateTargets(at: basePath, fileManager: fileManager) != nil
+        completeCandidateTargets(at: basePath, fileManager: fileManager,
+                                 recoverableEmpty: recoverableEmpty) != nil
     }
 
     /// The alternate provider uses the same bounded walk for its exact Apply
     /// and Restore target set. No later unbounded enumeration is needed.
     static func discoverBounded(
         at basePath: String,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        recoverableEmpty: (String) -> Bool = { _ in false }
     ) -> [String: [String]]? {
-        completeCandidateTargets(at: basePath, fileManager: fileManager)
+        completeCandidateTargets(at: basePath, fileManager: fileManager,
+                                 recoverableEmpty: recoverableEmpty)
     }
 
     private static func completeCandidateTargets(
         at basePath: String,
-        fileManager: FileManager
+        fileManager: FileManager,
+        recoverableEmpty: (String) -> Bool
     ) -> [String: [String]]? {
         var rootInfo = stat()
         guard basePath.withCString({ Darwin.lstat($0, &rootInfo) }) == 0,
@@ -62,10 +67,14 @@ nonisolated enum EaglePasscodeTargets {
                     guard relative.lowercased().hasSuffix(".png"),
                           let digit = EaglePasscodeDigitFilename.digit(in: relative) else { continue }
                     guard info.st_nlink == 1,
-                          info.st_size >= 8,
+                          info.st_size >= 0,
                           info.st_size <= 8 * 1024 * 1024,
                           totalBytes <= 64 * 1024 * 1024 - info.st_size,
-                          hasPNGHeader(at: path, expected: info) else { return nil }
+                          (info.st_size == 0
+                           ? recoverableEmpty(path)
+                           : info.st_size >= 8 && hasPNGHeader(at: path, expected: info)) else {
+                        return nil
+                    }
                     totalBytes += info.st_size
                     imageCount += 1
                     guard imageCount <= 160, variants.count <= 16 else { return nil }

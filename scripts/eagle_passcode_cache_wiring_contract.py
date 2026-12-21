@@ -4,6 +4,7 @@ from verify_eagle_core_module_build import declaration
 
 
 RESOLVER = "guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {"
+RESTORE_RESOLVER = "guard let basePath = access.restoreCachePath(record: access.record) else {"
 
 
 def ordered(source, *parts):
@@ -15,19 +16,21 @@ def ordered(source, *parts):
 
 
 def verify_screen_wiring(screen):
-    """Both Apply and Restore must resolve the same bounded TelephonyUI cache."""
+    """Apply stays strict; Restore may reuse one verified recovery cache."""
     assert "telephonyOptions" not in screen
     assert "resolveTelephonyBasePath" not in screen
     assert "TelephonyUI-" not in screen, "The screen must not guess a cache generation"
-    assert screen.count("EaglePasscodeTelephonyCache.resolve(") == 2
+    assert screen.count("EaglePasscodeTelephonyCache.resolve(") == 1
+    assert screen.count("access.restoreCachePath(record: access.record)") == 1
 
     apply = declaration(screen, "    func applyTheme()")
     restore = declaration(screen, "    func restoreTheme()")
-    for name, operation in (("Apply", apply), ("Restore", restore)):
-        assert operation.count(RESOLVER) == 1, f"{name} must resolve the cache once"
+    for name, operation, resolver in (("Apply", apply, RESOLVER),
+                                      ("Restore", restore, RESTORE_RESOLVER)):
+        assert operation.count(resolver) == 1, f"{name} must resolve the cache once"
         ordered(operation, "guard access.isReady else", "EaglePasscodeOperationGate.shared.begin()",
-                "DispatchQueue.global(qos: .userInitiated).async {", RESOLVER)
-        denied = declaration(operation, RESOLVER)
+                "DispatchQueue.global(qos: .userInitiated).async {", resolver)
+        denied = declaration(operation, resolver)
         assert "showStatus(" in denied and "return" in denied, (
             f"{name} must stop when the cache cannot be identified"
         )
@@ -36,6 +39,8 @@ def verify_screen_wiring(screen):
             "EaglePasscodeTargets.discoverBounded(at: basePath)",
             "EaglePasscodeTargets.discover(at: basePath)", "guard let targets else {",
             "passcodeThemeManager.preflightFirstBackups(targetPaths: selectedPaths)",
-            "passcodeThemeManager.applyImage(data: imageData, to: path)")
-    ordered(restore, RESOLVER, "EaglePasscodeTargets.discoverBounded(at: basePath)",
+            "passcodeThemeManager.applyImage(", "expectedCurrent: preflightSnapshots[path]")
+    ordered(restore, RESTORE_RESOLVER, "access.acceptsCache(basePath, forRestore: true)",
+            "EaglePasscodeTargets.discoverBounded(",
+            "recoverableEmpty: { passcodeThemeManager.canRecoverEmptyTarget($0) }",
             "passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets)")

@@ -37,8 +37,9 @@ assert 'Data("EagleStyleRecoveryStorage/1\\n".utf8)' in (
 direct_apply = passcode_view[passcode_view.index("    func applyTheme() {"):
                              passcode_view.index("    func restoreTheme() {")]
 assert direct_apply.index("preflightFirstBackups(targetPaths: selectedPaths)") < direct_apply.index(
-    "passcodeThemeManager.applyImage(data: imageData, to: path)"
+    "passcodeThemeManager.applyImage("
 )
+assert "expectedCurrent: preflightSnapshots[path]" in direct_apply
 
 
 def block(source: str, marker: str) -> str:
@@ -187,8 +188,12 @@ protocol ObservableObject {}
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 struct EaglePasscodeWriteResult { let ok: Bool; let message: String }
 struct EaglePasscodeFileAccess {
+    struct FileIdentity: Equatable { let device: UInt64; let inode: UInt64 }
     let read: (String, Int) -> Data?
     let write: (String, Data) -> EaglePasscodeWriteResult
+    var fileIdentity: ((String) -> FileIdentity?)? = nil
+    var readBound: ((String, Int, Bool, FileIdentity) -> Data?)? = nil
+    var writeBound: ((String, Data, Bool, FileIdentity) -> EaglePasscodeWriteResult)? = nil
     static let live = EaglePasscodeFileAccess(
         read: { path, limit in
             guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),

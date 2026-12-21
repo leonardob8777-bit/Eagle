@@ -132,6 +132,18 @@ def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    # The current capability note and Apply control share the per-surface
+    # renderer/Prepare admission. Project only this exact new wiring away for
+    # comparisons against the pinned public view; any drift still fails here.
+    source = replace_once(source, '''            prepareAdmitted: { eagleSupportAssessment().allowsPrepare },
+            rendererAdmitted: {
+                EagleSpringBoardEffectIdentity.supportsRenderer(
+                    ProcessInfo.processInfo.operatingSystemVersion,
+                    surface: selectedTarget == .island ? .island : .dock,
+                    modelIdentifier: islandCompatibility.modelIdentifier
+                )
+            },
+''', "")
     # Project only the exact new iOS 26 admission and receipt wording onto
     # the historical extraction fixture. All other UI/native code must still
     # match the pinned public and adapter baselines below.

@@ -5,6 +5,8 @@ import Foundation
 struct EagleAuraStudioCapability {
     let localSafetyBlocked: () -> Bool
     let remoteSafetyLocked: () -> Bool
+    let prepareAdmitted: () -> Bool
+    let rendererAdmitted: () -> Bool
     let accessIsReady: () -> Bool
     let operationInProgress: () -> Bool
     let requestedFlags: () -> UInt32
@@ -18,6 +20,12 @@ struct EagleAuraStudioCapability {
             return localizedText(
                 "Safety lock active",
                 "Bloqueo de seguridad activo"
+            )
+        }
+        if !prepareAdmitted() || !rendererAdmitted() {
+            return localizedText(
+                "No admitted Aura renderer",
+                "No hay un motor Aura admitido"
             )
         }
         if !accessIsReady() {
@@ -37,6 +45,12 @@ struct EagleAuraStudioCapability {
             return localizedText(
                 "Share the report, then fully close and reopen Eagle. Apply and Restore remain blocked so no second private call can start.",
                 "Comparte el informe y luego cierra y abre Eagle completamente. Aplicar y Restaurar permanecen bloqueados para que no se inicie una segunda llamada privada."
+            )
+        }
+        if !prepareAdmitted() || !rendererAdmitted() {
+            return localizedText(
+                "This iOS version or device cannot run the selected Aura surface. Nothing will be sent to SpringBoard.",
+                "Esta versión de iOS o dispositivo no puede ejecutar la superficie Aura seleccionada. No se enviará nada a SpringBoard."
             )
         }
         if !accessIsReady() {
@@ -66,6 +80,7 @@ struct EagleAuraStudioCapability {
 
     var isApplyButtonDisabled: Bool {
         operationInProgress() || !accessIsReady() || requestedFlags() == 0 ||
-            localSafetyBlocked() || remoteSafetyLocked()
+            localSafetyBlocked() || remoteSafetyLocked() ||
+            !prepareAdmitted() || !rendererAdmitted()
     }
 }

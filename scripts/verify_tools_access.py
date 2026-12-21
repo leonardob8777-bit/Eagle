@@ -6,6 +6,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from eagle_aslr_source_review import reviewed_tools_aslr
+from host_access_contract import normalize_tweaks_host, assert_tweaks_host_gate_scope
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/ToolsView.swift")
@@ -30,16 +31,9 @@ for binding in (
 host = app_source_path("views/tweaks/TweaksView.swift")
 host_current = (root / host).read_text()
 host_reviewed = subprocess.check_output(["git", "show", f"4587e5d0:{host}"], cwd=root, text=True)
-host_expected = host_reviewed.replace(
-    'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))\n'
-    '                            .disabled(!mgr.sbxready)',
-    'NavigationLink("Passcode Theme", destination: PasscodeView(access: .legacy(manager: mgr)))',
-).replace(
-    'NavigationLink("Card Overwrite", destination: CardView())\n'
-    '                            .disabled(!mgr.sbxready)',
-    'NavigationLink("Card Overwrite", destination: CardView())',
-)
-assert host_current == host_expected, "Tools host changed outside Card/Passcode entry access"
+host_expected = normalize_tweaks_host(host_reviewed)
+assert host_current == host_expected, "Tools host changed outside scoped Card/Passcode entry access"
+assert_tweaks_host_gate_scope(host_current)
 assert 'NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))' in host_current
 
 swift = r'''

@@ -28,6 +28,14 @@ nonisolated struct EagleWalletCardBackupService {
         let path: String
         let byteCount: Int
         let sha256: String
+        let sourcePath: String?
+        let sourceIdentity: EagleWalletCardFileAccess.FileIdentity?
+    }
+
+    enum SourcePin: Equatable {
+        case legacy
+        case pinned(EagleWalletCardFileAccess.FileIdentity)
+        case invalid
     }
 
     private enum ReceiptState {
@@ -131,10 +139,15 @@ nonisolated struct EagleWalletCardBackupService {
                 at: url, maximumBytes: Self.maximumReceiptBytes
               ), data.count == Int(info.st_size),
               let receipt = try? JSONDecoder().decode(BackupReceipt.self, from: data),
-              receipt.version == 1, receipt.path == backup,
+              (receipt.version == 1 || receipt.version == 2),
+              receipt.path == backup,
               receipt.byteCount > 0,
               receipt.sha256.count == 64,
-              receipt.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+              receipt.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              (receipt.version == 1
+               ? receipt.sourcePath == nil && receipt.sourceIdentity == nil
+               : requiresReceipt(backup) && receipt.sourcePath != nil &&
+                 receipt.sourceIdentity != nil && receipt.sourceIdentity?.inode != 0) else {
             return .invalid
         }
         return .valid(receipt)
@@ -143,7 +156,9 @@ nonisolated struct EagleWalletCardBackupService {
     /// Publish the expected original bytes before any write into Wallet. The
     /// atomic receipt is checked again before the backup write begins. A
     /// process crash cannot interrupt the two writes in the opposite order.
-    private func persistReceipt(_ data: Data, for backup: String) -> Bool {
+    private func persistReceipt(_ data: Data, for backup: String,
+                                source: String,
+                                sourceIdentity: EagleWalletCardFileAccess.FileIdentity?) -> Bool {
         do {
             let parent = receiptRoot.deletingLastPathComponent()
             try fileManager.createDirectory(
@@ -165,8 +180,13 @@ nonisolated struct EagleWalletCardBackupService {
             var rootInfo = stat()
             guard Darwin.lstat(receiptRoot.path, &rootInfo) == 0,
                   rootInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }
+            let privateBackup = requiresReceipt(backup)
+            guard !privateBackup || sourceIdentity != nil else { return false }
             let receipt = BackupReceipt(
-                version: 1, path: backup, byteCount: data.count, sha256: digest(data)
+                version: privateBackup ? 2 : 1, path: backup,
+                byteCount: data.count, sha256: digest(data),
+                sourcePath: privateBackup ? source : nil,
+                sourceIdentity: privateBackup ? sourceIdentity : nil
             )
             switch receiptState(for: backup) {
             case .valid(let prior) where prior != receipt:
@@ -238,6 +258,45 @@ nonisolated struct EagleWalletCardBackupService {
         }
     }
 
+    /// A v2 private original is bound to the exact source inode captured
+    /// before the backup write. v1 and unreceipted legacy backups remain
+    /// usable for ordinary edits; neither authorizes empty-target recovery.
+    func sourcePin(source: String, backup: String) -> SourcePin {
+        switch receiptState(for: backup) {
+        case .valid(let receipt) where receipt.version == 2:
+            guard receipt.sourcePath == source,
+                  let expected = receipt.sourceIdentity,
+                  files.writeExistingMatchingIdentity != nil,
+                  files.identity(path: source) == expected else { return .invalid }
+            return .pinned(expected)
+        case .valid:
+            return .legacy
+        case .absent:
+            return requiresReceipt(backup) ? .invalid : .legacy
+        case .invalid:
+            return .invalid
+        }
+    }
+
+    /// Only a fully verified private original and matching v2 target identity
+    /// may repair an existing zero-byte file. The caller never rolls back to
+    /// empty bytes if the repair write fails.
+    func recoveryIdentityForEmptySource(
+        source: String, backup: String, verifiedOriginal: Data
+    ) -> EagleWalletCardFileAccess.FileIdentity? {
+        guard case .valid(let receipt) = receiptState(for: backup),
+              receipt.version == 2, receipt.sourcePath == source,
+              let expected = receipt.sourceIdentity,
+              verifiedOriginal.count == receipt.byteCount,
+              digest(verifiedOriginal) == receipt.sha256,
+              files.writeExistingMatchingIdentity != nil,
+              let readEmpty = files.readExistingAllowEmpty,
+              files.identity(path: source) == expected,
+              readEmpty(source, 1, expected) == Data(),
+              files.identity(path: source) == expected else { return nil }
+        return expected
+    }
+
     /// A backup inside Wallet may be visible only through the prepared VFS.
     /// This checks presence; readVerifiedBackup still validates its full bytes.
     func backupExists(path: String) -> Bool {
@@ -245,19 +304,30 @@ nonisolated struct EagleWalletCardBackupService {
             (files.vfsReady() && files.vfsFileSize(path) >= 0)
     }
 
-    func saveIfMissing(source: String, backup: String, maximumSize: Int) -> EagleWalletCardBackupResult {
+    func saveIfMissing(source: String, backup: String, maximumSize: Int,
+                       expectedSourceData: Data? = nil) -> EagleWalletCardBackupResult {
         // A protected backup may be invisible to FileManager while still
         // existing in VFS. Never treat that original as a missing destination.
         if backupExists(path: backup) {
             return readVerifiedBackup(path: backup, maximumSize: maximumSize) != nil ? .existing : .failed
         }
-        guard let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize) else { return .failed }
+        let sourceIdentity = requiresReceipt(backup) ? files.identity(path: source) : nil
+        guard !requiresReceipt(backup) || sourceIdentity != nil,
+              let data = files.readCompletePreferLocal(path: source, maximumSize: maximumSize),
+              expectedSourceData == nil || expectedSourceData == data,
+              !requiresReceipt(backup) || files.identity(path: source) == sourceIdentity else {
+            return .failed
+        }
         guard receiptRequiredPaths() != nil else { return .failed }
         // The receipt must be published before the backup can be written. Keep
         // the marker afterward: if the receipt later disappears, the new
         // backup must not be mistaken for an unreceipted legacy backup.
-        guard persistReceipt(data, for: backup) else { return .failed }
+        guard persistReceipt(data, for: backup, source: source,
+                             sourceIdentity: sourceIdentity) else { return .failed }
         guard markReceiptRequired(backup) else { return .failed }
+        guard !requiresReceipt(backup) || files.identity(path: source) == sourceIdentity else {
+            return .failed
+        }
         guard files.writePreferLocal(path: backup, data: data),
               files.readCompletePreferLocal(path: backup, maximumSize: maximumSize) == data else {
             discardNewBackup(backup)

@@ -1,7 +1,10 @@
 # Puertas de compatibilidad para pruebas de la comunidad — 20 de diciembre de 2026
 
 Base: `integration/eagle-stability-2026-12-13`; candidato iOS 16:
-`feature/eagle-ios16-native-renderer-20261220`. Esta matriz distingue **admisión
+`feature/eagle-ios16-native-renderer-20261220`. La ampliación posterior de Card
+y Passcode está en `feature/eagle-access-expansion-20261220` y se describe en
+[acceso alternativo por archivo](experiments/eagle-hotd0g-card-passcode-2026-12-20.md).
+Esta matriz distingue **admisión
 del motor**, **intento de una función**, **lectura nativa posterior**, **efecto
 visible** y **Restore**. Los tres últimos no se deducen de una compilación.
 
@@ -54,9 +57,12 @@ de enlaces e identidad.
 ## Alcance de otros motores
 
 DarkSword sigue siendo la ruta principal de Prepare y de los efectos actuales.
-La incorporación de cualquier proveedor adicional sería **aditiva y por función**:
-un destino de archivo o PosterBoard podría usar su propio proveedor cuando
-se demuestre su acceso, lectura posterior y Restore en la versión concreta.
+El adaptador hotd0g integrado es **aditivo y por función**: Card y Passcode
+pueden sondear sus archivos concretos cuando su ruta DarkSword no está
+disponible. El resultado depende de acceso, lectura, copia, escritura y Restore
+en el dispositivo; el adaptador no amplía Prepare ni los efectos de SpringBoard.
+Otros destinos de archivo o PosterBoard requieren su propio proveedor cuando
+se demuestre acceso, lectura posterior y Restore en la versión concreta.
 La selección ocurre antes de esa operación; nunca se cambia de proveedor
 dentro de una sesión DarkSword parcialmente ejecutada.
 
@@ -68,7 +74,8 @@ PosterBoard para versiones posteriores, pero **su importación y Restore están
 pausados**: un laboratorio reprodujo una carrera capaz de borrar otro
 descriptor. Se mantienen diagnóstico y recibos. Esas rutas no se anuncian
 como Prepare ni como compatibilidad de todos los efectos. No se copió un motor
-externo a la ruta estable. La
+externo a la ruta estable de DarkSword; hotd0g se incorporó como adaptador
+aislado de Card y Passcode. La
 [contención específica](experiments/eagle-posterboard-mutation-pause-2026-12-20.md)
 registra las entradas bloqueadas y el trabajo de recuperación pendiente. La
 [comparación técnica](architecture/eagle-engine-alternatives-2026-12-15.md)
@@ -78,25 +85,26 @@ incluye AirLift/AirCard, Geod-MCM, BookRestore, KFD, MDC y proyectos de
 PosterBoard. Sus rangos publicados tampoco habilitan Prepare ni Apply global:
 la capacidad se decide por función, destino, build y firma efectiva.
 
-| Proveedor parcial | Rango y destino declarados por el autor | Siguiente contrato útil para Eagle |
+| Proveedor parcial | Rango y destino declarados por el autor | Estado en Eagle |
 | --- | --- | --- |
-| hotd0g | Declara iOS 15.0–27.3 RC y lectura/escritura de rutas móviles bajo `Library`, `Media` y `Containers`; código GPL-3.0. | Probar un adaptador aislado de archivos para un destino concreto como Passcode, con descriptor sin enlaces, backup, lectura posterior y Restore; no ofrece RemoteCall. |
+| hotd0g | Declara iOS 15.0–27.3 RC y lectura/escritura de rutas móviles bajo `Library`, `Media` y `Containers`; código GPL-3.0. | Integrado como candidato aislado para Card y Passcode: rutas exactas, lectura, copia, escritura y Restore verificados por código y pruebas locales. Acceso y efecto físico pendientes por dispositivo; no ofrece RemoteCall. |
 | worse_query | Declara iOS 26.0–26.7.2 y 27.2, exige App Group y enumera contenedores concretos. | La comparación PosterBoard permanece diagnóstica. Resolver primero la carrera de Restore selectivo y luego comprobar firma App Group real; no exponerlo como acceso global a archivos ni como motor Dock/Island. |
 
-Estas son capacidades publicadas por sus autores, no resultados de Eagle en
-dispositivos. La ruta hotd0g aún no se ha incorporado: antes hay que revisar
-procedencia/licencia por archivo y demostrar que su acceso llega al archivo
-exacto sin perder las garantías de recuperación de la función elegida.
+Los rangos de la segunda columna son declaraciones de sus autores, no resultados
+de Eagle en dispositivos. El código hotd0g integrado pasó revisión de
+procedencia y conserva [licencia y aviso](../EagleSources/licenses/NOTICE_hotd0g.md);
+la concesión del archivo exacto, el efecto visible y la restauración física
+siguen sin comprobarse en un iPhone con esta rama.
 
-La [API pública de hotd0g](https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/Hotd0gShim.h)
+La [API pública original de hotd0g](https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/Hotd0gShim.h)
 ofrece concesión, estado, listado y lectura, pero no una función de escritura
 ni de liberación de concesión. Su ejemplo compila desde iOS 17 aunque el
-README declara un rango mayor. Un piloto Passcode requeriría una capacidad
-independiente de `sbxready`, concesión y cierre por archivo, tiempos máximos,
-escritura verificable y la misma política de respaldo/Restore; no basta con
-mostrar el botón en iOS 26.1+. worse_query tampoco declara acceso a la caché
-TelephonyUI. La comparación de estos contratos es el siguiente trabajo de
-compatibilidad parcial, no una restricción añadida a DarkSword.
+README declara un rango mayor. El adaptador de Eagle añade una capacidad
+independiente de `sbxready`, concesión acotada, cierre por archivo, tiempos
+máximos y el respaldo/Restore de Card y Passcode. Mostrar el botón en iOS
+26.1+ no demuestra que FileProvider conceda la ruta; la inspección exacta debe
+pasar primero. worse_query tampoco declara acceso a la caché TelephonyUI.
+Esta ampliación parcial no añade una restricción a DarkSword.
 
 ## Evidencia que falta
 
@@ -284,3 +292,19 @@ demuestran que Apply o Restore de una función nueva sea visible en iOS 26,
 ni que los proveedores alternativos alcancen un destino exacto en un equipo
 firmado. La admisión de Prepare y el resultado físico de cada función deben
 registrarse por separado.
+
+### Actualización posterior: Card y Passcode por archivo
+
+La rama `feature/eagle-access-expansion-20261220` (`2c8c8874`) añadió el
+candidato hotd0g descrito arriba y en su [contrato técnico](experiments/eagle-hotd0g-card-passcode-2026-12-20.md).
+El botón de Card puede sondear archivos fuera del rango de Prepare, y Passcode
+puede seleccionar esa ruta cuando DarkSword no está listo. Cada función exige
+una comprobación independiente del archivo concreto, copia, lectura posterior
+y Restore; no se anuncia Prepare ni acceso a Dock, Island o Aura en iOS 18.7.2+
+o 26.0.2+ por ello. El IPA 1.0.7 (103) de esta rama es una **prueba**, no una
+actualización general. Su acceso real y efecto visible siguen pendientes de
+prueba física por modelo, build y firma.
+
+Las menciones anteriores a «proveedores alternativos pendientes» y «no se
+generó IPA» pertenecen a los cortes históricos de esta matriz. Las tres
+puertas estrictas anteriores permanecen separadas de este adaptador parcial.

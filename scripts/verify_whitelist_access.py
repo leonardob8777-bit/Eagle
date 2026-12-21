@@ -8,7 +8,7 @@ from eagle_project_paths import app_source_path
 from manager_name_test_support import project_previous_manager_name
 from project_banner_test_support import project_previous_project_banner
 
-from host_access_contract import normalize_tweaks_host
+from host_access_contract import normalize_tweaks_host, assert_tweaks_host_gate_scope
 
 root = Path(__file__).resolve().parents[1]
 reference = '9aaae00'
@@ -26,6 +26,7 @@ assert before == project_previous_project_banner(current), 'Whitelist readiness,
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 assert normalize_tweaks_host(before) == project_previous_manager_name((root / path).read_text())
+assert_tweaks_host_gate_scope((root / path).read_text())
 print('PASS: exact Whitelist screen/host parity outside access substitutions', flush=True)
 
 swift = r'''

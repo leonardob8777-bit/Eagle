@@ -127,6 +127,7 @@ struct PasscodeView: View {
                         selectedKeys.isEmpty ||
                         processing ||
                         passcodeThemeManager.isApplying ||
+                        access.isRecoveryOnly ||
                         !access.isReady
                     )
                 }
@@ -495,6 +496,13 @@ struct PasscodeView: View {
     func applyTheme() {
         guard !processing && !passcodeThemeManager.isApplying && !selectedKeys.isEmpty else { return }
         styleLoadID = UUID()
+        guard !access.isRecoveryOnly else {
+            showStatus(EagleLocalization.text(
+                en: "Restore the saved digit images before applying another style.",
+                es: "Restaura las imágenes guardadas de los números antes de aplicar otro estilo."
+            ), failed: true, keepVisible: true)
+            return
+        }
         guard access.isReady else {
             showStatus(access.isAlternativeSelected ? EagleLocalization.text(
                 en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
@@ -571,8 +579,9 @@ struct PasscodeView: View {
                 }
                 return
             }
+            let preflightSnapshots: [String: Data]
             do {
-                try passcodeThemeManager.preflightFirstBackups(targetPaths: selectedPaths)
+                preflightSnapshots = try passcodeThemeManager.preflightFirstBackups(targetPaths: selectedPaths)
             } catch {
                 DispatchQueue.main.async {
                     showStatus(error.localizedDescription, failed: true, keepVisible: true)
@@ -604,7 +613,10 @@ struct PasscodeView: View {
 
                     for path in matched {
                         do {
-                            try passcodeThemeManager.applyImage(data: imageData, to: path)
+                            try passcodeThemeManager.applyImage(
+                                data: imageData, to: path,
+                                expectedCurrent: preflightSnapshots[path]
+                            )
                             successCount += 1
                             access.record("applied \(keyId) -> \(path)")
                         } catch {
@@ -668,13 +680,13 @@ struct PasscodeView: View {
                     EaglePasscodeOperationGate.shared.end(passcodeToken)
                 }
             }
-            guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+            guard let basePath = access.restoreCachePath(record: access.record) else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
             }
-            guard access.acceptsCache(basePath) else {
+            guard access.acceptsCache(basePath, forRestore: true) else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(
                         en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
@@ -686,7 +698,10 @@ struct PasscodeView: View {
 
             let verifiedTargets: [String]?
             if access.isAlternativeSelected {
-                guard let discovered = EaglePasscodeTargets.discoverBounded(at: basePath) else {
+                guard let discovered = EaglePasscodeTargets.discoverBounded(
+                    at: basePath,
+                    recoverableEmpty: { passcodeThemeManager.canRecoverEmptyTarget($0) }
+                ) else {
                     DispatchQueue.main.async {
                         showStatus(EagleLocalization.text(
                             en: "The alternative Passcode cache changed or access expired. Check access again; no digits were changed.",
@@ -704,6 +719,7 @@ struct PasscodeView: View {
                     access.record(msg)
                 }
                 DispatchQueue.main.async {
+                    access.finishRecoveryIfComplete()
                     passcodeThemeManager.progress = 1
                     selectedKeys.removeAll()
                     loadedStyleName = nil
@@ -732,7 +748,10 @@ struct PasscodeView: View {
         do {
             try await access.checkAndSelectAlternative()
             alternativeCarrier.recordPasscodeVerified()
-            showStatus(EagleLocalization.text(
+            showStatus(access.isRecoveryOnly ? EagleLocalization.text(
+                en: "A saved original matches the damaged digit. Restore it before applying another style.",
+                es: "Una copia original coincide con el número dañado. Restáuralo antes de aplicar otro estilo."
+            ) : EagleLocalization.text(
                 en: "The exact Passcode cache and an original digit were read. Apply will back up and verify each selected image; the visible effect still needs a device check.",
                 es: "Se leyeron la caché exacta del código y un número original. Aplicar guardará y verificará cada imagen elegida; aún hay que comprobar el efecto visible en el dispositivo."
             ), keepVisible: true)

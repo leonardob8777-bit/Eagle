@@ -16,15 +16,15 @@ struct TweaksView: View {
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
                     if EagleFeatureProfile.includes(.remoteCallCustomizer) {
                         NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
-                            .disabled(!mgr.rcready)
+                            .disabled(!mgr.dsready || !mgr.rcready)
                     }
                     if EagleFeatureProfile.includes(.liquidGlass) {
                         NavigationLink("Liquid Glass", destination: LiquidGlassView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.vfsready)
                     }
                     if EagleFeatureProfile.includes(.springBoardCustomizer) {
                         NavigationLink("SpringBoard Customizer", destination: SpringBoardView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.vfsready)
                     }
                 }
                 
@@ -40,73 +40,75 @@ struct TweaksView: View {
                     }
                     if EagleFeatureProfile.includes(.appDecrypt) {
                         NavigationLink("App Decrypt", destination: DecryptView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.threeAppBypass) {
                         NavigationLink("3 App Bypass", destination: AppsView(engine: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.unblacklist) {
                         NavigationLink("Unblacklist", destination: WhitelistView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                     if EagleFeatureProfile.includes(.jitEnabler) {
                         NavigationLink("JIT Enabler", destination: JitView())
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "User Interface", icon: "eye")) {
                 if EagleFeatureProfile.includes(.dirtyZero) {
                         NavigationLink("dirtyZero", destination: dirtyZeroView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.showHiddenIcons) {
                         NavigationLink("Show Hidden Icons", destination: ShowHiddenIconsView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready && !mgr.vfsready)
+                            .disabled(!mgr.dsready || (!mgr.sbxready && !mgr.vfsready))
                     }
                 if EagleFeatureProfile.includes(.mobileGestalt) {
                         NavigationLink("MobileGestalt", destination: GestaltView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.fontOverwrite) {
                         NavigationLink("Font Overwrite", destination: FontPicker(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.systemColorPatcher) {
                         NavigationLink("SystemColor Patcher", destination: SystemColor(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready || !mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.sbxready || !mgr.vfsready)
                     }
                 }
                 
                 Section(header: HeaderLabel(text: "System", icon: "gear")) {
                 if EagleFeatureProfile.includes(.varClean) {
                         NavigationLink("VarClean", destination: VarCleanView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.sbxready)
+                            .disabled(!mgr.dsready || !mgr.sbxready)
                     }
                 if EagleFeatureProfile.includes(.customOverwrite) {
                         NavigationLink("Custom Overwrite", destination: CustomView(access: .legacy(manager: mgr)))
-                            .disabled(!mgr.vfsready)
+                            .disabled(!mgr.dsready || !mgr.vfsready)
                     }
                 if EagleFeatureProfile.includes(.otaUpdates) {
                         NavigationLink(
                             EagleLocalization.text(en: "OTA Updates", es: "Actualizaciones OTA"),
                             destination: OTAView(access: .live)
                         )
+                        .disabled(!mgr.dsready)
                     }
                 if EagleFeatureProfile.includes(.screenTime) {
                         NavigationLink(
                             EagleLocalization.text(en: "Screen Time", es: "Tiempo en Pantalla"),
                             destination: ScreenTimeView(access: .live)
                         )
+                        .disabled(!mgr.dsready)
                     }
                 }
                 
                 if EagleFeatureProfile.includes(.extraTools) {
                     NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))
+                        .disabled(!mgr.dsready)
                 }
             }
-            .disabled(!mgr.dsready)
             .navigationTitle("Tweaks")
             .toolbar {
                 Button(action: {

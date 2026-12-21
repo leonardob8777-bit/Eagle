@@ -52,11 +52,18 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private static let receiptRequiredKey = "eagle.passcode.receiptRequiredPaths"
     private static let maximumReceiptBytes = 1024
 
-    private struct OriginalReceipt: Codable, Equatable {
+    private nonisolated struct OriginalReceipt: Codable, Equatable {
         let version: Int
         let path: String
         let byteCount: Int
         let sha256: String
+        let targetDevice: UInt64?
+        let targetInode: UInt64?
+
+        var identity: EaglePasscodeFileAccess.FileIdentity? {
+            guard version == 2, let targetDevice, let targetInode else { return nil }
+            return .init(device: targetDevice, inode: targetInode)
+        }
     }
 
     private enum ReceiptState {
@@ -115,6 +122,60 @@ final class EaglePasscodeThemeManager: ObservableObject {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The alternate probe runs off the main actor before a provider session
+    /// exists. It may admit one empty file only from an exact durable v2
+    /// receipt plus its verified original, without constructing a UI manager.
+    nonisolated static func receiptTargetPathForProbe(_ path: String) -> String {
+        path.hasPrefix("/private/var/")
+            ? String(path.dropFirst("/private".count)) : path
+    }
+
+    nonisolated static func canRecoverEmptyTargetForProbe(
+        _ path: String, device: UInt64, inode: UInt64,
+        backupLocations: EaglePasscodeBackupLocations = .live
+    ) -> Bool {
+        let receiptPath = receiptTargetPathForProbe(path)
+        let locations = backupLocations
+        let backup = locations.currentURL(for: receiptPath)
+        let receiptRoot = locations.currentDirectory.deletingLastPathComponent()
+            .appendingPathComponent("OriginalReceipts", isDirectory: true)
+        let slot = SHA256.hash(data: Data(backup.lastPathComponent.utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        let receiptURL = receiptRoot.appendingPathComponent(slot).appendingPathExtension("json")
+        for directory in [receiptRoot.deletingLastPathComponent(), receiptRoot,
+                          locations.currentDirectory] {
+            var info = stat()
+            guard Darwin.lstat(directory.path, &info) == 0,
+                  info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return false }
+        }
+        var receiptInfo = stat()
+        guard Darwin.lstat(receiptURL.path, &receiptInfo) == 0,
+              receiptInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              receiptInfo.st_nlink == 1,
+              receiptInfo.st_size > 0, receiptInfo.st_size <= 1024,
+              let encoded = try? EagleBoundedDownloadedData.read(
+                at: receiptURL, maximumBytes: 1024
+              ), encoded.count == Int(receiptInfo.st_size),
+              let receipt = try? JSONDecoder().decode(OriginalReceipt.self, from: encoded),
+              receipt.version == 2, receipt.path == receiptPath,
+              receipt.targetDevice == device, receipt.targetInode == inode,
+              receipt.byteCount > 0, receipt.byteCount <= 8 * 1024 * 1024,
+              receipt.sha256.utf8.count == 64,
+              receipt.sha256.utf8.allSatisfy({
+                  (48...57).contains($0) || (97...102).contains($0)
+              }) else { return false }
+        var backupInfo = stat()
+        guard Darwin.lstat(backup.path, &backupInfo) == 0,
+              backupInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              backupInfo.st_nlink == 1,
+              backupInfo.st_size == receipt.byteCount,
+              let original = try? EagleBoundedDownloadedData.read(
+                at: backup, maximumBytes: 8 * 1024 * 1024
+              ), original.count == receipt.byteCount else { return false }
+        let digest = SHA256.hash(data: original).map { String(format: "%02x", $0) }.joined()
+        return digest == receipt.sha256
+    }
+
     private var receiptRoot: URL {
         backupLocations.currentDirectory.deletingLastPathComponent()
             .appendingPathComponent("OriginalReceipts", isDirectory: true)
@@ -152,7 +213,9 @@ final class EaglePasscodeThemeManager: ObservableObject {
               info.st_size > 0, info.st_size <= Self.maximumReceiptBytes,
               let data = readCompleteBackup(at: url, maximumBytes: Self.maximumReceiptBytes),
               let receipt = try? JSONDecoder().decode(OriginalReceipt.self, from: data),
-              receipt.version == 1, receipt.path == targetPath,
+              (receipt.version == 1 && receipt.targetDevice == nil && receipt.targetInode == nil ||
+               receipt.version == 2 && receipt.targetDevice != nil && receipt.targetInode != nil),
+              receipt.path == targetPath,
               receipt.byteCount > 0, receipt.byteCount <= 8 * 1024 * 1024,
               receipt.sha256.utf8.count == 64,
               receipt.sha256.utf8.allSatisfy({
@@ -163,9 +226,12 @@ final class EaglePasscodeThemeManager: ObservableObject {
         return .valid(receipt)
     }
 
-    private func persistReceipt(_ data: Data, for targetPath: String) -> Bool {
+    private func persistReceipt(_ data: Data, for targetPath: String,
+                                identity: EaglePasscodeFileAccess.FileIdentity?) -> Bool {
         let expected = OriginalReceipt(
-            version: 1, path: targetPath, byteCount: data.count, sha256: digest(data)
+            version: identity == nil ? 1 : 2, path: targetPath,
+            byteCount: data.count, sha256: digest(data),
+            targetDevice: identity?.device, targetInode: identity?.inode
         )
         do {
             let parent = receiptRoot.deletingLastPathComponent()
@@ -197,6 +263,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
             let encoded = try JSONEncoder().encode(expected)
             guard encoded.count <= Self.maximumReceiptBytes else { return false }
             try encoded.write(to: receiptURL(for: targetPath), options: .atomic)
+            guard syncSavedFileAndDirectories(at: receiptURL(for: targetPath)) else { return false }
             if case .valid(let saved) = receiptState(for: targetPath) {
                 return saved == expected
             }
@@ -206,6 +273,105 @@ final class EaglePasscodeThemeManager: ObservableObject {
 
     private func matchesReceipt(_ data: Data, _ receipt: OriginalReceipt) -> Bool {
         data.count == receipt.byteCount && digest(data) == receipt.sha256
+    }
+
+    /// A first system write may begin only after both the backup and receipt
+    /// have reached their files and containing directories.
+    private func syncSavedFileAndDirectories(at url: URL) -> Bool {
+        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return false }
+        var info = stat()
+        let fileSynced = fstat(fd, &info) == 0 &&
+            info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) &&
+            info.st_nlink == 1 && fsync(fd) == 0
+        _ = Darwin.close(fd)
+        guard fileSynced else { return false }
+        var directory = url.deletingLastPathComponent()
+        for _ in 0..<3 {
+            let directoryFD = Darwin.open(directory.path,
+                                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard directoryFD >= 0 else { return false }
+            var directoryInfo = stat()
+            let synced = fstat(directoryFD, &directoryInfo) == 0 &&
+                directoryInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) &&
+                fsync(directoryFD) == 0
+            _ = Darwin.close(directoryFD)
+            guard synced else { return false }
+            directory.deleteLastPathComponent()
+        }
+        return true
+    }
+
+    private func readTarget(_ path: String, maximumSize: Int,
+                            allowEmpty: Bool = false) -> Data? {
+        switch receiptState(for: path) {
+        case .valid(let receipt):
+            if let identity = receipt.identity {
+                if let readBound = fileAccess.readBound {
+                    return readBound(path, maximumSize, allowEmpty, identity)
+                }
+                // DarkSword retains its ordinary nonempty read path for a v2
+                // backup created by Hotd0g. It never gains empty recovery.
+                guard !allowEmpty else { return nil }
+                return fileAccess.read(path, maximumSize)
+            }
+        case .invalid:
+            return nil
+        case .absent:
+            break
+        }
+        guard !allowEmpty else { return nil }
+        return fileAccess.read(path, maximumSize)
+    }
+
+    private func writeTarget(_ path: String, data: Data,
+                             allowEmptyTarget: Bool = false) -> EaglePasscodeWriteResult {
+        switch receiptState(for: path) {
+        case .valid(let receipt):
+            if let identity = receipt.identity {
+                if let writeBound = fileAccess.writeBound {
+                    return writeBound(path, data, allowEmptyTarget, identity)
+                }
+                guard !allowEmptyTarget else {
+                    return EaglePasscodeWriteResult(ok: false, message: "Unbound empty target refused")
+                }
+                return fileAccess.write(path, data)
+            }
+        case .invalid:
+            return EaglePasscodeWriteResult(ok: false, message: "Passcode receipt invalid")
+        case .absent:
+            break
+        }
+        guard !allowEmptyTarget else {
+            return EaglePasscodeWriteResult(ok: false, message: "Unbound empty target refused")
+        }
+        return fileAccess.write(path, data)
+    }
+
+    func canRecoverEmptyTarget(_ path: String,
+                               identity: EaglePasscodeFileAccess.FileIdentity) -> Bool {
+        guard case .valid(let receipt) = receiptState(for: path),
+              receipt.identity == identity,
+              originalDataIfAvailable(targetPath: path) != nil else { return false }
+        return true
+    }
+
+    func canRecoverEmptyTarget(_ path: String) -> Bool {
+        guard let identity = fileAccess.fileIdentity?(path) else { return false }
+        return canRecoverEmptyTarget(path, identity: identity)
+    }
+
+    private func originalIsDurableForWrite(_ targetPath: String) -> Bool {
+        switch receiptState(for: targetPath) {
+        case .valid:
+            return syncSavedFileAndDirectories(at: receiptURL(for: targetPath)) &&
+                syncSavedFileAndDirectories(at: backupURLFor(targetPath: targetPath))
+        case .invalid:
+            return false
+        case .absent:
+            // A legacy original is reused without publishing a new receipt.
+            return true
+        }
     }
 
     func createDirectoriesIfNeeded() {
@@ -219,9 +385,11 @@ final class EaglePasscodeThemeManager: ObservableObject {
     /// Prepare every selected direct target before PasscodeView writes the
     /// first digit. A saved direct original remains usable; a new one cannot
     /// be inferred from a Styles-owned or uncertain current image.
-    func preflightFirstBackups(targetPaths: [String]) throws {
-        guard !targetPaths.isEmpty else { return }
+    @discardableResult
+    func preflightFirstBackups(targetPaths: [String]) throws -> [String: Data] {
+        guard !targetPaths.isEmpty else { return [:] }
         let paths = Set(targetPaths).sorted()
+        let firstCopies = Set(paths.filter { !hasBackup(targetPath: $0) })
         // Complete admission first. A later unsafe target must not cause an
         // earlier target's new backup to be published during this selection.
         for path in paths {
@@ -252,6 +420,18 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 throw missingOriginal()
             }
         }
+        var snapshots: [String: Data] = [:]
+        for path in paths {
+            guard let current = readTarget(path, maximumSize: 8 * 1024 * 1024),
+                  !current.isEmpty else { throw missingOriginal() }
+            if firstCopies.contains(path) {
+                guard current == originalDataIfAvailable(targetPath: path) else {
+                    throw changedSincePreflight()
+                }
+            }
+            snapshots[path] = current
+        }
+        return snapshots
     }
 
     private func missingOriginal() -> NSError {
@@ -259,6 +439,15 @@ final class EaglePasscodeThemeManager: ObservableObject {
             NSLocalizedDescriptionKey: EagleLocalization.text(
                 en: "The saved digit image is missing or unreadable.",
                 es: "Falta la imagen guardada del número o no se puede leer."
+            )
+        ])
+    }
+
+    private func changedSincePreflight() -> NSError {
+        NSError(domain: "PasscodeTheme", code: 12, userInfo: [
+            NSLocalizedDescriptionKey: EagleLocalization.text(
+                en: "A digit changed after its original was saved. No new image was written.",
+                es: "Un número cambió después de guardar su original. No se escribió ninguna imagen nueva."
             )
         ])
     }
@@ -303,13 +492,18 @@ final class EaglePasscodeThemeManager: ObservableObject {
         let backupURL = backupURLFor(targetPath: targetPath)
 
         if hasBackup(targetPath: targetPath) { return true }
+        let identityBefore = fileAccess.fileIdentity?(targetPath)
+        if fileAccess.fileIdentity != nil && identityBefore == nil { return false }
         let original = fileAccess.read(targetPath, 8 * 1024 * 1024)
         guard let original, !original.isEmpty else { return false }
+        if let identityBefore,
+           fileAccess.fileIdentity?(targetPath) != identityBefore { return false }
         switch receiptState(for: targetPath) {
         case .valid(let receipt):
             // Recreate a lost copy only when the current digit is byte-for-byte
             // the original recorded before Eagle's first write.
             guard matchesReceipt(original, receipt),
+                  (receipt.identity == nil || receipt.identity == identityBefore),
                   markReceiptRequired(targetPath) else { return false }
         case .invalid:
             return false
@@ -319,7 +513,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
             guard (try? requireSafeFirstBackup(at: targetPath)) != nil else { return false }
             guard previouslyAppliedPaths()?.contains(targetPath) == false,
                   receiptRequiredPaths()?.contains(targetPath) == false,
-                  persistReceipt(original, for: targetPath),
+                  persistReceipt(original, for: targetPath, identity: identityBefore),
                   markReceiptRequired(targetPath) else { return false }
         }
         do {
@@ -327,6 +521,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         } catch {
             return false
         }
+        guard syncSavedFileAndDirectories(at: backupURL) else { return false }
         return originalDataIfAvailable(targetPath: targetPath) == original
     }
 
@@ -453,8 +648,11 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        guard let previous = fileAccess.read(targetPath, 8 * 1024 * 1024),
-              !previous.isEmpty, previous.count <= 8 * 1024 * 1024 else {
+        let emptyRecoveryAllowed = canRecoverEmptyTarget(targetPath)
+        guard let previous = readTarget(
+            targetPath, maximumSize: 8 * 1024 * 1024,
+            allowEmpty: emptyRecoveryAllowed
+        ), previous.count <= 8 * 1024 * 1024 else {
             throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
                     en: "The current digit could not be read before restoration.",
@@ -463,14 +661,30 @@ final class EaglePasscodeThemeManager: ObservableObject {
             ])
         }
         if previous == data { return }
-        let overwrite = fileAccess.write(targetPath, data)
-        let restored = fileAccess.read(targetPath, 8 * 1024 * 1024)
+        let overwrite = writeTarget(targetPath, data: data,
+                                    allowEmptyTarget: previous.isEmpty)
+        let restored = readTarget(targetPath, maximumSize: 8 * 1024 * 1024)
         guard overwrite.ok && restored == data else {
+            if previous.isEmpty {
+                // The empty file is damage, not a theme to roll back to. Retry
+                // only the verified original on the same receipted inode.
+                let retry = writeTarget(targetPath, data: data,
+                                        allowEmptyTarget: true)
+                if retry.ok && readTarget(targetPath, maximumSize: 8 * 1024 * 1024) == data {
+                    return
+                }
+                throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
+                    NSLocalizedDescriptionKey: EagleLocalization.text(
+                        en: "The original digit could not be verified. Its backup is retained for another Restore attempt.",
+                        es: "No se pudo verificar el número original. Su copia se conserva para intentar Restaurar otra vez."
+                    )
+                ])
+            }
             var recovered = restored == previous
             if !recovered {
-                let rollback = fileAccess.write(targetPath, previous)
+                let rollback = writeTarget(targetPath, data: previous)
                 recovered = rollback.ok &&
-                    fileAccess.read(targetPath, 8 * 1024 * 1024) == previous
+                    readTarget(targetPath, maximumSize: 8 * 1024 * 1024) == previous
             }
             throw NSError(domain: "PasscodeTheme", code: 7, userInfo: [
                 NSLocalizedDescriptionKey: recovered
@@ -591,8 +805,10 @@ final class EaglePasscodeThemeManager: ObservableObject {
                     )
                 ])
             }
-            guard let current = fileAccess.read(path, 8 * 1024 * 1024),
-                  !current.isEmpty, current.count <= 8 * 1024 * 1024 else {
+            guard let current = readTarget(
+                path, maximumSize: 8 * 1024 * 1024,
+                allowEmpty: canRecoverEmptyTarget(path)
+            ), current.count <= 8 * 1024 * 1024 else {
                 throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
                     NSLocalizedDescriptionKey: EagleLocalization.text(
                         en: "A current digit could not be read. No digits were changed.",
@@ -621,7 +837,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
         }
     }
 
-    func applyImage(data: Data, to targetPath: String) throws {
+    func applyImage(data: Data, to targetPath: String,
+                    expectedCurrent: Data? = nil) throws {
         guard !data.isEmpty, data.count <= 8 * 1024 * 1024 else {
             throw NSError(domain: "PasscodeTheme", code: 8, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
@@ -630,7 +847,11 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        try preflightFirstBackups(targetPaths: [targetPath])
+        let snapshots = try preflightFirstBackups(targetPaths: [targetPath])
+        guard let preflightCurrent = snapshots[targetPath],
+              expectedCurrent == nil || expectedCurrent == preflightCurrent else {
+            throw changedSincePreflight()
+        }
         guard let original = originalDataIfAvailable(targetPath: targetPath),
               !original.isEmpty, original.count <= 8 * 1024 * 1024 else {
             throw NSError(
@@ -642,6 +863,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )]
             )
         }
+        guard originalIsDurableForWrite(targetPath) else { throw missingOriginal() }
         guard markOriginalRequired(targetPath) else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
@@ -653,7 +875,7 @@ final class EaglePasscodeThemeManager: ObservableObject {
         // Roll back to the current theme on failure, while keeping the original
         // digit backup available for an explicit Restore.
         func readCurrent() -> Data? {
-            fileAccess.read(targetPath, 8 * 1024 * 1024)
+            readTarget(targetPath, maximumSize: 8 * 1024 * 1024)
         }
         guard let previous = readCurrent(), !previous.isEmpty else {
             throw NSError(domain: "PasscodeTheme", code: 9, userInfo: [
@@ -663,12 +885,13 @@ final class EaglePasscodeThemeManager: ObservableObject {
                 )
             ])
         }
-        let overwrite = fileAccess.write(targetPath, data)
+        guard previous == preflightCurrent else { throw changedSincePreflight() }
+        let overwrite = writeTarget(targetPath, data: data)
         let applied = readCurrent()
         guard overwrite.ok, applied == data else {
             var recovered = applied == previous
             if !recovered {
-                let rollback = fileAccess.write(targetPath, previous)
+                let rollback = writeTarget(targetPath, data: previous)
                 recovered = rollback.ok && readCurrent() == previous
             }
             let detail = recovered

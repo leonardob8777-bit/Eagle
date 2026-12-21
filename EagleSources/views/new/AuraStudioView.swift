@@ -245,6 +245,14 @@ struct AuraStudioView: View {
         EagleAuraStudioCapability(
             localSafetyBlocked: { applySafetyBlocked },
             remoteSafetyLocked: { mgr.rcSafetyLocked },
+            prepareAdmitted: { eagleSupportAssessment().allowsPrepare },
+            rendererAdmitted: {
+                EagleSpringBoardEffectIdentity.supportsRenderer(
+                    ProcessInfo.processInfo.operatingSystemVersion,
+                    surface: selectedTarget == .island ? .island : .dock,
+                    modelIdentifier: islandCompatibility.modelIdentifier
+                )
+            },
             accessIsReady: { mgr.dsready },
             operationInProgress: { isApplying },
             requestedFlags: { selectedFlags },

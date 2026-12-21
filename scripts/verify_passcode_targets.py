@@ -59,6 +59,20 @@ import Foundation
         let bounded = EaglePasscodeTargets.discoverBounded(at: newer.path)
         precondition(bounded?.count == 10 && bounded?.values.allSatisfy({ $0.count == 2 }) == true,
                      "bounded Apply and Restore must see every verified variant")
+        let emptyDigit = newer.appendingPathComponent("other-2-0--dark.png")
+        try Data().write(to: emptyDigit)
+        precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path) &&
+                     EaglePasscodeTargets.discoverBounded(at: newer.path) == nil,
+                     "Apply must keep rejecting an empty digit")
+        let recovered = EaglePasscodeTargets.discoverBounded(
+            at: newer.path, recoverableEmpty: { $0 == emptyDigit.path }
+        )
+        precondition(recovered?["0"]?.contains(emptyDigit.path) == true && recovered?.count == 10,
+                     "only an explicitly verified empty target may enter Restore discovery")
+        precondition(EaglePasscodeTargets.discoverBounded(
+            at: newer.path, recoverableEmpty: { _ in false }
+        ) == nil, "unverified empty target must stay closed")
+        try png.write(to: emptyDigit)
         let missingDigit = newer.appendingPathComponent("other-2-9--light.png")
         try FileManager.default.removeItem(at: missingDigit)
         precondition(!EaglePasscodeTargets.isCompleteCandidate(at: newer.path),

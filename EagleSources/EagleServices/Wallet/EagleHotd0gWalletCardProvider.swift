@@ -130,6 +130,39 @@ nonisolated enum EagleHotd0gWalletCardProvider {
             return write(path: path, data: data,
                          transport: transport, generation: generation)
         }
+        files.checkedIdentity = { path in
+            guard walletLimit(path, writing: false) != nil,
+                  let generation = lease.expectedGeneration(for: transport),
+                  let identity = try? transport.fileIdentity(
+                    path: path, expectedGeneration: generation
+                  ) else { return nil }
+            return .init(device: identity.device, inode: identity.inode)
+        }
+        files.readExistingAllowEmpty = { path, maximumSize, expected in
+            guard maximumSize > 0,
+                  let limit = walletLimit(path, writing: false),
+                  let generation = lease.expectedGeneration(for: transport) else { return nil }
+            return try? transport.readExact(
+                path: path, maxBytes: min(maximumSize, limit),
+                expectedGeneration: generation, allowEmpty: true,
+                expectedIdentity: .init(device: expected.device, inode: expected.inode)
+            )
+        }
+        files.writeExistingMatchingIdentity = { path, data, expected, allowEmptyTarget in
+            guard !data.isEmpty,
+                  let limit = walletLimit(path, writing: true), data.count <= limit,
+                  let generation = lease.expectedGeneration(for: transport) else { return false }
+            do {
+                try transport.overwriteExisting(
+                    path: path, data: data, maxBytes: limit,
+                    expectedGeneration: generation, allowEmptyTarget: allowEmptyTarget,
+                    expectedIdentity: .init(device: expected.device, inode: expected.inode)
+                )
+                return true
+            } catch {
+                return false
+            }
+        }
         let access = EagleWalletCardAccess(
             objectWillChange: session.objectWillChange,
             files: files,

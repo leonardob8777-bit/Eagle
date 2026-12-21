@@ -12,7 +12,14 @@ root = Path(__file__).resolve().parents[1]
 manager = (root / app_source_path("EagleServices/Passcode/EaglePasscodeThemeManager.swift")).read_text()
 require_no_manager_dependency(manager)
 assert manager.count("fileAccess.read(") >= 5, "Passcode backup, apply or restore bypassed the read boundary"
-assert manager.count("fileAccess.write(") >= 4, "Passcode apply, restore or rollback bypassed the write boundary"
+assert "private func readTarget(" in manager and manager.count("readTarget(") >= 6, (
+    "Passcode apply/restore stopped using the checked read wrapper"
+)
+assert "private func writeTarget(" in manager and manager.count("writeTarget(") >= 5, (
+    "Passcode apply/restore/rollback stopped using the checked write wrapper"
+)
+assert "fileAccess.readBound" in manager and "fileAccess.writeBound" in manager
+assert manager.count("fileAccess.write(") >= 2, "DarkSword's nonempty file boundary was lost"
 with tempfile.TemporaryDirectory(prefix="eagle-passcode-access-") as directory:
     work = Path(directory)
     main = work / "main.swift"

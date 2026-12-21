@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run self-contained Python regression gates; log explicit manual/artifact exclusions.
+"""Run self-contained regression gates; log explicit manual/artifact exclusions.
 
 No app publication or physical-device access. Simulator-owning gates run serially.
 """
@@ -26,7 +26,11 @@ EXCLUDED = {
 # This gate builds 212 Swift sources twice with a cold, private module cache.
 # Running it beside other compiler fixtures caused a 180-second timeout even
 # though the same Debug and Release checks passed alone.
-SERIAL_COMPILATION = {'verify_eagle_core_module_build.py'}
+NATIVE_SHELL_GATES = {
+    'verify_hotd0g_inode_scan.sh',
+    'verify_hotd0g_transport.sh',
+}
+SERIAL_COMPILATION = {'verify_eagle_core_module_build.py', *NATIVE_SHELL_GATES}
 
 def check(path):
     log = OUT / (path.stem + '.log')
@@ -38,7 +42,8 @@ def check(path):
             timeout = 660 if path.name in {
                 'verify_wallpaper_builder.py', 'verify_wallpaper_sharing.py'
             } else 360
-            result = subprocess.run([sys.executable, str(path)], cwd=ROOT,
+            command = ['bash', str(path)] if path.suffix == '.sh' else [sys.executable, str(path)]
+            result = subprocess.run(command, cwd=ROOT,
                                     stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
             status = 'passed' if result.returncode == 0 else 'failed'
         except subprocess.TimeoutExpired:
@@ -66,7 +71,10 @@ def main():
     # Each run owns its logs. An interrupted attempt must not overwrite logs
     # referenced by the last complete results.json.
     OUT = Path(tempfile.mkdtemp(prefix='run-', dir=output_root))
-    paths = sorted(p for p in (ROOT / 'scripts').glob('verify_*.py') if p.name not in EXCLUDED)
+    paths = sorted(
+        [p for p in (ROOT / 'scripts').glob('verify_*.py') if p.name not in EXCLUDED]
+        + [ROOT / 'scripts' / name for name in NATIVE_SHELL_GATES]
+    )
     if failed_names is not None:
         paths = [p for p in paths if p.name in failed_names]
     simulator = [p for p in paths if '"simctl"' in p.read_text() or "'simctl'" in p.read_text()]

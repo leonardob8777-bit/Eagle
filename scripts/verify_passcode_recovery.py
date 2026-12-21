@@ -240,6 +240,141 @@ try Data("legacy theme eight".utf8).write(to: missingLegacyTarget)
 try manager.restoreAll(basePath: cache.path)
 precondition(try! Data(contentsOf: missingLegacyTarget) == missingLegacyOriginal)
 precondition(try! Data(contentsOf: legacyTarget) == legacyOriginal)
+
+// A new v2 receipt binds the original to its inode. Only this verified
+// recovery can admit a zero-byte digit into Restore's bounded target set.
+func identity(_ path: String) -> EaglePasscodeFileAccess.FileIdentity? {
+    var info = stat()
+    guard Darwin.lstat(path, &info) == 0,
+          info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+    return .init(device: UInt64(truncatingIfNeeded: info.st_dev),
+                 inode: UInt64(truncatingIfNeeded: info.st_ino))
+}
+func readFixture(_ path: String, _ limit: Int, _ allowEmpty: Bool,
+                 _ expected: EaglePasscodeFileAccess.FileIdentity?) -> Data? {
+    guard let actual = identity(path), expected == nil || actual == expected,
+          let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+          data.count <= limit, allowEmpty || !data.isEmpty,
+          identity(path) == actual else { return nil }
+    return data
+}
+func writeFixture(_ path: String, _ data: Data, _ allowEmpty: Bool,
+                  _ expected: EaglePasscodeFileAccess.FileIdentity?) -> EaglePasscodeWriteResult {
+    let fd = Darwin.open(path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
+    guard fd >= 0 else { return .init(ok: false, message: "open") }
+    defer { _ = Darwin.close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+          (allowEmpty || info.st_size > 0),
+          expected == nil || identity(path) == expected else {
+        return .init(ok: false, message: "identity")
+    }
+    let written = data.withUnsafeBytes { raw -> Int in
+        guard let base = raw.baseAddress else { return 0 }
+        return Darwin.pwrite(fd, base, raw.count, 0)
+    }
+    guard written == data.count, ftruncate(fd, off_t(data.count)) == 0,
+          fsync(fd) == 0 else { return .init(ok: false, message: "write") }
+    return .init(ok: true, message: "ok")
+}
+var v2Files = EaglePasscodeFileAccess(
+    read: { readFixture($0, $1, false, nil) },
+    write: { writeFixture($0, $1, false, nil) }
+)
+v2Files.fileIdentity = { identity($0) }
+v2Files.readBound = { readFixture($0, $1, $2, $3) }
+v2Files.writeBound = { writeFixture($0, $1, $2, $3) }
+let v2Backups = rootURL.appendingPathComponent("v2backups")
+let v2Locations = EaglePasscodeBackupLocations(
+    currentDirectory: v2Backups, legacyDirectory: legacyPasscodeBackupDir
+)
+let v2Manager = EaglePasscodeThemeManager(
+    fileAccess: v2Files,
+    backupLocations: v2Locations,
+    defaults: testDefaults
+)
+let darkFiles = EaglePasscodeFileAccess(
+    read: { readFixture($0, $1, false, nil) },
+    write: { writeFixture($0, $1, false, nil) }
+)
+let darkManager = EaglePasscodeThemeManager(
+    fileAccess: darkFiles,
+    backupLocations: v2Locations,
+    defaults: testDefaults
+)
+let v2Cache = rootURL.appendingPathComponent("TelephonyUI-16")
+try fm.createDirectory(at: v2Cache, withIntermediateDirectories: true)
+let png = Data([137, 80, 78, 71, 13, 10, 26, 10, 42])
+for digit in 0...9 {
+    try png.write(to: v2Cache.appendingPathComponent("other-2-\(digit)--dark.png"))
+}
+let damaged = v2Cache.appendingPathComponent("other-2-0--dark.png")
+try v2Manager.applyImage(data: png + Data([99]), to: damaged.path)
+let fd = Darwin.open(damaged.path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
+precondition(fd >= 0 && ftruncate(fd, 0) == 0 && fsync(fd) == 0)
+_ = Darwin.close(fd)
+precondition(!EaglePasscodeTargets.isCompleteCandidate(at: v2Cache.path))
+precondition(EaglePasscodeTargets.discoverBounded(at: v2Cache.path) == nil)
+precondition(v2Manager.canRecoverEmptyTarget(damaged.path))
+let damagedIdentity = identity(damaged.path)!
+precondition(EaglePasscodeThemeManager.canRecoverEmptyTargetForProbe(
+    damaged.path, device: damagedIdentity.device, inode: damagedIdentity.inode,
+    backupLocations: v2Locations
+))
+precondition(!EaglePasscodeThemeManager.canRecoverEmptyTargetForProbe(
+    damaged.path, device: damagedIdentity.device, inode: damagedIdentity.inode &+ 1,
+    backupLocations: v2Locations
+))
+precondition(EaglePasscodeThemeManager.receiptTargetPathForProbe(
+    "/private/var/mobile/Library/Caches/TelephonyUI-16/0.png"
+) == "/var/mobile/Library/Caches/TelephonyUI-16/0.png")
+mustThrow { try darkManager.restoreBackup(targetPath: damaged.path) }
+let recoveryTargets = EaglePasscodeTargets.discoverBounded(
+    at: v2Cache.path, recoverableEmpty: { v2Manager.canRecoverEmptyTarget($0) }
+)
+precondition(recoveryTargets?.count == 10)
+try v2Manager.restoreAll(
+    basePath: v2Cache.path, verifiedTargets: recoveryTargets!.values.flatMap { $0 }.sorted()
+)
+precondition(try! Data(contentsOf: damaged) == png)
+precondition(EaglePasscodeTargets.isCompleteCandidate(at: v2Cache.path))
+let switched = v2Cache.appendingPathComponent("other-2-4--dark.png")
+try v2Manager.applyImage(data: png + Data([96]), to: switched.path)
+try darkManager.applyImage(data: png + Data([97]), to: switched.path)
+precondition(try! Data(contentsOf: switched) == png + Data([97]))
+try darkManager.restoreBackup(targetPath: switched.path)
+precondition(try! Data(contentsOf: switched) == png)
+
+let firstBatchDigit = v2Cache.appendingPathComponent("other-2-2--dark.png")
+let secondBatchDigit = v2Cache.appendingPathComponent("other-2-3--dark.png")
+let batchSnapshots = try v2Manager.preflightFirstBackups(
+    targetPaths: [firstBatchDigit.path, secondBatchDigit.path]
+)
+let externalChange = png + Data([55])
+let secondIdentity = identity(secondBatchDigit.path)!
+precondition(writeFixture(secondBatchDigit.path, externalChange, false, secondIdentity).ok)
+try v2Manager.applyImage(data: png + Data([56]), to: firstBatchDigit.path,
+                         expectedCurrent: batchSnapshots[firstBatchDigit.path])
+mustThrow {
+    try v2Manager.applyImage(data: png + Data([57]), to: secondBatchDigit.path,
+                             expectedCurrent: batchSnapshots[secondBatchDigit.path])
+}
+precondition(try! Data(contentsOf: secondBatchDigit) == externalChange)
+// The saved factory original differs from an already applied style by design.
+try v2Manager.applyImage(data: png + Data([58]), to: firstBatchDigit.path)
+precondition(try! Data(contentsOf: firstBatchDigit) == png + Data([58]))
+
+let replaced = v2Cache.appendingPathComponent("other-2-1--dark.png")
+try v2Manager.applyImage(data: png + Data([98]), to: replaced.path)
+let parked = v2Cache.appendingPathComponent("parked-original")
+try fm.moveItem(at: replaced, to: parked)
+try Data().write(to: replaced)
+precondition(identity(replaced.path) != identity(parked.path))
+precondition(!v2Manager.canRecoverEmptyTarget(replaced.path))
+let beforeReplaced = try Data(contentsOf: replaced)
+mustThrow { try v2Manager.restoreBackup(targetPath: replaced.path) }
+precondition(try! Data(contentsOf: replaced) == beforeReplaced)
+print("PASS: v2 zero-byte recovery, route switch, replaced inode and multi-digit snapshot guard")
 print("PASS: all 10 digits, partial rollback, missing/corrupt/unreadable preflight and safe backup reads")
 testDefaults.removePersistentDomain(forName: defaultsDomain)
 '''
@@ -257,6 +392,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-qa-") as work:
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeBackupLocations.swift")),
+        str(root / app_source_path("EagleCore/Passcode/EaglePasscodeTargets.swift")),
         str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
         str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeStyleOriginalPresence.swift")),

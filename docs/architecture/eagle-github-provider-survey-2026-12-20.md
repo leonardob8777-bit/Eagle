@@ -6,6 +6,14 @@ y la [matriz comunitaria](../compatibility-community-candidates-2026-12-20.md).
 Se revisaron declaraciones, código y licencias de repositorios públicos;
 ninguno se ha ejecutado en un dispositivo con Eagle durante esta revisión.
 
+**Actualización posterior:** `feature/eagle-access-expansion-20261220` incorporó
+un adaptador hotd0g limitado a los archivos de Card y Passcode. El alcance, la
+procedencia y las pruebas pendientes están en
+[el contrato integrado](../experiments/eagle-hotd0g-card-passcode-2026-12-20.md).
+Las frases de «futuro» y los resultados numéricos de esta encuesta describen
+su corte inicial; no son el estado actual del IPA de prueba. DarkSword sigue
+siendo la única ruta de Prepare y de los efectos remotos de SpringBoard.
+
 ## Decisión de arquitectura
 
 **DarkSword conserva Prepare y todas sus funciones actuales.** Los proyectos
@@ -156,7 +164,7 @@ conserva el respaldo para diagnóstico. `EagleVerifiedFileTransaction` ya
 representa parte de este contrato para operaciones de archivo; hay que
 reutilizarlo donde el proveedor entregue semántica equivalente.
 
-### Primera separación aplicada en la rama de integración
+### Primera separación aplicada en la rama de integración (estado histórico)
 
 `EagleWalletCardAccess` distingue ahora `canDiscover` de `canMutate`; la segunda
 exige además la primera. La pantalla Card usa descubrimiento para buscar y
@@ -175,8 +183,8 @@ Un proveedor futuro debe crear y conservar un solo `ScreenAccess` para su
 sesión; cambiar únicamente el gate de pantalla sería incorrecto.
 
 El centro de Compatibilidad consulta por separado la capacidad de Passcode y
-la capacidad de mutación de Wallet. Hoy ambas se alimentan del mismo Prepare
-DarkSword; esta separación evita que un futuro lector de Wallet aparezca como
+la capacidad de mutación de Wallet. En esta primera etapa ambas se alimentaban
+del mismo Prepare DarkSword; esta separación evita que un futuro lector de Wallet aparezca como
 permiso para aplicar temas de Passcode, o viceversa.
 
 Card toma ahora el lector de inventario y una identidad
@@ -189,9 +197,9 @@ su propio acceso completo y pasar las pruebas de copia, escritura, lectura
 final y Restore antes de activarse. No existe aún un selector de proveedores
 Wallet en producción.
 
-Estas fronteras son preparación **interna**, no una declaración de nuevo
-soporte por versión. El transporte AirTraffic y hotd0g permanecen fuera del
-IPA y no habilitan Card o Passcode por ahora.
+Estas fronteras eran preparación **interna**, no una declaración de nuevo
+soporte por versión. En este corte AirTraffic y hotd0g permanecían fuera del
+IPA y no habilitaban Card o Passcode; véase la actualización posterior al inicio.
 
 ## Orden de trabajo propuesto
 
@@ -232,3 +240,22 @@ tiempo en el primer arranque del simulador iOS 26.5. La repetición de esas tres
 pruebas pasó 3/3 tras actualizar la expectativa y dar más tiempo al arranque.
 Las puertas estrictas PAC, EXC_GUARD y el caso histórico de Passcode siguen
 separadas de esa suite y no se consideran aprobadas.
+
+## Estado integrado posterior a la encuesta
+
+En `feature/eagle-access-expansion-20261220` (`2c8c8874`), Eagle incorporó
+hotd0g para sondear **solo** Wallet Card y las cachés de Passcode. Card elige
+esa ruta fuera del rango de Prepare; Passcode puede seleccionarla cuando su
+ruta DarkSword no está lista. La concesión se limita a los directorios de
+entrada y a archivos existentes, conserva una generación de sesión y no marca
+`dsready`, `sbxready` ni `vfsready`. Aplicación y Restore conservan copia y
+lectura posterior por archivo. Los ensayos locales de transporte, respaldo,
+transacción y recuperación pasaron, y se empaquetó un IPA de prueba sin
+publicarlo como actualización general.
+
+Esta integración **no prueba** que FileProvider conceda esos destinos en una
+versión o firma concreta, ni que Wallet o el teclado muestren el efecto. Tampoco
+añade RemoteCall a AirTraffic, hotd0g o worse_query. La importación y Restore
+experimentales de PosterBoard siguen pausados por la carrera de borrado
+selectivo descrita arriba. Las cifras de pruebas y las frases «fuera del IPA»
+de las secciones históricas corresponden al corte inicial de esta encuesta.

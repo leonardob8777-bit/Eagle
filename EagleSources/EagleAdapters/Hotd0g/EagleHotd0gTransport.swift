@@ -18,6 +18,11 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
         }
     }
 
+    struct FileIdentity: Equatable, Sendable {
+        let device: UInt64
+        let inode: UInt64
+    }
+
     private let lock = NSRecursiveLock()
     private var configured = false
     private var grantedDirectories: Set<String> = []
@@ -33,6 +38,10 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
     private static let caches = library + "/Caches"
     private static let passes = library + "/Passes"
     private static let absoluteMaximum = 32 * 1_048_576
+    #if EAGLE_HOTD0G_TEST
+    // Simulates an interrupted short write without changing production code paths.
+    static var testWriteLimit: Int?
+    #endif
 
     private init() {}
 
@@ -188,9 +197,28 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
         return info.st_size
     }
 
+    /// Reads the identity of a regular target without requiring nonempty data.
+    /// Receipts can bind a later recovery write to this exact inode.
+    func fileIdentity(path: String, expectedGeneration: UInt64? = nil) throws -> FileIdentity {
+        lock.lock(); defer { lock.unlock() }
+        try requireGeneration(expectedGeneration)
+        let canonical = try Self.canonicalFile(path)
+        try grantDirectory(path: (canonical as NSString).deletingLastPathComponent,
+                           expectedGeneration: expectedGeneration)
+        let fd = try Self.openCheckedFile(canonical, flags: O_RDONLY)
+        defer { _ = Darwin.close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, Self.isRegular(info), info.st_size >= 0 else {
+            throw Failure(stage: "file-identity", code: errno)
+        }
+        try Self.requirePathIdentity(canonical, matches: info)
+        return Self.identity(of: info)
+    }
+
     /// Returns the complete bytes of one existing regular file or throws.
     func readExact(path: String, maxBytes: Int,
-                   expectedGeneration: UInt64? = nil) throws -> Data {
+                   expectedGeneration: UInt64? = nil, allowEmpty: Bool = false,
+                   expectedIdentity: FileIdentity? = nil) throws -> Data {
         lock.lock(); defer { lock.unlock() }
         try requireGeneration(expectedGeneration)
         let canonical = try Self.canonicalFile(path)
@@ -203,8 +231,15 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
         defer { _ = Darwin.close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, Self.isRegular(info),
-              info.st_size > 0, info.st_size <= Int64(maxBytes) else {
+              info.st_size >= 0, (allowEmpty || info.st_size > 0),
+              info.st_size <= Int64(maxBytes) else {
             throw Failure(stage: "read-size", code: nil)
+        }
+        if let expectedIdentity {
+            guard Self.identity(of: info) == expectedIdentity else {
+                throw Failure(stage: "read-identity", code: nil)
+            }
+            try Self.requirePathIdentity(canonical, matches: info)
         }
         let count = Int(info.st_size)
         var data = Data(count: count)
@@ -225,18 +260,24 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
               after.st_ino == info.st_ino, after.st_size == info.st_size else {
             throw Failure(stage: "read-changed", code: nil)
         }
+        if expectedIdentity != nil { try Self.requirePathIdentity(canonical, matches: info) }
         return data
     }
 
     /// Replaces bytes in an existing regular file only. The feature must have
     /// persisted its original before calling this method; it owns rollback.
     func overwriteExisting(path: String, data: Data, maxBytes: Int,
-                           expectedGeneration: UInt64? = nil) throws {
+                           expectedGeneration: UInt64? = nil,
+                           allowEmptyTarget: Bool = false,
+                           expectedIdentity: FileIdentity? = nil) throws {
         lock.lock(); defer { lock.unlock() }
         try requireGeneration(expectedGeneration)
         let canonical = try Self.canonicalFile(path)
         guard !data.isEmpty, maxBytes > 0, maxBytes <= Self.absoluteMaximum,
               data.count <= maxBytes else { throw Failure(stage: "write-limit", code: nil) }
+        guard !allowEmptyTarget || expectedIdentity != nil else {
+            throw Failure(stage: "write-identity-required", code: nil)
+        }
         try grantDirectory(path: (canonical as NSString).deletingLastPathComponent,
                            expectedGeneration: expectedGeneration)
         let fd = try Self.openCheckedFile(canonical, flags: O_WRONLY)
@@ -244,15 +285,26 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
         defer { if closeNeeded { _ = Darwin.close(fd) } }
         var info = stat()
         guard fstat(fd, &info) == 0, Self.isRegular(info),
-              info.st_size > 0, info.st_size <= Int64(maxBytes) else {
+              info.st_size >= 0, (allowEmptyTarget || info.st_size > 0),
+              info.st_size <= Int64(maxBytes) else {
             throw Failure(stage: "write-target", code: nil)
         }
-        guard ftruncate(fd, 0) == 0 else { throw Failure(stage: "truncate", code: errno) }
+        if let expectedIdentity, Self.identity(of: info) != expectedIdentity {
+            throw Failure(stage: "write-identity", code: nil)
+        }
+        try Self.requirePathIdentity(canonical, matches: info)
         let written = data.withUnsafeBytes { raw -> Int in
             guard let base = raw.baseAddress else { return 0 }
             var offset = 0
             while offset < raw.count {
-                let n = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
+                var count = raw.count - offset
+                #if EAGLE_HOTD0G_TEST
+                if let limit = Self.testWriteLimit {
+                    count = min(count, max(0, limit - offset))
+                }
+                #endif
+                if count == 0 { return offset }
+                let n = Darwin.pwrite(fd, base.advanced(by: offset), count, off_t(offset))
                 if n < 0 && errno == EINTR { continue }
                 if n <= 0 { return offset }
                 offset += n
@@ -260,13 +312,26 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
             return offset
         }
         guard written == data.count else { throw Failure(stage: "write-incomplete", code: errno) }
+        // Preserve a nonempty, recoverable target until every new byte is written.
+        // The original is already persisted by the caller before this mutation.
+        guard ftruncate(fd, off_t(data.count)) == 0 else {
+            throw Failure(stage: "truncate", code: errno)
+        }
         guard fsync(fd) == 0 else { throw Failure(stage: "fsync", code: errno) }
+        var after = stat()
+        guard fstat(fd, &after) == 0, after.st_dev == info.st_dev,
+              after.st_ino == info.st_ino, after.st_size == off_t(data.count) else {
+            throw Failure(stage: "write-changed", code: nil)
+        }
+        try Self.requirePathIdentity(canonical, matches: info)
         closeNeeded = false
         guard Darwin.close(fd) == 0 else { throw Failure(stage: "close", code: errno) }
         guard try readExact(path: canonical, maxBytes: maxBytes,
-                            expectedGeneration: expectedGeneration) == data else {
+                            expectedGeneration: expectedGeneration,
+                            expectedIdentity: Self.identity(of: info)) == data else {
             throw Failure(stage: "write-readback", code: nil)
         }
+        try Self.requirePathIdentity(canonical, matches: info)
     }
 
     /// Checks an existing target's write capability without changing bytes.
@@ -367,6 +432,26 @@ nonisolated final class EagleHotd0gTransport: @unchecked Sendable {
 
     private static func isRegular(_ info: stat) -> Bool {
         info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+    }
+
+    private static func identity(of info: stat) -> FileIdentity {
+        FileIdentity(device: UInt64(truncatingIfNeeded: info.st_dev),
+                     inode: UInt64(truncatingIfNeeded: info.st_ino))
+    }
+
+    /// Keep the opened inode tied to the intended pathname across mutation and
+    /// readback. A replacement or symlink must not be accepted as our target.
+    private static func requirePathIdentity(_ path: String, matches original: stat) throws {
+        let parent = (path as NSString).deletingLastPathComponent
+        let leaf = (path as NSString).lastPathComponent
+        let dirfd = try openCheckedDirectory(parent)
+        defer { _ = Darwin.close(dirfd) }
+        var named = stat()
+        let result = leaf.withCString { fstatat(dirfd, $0, &named, AT_SYMLINK_NOFOLLOW) }
+        guard result == 0, isRegular(named), named.st_dev == original.st_dev,
+              named.st_ino == original.st_ino else {
+            throw Failure(stage: "write-identity", code: result == 0 ? nil : errno)
+        }
     }
 
     /// Pin each directory component while walking from the root. A caller

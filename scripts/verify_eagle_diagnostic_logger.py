@@ -550,6 +550,8 @@ def verify_sources(repo):
         "        \\(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator, modelIdentifier: devicemachine()))\n"
     )
     assert current_diagnostics.count(runtime_snapshot) == 1, "Prepare runtime snapshot missing or duplicated"
+    hotd0g_state = "        \\(EagleHotd0gAccessState.shared.diagnosticText())\n"
+    assert current_diagnostics.count(hotd0g_state) == 1, "Hotd0g access state missing or duplicated"
     binary_identity = "        Executable UUID (binary only): \\(EagleExecutableIdentity.currentUUID)\n"
     assert current_diagnostics.count(binary_identity) == 1, "Prepare binary identity missing or duplicated"
     expected_diagnostics = once(
@@ -560,7 +562,7 @@ def verify_sources(repo):
     expected_diagnostics = once(
         expected_diagnostics,
         "        Launch context: \\(launchContext)\n",
-        runtime_snapshot + "        Launch context: \\(launchContext)\n",
+        runtime_snapshot + hotd0g_state + "        Launch context: \\(launchContext)\n",
     )
     writer = declaration(current_diagnostics, "    nonisolated private static func writeReport(")
     pruning = declaration(current_diagnostics, "    nonisolated private static func pruneReports(")

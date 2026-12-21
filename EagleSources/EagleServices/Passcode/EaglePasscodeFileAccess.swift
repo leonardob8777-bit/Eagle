@@ -45,8 +45,18 @@ struct EaglePasscodeWriteResult: Equatable {
 /// and rollback decisions; this service selects the existing local/VFS access
 /// path without exposing the inherited manager to that logic.
 struct EaglePasscodeFileAccess {
+    struct FileIdentity: Equatable {
+        let device: UInt64
+        let inode: UInt64
+    }
+
     let read: (_ path: String, _ maximumSize: Int) -> Data?
     let write: (_ path: String, _ data: Data) -> EaglePasscodeWriteResult
+    var fileIdentity: ((_ path: String) -> FileIdentity?)? = nil
+    var readBound: ((_ path: String, _ maximumSize: Int, _ allowEmpty: Bool,
+                    _ identity: FileIdentity) -> Data?)? = nil
+    var writeBound: ((_ path: String, _ data: Data, _ allowEmptyTarget: Bool,
+                     _ identity: FileIdentity) -> EaglePasscodeWriteResult)? = nil
 
     /// Bind both file operations to the same prepared DarkSword session. An
     /// additional provider must supply its own complete read/write boundary.
@@ -84,10 +94,24 @@ struct EaglePasscodeFileAccess {
 #if os(iOS)
     /// Only Passcode's separate experimental manager uses this boundary.
     /// Styles and every existing `.live` caller remain bound to DarkSword.
-    static let hotd0g = EaglePasscodeFileAccess(
-        read: { EaglePasscodeHotd0gProvider.shared.read(path: $0, maximumSize: $1) },
-        write: { EaglePasscodeHotd0gProvider.shared.write(path: $0, data: $1) }
-    )
+    static let hotd0g: EaglePasscodeFileAccess = {
+        var files = EaglePasscodeFileAccess(
+            read: { EaglePasscodeHotd0gProvider.shared.read(path: $0, maximumSize: $1) },
+            write: { EaglePasscodeHotd0gProvider.shared.write(path: $0, data: $1) }
+        )
+        files.fileIdentity = { EaglePasscodeHotd0gProvider.shared.identity(path: $0) }
+        files.readBound = {
+            EaglePasscodeHotd0gProvider.shared.readBound(
+                path: $0, maximumSize: $1, allowEmpty: $2, identity: $3
+            )
+        }
+        files.writeBound = {
+            EaglePasscodeHotd0gProvider.shared.writeBound(
+                path: $0, data: $1, allowEmptyTarget: $2, identity: $3
+            )
+        }
+        return files
+    }()
 #endif
 }
 
@@ -98,6 +122,7 @@ nonisolated final class EaglePasscodeHotd0gProvider: @unchecked Sendable {
     struct Session: Sendable {
         let cacheRoot: String
         let generation: UInt64
+        let recoveryOnly: Bool
     }
 
     static let shared = EaglePasscodeHotd0gProvider()
@@ -115,6 +140,20 @@ nonisolated final class EaglePasscodeHotd0gProvider: @unchecked Sendable {
     }
 
     var selectedCacheRoot: String? { snapshot()?.cacheRoot }
+    var isRecoveryOnly: Bool { snapshot()?.recoveryOnly == true }
+
+    func finishRecoveryIfComplete() {
+        guard let selected = snapshot(), selected.recoveryOnly,
+              EagleHotd0gTransport.shared.generation == selected.generation,
+              EaglePasscodeTargets.isCompleteCandidate(at: selected.cacheRoot) else { return }
+        lock.lock()
+        if session?.cacheRoot == selected.cacheRoot,
+           session?.generation == selected.generation {
+            session = Session(cacheRoot: selected.cacheRoot,
+                              generation: selected.generation, recoveryOnly: false)
+        }
+        lock.unlock()
+    }
 
     func select(_ selection: Session) -> Bool {
         let transport = EagleHotd0gTransport.shared
@@ -157,6 +196,47 @@ nonisolated final class EaglePasscodeHotd0gProvider: @unchecked Sendable {
             path: admitted.path, maxBytes: maximumSize,
             expectedGeneration: admitted.generation
         )
+    }
+
+    func identity(path: String) -> EaglePasscodeFileAccess.FileIdentity? {
+        guard let admitted = admittedPath(path),
+              let native = try? EagleHotd0gTransport.shared.fileIdentity(
+                path: admitted.path, expectedGeneration: admitted.generation
+              ) else { return nil }
+        return .init(device: native.device, inode: native.inode)
+    }
+
+    func readBound(path: String, maximumSize: Int, allowEmpty: Bool,
+                   identity: EaglePasscodeFileAccess.FileIdentity) -> Data? {
+        guard maximumSize > 0, maximumSize <= 8 * 1024 * 1024,
+              let admitted = admittedPath(path) else { return nil }
+        let native = EagleHotd0gTransport.FileIdentity(
+            device: identity.device, inode: identity.inode
+        )
+        return try? EagleHotd0gTransport.shared.readExact(
+            path: admitted.path, maxBytes: maximumSize,
+            expectedGeneration: admitted.generation, allowEmpty: allowEmpty,
+            expectedIdentity: native
+        )
+    }
+
+    func writeBound(path: String, data: Data, allowEmptyTarget: Bool,
+                    identity: EaglePasscodeFileAccess.FileIdentity) -> EaglePasscodeWriteResult {
+        guard !data.isEmpty, data.count <= 8 * 1024 * 1024,
+              let admitted = admittedPath(path) else {
+            return EaglePasscodeWriteResult(ok: false, message: "Passcode access expired or target rejected")
+        }
+        do {
+            try EagleHotd0gTransport.shared.overwriteExisting(
+                path: admitted.path, data: data, maxBytes: 8 * 1024 * 1024,
+                expectedGeneration: admitted.generation,
+                allowEmptyTarget: allowEmptyTarget,
+                expectedIdentity: .init(device: identity.device, inode: identity.inode)
+            )
+            return EaglePasscodeWriteResult(ok: true, message: "Passcode file written")
+        } catch {
+            return EaglePasscodeWriteResult(ok: false, message: "Passcode file write failed")
+        }
     }
 
     func write(path: String, data: Data) -> EaglePasscodeWriteResult {
@@ -203,35 +283,85 @@ nonisolated final class EaglePasscodeHotd0gProvider: @unchecked Sendable {
                 at: EaglePasscodeAlternatePath.cachesRoot,
                 listNames: { _ in names }
             ).map { ($0 as NSString).lastPathComponent }
-        guard let name = legacy ?? uniqueNewer,
-              let cache = EaglePasscodeAlternatePath.cacheRoot(
-                EaglePasscodeAlternatePath.cachesRoot + "/" + name
-              ) else { throw ProbeError.cacheUnavailable }
+        let normalCache = (legacy ?? uniqueNewer).flatMap {
+            EaglePasscodeAlternatePath.cacheRoot(
+                EaglePasscodeAlternatePath.cachesRoot + "/" + $0
+            )
+        }
+        let resolvedCache = EaglePasscodeTelephonyCache.resolve(record: { _ in })
+            .flatMap(EaglePasscodeAlternatePath.cacheRoot)
+        var cache = normalCache.flatMap { candidate in
+            resolvedCache == candidate && EaglePasscodeTargets.isCompleteCandidate(at: candidate)
+                ? candidate : nil
+        }
+        var recoveringEmpty = false
+        func recoverable(_ path: String, in candidate: String) -> Bool {
+            guard EaglePasscodeAlternatePath.digitPath(path, cacheRoot: candidate) != nil,
+                  let native = try? transport.fileIdentity(
+                    path: path, expectedGeneration: generation
+                  ) else { return false }
+            return EaglePasscodeThemeManager.canRecoverEmptyTargetForProbe(
+                path, device: native.device, inode: native.inode
+            )
+        }
+        if cache == nil {
+            // A crash in an older build can leave one target empty. Admit only
+            // one exact cache whose every empty target has a v2 original receipt.
+            let candidates = EaglePasscodeTelephonyCache.versions.filter(nameSet.contains) + newer
+            guard candidates.count <= 64 else { throw ProbeError.cacheUnavailable }
+            var recovered: String?
+            for name in candidates {
+                guard let candidate = EaglePasscodeAlternatePath.cacheRoot(
+                    EaglePasscodeAlternatePath.cachesRoot + "/" + name
+                ), (try? transport.grantDirectory(
+                    path: candidate, expectedGeneration: generation
+                )) != nil else { continue }
+                var usedEmpty = false
+                let complete = EaglePasscodeTargets.isCompleteCandidate(
+                    at: candidate, recoverableEmpty: { path in
+                        usedEmpty = true
+                        return recoverable(path, in: candidate)
+                    }
+                )
+                guard usedEmpty, complete else { continue }
+                guard recovered == nil else { throw ProbeError.cacheUnavailable }
+                recovered = candidate
+            }
+            cache = recovered
+            recoveringEmpty = recovered != nil
+        }
+        guard let cache else { throw ProbeError.cacheUnavailable }
         try transport.grantDirectory(path: cache, expectedGeneration: generation)
-        guard transport.generation == generation,
-              EaglePasscodeTelephonyCache.resolve(record: { _ in })
-                .flatMap(EaglePasscodeAlternatePath.cacheRoot) == cache,
-              EaglePasscodeTargets.isCompleteCandidate(at: cache),
-              let targets = EaglePasscodeTargets.discover(at: cache),
-              targets.count == 10,
-              let sample = targets["0"]?.first,
-              let samplePath = EaglePasscodeAlternatePath.digitPath(sample, cacheRoot: cache),
-              let sampleSize = try? transport.fileSize(
-                path: samplePath, expectedGeneration: generation
-              ),
-              sampleSize >= 8, sampleSize <= 8 * 1024 * 1024,
-              let original = try? transport.readExact(
+        let targets = EaglePasscodeTargets.discoverBounded(
+            at: cache,
+            recoverableEmpty: { recoveringEmpty && recoverable($0, in: cache) }
+        )
+        guard transport.generation == generation, let targets,
+              targets.count == 10 else { throw ProbeError.cacheUnavailable }
+        var verifiedWritableSample = false
+        for sample in targets.values.flatMap({ $0 }).sorted() {
+            guard let samplePath = EaglePasscodeAlternatePath.digitPath(sample, cacheRoot: cache),
+                  let sampleSize = try? transport.fileSize(
+                    path: samplePath, expectedGeneration: generation
+                  ), sampleSize >= 8, sampleSize <= 8 * 1024 * 1024,
+                  let original = try? transport.readExact(
+                    path: samplePath, maxBytes: 8 * 1024 * 1024,
+                    expectedGeneration: generation
+                  ), Int64(original.count) == sampleSize,
+                  original.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { continue }
+            if (try? transport.canOverwriteExisting(
                 path: samplePath, maxBytes: 8 * 1024 * 1024,
                 expectedGeneration: generation
-              ),
-              Int64(original.count) == sampleSize,
-              original.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
-              (try? transport.canOverwriteExisting(
-                path: samplePath, maxBytes: 8 * 1024 * 1024,
-                expectedGeneration: generation
-              )) == true,
-              transport.generation == generation else { throw ProbeError.cacheUnavailable }
-        return Session(cacheRoot: cache, generation: generation)
+            )) == true {
+                verifiedWritableSample = true
+                break
+            }
+        }
+        guard verifiedWritableSample, transport.generation == generation else {
+            throw ProbeError.cacheUnavailable
+        }
+        return Session(cacheRoot: cache, generation: generation,
+                       recoveryOnly: recoveringEmpty)
     }
 
     enum ProbeError: LocalizedError {

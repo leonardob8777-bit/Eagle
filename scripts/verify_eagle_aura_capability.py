@@ -11,7 +11,7 @@ CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioCapability.swift")
 MARKERS = ["private var selectedCapabilityTitle:", "private var selectedCapabilityDescription:", "private var isApplyButtonDisabled:"]
 BRIDGES = ["private var selectedCapabilityTitle: String {\n        capabilityPresentation.selectedCapabilityTitle\n    }","private var selectedCapabilityDescription: String {\n        capabilityPresentation.selectedCapabilityDescription\n    }","private var isApplyButtonDisabled: Bool {\n        capabilityPresentation.isApplyButtonDisabled\n    }"]
 CONTROLLER = "private var capabilityPresentation: EagleAuraStudioCapability {\n        EagleAuraStudioCapability(\n            localSafetyBlocked: { applySafetyBlocked },\n            remoteSafetyLocked: { mgr.rcSafetyLocked },\n            accessIsReady: { mgr.dsready },\n            operationInProgress: { isApplying },\n            requestedFlags: { selectedFlags },\n            selectedTargetTitle: { selectedTarget.title },\n            selectedTargetIsIsland: { selectedTarget == .island },\n            selectedMode: { selectedMode },\n            localizedText: { LaraL10n.text(en: $0, es: $1) }\n        )\n    }"
-PREFIX = "import Foundation\n\n/// Read-only capability messages and button presentation; native authorization remains in the caller.\n@MainActor\nstruct EagleAuraStudioCapability {\n    let localSafetyBlocked: () -> Bool\n    let remoteSafetyLocked: () -> Bool\n    let accessIsReady: () -> Bool\n    let operationInProgress: () -> Bool\n    let requestedFlags: () -> UInt32\n    let selectedTargetTitle: () -> String\n    let selectedTargetIsIsland: () -> Bool\n    let selectedMode: () -> EagleAuraStudioMode\n    let localizedText: (String, String) -> String\n\n    "
+PREFIX = "import Foundation\n\n/// Read-only capability messages and button presentation; native authorization remains in the caller.\n@MainActor\nstruct EagleAuraStudioCapability {\n    let localSafetyBlocked: () -> Bool\n    let remoteSafetyLocked: () -> Bool\n    let prepareAdmitted: () -> Bool\n    let rendererAdmitted: () -> Bool\n    let accessIsReady: () -> Bool\n    let operationInProgress: () -> Bool\n    let requestedFlags: () -> UInt32\n    let selectedTargetTitle: () -> String\n    let selectedTargetIsIsland: () -> Bool\n    let selectedMode: () -> EagleAuraStudioMode\n    let localizedText: (String, String) -> String\n\n    "
 SUBSTITUTIONS = [["private var","var",3],["applySafetyBlocked","localSafetyBlocked()",3],["mgr.rcSafetyLocked","remoteSafetyLocked()",3],["mgr.dsready","accessIsReady()",3],["isApplying","operationInProgress()",1],["selectedFlags","requestedFlags()",1],["selectedTarget.title","selectedTargetTitle()",2],["switch selectedTarget {\n        case .island:","if selectedTargetIsIsland() {",1],["        case .dock:","        } else {",1],["selectedMode == .tint","selectedMode() == .tint",1],["LaraL10n.text(","localizedText(",8],["en: ","",8],["es: ","",8]]
 
 def originals():
@@ -25,11 +25,30 @@ def inline_capability(view):
     return replace_once(view, "\n\n    " + CONTROLLER, "")
 
 def expected_core():
-    source = "\n\n".join(originals())
+    parts = originals()
+    source = "\n\n".join(parts)
     for before, after, count in SUBSTITUTIONS:
         assert source.count(before) == count, (before, source.count(before))
         source = source.replace(before, after)
-    return PREFIX + source + "\n}\n"
+    parts = [declaration(source, marker.replace("private var", "var")) for marker in MARKERS]
+    parts[0] = replace_once(parts[0], "        if !accessIsReady() {", '''        if !prepareAdmitted() || !rendererAdmitted() {
+            return localizedText(
+                "No admitted Aura renderer",
+                "No hay un motor Aura admitido"
+            )
+        }
+        if !accessIsReady() {''')
+    parts[1] = replace_once(parts[1], "        if !accessIsReady() {", '''        if !prepareAdmitted() || !rendererAdmitted() {
+            return localizedText(
+                "This iOS version or device cannot run the selected Aura surface. Nothing will be sent to SpringBoard.",
+                "Esta versión de iOS o dispositivo no puede ejecutar la superficie Aura seleccionada. No se enviará nada a SpringBoard."
+            )
+        }
+        if !accessIsReady() {''')
+    parts[2] = replace_once(parts[2],
+        "            localSafetyBlocked() || remoteSafetyLocked()",
+        "            localSafetyBlocked() || remoteSafetyLocked() ||\n            !prepareAdmitted() || !rendererAdmitted()")
+    return PREFIX + "\n\n".join(parts) + "\n}\n"
 
 def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy
@@ -59,6 +78,7 @@ def main():
         (1, "Safety lock active", "Ready"),
         (1, "Bloqueo de seguridad activo", "Listo"),
         (1, "if selectedTargetIsIsland()", "if !selectedTargetIsIsland()"),
+        (1, "!prepareAdmitted() || !rendererAdmitted()", "!prepareAdmitted() && !rendererAdmitted()"),
     ]
     for index, before, after in mutations:
         values = [view, core]
@@ -69,9 +89,15 @@ def main():
         raise AssertionError(f"Accepted mutation {before}")
     print(f"PASS: three public capability/button members, exact callbacks and whole-screen reversal; {len(mutations)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_capability.swift").read_text()
+    runtime_controller = CONTROLLER.replace(
+        "            accessIsReady: { mgr.dsready },",
+        "            prepareAdmitted: { context.config.prepareAdmitted },\n"
+        "            rendererAdmitted: { context.config.rendererAdmitted },\n"
+        "            accessIsReady: { mgr.dsready },"
+    )
     for name, owned in [("PublicHost", False), ("OwnedHost", True)]:
         members = BRIDGES if owned else originals()
-        body = "\n".join(members + ([CONTROLLER] if owned else []))
+        body = "\n".join(members + ([runtime_controller] if owned else []))
         fixture += "\n@MainActor struct " + name + ": CapabilityHost {\nlet context: Context\n" + body.replace("private var ", "var ") + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-capability-") as temporary:
         source = Path(temporary) / "Fixture.swift"

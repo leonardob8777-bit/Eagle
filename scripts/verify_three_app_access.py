@@ -6,7 +6,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from manager_name_test_support import project_previous_manager_name
-from host_access_contract import normalize_tweaks_host
+from host_access_contract import normalize_tweaks_host, assert_tweaks_host_gate_scope
 
 root = Path(__file__).resolve().parents[1]
 path = app_source_path("views/tweaks/AppsView.swift")
@@ -50,6 +50,7 @@ assert normalize_tweaks_host(before.replace(
     'NavigationLink("3 App Bypass", destination: AppsView())',
     'NavigationLink("3 App Bypass", destination: AppsView(engine: .legacy(manager: mgr)))',
 )) == project_previous_manager_name((root / host).read_text())
+assert_tweaks_host_gate_scope((root / host).read_text())
 
 swift = r'''
 import Combine

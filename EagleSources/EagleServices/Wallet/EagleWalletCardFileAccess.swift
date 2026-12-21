@@ -5,6 +5,11 @@ import Foundation
 /// restore and user confirmation; this boundary keeps the existing local-first
 /// reads and writes with VFS fallback.
 nonisolated struct EagleWalletCardFileAccess {
+    struct FileIdentity: Codable, Equatable, Sendable {
+        let device: UInt64
+        let inode: UInt64
+    }
+
     let vfsReady: () -> Bool
     let vfsRead: (_ path: String, _ maximumSize: Int) -> Data?
     let vfsWrite: (_ path: String, _ data: Data) -> Bool
@@ -15,6 +20,29 @@ nonisolated struct EagleWalletCardFileAccess {
     /// from bypassing its existing-file and descriptor checks.
     var completeRead: ((_ path: String, _ maximumSize: Int) -> Data?)? = nil
     var checkedWrite: ((_ path: String, _ data: Data) -> Bool)? = nil
+    /// The scoped provider returns the identity of an existing, non-linked
+    /// regular file. A local descriptor is used for the legacy Card route.
+    var checkedIdentity: ((_ path: String) -> FileIdentity?)? = nil
+    var readExistingAllowEmpty: ((_ path: String, _ maximumSize: Int,
+                                  _ expected: FileIdentity) -> Data?)? = nil
+    var writeExistingMatchingIdentity: ((_ path: String, _ data: Data,
+                                         _ expected: FileIdentity,
+                                         _ allowEmptyTarget: Bool) -> Bool)? = nil
+
+    func identity(path: String) -> FileIdentity? {
+        if let checkedIdentity { return checkedIdentity(path) }
+        let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { _ = Darwin.close(fd) }
+        var opened = stat()
+        var named = stat()
+        guard fstat(fd, &opened) == 0, Darwin.lstat(path, &named) == 0,
+              opened.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              named.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              opened.st_dev == named.st_dev, opened.st_ino == named.st_ino,
+              opened.st_nlink == 1, opened.st_size >= 0 else { return nil }
+        return FileIdentity(device: UInt64(opened.st_dev), inode: UInt64(opened.st_ino))
+    }
 
     func readVFS(path: String, maximumSize: Int) -> Data? {
         guard vfsReady() else { return nil }
@@ -31,8 +59,12 @@ nonisolated struct EagleWalletCardFileAccess {
 
     /// Destructive edits and backups require a full file, never a preview prefix.
     func readCompletePreferLocal(path: String, maximumSize: Int) -> Data? {
-        if let completeRead { return completeRead(path, maximumSize) }
         guard maximumSize > 0 else { return nil }
+        if let completeRead {
+            guard let data = completeRead(path, maximumSize),
+                  !data.isEmpty, data.count <= maximumSize else { return nil }
+            return data
+        }
         var localInfo = stat()
         if Darwin.lstat(path, &localInfo) == 0 {
             // Never follow a local link or accept a directory as card artwork.
