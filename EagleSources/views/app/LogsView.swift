@@ -87,6 +87,21 @@ struct LogsView: View {
                 }
 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Menu {
+                        Toggle(isOn: $combinesLogEntries) {
+                            Text(EagleLocalization.text(
+                                en: "Hide log dividers",
+                                es: "Ocultar separadores del registro"
+                            ))
+                        }
+                    } label: {
+                        Image(systemName: "text.alignleft")
+                    }
+                    .accessibilityLabel(EagleLocalization.text(
+                        en: "Log display",
+                        es: "Vista del registro"
+                    ))
+
                     Button(action: prepareShare) {
                         Image(systemName: exporting ? "hourglass" : "square.and.arrow.up")
                     }
@@ -108,6 +123,9 @@ struct LogsView: View {
             .onAppear {
                 viewVisible = true
                 logger.refreshFilePersistenceNotice()
+            }
+            .onChange(of: combinesLogEntries) { disabled in
+                EaglePreferenceMigration.persistDisableLogDividers(disabled)
             }
             .onDisappear { viewVisible = false }
             .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in

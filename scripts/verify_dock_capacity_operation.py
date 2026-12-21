@@ -10,6 +10,10 @@ dock = (root / app_source_path("views/new/DockCustomizerView.swift")).read_text(
 system = (root / app_source_path("views/system/EagleSystemView.swift")).read_text()
 manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 effects = (root / app_source_path("EagleAdapters/Access/EagleRemoteSpringBoardEffects.swift")).read_text()
+assert '@AppStorage("rcDockUnlimited") private var allowExtendedCapacity = false' in dock
+assert 'Stepper(value: extendedCapacityBinding, in: 7...50)' in dock
+assert 'applyDockCapacity(safeExtendedCapacity)' in dock
+assert 'let count = EagleStoredThemeValues.dockPreviewCapacity(selectedCapacity)' in dock
 
 def block(source, marker):
     start = source.index(marker)
@@ -20,7 +24,7 @@ def block(source, marker):
         end += 1
     return source[start:end]
 
-for source, method in ((dock, "private func applySelectedCapacity()"), (system, "func applyForScene(")):
+for source, method in ((dock, "private func applyDockCapacity("), (system, "func applyForScene(")):
     operation = block(source, method)
     assert "set_dock_icon_count(" not in operation
     assert operation.count("EagleRemoteSpringBoardEffects().setDockIconCount(") == 1
@@ -82,11 +86,15 @@ final class Dock {
     init(_ mgr: Manager) { self.mgr = mgr }
     var isApplying = false
     var selectedCapacity = 5
+    var allowExtendedCapacity = false
+    var extendedCapacity = 7
     let capacities = [4,5,6]
     var alert: EagleDockAlert?
     func message(forResult: Int32) -> String { "Native failure" }
 '''
 swift += block(dock, "private func applySelectedCapacity()").replace("private func", "func", 1) + "\n"
+swift += block(dock, "private func applyDockCapacity(").replace("private func", "func", 1) + "\n"
+swift += block(dock, "private var safeExtendedCapacity:").replace("private var", "var", 1) + "\n"
 swift += block(dock, "private func finishWithError(") + "\n}\n"
 swift += r'''
 func drain(_ done: () -> Bool) {
@@ -95,6 +103,11 @@ func drain(_ done: () -> Bool) {
     precondition(done(), "Action did not finish")
 }
 @MainActor func verifyCapacity() {
+for (stored, safe) in [(Int.min, 7), (6, 7), (7, 7), (10, 10), (50, 50), (51, 50), (Int.max, 50)] {
+    let view = Dock(Manager())
+    view.extendedCapacity = stored
+    precondition(view.safeExtendedCapacity == safe)
+}
 for unhealthy in [false, true] {
     let mgr = Manager(), view: Dock
     view = Dock(mgr)
@@ -121,6 +134,25 @@ for invalid in [Int.min, 0, 50, Int.max] {
     drain { view.alert != nil }
     precondition(!mgr.rcNativeCallInFlight && mgr.sbProc!.requested == 0)
 }
+for (enabled, requested) in [(false, 7), (false, 11), (true, 51)] {
+    let mgr = Manager(), view = Dock(mgr)
+    view.allowExtendedCapacity = enabled
+    view.applyDockCapacity(requested)
+    drain { view.alert != nil }
+    precondition(!mgr.rcNativeCallInFlight && mgr.sbProc!.requested == 0)
+}
+for requested in [4, 7, 10, 11, 50] {
+    let mgr = Manager(), view = Dock(mgr)
+    view.allowExtendedCapacity = true
+    view.applyDockCapacity(requested)
+    let process = mgr.sbProc!
+    precondition(process.started.wait(timeout: .now() + 3) == .success)
+    precondition(process.requested == requested)
+    process.proceed.signal()
+    drain { !view.isApplying }
+    precondition(!mgr.rcNativeCallInFlight && !mgr.rcrunning)
+    precondition(view.alert!.message.contains(requested > 6 ? "reported success" : "now accepts 4"))
+}
 do {
     let mgr = Manager(), view: Dock
     view = Dock(mgr); mgr.rcready = false
@@ -131,7 +163,7 @@ do {
     view.applySelectedCapacity()
     precondition(!view.isApplying && !mgr.rcNativeCallInFlight)
 }
-print("PASS: Dock owns session through completion; competing themes rejected; timeout cannot report success; invalid capacities/background/failed init send nothing")
+print("PASS: Dock owns session through completion; competing themes rejected; timeout cannot report success; extended 7–50 requires opt-in; invalid capacities/background/failed init send nothing")
 }
 MainActor.assumeIsolated { verifyCapacity() }
 '''

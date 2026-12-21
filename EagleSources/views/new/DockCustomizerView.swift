@@ -8,6 +8,8 @@ private struct EagleDockAlert: Identifiable {
 struct DockCustomizerView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
     @AppStorage("eagle.dock.capacity") private var selectedCapacity = 5
+    @AppStorage("rcDockUnlimited") private var allowExtendedCapacity = false
+    @AppStorage("eagle.dock.extendedCapacity") private var extendedCapacity = 7
     @AppStorage("eagle.dock.backgroundRecipeHidden") private var hideDockBackground = false
 
     @State private var isApplying = false
@@ -22,6 +24,7 @@ struct DockCustomizerView: View {
             VStack(alignment: .leading, spacing: 24) {
                 dockPreview
                 capacityPicker
+                extendedCapacityControls
                 Label(
                     EagleLocalization.text(
                         en: "After applying, drag apps into the new spaces. A respring returns the standard Dock.",
@@ -200,6 +203,61 @@ struct DockCustomizerView: View {
         .disabled(isApplying)
     }
 
+    private var safeExtendedCapacity: Int {
+        min(max(extendedCapacity, 7), 50)
+    }
+
+    private var extendedCapacityBinding: Binding<Int> {
+        Binding(
+            get: { safeExtendedCapacity },
+            set: { extendedCapacity = min(max($0, 7), 50) }
+        )
+    }
+
+    private var extendedCapacityControls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle(isOn: $allowExtendedCapacity) {
+                Text(EagleLocalization.text(
+                    en: "Extended Dock capacity",
+                    es: "Capacidad ampliada del Dock"
+                ))
+                    .font(.headline)
+            }
+
+            if allowExtendedCapacity {
+                Stepper(value: extendedCapacityBinding, in: 7...50) {
+                    Text("\(safeExtendedCapacity)")
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                }
+
+                Text(EagleLocalization.text(
+                    en: "Extended capacity changes only after Apply. The preview above shows 4–6 icons. Check the result on the Home Screen; the 7–50 range needs testing on your iOS version.",
+                    es: "La capacidad ampliada solo cambia al pulsar Aplicar. La vista previa de arriba muestra de 4 a 6 iconos. Comprueba el resultado en la pantalla de inicio; el rango de 7 a 50 requiere pruebas en tu versión de iOS."
+                ))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    applyDockCapacity(safeExtendedCapacity)
+                } label: {
+                    Text(EagleLocalization.text(
+                        en: "Apply \(safeExtendedCapacity)-Icon Dock",
+                        es: "Aplicar Dock de \(safeExtendedCapacity) iconos"
+                    ))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
+                .accessibilityIdentifier("eagle-dock-extended-apply")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .disabled(isApplying)
+    }
+
     private func capacityLabel(_ capacity: Int) -> String {
         switch capacity {
         case 4:
@@ -222,6 +280,10 @@ struct DockCustomizerView: View {
     }
 
     private func applySelectedCapacity() {
+        applyDockCapacity(selectedCapacity)
+    }
+
+    private func applyDockCapacity(_ capacity: Int) {
         guard !isApplying else { return }
         guard UIApplication.shared.applicationState == .active,
               !mgr.dsrunning, !mgr.rcrunning,
@@ -232,14 +294,14 @@ struct DockCustomizerView: View {
             ))
             return
         }
-        guard capacities.contains(selectedCapacity) else {
+        guard capacities.contains(capacity) ||
+              (allowExtendedCapacity && (7...50).contains(capacity)) else {
             finishWithError(EagleLocalization.text(
-                en: "Choose 4, 5, or 6 Dock icons.",
-                es: "Elige 4, 5 o 6 iconos para el Dock."
+                en: "Choose 4, 5, or 6 Dock icons, or enable the extended 7–50 range.",
+                es: "Elige 4, 5 o 6 iconos para el Dock, o activa el rango ampliado de 7 a 50."
             ))
             return
         }
-        let capacity = selectedCapacity
         isApplying = true
 
         let applyWithSession = {
@@ -277,10 +339,15 @@ struct DockCustomizerView: View {
                             es: "No se pudo verificar el cambio del Dock. Cierra Eagle completamente y vuelve a abrirlo antes de otra operación."
                         ))
                     } else if capacityResult == 0 {
-                        self.alert = EagleDockAlert(message: EagleLocalization.text(
-                            en: "The Dock now accepts \(capacity) icons. Return to the Home Screen and drag apps into the new spaces.",
-                            es: "El Dock ahora acepta \(capacity) iconos. Vuelve a la pantalla de inicio y arrastra apps a los espacios nuevos."
-                        ))
+                        self.alert = EagleDockAlert(message: capacity > 6
+                            ? EagleLocalization.text(
+                                en: "SpringBoard reported success for the \(capacity)-icon Dock request. Check the visible result on the Home Screen; it can vary by iOS version.",
+                                es: "SpringBoard informó que la solicitud de \(capacity) iconos para el Dock tuvo éxito. Comprueba el resultado visible en la pantalla de inicio; puede variar según la versión de iOS."
+                            )
+                            : EagleLocalization.text(
+                                en: "The Dock now accepts \(capacity) icons. Return to the Home Screen and drag apps into the new spaces.",
+                                es: "El Dock ahora acepta \(capacity) iconos. Vuelve a la pantalla de inicio y arrastra apps a los espacios nuevos."
+                            ))
                     } else {
                         self.alert = EagleDockAlert(message: self.message(forResult: capacityResult))
                     }

@@ -31,10 +31,6 @@ struct SettingsView: View {
     private var appearanceModeRaw = EagleAppearanceMode.dark.rawValue
     @AppStorage("keepAlive") private var keepAlive: Bool = false
 
-    @AppStorage(EaglePreferenceKeys.disableLogDividers) private var loggerNoBS: Bool = true
-    @AppStorage("showFMInTabs") private var showFMInTabs: Bool = true
-    @AppStorage("selectedFMAppsDisplayMode") private var selectedFMAppsDisplayMode: EagleFileManagerAppsDisplayMode = .appName
-    @AppStorage("fmRecursiveSearch") private var fmRecursiveSearch: Bool = false
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @State private var showingTelegram = false
     @AppStorage(EagleBackdrop.storageKey) private var backdropEnabled = true
@@ -229,48 +225,12 @@ struct SettingsView: View {
             }
         }
 
-        Section {
-            Toggle(isOn: $loggerNoBS) {
-                SettingsRowLabel(EagleLocalization.text(en: "Hide log dividers", es: "Ocultar separadores del registro"), systemImage: "text.alignleft")
-            }
-            .onChange(of: loggerNoBS) { disabled in
-                EaglePreferenceMigration.persistDisableLogDividers(disabled)
-            }
-
-            if advancedToolsAllowed {
-                Picker(selection: $selectedFMAppsDisplayMode) {
-                    ForEach(EagleFileManagerAppsDisplayMode.allCases, id: \.self) { mode in
-                        Text(fileManagerModeTitle(mode)).tag(mode)
-                    }
-                } label: {
-                    SettingsRowLabel(EagleLocalization.text(en: "App folders shown as", es: "Carpetas de apps como"), systemImage: "folder.fill")
-                }
-                .pickerStyle(.menu)
-                Toggle(isOn: $fmRecursiveSearch) {
-                    SettingsRowLabel(EagleLocalization.text(en: "Search inside folders", es: "Buscar dentro de carpetas"), systemImage: "magnifyingglass")
-                }
-                Toggle(isOn: $showFMInTabs) {
-                    SettingsRowLabel(EagleLocalization.text(en: "File Manager in tabs", es: "Archivos en las pestañas"), systemImage: "rectangle.split.3x1.fill")
-                }
-            }
-        } header: {
-            Text(EagleLocalization.text(en: "Advanced", es: "Avanzado"))
-        }
-
         // The same Telegram button as the welcome, closing the list.
         Section {
             EagleTelegramButton { showingTelegram = true }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .listRowBackground(Color.clear)
-        }
-    }
-
-    private func fileManagerModeTitle(_ mode: EagleFileManagerAppsDisplayMode) -> String {
-        switch mode {
-        case .UUID: return "UUID"
-        case .bundleID: return "Bundle ID"
-        case .appName: return EagleLocalization.text(en: "App name", es: "Nombre de la app")
         }
     }
 }

@@ -11,7 +11,6 @@ struct LaboratoryToolsView: View {
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @AppStorage(EaglePreferenceKeys.accessMethod) private var selectedMethod: EagleAccessMethod = .hybrid
     @AppStorage("stashKRW") private var stashKRW: Bool = false
-    @AppStorage("keepSpringBoardRemoteCallAliveIOS16") private var keepSpringBoardRemoteCallAliveIOS16: Bool = false
 
     @State private var dlingkcache: Bool = false
     @State private var showkcacheimport: Bool = false
@@ -19,7 +18,6 @@ struct LaboratoryToolsView: View {
     @State private var showkcachetips: Bool = false
     @State private var stashingKRWNow: Bool = false
 
-    @AppStorage("rcDockUnlimited") private var rcDockUnlimited: Bool = false
 
     private var channel: EagleReleaseChannel {
         EagleFeaturePolicy.channel(from: channelRaw)
@@ -338,10 +336,6 @@ struct LaboratoryToolsView: View {
                 }
 
                 if isIOS16() {
-                    Toggle(isOn: $keepSpringBoardRemoteCallAliveIOS16) {
-                        SettingsRowLabel(EagleLocalization.text(en: "Keep SpringBoard RemoteCall alive", es: "Mantener RemoteCall de SpringBoard"), systemImage: "antenna.radiowaves.left.and.right")
-                    }
-
                     Button {
                         guard !stashingKRWNow else { return }
                         stashingKRWNow = true
@@ -381,9 +375,6 @@ struct LaboratoryToolsView: View {
                     .disabled(!mgr.dsready || mgr.rcrunning || stashingKRWNow)
                 }
 
-                Toggle(isOn: $rcDockUnlimited) {
-                    SettingsRowLabel(EagleLocalization.text(en: "Allow more than 10 Dock icons", es: "Permitir más de 10 iconos en el Dock"), systemImage: "dock.rectangle")
-                }
             } header: {
                 Text("RemoteCall")
             } footer: {
