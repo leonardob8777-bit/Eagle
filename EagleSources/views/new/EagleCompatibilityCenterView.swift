@@ -490,7 +490,9 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Limited testing", es: "Pruebas limitadas")
         case .possible:
             return support.allowsPrepare
-                ? EagleLocalization.text(en: "Laboratory", es: "Laboratorio")
+                ? (support.reason == .iphone16IOS185KernelStageLab
+                    ? EagleLocalization.text(en: "Laboratory", es: "Laboratorio")
+                    : EagleLocalization.text(en: "Experimental", es: "Experimental"))
                 : EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
         case .unsupported:
             return EagleLocalization.text(en: "Unsupported", es: "No compatible")
