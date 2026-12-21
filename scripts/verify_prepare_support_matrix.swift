@@ -192,6 +192,38 @@ private enum VerifyPrepareSupportMatrix {
                 expectedReason: .unverifiedHardware
             ),
             MatrixCase(
+                name: "iPhone XS Max iPhone11,6 iOS 16.7.2 has limited test status",
+                version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+                machine: "iPhone11,6",
+                build: nil,
+                expectedStatus: .testedNeedsMoreTesting,
+                expectedReason: .ios1672LimitedTesting
+            ),
+            MatrixCase(
+                name: "iPhone XS Max iPhone11,4 iOS 16.7.2 has limited test status",
+                version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+                machine: "iPhone11,4",
+                build: nil,
+                expectedStatus: .testedNeedsMoreTesting,
+                expectedReason: .ios1672LimitedTesting
+            ),
+            MatrixCase(
+                name: "other iPhone iOS 16.7.2 stays experimental",
+                version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+                machine: "iPhone14,5",
+                build: nil,
+                expectedStatus: .possible,
+                expectedReason: .ios16Experimental
+            ),
+            MatrixCase(
+                name: "iPhone XS Max on another iOS 16 release stays experimental",
+                version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 1),
+                machine: "iPhone11,6",
+                build: nil,
+                expectedStatus: .possible,
+                expectedReason: .ios16Experimental
+            ),
+            MatrixCase(
                 name: "iPadOS 16.7.2 does not inherit the iPhone exception",
                 version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
                 machine: "iPad13,1",
@@ -241,9 +273,15 @@ private enum VerifyPrepareSupportMatrix {
                 expectedAllowsPrepare: true
             ),
             PrepareGateCase(
-                name: "tested iOS 16.7.2 remains available",
+                name: "iPhone XS Max iOS 16.7.2 remains available",
                 version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
                 machine: "iPhone11,6",
+                expectedAllowsPrepare: true
+            ),
+            PrepareGateCase(
+                name: "other iPhone iOS 16.7.2 remains available",
+                version: .init(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+                machine: "iPhone14,5",
                 expectedAllowsPrepare: true
             ),
             PrepareGateCase(

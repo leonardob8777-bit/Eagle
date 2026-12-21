@@ -76,8 +76,8 @@ struct EagleSupportAssessment: Equatable {
                 : "iPadOS 16 is experimental on this iPad. You can try Prepare and send a report if it fails; the device may restart."
         case .ios1672LimitedTesting:
             return spanish
-                ? "iOS 16.7.2 fue probado, pero todavía necesita pruebas en más dispositivos."
-                : "iOS 16.7.2 was tested, but still needs testing on more devices."
+                ? "Existe una prueba externa de iOS 16.7.2 en iPhone XS Max. Eagle aún necesita pruebas en este y otros modelos."
+                : "An external test used iOS 16.7.2 on iPhone XS Max. Eagle still needs testing on this and other models."
         case .ios17Through1871:
             return spanish
                 ? "Esta versión está dentro del rango compatible de iOS 17.0 a iOS 18.7.1."
@@ -265,12 +265,14 @@ func eagleSupportAssessment(
         return EagleSupportAssessment(status: .unsupported, reason: .belowIOS16)
 
     case 16:
-        // The 16.7.2 tested report belongs to an iPhone. iPadOS 16 remains
-        // Possible, with the same manual engine attempt and no tested claim.
+        // The 16.7.2 tested report names iPhone XS Max, whose two model
+        // identifiers are iPhone11,4 and iPhone11,6. Other iPhone and iPad
+        // models remain Possible with the same manual engine attempt.
         if machine.hasPrefix("iPad") {
             return EagleSupportAssessment(status: .possible, reason: .ipados16Unverified)
         }
-        if version.minorVersion == 7, version.patchVersion == 2 {
+        if version.minorVersion == 7, version.patchVersion == 2,
+           (machine == "iPhone11,4" || machine == "iPhone11,6") {
             return EagleSupportAssessment(
                 status: .testedNeedsMoreTesting,
                 reason: .ios1672LimitedTesting

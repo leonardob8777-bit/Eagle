@@ -28,7 +28,11 @@ check(OperatingSystemVersion(majorVersion: 16, minorVersion: 6, patchVersion: 0)
 check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
       "iPad13,1", "possible [ipados16.engine-unverified]")
 check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
-      "iPhone14,5", "testedNeedsMoreTesting [ios16.7.2.tested-limited]")
+      "iPhone11,6", "testedNeedsMoreTesting [ios16.7.2.tested-limited]")
+check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+      "iPhone11,4", "testedNeedsMoreTesting [ios16.7.2.tested-limited]")
+check(OperatingSystemVersion(majorVersion: 16, minorVersion: 7, patchVersion: 2),
+      "iPhone14,5", "possible [ios16.experimental]")
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 6, patchVersion: 2),
       "iPhone17,1", "supported [ios17.0-ios18.7.1.supported]")
 check(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0),
