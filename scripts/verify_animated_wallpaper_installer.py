@@ -32,6 +32,20 @@ expected = expected.replace(
     "if let buildRoot {\n                try? FileManager.default.removeItem(at: buildRoot)\n            }",
     "_ = completedBuild?.cleanup()", 1
 )
+expected = expected.replace(
+    "                    self.isWorking = false\n                    self.didInstall = true",
+    "                    self.didInstall = true", 1
+).replace(
+    "                    self.isWorking = false\n                    self.didInstall = false",
+    "                    self.didInstall = false", 1
+).replace(
+    "            _ = completedBuild?.cleanup()\n",
+    "            _ = completedBuild?.cleanup()\n"
+    "            // Keep the install gate held through the picker launch and temporary\n"
+    "            // cleanup. A second tap must not start while the first operation\n"
+    "            // can still update its result or remove its build files.\n"
+    "            await MainActor.run { self.isWorking = false }\n", 1
+)
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
 view = (repo / view_path).read_text()
 assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1

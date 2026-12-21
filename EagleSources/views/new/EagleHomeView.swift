@@ -152,7 +152,7 @@ struct EagleHomeView: View {
                                     NavigationLink(destination: DockCustomizerView().onAppear { releaseNews.markSeen(.dock) }) {
                                         EagleHomeToolRow(
                                             title: "Dock",
-                                            subtitle: EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps"),
+                                            subtitle: EagleLocalization.text(en: "4–6 icons · experimental 7–50", es: "4–6 iconos · 7–50 en pruebas"),
                                             systemImage: "dock.rectangle",
                                             accent: Color(red: 0.12, green: 0.46, blue: 0.86),
                                             badge: newBadge(.dock)

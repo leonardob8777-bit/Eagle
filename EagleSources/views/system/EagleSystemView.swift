@@ -1069,9 +1069,7 @@ final class EagleGuardianStore: ObservableObject {
         )
         snapshot.transactionID = UUID()
         snapshot.displayName = title
-        snapshot.previousDockCapacity = UserDefaults.standard.object(
-            forKey: "eagle.dock.capacity"
-        ) as? Int ?? 4
+        snapshot.previousDockCapacity = EagleStoredThemeValues.dockUndoCapacity()
         snapshot.previousIconThemeNames = IconThemeManager.shared.selectedThemeNames
         snapshot.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
         snapshot.changedLiveConfiguration = true
@@ -1666,12 +1664,25 @@ final class EagleLiveConfigurationController {
         let requestedNames = iconThemeNames ?? []
         let validNames = requestedNames.filter { availableNames.contains($0) }
         var results: [EagleSceneComponentResult] = []
-        let validDockCapacity = dockCapacity.flatMap { (4...6).contains($0) ? $0 : nil }
+        let extendedDockMayBeActive = UserDefaults.standard.bool(
+            forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey
+        )
+        let validDockCapacity = EagleStoredThemeValues.sceneDockCapacity(
+            dockCapacity, extendedMayBeActive: extendedDockMayBeActive
+        )
         let requestedShape = iconShapeRaw.flatMap(EagleIconShape.init(rawValue:))
+        let extendedDockBlockedDetail = EagleLocalization.text(
+            en: "An extended Dock capacity may be active. Apply a standard Dock capacity in Dock before changing it with a Scene or Style.",
+            es: "Puede haber una capacidad ampliada del Dock activa. Aplica una capacidad estándar en Dock antes de cambiarla con una Scene o un Estilo."
+        )
 
-        if let validDockCapacity {
-            UserDefaults.standard.set(validDockCapacity, forKey: "eagle.dock.capacity")
-        } else if dockCapacity != nil {
+        if extendedDockMayBeActive && dockCapacity != nil {
+            results.append(.init(
+                component: .dockLayout,
+                state: .failed,
+                detail: extendedDockBlockedDetail
+            ))
+        } else if dockCapacity != nil && validDockCapacity == nil {
             results.append(.init(
                 component: .dockLayout,
                 state: .failed,
@@ -1735,22 +1746,60 @@ final class EagleLiveConfigurationController {
         }
 
         if let validDockCapacity {
-            let processBox = EagleRemoteCallBox(process)
-            let result: Int32 = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: EagleRemoteSpringBoardEffects().setDockIconCount(
-                        session: processBox.value,
-                        count: Int32(validDockCapacity)
+            let mgr = EagleAccessManager.shared
+            let operationLabel = "Scene Dock capacity \(UUID().uuidString)"
+            if !mgr.beginExclusiveRemoteCall(label: operationLabel, expectedSession: process) {
+                results.append(.init(
+                    component: .dockLayout,
+                    state: .failed,
+                    detail: mgr.rcLastError ?? EagleLocalization.text(
+                        en: "The Dock session is busy or unavailable.",
+                        es: "La sesión del Dock está ocupada o no está disponible."
+                    )
+                ))
+            } else {
+                defer { mgr.endExclusiveRemoteCall(label: operationLabel) }
+                // Preparation yields the main actor. Recheck the extended marker
+                // while owning the same RemoteCall reservation as Dock.
+                if UserDefaults.standard.bool(forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey) {
+                    results.append(.init(
+                        component: .dockLayout,
+                        state: .failed,
+                        detail: extendedDockBlockedDetail
+                    ))
+                } else {
+                    let processBox = EagleRemoteCallBox(process)
+                    let result: Int32 = await withCheckedContinuation { continuation in
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            continuation.resume(returning: EagleRemoteSpringBoardEffects().setDockIconCount(
+                                session: processBox.value,
+                                count: Int32(validDockCapacity)
+                            ))
+                        }
+                    }
+                    let healthy = process.isHealthy && !process.lastCallTimedOut
+                    if !healthy {
+                        mgr.quarantineRemoteCall(reason: "Scene Dock capacity session failed verification")
+                    }
+                    let applied = result == 0 && healthy
+                    if applied {
+                        UserDefaults.standard.set(validDockCapacity, forKey: "eagle.dock.capacity")
+                        UserDefaults.standard.set(
+                            false, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey
+                        )
+                    }
+                    results.append(.init(
+                        component: .dockLayout,
+                        state: applied ? .applied : .failed,
+                        detail: applied
+                            ? EagleLocalization.text(
+                                en: "SpringBoard reported success for the \(validDockCapacity)-icon Dock request. Check the visible result on the Home Screen; it can vary by iOS version.",
+                                es: "SpringBoard informó que la solicitud de \(validDockCapacity) iconos para el Dock tuvo éxito. Comprueba el resultado visible en la pantalla de inicio; puede variar según la versión de iOS."
+                            )
+                            : EagleLocalization.text(en: "Dock returned result \(result) and was not verified.", es: "El Dock devolvió el resultado \(result) y no fue verificado.")
                     ))
                 }
             }
-            results.append(.init(
-                component: .dockLayout,
-                state: result == 0 ? .applied : .failed,
-                detail: result == 0
-                    ? EagleLocalization.text(en: "Dock verified with \(validDockCapacity) icons.", es: "Dock verificado con \(validDockCapacity) iconos.")
-                    : EagleLocalization.text(en: "Dock returned result \(result) and was not verified.", es: "El Dock devolvió el resultado \(result) y no fue verificado.")
-            ))
         }
 
         if shouldApplyIcons {

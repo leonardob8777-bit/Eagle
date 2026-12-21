@@ -58,7 +58,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
         case .passcode:
             return EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo")
         case .dock:
-            return EagleLocalization.text(en: "Fit up to six apps", es: "Hasta seis apps")
+            return EagleLocalization.text(en: "4–6 icons · experimental 7–50", es: "4–6 iconos · 7–50 en pruebas")
         case .islandGallery:
             return EagleLocalization.text(en: "Live and static Island themes", es: "Temas Island Live y estáticos")
         case .dockGallery:
@@ -83,7 +83,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
             return "text color label labels name names texto color nombre nombres home inicio solid sólido"
         case .cards: return "card cards tarjeta tarjetas wallet"
         case .passcode: return "passcode code código unlock desbloqueo key keys números"
-        case .dock: return "dock apps icons iconos capacity capacidad"
+        case .dock: return "dock apps icons iconos capacity capacidad extended ampliada más de 10 7 50"
         case .islandGallery:
             return "island isla gallery galería live static saves themes temas shadow sombra"
         case .dockGallery:

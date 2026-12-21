@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private struct EagleDockAlert: Identifiable {
     let id = UUID()
@@ -194,7 +195,7 @@ struct DockCustomizerView: View {
 
     private var applyButton: some View {
         Button(action: applySelectedCapacity) {
-            Text(selectedCapacity == 4
+            Text(selectedCapacity == 4 && UIDevice.current.userInterfaceIdiom != .pad
                  ? EagleLocalization.text(en: "Restore Standard Dock", es: "Restaurar Dock estándar")
                  : EagleLocalization.text(en: "Apply \(selectedCapacity)-Icon Dock", es: "Aplicar Dock de \(selectedCapacity) iconos"))
                 .frame(maxWidth: .infinity)
@@ -238,6 +239,13 @@ struct DockCustomizerView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
+                Text(EagleLocalization.text(
+                    en: "Scene and Style Undo cannot restore an extended Dock count. Reapply it here after using Undo.",
+                    es: "Deshacer una Scene o un estilo no puede restaurar un Dock ampliado. Vuelve a aplicarlo aquí después de deshacer."
+                ))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
                 Button {
                     applyDockCapacity(safeExtendedCapacity)
                 } label: {
@@ -261,7 +269,9 @@ struct DockCustomizerView: View {
     private func capacityLabel(_ capacity: Int) -> String {
         switch capacity {
         case 4:
-            return EagleLocalization.text(en: "Original", es: "Original")
+            return UIDevice.current.userInterfaceIdiom == .pad
+                ? EagleLocalization.text(en: "4 icons", es: "4 iconos")
+                : EagleLocalization.text(en: "Original", es: "Original")
         case 5:
             return EagleLocalization.text(en: "Balanced", es: "Equilibrado")
         default:
@@ -321,6 +331,11 @@ struct DockCustomizerView: View {
                 ))
                 return
             }
+            // An accepted native call does not prove the visible Dock count.
+            // Treat a pending extended request as possibly active for Scene Undo.
+            if capacity > 6 {
+                UserDefaults.standard.set(true, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+            }
             DispatchQueue.global(qos: .userInitiated).async {
                 let capacityResult = EagleRemoteSpringBoardEffects().setDockIconCount(
                     session: process,
@@ -333,6 +348,9 @@ struct DockCustomizerView: View {
                     }
                     self.mgr.endExclusiveRemoteCall(label: operationLabel)
                     self.isApplying = false
+                    if healthy && capacityResult == 0 && capacity <= 6 {
+                        UserDefaults.standard.set(false, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+                    }
                     if !healthy {
                         self.alert = EagleDockAlert(message: EagleLocalization.text(
                             en: "The Dock update could not be verified. Fully close and reopen Eagle before another operation.",

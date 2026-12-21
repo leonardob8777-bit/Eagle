@@ -87,7 +87,6 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
                     }
                     self.progress = 1
                     self.progressLabel = EagleLocalization.text(en: "Done", es: "Listo")
-                    self.isWorking = false
                     self.didInstall = true
                     self.resultMessage = prepared
                         ? EagleLocalization.text(
@@ -105,13 +104,16 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
                 await MainActor.run { _ = self.openWallpaperPicker() }
             } catch {
                 await MainActor.run {
-                    self.isWorking = false
                     self.didInstall = false
                     self.resultMessage = error.localizedDescription
                 }
             }
 
             _ = completedBuild?.cleanup()
+            // Keep the install gate held through the picker launch and temporary
+            // cleanup. A second tap must not start while the first operation
+            // can still update its result or remove its build files.
+            await MainActor.run { self.isWorking = false }
         }
     }
 

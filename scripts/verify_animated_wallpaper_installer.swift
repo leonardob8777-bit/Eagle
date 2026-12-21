@@ -99,7 +99,14 @@ nonisolated enum PosterBoardWriter {
         installer.install(movie: movie, autoReverses: true)
         precondition(installer.isWorking && installer.resultMessage == nil)
         await BuildGate.shared.release()
+        // The first install has committed, but its picker and cleanup are
+        // still pending. Starting again in this interval used to be allowed.
+        while !events.contains("refresh") { await Task.yield() }
+        precondition(installer.isWorking && FixtureWrites.shared.snapshot().count == 1)
+        installer.install(movie: movie, autoReverses: true)
+        precondition(installer.isWorking && FixtureWrites.shared.snapshot().count == 1)
         while !events.contains("picker") { await Task.yield() }
+        while installer.isWorking { await Task.yield() }
         let writes = FixtureWrites.shared.snapshot()
         precondition(writes.count == 1 && installer.didInstall && installer.progress == 1)
         precondition(events.first == "refresh")

@@ -821,9 +821,7 @@ final class CompleteStyleManager: ObservableObject {
             )
             undoSnapshot.transactionID = UUID()
             undoSnapshot.displayName = selection.title
-            undoSnapshot.previousDockCapacity = UserDefaults.standard.object(
-                forKey: "eagle.dock.capacity"
-            ) as? Int ?? 4
+            undoSnapshot.previousDockCapacity = EagleStoredThemeValues.dockUndoCapacity()
             undoSnapshot.previousIconThemeNames = IconThemeManager.shared.selectedThemeNames
             undoSnapshot.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
             undoSnapshot.changedLiveConfiguration = EagleGuardianTransactionContext.shared.consumeLiveChange()
@@ -1143,9 +1141,7 @@ final class CompleteStyleManager: ObservableObject {
             )
             undoSnapshot.transactionID = UUID()
             undoSnapshot.displayName = selection.title
-            undoSnapshot.previousDockCapacity = UserDefaults.standard.object(
-                forKey: "eagle.dock.capacity"
-            ) as? Int ?? 4
+            undoSnapshot.previousDockCapacity = EagleStoredThemeValues.dockUndoCapacity()
             undoSnapshot.previousIconThemeNames = IconThemeManager.shared.selectedThemeNames
             undoSnapshot.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
             undoSnapshot.changedLiveConfiguration = EagleGuardianTransactionContext.shared.consumeLiveChange()
@@ -1683,9 +1679,7 @@ final class CompleteStyleManager: ObservableObject {
                 en: "Before restoring \(checkpointTitle)",
                 es: "Antes de restaurar \(checkpointTitle)"
             )
-            rescue.previousDockCapacity = UserDefaults.standard.object(
-                forKey: "eagle.dock.capacity"
-            ) as? Int ?? 4
+            rescue.previousDockCapacity = EagleStoredThemeValues.dockUndoCapacity()
             rescue.previousIconThemeNames = IconThemeManager.shared.selectedThemeNames
             rescue.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
             rescue.changedLiveConfiguration = target.changedLiveConfiguration

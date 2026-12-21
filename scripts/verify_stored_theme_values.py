@@ -84,7 +84,22 @@ for raw in [Int.min, -1, 0, 3, 4, 5, 6, 7, Int.max] {
     precondition(Array(0..<capacity).count <= 6)
     precondition(capacity == ([4, 5, 6].contains(raw) ? raw : 5))
 }
-print("PASS: invalid flags, 256 preserved flag combinations, nonfinite/finite intensity and bounded capacity; production consumers checked")
+let suiteName = "eagle-stored-dock-undo-\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suiteName)!
+defer { defaults.removePersistentDomain(forName: suiteName) }
+precondition(EagleStoredThemeValues.dockUndoCapacity(defaults: defaults) == 4)
+defaults.set(6, forKey: "eagle.dock.capacity")
+precondition(EagleStoredThemeValues.dockUndoCapacity(defaults: defaults) == 6)
+defaults.set(true, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+precondition(EagleStoredThemeValues.dockUndoCapacity(defaults: defaults) == nil)
+defaults.set(false, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+precondition(EagleStoredThemeValues.dockUndoCapacity(defaults: defaults) == 6)
+for requested in [nil, 0, 3, 4, 5, 6, 7, 50] as [Int?] {
+    let admitted = EagleStoredThemeValues.sceneDockCapacity(requested, extendedMayBeActive: false)
+    precondition(admitted == (requested.flatMap { (4...6).contains($0) ? $0 : nil }))
+    precondition(EagleStoredThemeValues.sceneDockCapacity(requested, extendedMayBeActive: true) == nil)
+}
+print("PASS: invalid flags, 256 preserved flag combinations, nonfinite/finite intensity, bounded preview and conservative Dock Undo capacity; production consumers checked")
 '''
 with tempfile.TemporaryDirectory(prefix='eagle-stored-settings-') as temp:
     path = Path(temp) / 'main.swift'
