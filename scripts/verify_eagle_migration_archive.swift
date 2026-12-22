@@ -52,6 +52,8 @@ enum MigrationArchiveChecks {
         fm.createFile(atPath: empty.path, contents: Data())
         let hidden = snapshot.appendingPathComponent("Documents/.DO-NOT-DELETE-eagle/.original")
         try Data("saved original".utf8).write(to: hidden)
+        try Data("plain".utf8).write(to: snapshot.appendingPathComponent("Documents/cafe.txt"))
+        try Data("accented".utf8).write(to: snapshot.appendingPathComponent("Documents/café.txt"))
         let big = snapshot.appendingPathComponent("Documents/movie.bin")
         let fd = Darwin.open(big.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o600))
         precondition(fd >= 0 && Darwin.ftruncate(fd, size) == 0 && Darwin.close(fd) == 0)
@@ -63,7 +65,7 @@ enum MigrationArchiveChecks {
         var afterWrite = rusage()
         precondition(getrusage(RUSAGE_SELF, &afterWrite) == 0)
         print("AFTER_WRITE_RSS_BYTES \(afterWrite.ru_maxrss)")
-        precondition(manifest.files.count == 4)
+        precondition(manifest.files.count == 6)
         precondition(manifest.directories.contains("Library/Application Support/Empty"))
         let movie = manifest.files.first(where: { $0.path == "Documents/movie.bin" })!
         precondition(movie.size == size)
@@ -78,6 +80,9 @@ enum MigrationArchiveChecks {
         precondition(hiddenBytes == Data("saved original".utf8))
         let restoredPreferences = try Data(contentsOf: restored.appendingPathComponent("Preferences.plist"))
         precondition(restoredPreferences == preferences)
+        let plain = try Data(contentsOf: restored.appendingPathComponent("Documents/cafe.txt"))
+        let accented = try Data(contentsOf: restored.appendingPathComponent("Documents/café.txt"))
+        precondition(plain == Data("plain".utf8) && accented == Data("accented".utf8))
         let savedSize = try fm.attributesOfItem(atPath: restored.appendingPathComponent("Documents/movie.bin").path)[.size] as! NSNumber
         precondition(savedSize.int64Value == size)
         let emptySize = try fm.attributesOfItem(atPath: restored.appendingPathComponent("Library/Caches/empty").path)[.size] as! NSNumber

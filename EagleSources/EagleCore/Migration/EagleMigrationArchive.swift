@@ -538,7 +538,7 @@ nonisolated enum EagleMigrationArchive {
 
     private static func fold(_ value: String) -> String {
         value.precomposedStringWithCanonicalMapping.folding(
-            options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")
+            options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX")
         )
     }
 
