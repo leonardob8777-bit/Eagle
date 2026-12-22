@@ -134,6 +134,7 @@ nonisolated enum EagleMigrationDataPolicy {
             "eagle.engine.preferences.v1", "eagle.sbx.issuedtoken", "lara.sbx.issuedtoken",
             "sbxready", "kfdready", "vfsready", "prepared", "kernelbase", "kernelslide",
             "eagle.posterboard.prepareduuid", "eagle.posterboard.saveduuid",
+            "eagle.scenes.pendingshortcut", "eagle.scenes.pendingmoment",
             // Otherwise the first launch could rebuild the omitted engine
             // store from these historical values and revive stale offsets.
             "lara.kernprocoff", "lara.allprocoff", "lara.rootvnodeoff",

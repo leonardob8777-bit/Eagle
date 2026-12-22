@@ -49,6 +49,8 @@ enum MigrationDataPolicyChecks {
             "lara.kernelcache.runtime_identity": Data("old access".utf8),
             "lara.t1sz_boot": 16,
             "eagle.files.securityScopedBookmark": Data("old permission".utf8),
+            "eagle.scenes.pendingShortcut": "queued in previous installation",
+            "eagle.scenes.pendingMoment": true,
         ]
         let result = try EagleMigrationDataPolicy.portablePreferences(prefs, sourceHome: source, targetHome: target)
         precondition(result["eagle.interfaceLanguage"] as? String == "es")
@@ -63,7 +65,8 @@ enum MigrationDataPolicyChecks {
                     "eagle.auraStudio.activeSpringBoardPID", "eagle.prepare.ready",
                     "lara.kernprocoff", "lara.allprocoff", "lara.rootvnodeoff", "lara.kernelcache_path",
                     "lara.kernelcache_size", "lara.kernproc_size", "lara.mac_proc_enforce_off",
-                    "lara.kernelcache.runtime_identity", "lara.t1sz_boot", "eagle.files.securityScopedBookmark"] {
+                    "lara.kernelcache.runtime_identity", "lara.t1sz_boot", "eagle.files.securityScopedBookmark",
+                    "eagle.scenes.pendingShortcut", "eagle.scenes.pendingMoment"] {
             precondition(result[key] == nil, "Runtime capability followed the new app identity")
         }
         try rejects {
