@@ -760,7 +760,7 @@ private struct IslandGalleryStage: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let islandWidth = min(max(proxy.size.width - 145, 126), 210)
+            let islandWidth = EagleIslandArtworkGeometry.stageSize(availableWidth: proxy.size.width).width
             HStack(spacing: 10) {
                 Text("9:41")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -781,7 +781,7 @@ private struct IslandGalleryStage: View {
                 // Server previews are 1200×500 with the actual Island inset
                 // inside a transparent canvas. Enlarge only the art, never
                 // the surrounding controls or gallery layout.
-                .scaleEffect(1.40)
+                .scaleEffect(EagleIslandArtworkGeometry.artworkScale)
                 .frame(width: islandWidth, height: 68)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: artwork.id)
                 .shadow(

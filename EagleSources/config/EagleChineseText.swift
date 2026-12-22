@@ -1862,6 +1862,8 @@ nonisolated enum EagleChineseText {
         "The saved original card information is unavailable.": "已保存的卡片原始信息不可用。",
         // Eagle 1.0.8 welcome and update notes.
         "Your Eagle, ready to move forward.": "你的 Eagle，准备开启下一程。",
+        "Fuller Island aura": "更饱满的灵动岛光环",
+        "Aura Studio has a wider, thicker Island outline and previews matched to Island Gallery.": "Aura Studio 的灵动岛轮廓更宽、更厚，预览尺寸与灵动岛图库一致。",
         "A new identity for Eagle": "Eagle 的全新应用标识",
         "A refreshed icon and a new app identity. Bring your saved data into Eagle's new installation.": "焕新的图标和全新的应用标识。将已保存的数据带入新安装的 Eagle。",
         "Move your favorites, saved media and original recovery copies with an Eagle transfer file.": "使用 Eagle 迁移文件转移收藏、已保存的媒体，以及用于恢复的原始备份。",

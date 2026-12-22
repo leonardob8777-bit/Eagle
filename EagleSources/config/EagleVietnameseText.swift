@@ -1840,6 +1840,8 @@ nonisolated enum EagleVietnameseText {
         "The saved original card information is unavailable.": "Thông tin thẻ gốc đã lưu không khả dụng.",
         // Eagle 1.0.8 welcome and update notes.
         "Your Eagle, ready to move forward.": "Eagle của bạn, sẵn sàng bước tiếp.",
+        "Fuller Island aura": "Quầng sáng Island đầy đặn hơn",
+        "Aura Studio has a wider, thicker Island outline and previews matched to Island Gallery.": "Aura Studio có viền Island rộng và dày hơn, với bản xem trước theo kích thước của Thư viện Island.",
         "A new identity for Eagle": "Danh tính mới cho Eagle",
         "A refreshed icon and a new app identity. Bring your saved data into Eagle's new installation.": "Biểu tượng được làm mới và danh tính ứng dụng mới. Chuyển dữ liệu đã lưu sang bản cài đặt Eagle mới.",
         "Move your favorites, saved media and original recovery copies with an Eagle transfer file.": "Chuyển mục yêu thích, nội dung đa phương tiện đã lưu và các bản sao gốc để khôi phục bằng tệp chuyển dữ liệu Eagle.",

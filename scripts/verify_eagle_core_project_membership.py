@@ -94,6 +94,7 @@ APP_CORE_RELATIVE_PATHS = tuple(map(app_source_path, (
     "EagleCore/AuraStudio/EagleAuraStudioDiagnosticLog.swift",
     "EagleCore/AuraStudio/EagleAuraStudioColorPresentation.swift",
     "EagleCore/IslandGallery/EagleIslandGalleryCatalog.swift",
+    "EagleCore/IslandGallery/EagleIslandArtworkGeometry.swift",
     "EagleCore/IslandGallery/EagleIslandGalleryFilter.swift",
     "EagleCore/IslandGallery/EagleIslandGalleryFavorites.swift",
     "EagleCore/IslandGallery/EagleIslandGallerySelection.swift",

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check public Aura decisions with an explicit scoped Restore wording delta."""
 from pathlib import Path
+from hashlib import sha256
 import subprocess
 import tempfile
 from eagle_project_paths import app_source_path
@@ -12,6 +13,8 @@ PUBLIC_VIEW = "lara/views/new/AuraStudioView.swift"
 VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
+PREVIEW_BASELINE = "76e6417a883bdc69d86cb80ad68f04fd5c56f7b2"
+REVIEWED_GALLERY_PREVIEW_SHA256 = "35a1b0d4eb8a7796a7324e5a7503890087411640b1d2132d6618ac83af90bd2e"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 OLD_RESTORE_EN = "The original system appearance is restored."
 OLD_RESTORE_ES = "Se restauró la apariencia original del sistema."
@@ -128,6 +131,15 @@ def restore_access_boundary(view, adapter, baseline):
     return view
 
 
+def project_gallery_matched_preview(source, previous):
+    """Normalize only the reviewed visual card; operation/access code stays pinned."""
+    marker = "private var previewCard: some View"
+    current = declaration(source, marker)
+    assert sha256(current.encode()).hexdigest() == REVIEWED_GALLERY_PREVIEW_SHA256, \
+        "Aura preview changed beyond the reviewed Gallery size/outline adjustment"
+    return replace_once(source, current, declaration(previous, marker))
+
+
 def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
@@ -158,6 +170,13 @@ def read_aura_view(repo):
     source = replace_once(source, "        return resultFeedback.successMessage(\n", "        resultFeedback.successMessage(\n")
     source = replace_once(source, "        return resultFeedback.message(for: result)\n", "        resultFeedback.message(for: result)\n")
     baseline = subprocess.check_output(["git", "show", f"{ACCESS_BASELINE}:{VIEW}"], cwd=repo, text=True)
+    previous_preview = subprocess.check_output(
+        ["git", "show", f"{PREVIEW_BASELINE}:{VIEW}"], cwd=repo, text=True
+    )
+    assert declaration(previous_preview, "private var previewCard: some View") == declaration(
+        baseline, "private var previewCard: some View"
+    ), "Frozen Aura visual reference drifted from the access fixture"
+    source = project_gallery_matched_preview(source, previous_preview)
     source = restore_access_boundary(source, (repo / ACCESS).read_text(), baseline)
     return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")
 

@@ -1840,6 +1840,8 @@ nonisolated enum EagleRussianText {
         "The saved original card information is unavailable.": "Сохранённые исходные сведения карты недоступны.",
         // Eagle 1.0.8 welcome and update notes.
         "Your Eagle, ready to move forward.": "Ваш Eagle готов двигаться дальше.",
+        "Fuller Island aura": "Более объёмная аура Dynamic Island",
+        "Aura Studio has a wider, thicker Island outline and previews matched to Island Gallery.": "В Aura Studio контур Dynamic Island стал шире и толще, а предпросмотр соответствует размерам галереи Island.",
         "A new identity for Eagle": "Новый идентификатор Eagle",
         "A refreshed icon and a new app identity. Bring your saved data into Eagle's new installation.": "Обновлённый значок и новый идентификатор приложения. Перенесите сохранённые данные в новую установку Eagle.",
         "Move your favorites, saved media and original recovery copies with an Eagle transfer file.": "Перенесите избранное, сохранённые медиафайлы и исходные копии для восстановления с помощью файла переноса Eagle.",

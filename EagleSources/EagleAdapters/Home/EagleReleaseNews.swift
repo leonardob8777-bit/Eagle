@@ -11,7 +11,7 @@ final class EagleReleaseNews: ObservableObject {
     /// Sections described in the 1.0.8 updates window (EagleHomeToolRoute IDs).
     private static let version = "1.0.8"
     private static let sections: Set<EagleHomeToolRoute> = [
-        .wallpapers, .passcode, .cards, .dock,
+        .wallpapers, .passcode, .cards, .dock, .auraStudio,
     ]
 
     private static var storageKey: String { "eagle.releaseNews.\(version).opened" }

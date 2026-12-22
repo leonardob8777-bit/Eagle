@@ -268,7 +268,7 @@ struct EagleBeta10WelcomeView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
-                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "107")")
+                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "108")")
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
                     .padding(.horizontal, 12)
@@ -376,6 +376,15 @@ struct EagleBeta10WelcomeView: View {
                 EagleLocalization.text(en: "Improvements in this version", es: "Mejoras de esta versión"),
                 systemImage: "checkmark.circle",
                 color: .primary
+            )
+            welcomeRow(
+                icon: "capsule",
+                color: .primary,
+                title: EagleLocalization.text(en: "Fuller Island aura", es: "Un aura de Isla más amplia"),
+                detail: EagleLocalization.text(
+                    en: "Aura Studio has a wider, thicker Island outline and previews matched to Island Gallery.",
+                    es: "Aura Studio tiene un contorno de Isla más ancho y grueso, con vistas previas al tamaño de Galería Island."
+                )
             )
             welcomeRow(
                 icon: "dock.rectangle",
