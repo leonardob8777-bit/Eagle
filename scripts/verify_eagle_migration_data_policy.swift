@@ -39,6 +39,16 @@ enum MigrationDataPolicyChecks {
             "eagle.sbx.issuedToken": "do not transfer access",
             "eagle.auraStudio.activeSpringBoardPID": 234,
             "eagle.prepare.ready": true,
+            "lara.kernprocoff": 123,
+            "lara.allprocoff": 124,
+            "lara.rootvnodeoff": 125,
+            "lara.kernelcache_path": source + "/Documents/kernelcache",
+            "lara.kernelcache_size": 1024,
+            "lara.kernproc_size": 1024,
+            "lara.mac_proc_enforce_off": 126,
+            "lara.kernelcache.runtime_identity": Data("old access".utf8),
+            "lara.t1sz_boot": 16,
+            "eagle.files.securityScopedBookmark": Data("old permission".utf8),
         ]
         let result = try EagleMigrationDataPolicy.portablePreferences(prefs, sourceHome: source, targetHome: target)
         precondition(result["eagle.interfaceLanguage"] as? String == "es")
@@ -50,7 +60,10 @@ enum MigrationDataPolicyChecks {
         let remappedFonts = try JSONSerialization.jsonObject(with: result["customfonts"] as! Data) as! [[String: String]]
         precondition(remappedFonts.first?["path"] == target + "/Documents/Custom/font.ttf")
         for key in ["eagle.engine.preferences.v1", "lara.offset.address", "eagle.sbx.issuedToken",
-                    "eagle.auraStudio.activeSpringBoardPID", "eagle.prepare.ready"] {
+                    "eagle.auraStudio.activeSpringBoardPID", "eagle.prepare.ready",
+                    "lara.kernprocoff", "lara.allprocoff", "lara.rootvnodeoff", "lara.kernelcache_path",
+                    "lara.kernelcache_size", "lara.kernproc_size", "lara.mac_proc_enforce_off",
+                    "lara.kernelcache.runtime_identity", "lara.t1sz_boot", "eagle.files.securityScopedBookmark"] {
             precondition(result[key] == nil, "Runtime capability followed the new app identity")
         }
         try rejects {

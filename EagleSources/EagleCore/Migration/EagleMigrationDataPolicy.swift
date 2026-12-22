@@ -134,6 +134,11 @@ nonisolated enum EagleMigrationDataPolicy {
             "eagle.engine.preferences.v1", "eagle.sbx.issuedtoken", "lara.sbx.issuedtoken",
             "sbxready", "kfdready", "vfsready", "prepared", "kernelbase", "kernelslide",
             "eagle.posterboard.prepareduuid", "eagle.posterboard.saveduuid",
+            // Otherwise the first launch could rebuild the omitted engine
+            // store from these historical values and revive stale offsets.
+            "lara.kernprocoff", "lara.allprocoff", "lara.rootvnodeoff",
+            "lara.kernelcache_path", "lara.kernelcache_size", "lara.kernproc_size",
+            "lara.mac_proc_enforce_off", "lara.kernelcache.runtime_identity", "lara.t1sz_boot",
         ]
         if exact.contains(lower) || lower.hasPrefix("apple") || lower.hasPrefix("ns") ||
             lower.hasPrefix("com.apple.") || lower.hasPrefix("lara.offset.") ||
@@ -143,6 +148,8 @@ nonisolated enum EagleMigrationDataPolicy {
         }
         return lower.contains("springboardpid") || lower.hasSuffix(".sessiontoken") ||
             lower.hasSuffix(".accesstoken") || lower.hasSuffix(".sandboxextension") ||
+            lower == "bookmark" || lower.hasSuffix(".bookmark") ||
+            lower.hasSuffix(".bookmarkdata") || lower.hasSuffix(".securityscopedbookmark") ||
             lower.hasSuffix(".ready") || lower.hasSuffix(".prepared")
     }
 
