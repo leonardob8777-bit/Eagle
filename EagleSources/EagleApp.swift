@@ -13,6 +13,58 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main
 struct EagleApp: App {
+    var body: some Scene {
+        WindowGroup { EagleIdentityStartupView() }
+    }
+}
+
+/// Imported stores must be complete before any feature singleton reads them.
+private struct EagleIdentityStartupView: View {
+    @State private var checking = true
+    @State private var ready = false
+    @State private var failure: String?
+    private let migration = EagleIdentityMigrationService()
+
+    var body: some View {
+        Group {
+            if ready {
+                EagleRuntimeRoot()
+            } else if checking {
+                ProgressView("Eagle")
+            } else if let failure {
+                VStack(spacing: 18) {
+                    Text("Eagle").font(.title.bold())
+                    Text(failure).multilineTextAlignment(.center)
+                    Button("Retry / Reintentar") { Task { await prepare() } }
+                }
+                .padding(24)
+            } else {
+                EagleDataTransferView(mode: .welcome) { ready = true }
+            }
+        }
+        .task { await prepare() }
+    }
+
+    private func prepare() async {
+        guard !ready else { return }
+        checking = true
+        failure = nil
+        let service = migration
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try service.recoverInterruptedImport()
+            }.value
+            ready = service.setupComplete
+        } catch {
+            failure = error.localizedDescription
+        }
+        checking = false
+    }
+}
+
+/// The existing Eagle UI is initialized only after migration or an explicit
+/// choice to start a fresh profile. It never reads a partially imported store.
+private struct EagleRuntimeRoot: View {
     @StateObject private var mgr = EagleAccessManager.shared
     private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @Environment(\.scenePhase) var scenephase
@@ -80,8 +132,7 @@ struct EagleApp: App {
         globallogger.capture()
     }
     
-    var body: some Scene {
-        WindowGroup {
+    var body: some View {
             EagleAppShellView(passcodeAccess: passcodeAccess)
             .background(EagleNotificationInstaller().frame(width: 0, height: 0))
             .environmentObject(mgr)
@@ -167,7 +218,6 @@ struct EagleApp: App {
             .onChange(of: showingLaunchSplash) { _ in EagleStatusBar.refresh() }
             .onChange(of: showingStableUpdate) { _ in showGuideIfNeeded() }
             .onChange(of: showingLaunchSplash) { _ in showGuideIfNeeded() }
-        }
     }
     
     private func showGuideIfNeeded() {
