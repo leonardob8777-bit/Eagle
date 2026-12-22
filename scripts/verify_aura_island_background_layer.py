@@ -146,14 +146,14 @@ static void pixel(UIView *root, int x, int y, int red, int green, int blue, NSSt
 
 int main(void) { @autoreleasepool {
     NSCAssert([NSThread isMainThread], @"UIKit fixture on the main thread");
-    const CGFloat height = 174.0 * 286.0 / 920.0;
+    const CGFloat height = 44.0;
     int cases = 0;
     for (CGFloat width = 100; width <= 420; width += 8) {
         for (CGFloat oldHeight = 30; oldHeight <= 180; oldHeight += 5) {
             for (int origin = -2; origin <= 2; origin++) {
                 CGRect bounds = CGRectMake(origin * 3, origin * 2, width, oldHeight);
                 CGRect actual = eagle_aura_gallery_capsule_frame(bounds);
-                closeValue(actual.size.width, MAX(174, width + 40), @"Owned capsule width");
+                closeValue(actual.size.width, MAX(134, width), @"Owned capsule width");
                 closeValue(actual.size.height, MAX(height, oldHeight + height - 39), @"Owned capsule height");
                 closeValue(CGRectGetMidX(actual), CGRectGetMidX(bounds), @"Horizontal center");
                 closeValue(CGRectGetMidY(actual), CGRectGetMidY(bounds), @"Vertical center");
@@ -212,10 +212,15 @@ int main(void) { @autoreleasepool {
     NSCAssert([root hitTest:CGPointMake(200, 120) withEvent:nil] == foreground &&
         [aura hitTest:CGPointMake(20, 20) withEvent:nil] == nil,
         @"Activity content receives touches and the decoration never intercepts them");
-    closeValue(aura.frame.size.width, 174, @"Applied compact capsule width");
+    closeValue(aura.frame.size.width, 134, @"Applied compact capsule width");
     closeValue(aura.frame.size.height, height, @"Applied compact capsule height");
+    closeValue(aura.frame.size.width * 3.0, 402, @"Gallery-sized screenshot width at 3x");
+    closeValue(aura.frame.size.height * 3.0, 132, @"Gallery-sized screenshot height at 3x");
+    NSCAssert(fabs(aura.frame.size.width * 3.0 - 401.0) <= 1.0 &&
+        fabs(aura.frame.size.height * 3.0 - 132.0) < 0.0001,
+        @"Applied Gallery screenshot body is 401x132 pixels; width tolerance is one pixel");
 
-    pixel(root, 117, 120, 0, 255, 0, @"Extended owned border is visible outside the native bounds");
+    pixel(root, 200, 99, 0, 255, 0, @"Owned top border is visible above the native bounds");
     pixel(root, 200, 120, 0, 0, 255, @"Foreground remains above negative-z decoration");
     // Core Animation renders a parent's border above its sublayers, even when
     // the child is opaque. Negative z alone cannot hide the former inner pill.
@@ -225,8 +230,9 @@ int main(void) { @autoreleasepool {
     native.layer.shadowOpacity = 0;
     native.layer.shadowRadius = 0;
     native.layer.shadowColor = NULL;
-    pixel(root, 137, 120, 0, 0, 0, @"Neutral native style leaves no inner capsule");
-    pixel(root, 117, 120, 0, 255, 0, @"Owned outer capsule remains after native style neutralization");
+    pixel(root, 137, 120, 0, 255, 0, @"Neutral native style leaves only the owned border");
+    pixel(root, 145, 120, 0, 0, 0, @"Capsule interior remains black after native neutralization");
+    pixel(root, 200, 99, 0, 255, 0, @"Owned outer capsule remains after native style neutralization");
     pixel(root, 200, 120, 0, 0, 255, @"Neutralization preserves activity content");
 
     native.frame = CGRectMake(35, 70, 330, 100);
@@ -242,7 +248,7 @@ int main(void) { @autoreleasepool {
         @"Removing owned decoration preserves the native content hierarchy");
     sameRect(native.frame, nativeFrame, @"Native frame unchanged on removal");
     sameRect(native.bounds, nativeBounds, @"Native bounds unchanged on removal");
-    pixel(root, 117, 120, 255, 255, 255, @"Owned expanded border is removed completely");
+    pixel(root, 200, 99, 255, 255, 255, @"Owned top border is removed completely");
     pixel(root, 137, 120, 0, 0, 0, @"Restored native capsule is black");
     pixel(root, 200, 120, 0, 0, 255, @"Restore preserves activity content");
 
@@ -264,7 +270,7 @@ int main(void) { @autoreleasepool {
         aura.layer.zPosition == -1 && [root viewWithTag:kEagleIslandAuraTag] == aura,
         @"Rollback preserves the original nested parent and negative-z ordering");
     sameRect(native.frame, nativeFrame, @"Nested rollback does not resize native content");
-    pixel(root, 117, 120, 0, 255, 0, @"Nested Aura remains visible after candidate failure");
+    pixel(root, 200, 99, 0, 255, 0, @"Nested Aura remains visible after candidate failure");
     pixel(root, 200, 120, 0, 0, 255, @"Nested rollback preserves visible activity content");
 
     // Same failure after the predecessor has already been detached: it must
@@ -333,7 +339,7 @@ int main(void) { @autoreleasepool {
         [root viewWithTag:kEagleIslandAuraRollbackTag] == nil,
         @"Every local rollback leaves the visual lifecycle balanced");
     pixel(root, 200, 120, 0, 0, 255, @"All rollback cases preserve activity content");
-    printf("PASS: %d exact production geometry cases; real UIKit/CALayer pixels, 174x%.4f compact capsule, negative-z activity ordering, native-border neutralization, flexible expansion and owned-view removal\n", cases, height);
+    printf("PASS: %d exact production geometry cases; real UIKit/CALayer pixels, 134x%.4f compact capsule, negative-z activity ordering, native-border neutralization, flexible expansion and owned-view removal\n", cases, height);
     printf("PASS: exact production visual rollback with local UIKit adapters; nested attached/detached, direct foreground, external-parent rejection, no predecessor; recursive owned-tag removal semantics\n");
     return 0;
 } }

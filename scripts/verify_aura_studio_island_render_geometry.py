@@ -192,9 +192,9 @@ int main(void) { @autoreleasepool {
                 CGRect previous = previousFrame(base, mode);
                 CGRect current = currentFrame(base, mode);
                 if (mode >= 1 && mode <= 4) {
-                    NSCAssert(fabs(current.size.width - 174) < 0.0001 &&
-                              fabs(current.size.height - (174.0 * 286.0 / 920.0)) < 0.0001,
-                              @"Applied Gallery-proportioned capsule, not the 140x42 preview-era frame");
+                    NSCAssert(fabs(current.size.width - 134) < 0.0001 &&
+                              fabs(current.size.height - 44.0) < 0.0001,
+                              @"Applied silhouette matches the visible Gallery reference, not its padded canvas");
                     NSCAssert(fabs(CGRectGetMidX(current) - CGRectGetMidX(previous)) < 0.0001 &&
                               fabs(CGRectGetMidY(current) - CGRectGetMidY(previous)) < 0.0001, @"Stable center");
                     NSCAssert(selectedBorder(mode) == 8 && selectedHalo(mode) == 38, @"Studio style");
@@ -208,6 +208,17 @@ int main(void) { @autoreleasepool {
             }
         }
     }
+    // User-supplied applied Gallery reference (IMG_5885.jpg), independent
+    // of the PNG's transparent canvas. At 3x, 134x44 points is 402x132 pixels.
+    CGRect compact = eagle_aura_gallery_capsule_frame(CGRectMake(0, 0, 134, 39));
+    NSCAssert(fabs(compact.size.width * 3.0 - 402.0) < 0.0001 &&
+              fabs(compact.size.height * 3.0 - 132.0) < 0.0001,
+              @"Phone-scale silhouette golden");
+    // Measured solid body: x403...803/y30...161 inclusive = 401x132 pixels.
+    // JPEG edge threshold can shift the side by one pixel; do not compare halo.
+    NSCAssert(fabs(compact.size.width * 3.0 - 401.0) <= 1.0 &&
+              fabs(compact.size.height * 3.0 - 132.0) < 0.0001,
+              @"Within one pixel of the applied Gallery screenshot body");
     CALayer *layer = [CALayer layer];
     layer.frame = CGRectMake(129.5, 13, 134, 39);
     CGRect frame = layer.frame, bounds = layer.bounds;
@@ -220,15 +231,15 @@ int main(void) { @autoreleasepool {
               CATransform3DEqualToTransform(layer.transform, transform), @"Adaptive native geometry preserved");
     CGRect expanded = CGRectMake(7, 11, 300, 120);
     CGRect decoration = eagle_aura_gallery_capsule_frame(expanded);
-    NSCAssert(fabs(decoration.size.width - 340) < 0.0001 &&
-              fabs(decoration.size.height - (120 + 174.0 * 286.0 / 920.0 - 39)) < 0.0001,
+    NSCAssert(fabs(decoration.size.width - 300) < 0.0001 &&
+              fabs(decoration.size.height - 125.0) < 0.0001,
               @"Decoration tracks expanded backgrounds with constant margins");
     NSCAssert(fabs(CGRectGetMidX(decoration) - CGRectGetMidX(expanded)) < 0.0001 &&
               fabs(CGRectGetMidY(decoration) - CGRectGetMidY(expanded)) < 0.0001,
               @"Expanded local-coordinate center is preserved");
     NSCAssert(CGRectEqualToRect(currentFrame(frame, 0), frame), @"Restore never expands a decorative frame");
     NSCAssert(cases == 15048, @"Full screen/origin/mode matrix");
-    printf("PASS: %d decorative-frame cases; 174x54.0913 centered Aura; Gallery/modes and native CALayer geometry preserved\n", cases);
+    printf("PASS: %d decorative-frame cases; 134x44 centered Aura; Gallery/modes and native CALayer geometry preserved\n", cases);
     return 0;
 } }
 '''
