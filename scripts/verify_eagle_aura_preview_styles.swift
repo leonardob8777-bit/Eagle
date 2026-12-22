@@ -11,7 +11,7 @@ struct Color: RecordedStyle {
     static let yellow = Color(name: "yellow"), green = Color(name: "green")
     static let cyan = Color(name: "cyan"), blue = Color(name: "blue")
     static let purple = Color(name: "purple"), red = Color(name: "red")
-    static let black = Color(name: "black")
+    static let black = Color(name: "black"), white = Color(name: "white")
 }
 enum UnitPoint: String { case leading, trailing, center }
 struct Angle {
@@ -78,9 +78,11 @@ extension Host {
                         precondition(a.islandFillStyle(for: mode, angle: angle) == b.islandFillStyle(for: mode, angle: angle))
                         precondition(reference.events == owned.events)
                         var expected = ["mode:\(target.rawValue)"]
-                        if selected != .rainbow { expected.append("color:\(target.rawValue):0") }
+                        if ![.rainbow, .eagle].contains(selected) { expected.append("color:\(target.rawValue):0") }
+                        if mode == .glow { expected.append("color:1:0") }
                         if mode == .tint { expected.append("tint:0") }
                         if [.glow, .pulse, .tint].contains(mode) { expected.append("color:1:0") }
+                        if mode == .glow { expected.append("color:1:0") }
                         if mode == .tint { expected.append("tint:0") }
                         precondition(owned.events == expected)
                         scenarios += 1; calls += 4; events += owned.events.count
@@ -112,7 +114,9 @@ extension Host {
         precondition(styles.islandPreviewFillStyle(for: .rainbow).record == ["linear", "leading", "trailing", "pink", "orange", "cyan", "purple"])
         precondition(styles.islandFillStyle(for: .rainbow, angle: 90).record == ["angular", "center", String(90.0.bitPattern), "red", "orange", "yellow", "green", "cyan", "blue", "purple", "red"])
         precondition(styles.islandRingStyle(for: .photo, angle: 0).record == ["solid", "purple"])
-        precondition(styles.islandPreviewFillStyle(for: .glow).record == ["solid", "black"])
-        print("PASS: \(scenarios) style scenarios, \(calls) style calls, \(events) exact lazy reads, 132 reused-controller sequences and five independent palette/geometry goldens; recording styles, not pixel rendering")
+        precondition(styles.islandPreviewFillStyle(for: .glow).record == ["solid", "profile:1:\(owned.seed)"])
+        precondition(styles.islandPreviewFillStyle(for: .eagle).record == ["linear", "leading", "trailing", "black", "white", "black"])
+        precondition(styles.islandRingStyle(for: .eagle, angle: 90).record == ["solid", "white"])
+        print("PASS: \(scenarios) style scenarios, \(calls) style calls, \(events) exact lazy reads, 132 reused-controller sequences and seven independent palette/geometry goldens; recording styles, not pixel rendering")
     }
 }

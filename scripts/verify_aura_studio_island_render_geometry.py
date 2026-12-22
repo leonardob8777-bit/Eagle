@@ -48,13 +48,19 @@ eligibility = block(SOURCE, "static bool eagle_island_uses_gallery_sized_aura(")
 
 # Legacy native styling, including Tint, stays at its build-108 values. The
 # applied size comes from a separate decoration, not altered Apple geometry.
-assert surface == block(BASE108, surface_marker), "Legacy native styling changed"
+surface_projection = surface.replace(
+    "eagle_island_background_color(\n        mode, fullColor, tintFillColor, blackColor)",
+    "mode == 3 ? tintFillColor : blackColor", 1,
+)
+assert surface_projection == block(BASE108, surface_marker), "Native styling changed beyond the reviewed solid-Glow fill"
+background = block(SOURCE, "static uint64_t eagle_island_background_color(")
+assert "mode == 1 ? fullColor : (mode == 3 ? tintColor : defaultColor)" in background
 assert re.search(
     r"return\s+eagle_install_island_decoration\(\s*proc,\s*parent,\s*fullColor,"
     r"\s*tintColor,\s*mode,\s*false\s*\);", fallback,
 ), "The existing fallback entry point must retain its non-adaptive route"
 
-declaration = "    bool expandedStudioAura = mode >= 1 && mode <= 4;\n"
+declaration = "    bool expandedStudioAura = (mode >= 1 && mode <= 4) || mode == EagleIslandAuraSignature;\n"
 assert declaration in decoration
 assert decoration.index("auraFrame = eagle_aura_gallery_capsule_frame(auraFrame);") < decoration.index(
     "auraFrame = eagle_issue10_aura_frame("
@@ -101,6 +107,12 @@ assert "previousSuperview == previousParent" in rollback
 assert "restoredSuperview == previousParent" in rollback
 tail_marker = "    if (!geometryVerified)"
 tail = decoration[decoration.index(tail_marker):]
+signature_motion = block(tail, "    if (mode == EagleIslandAuraSignature)")
+assert "eagle_install_signature_aura_texture(proc, verifiedLayer, true)" in signature_motion
+assert "eagle_verify_signature_aura_animation(proc, verifiedLayer)" in signature_motion
+assert "proc, parent, aura, oldAura, oldAuraParent, oldAuraBehindContent" in signature_motion
+assert "return false;" in signature_motion
+tail = tail.replace(signature_motion, "", 1)
 old_tail = old_fallback[old_fallback.index(tail_marker):]
 manual_restore = block(old_tail, "        if (!predecessorRemoved)")
 old_tail = old_tail.replace(manual_restore, "", 1)
@@ -121,10 +133,16 @@ for marker in (
     "static CGRect eagle_issue10_aura_frame(",
     "static CGRect eagle_gallery_position_rect(",
     "static bool eagle_island_uses_photo_texture(",
-    "static bool eagle_style_island_fallback_view(",
     "static bool eagle_verify_island_restore(",
 ):
     assert block(SOURCE, marker) == block(BASE, marker), marker
+fallback_style = block(SOURCE, "static bool eagle_style_island_fallback_view(")
+projected_style = fallback_style.replace(
+    "eagle_island_uses_photo_texture(mode) || mode == EagleIslandAuraSignature",
+    "eagle_island_uses_photo_texture(mode)", 1,
+)
+assert c_tokens(projected_style) == c_tokens(block(BASE, "static bool eagle_style_island_fallback_view(")), \
+    "Only Eagle's image-owned border may differ from legacy styling"
 for marker in (
     "static void eagle_add_island_pulse(",
     "static bool eagle_add_aura_rainbow(",
@@ -191,7 +209,7 @@ int main(void) { @autoreleasepool {
                 CGRect base = CGRectMake((screen - 134) / 2, origin, 134, 39);
                 CGRect previous = previousFrame(base, mode);
                 CGRect current = currentFrame(base, mode);
-                if (mode >= 1 && mode <= 4) {
+                if ((mode >= 1 && mode <= 4) || mode == EagleIslandAuraSignature) {
                     NSCAssert(fabs(current.size.width - 134) < 0.0001 &&
                               fabs(current.size.height - 44.0) < 0.0001,
                               @"Applied silhouette matches the visible Gallery reference, not its padded canvas");
@@ -203,7 +221,7 @@ int main(void) { @autoreleasepool {
                     NSCAssert(selectedBorder(mode) == 5.8 && selectedHalo(mode) == 34, @"Other style preserved");
                 }
                 NSCAssert(eagle_island_uses_gallery_sized_aura(mode) ==
-                          (mode == 1 || mode == 2 || mode == 4), @"Glow/Pulse/Rainbow eligibility; legacy Tint preserved");
+                          (mode == 1 || mode == 2 || mode == 4 || mode == EagleIslandAuraSignature), @"New Eagle uses the approved Aura size; legacy Tint preserved");
                 cases++;
             }
         }

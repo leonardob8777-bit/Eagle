@@ -59,7 +59,7 @@ extension Host {
 
 @main struct Main {
     @MainActor static func main() {
-        let values = [Int.min, -1, 0, 1, 2, 3, 4, 8, 14, 36, Int.max]
+        let values = [Int.min, -1, 0, 1, 2, 3, 4, 8, 14, 36, 37, Int.max]
         var scenarios = 0, actions = 0, events = 0
         for island in values {
             for dock in values {
@@ -70,7 +70,7 @@ extension Host {
                             let b = OwnedHost(context: Context(island, dock, target, bits, behavior))
                             // Read, enumerate, normalize both, read again, set every style,
                             // then normalize twice with a feature-policy change in between.
-                            for operation in [0, 1, 2, 3, 4, 0, 1] + Array(5..<16) + [4, 4, 0, 1] {
+                            for operation in [0, 1, 2, 3, 4, 0, 1] + Array(5..<(5 + AuraStudioMode.allCases.count)) + [4, 4, 0, 1] {
                                 a.context.events = []; b.context.events = []
                                 let beforeIsland = b.context.island, beforeDock = b.context.dock
                                 let beforeTarget = b.context.target
@@ -84,8 +84,9 @@ extension Host {
                                         precondition(b.context.island == beforeIsland && b.context.dock == beforeDock)
                                     } else if operation >= 5 {
                                         let mode = AuraStudioMode.allCases[operation - 5]
-                                        let allowed = mode == .glow || (mode == .pulse && b.context.pulse) ||
-                                            (mode == .rainbow && beforeTarget == .island && b.context.rainbow)
+                                        let allowed = mode == .glow || (mode == .pulse && beforeTarget == .dock && b.context.pulse) ||
+                                            (mode == .rainbow && beforeTarget == .island && b.context.rainbow) ||
+                                            (mode == .eagle && beforeTarget == .island)
                                         precondition(writes.count == (allowed ? 1 : 0))
                                         precondition(beforeTarget == .island ? b.context.dock == beforeDock : b.context.island == beforeIsland)
                                     } else {

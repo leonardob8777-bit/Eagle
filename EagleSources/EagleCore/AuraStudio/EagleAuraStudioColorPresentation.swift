@@ -33,6 +33,7 @@ struct EagleAuraStudioColorPresentation<ColorValue> {
 
     func previewLightColor(for target: EagleAuraStudioTarget) -> ColorValue {
         let mode = mode(target)
+        if mode == .eagle { return makeRGB(1, 1, 1) }
         return mode.usesFixedPalette
             ? makeHSB(
                 spectrumHue(mode),

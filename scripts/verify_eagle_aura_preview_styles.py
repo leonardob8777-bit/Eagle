@@ -19,6 +19,16 @@ def originals():
     return [declaration(source, marker) for marker in MARKERS]
 
 
+def signature_originals():
+    """Explicit expected style changes; Rainbow remains byte-identical."""
+    ring, fill, island, animated = originals()
+    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle {\n            return AnyShapeStyle(LinearGradient(\n                colors: [.black, .white, .black],\n                startPoint: .leading,\n                endPoint: .trailing\n            ))\n        }\n        if mode == .rainbow {')
+    fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(LinearGradient(\n                colors: [.black, .white, .black],\n                startPoint: .leading,\n                endPoint: .trailing\n            ))\n        case .tint:')
+    fill = replace_once(fill, "case .glow, .pulse,", "case .pulse,")
+    island = replace_once(island, "        case .rainbow:", "        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .rainbow:")
+    return [ring, fill, island, animated]
+
+
 def inline_preview_styles(view):
     from verify_eagle_aura_button_styles import inline_button_styles
     view = inline_button_styles(view)
@@ -28,14 +38,14 @@ def inline_preview_styles(view):
 
 
 def expected_core():
-    source = "\n\n    ".join(originals())
+    source = "\n\n    ".join(signature_originals())
     for before, after, count in [
         ("private func ", "func ", 4),
         ("AuraStudioTarget", "EagleAuraStudioTarget", 1),
         ("AuraStudioMode", "EagleAuraStudioMode", 3),
         ("mode(for: target)", "mode(target)", 1),
         ("color(for: target)", "color(target)", 1),
-        ("color(for: .island)", "color(.island)", 1),
+        ("color(for: .island)", "color(.island)", 2),
         ("AnyShapeStyle(previewTintFillColor)", "AnyShapeStyle(tintFillColor())", 1),
     ]:
         assert source.count(before) == count, before
@@ -87,7 +97,7 @@ def main():
         raise AssertionError("Accepted mutation: " + before)
     print(f"PASS: four complete public style helpers, exact SwiftUI construction/bridges, full-screen reversal; {len(mutations)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_preview_styles.swift").read_text()
-    for name, members in [("PublicHost", originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
+    for name, members in [("PublicHost", signature_originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
         body = "\n".join(members).replace("private func ", "func ").replace("private var ", "var ")
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body + "\n}\n"
     # Only framework import is replaced. All owned/public style bodies compile

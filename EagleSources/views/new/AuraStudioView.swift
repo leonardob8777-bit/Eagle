@@ -90,6 +90,8 @@ struct AuraStudioView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
     private var access: EagleAuraStudioAccess { EagleAuraStudioAccess(manager: mgr) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var eaglePreviewVisible = false
     @Environment(\.colorScheme) private var colorScheme
 
     // Island and Dock intentionally own separate draft profiles. Reusing the
@@ -505,100 +507,130 @@ struct AuraStudioView: View {
                 GeometryReader { geometry in
                     let islandPreviewSize = EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: geometry.size.width)
                     let islandArtworkSize = EagleIslandArtworkGeometry.auraArtworkStageSize(availableWidth: geometry.size.width)
-                    // 60 fps while the preview animates: the turning ring stepped visibly at 30.
-                    TimelineView(.animation(
-                        minimumInterval: 1.0 / 60.0,
-                        paused: reduceMotion ||
-                            ![.pulse, .rainbow]
-                                .contains(selectedMode)
-                    )) { context in
-                        let now = context.date
-                        if selectedTarget == .island {
-                            let islandMode = mode(for: .island)
-                            // Every animated palette uses the same proven rotating
-                            // ring preview; only its restricted colors differ.
-                            let angle = islandMode.usesFixedPalette
-                                ? auraSpectrumPhase(at: now) * 360
-                                : 0
-                            let level = islandMode == .pulse ? auraPulseLevel(at: now) : 1
-                            let ring = islandRingStyle(for: islandMode, angle: angle)
-                            let fill = islandFillStyle(for: islandMode, angle: angle)
-
-                            if let photoAssetName = islandMode.photoAssetName {
-                                Image(photoAssetName)
+                    if selectedTarget == .island,
+                       let signatureAssetName = mode(for: .island).signatureAssetName {
+                        // Reuse the native black-and-white neon frames. This
+                        // clock runs only while this preview is visible/active.
+                        Group {
+                            if reduceMotion {
+                                Image(signatureAssetName)
                                     .resizable()
                                     .interpolation(.high)
-                                    .scaledToFill()
-                                    .frame(width: islandArtworkSize.width, height: islandArtworkSize.height)
-                                    .scaleEffect(EagleIslandArtworkGeometry.artworkScale)
+                            } else {
+                                TimelineView(.animation(
+                                    minimumInterval: 1.0 / EagleAuraStudioPreview.signatureFramesPerSecond,
+                                    paused: scenePhase != .active || !eaglePreviewVisible
+                                )) { context in
+                                    let frame = EagleAuraStudioPreview.signatureFrameIndex(at: context.date)
+                                    Image(EagleAuraStudioPreview.signatureAssetName(forFrame: frame))
+                                        .resizable()
+                                        .interpolation(.high)
+                                }
+                            }
+                        }
+                            .frame(width: islandPreviewSize.width, height: islandPreviewSize.height)
+                            .shadow(color: .white.opacity(0.45), radius: 18)
+                            .offset(x: GalleryPosition.component(islandPositionX),
+                                    y: GalleryPosition.component(islandPositionY))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .onAppear { eaglePreviewVisible = true }
+                            .onDisappear { eaglePreviewVisible = false }
+                    } else {
+                        // 60 fps while the preview animates: the turning ring stepped visibly at 30.
+                        TimelineView(.animation(
+                            minimumInterval: 1.0 / 60.0,
+                            paused: reduceMotion ||
+                                ![.pulse, .rainbow]
+                                    .contains(selectedMode)
+                        )) { context in
+                            let now = context.date
+                            if selectedTarget == .island {
+                                let islandMode = mode(for: .island)
+                                // Every animated palette uses the same proven rotating
+                                // ring preview; only its restricted colors differ.
+                                let angle = islandMode.usesFixedPalette
+                                    ? auraSpectrumPhase(at: now) * 360
+                                    : 0
+                                let level = islandMode == .pulse ? auraPulseLevel(at: now) : 1
+                                let ring = islandRingStyle(for: islandMode, angle: angle)
+                                let fill = islandFillStyle(for: islandMode, angle: angle)
+
+                                if let photoAssetName = islandMode.photoAssetName {
+                                    Image(photoAssetName)
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .scaledToFill()
+                                        .frame(width: islandArtworkSize.width, height: islandArtworkSize.height)
+                                        .scaleEffect(EagleIslandArtworkGeometry.artworkScale)
+                                        .offset(x: GalleryPosition.component(islandPositionX),
+                                                y: GalleryPosition.component(islandPositionY))
+                                } else {
+                                    ZStack {
+                                        Capsule()
+                                            .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewHaloWidth)
+                                            .blur(radius: EagleIslandArtworkGeometry.auraPreviewBlurRadius)
+                                            .opacity(0.48)
+                                        Capsule()
+                                            .fill(fill)
+                                        Capsule()
+                                            .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewStrokeWidth)
+                                        if islandMode == .tint || islandMode == .rainbow {
+                                            HStack(spacing: 6) {
+                                                Capsule()
+                                                    .fill(.black)
+                                                    .frame(width: 58, height: 17)
+                                                Circle()
+                                                    .fill(.black)
+                                                    .frame(width: 17, height: 17)
+                                            }
+                                            .offset(x: 4)
+                                        }
+                                    }
+                                    .frame(width: islandPreviewSize.width, height: islandPreviewSize.height)
+                                    .shadow(
+                                        color: islandMode == .rainbow
+                                            ? .clear
+                                            : previewLightColor,
+                                        radius: 18
+                                    )
+                                    .opacity(level)
                                     .offset(x: GalleryPosition.component(islandPositionX),
                                             y: GalleryPosition.component(islandPositionY))
+                                }
                             } else {
-                                ZStack {
-                                    Capsule()
-                                        .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewHaloWidth)
-                                        .blur(radius: EagleIslandArtworkGeometry.auraPreviewBlurRadius)
-                                        .opacity(0.48)
-                                    Capsule()
-                                        .fill(fill)
-                                    Capsule()
-                                        .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewStrokeWidth)
-                                    if islandMode.fillsIslandBackground {
-                                        HStack(spacing: 6) {
-                                            Capsule()
-                                                .fill(.black)
-                                                .frame(width: 58, height: 17)
-                                            Circle()
-                                                .fill(.black)
-                                                .frame(width: 17, height: 17)
-                                        }
-                                        .offset(x: 4)
-                                    }
-                                }
-                                .frame(width: islandPreviewSize.width, height: islandPreviewSize.height)
-                                .shadow(
-                                    color: islandMode == .rainbow
-                                        ? .clear
-                                        : previewLightColor,
-                                    radius: 18
-                                )
-                                .opacity(level)
-                                .offset(x: GalleryPosition.component(islandPositionX),
-                                        y: GalleryPosition.component(islandPositionY))
-                            }
-                        } else {
-                            let dockMode = mode(for: .dock)
-                            let hue = dockMode == .rainbow ? auraSpectrumPhase(at: now) : 0
-                            let level = dockMode == .pulse ? auraPulseLevel(at: now) : 1
+                                let dockMode = mode(for: .dock)
+                                let hue = dockMode == .rainbow ? auraSpectrumPhase(at: now) : 0
+                                let level = dockMode == .pulse ? auraPulseLevel(at: now) : 1
 
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .fill(Color.white.opacity(0.075))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                            .fill(previewLightColor.opacity(0.09))
-                                    }
-                                HStack(spacing: 13) {
-                                    ForEach(0..<4, id: \.self) { index in
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Color.white.opacity(0.82 - Double(index) * 0.08))
-                                            .frame(width: 40, height: 40)
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+                                        .fill(Color.white.opacity(0.075))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 21, style: .continuous)
+                                                .fill(previewLightColor.opacity(0.09))
+                                        }
+                                    HStack(spacing: 13) {
+                                        ForEach(0..<4, id: \.self) { index in
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color.white.opacity(0.82 - Double(index) * 0.08))
+                                                .frame(width: 40, height: 40)
+                                        }
                                     }
                                 }
+                                .frame(width: 286, height: 78)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+                                        .stroke(previewRingStyle(for: .dock), lineWidth: 3)
+                                }
+                                .shadow(color: previewLightColor.opacity(0.85), radius: 13)
+                                .hueRotation(.degrees(hue * 360))
+                                .opacity(level)
+                                .offset(x: GalleryPosition.component(dockPositionX),
+                                        y: GalleryPosition.component(dockPositionY))
                             }
-                            .frame(width: 286, height: 78)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .stroke(previewRingStyle(for: .dock), lineWidth: 3)
-                            }
-                            .shadow(color: previewLightColor.opacity(0.85), radius: 13)
-                            .hueRotation(.degrees(hue * 360))
-                            .opacity(level)
-                            .offset(x: GalleryPosition.component(dockPositionX),
-                                    y: GalleryPosition.component(dockPositionY))
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(height: 145)

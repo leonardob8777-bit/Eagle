@@ -75,6 +75,7 @@ def expected_core():
     assert draft.count("return Color(") == 2
     draft = draft.replace("return Color(", "return makeRGB(")
     light = replace_once(light, "mode(for: target)", "mode(target)")
+    light = replace_once(light, "        return mode.usesFixedPalette", "        if mode == .eagle { return makeRGB(1, 1, 1) }\n        return mode.usesFixedPalette")
     light = replace_once(light, "? Color(", "? makeHSB(")
     light = replace_once(light, "hue: previewSpectrumHue(for: mode)", "spectrumHue(mode)")
     light = replace_once(light, "saturation: 0.96", "0.96")
@@ -149,6 +150,8 @@ def main():
     fixture += "\nextension Host {\n" + "\n".join(fields) + "\n}\n"
     for name, members in [("PublicHost", originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
         body = "\n".join(members).replace("private func ", "func ").replace("private var ", "var ")
+        if name == "PublicHost":
+            body = replace_once(body, "        return mode.usesFixedPalette", "        if mode == .eagle { return Color(red: 1, green: 1, blue: 1) }\n        return mode.usesFixedPalette")
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body + "\n}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-color-presentation-") as temporary:
         source = Path(temporary) / "Fixture.swift"

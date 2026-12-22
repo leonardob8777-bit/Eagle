@@ -13,6 +13,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     case photoVortex = 12
     case photoBubblegum = 13
     case photoTraffic = 14
+    case eagle = 37
 
     var id: Int { rawValue }
 
@@ -20,6 +21,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         switch self {
         case .glow: return localizedText("Glow", "Brillo")
         case .pulse: return localizedText("Pulse", "Pulso")
+        case .eagle: return localizedText("Eagle", "Eagle")
         case .tint: return localizedText("Tint", "Color")
         case .rainbow: return localizedText("Rainbow", "Arcoíris")
         case .photo: return localizedText("Photo", "Foto")
@@ -36,8 +38,13 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         switch self {
         case .glow:
             return localizedText(
-                "Keeps the system-black center and adds a thick, bright outer light.",
-                "Mantiene el centro negro del sistema y añade una luz exterior gruesa e intensa."
+                "A steady aura in the color you choose.",
+                "Un aura constante en el color que elijas."
+            )
+        case .eagle:
+            return localizedText(
+                "An exclusive Eagle neon light travels around the filled Island in black and white.",
+                "Una luz neón exclusiva de Eagle recorre el contorno de la Isla rellena en blanco y negro."
             )
         case .pulse:
             return localizedText(
@@ -64,7 +71,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     }
 
     var usesFixedPalette: Bool {
-        self == .rainbow || isPhotoTexture
+        self == .rainbow || self == .eagle || isPhotoTexture
     }
 
     var isPhotoTexture: Bool {
@@ -85,7 +92,13 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         }
     }
 
+    /// Aura artwork has no transparent Gallery canvas padding. Keep it apart
+    /// from photo textures so the renderer preserves the approved capsule size.
+    var signatureAssetName: String? {
+        self == .eagle ? "EagleAuraSignature" : nil
+    }
+
     var fillsIslandBackground: Bool {
-        self == .tint || self == .rainbow
+        self == .glow || self == .tint || self == .rainbow || self == .eagle
     }
 }

@@ -16,6 +16,8 @@ extension EagleFeaturePolicy {
             return allows(target == .island ? .islandGlow : .dockGlow, channel: channel)
         case .pulse:
             return allows(.auraPulse, channel: channel)
+        case .eagle:
+            return target == .island && allows(.islandGlow, channel: channel)
         case .rainbow:
             return target == .island &&
                 allows(.auraRainbow, channel: channel)

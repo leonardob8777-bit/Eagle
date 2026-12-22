@@ -2,6 +2,27 @@ import Foundation
 
 /// Preview-only color and motion calculations; rendering, clock and color reads are supplied by the view.
 nonisolated enum EagleAuraStudioPreview {
+    static let signatureFrameCount = 48
+    static let signatureFramesPerSecond = 30.0
+
+    /// Matches Eagle's discrete native contents loop. The artwork never uses
+    /// the Rainbow hue clock; Reduce Motion selects its poster in the view.
+    static func signatureFrameIndex(at date: Date) -> Int {
+        let seconds = date.timeIntervalSinceReferenceDate
+        guard seconds.isFinite else { return 0 }
+        let duration = Double(signatureFrameCount) / signatureFramesPerSecond
+        let remainder = seconds.truncatingRemainder(dividingBy: duration)
+        let phase = remainder < 0 ? remainder + duration : remainder
+        return min(signatureFrameCount - 1, max(0, Int(floor(phase * signatureFramesPerSecond))))
+    }
+
+    static func signatureAssetName(forFrame frame: Int) -> String {
+        guard frame > 0 && frame < signatureFrameCount else {
+            return "EagleAuraSignature"
+        }
+        return "EagleAuraSignature" + (frame < 10 ? "0" : "") + String(frame)
+    }
+
     static func compactIslandSize(
         readLogicalWidth: () -> CGFloat,
         readCompactWidth: () -> CGFloat,
@@ -44,7 +65,7 @@ nonisolated enum EagleAuraStudioPreview {
         case .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:
             return 0.73
-        case .glow, .pulse, .tint:
+        case .glow, .pulse, .tint, .eagle:
             return 0
         }
     }

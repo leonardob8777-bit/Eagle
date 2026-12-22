@@ -14,7 +14,7 @@ VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 PREVIEW_BASELINE = "76e6417a883bdc69d86cb80ad68f04fd5c56f7b2"
-REVIEWED_GALLERY_PREVIEW_SHA256 = "35a1b0d4eb8a7796a7324e5a7503890087411640b1d2132d6618ac83af90bd2e"
+REVIEWED_GALLERY_PREVIEW_SHA256 = "0388c59036dd6c0002afd917b98ffa8dfd2d90b5926c013933e1d41abdb95faa"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 OLD_RESTORE_EN = "The original system appearance is restored."
 OLD_RESTORE_ES = "Se restauró la apariencia original del sistema."
@@ -136,7 +136,7 @@ def project_gallery_matched_preview(source, previous):
     marker = "private var previewCard: some View"
     current = declaration(source, marker)
     assert sha256(current.encode()).hexdigest() == REVIEWED_GALLERY_PREVIEW_SHA256, \
-        "Aura preview changed beyond the reviewed Gallery size/outline adjustment"
+        "Aura preview changed beyond the reviewed Gallery sizing, bounded Eagle neon frames and filled-Glow preview adjustment"
     return replace_once(source, current, declaration(previous, marker))
 
 
@@ -144,6 +144,10 @@ def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    # Reviewed preview lifecycle state only. No operation/access wiring is
+    # projected away; the neon verifier exercises visibility/Reduce Motion.
+    source = replace_once(source, "    @Environment(\\.scenePhase) private var scenePhase\n", "")
+    source = replace_once(source, "    @State private var eaglePreviewVisible = false\n", "")
     # The current capability note and Apply control share the per-surface
     # renderer/Prepare admission. Project only this exact new wiring away for
     # comparisons against the pinned public view; any drift still fails here.

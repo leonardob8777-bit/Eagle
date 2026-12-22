@@ -6,7 +6,7 @@ import tempfile
 
 from eagle_project_paths import app_source_path
 from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
-from verify_eagle_dock_apply_flow import declaration, replace_once
+from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")
@@ -39,13 +39,28 @@ def expected_core(public):
     assert source.count("LaraL10n.text(") == 16
     assert source.count("en: ") == 16 and source.count("es: ") == 16
     source = source.replace("LaraL10n.text(", "localizedText(").replace("en: ", "").replace("es: ", "")
-    return "import Foundation\n\n/// Shared Aura style metadata; policy, preferences, rendering and execution stay at the app boundary.\n" + source + "\n"
+    return signature_metadata_delta("import Foundation\n\n/// Shared Aura style metadata; policy, preferences, rendering and execution stay at the app boundary.\n" + source + "\n")
+
+
+def signature_metadata_delta(source):
+    """Approved metadata-only changes; every legacy ID/asset remains pinned."""
+    source = replace_once(source, "    case photoTraffic = 14", "    case photoTraffic = 14\n    case eagle = 37")
+    source = replace_once(source, '        case .pulse: return localizedText("Pulse", "Pulso")',
+                          '        case .pulse: return localizedText("Pulse", "Pulso")\n        case .eagle: return localizedText("Eagle", "Eagle")')
+    source = replace_once(source, '"Keeps the system-black center and adds a thick, bright outer light."',
+                          '"A steady aura in the color you choose."')
+    source = replace_once(source, '"Mantiene el centro negro del sistema y añade una luz exterior gruesa e intensa."',
+                          '"Un aura constante en el color que elijas."')
+    source = replace_once(source, '        case .pulse:\n', '        case .eagle:\n            return localizedText(\n                "An exclusive Eagle neon light travels around the filled Island in black and white.",\n                "Una luz neón exclusiva de Eagle recorre el contorno de la Isla rellena en blanco y negro."\n            )\n        case .pulse:\n')
+    source = replace_once(source, "self == .rainbow || isPhotoTexture", "self == .rainbow || self == .eagle || isPhotoTexture")
+    source = replace_once(source, "    var fillsIslandBackground: Bool {", '    var signatureAssetName: String? {\n        self == .eagle ? "EagleAuraSignature" : nil\n    }\n\n    var fillsIslandBackground: Bool {')
+    return replace_once(source, "self == .tint || self == .rainbow", "self == .glow || self == .tint || self == .rainbow || self == .eagle")
 
 
 def verify_texts(public, view, core):
     from verify_eagle_aura_mode_policy import inline_policy
     view = inline_policy(view)
-    assert core == expected_core(public), "Mode definition or localization changed"
+    assert compact(core) == compact(expected_core(public)), "Mode definition or localization changed"
     assert replace_once(view, BRIDGE, declaration(public, MARKER)) == public, \
         "Aura screen/policy/native behavior changed beyond exact metadata extraction"
 
@@ -57,12 +72,14 @@ def verify_sources(repo):
     verify_texts(public, view, core)
     mutations = [
         (1, "case rainbow = 4", "case rainbow = 5"),
+        (1, "case eagle = 37", "case eagle = 36"),
+        (1, 'localizedText("Eagle", "Eagle")', 'localizedText("Pulse", "Pulso")'),
         (1, "case photo = 8", "case photo = 7"),
         (1, "var id: Int { rawValue }", "var id: Int { 0 }"),
         (1, 'localizedText("Glow", "Brillo")', 'localizedText("Glow", "Glow")'),
         (1, '"PhotoAuraGalaxy"', '"PhotoAuraOther"'),
-        (1, "self == .rainbow || isPhotoTexture", "self == .rainbow"),
-        (1, "self == .tint || self == .rainbow", "self == .glow || self == .rainbow"),
+        (1, "self == .rainbow || self == .eagle || isPhotoTexture", "self == .rainbow"),
+        (1, "self == .glow || self == .tint || self == .rainbow || self == .eagle", "self == .tint || self == .rainbow"),
         (1, "default: return nil", 'default: return "PhotoAuraGalaxy"'),
         (1, "import Foundation", "import Foundation\nimport UIKit"),
         (0, '"eagle.auraStudio.island.mode"', '"eagle.auraStudio.island.modeV2"'),
@@ -77,7 +94,7 @@ def verify_sources(repo):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation: {before}")
-    print(f"PASS: whole public enum and whole-screen reversal; {len(mutations)} negative mutations rejected", flush=True)
+    print(f"PASS: legacy metadata with reviewed Eagle/filled-Glow delta and whole-screen reversal; {len(mutations)} negative mutations rejected", flush=True)
     return public
 
 
@@ -98,32 +115,37 @@ func check() -> Int {
     let ids = [1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14]
     let assets = ["PhotoAuraGalaxy", "PhotoAuraRainbow", "PhotoAuraInferno", "PhotoAuraSky",
                   "PhotoAuraVortex", "PhotoAuraBubblegum", "PhotoAuraTraffic"]
-    precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == ids)
+    precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == ids + [37])
     precondition(PublicMode.allCases.map(\.rawValue) == ids)
     var count = 0
     for raw in [Int.min, Int.max] + Array(-100...1000) {
         let old = PublicMode(rawValue: raw)
         let new = EagleAuraStudioMode(rawValue: raw)
+        if raw == 37 {
+            precondition(old == nil && new == .eagle)
+            count += 1
+            continue
+        }
         precondition((old == nil) == (new == nil))
         if let old, let new {
             precondition(old.id == new.id)
             precondition(old.usesFixedPalette == new.usesFixedPalette)
             precondition(old.isPhotoTexture == new.isPhotoTexture)
             precondition(old.photoAssetName == new.photoAssetName)
-            precondition(old.fillsIslandBackground == new.fillsIslandBackground)
+            precondition(raw == 1 ? new.fillsIslandBackground : old.fillsIslandBackground == new.fillsIslandBackground)
             precondition(new.isPhotoTexture == (8...14).contains(raw))
             precondition(new.usesFixedPalette == (raw == 4 || raw >= 8))
-            precondition(new.fillsIslandBackground == (raw == 3 || raw == 4))
+            precondition(new.fillsIslandBackground == (raw == 1 || raw == 3 || raw == 4))
             precondition(new.photoAssetName == ((8...14).contains(raw) ? assets[raw - 8] : nil))
             for spanish in [false, true, false] {
                 Language.$spanish.withValue(spanish) {
                     precondition(old.title == new.title)
-                    precondition(old.summary == new.summary)
+                    precondition(raw == 1 ? new.summary == (spanish ? "Un aura constante en el color que elijas." : "A steady aura in the color you choose.") : old.summary == new.summary)
                     var calls = 0
                     let title = new.title { en, es in calls += 1; return spanish ? es : en }
                     precondition(calls == 1 && title == old.title)
                     let summary = new.summary { en, es in calls += 1; return spanish ? es : en }
-                    precondition(calls == 2 && summary == old.summary)
+                    precondition(calls == 2 && summary == new.summary)
                 }
             }
         }
@@ -135,7 +157,7 @@ func check() -> Int {
     static func main() async {
         let direct = check()
         let detached = await Task.detached { check() }.value
-        print("PASS: \(direct) raw-value cases direct/\(detached) detached; all 11 styles, assets, palette/fill flags and 33 language transitions per run")
+        print("PASS: \(direct) raw-value cases direct/\(detached) detached; 11 legacy styles plus Eagle37, assets, deliberate filled-Glow flags and 33 language transitions per run")
     }
 }
 '''

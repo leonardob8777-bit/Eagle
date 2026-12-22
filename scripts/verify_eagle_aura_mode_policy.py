@@ -80,7 +80,11 @@ def expected_core():
             method = replace_once(method, "AuraStudioMode(rawValue:", "EagleAuraStudioMode(rawValue:")
             method = replace_once(method, "policyAllows(stored, for: target)", "allows(stored)")
         methods.append(method)
-    return "import Foundation\n@MainActor\nenum EagleAuraStudioModePolicy {\n" + "\n".join(methods) + "\n}\n"
+    source = "import Foundation\n@MainActor\nenum EagleAuraStudioModePolicy {\n" + "\n".join(methods) + "\n}\n"
+    source = replace_once(source, "return pulseAllowed()", "return !isIsland() && pulseAllowed()")
+    source = replace_once(source, "        case .rainbow:", "        case .eagle:\n            return isIsland()\n        case .rainbow:")
+    source = replace_once(source, "        return allows(stored) ? stored : .glow", "        if stored == .pulse && allows(.eagle) { return .eagle }\n        return allows(stored) ? stored : .glow")
+    return source
 
 
 def verify_texts(view, core):
@@ -97,7 +101,9 @@ def main():
     verify_texts(view, core)
     previous = public_file(PUBLIC_SCENE_FEATURES)
     scene_marker = "    /// Resolves a saved Scene Aura profile"
-    assert (repo / SCENE_FEATURES).read_text() == "import Foundation\n\nextension EagleFeaturePolicy {\n" + previous[previous.index(scene_marker):]
+    expected_scene = "import Foundation\n\nextension EagleFeaturePolicy {\n" + previous[previous.index(scene_marker):]
+    expected_scene = replace_once(expected_scene, "        case .rainbow:", "        case .eagle:\n            return target == .island && allows(.islandGlow, channel: channel)\n        case .rainbow:")
+    assert (repo / SCENE_FEATURES).read_text() == expected_scene
     current = (repo / FEATURES).read_text()
     shared = current[:current.index("\n\n    static func lostFeatures(")]
     expected = previous[:previous.index(scene_marker)].rstrip()
@@ -109,7 +115,8 @@ def main():
         (0, "allows: { policyAllows($0, for: target) }", "allows: { _ in true }"),
         (0, '"eagle.auraStudio.island.mode"', '"eagle.auraStudio.island.modeV2"'),
         (1, "return isIsland() && rainbowAllowed()", "return rainbowAllowed() && isIsland()"),
-        (1, "return pulseAllowed()", "return true"),
+        (1, "return !isIsland() && pulseAllowed()", "return pulseAllowed()"),
+        (1, "case .eagle:\n            return isIsland()", "case .eagle:\n            return true"),
         (1, "?? .glow", "?? .rainbow"),
         (1, "return allows(stored) ? stored : .glow", "return stored"),
         (1, "case .glow:\n            return true", "case .glow:\n            return pulseAllowed()"),
@@ -123,9 +130,11 @@ def main():
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation: {before}")
-    print(f"PASS: two complete public decisions, unchanged feature policy, full screen reversal; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: legacy policy preserved with Island-only Eagle, full screen reversal; {len(cases)} rejected mutations", flush=True)
     hosts = []
-    for name, methods in (("PublicHost", originals()), ("OwnedHost", BRIDGES)):
+    legacy_methods = originals()
+    legacy_methods[0] = replace_once(legacy_methods[0], "        case .rainbow:", "        case .eagle: return false\n        case .rainbow:")
+    for name, methods in (("PublicHost", legacy_methods), ("OwnedHost", BRIDGES)):
         hosts.append("@MainActor final class " + name + ": Host {\n"
                      "override func test(_ raw: Int, _ target: AuraStudioTarget) -> Int { normalizedMode(rawValue: raw, for: target).rawValue }\n"
                      "override func eligible(_ mode: AuraStudioMode, _ target: AuraStudioTarget) -> Bool { policyAllows(mode, for: target) }\n"

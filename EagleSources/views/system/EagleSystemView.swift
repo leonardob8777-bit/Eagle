@@ -1240,6 +1240,7 @@ extension EagleSceneAuraMode {
         switch self {
         case .glow: return EagleLocalization.text(en: "Glow", es: "Brillo")
         case .pulse: return EagleLocalization.text(en: "Pulse", es: "Pulso")
+        case .eagle: return EagleLocalization.text(en: "Eagle", es: "Eagle")
         case .tint: return EagleLocalization.text(en: "Tint", es: "Color")
         case .rainbow: return EagleLocalization.text(en: "Rainbow", es: "Arcoíris")
         }
@@ -3857,7 +3858,8 @@ private struct EagleSceneEditorView: View {
 
     private var islandAuraModes: [EagleSceneAuraMode] {
         EagleSceneAuraMode.allCases.filter {
-            EagleFeaturePolicy.allowsSceneAura($0, target: .island, channel: channel)
+            $0 != .pulse &&
+                EagleFeaturePolicy.allowsSceneAura($0, target: .island, channel: channel)
         }
     }
 

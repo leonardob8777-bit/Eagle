@@ -5,6 +5,7 @@ enum EagleSceneAuraMode: Int, Codable, CaseIterable, Hashable, Identifiable {
     case pulse = 2
     case tint = 3
     case rainbow = 4
+    case eagle = 37
 
     var id: Int { rawValue }
 }

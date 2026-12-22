@@ -58,14 +58,23 @@ def expected_core():
     hue = replace_once(hue, "auraSpectrumPhase(at: Date())", "spectrumPhase(at: now())")
     phase = replace_once(phase, "private func auraSpectrumPhase", "static func spectrumPhase")
     pulse = replace_once(pulse, "private func auraPulseLevel", "static func pulseLevel")
+    hue = replace_once(hue, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle:")
     return PREFIX + "    " + expected_method() + "\n\n" + "\n\n".join([tint, hue, phase, pulse]) + "\n}\n"
+
+def project_neon_helpers(core):
+    """The new frame selector is executed independently; old maths stay pinned."""
+    core = replace_once(core, "    static let signatureFrameCount = 48\n", "")
+    core = replace_once(core, "    static let signatureFramesPerSecond = 30.0\n", "")
+    for marker in ("static func signatureFrameIndex(", "static func signatureAssetName("):
+        core = replace_once(core, declaration(core, marker), "")
+    return core
 
 def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy
     from verify_eagle_aura_mode import BRIDGE, MARKER
     restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(), MARKER))
     assert restored == public_file(), "Preview renderer, native geometry or unrelated screen changed"
-    assert compact(core) == compact(expected_core()), "Preview calculation or lazy reads changed"
+    assert compact(project_neon_helpers(core)) == compact(expected_core()), "Preview calculation or lazy reads changed"
 
 def main():
     repo = Path(__file__).resolve().parents[1]
@@ -104,6 +113,8 @@ def main():
     fixture = (repo / "scripts/verify_eagle_aura_preview.swift").read_text()
     for name, methods in [("PublicHost", originals()), ("OwnedHost", BRIDGES)]:
         body = "\n".join(methods).replace("private ", "").replace("Date()", "fixtureNow()")
+        if name == "PublicHost":
+            body = replace_once(body, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle:")
         fixture += f"\n@MainActor struct {name}: PreviewHost {{\nlet context: Context\n{body}\n}}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-preview-") as temporary:
         source = Path(temporary) / "Fixture.swift"
