@@ -154,11 +154,21 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
         _ = try EagleMigrationArchive.write(
             snapshot: snapshot, sourceIdentifier: bundleIdentifier, sourceHome: home.path, to: destination
         )
+        // The codec published a new destination exclusively. Keep its local
+        // receipt so a late source mutation cannot strand a private package
+        // that the export UI never received. Replacements remain untouched.
+        guard let packageIdentity = EagleOwnedFileIdentity(regularFileAt: destination) else {
+            throw Failure.unavailable
+        }
+        var exportComplete = false
+        defer { if !exportComplete { packageIdentity.removeIfOwned(at: destination) } }
+        try checkpoint("afterArchivePublished")
         // Catch a late writer before publishing success. Never remove an older
         // archive: the UI supplies a new owned destination for every attempt.
         guard try inventory() == before,
               NSDictionary(dictionary: defaults.persistentDomain(forName: domainName) ?? [:])
                 .isEqual(to: originalDomain) else { throw Failure.changedDuringExport }
+        exportComplete = true
         return Summary(fileCount: before.values.filter { $0.digest != nil }.count, byteCount: total)
     }
 
@@ -245,7 +255,7 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
             try atomicWrite(Data("EagleIdentity/1\n".utf8), to: stateURL)
             // The previous roots and preferences remain in this private
             // transaction directory. Only the journal pointer is retired.
-            try? fm.removeItem(at: journalURL)
+            try retireJournal()
             return committedSummary ?? Summary(fileCount: 0, byteCount: 0)
         } catch {
             // The atomic rename can succeed before a later fsync reports an
@@ -275,6 +285,14 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
               journal.transaction.hasPrefix("Import-"),
               UUID(uuidString: String(journal.transaction.dropFirst(7))) != nil,
               journal.roots.map(\.path) == Self.roots else { throw Failure.needsRecovery }
+        // SetupComplete was durably published before the app could open.
+        // A residual journal is bookkeeping, not permission to overwrite
+        // preferences the user may have changed since that first launch.
+        if setupComplete {
+            guard journal.committed else { throw Failure.needsRecovery }
+            try retireJournal()
+            return
+        }
         let work = workspace.appendingPathComponent(journal.transaction, isDirectory: true)
         guard try directoryIdentityIfPresent(work) != nil else { throw Failure.needsRecovery }
         if journal.committed {
@@ -290,7 +308,7 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
             guard defaults.synchronize(), NSDictionary(dictionary: defaults.persistentDomain(forName: domainName) ?? [:])
                 .isEqual(to: domain) else { throw Failure.needsRecovery }
             try atomicWrite(Data("EagleIdentity/1\n".utf8), to: stateURL)
-            try? fm.removeItem(at: journalURL)
+            try retireJournal()
             return
         }
         for receipt in journal.roots.reversed() {
@@ -335,6 +353,12 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
 
     private func writeJournal(_ journal: Journal) throws {
         try atomicWrite(try JSONEncoder().encode(journal), to: journalURL)
+    }
+
+    private func retireJournal() throws {
+        if entryExists(journalURL) { try fm.removeItem(at: journalURL) }
+        guard !entryExists(journalURL) else { throw Failure.needsRecovery }
+        try syncDirectory(workspace)
     }
 
     private func ensureWorkspace() throws {

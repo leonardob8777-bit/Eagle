@@ -98,9 +98,16 @@ enum MigrationTransactionChecks {
         let suite = "eagle.transfer.normal." + UUID().uuidString
         let preferences = UserDefaults(suiteName: suite)!
         defer { preferences.removePersistentDomain(forName: suite) }
+        let savedJournal = base.appendingPathComponent("CommittedJournal.json")
+        let journalURL = target.appendingPathComponent(".EagleIdentityMigration/ImportJournal.json")
         let importer = EagleIdentityMigrationService(
             home: target, bundleIdentifier: EagleIdentityMigrationService.newIdentifier,
-            defaults: preferences, domainName: suite
+            defaults: preferences, domainName: suite,
+            checkpoint: { phase in
+                if phase == "committed" {
+                    try Data(contentsOf: journalURL).write(to: savedJournal)
+                }
+            }
         )
         let imported = try importer.importPackage(from: package)
         precondition(imported.fileCount >= summary.fileCount && importer.setupComplete)
@@ -111,6 +118,33 @@ enum MigrationTransactionChecks {
             _ = try importer.importPackage(from: package)
             preconditionFailure("A live profile was silently replaced")
         } catch EagleIdentityMigrationService.Failure.alreadyStarted { }
+
+        // A committed journal can remain if unlink failed, or reappear after
+        // a crash before its deletion became durable. SetupComplete is
+        // authoritative: never replay old imported preferences over a profile
+        // that the user has already started changing.
+        try Data(contentsOf: savedJournal).write(to: journalURL)
+        let afterImport: [String: Any] = [
+            "eagle.dockGallery.favoriteIDs": ["changed-after-import"],
+            "appearance": "light", "newPreference": true,
+        ]
+        preferences.setPersistentDomain(afterImport, forName: suite)
+        precondition(preferences.synchronize())
+        var staleUncommitted = try JSONSerialization.jsonObject(with: Data(contentsOf: savedJournal)) as! [String: Any]
+        staleUncommitted["committed"] = false
+        try JSONSerialization.data(withJSONObject: staleUncommitted).write(to: journalURL)
+        do {
+            try importer.recoverInterruptedImport()
+            preconditionFailure("An inconsistent journal was allowed to roll back a completed profile")
+        } catch EagleIdentityMigrationService.Failure.needsRecovery { }
+        precondition(NSDictionary(dictionary: preferences.persistentDomain(forName: suite) ?? [:])
+            .isEqual(to: afterImport), "An inconsistent journal changed post-import preferences")
+        try Data(contentsOf: savedJournal).write(to: journalURL)
+        try importer.recoverInterruptedImport()
+        precondition(NSDictionary(dictionary: preferences.persistentDomain(forName: suite) ?? [:])
+            .isEqual(to: afterImport), "A residual committed journal overwrote post-import preferences")
+        precondition(!fm.fileExists(atPath: journalURL.path))
+        try importer.recoverInterruptedImport()
 
         let changing = EagleIdentityMigrationService(
             home: source, bundleIdentifier: EagleIdentityMigrationService.legacyIdentifier,
@@ -127,7 +161,38 @@ enum MigrationTransactionChecks {
         } catch EagleIdentityMigrationService.Failure.changedDuringExport { }
         let sourceAfter = try Data(contentsOf: source.appendingPathComponent("Documents/original.bin"))
         precondition(sourceAfter == originalBytes, "Export changed the old installation's original")
-        print("PASS: transfer, original bytes, preferences, hidden markers, seven real crash boundaries, rollback, retained prior data and late export mutation")
+
+        for replacement in [false, true] {
+            let name = replacement ? "ReplacedAfterPublish" : "ChangedAfterPublish"
+            let destination = base.appendingPathComponent(name + ".eaglemigration")
+            let retainedPackage = base.appendingPathComponent(name + "-retained.eaglemigration")
+            let replacementBytes = Data("different file at the same path".utf8)
+            let lateChanging = EagleIdentityMigrationService(
+                home: source, bundleIdentifier: EagleIdentityMigrationService.legacyIdentifier,
+                defaults: sourceDefaults, domainName: sourceSuite,
+                checkpoint: { phase in
+                    if phase == "afterArchivePublished" {
+                        if replacement {
+                            try FileManager.default.moveItem(at: destination, to: retainedPackage)
+                            try replacementBytes.write(to: destination, options: .withoutOverwriting)
+                        }
+                        try Data(name.utf8).write(to: source.appendingPathComponent("Documents/source.txt"))
+                    }
+                }
+            )
+            do {
+                _ = try lateChanging.exportPackage(to: destination)
+                preconditionFailure("A late-changing source was announced as exported")
+            } catch EagleIdentityMigrationService.Failure.changedDuringExport { }
+            if replacement {
+                let bytes = try Data(contentsOf: destination)
+                precondition(bytes == replacementBytes, "Failure cleanup removed a substituted file")
+                precondition(fm.fileExists(atPath: retainedPackage.path))
+            } else {
+                precondition(!fm.fileExists(atPath: destination.path), "Failure left a private exported package behind")
+            }
+        }
+        print("PASS: transfer, original bytes, preferences, hidden markers, seven real crash boundaries, rollback, residual journal protection, retained prior data and late export cleanup")
     }
 
     static func child() throws {
