@@ -1,0 +1,489 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"objects" = {
+		"152DCBB415B5E7652110C912" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "EagleMigrationBridgeApp.swift";
+			"sourceTree" = "<group>";
+		};
+		"F2A82601A66AE23D238861FF" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "152DCBB415B5E7652110C912";
+		};
+		"E4562CEAD5947AF5629361D2" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/views/migration/EagleDataTransferView.swift";
+			"sourceTree" = "<group>";
+		};
+		"A768A9D859E02EE47D107325" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E4562CEAD5947AF5629361D2";
+		};
+		"584BE648F024B5B7E9789387" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/EagleCore/Migration/EagleMigrationArchive.swift";
+			"sourceTree" = "<group>";
+		};
+		"CF6FF873B03F58DB3974CE7E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "584BE648F024B5B7E9789387";
+		};
+		"EE48CE8AAFC492969353471A" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/EagleCore/Migration/EagleMigrationDataPolicy.swift";
+			"sourceTree" = "<group>";
+		};
+		"FDB0D3D3BD0A79BF3CA139B0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "EE48CE8AAFC492969353471A";
+		};
+		"85998E6B285B4F8E737E5FF6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/EagleCore/Migration/EagleIdentityMigrationService.swift";
+			"sourceTree" = "<group>";
+		};
+		"5217FD814B9883CCB1C9287F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "85998E6B285B4F8E737E5FF6";
+		};
+		"17A0291103BB0B10BED661C4" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/EagleCore/Archives/EagleZIPArchive.swift";
+			"sourceTree" = "<group>";
+		};
+		"24661C6B7E189BC0FB29BD9D" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "17A0291103BB0B10BED661C4";
+		};
+		"B037AC5F88D6E20208F0F296" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "../EagleSources/EagleCore/Networking/EagleBoundedDownloadedData.swift";
+			"sourceTree" = "<group>";
+		};
+		"7FEB45D97F1E5F0F1CC0F6F7" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B037AC5F88D6E20208F0F296";
+		};
+		"2DA84173C402880C386C50B3" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"F2A82601A66AE23D238861FF",
+				"A768A9D859E02EE47D107325",
+				"CF6FF873B03F58DB3974CE7E",
+				"FDB0D3D3BD0A79BF3CA139B0",
+				"5217FD814B9883CCB1C9287F",
+				"24661C6B7E189BC0FB29BD9D",
+				"7FEB45D97F1E5F0F1CC0F6F7",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"B35A22FE280D866D1D0C26B3" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_ChOma.md";
+			"sourceTree" = "<group>";
+		};
+		"EC0F39E3EF8BED10E15F4A7D" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B35A22FE280D866D1D0C26B3";
+		};
+		"3E50B2757F7A6401CA794FDC" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_Eagle_AGPL3.txt";
+			"sourceTree" = "<group>";
+		};
+		"9DD5D4B56DF178C760112D37" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "3E50B2757F7A6401CA794FDC";
+		};
+		"7C8BCFC9B86DD479768308CD" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_Eagle_Font_Fira.txt";
+			"sourceTree" = "<group>";
+		};
+		"F9F745874B13B35F26979D4C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "7C8BCFC9B86DD479768308CD";
+		};
+		"4E3CA39B7FA3963254C0B909" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_Eagle_Font_Go.txt";
+			"sourceTree" = "<group>";
+		};
+		"9AAEC77A6FFB9E8DB47B7AAB" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "4E3CA39B7FA3963254C0B909";
+		};
+		"C477076C718F9C3AD41EE7C7" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_Kamui.txt";
+			"sourceTree" = "<group>";
+		};
+		"91D19C504399CE6C8B184BA9" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C477076C718F9C3AD41EE7C7";
+		};
+		"589A0326803C5652A9CEFB74" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_RootHideManagerApp.md";
+			"sourceTree" = "<group>";
+		};
+		"0EDF7A7F9242BCF509F632A5" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "589A0326803C5652A9CEFB74";
+		};
+		"5D21029113332BA156D454EC" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_XPF.md";
+			"sourceTree" = "<group>";
+		};
+		"67285DE671B9FE923B11C89F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5D21029113332BA156D454EC";
+		};
+		"E10E5FE6F54AEDA2C1B8A3E9" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_hotd0g_GPL3.txt";
+			"sourceTree" = "<group>";
+		};
+		"7356A41303B7ADBF34C7A48C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E10E5FE6F54AEDA2C1B8A3E9";
+		};
+		"104A2C8C6C616AEB65990968" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_libgrabkernel2.md";
+			"sourceTree" = "<group>";
+		};
+		"FA20858CFB052ED06820B4F8" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "104A2C8C6C616AEB65990968";
+		};
+		"7C39B52EF44DD4E438534FB6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/LICENSE_worse_query_GPL3.txt";
+			"sourceTree" = "<group>";
+		};
+		"BBD5789404235AD79A449954" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "7C39B52EF44DD4E438534FB6";
+		};
+		"EC5DD5FE55852C86DACA5D94" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_Cyanide_OTA.md";
+			"sourceTree" = "<group>";
+		};
+		"D89701D0AB2FD6808BB78E14" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "EC5DD5FE55852C86DACA5D94";
+		};
+		"F0A39AF7701F31D4AC56F579" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_Dynamic_Notifications.txt";
+			"sourceTree" = "<group>";
+		};
+		"4F4A30E5AB91389951D225CD" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "F0A39AF7701F31D4AC56F579";
+		};
+		"B4B3B42B1F057A7FA698F660" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_Kamui.md";
+			"sourceTree" = "<group>";
+		};
+		"2C77184E0A076865BA2E8C1F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B4B3B42B1F057A7FA698F660";
+		};
+		"DEE23DEC0D191F76314527EF" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_Pocket_Poster.md";
+			"sourceTree" = "<group>";
+		};
+		"22665BEAA9A087230351198A" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "DEE23DEC0D191F76314527EF";
+		};
+		"E8E14EEA9C113BEB218E8544" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_hotd0g.md";
+			"sourceTree" = "<group>";
+		};
+		"FEEC40F6D89080CB3C209382" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E8E14EEA9C113BEB218E8544";
+		};
+		"000CA4B8EFC0474A8AFC6C60" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../EagleSources/licenses/NOTICE_worse_query.md";
+			"sourceTree" = "<group>";
+		};
+		"78466242495F8EA43F6117B3" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "000CA4B8EFC0474A8AFC6C60";
+		};
+		"B7E27E7C9FAFE71E42C5D916" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"EC0F39E3EF8BED10E15F4A7D",
+				"9DD5D4B56DF178C760112D37",
+				"F9F745874B13B35F26979D4C",
+				"9AAEC77A6FFB9E8DB47B7AAB",
+				"91D19C504399CE6C8B184BA9",
+				"0EDF7A7F9242BCF509F632A5",
+				"67285DE671B9FE923B11C89F",
+				"7356A41303B7ADBF34C7A48C",
+				"FA20858CFB052ED06820B4F8",
+				"BBD5789404235AD79A449954",
+				"D89701D0AB2FD6808BB78E14",
+				"4F4A30E5AB91389951D225CD",
+				"2C77184E0A076865BA2E8C1F",
+				"22665BEAA9A087230351198A",
+				"FEEC40F6D89080CB3C209382",
+				"78466242495F8EA43F6117B3",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A62899CBDAD59886442AFF1C" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.text-based-dylib-definition";
+			"path" = "usr/lib/libz.tbd";
+			"sourceTree" = "SDKROOT";
+		};
+		"A67311CA60DCB7E9EED03635" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A62899CBDAD59886442AFF1C";
+		};
+		"A37E5CEE2E01B67D91A1837C" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"A67311CA60DCB7E9EED03635",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"5E82ECEF297281D048D5E95D" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "EagleTransfer.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"8ADA0EF98475602DE5D59979" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"5E82ECEF297281D048D5E95D",
+			);
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"70D0EBB1B99CBF22C46D8E62" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"152DCBB415B5E7652110C912",
+				"E4562CEAD5947AF5629361D2",
+				"584BE648F024B5B7E9789387",
+				"EE48CE8AAFC492969353471A",
+				"85998E6B285B4F8E737E5FF6",
+				"17A0291103BB0B10BED661C4",
+				"B037AC5F88D6E20208F0F296",
+				"B35A22FE280D866D1D0C26B3",
+				"3E50B2757F7A6401CA794FDC",
+				"7C8BCFC9B86DD479768308CD",
+				"4E3CA39B7FA3963254C0B909",
+				"C477076C718F9C3AD41EE7C7",
+				"589A0326803C5652A9CEFB74",
+				"5D21029113332BA156D454EC",
+				"E10E5FE6F54AEDA2C1B8A3E9",
+				"104A2C8C6C616AEB65990968",
+				"7C39B52EF44DD4E438534FB6",
+				"EC5DD5FE55852C86DACA5D94",
+				"F0A39AF7701F31D4AC56F579",
+				"B4B3B42B1F057A7FA698F660",
+				"DEE23DEC0D191F76314527EF",
+				"E8E14EEA9C113BEB218E8544",
+				"000CA4B8EFC0474A8AFC6C60",
+				"A62899CBDAD59886442AFF1C",
+				"8ADA0EF98475602DE5D59979",
+			);
+			"sourceTree" = "<group>";
+		};
+		"9DE573C40A031D72640E0971" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "16.0";
+				"SWIFT_VERSION" = "5.0";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+			};
+		};
+		"106F43CF327C4D4BA23CD66D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "105";
+				"DEVELOPMENT_TEAM" = "8S6AXDM4LP";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"ENABLE_DEBUG_DYLIB" = "NO";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Eagle Transfer";
+				"INFOPLIST_KEY_CFBundleName" = "Eagle Transfer";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIFileSharingEnabled" = "YES";
+				"INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "16.0";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"MARKETING_VERSION" = "1.0.8";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.leonardobaptiste.laracustom";
+				"PRODUCT_NAME" = "EagleTransfer";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+			};
+		};
+		"0030E50EF1DF559488EB3E61" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "16.0";
+				"SWIFT_VERSION" = "5.0";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+			};
+		};
+		"65CB36093926C25C58F449AF" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "105";
+				"DEVELOPMENT_TEAM" = "8S6AXDM4LP";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"ENABLE_DEBUG_DYLIB" = "NO";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Eagle Transfer";
+				"INFOPLIST_KEY_CFBundleName" = "Eagle Transfer";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIFileSharingEnabled" = "YES";
+				"INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "16.0";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"MARKETING_VERSION" = "1.0.8";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.leonardobaptiste.laracustom";
+				"PRODUCT_NAME" = "EagleTransfer";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+			};
+		};
+		"D930396DBAF6C800E3AF26C7" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"9DE573C40A031D72640E0971",
+				"0030E50EF1DF559488EB3E61",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"6DB4633541AE3AB4F6F7B7BD" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"106F43CF327C4D4BA23CD66D",
+				"65CB36093926C25C58F449AF",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"BF70553571D655CD4A483D3B" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "6DB4633541AE3AB4F6F7B7BD";
+			"buildPhases" = (
+				"2DA84173C402880C386C50B3",
+				"B7E27E7C9FAFE71E42C5D916",
+				"A37E5CEE2E01B67D91A1837C",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+			);
+			"name" = "EagleTransfer";
+			"productName" = "EagleTransfer";
+			"productReference" = "5E82ECEF297281D048D5E95D";
+			"productType" = "com.apple.product-type.application";
+		};
+		"24EF66A7E563B3C1597179D4" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "YES";
+				"LastUpgradeCheck" = "2630";
+			};
+			"buildConfigurationList" = "D930396DBAF6C800E3AF26C7";
+			"compatibilityVersion" = "Xcode 16.0";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = (
+				"en",
+				"es",
+				"Base",
+			);
+			"mainGroup" = "70D0EBB1B99CBF22C46D8E62";
+			"productRefGroup" = "8ADA0EF98475602DE5D59979";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (
+				"BF70553571D655CD4A483D3B",
+			);
+		};
+	};
+	"rootObject" = "24EF66A7E563B3C1597179D4";
+}

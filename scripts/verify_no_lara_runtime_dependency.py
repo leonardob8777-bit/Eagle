@@ -12,12 +12,15 @@ import plistlib
 import re
 import stat
 import subprocess
+from eagle_bundle_identity import (
+    BRIDGE_PROJECT, CURRENT_BUNDLE_ID, LEGACY_BUNDLE_ID,
+    application_configurations, expected_executable,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "EagleSources"
 PROJECT = ROOT / "Eagle.xcodeproj/project.pbxproj"
-EXISTING_BUNDLE_ID = "com.leonardobaptiste.laracustom"
 SOURCE_SUFFIXES = {".swift", ".m", ".mm", ".h", ".c", ".cc", ".cpp", ".cxx"}
 OLD_MANAGER = re.compile(r"\b(?:laramgr|LaraL10n|LaraApp)\b")
 LARA_IMPORT = re.compile(r"(?:^\s*import\s+|^\s*@import\s+|#\s*(?:import|include)\s*[<\"])(?:lara|Lara)(?:[./>\";\s]|$)", re.M)
@@ -86,19 +89,25 @@ def verify_project() -> None:
     project = PROJECT.read_text()
     assert "liblara" not in project.lower(), "Xcode links or embeds a Lara library"
     assert "lara/" not in project.lower(), "Xcode references the Lara source tree"
-    assert project.count(f"PRODUCT_BUNDLE_IDENTIFIER = {EXISTING_BUNDLE_ID};") == 2, \
-        "Bundle identity changed; existing users would lose the normal upgrade path"
+    for relative, identifier, product in (
+        ("Eagle.xcodeproj/project.pbxproj", CURRENT_BUNDLE_ID, "Eagle"),
+        (BRIDGE_PROJECT, LEGACY_BUNDLE_ID, "EagleTransfer"),
+    ):
+        configurations = application_configurations(ROOT / relative)
+        assert set(configurations) == {"Debug", "Release"}, "Unexpected identity configuration"
+        for settings in configurations.values():
+            assert settings["PRODUCT_BUNDLE_IDENTIFIER"] == identifier, \
+                f"Identity does not match the main/transfer role: {relative}"
+            assert settings["PRODUCT_NAME"] == product, "Unexpected application executable"
     for source in (ROOT / "source.json", ROOT / "source_nightly.json"):
-        assert EXISTING_BUNDLE_ID in source.read_text(), f"Distribution identity drift: {source}"
+        assert LEGACY_BUNDLE_ID in source.read_text(), f"Historical distribution identity drift: {source}"
 
 
 def verify_app(app: Path) -> None:
     assert app.is_dir() and not app.is_symlink(), f"Built app missing or linked: {app}"
     binaries = list(bundled_macho_files(app))
     info = plistlib.loads((app / "Info.plist").read_bytes())
-    assert info.get("CFBundleIdentifier") == EXISTING_BUNDLE_ID, \
-        "Built app has a different bundle identity"
-    main = app / "Eagle"
+    main = app / expected_executable(info)
     assert main.is_file() and not main.is_symlink(), f"Missing expected binary: {main}"
     assert main in binaries, f"Expected Mach-O executable missing: {main}"
     for binary in binaries:
@@ -120,7 +129,7 @@ def main() -> None:
     verify_project()
     if args.app:
         verify_app(args.app)
-    print("PASS: no executable Lara component; legacy data paths and upgrade identity retained")
+    print("PASS: no executable Lara component; main and local-transfer identities are explicit")
 
 
 if __name__ == "__main__":

@@ -656,6 +656,7 @@ nonisolated enum EagleChineseText {
         "Dynamic Island neon, rainbow, and glow.": "灵动岛霓虹、彩虹与光晕。",
         "Eagle Depth was added with separate background and floating-subject layers": "已添加 Eagle 深度，背景与悬浮主体分层显示",
         "Eagle background": "Eagle 背景",
+        "Transfer Eagle data": "迁移 Eagle 数据",
         "Eagle change": "Eagle 更改",
         "Eagle changes only battery views already exposed by SpringBoard on iOS 17 or 18. Some third-party apps redraw their own status bar, and a respring or recreated system view may end the effect.": "Eagle 只会更改 iOS 17 或 18 上 SpringBoard 已公开的电池视图。部分第三方应用会自行绘制状态栏，注销或系统视图重建可能会结束此效果。",
         "Eagle connected to SpringBoard but did not receive a live session.": "Eagle 已连接 SpringBoard，但未获得实时会话。",

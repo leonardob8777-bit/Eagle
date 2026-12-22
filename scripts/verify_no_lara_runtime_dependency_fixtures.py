@@ -21,7 +21,8 @@ class PackagedLaraGuardTests(unittest.TestCase):
         self.app = self.root / "Eagle.app"
         self.app.mkdir()
         (self.app / "Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleIdentifier": guard.EXISTING_BUNDLE_ID,
+            "CFBundleIdentifier": guard.CURRENT_BUNDLE_ID,
+            "CFBundleExecutable": "Eagle",
         }))
         self.binary("Eagle")
 
@@ -111,6 +112,29 @@ class PackagedLaraGuardTests(unittest.TestCase):
     def test_main_executable_must_be_macho(self):
         (self.app / "Eagle").write_bytes(b"ordinary asset")
         with self.assertRaisesRegex(AssertionError, "Expected Mach-O executable missing"):
+            self.check_with_loads()
+
+    def test_legacy_identity_requires_transfer_executable(self):
+        (self.app / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": guard.LEGACY_BUNDLE_ID,
+            "CFBundleExecutable": "Eagle",
+        }))
+        with self.assertRaisesRegex(AssertionError, "main/transfer role"):
+            self.check_with_loads()
+
+    def test_accepts_export_only_bridge_identity(self):
+        (self.app / "Eagle").rename(self.app / "EagleTransfer")
+        (self.app / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": guard.LEGACY_BUNDLE_ID,
+            "CFBundleExecutable": "EagleTransfer",
+        }))
+        self.assertEqual(self.check_with_loads(), {"EagleTransfer"})
+
+    def test_rejects_unrelated_bundle_identity(self):
+        (self.app / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": "org.example.unrelated", "CFBundleExecutable": "Eagle",
+        }))
+        with self.assertRaisesRegex(AssertionError, "Unexpected application bundle identity"):
             self.check_with_loads()
 
 

@@ -203,6 +203,9 @@ struct SettingsView: View {
         }
 
         Section {
+            NavigationLink(destination: EagleDataTransferView(mode: .export)) {
+                SettingsRowLabel(EagleLocalization.text(en: "Transfer Eagle data", es: "Trasladar datos de Eagle"), systemImage: "arrow.triangle.2.circlepath")
+            }
             NavigationLink(destination: EagleCompatibilityCenterView()) {
                 SettingsRowLabel(EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"), systemImage: "checkmark.shield.fill")
             }

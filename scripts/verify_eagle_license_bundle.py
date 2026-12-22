@@ -4,6 +4,7 @@
 import argparse
 from pathlib import Path
 import plistlib
+from eagle_bundle_identity import expected_executable
 
 
 root = Path(__file__).resolve().parents[1]
@@ -21,9 +22,7 @@ if args.app is not None:
     app = args.app.resolve(strict=True)
     with (app / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
-    assert info["CFBundleIdentifier"] == "com.leonardobaptiste.laracustom", \
-        "Update bundle identifier changed"
-    assert info["CFBundleExecutable"] == "Eagle", "Unexpected app executable"
+    expected_executable(info)
 
     resources = sorted(path for path in licenses.iterdir()
                        if path.is_file() and path.suffix in {".txt", ".md"})

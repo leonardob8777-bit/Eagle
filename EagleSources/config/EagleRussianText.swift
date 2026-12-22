@@ -634,6 +634,7 @@ nonisolated enum EagleRussianText {
         "Dynamic Island neon, rainbow, and glow.": "Неон, радуга и свечение для Dynamic Island.",
         "Eagle Depth was added with separate background and floating-subject layers": "Eagle Depth добавлен с отдельными слоями фона и парящего объекта",
         "Eagle background": "Фон Eagle",
+        "Transfer Eagle data": "Перенести данные Eagle",
         "Eagle change": "Изменение Eagle",
         "Eagle changes only battery views already exposed by SpringBoard on iOS 17 or 18. Some third-party apps redraw their own status bar, and a respring or recreated system view may end the effect.": "Eagle меняет только виды батареи, которые SpringBoard уже показывает в iOS 17 или 18. Некоторые сторонние приложения рисуют свою строку состояния, а респринг или пересоздание системного вида может отменить эффект.",
         "Eagle connected to SpringBoard but did not receive a live session.": "Eagle подключился к SpringBoard, но не получил живой сеанс.",
