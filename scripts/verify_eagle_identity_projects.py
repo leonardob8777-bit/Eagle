@@ -28,7 +28,7 @@ for relative, identity, product, display in (
         assert settings["PRODUCT_NAME"] == product
         assert settings["INFOPLIST_KEY_CFBundleDisplayName"] == display
         assert settings["MARKETING_VERSION"] == "1.0.8"
-        expected_build = "111" if product == "Eagle" else "107"
+        expected_build = "112" if product == "Eagle" else "107"
         assert str(settings["CURRENT_PROJECT_VERSION"]) == expected_build
         assert settings["IPHONEOS_DEPLOYMENT_TARGET"] == "16.0"
     data = json.loads(subprocess.check_output(

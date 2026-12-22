@@ -2,25 +2,43 @@ import Foundation
 
 /// Preview-only color and motion calculations; rendering, clock and color reads are supplied by the view.
 nonisolated enum EagleAuraStudioPreview {
-    static let signatureFrameCount = 48
-    static let signatureFramesPerSecond = 30.0
+    static let signatureCycleDuration = 2.4
+    static let signatureDashPattern: [CGFloat] = [60, 92]
+    static let signatureDashPeriod: CGFloat = 152
+    static let signatureStrokeWidth: CGFloat = 3
 
-    /// Matches Eagle's discrete native contents loop. The artwork never uses
-    /// the Rainbow hue clock; Reduce Motion selects its poster in the view.
-    static func signatureFrameIndex(at date: Date) -> Int {
+    /// Matches the continuous native color and dash animations. Eagle does not
+    /// use the Rainbow hue clock or a sequence of raster frames.
+    static func signaturePhase(at date: Date) -> Double {
         let seconds = date.timeIntervalSinceReferenceDate
         guard seconds.isFinite else { return 0 }
-        let duration = Double(signatureFrameCount) / signatureFramesPerSecond
-        let remainder = seconds.truncatingRemainder(dividingBy: duration)
-        let phase = remainder < 0 ? remainder + duration : remainder
-        return min(signatureFrameCount - 1, max(0, Int(floor(phase * signatureFramesPerSecond))))
+        let remainder = seconds.truncatingRemainder(dividingBy: signatureCycleDuration)
+        let phase = (remainder < 0 ? remainder + signatureCycleDuration : remainder) / signatureCycleDuration
+        return min(1.0.nextDown, max(0, phase))
     }
 
-    static func signatureAssetName(forFrame frame: Int) -> String {
-        guard frame > 0 && frame < signatureFrameCount else {
-            return "EagleAuraSignature"
-        }
-        return "EagleAuraSignature" + (frame < 10 ? "0" : "") + String(frame)
+    static func signatureBodyWhite(phase: Double) -> Double {
+        1.0 / 3.0 + signatureTriangle(phase: phase) / 6.0
+    }
+
+    static func signatureStrokeWhite(phase: Double) -> Double {
+        1.0 - signatureTriangle(phase: phase) / 3.0
+    }
+
+    static func signatureDashPhase(phase: Double) -> CGFloat {
+        -signatureDashPeriod * CGFloat(signatureNormalizedPhase(phase))
+    }
+
+    private static func signatureNormalizedPhase(_ phase: Double) -> Double {
+        guard phase.isFinite else { return 0 }
+        let remainder = phase.truncatingRemainder(dividingBy: 1)
+        let normalized = remainder < 0 ? remainder + 1 : remainder
+        return min(1.0.nextDown, max(0, normalized))
+    }
+
+    private static func signatureTriangle(phase: Double) -> Double {
+        let position = signatureNormalizedPhase(phase)
+        return position <= 0.5 ? position * 2 : (1 - position) * 2
     }
 
     static func compactIslandSize(

@@ -92,12 +92,6 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         }
     }
 
-    /// Aura artwork has no transparent Gallery canvas padding. Keep it apart
-    /// from photo textures so the renderer preserves the approved capsule size.
-    var signatureAssetName: String? {
-        self == .eagle ? "EagleAuraSignature" : nil
-    }
-
     var fillsIslandBackground: Bool {
         self == .glow || self == .tint || self == .rainbow || self == .eagle
     }

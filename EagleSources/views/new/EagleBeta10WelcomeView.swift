@@ -268,7 +268,7 @@ struct EagleBeta10WelcomeView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
-                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "111")")
+                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "112")")
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
                     .padding(.horizontal, 12)

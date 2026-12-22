@@ -1,5 +1,8 @@
 # Aura Studio: Glow relleno y Eagle neón
 
+> Registro histórico de 111. La build 112 sustituye los fotogramas por
+> [colores y trazo vectorial nativos](aura-eagle-native-colors.md).
+
 Candidato de prueba: Eagle 1.0.8 (111), sobre la geometría aprobada en 110.
 
 ## Identidad y comportamiento

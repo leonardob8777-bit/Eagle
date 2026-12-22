@@ -2,7 +2,7 @@
 """Exercise Eagle/filled Glow policy and metadata independently of legacy fixtures.
 
 Runs only pure production Swift; never acquires a device session or applies an
-appearance. Native texture/readback has its own renderer test.
+appearance. Native vector drawing/readback has its own renderer test.
 """
 from pathlib import Path
 import subprocess
@@ -18,16 +18,11 @@ import Foundation
         precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == raws)
         let eagle = EagleAuraStudioMode.eagle
         precondition(eagle.rawValue == 37 && eagle.id == 37)
-        precondition(eagle.signatureAssetName == "EagleAuraSignature")
         precondition(eagle.photoAssetName == nil && !eagle.isPhotoTexture)
         precondition(eagle.usesFixedPalette && eagle.fillsIslandBackground)
         precondition(EagleAuraStudioMode.glow.fillsIslandBackground)
         precondition(!EagleAuraStudioMode.glow.usesFixedPalette)
         precondition(EagleAuraStudioMode.pulse.rawValue == 2)
-        precondition(EagleAuraStudioMode.pulse.signatureAssetName == nil)
-        for mode in EagleAuraStudioMode.allCases where mode != .eagle {
-            precondition(mode.signatureAssetName == nil)
-        }
         for spanish in [false, true] {
             let title = eagle.title { spanish ? $1 : $0 }
             precondition(title == "Eagle")
@@ -67,51 +62,83 @@ import Foundation
             clocks += 1; return Date()
         })
         precondition(hue == 0 && clocks == 0, "Eagle frames must not use the Rainbow hue clock")
-        precondition(EagleAuraStudioPreview.signatureFrameCount == 48)
-        precondition(EagleAuraStudioPreview.signatureFramesPerSecond == 30)
-        var frames = 0
-        for loop in -12...12 {
-            for index in 0..<48 {
-                let time = Double(loop) * 1.6 + (Double(index) + 0.5) / 30.0
-                let frame = EagleAuraStudioPreview.signatureFrameIndex(at: Date(timeIntervalSinceReferenceDate: time))
-                precondition(frame == index)
-                let name = EagleAuraStudioPreview.signatureAssetName(forFrame: frame)
-                precondition(name == (index == 0 ? "EagleAuraSignature" : String(format: "EagleAuraSignature%02d", index)))
-                frames += 1
+        precondition(EagleAuraStudioPreview.signatureCycleDuration == 2.4)
+        precondition(EagleAuraStudioPreview.signatureDashPattern == [60, 92])
+        precondition(EagleAuraStudioPreview.signatureDashPeriod == 152)
+        precondition(EagleAuraStudioPreview.signatureStrokeWidth == 3)
+        func close(_ a: Double, _ b: Double) { precondition(abs(a - b) < 1e-9, "\(a) != \(b)") }
+        var phases = 0
+        for loop in -20...20 {
+            for sample in 0..<120 {
+                let expected = (Double(sample) + 0.5) / 120
+                let time = (Double(loop) + expected) * 2.4
+                let phase = EagleAuraStudioPreview.signaturePhase(at: Date(timeIntervalSinceReferenceDate: time))
+                close(phase, expected)
+                close(Double(EagleAuraStudioPreview.signatureDashPhase(phase: phase)), -152 * expected)
+                let triangle = expected < 0.5 ? expected * 2 : 2 - expected * 2
+                close(EagleAuraStudioPreview.signatureBodyWhite(phase: phase), 1.0 / 3.0 + triangle / 6)
+                close(EagleAuraStudioPreview.signatureStrokeWhite(phase: phase), 1 - triangle / 3)
+                phases += 1
             }
         }
-        for time in [-Double.greatestFiniteMagnitude, -1e12, -1, -0.0, 0, 1, 1e12, Double.greatestFiniteMagnitude, .infinity, -.infinity, .nan] {
-            let frame = EagleAuraStudioPreview.signatureFrameIndex(at: Date(timeIntervalSinceReferenceDate: time))
-            precondition((0..<48).contains(frame))
-            if !time.isFinite { precondition(frame == 0) }
+        for phase in [0.0, 0.25, 0.5, 0.75, 1.0, -0.25, 4.25] {
+            let remainder = phase.truncatingRemainder(dividingBy: 1)
+            let normalized = remainder < 0 ? remainder + 1 : remainder
+            let triangle = normalized < 0.5 ? normalized * 2 : 2 - normalized * 2
+            close(EagleAuraStudioPreview.signatureBodyWhite(phase: phase), 1.0 / 3.0 + triangle / 6)
+            close(EagleAuraStudioPreview.signatureStrokeWhite(phase: phase), 1 - triangle / 3)
+            close(Double(EagleAuraStudioPreview.signatureDashPhase(phase: phase)), -152 * normalized)
         }
-        for index in [Int.min, -1, 48, Int.max] {
-            precondition(EagleAuraStudioPreview.signatureAssetName(forFrame: index) == "EagleAuraSignature")
+        for time in [-Double.greatestFiniteMagnitude, -1e12, -1, -Double.leastNonzeroMagnitude, -1e-300, -0.0, 0, 1, 1e12, Double.greatestFiniteMagnitude, .infinity, -.infinity, .nan] {
+            let phase = EagleAuraStudioPreview.signaturePhase(at: Date(timeIntervalSinceReferenceDate: time))
+            precondition(phase.isFinite && phase >= 0 && phase < 1)
+            if !time.isFinite { precondition(phase == 0) }
+            let body = EagleAuraStudioPreview.signatureBodyWhite(phase: time)
+            let stroke = EagleAuraStudioPreview.signatureStrokeWhite(phase: time)
+            let dash = EagleAuraStudioPreview.signatureDashPhase(phase: time)
+            precondition(body.isFinite && body >= 1.0 / 3.0 - 1e-12 && body <= 0.5 + 1e-12)
+            precondition(stroke.isFinite && stroke >= 2.0 / 3.0 - 1e-12 && stroke <= 1)
+            precondition(dash.isFinite && dash > -152 && dash <= 0)
         }
+        // Two arbitrarily close times remain distinct: this is a continuous
+        // phase, not the removed frame-index or a 30-fps quantization.
+        let t = Date(timeIntervalSinceReferenceDate: 0.1)
+        let u = Date(timeIntervalSinceReferenceDate: 0.100001)
+        let delta = EagleAuraStudioPreview.signaturePhase(at: u) - EagleAuraStudioPreview.signaturePhase(at: t)
+        close(delta, 0.000001 / 2.4)
+        precondition(delta > 0)
         let detached = await Task.detached {
-            (0..<48).map { EagleAuraStudioPreview.signatureFrameIndex(at: Date(timeIntervalSinceReferenceDate: (Double($0) + 0.5) / 30)) }
+            (0..<120).map { EagleAuraStudioPreview.signaturePhase(at: Date(timeIntervalSinceReferenceDate: Double($0) / 120 * 2.4)) }
         }.value
-        precondition(detached == Array(0..<48))
-        print("PASS: \(frames) bounded neon frames across 25 loops, 48 unique asset names, invalid indices/nonfinite dates and detached frame selection")
-        print("PASS: \(cases) Eagle/Glow policy normalization cases; independent raw IDs, filled flags, monochrome palette, assets, EN/ES labels and legacy active Pulse metadata")
+        precondition(detached.count == 120 && detached.allSatisfy { $0.isFinite && (0..<1).contains($0) })
+        print("PASS: \(phases) continuous vector phases across 41 loops; native-matched grayscale/dash goldens, no quantization, nonfinite inputs and detached phase selection")
+        print("PASS: \(cases) Eagle/Glow policy normalization cases; independent raw IDs, filled flags, monochrome vector palette, EN/ES labels and legacy active Pulse metadata")
     }
 }
 '''
 def verify_preview_lifecycle(source):
-    begin = source.index("if selectedTarget == .island,\n                       let signatureAssetName")
-    end = source.index("// 60 fps while the preview animates", begin)
-    branch = source[begin:end]
+    import re
+    match = re.search(r"if selectedTarget == \.island[,\s&]+mode\(for: \.island\) == \.eagle", source)
+    assert match, "Eagle needs its own vector branch"
+    end = source.index("// 60 fps while the preview animates", match.start())
+    branch = source[match.start():end]
     reduce = branch[branch.index("if reduceMotion {"):branch.index("} else {")]
-    assert "Image(signatureAssetName)" in reduce and "TimelineView" not in reduce
-    assert "minimumInterval: 1.0 / EagleAuraStudioPreview.signatureFramesPerSecond" in branch
+    assert "signatureCapsule" in reduce and "phase: 0" in reduce and "TimelineView" not in reduce
+    assert "minimumInterval: 1.0 / 60.0" in branch
     assert "paused: scenePhase != .active || !eaglePreviewVisible" in branch
     assert ".onAppear { eaglePreviewVisible = true }" in branch
     assert ".onDisappear { eaglePreviewVisible = false }" in branch
-    assert "signatureFrameIndex(at: context.date)" in branch
-    assert "Image(EagleAuraStudioPreview.signatureAssetName(forFrame: frame))" in branch
+    assert "signaturePhase(at: context.date)" in branch
     assert "hueRotation" not in branch and "auraSpectrumPhase" not in branch
-    assert ".frame(width: islandPreviewSize.width, height: islandPreviewSize.height)" in branch
+    assert "Image(" not in branch and "UIImage" not in branch and "signatureFrame" not in branch
     assert "if islandMode == .tint || islandMode == .rainbow {" in source
+    styles = (ROOT / 'EagleSources/EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift').read_text()
+    start = styles.index("func signatureCapsule(")
+    vector = styles[start:]
+    assert "Capsule()" in vector and "StrokeStyle(" in vector
+    assert "signatureDashPattern" in vector and "signatureDashPhase(phase:" in vector
+    assert "signatureBodyWhite(phase:" in vector and "signatureStrokeWhite(phase:" in vector
+    assert "Image(" not in vector and "UIImage" not in vector
 
 
 screen = (ROOT / 'EagleSources/views/new/AuraStudioView.swift').read_text()
@@ -120,7 +147,7 @@ for before, after in (
     ("paused: scenePhase != .active || !eaglePreviewVisible", "paused: false"),
     (".onDisappear { eaglePreviewVisible = false }", ".onDisappear { eaglePreviewVisible = true }"),
     ("if reduceMotion {", "if false {"),
-    ("signatureFrameIndex(at: context.date)", "signatureFrameIndex(at: Date())"),
+    ("signaturePhase(at: context.date)", "signaturePhase(at: Date())"),
 ):
     assert screen.count(before) == 1
     try:
@@ -129,7 +156,10 @@ for before, after in (
         pass
     else:
         raise AssertionError('Accepted preview lifecycle mutation: ' + before)
-print('PASS: Eagle-only frame clock, Reduce Motion poster, active/visible gating and 4 rejected lifecycle mutations')
+assert 'signatureAssetName' not in (CORE / 'EagleAuraStudioMode.swift').read_text()
+assert all(name not in (CORE / 'EagleAuraStudioPreview.swift').read_text() for name in
+           ('signatureFrameCount', 'signatureFramesPerSecond', 'signatureFrameIndex', 'signatureAssetName'))
+print('PASS: Eagle vector-only drawing, Reduce Motion static phase, active/visible gating and 4 rejected lifecycle mutations')
 
 
 with tempfile.TemporaryDirectory(prefix='eagle-signature-policy-') as temporary:

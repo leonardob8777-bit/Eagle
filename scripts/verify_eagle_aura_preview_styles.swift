@@ -6,6 +6,8 @@ typealias AuraStudioMode = EagleAuraStudioMode
 protocol RecordedStyle { var record: [String] { get } }
 struct Color: RecordedStyle {
     let name: String
+    init(name: String) { self.name = name }
+    init(white: Double) { self.name = "white:" + String(white.bitPattern) }
     var record: [String] { ["solid", name] }
     static let pink = Color(name: "pink"), orange = Color(name: "orange")
     static let yellow = Color(name: "yellow"), green = Color(name: "green")
@@ -115,7 +117,7 @@ extension Host {
         precondition(styles.islandFillStyle(for: .rainbow, angle: 90).record == ["angular", "center", String(90.0.bitPattern), "red", "orange", "yellow", "green", "cyan", "blue", "purple", "red"])
         precondition(styles.islandRingStyle(for: .photo, angle: 0).record == ["solid", "purple"])
         precondition(styles.islandPreviewFillStyle(for: .glow).record == ["solid", "profile:1:\(owned.seed)"])
-        precondition(styles.islandPreviewFillStyle(for: .eagle).record == ["linear", "leading", "trailing", "black", "white", "black"])
+        precondition(styles.islandPreviewFillStyle(for: .eagle).record == ["solid", "white:" + String((1.0 / 3.0).bitPattern)])
         precondition(styles.islandRingStyle(for: .eagle, angle: 90).record == ["solid", "white"])
         print("PASS: \(scenarios) style scenarios, \(calls) style calls, \(events) exact lazy reads, 132 reused-controller sequences and seven independent palette/geometry goldens; recording styles, not pixel rendering")
     }

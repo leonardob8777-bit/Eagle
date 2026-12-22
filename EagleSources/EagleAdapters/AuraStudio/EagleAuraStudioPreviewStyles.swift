@@ -7,6 +7,33 @@ struct EagleAuraStudioPreviewStyles {
     let color: (EagleAuraStudioTarget) -> Color
     let tintFillColor: () -> Color
 
+    /// Vector counterpart of Eagle's native CAShapeLayer animation. All
+    /// dimensions scale from the approved 134x44 capsule without resizing it.
+    func signatureCapsule(size: CGSize, phase: Double) -> some View {
+        let scale = size.height / 44
+        let width = EagleAuraStudioPreview.signatureStrokeWidth * scale
+        let dash = EagleAuraStudioPreview.signatureDashPattern.map { $0 * scale }
+        let dashPhase = EagleAuraStudioPreview.signatureDashPhase(phase: phase) * scale
+        let body = Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: phase))
+        let light = Color(white: EagleAuraStudioPreview.signatureStrokeWhite(phase: phase))
+        return ZStack {
+            Capsule()
+                .fill(body)
+            Capsule()
+                .strokeBorder(.black, lineWidth: width)
+            Capsule()
+                .strokeBorder(light, style: StrokeStyle(
+                    lineWidth: width,
+                    lineCap: .round,
+                    lineJoin: .round,
+                    dash: dash,
+                    dashPhase: dashPhase
+                ))
+                .shadow(color: .white.opacity(0.75), radius: 3 * scale)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
     func previewRingStyle(for target: EagleAuraStudioTarget) -> AnyShapeStyle {
         let mode = mode(target)
         if mode == .eagle {
@@ -31,11 +58,7 @@ struct EagleAuraStudioPreviewStyles {
         case .glow:
             return AnyShapeStyle(color(.island))
         case .eagle:
-            return AnyShapeStyle(LinearGradient(
-                colors: [.black, .white, .black],
-                startPoint: .leading,
-                endPoint: .trailing
-            ))
+            return AnyShapeStyle(Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: 0)))
         case .tint:
             return AnyShapeStyle(tintFillColor())
         case .rainbow:

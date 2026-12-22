@@ -45,6 +45,7 @@ fallback = block(SOURCE, fallback_marker)
 old_fallback = block(BASE, fallback_marker)
 capsule = block(SOURCE, "static CGRect eagle_aura_gallery_capsule_frame(")
 eligibility = block(SOURCE, "static bool eagle_island_uses_gallery_sized_aura(")
+signature_capsule = block(SOURCE, "static CGRect eagle_signature_compact_frame(")
 
 # Legacy native styling, including Tint, stays at its build-108 values. The
 # applied size comes from a separate decoration, not altered Apple geometry.
@@ -73,10 +74,12 @@ assert block(decoration, "if (eagle_island_uses_photo_texture(mode))") == block(
 # expansion. Neutralize the native border only after installation verifies.
 assert 'adaptiveBackground ? "-1" : "2000"' in decoration
 assert 'adaptiveBackground ? "sendSubviewToBack:" : "bringSubviewToFront:"' in decoration
-assert re.search(
-    r'proc,\s*aura,\s*"setAutoresizingMask:",\s*UIViewAutoresizingFlexibleWidth\s*\|'
-    r'\s*UIViewAutoresizingFlexibleHeight', decoration,
-)
+assert 'proc, aura, "setAutoresizingMask:", resizeMask' in decoration
+assert "NSUInteger resizeMask = mode == EagleIslandAuraSignature" in decoration
+assert "UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin" in decoration
+assert "UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin" in decoration
+assert "UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight" in decoration
+assert "autoresizing == resizeMask" in decoration
 preparation = block(SOURCE, "static bool eagle_prepare_island_fallback_view(")
 assert re.search(r'proc,\s*view,\s*"setUserInteractionEnabled:",\s*0', preparation)
 assert adaptive.index("eagle_install_island_decoration(") < adaptive.index("eagle_style_island_surface(")
@@ -108,8 +111,8 @@ assert "restoredSuperview == previousParent" in rollback
 tail_marker = "    if (!geometryVerified)"
 tail = decoration[decoration.index(tail_marker):]
 signature_motion = block(tail, "    if (mode == EagleIslandAuraSignature)")
-assert "eagle_install_signature_aura_texture(proc, verifiedLayer, true)" in signature_motion
-assert "eagle_verify_signature_aura_animation(proc, verifiedLayer)" in signature_motion
+assert "eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true)" in signature_motion
+assert "eagle_verify_signature_aura_vector(proc, verifiedLayer)" in signature_motion
 assert "proc, parent, aura, oldAura, oldAuraParent, oldAuraBehindContent" in signature_motion
 assert "return false;" in signature_motion
 tail = tail.replace(signature_motion, "", 1)
@@ -137,12 +140,13 @@ for marker in (
 ):
     assert block(SOURCE, marker) == block(BASE, marker), marker
 fallback_style = block(SOURCE, "static bool eagle_style_island_fallback_view(")
-projected_style = fallback_style.replace(
-    "eagle_island_uses_photo_texture(mode) || mode == EagleIslandAuraSignature",
-    "eagle_island_uses_photo_texture(mode)", 1,
-)
+signature_border = block(fallback_style, "    if (mode == EagleIslandAuraSignature)")
+assert '"blackColor"' in signature_border and '"CGColor"' in signature_border
+projected_style = fallback_style.replace(signature_border, "", 1).replace(
+    "    uint64_t borderColor = cgColor;\n", "", 1,
+).replace('proc, layer, "setBorderColor:", borderColor', 'proc, layer, "setBorderColor:", cgColor', 1)
 assert c_tokens(projected_style) == c_tokens(block(BASE, "static bool eagle_style_island_fallback_view(")), \
-    "Only Eagle's image-owned border may differ from legacy styling"
+    "Only Eagle's black vector border may differ from legacy styling"
 for marker in (
     "static void eagle_add_island_pulse(",
     "static bool eagle_add_aura_rainbow(",
@@ -161,11 +165,12 @@ assert 'const char *paths[] = {"borderColor", "shadowColor", "backgroundColor"};
 def frame_function(implementation, name):
     start = implementation.index("    CGRect auraFrame =")
     end = implementation.index("    if (eagle_island_main_invocation()) {", start)
-    geometry = implementation[start:end].replace(
-        "CGRect auraFrame = eagle_island_fallback_frame(proc, parent);",
-        "CGRect auraFrame = base;", 1,
-    )
+    geometry = re.sub(r"CGRect auraFrame =.*?;", "CGRect auraFrame = base;",
+        implementation[start:end], count=1, flags=re.S)
+    if name == "currentFrame":
+        geometry += block(decoration, "    if (mode == EagleIslandAuraSignature)") + "\n"
     return f"static CGRect {name}(CGRect base, int mode) {{\n{geometry}return auraFrame;\n}}\n"
+
 
 
 enum_start = SOURCE.index("enum {\n    EagleIslandAuraGlacier")
@@ -194,7 +199,7 @@ static bool eagle_set_cgfloat_layer_value(void *proc, uint64_t object,
     return true;
 }
 '''
-fixture += SOURCE[enum_start:enum_end] + "\n" + photo + "\n" + capsule + "\n" + eligibility + "\n"
+fixture += SOURCE[enum_start:enum_end] + "\n" + photo + "\n" + capsule + "\n" + signature_capsule + "\n" + eligibility + "\n"
 fixture += frame_function(old_fallback, "previousFrame") + frame_function(decoration, "currentFrame")
 fixture += "static CGFloat selectedBorder(int mode) {\n" + declaration + "return " + style_values[1] + ";\n}\n"
 fixture += "static CGFloat selectedHalo(int mode) {\n" + declaration + "return " + style_values[2] + ";\n}\n"
@@ -215,7 +220,7 @@ int main(void) { @autoreleasepool {
                               @"Applied silhouette matches the visible Gallery reference, not its padded canvas");
                     NSCAssert(fabs(CGRectGetMidX(current) - CGRectGetMidX(previous)) < 0.0001 &&
                               fabs(CGRectGetMidY(current) - CGRectGetMidY(previous)) < 0.0001, @"Stable center");
-                    NSCAssert(selectedBorder(mode) == 8 && selectedHalo(mode) == 38, @"Studio style");
+                    NSCAssert(selectedBorder(mode) == (mode == EagleIslandAuraSignature ? 3 : 8) && selectedHalo(mode) == 38, @"Studio style");
                 } else {
                     NSCAssert(CGRectEqualToRect(current, previous), @"Gallery and other modes preserved");
                     NSCAssert(selectedBorder(mode) == 5.8 && selectedHalo(mode) == 34, @"Other style preserved");
@@ -255,6 +260,15 @@ int main(void) { @autoreleasepool {
     NSCAssert(fabs(CGRectGetMidX(decoration) - CGRectGetMidX(expanded)) < 0.0001 &&
               fabs(CGRectGetMidY(decoration) - CGRectGetMidY(expanded)) < 0.0001,
               @"Expanded local-coordinate center is preserved");
+    for (CGFloat hostWidth = 80; hostWidth <= 500; hostWidth += 7) {
+        for (CGFloat hostHeight = 20; hostHeight <= 400; hostHeight += 11) {
+            CGRect host = CGRectMake(5, -4, hostWidth, hostHeight);
+            CGRect vector = eagle_signature_compact_frame(host);
+            NSCAssert(vector.size.width == 134 && vector.size.height == 44 &&
+                CGRectGetMidX(vector) == CGRectGetMidX(host) &&
+                CGRectGetMidY(vector) == CGRectGetMidY(host), @"Vector never grows with its activity host");
+        }
+    }
     NSCAssert(CGRectEqualToRect(currentFrame(frame, 0), frame), @"Restore never expands a decorative frame");
     NSCAssert(cases == 15048, @"Full screen/origin/mode matrix");
     printf("PASS: %d decorative-frame cases; 134x44 centered Aura; Gallery/modes and native CALayer geometry preserved\n", cases);

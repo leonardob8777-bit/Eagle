@@ -14,7 +14,7 @@ VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 PREVIEW_BASELINE = "76e6417a883bdc69d86cb80ad68f04fd5c56f7b2"
-REVIEWED_GALLERY_PREVIEW_SHA256 = "0388c59036dd6c0002afd917b98ffa8dfd2d90b5926c013933e1d41abdb95faa"
+REVIEWED_GALLERY_PREVIEW_SHA256 = "f6c217008a686a975d66b6c7776b30060aadc4eb65f23ee42e64f65fbbafce3b"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 OLD_RESTORE_EN = "The original system appearance is restored."
 OLD_RESTORE_ES = "Se restauró la apariencia original del sistema."
@@ -136,7 +136,7 @@ def project_gallery_matched_preview(source, previous):
     marker = "private var previewCard: some View"
     current = declaration(source, marker)
     assert sha256(current.encode()).hexdigest() == REVIEWED_GALLERY_PREVIEW_SHA256, \
-        "Aura preview changed beyond the reviewed Gallery sizing, bounded Eagle neon frames and filled-Glow preview adjustment"
+        "Aura preview changed beyond the reviewed Gallery sizing, direct-color Eagle vector drawing and filled-Glow preview adjustment"
     return replace_once(source, current, declaration(previous, marker))
 
 

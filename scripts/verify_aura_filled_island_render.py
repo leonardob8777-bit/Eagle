@@ -1,54 +1,55 @@
 #!/usr/bin/env python3
-"""Run exact Island texture helpers on real UIKit/CALayer in Simulator.
+"""Exercise exact native vector helpers on UIKit Simulator with local transports.
 
-Only transport primitives and Reduce Motion input are local adapters. This
-never links Eagle's access engine, connects to a physical device, or proves a
-SpringBoard effect. The fixture app is installed only on the chosen Simulator.
+The production header is compiled unchanged. The fixture uses real secure
+UIBezierPath archives, CAShapeLayer, CGColors and live Core Animation. It does
+not link Eagle's access engine, mutate SpringBoard or prove physical Apply.
 """
 from pathlib import Path
 import argparse
-import json
 import plistlib
-import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / 'EagleSources/kexploit/pe/rc.m').read_text()
-ASSETS = ROOT / 'EagleSources/other/media.xcassets'
+HEADER = ROOT / 'EagleSources/views/new/EagleAuraNativeVector.h'
 
 
-def block(marker):
-    assert SOURCE.count(marker) == 1, marker
-    start = SOURCE.index(marker)
-    opening = SOURCE.index('{', start)
-    cursor, depth = opening + 1, 1
+def block(source, marker):
+    assert source.count(marker) == 1, marker
+    start = source.index(marker)
+    cursor, depth = source.index('{', start) + 1, 1
     while depth:
-        depth += (SOURCE[cursor] == '{') - (SOURCE[cursor] == '}')
+        depth += (source[cursor] == '{') - (source[cursor] == '}')
         cursor += 1
-    return SOURCE[start:cursor]
+    return source[start:cursor]
 
 
 def verify_wiring():
-    native = block('static bool eagle_style_island_surface(')
-    install = block('static bool eagle_install_island_decoration(')
-    entry = block('int eagle_set_island_aura(')
+    native = block(SOURCE, 'static bool eagle_style_island_surface(')
+    install = block(SOURCE, 'static bool eagle_install_island_decoration(')
+    entry = block(SOURCE, 'int eagle_set_island_aura(')
+    header = HEADER.read_text()
     assert 'uint64_t backgroundColor = eagle_island_background_color(' in native
     assert 'eagle_island_background_color(mode, fullColor, tintColor, studioBackground)' in install
     assert 'uint64_t expectedBackground = eagle_island_background_color(' in entry
-    assert 'bool requiresTexture = eagle_island_uses_photo_texture(mode) || mode == EagleIslandAuraSignature;' in install
-    assert '? eagle_install_signature_aura_texture(proc, auraLayer, false)' in install
+    assert 'bool requiresTexture = eagle_island_uses_photo_texture(mode);' in install
+    assert '? eagle_install_signature_aura_vector(proc, auraLayer, vectorBounds, false)' in install
     assert 'bool photoReady = !requiresTexture ||' in install
-    assert '(photoContentsRead && verifiedPhotoContents != 0)' in install
     assert 'fillReady = backgroundRead && eagle_remote_objects_equal(proc, background, fullColor);' in install
     assert 'photoReady && fillReady && shadowReady' in install
-    assert install.index('if (!geometryVerified)') < install.index('if (mode == EagleIslandAuraSignature) {') < install.index('bool promoted')
-    assert 'attached && eagle_install_signature_aura_texture(proc, verifiedLayer, true)' in install
-    assert 'usleep(80 * 1000)' in install
-    assert 'motionReady = eagle_verify_signature_aura_animation(proc, verifiedLayer);' in install
-    signature = block('static bool eagle_install_signature_aura_texture(')
-    assert 'eagle.islandAura.pulse' not in signature and 'eagle.aura.rainbow' not in signature
+    assert install.index('if (!geometryVerified)') < install.index('if (mode == EagleIslandAuraSignature) {', install.index('if (!geometryVerified)')) < install.index('bool promoted')
+    assert 'attached && eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true)' in install
+    assert 'motionReady = eagle_verify_signature_aura_vector(proc, verifiedLayer);' in install
     assert 'if (!motionReady)' in install and 'eagle_rollback_island_fallback_candidate(' in install
+    assert 'eagle_signature_compact_frame(auraFrame)' in install
+    assert 'UIImage' not in header and 'CGImage' not in header and 'imageNamed' not in header
+    assert 'NSKeyedArchiver' in header and 'requiringSecureCoding:YES' in header
+    assert 'decodeTopLevelObjectOfClass:forKey:error:' in header
+    assert 'eagle.aura.rainbow' not in header and 'eagle.islandAura.pulse' not in header
+    assert 'for (int index = 0; index < 48' not in header
+    assert not list((ROOT / 'EagleSources/other/media.xcassets').glob('EagleAuraSignature*.imageset')), 'Obsolete raster assets still ship'
 
 
 PREFIX = r'''
@@ -62,120 +63,160 @@ PREFIX = r'''
 #include <stdbool.h>
 #include <string.h>
 
-@interface RemoteCall : NSObject
-@property(nonatomic) BOOL healthy;
-@property(nonatomic) BOOL lastCallTimedOut;
-@end
-@implementation RemoteCall
-@end
-static BOOL reducedMotion = NO;
-static int dropAnimation = 0; // 1=denied send, 2=silent dropped setter
-static BOOL dropContents = NO;
-static NSString *missingAsset = nil;
+static BOOL reducedMotion = NO, dropWrite = NO;
+static const char *missingClass = NULL, *dropSelector = NULL;
+static NSUInteger logicalMainCalls = 0;
+static int dropAnimation = 0; // denied or silently dropped installation
 static BOOL fixtureReduceMotion(void) { return reducedMotion; }
 static uint64_t ID(id value) { return (uint64_t)value; }
 static void require(BOOL okay, NSString *message) {
     if (!okay) { NSLog(@"FAIL: %@", message); fflush(stdout); exit(1); }
 }
-
-// Controlled asset absence still executes UIImage's real bundle lookup for
-// every other name. Production texture bodies are inserted unchanged below.
-@interface UIImage (EagleFixtureLookup)
-+ (UIImage *)eagleFixtureImageNamed:(NSString *)name;
+@interface RemoteCall : NSObject
+@property(nonatomic) BOOL healthy;
+@property(nonatomic) BOOL lastCallTimedOut;
+- (BOOL)remote_write:(uint64_t)address from:(const void *)bytes size:(size_t)length;
 @end
-@implementation UIImage (EagleFixtureLookup)
-+ (UIImage *)eagleFixtureImageNamed:(NSString *)name {
-    if (missingAsset && [name isEqualToString:missingAsset]) return nil;
-    return [self eagleFixtureImageNamed:name];
+@implementation RemoteCall
+- (BOOL)remote_write:(uint64_t)address from:(const void *)bytes size:(size_t)length {
+    if (!self.healthy || self.lastCallTimedOut || dropWrite || !address || !bytes) return NO;
+    memcpy((void *)(uintptr_t)address,bytes,length); return YES;
 }
 @end
+static BOOL ready(RemoteCall *p) { return p && p.healthy && !p.lastCallTimedOut; }
+static uint64_t localArb(RemoteCall *p,const char *name,uint64_t arg) {
+    if (!ready(p)) return 0;
+    if (!strcmp(name,"malloc")) return (uint64_t)malloc((size_t)arg);
+    if (!strcmp(name,"free")) {free((void *)(uintptr_t)arg);return 0;}
+    if (!strcmp(name,"objc_release")) {[(id)arg release];return 0;}
+    require(NO,@"Unexpected local primitive");return 0;
+}
+#define RemoteArbCall(proc,function,...) localArb(proc,#function,__VA_ARGS__)
+static uint64_t eagle_cached_class(RemoteCall *p,const char *name) {
+    return ready(p) && (!missingClass || strcmp(missingClass,name)) ? (uint64_t)objc_getClass(name) : 0;
+}
+static uint64_t eagle_cached_sel(RemoteCall *p,const char *name) {(void)p;return (uint64_t)(uintptr_t)(void *)sel_registerName(name);}
+static uint64_t eagle_remote_decimal(RemoteCall *p,const char *text) {
+    return ready(p) ? ID([NSDecimalNumber decimalNumberWithString:[NSString stringWithUTF8String:text]]) : 0;
+}
+static uint64_t eagle_cached_NSString(RemoteCall *p,const char *text) {
+    return ready(p) ? ID([NSString stringWithUTF8String:text]) : 0;
+}
+static bool eagle_cached_remote_responds(RemoteCall *p,uint64_t o,const char *s) {
+    return ready(p) && o && [(id)o respondsToSelector:sel_registerName(s)];
+}
+static uint64_t remote_msg(RemoteCall *p,uint64_t o,uint64_t selector,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
+    if (!ready(p) || !o) return 0;
+    if (dropSelector && !strcmp(sel_getName((SEL)selector),dropSelector)) return 0;
+    return ((uint64_t(*)(id,SEL,uint64_t,uint64_t,uint64_t,uint64_t))objc_msgSend)((id)o,(SEL)selector,a,b,c,d);
+}
+static uint64_t eagle_cached_safe_remote_msg(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
+    return eagle_cached_remote_responds(p,o,s) ? remote_msg(p,o,eagle_cached_sel(p,s),a,b,c,d) : 0;
+}
+static uint64_t eagle_main_msg(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
+    require(NSThread.isMainThread,@"Main UI primitive");logicalMainCalls++;return eagle_cached_safe_remote_msg(p,o,s,a,b,c,d);
+}
+static uint64_t eagle_main_read(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d,bool *read) {
+    bool okay=eagle_cached_remote_responds(p,o,s);
+    uint64_t result=okay?eagle_main_msg(p,o,s,a,b,c,d):0;
+    if(read)*read=okay && ready(p);return result;
+}
+static bool eagle_main_send(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
+    if(!ready(p)||!o)return false;
+    if(!strcmp(s,"addAnimation:forKey:") && dropAnimation)return dropAnimation==2;
+    eagle_main_msg(p,o,s,a,b,c,d);return ready(p);
+}
+static bool eagle_set_remote_decimal_value(RemoteCall *p,uint64_t o,const char *k,const char *value) {
+    if(!ready(p)||!o)return false;
+    [(id)o setValue:[NSDecimalNumber decimalNumberWithString:[NSString stringWithUTF8String:value]]
+            forKey:[NSString stringWithUTF8String:k]];return true;
+}
+static bool eagle_main_set_rect(RemoteCall *p,uint64_t o,const char *s,CGRect rect) {
+    if(!ready(p)||!o)return false;
+    logicalMainCalls++;
+    NSMethodSignature *signature=[(id)o methodSignatureForSelector:sel_registerName(s)];
+    NSInvocation *invocation=[NSInvocation invocationWithMethodSignature:signature];
+    invocation.target=(id)o;invocation.selector=sel_registerName(s);
+    [invocation setArgument:&rect atIndex:2];[invocation invoke];return ready(p);
+}
+static bool eagle_main_get_struct(RemoteCall *p,uint64_t o,const char *s,void *out,size_t length) {
+    if(!ready(p)||!o)return false;
+    logicalMainCalls++;
+    NSMethodSignature *signature=[(id)o methodSignatureForSelector:sel_registerName(s)];
+    if(!signature || signature.methodReturnLength!=length)return false;
+    NSInvocation *invocation=[NSInvocation invocationWithMethodSignature:signature];
+    invocation.target=(id)o;invocation.selector=sel_registerName(s);
+    [invocation invoke];[invocation getReturnValue:out];return ready(p);
+}
 
-static BOOL ready(RemoteCall *proc) { return proc && proc.healthy && !proc.lastCallTimedOut; }
-static uint64_t eagle_cached_class(RemoteCall *proc, const char *name) {
-    return ready(proc) ? (uint64_t)objc_getClass(name) : 0;
+static bool gEagleIOS16IslandRendererActive = false;
+static bool eagle_island_main_invocation(void) {return true;}
+static uint64_t eagle_island_ui_msg(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
+    return eagle_main_msg(p,o,s,a,b,c,d);
 }
-static uint64_t eagle_cached_sel(RemoteCall *proc, const char *name) {
-    (void)proc; return (uint64_t)sel_registerName(name);
+static bool eagle_perform_island_update(RemoteCall *p,uint64_t o,const char *s,uint64_t a) {
+    return eagle_main_send(p,o,s,a,0,0,0);
 }
-static uint64_t remote_sel(RemoteCall *proc, const char *name) { return eagle_cached_sel(proc, name); }
-static uint64_t eagle_remote_decimal(RemoteCall *proc, const char *text) {
-    return ready(proc) ? ID([NSDecimalNumber decimalNumberWithString:[NSString stringWithUTF8String:text]]) : 0;
+static bool eagle_set_decimal_layer_value(RemoteCall *p,uint64_t o,const char *key,const char *value) {
+    return eagle_main_send(p,o,"setValue:forKey:",eagle_remote_decimal(p,value),eagle_cached_NSString(p,key),0,0);
 }
-static uint64_t eagle_cached_NSString(RemoteCall *proc, const char *text) {
-    return ready(proc) ? ID([NSString stringWithUTF8String:text]) : 0;
+static bool eagle_set_cgfloat_layer_value(RemoteCall *p,uint64_t o,const char *key,CGFloat value) {
+    char text[64];snprintf(text,sizeof(text),"%.17g",(double)value);
+    return eagle_set_decimal_layer_value(p,o,key,text);
 }
-static uint64_t remote_msg(RemoteCall *proc, uint64_t object, uint64_t selector,
-                           uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    if (!ready(proc) || !object) return 0;
-    return ((uint64_t (*)(id,SEL,uint64_t,uint64_t,uint64_t,uint64_t))objc_msgSend)
-        ((id)object, (SEL)selector, a,b,c,d);
+static bool eagle_main_set_size(RemoteCall *p,uint64_t o,const char *s,CGSize size) {
+    if(!ready(p)||!o)return false;logicalMainCalls++;
+    NSMethodSignature *signature=[(id)o methodSignatureForSelector:sel_registerName(s)];
+    NSInvocation *invocation=[NSInvocation invocationWithMethodSignature:signature];
+    invocation.target=(id)o;invocation.selector=sel_registerName(s);
+    [invocation setArgument:&size atIndex:2];[invocation invoke];return ready(p);
 }
-static uint64_t eagle_cached_safe_remote_msg(RemoteCall *proc, uint64_t object,
-        const char *selector, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    return remote_msg(proc, object, eagle_cached_sel(proc,selector), a,b,c,d);
+static bool eagle_add_aura_rainbow(RemoteCall *p,uint64_t o,bool fill,size_t phase) {
+    (void)p;(void)o;(void)fill;(void)phase;require(NO,@"Fixture never calls Rainbow");return false;
 }
-static uint64_t eagle_main_msg(RemoteCall *proc, uint64_t object,
-        const char *selector, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    require(NSThread.isMainThread, @"UIKit helpers remain on main");
-    return eagle_cached_safe_remote_msg(proc,object,selector,a,b,c,d);
-}
-static bool eagle_main_send(RemoteCall *proc, uint64_t object,
-        const char *selector, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    if (!ready(proc) || !object) return false;
-    if (!strcmp(selector,"addAnimation:forKey:") && dropAnimation) return dropAnimation == 2;
-    if (!strcmp(selector,"setContents:") && dropContents) return false;
-    eagle_main_msg(proc,object,selector,a,b,c,d); return ready(proc);
-}
-static bool eagle_set_remote_decimal_value(RemoteCall *proc, uint64_t object,
-                                           const char *key, const char *value) {
-    if (!ready(proc) || !object) return false;
-    [(id)object setValue:@(atof(value)) forKey:[NSString stringWithUTF8String:key]];
-    return true;
-}
-static uint64_t eagle_build_remote_image(RemoteCall *proc, NSData *bytes, const char *label) {
-    (void)label;
-    return ready(proc) && bytes ? ID([[UIImage alloc] initWithData:bytes]) : 0;
-}
+
 #define UIAccessibilityIsReduceMotionEnabled fixtureReduceMotion
 '''
 
 MAIN = r'''
-static void colorPixels(UIView *view, int red, int green, int blue) {
-    const size_t width = 134, height = 44;
-    unsigned char *bytes = calloc(width*height,4);
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef bitmap = CGBitmapContextCreate(bytes,width,height,8,width*4,space,
-        kCGBitmapByteOrder32Big|kCGImageAlphaPremultipliedLast);
-    require(bitmap != NULL,@"RGBA bitmap allocated");
-    [view.layer renderInContext:bitmap];
-    for (int x=26;x<=108;x+=41) for (int y=12;y<=32;y+=10) {
+static void colorPixels(UIView *view,int red,int green,int blue) {
+    const size_t width=134,height=44;
+    unsigned char *bytes=calloc(width*height,4);
+    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
+    CGContextRef bitmap=CGBitmapContextCreate(bytes,width,height,8,width*4,space,kCGBitmapByteOrder32Big|kCGImageAlphaPremultipliedLast);
+    require(bitmap!=NULL,@"Bitmap allocated");[view.layer renderInContext:bitmap];
+    for(int x=26;x<=108;x+=41)for(int y=12;y<=32;y+=10) {
         size_t i=((size_t)y*width+(size_t)x)*4;
         require(abs(bytes[i]-red)<=2 && abs(bytes[i+1]-green)<=2 && abs(bytes[i+2]-blue)<=2 && bytes[i+3]==255,
-            [NSString stringWithFormat:@"Glow fully fills body at %d,%d: %u,%u,%u,%u",x,y,bytes[i],bytes[i+1],bytes[i+2],bytes[i+3]]);
+            @"Glow is opaque and matches selected color throughout its body");
     }
-    CGContextRelease(bitmap); CGColorSpaceRelease(space); free(bytes);
+    CGContextRelease(bitmap);CGColorSpaceRelease(space);free(bytes);
 }
-static NSData *imageData(CGImageRef image) {
-    if (!image) return nil;
-    CFDataRef bytes=CGDataProviderCopyData(CGImageGetDataProvider(image));
-    return [(NSData *)bytes autorelease];
-}
-static void checkEagleImage(CGImageRef image) {
-    require(image && CGImageGetWidth(image)==402 && CGImageGetHeight(image)==132,@"Real texture dimensions");
-    size_t width=402,height=132;
-    unsigned char *pixels=calloc(width*height,4);
-    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-    CGContextRef bitmap=CGBitmapContextCreate(pixels,width,height,8,width*4,space,
-        kCGBitmapByteOrder32Big|kCGImageAlphaPremultipliedLast);
-    CGContextDrawImage(bitmap,CGRectMake(0,0,width,height),image);
-    for (int x=80;x<=320;x+=120) {
-        size_t p=(66*width+(size_t)x)*4;
-        require(pixels[p+3]==255 && abs(pixels[p]-pixels[p+1])<=1 && abs(pixels[p+1]-pixels[p+2])<=1,
-            @"Eagle body is opaque grayscale, including its center");
+static void checkPath(CAShapeLayer *shape) {
+    require(shape.path!=NULL,@"Secure archive produced a real path");
+    CGRect expected=CGRectMake(2,2,130,40),bounds=CGPathGetBoundingBox(shape.path);
+    require(fabs(bounds.origin.x-2)<1e-4 && fabs(bounds.origin.y-2)<1e-4 &&
+        fabs(bounds.size.width-130)<1e-4 && fabs(bounds.size.height-40)<1e-4,@"Rounded capsule path bounds");
+    UIBezierPath *reference=[UIBezierPath bezierPathWithRoundedRect:expected cornerRadius:20];
+    int points=0;
+    for(CGFloat x=.5;x<134;x+=1)for(CGFloat y=.5;y<44;y+=1) {
+        CGPoint point=CGPointMake(x,y);
+        require(CGPathContainsPoint(shape.path,NULL,point,false)==CGPathContainsPoint(reference.CGPath,NULL,point,false),
+            @"Secure-coded path preserves capsule geometry despite float quantization");points++;
     }
-    CGContextRelease(bitmap);CGColorSpaceRelease(space);free(pixels);
+    require(points==5896,@"Dense path containment cases");
 }
-@interface TestApp : UIResponder <UIApplicationDelegate>
+static RemoteCall *fixtureProcess;
+static UIView *newView(UIWindow *window) {
+    UIView *view=[[[UIView alloc] initWithFrame:CGRectMake(40,100,134,44)] autorelease];
+    uint64_t layer=0;
+    require(eagle_style_island_fallback_view(fixtureProcess,ID(view),ID(UIColor.darkGrayColor),
+        (uint64_t)UIColor.whiteColor.CGColor,view.frame,3,38,"1","-1",EagleIslandAuraSignature,0,&layer),
+        @"Exact common renderer preconfigures the vector base");
+    require(layer==ID(view.layer),@"Common renderer returns the owned layer");
+    [window.rootViewController.view addSubview:view];return view;
+}
+@interface TestApp:UIResponder<UIApplicationDelegate>
 @property(nonatomic,retain) UIWindow *window;
 @end
 @implementation TestApp
@@ -183,120 +224,132 @@ static void checkEagleImage(CGImageRef image) {
     (void)application;(void)options;
     self.window=[[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds] autorelease];
     self.window.rootViewController=[[[UIViewController alloc] init] autorelease];
-    self.window.rootViewController.view.backgroundColor=UIColor.whiteColor;
-    [self.window makeKeyAndVisible];
-    dispatch_async(dispatch_get_main_queue(),^{[self run];});
-    return YES;
+    self.window.rootViewController.view.backgroundColor=UIColor.whiteColor;[self.window makeKeyAndVisible];
+    dispatch_async(dispatch_get_main_queue(),^{[self run];});return YES;
 }
 - (void)run {
-    method_exchangeImplementations(class_getClassMethod(UIImage.class,@selector(imageNamed:)),
-        class_getClassMethod(UIImage.class,@selector(eagleFixtureImageNamed:)));
-    RemoteCall *proc=[RemoteCall new];proc.healthy=YES;
-    UIView *view=[[[UIView alloc] initWithFrame:CGRectMake(40,100,134,44)] autorelease];
-    view.layer.cornerRadius=22;
-    [self.window.rootViewController.view addSubview:view];
-    CGRect frame=view.frame,bounds=view.bounds;CGAffineTransform transform=view.transform;
-    UIColor *tint=[UIColor colorWithWhite:.28 alpha:1], *black=UIColor.blackColor;
+    RemoteCall *proc=[RemoteCall new];proc.healthy=YES;fixtureProcess=proc;
+    UIView *view=newView(self.window);CGRect frame=view.frame,bounds=view.bounds;
+    CGAffineTransform transform=view.transform;
+    UIColor *tint=[UIColor colorWithWhite:.28 alpha:1],*black=UIColor.blackColor;
     const int colors[][3]={{255,42,149},{31,207,255},{255,255,255},{0,0,0},{64,128,192}};
-    for (int i=0;i<5;i++) {
+    for(int i=0;i<5;i++) {
         UIColor *selected=[UIColor colorWithRed:colors[i][0]/255.0 green:colors[i][1]/255.0 blue:colors[i][2]/255.0 alpha:1];
-        for (int mode=0;mode<=38;mode++) {
-            uint64_t actual=eagle_island_background_color(mode,ID(selected),ID(tint),ID(black));
-            require(actual==(mode==1?ID(selected):(mode==3?ID(tint):ID(black))),@"Only Glow background selection changes");
-        }
-        view.backgroundColor=(id)eagle_island_background_color(1,ID(selected),ID(tint),ID(black));
+        for(int mode=0;mode<=38;mode++) require(eagle_island_background_color(mode,ID(selected),ID(tint),ID(black))==
+            (mode==1?ID(selected):(mode==3?ID(tint):ID(black))),@"Only Glow uses the selected background");
+        uint64_t layer=0;
+        require(eagle_style_island_fallback_view(proc,ID(view),eagle_island_background_color(1,ID(selected),ID(tint),ID(black)),
+            (uint64_t)selected.CGColor,view.frame,8,38,"1","-1",1,0,&layer),@"Exact common Glow renderer");
         colorPixels(view,colors[i][0],colors[i][1],colors[i][2]);
     }
-    view.backgroundColor=UIColor.blackColor;
-    require(eagle_install_signature_aura_texture(proc,ID(view.layer),false),@"Production poster installation succeeds");
-    require(view.layer.contents != nil && [view.layer.contentsGravity isEqualToString:kCAGravityResizeAspectFill],@"Poster CGImage/gravity read back");
-    checkEagleImage((CGImageRef)view.layer.contents);
-    require([view.layer animationForKey:@"eagle.aura.signature.loop"]==nil,@"Staging poster has no animation");
-    require(!eagle_verify_signature_aura_animation(proc,ID(view.layer)),@"Poster is not falsely called moving");
-    NSData *poster=[imageData((CGImageRef)view.layer.contents) copy];
-    require(eagle_install_signature_aura_texture(proc,ID(view.layer),true),@"Production attached animation installed and verified");
-    CAKeyframeAnimation *animation=(id)[view.layer animationForKey:@"eagle.aura.signature.loop"];
-    require([animation.keyPath isEqualToString:@"contents"] && animation.values.count==48,@"48-frame contents animation");
-    require(fabs(animation.duration-1.6)<1e-9 && animation.repeatCount==999999 &&
-        [animation.calculationMode isEqualToString:kCAAnimationDiscrete],@"Native timing/count/discrete sampling exact");
-    NSMutableSet *unique=[NSMutableSet set];
-    for (id value in animation.values) { checkEagleImage((CGImageRef)value); [unique addObject:imageData((CGImageRef)value)]; }
-    require(unique.count==48,@"All decoded frames differ, not a repeated static picture");
+    [view removeFromSuperview];view=newView(self.window);frame=view.frame;bounds=view.bounds;transform=view.transform;
+    logicalMainCalls=0;
+    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,false),@"Exact native vector staging succeeds");
+    NSUInteger staticMainCalls=logicalMainCalls;
+    require(view.layer.contents==nil && view.layer.sublayers.count==1,@"One vector layer and no image contents");
+    CAShapeLayer *shape=(id)eagle_signature_vector_shape(proc,ID(view.layer));
+    require([shape isKindOfClass:CAShapeLayer.class],@"A real native shape layer");
+    checkPath(shape);
+    require(CGColorEqualToColor(shape.strokeColor,UIColor.whiteColor.CGColor) && shape.fillColor==nil &&
+        shape.lineWidth==3 && [shape.lineDashPattern isEqualToArray:@[@60,@92]],@"Static native vector stroke/pattern");
+    colorPixels(view,85,85,85);
+    require(!eagle_verify_signature_aura_vector(proc,ID(view.layer)),@"Unstarted non-reduced motion is not falsely verified");
+    logicalMainCalls=0;
+    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,true),@"Native direct-color and dash animations installed");
+    NSUInteger startMainCalls=logicalMainCalls;
+    CABasicAnimation *phase=(id)[shape animationForKey:@"eagle.aura.signature.phase"];
+    CAKeyframeAnimation *stroke=(id)[shape animationForKey:@"eagle.aura.signature.strokeColor"];
+    CAKeyframeAnimation *body=(id)[view.layer animationForKey:@"eagle.aura.signature.bodyColor"];
+    require([phase.keyPath isEqualToString:@"lineDashPhase"] && [phase.fromValue doubleValue]==0 &&
+        [phase.toValue doubleValue]==-152 && phase.duration==2.4 && phase.repeatCount==999999,@"Continuous native phase contract");
+    require([stroke.keyPath isEqualToString:@"strokeColor"] && [body.keyPath isEqualToString:@"backgroundColor"] &&
+        stroke.values.count==3 && body.values.count==3 && stroke.duration==2.4 && body.duration==2.4,
+        @"Direct CGColor animations, not raster frames");
+    require(CGColorEqualToColor((CGColorRef)stroke.values[0],UIColor.whiteColor.CGColor) &&
+        CGColorEqualToColor((CGColorRef)stroke.values[1],UIColor.lightGrayColor.CGColor) &&
+        CGColorEqualToColor((CGColorRef)body.values[0],UIColor.darkGrayColor.CGColor) &&
+        CGColorEqualToColor((CGColorRef)body.values[1],UIColor.grayColor.CGColor),@"Monochrome native color goldens");
     require(CGRectEqualToRect(view.frame,frame) && CGRectEqualToRect(view.bounds,bounds) &&
-        CGAffineTransformEqualToTransform(view.transform,transform),@"134x44 geometry unchanged by native texture helpers");
+        CGAffineTransformEqualToTransform(view.transform,transform),@"Vector animation preserves approved 134x44 geometry");
     [CATransaction flush];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,80*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-        require(eagle_verify_signature_aura_animation(proc,ID(view.layer)),@"Animation survives a rendering interval");
-        CALayer *presentation=view.layer.presentationLayer;
-        require(presentation.contents != nil,@"Live UIKit presentation has contents");
-        require(![imageData((CGImageRef)presentation.contents) isEqualToData:poster],@"Presentation advances beyond the poster frame");
-        [view.layer removeAllAnimations];
-        for (int drop=1;drop<=2;drop++) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,160*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        logicalMainCalls=0;
+        require(eagle_verify_signature_aura_vector(proc,ID(view.layer)),@"Native animation survives a rendering interval");
+        NSUInteger reverifyMainCalls=logicalMainCalls;
+        require(staticMainCalls+startMainCalls+reverifyMainCalls<=14,@"Vector setup/readback uses at most 14 logical main-thread calls");
+        printf("PASS: vector main-thread calls static=%lu start=%lu reverify=%lu total=%lu (no budget changes)\n",
+            (unsigned long)staticMainCalls,(unsigned long)startMainCalls,(unsigned long)reverifyMainCalls,
+            (unsigned long)(staticMainCalls+startMainCalls+reverifyMainCalls));
+        CAShapeLayer *presentation=(id)shape.presentationLayer;
+        CALayer *presentBody=view.layer.presentationLayer;
+        require(presentation && fabs(presentation.lineDashPhase)>0.01 && fabs(presentation.lineDashPhase)<152,
+            @"Native dashed stroke actually advances");
+        require(!CGColorEqualToColor(presentation.strokeColor,shape.strokeColor) &&
+            !CGColorEqualToColor(presentBody.backgroundColor,view.layer.backgroundColor),@"Real presentation colors change directly");
+        for(int drop=1;drop<=2;drop++) {
+            UIView *bad=newView(self.window);
+            require(eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Failure fixture staged");
             dropAnimation=drop;
-            require(!eagle_install_signature_aura_texture(proc,ID(view.layer),true),@"Denied/silently dropped motion cannot report Apply success");
+            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true),@"Denied/silently dropped motion rejected");
+            dropAnimation=0;[bad removeFromSuperview];
         }
-        dropAnimation=0;
-        proc.lastCallTimedOut=YES;
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),true),@"Timed-out animation rejected");
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),false),@"Timed-out poster rejected");
+        for(const char **selector=(const char *[]){"setPath:","setStrokeColor:","addSublayer:",NULL};*selector;selector++) {
+            UIView *bad=newView(self.window);dropSelector=*selector;
+            BOOL staged=eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false);
+            require(!staged || !eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true),@"Dropped path/color/attachment cannot report Apply");
+            dropSelector=NULL;[bad removeFromSuperview];
+        }
+        UIView *wrongBase=newView(self.window);wrongBase.layer.backgroundColor=UIColor.blackColor.CGColor;
+        require(!eagle_install_signature_aura_vector(proc,ID(wrongBase.layer),wrongBase.bounds,false),@"Incorrect common background is rejected");
+        [wrongBase removeFromSuperview];
+        for(const char **name=(const char *[]){"CAShapeLayer","NSKeyedUnarchiver",NULL};*name;name++) {
+            UIView *bad=newView(self.window);missingClass=*name;
+            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Missing native classes rejected");
+            missingClass=NULL;[bad removeFromSuperview];
+        }
+        UIView *bad=newView(self.window);dropWrite=YES;
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Failed path transfer rejected");
+        dropWrite=NO;proc.lastCallTimedOut=YES;
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Timeout rejected");
         proc.lastCallTimedOut=NO;proc.healthy=NO;
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),true),@"Unhealthy animation rejected");
-        proc.healthy=YES;dropContents=YES;
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),false),@"Dropped contents setter rejected");
-        dropContents=NO;
-        missingAsset=@"EagleAuraSignature";
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),false),@"Missing poster rejected");
-        missingAsset=@"EagleAuraSignature17";
-        require(!eagle_install_signature_aura_texture(proc,ID(view.layer),true),@"Missing intermediate frame rejected");
-        missingAsset=nil;
-        UIView *still=[[[UIView alloc] initWithFrame:frame] autorelease];
-        [self.window.rootViewController.view addSubview:still];
-        reducedMotion=YES;
-        require(eagle_install_signature_aura_texture(proc,ID(still.layer),true) &&
-            eagle_verify_signature_aura_animation(proc,ID(still.layer)),@"Reduce Motion accepts a verified poster");
-        require(still.layer.contents != nil && still.layer.animationKeys.count==0,@"Reduce Motion creates no looping animation");
-        checkEagleImage((CGImageRef)still.layer.contents);
-        reducedMotion=NO;
-        [still removeFromSuperview];[view removeFromSuperview];
-        require(view.superview==nil && still.superview==nil,@"Owned test layers removed without changing the window");
-        [poster release];
-        puts("PASS: exact production background/static/Eagle helpers; 5 opaque Glow colors and 45 body pixels; 48 unique grayscale frames, live presentation advances, 1.6s loop survives 80ms; Reduce Motion poster; dropped sends/contents, timeout, unhealthy and missing assets rejected; 134x44 preserved");
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Unhealthy channel rejected");
+        proc.healthy=YES;[bad removeFromSuperview];
+        UIView *still=newView(self.window);reducedMotion=YES;
+        require(eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,false) &&
+            eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,true) &&
+            eagle_verify_signature_aura_vector(proc,ID(still.layer)),@"Reduce Motion verifies static vector");
+        CAShapeLayer *stillShape=(id)eagle_signature_vector_shape(proc,ID(still.layer));
+        require(still.layer.animationKeys.count==0 && stillShape.animationKeys.count==0 && still.layer.contents==nil,
+            @"Reduce Motion uses native static colors, no loops or images");
+        reducedMotion=NO;[still removeFromSuperview];[view removeFromSuperview];
+        puts("PASS: exact production native-vector header; secure path roundtrip and 5896 containment points;5 opaque Glow colors/45 body pixels; direct CGColors and dash presentation advance;2.4s timing;Reduce Motion and denied/dropped/path/class/transfer/timeout failures;134x44 preserved; no images or video");
         fflush(stdout);exit(0);
     });
 }
 @end
-int main(int argc,char **argv) { @autoreleasepool {return UIApplicationMain(argc,argv,nil,@"TestApp");} }
+int main(int argc,char **argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,@"TestApp");}}
 '''
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--simulator', required=True)
+    parser.add_argument('--simulator',required=True)
     args=parser.parse_args()
     verify_wiring()
-    helpers='\n\n'.join(block(marker) for marker in (
+    enumStart=SOURCE.index("enum {\n    EagleIslandAuraGlacier")
+    enumEnd=SOURCE.index("};",enumStart)+2
+    helper=SOURCE[enumStart:enumEnd]+"\n"+"\n".join(block(SOURCE,marker) for marker in (
+        'static bool eagle_island_uses_photo_texture(',
         'static uint64_t eagle_island_background_color(',
-        'static bool eagle_install_island_static_texture(',
-        'static bool eagle_verify_signature_aura_animation(',
-        'static bool eagle_install_signature_aura_texture(',
+        'static bool eagle_style_island_fallback_view(',
     ))
-    resources=[]
-    for index in range(48):
-        name='EagleAuraSignature'+(f'{index:02d}' if index else '')
-        folder=ASSETS/(name+'.imageset')
-        info=json.loads((folder/'Contents.json').read_text())
-        entries=[entry for entry in info['images'] if entry.get('filename')]
-        assert len(entries)==1 and entries[0]['scale']=='3x', name
-        resource=folder/entries[0]['filename']
-        assert resource.is_file(), str(resource)
-        resources.append(resource)
-    with tempfile.TemporaryDirectory(prefix='eagle-filled-island-render-') as work:
+    with tempfile.TemporaryDirectory(prefix='eagle-filled-vector-render-') as work:
         work=Path(work);app=work/'FilledIslandQA.app';app.mkdir()
-        code=work/'Fixture.m';code.write_text(PREFIX+'\n'+helpers+'\n'+MAIN)
-        for resource in resources: shutil.copyfile(resource,app/resource.name)
+        code=work/'Fixture.m'
+        code.write_text(PREFIX+'\n'+helper+'\n'+HEADER.read_text()+'\n'+MAIN)
         (app/'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleIdentifier':'local.eagle.filled-island-qa','CFBundleExecutable':'FilledIslandQA',
-            'CFBundleName':'FilledIslandQA','CFBundlePackageType':'APPL','CFBundleVersion':'1',
+            'CFBundleName':'FilledIslandQA','CFBundlePackageType':'APPL','CFBundleVersion':'2',
             'CFBundleShortVersionString':'1','MinimumOSVersion':'16.0','UIDeviceFamily':[1],'UILaunchScreen':{},
         }))
         sdk=subprocess.check_output(['xcrun','--sdk','iphonesimulator','--show-sdk-path'],text=True).strip()
@@ -308,10 +361,10 @@ def main():
         subprocess.run(['xcrun','simctl','install',args.simulator,str(app)],check=True,timeout=30)
         result=subprocess.run(['xcrun','simctl','launch','--console',args.simulator,'local.eagle.filled-island-qa'],
                               capture_output=True,text=True,timeout=50)
-        if 'PASS: exact production background/static/Eagle helpers' not in result.stdout:
+        if 'PASS: exact production native-vector header' not in result.stdout:
             raise RuntimeError(result.stdout+'\n'+result.stderr)
         print(result.stdout.strip())
-    print('PASS: native/fallback full-fill wiring and texture/fill readback gates; local Simulator only, no Eagle engine or physical Apply')
+    print('PASS: native/fallback full-fill wiring and vector-only readback; local Simulator only, no Eagle engine or physical Apply')
 
 
-if __name__=='__main__': main()
+if __name__=='__main__':main()

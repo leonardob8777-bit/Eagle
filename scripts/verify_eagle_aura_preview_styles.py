@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Verify unchanged Aura SwiftUI styles and callback order; recording types are not a pixel renderer."""
 from pathlib import Path
+from hashlib import sha256
 import subprocess
 import tempfile
 
 from eagle_project_paths import app_source_path
-from verify_eagle_dock_apply_flow import declaration, replace_once
+from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 from verify_eagle_aura_result_feedback import public_file, read_aura_view
 
 CORE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift")
@@ -23,7 +24,7 @@ def signature_originals():
     """Explicit expected style changes; Rainbow remains byte-identical."""
     ring, fill, island, animated = originals()
     ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle {\n            return AnyShapeStyle(LinearGradient(\n                colors: [.black, .white, .black],\n                startPoint: .leading,\n                endPoint: .trailing\n            ))\n        }\n        if mode == .rainbow {')
-    fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(LinearGradient(\n                colors: [.black, .white, .black],\n                startPoint: .leading,\n                endPoint: .trailing\n            ))\n        case .tint:')
+    fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: 0)))\n        case .tint:')
     fill = replace_once(fill, "case .glow, .pulse,", "case .pulse,")
     island = replace_once(island, "        case .rainbow:", "        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .rainbow:")
     return [ring, fill, island, animated]
@@ -53,12 +54,22 @@ def expected_core():
     return PREFIX + source + "\n}\n"
 
 
+REVIEWED_VECTOR_SHA256 = "96497c6cf7516812b3f4ddaf65f5fe591972561f3875177bb09ab6e22ac83c55"
+
+def project_vector_renderer(core):
+    method = declaration(core, "func signatureCapsule(")
+    assert sha256(method.encode()).hexdigest() == REVIEWED_VECTOR_SHA256, "Unreviewed vector drawing change"
+    assert "Image(" not in method and "UIImage" not in method
+    assert all(value in method for value in ("Capsule()", "StrokeStyle(", "signatureBodyWhite(phase:",
+        "signatureStrokeWhite(phase:", "signatureDashPhase(phase:", "signatureDashPattern", "signatureStrokeWidth"))
+    return replace_once(core, method, "")
+
 def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy
     from verify_eagle_aura_mode import BRIDGE, MARKER
     restored = replace_once(inline_policy(view), BRIDGE, declaration(public_file(), MARKER))
     assert restored == public_file(), "Renderer, shape geometry, timeline, artwork or native execution changed"
-    assert core == expected_core(), "Style construction, palette or callback sequence changed"
+    assert compact(project_vector_renderer(core)) == compact(expected_core()), "Style construction, palette or callback sequence changed"
 
 
 def main():
@@ -96,13 +107,18 @@ def main():
             continue
         raise AssertionError("Accepted mutation: " + before)
     print(f"PASS: four complete public style helpers, exact SwiftUI construction/bridges, full-screen reversal; {len(mutations)} rejected mutations", flush=True)
+    sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
+    subprocess.run(["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-strict-concurrency=complete",
+                    "-warnings-as-errors", "-target", "arm64-apple-ios16.0-simulator", "-sdk", sdk,
+                    *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
+                      for name in ("Mode", "Target", "Preview")], str(repo / CORE)], check=True, timeout=60)
     fixture = (repo / "scripts/verify_eagle_aura_preview_styles.swift").read_text()
     for name, members in [("PublicHost", signature_originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
         body = "\n".join(members).replace("private func ", "func ").replace("private var ", "var ")
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body + "\n}\n"
     # Only framework import is replaced. All owned/public style bodies compile
     # unchanged against recording Color/Gradient types for structural comparison.
-    fixture += "\n" + replace_once(core, "import SwiftUI\n", "") + "\n"
+    fixture += "\n" + replace_once(project_vector_renderer(core), "import SwiftUI\n", "") + "\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-preview-styles-") as temporary:
         source = Path(temporary) / "Fixture.swift"
         source.write_text(fixture)
@@ -111,7 +127,7 @@ def main():
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", optimization,
                             *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
-                              for name in ("Mode", "Target")], str(source), "-o", str(binary)], check=True, timeout=60)
+                              for name in ("Mode", "Target", "Preview")], str(source), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
 
 

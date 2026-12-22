@@ -14,7 +14,7 @@ enum EagleAuraStudioModePolicy {
             return true
         case .pulse:
             // Preserve Pulse for Dock and its saved profiles. Island offers
-            // the static, monochrome Eagle signature in its place.
+            // the monochrome Eagle style in its place.
             return !isIsland() && pulseAllowed()
         case .eagle:
             return isIsland()

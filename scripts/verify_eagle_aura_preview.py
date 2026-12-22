@@ -62,11 +62,21 @@ def expected_core():
     return PREFIX + "    " + expected_method() + "\n\n" + "\n\n".join([tint, hue, phase, pulse]) + "\n}\n"
 
 def project_neon_helpers(core):
-    """The new frame selector is executed independently; old maths stay pinned."""
-    core = replace_once(core, "    static let signatureFrameCount = 48\n", "")
-    core = replace_once(core, "    static let signatureFramesPerSecond = 30.0\n", "")
-    for marker in ("static func signatureFrameIndex(", "static func signatureAssetName("):
+    """Only new vector helpers are projected; old calculations stay pinned."""
+    for constant in (
+        "    static let signatureCycleDuration = 2.4\n",
+        "    static let signatureDashPattern: [CGFloat] = [60, 92]\n",
+        "    static let signatureDashPeriod: CGFloat = 152\n",
+        "    static let signatureStrokeWidth: CGFloat = 3\n",
+    ):
+        core = replace_once(core, constant, "")
+    for marker in ("static func signaturePhase(", "static func signatureBodyWhite(",
+                   "static func signatureStrokeWhite(", "static func signatureDashPhase(",
+                   "private static func signatureNormalizedPhase(", "private static func signatureTriangle("):
         core = replace_once(core, declaration(core, marker), "")
+    # Pure helper documentation changes no legacy code.
+    core = core.replace("    /// Matches the continuous native color and dash animations. Eagle does not\n"
+                        "    /// use the Rainbow hue clock or a sequence of raster frames.\n", "")
     return core
 
 def verify_texts(view, core):

@@ -507,24 +507,19 @@ struct AuraStudioView: View {
                 GeometryReader { geometry in
                     let islandPreviewSize = EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: geometry.size.width)
                     let islandArtworkSize = EagleIslandArtworkGeometry.auraArtworkStageSize(availableWidth: geometry.size.width)
-                    if selectedTarget == .island,
-                       let signatureAssetName = mode(for: .island).signatureAssetName {
-                        // Reuse the native black-and-white neon frames. This
-                        // clock runs only while this preview is visible/active.
+                    if selectedTarget == .island, mode(for: .island) == .eagle {
+                        // Direct vector colors and dash motion mirror the
+                        // native layers, without images or raster frame steps.
                         Group {
                             if reduceMotion {
-                                Image(signatureAssetName)
-                                    .resizable()
-                                    .interpolation(.high)
+                                previewStyles.signatureCapsule(size: islandPreviewSize, phase: 0)
                             } else {
                                 TimelineView(.animation(
-                                    minimumInterval: 1.0 / EagleAuraStudioPreview.signatureFramesPerSecond,
+                                    minimumInterval: 1.0 / 60.0,
                                     paused: scenePhase != .active || !eaglePreviewVisible
                                 )) { context in
-                                    let frame = EagleAuraStudioPreview.signatureFrameIndex(at: context.date)
-                                    Image(EagleAuraStudioPreview.signatureAssetName(forFrame: frame))
-                                        .resizable()
-                                        .interpolation(.high)
+                                    let phase = EagleAuraStudioPreview.signaturePhase(at: context.date)
+                                    previewStyles.signatureCapsule(size: islandPreviewSize, phase: phase)
                                 }
                             }
                         }

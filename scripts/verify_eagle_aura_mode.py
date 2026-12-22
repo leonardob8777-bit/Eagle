@@ -53,7 +53,6 @@ def signature_metadata_delta(source):
                           '"Un aura constante en el color que elijas."')
     source = replace_once(source, '        case .pulse:\n', '        case .eagle:\n            return localizedText(\n                "An exclusive Eagle neon light travels around the filled Island in black and white.",\n                "Una luz neón exclusiva de Eagle recorre el contorno de la Isla rellena en blanco y negro."\n            )\n        case .pulse:\n')
     source = replace_once(source, "self == .rainbow || isPhotoTexture", "self == .rainbow || self == .eagle || isPhotoTexture")
-    source = replace_once(source, "    var fillsIslandBackground: Bool {", '    var signatureAssetName: String? {\n        self == .eagle ? "EagleAuraSignature" : nil\n    }\n\n    var fillsIslandBackground: Bool {')
     return replace_once(source, "self == .tint || self == .rainbow", "self == .glow || self == .tint || self == .rainbow || self == .eagle")
 
 
