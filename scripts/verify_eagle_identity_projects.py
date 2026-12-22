@@ -28,7 +28,7 @@ for relative, identity, product, display in (
         assert settings["PRODUCT_NAME"] == product
         assert settings["INFOPLIST_KEY_CFBundleDisplayName"] == display
         assert settings["MARKETING_VERSION"] == "1.0.8"
-        assert str(settings["CURRENT_PROJECT_VERSION"]) == "105"
+        assert str(settings["CURRENT_PROJECT_VERSION"]) == "106"
         assert settings["IPHONEOS_DEPLOYMENT_TARGET"] == "16.0"
     data = json.loads(subprocess.check_output(
         ["plutil", "-convert", "json", "-o", "-", str(path)], text=True
@@ -73,7 +73,7 @@ if args.bridge_app is not None:
     info = plistlib.loads((app / "Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == LEGACY_BUNDLE_ID
     assert info["CFBundleDisplayName"] == "Eagle Transfer"
-    assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.0.8", "105")
+    assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.0.8", "106")
     executable = app / expected_executable(info)
     assert not any(path.suffix in {".dylib", ".a", ".m", ".h"} for path in app.rglob("*")), \
         "Export-only bridge contains a native input or library"

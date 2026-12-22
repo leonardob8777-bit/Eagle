@@ -59,10 +59,25 @@ Exportación comprueba un inventario antes y después de crear su snapshot y
 paquete. Un cambio concurrente invalida el intento, sin anunciarlo completo.
 Importación verifica el paquete y adapta metadatos en staging antes de
 publicar. Las raíces y preferencias anteriores de la nueva instalación se
-conservan en `.EagleIdentityMigration/Import-…/Previous` y
+conservan en `Library/.EagleIdentityMigration/Import-…/Previous` y
 `PreviousPreferences.plist`. No se hace una mezcla silenciosa de originales
 de dos perfiles: el traslado sustituye el perfil de la nueva instalación y
 retiene su estado previo para recuperación.
+
+Desde el build 106, las instalaciones nuevas guardan el estado de traslado
+en `Library/.EagleIdentityMigration`, fuera de las tres raíces que sustituye
+la importación. El build 105 intentaba crearlo directamente en la raíz del
+contenedor, donde una instalación con sandbox puede rechazar la escritura
+y bloquear la primera apertura. Si ya existe la carpeta de la ubicación
+anterior, se conserva y utiliza allí; dos ubicaciones simultáneas detienen
+la apertura para no elegir silenciosamente un estado de recuperación.
+
+La regresión del build 106 comprueba el primer arranque, la elección de una
+instalación nueva y la reapertura con una raíz de prueba `0555` y `Library`
+`0700`; también comprueba una recuperación interrumpida en la ubicación
+anterior y conflictos sin cambios de datos. Es una prueba de permisos de
+archivos en el host, no una validación física del sandbox ni de la importación
+en iOS.
 
 El journal permite restaurar las raíces anteriores tras una interrupción
 previa a la confirmación, o completar una importación ya confirmada. Se procesa

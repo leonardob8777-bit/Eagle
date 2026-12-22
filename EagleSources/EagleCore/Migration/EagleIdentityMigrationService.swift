@@ -64,7 +64,8 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
     private let domainName: String
     private let checkpoint: @Sendable (String) throws -> Void
     private let fm = FileManager.default
-    private var workspace: URL { home.appendingPathComponent(".EagleIdentityMigration", isDirectory: true) }
+    private let workspace: URL
+    private let workspaceSelectionFailure: Failure?
     private var journalURL: URL { workspace.appendingPathComponent("ImportJournal.json") }
     private var stateURL: URL { workspace.appendingPathComponent("SetupComplete") }
 
@@ -75,7 +76,31 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
         domainName: String? = nil,
         checkpoint: @escaping @Sendable (String) throws -> Void = { _ in }
     ) {
-        self.home = home.standardizedFileURL
+        let normalizedHome = home.standardizedFileURL
+        self.home = normalizedHome
+        // The container root is not a writable application directory on a
+        // normally sandboxed installation. Library permits private app data,
+        // and this sibling stays outside the three roots replaced by import.
+        let current = normalizedHome.appendingPathComponent("Library/.EagleIdentityMigration", isDirectory: true)
+        let legacy = normalizedHome.appendingPathComponent(".EagleIdentityMigration", isDirectory: true)
+        var legacyInfo = stat()
+        let legacyResult = lstat(legacy.path, &legacyInfo)
+        let legacyError = errno
+        var currentInfo = stat()
+        let currentResult = lstat(current.path, &currentInfo)
+        let currentError = errno
+        // Retain any existing journal and setup marker at their original
+        // location. Never silently replace a previous workspace with a fresh
+        // profile, or choose between two conflicting recovery locations.
+        self.workspace = legacyResult == 0 ? legacy : current
+        if legacyResult == 0 && currentResult == 0 {
+            self.workspaceSelectionFailure = .needsRecovery
+        } else if (legacyResult != 0 && legacyError != ENOENT) ||
+                    (currentResult != 0 && currentError != ENOENT) {
+            self.workspaceSelectionFailure = .unavailable
+        } else {
+            self.workspaceSelectionFailure = nil
+        }
         self.bundleIdentifier = bundleIdentifier
         self.defaults = defaults
         self.domainName = domainName ?? bundleIdentifier
@@ -84,6 +109,7 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
 
     var setupComplete: Bool {
         Self.lock.lock(); defer { Self.lock.unlock() }
+        guard workspaceSelectionFailure == nil else { return false }
         return (try? readSmall(stateURL, maximumBytes: 128)) == Data("EagleIdentity/1\n".utf8)
     }
 
@@ -362,6 +388,7 @@ nonisolated final class EagleIdentityMigrationService: @unchecked Sendable {
     }
 
     private func ensureWorkspace() throws {
+        if let failure = workspaceSelectionFailure { throw failure }
         guard home.isFileURL, try directoryIdentityIfPresent(home) != nil else { throw Failure.unavailable }
         if entryExists(home.appendingPathComponent("Library")) {
             guard try directoryIdentityIfPresent(home.appendingPathComponent("Library")) != nil else {

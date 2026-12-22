@@ -352,7 +352,7 @@
 			"name" = "Debug";
 			"buildSettings" = {
 				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "105";
+				"CURRENT_PROJECT_VERSION" = "106";
 				"DEVELOPMENT_TEAM" = "8S6AXDM4LP";
 				"GENERATE_INFOPLIST_FILE" = "YES";
 				"ENABLE_DEBUG_DYLIB" = "NO";
@@ -397,7 +397,7 @@
 			"name" = "Release";
 			"buildSettings" = {
 				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "105";
+				"CURRENT_PROJECT_VERSION" = "106";
 				"DEVELOPMENT_TEAM" = "8S6AXDM4LP";
 				"GENERATE_INFOPLIST_FILE" = "YES";
 				"ENABLE_DEBUG_DYLIB" = "NO";
