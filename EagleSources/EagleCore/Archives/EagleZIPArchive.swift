@@ -590,15 +590,15 @@ nonisolated public final class ZipArchive {
     private static let lfhSize = 30
 }
 
-private func writeLE16(_ value: UInt16, to data: inout Data) {
+nonisolated private func writeLE16(_ value: UInt16, to data: inout Data) {
     withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
 }
 
-private func writeLE32(_ value: UInt32, to data: inout Data) {
+nonisolated private func writeLE32(_ value: UInt32, to data: inout Data) {
     withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
 }
 
-private struct ZIPWriterEntry {
+nonisolated private struct ZIPWriterEntry {
     let url: URL?
     let name: Data
     let size: UInt32
@@ -606,13 +606,13 @@ private struct ZIPWriterEntry {
     let isDirectory: Bool
 }
 
-private func zipWriterFailure(_ reason: String, log: @Sendable (String) -> Void) -> ZipError {
+nonisolated private func zipWriterFailure(_ reason: String, log: @Sendable (String) -> Void) -> ZipError {
     let message = "(zip) " + reason
     log(message)
     return .corruptArchive(message)
 }
 
-private func zipCanonicalPath(_ path: String) -> String? {
+nonisolated private func zipCanonicalPath(_ path: String) -> String? {
     path.withCString { value in
         guard let resolved = realpath(value, nil) else { return nil }
         defer { free(resolved) }
@@ -622,7 +622,7 @@ private func zipCanonicalPath(_ path: String) -> String? {
 
 /// Scan a regular file through an opened descriptor. The caller may consume
 /// chunks while writing, but no complete source file is held in memory.
-private func scanZIPStoredFile(
+nonisolated private func scanZIPStoredFile(
     at url: URL,
     log: @Sendable (String) -> Void,
     consume: (Data) throws -> Void = { _ in }
@@ -673,7 +673,7 @@ private func scanZIPStoredFile(
     return (UInt32(bytesRead), UInt32(truncatingIfNeeded: checksum))
 }
 
-private func zipLocalHeader(for entry: ZIPWriterEntry) -> Data {
+nonisolated private func zipLocalHeader(for entry: ZIPWriterEntry) -> Data {
     var header = Data()
     writeLE32(lfhSignature, to: &header)
     writeLE16(20, to: &header)
@@ -689,7 +689,7 @@ private func zipLocalHeader(for entry: ZIPWriterEntry) -> Data {
     return header
 }
 
-private func zipCentralHeader(for entry: ZIPWriterEntry, offset: UInt32) -> Data {
+nonisolated private func zipCentralHeader(for entry: ZIPWriterEntry, offset: UInt32) -> Data {
     var header = Data()
     writeLE32(cdSignature, to: &header)
     writeLE16(20, to: &header)
@@ -711,7 +711,7 @@ private func zipCentralHeader(for entry: ZIPWriterEntry, offset: UInt32) -> Data
     return header
 }
 
-public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: URL, compressionMethod: UInt16 = 0, log: @Sendable (String) -> Void) throws {
+nonisolated public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: URL, compressionMethod: UInt16 = 0, log: @Sendable (String) -> Void) throws {
     guard compressionMethod == 0 else { throw zipWriterFailure("unsupported compression method", log: log) }
     let fm = FileManager.default
     var rootInfo = stat()
