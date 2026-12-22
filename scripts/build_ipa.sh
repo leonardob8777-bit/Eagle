@@ -5,7 +5,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$PROJECT_ROOT/build"
 DERIVED_DATA="$BUILD_DIR/DerivedData"
 PRODUCT_NAME="Eagle"
-EXPECTED_BUNDLE_ID="com.leonardobaptiste.laracustom"
+EXPECTED_BUNDLE_ID="app.eagle.personalization"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/private/tmp}/eagle-ipa.XXXXXX")"
 VERIFY_MATRIX_SCRIPT="$PROJECT_ROOT/scripts/verify_prepare_matrices.sh"
 VERIFY_POINTER_GUARDS_SCRIPT="$PROJECT_ROOT/scripts/verify_kernel_pointer_guards.sh"
@@ -101,6 +101,7 @@ fi
 # keys and the bundle identifier stay for existing users, but no Lara binary
 # or manager may become an executable dependency again.
 python3 "$PROJECT_ROOT/scripts/verify_no_lara_runtime_dependency.py" --app "$BUILT_APP"
+python3 "$PROJECT_ROOT/scripts/verify_eagle_license_bundle.py" --app "$BUILT_APP"
 
 # An incremental Release build can extract the current intents while skipping
 # their SSU training phase. Generate from this build's metadata, never from an
