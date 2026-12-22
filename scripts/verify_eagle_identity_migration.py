@@ -23,7 +23,11 @@ with tempfile.TemporaryDirectory(prefix="eagle-identity-check-") as directory:
     subprocess.run([str(binary)], cwd=ROOT, check=True, timeout=120)
 
 app = (ROOT / "EagleSources/EagleApp.swift").read_text()
-assert "WindowGroup { EagleIdentityStartupView() }" in app
+assert "WindowGroup { EagleIdentityStartupView(scenePhase: appScenePhase) }" in app
+assert app.count("@Environment(\\.scenePhase)") == 1
+assert "EagleRuntimeRoot(scenephase: scenePhase)" in app
+assert "private static var didBootstrap = false" in app
+assert app.index("Self.didBootstrap = true") < app.index("method_exchangeImplementations(")
 assert "private struct EagleRuntimeRoot: View" in app
 gate = app[app.index("private struct EagleIdentityStartupView"):app.index("private struct EagleRuntimeRoot")]
 assert "recoverInterruptedImport()" in gate and "ready = service.setupComplete" in gate

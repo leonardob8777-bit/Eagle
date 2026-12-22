@@ -8,6 +8,7 @@ import uuid
 
 from eagle_project_paths import app_source_path
 from verify_eagle_core_module_build import declaration
+from eagle_identity_startup_test_support import runtime_startup
 
 
 def main():
@@ -24,10 +25,9 @@ def main():
     app = (root / app_source_path("EagleApp.swift")).read_text()
     wrapper = "    @AppStorage private var language: EagleLanguage"
     assert app.count(wrapper) == 1
-    init_prefix = app.split("    init() {\n", 1)[1].split("        EaglePreferenceMigration.runIfNeeded()", 1)[0]
+    bootstrap, _ = runtime_startup(app)
     language_start = "        EagleLanguage.migratePreference(defaults: .standard)\n"
-    assert init_prefix.count(language_start) == 1
-    bootstrap = init_prefix[init_prefix.index(language_start):]
+    assert bootstrap.count(language_start) == 1
     assert bootstrap.count(".standard") == 2 and bootstrap.count("AppStorage(") == 1
     assert bootstrap.index("migratePreference(") < bootstrap.index("_language = AppStorage(")
     assert bootstrap.count("EagleLanguage.storageKey") == 1

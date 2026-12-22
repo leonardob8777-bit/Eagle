@@ -639,7 +639,11 @@ def verify_sources(repo):
     root = (repo / app_path).read_text()
     reference = subprocess.check_output(["git", "show", f"{INTEGRATION_REFERENCE}:lara/EagleApp.swift"], cwd=repo, text=True)
     for marker in ("    init()", "    private func handleScenePhase("):
-        current_lifecycle = declaration(root, marker)
+        if marker == "    init()":
+            from eagle_identity_startup_test_support import runtime_startup
+            _, current_lifecycle = runtime_startup(root)
+        else:
+            current_lifecycle = declaration(root, marker)
         if marker == "    init()":
             kamui_recovery = '''        // Repair only Eagle's interrupted App Group cache lease before any
         // gallery action. An unknown symlink or conflicting directory is left

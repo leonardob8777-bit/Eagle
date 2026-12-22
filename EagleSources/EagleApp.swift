@@ -13,13 +13,15 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main
 struct EagleApp: App {
+    @Environment(\.scenePhase) private var appScenePhase
     var body: some Scene {
-        WindowGroup { EagleIdentityStartupView() }
+        WindowGroup { EagleIdentityStartupView(scenePhase: appScenePhase) }
     }
 }
 
 /// Imported stores must be complete before any feature singleton reads them.
 private struct EagleIdentityStartupView: View {
+    let scenePhase: ScenePhase
     @State private var checking = true
     @State private var ready = false
     @State private var failure: String?
@@ -28,7 +30,7 @@ private struct EagleIdentityStartupView: View {
     var body: some View {
         Group {
             if ready {
-                EagleRuntimeRoot()
+                EagleRuntimeRoot(scenephase: scenePhase)
             } else if checking {
                 ProgressView("Eagle")
             } else if let failure {
@@ -39,7 +41,9 @@ private struct EagleIdentityStartupView: View {
                 }
                 .padding(24)
             } else {
-                EagleDataTransferView(mode: .welcome) { ready = true }
+                NavigationStack {
+                    EagleDataTransferView(mode: .welcome) { ready = true }
+                }
             }
         }
         .task { await prepare() }
@@ -65,9 +69,10 @@ private struct EagleIdentityStartupView: View {
 /// The existing Eagle UI is initialized only after migration or an explicit
 /// choice to start a fresh profile. It never reads a partially imported store.
 private struct EagleRuntimeRoot: View {
+    private static var didBootstrap = false
     @StateObject private var mgr = EagleAccessManager.shared
     private let passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
-    @Environment(\.scenePhase) var scenephase
+    let scenephase: ScenePhase
     @AppStorage("keepAlive") private var keepalive: Bool = false
     @AppStorage private var language: EagleLanguage
     @AppStorage(EagleAppearanceMode.storageKey)
@@ -84,52 +89,58 @@ private struct EagleRuntimeRoot: View {
         (EagleAppearanceMode(rawValue: appearanceModeRaw) ?? .dark).preferredColorScheme
     }
     
-    init() {
-        // Repair only Eagle's interrupted App Group cache lease before any
-        // gallery action. An unknown symlink or conflicting directory is left
-        // intact and the later access probe will fail closed.
-        do {
-            _ = try EagleKamuiBridge.recoverInterruptedLease()
-        } catch {
-            NSLog("(kamui lease recovery) %@", error.localizedDescription)
+    init(scenephase: ScenePhase) {
+        self.scenephase = scenephase
+        // SwiftUI can recreate this value repeatedly. Swizzling and global
+        // startup effects must execute once, after the migration gate.
+        if !Self.didBootstrap {
+            Self.didBootstrap = true
+            // Repair only Eagle's interrupted App Group cache lease before any
+            // gallery action. An unknown symlink or conflicting directory is left
+            // intact and the later access probe will fail closed.
+            do {
+                _ = try EagleKamuiBridge.recoverInterruptedLease()
+            } catch {
+                NSLog("(kamui lease recovery) %@", error.localizedDescription)
+            }
+            EagleLanguage.migratePreference(defaults: .standard)
+            EaglePreferenceMigration.runIfNeeded()
+            EagleMigrateEnginePreferences(.standard)
+            // Simplified Chinese interface text (the table lives outside the core module).
+            EagleLocalization.chineseText = EagleChineseText.translate
+            EagleLocalization.russianText = EagleRussianText.translate
+            EagleLocalization.vietnameseText = EagleVietnameseText.translate
+            EagleStyleRecoveryStorage.shared.prewarmLegacyImportIfPresent()
+            // The screens are in place from the first frame: the opening (or the welcome) reveals them.
+            EagleArrival.shared.arrive()
+            EagleSpectrumStyle.configureGlobalNavigationAppearance()
+
+            #if DEBUG
+            weonadebugbuild_pjbweouttahereexclamationmark = true
+            #endif
+        
+            // fix file picker
+            if let fixMethod = class_getInstanceMethod(
+                UIDocumentPickerViewController.self,
+                #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:))
+            ), let origMethod = class_getInstanceMethod(
+                UIDocumentPickerViewController.self,
+                #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:))
+            ) {
+                method_exchangeImplementations(origMethod, fixMethod)
+            } else {
+                NSLog("(document picker) initializer fix unavailable; continuing without swizzle")
+            }
+        
+            if UserDefaults.standard.bool(forKey: "keepAlive") {
+                toggleka()
+            }
+
+            globallogger.capture()
         }
-        EagleLanguage.migratePreference(defaults: .standard)
         _language = AppStorage(
             wrappedValue: EagleLanguage.resolve(defaults: .standard), EagleLanguage.storageKey
         )
-        EaglePreferenceMigration.runIfNeeded()
-        EagleMigrateEnginePreferences(.standard)
-        // Simplified Chinese interface text (the table lives outside the core module).
-        EagleLocalization.chineseText = EagleChineseText.translate
-        EagleLocalization.russianText = EagleRussianText.translate
-        EagleLocalization.vietnameseText = EagleVietnameseText.translate
-        EagleStyleRecoveryStorage.shared.prewarmLegacyImportIfPresent()
-        // The screens are in place from the first frame: the opening (or the welcome) reveals them.
-        EagleArrival.shared.arrive()
-        EagleSpectrumStyle.configureGlobalNavigationAppearance()
-
-        #if DEBUG
-        weonadebugbuild_pjbweouttahereexclamationmark = true
-        #endif
-        
-        // fix file picker
-        if let fixMethod = class_getInstanceMethod(
-            UIDocumentPickerViewController.self,
-            #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:))
-        ), let origMethod = class_getInstanceMethod(
-            UIDocumentPickerViewController.self,
-            #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:))
-        ) {
-            method_exchangeImplementations(origMethod, fixMethod)
-        } else {
-            NSLog("(document picker) initializer fix unavailable; continuing without swizzle")
-        }
-        
-        if keepalive {
-            toggleka()
-        }
-
-        globallogger.capture()
     }
     
     var body: some View {
