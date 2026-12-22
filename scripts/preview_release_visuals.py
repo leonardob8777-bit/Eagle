@@ -73,7 +73,7 @@ def preview_source(repo):
     ]
     welcome = read("views/new/EagleBeta10WelcomeView.swift")
     notes = "\n\n".join(declaration(welcome, marker) for marker in (
-        "private var updatesCard:", "private var fixesCard:",
+        "private var updatesCard:", "private var fixesCard:", "private var transferCard:",
         "private var compatibilityCard:", "private func welcomeCard<",
         "private func welcomeSectionTitle(", "private func welcomeRow(",
     ))
@@ -145,6 +145,7 @@ struct ReleaseNotesPreview: View {
                     } else {
                         updatesCard
                         fixesCard
+                        transferCard
                         compatibilityCard
                     }
                 }

@@ -110,6 +110,7 @@ struct EagleBeta10WelcomeView: View {
                                 currentDeviceCard
                                 updatesCard
                                 fixesCard
+                                transferCard
                                 compatibilityCard
                             }
                             .opacity(min(1, max(0, (Double(lift) - 0.28) / 0.14)))
@@ -261,13 +262,13 @@ struct EagleBeta10WelcomeView: View {
                 EagleWordmark(logoSize: 58, nameSize: 34, spacing: 12)
 
                 Text(EagleLocalization.text(
-                    en: "Eagle, now with likes.",
-                    es: "Eagle, ahora con likes."
+                    en: "Your Eagle, ready to move forward.",
+                    es: "Tu Eagle, lista para seguir."
                 ))
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
-                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.7")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "102")")
+                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "107")")
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
                     .padding(.horizontal, 12)
@@ -329,93 +330,41 @@ struct EagleBeta10WelcomeView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(supportColor.opacity(0.13), in: Capsule())
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var updatesCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                "Eagle \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.7")",
+                "Eagle \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")",
                 systemImage: "sparkles",
                 color: .primary
             )
             welcomeRow(
-                icon: "heart.fill",
+                icon: "app.badge",
                 color: .primary,
-                title: EagleLocalization.text(en: "Likes and HOT", es: "Likes y HOT"),
+                title: EagleLocalization.text(en: "A new identity for Eagle", es: "Una nueva identidad para Eagle"),
                 detail: EagleLocalization.text(
-                    en: "Like wallpapers, passcode styles, and Dock and Island themes. The most liked come first and wear HOT.",
-                    es: "Da like a fondos, estilos de código y temas de Dock e Isla. Los más gustados salen primero con HOT."
+                    en: "A refreshed icon and a new app identity. Bring your saved data into Eagle's new installation.",
+                    es: "Un icono renovado y una nueva identidad de app. Trae tus datos guardados a la nueva instalación de Eagle."
                 )
             )
-
             welcomeRow(
-                icon: "person.fill",
+                icon: "arrow.triangle.2.circlepath",
                 color: .primary,
-                title: EagleLocalization.text(en: "People online", es: "Personas en línea"),
+                title: EagleLocalization.text(en: "Transfer Eagle data", es: "Trasladar datos de Eagle"),
                 detail: EagleLocalization.text(
-                    en: "See how many people have Eagle open right now, on Customize and Access.",
-                    es: "Mira cuántas personas tienen Eagle abierto ahora mismo, en Customize y Acceso."
+                    en: "Move your favorites, saved media and original recovery copies with an Eagle transfer file.",
+                    es: "Traslada tus favoritos, medios guardados y copias originales de restauración con un archivo de traslado de Eagle."
                 )
             )
-
             welcomeRow(
-                icon: "globe",
+                icon: "checkmark.shield",
                 color: .primary,
-                title: EagleLocalization.text(en: "Now in Russian and Vietnamese", es: "Ahora en ruso y vietnamita"),
+                title: EagleLocalization.text(en: "Clearer compatibility", es: "Compatibilidad más clara"),
                 detail: EagleLocalization.text(
-                    en: "Choose Русский or Tiếng Việt in Settings → Language. Eagle now speaks English, Spanish, Chinese, Russian and Vietnamese.",
-                    es: "Elige Русский o Tiếng Việt en Ajustes → Idioma. Eagle ya habla inglés, español, chino, ruso y vietnamita."
-                )
-            )
-
-            welcomeRow(
-                icon: "circle.grid.3x3.fill",
-                color: .primary,
-                title: EagleLocalization.text(en: "25 new passcode styles", es: "25 estilos de código nuevos"),
-                detail: EagleLocalization.text(
-                    en: "15 sets of symbols instead of numbers, like Planets, Iced Out, Sports or Manga Tokyo, plus 10 number styles.",
-                    es: "15 juegos de símbolos en vez de números, como Planetas, Iced Out, Deportes o Manga Tokio, y 10 estilos de números."
-                )
-            )
-
-            welcomeRow(
-                icon: "photo.on.rectangle",
-                color: .primary,
-                title: EagleLocalization.text(en: "New wallpapers without updating", es: "Fondos nuevos sin actualizar"),
-                detail: EagleLocalization.text(
-                    en: "New wallpapers and passcode styles arrive online, no new version needed. What's new wears NEW for a week.",
-                    es: "Los fondos y estilos de código nuevos llegan en línea, sin otra versión. Lo nuevo lleva NEW durante una semana."
-                )
-            )
-
-            welcomeRow(
-                icon: "iphone",
-                color: .primary,
-                title: EagleLocalization.text(en: "Redesigned galleries", es: "Galerías rediseñadas"),
-                detail: EagleLocalization.text(
-                    en: "Wallpapers, Passcode, Styles, Card, Dock and App Name Color, with complete iPhone previews and fewer buttons.",
-                    es: "Fondos, Código, Estilos, Tarjeta, Dock y Color de nombres, con iPhones completos y menos botones."
-                )
-            )
-
-            welcomeRow(
-                icon: "ipad",
-                color: .primary,
-                title: EagleLocalization.text(en: "Prepare on compatible iPads", es: "Preparar en iPads compatibles"),
-                detail: EagleLocalization.text(
-                    en: "Compatible iPads can use Prepare on supported iPadOS versions. Individual effects still need testing on iPad.",
-                    es: "Los iPads compatibles pueden usar Preparar en las versiones admitidas de iPadOS. Los efectos aún necesitan pruebas en iPad."
-                )
-            )
-
-            welcomeRow(
-                icon: "arrow.down.circle",
-                color: .primary,
-                title: EagleLocalization.text(en: "A much lighter Eagle", es: "Una Eagle mucho más ligera"),
-                detail: EagleLocalization.text(
-                    en: "Wallpaper previews download when you open them, keeping the app smaller.",
-                    es: "Las vistas previas se descargan al abrirlas para mantener la app más ligera."
+                    en: "Access → Compatibility distinguishes Prepare support from experimental Card and Passcode access.",
+                    es: "Acceso → Compatibilidad distingue el soporte de Preparar del acceso experimental a Tarjeta y Código."
                 )
             )
         }
@@ -424,71 +373,112 @@ struct EagleBeta10WelcomeView: View {
     private var fixesCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                EagleLocalization.text(en: "Polished details", es: "Detalles mejorados"),
+                EagleLocalization.text(en: "Improvements in this version", es: "Mejoras de esta versión"),
                 systemImage: "checkmark.circle",
                 color: .primary
             )
             welcomeRow(
-                icon: "character.bubble",
+                icon: "dock.rectangle",
                 color: .primary,
-                title: EagleLocalization.text(en: "One language at a time", es: "Un solo idioma"),
+                title: EagleLocalization.text(en: "Dock controls together", es: "Controles del Dock juntos"),
                 detail: EagleLocalization.text(
-                    en: "No more English and Spanish mixed together. Wallpaper and passcode names follow your language.",
-                    es: "Ya no se mezclan inglés y español. Los nombres de fondos y códigos siguen tu idioma."
+                    en: "Choose 4–6 icons or try the experimental 7–50 range inside Dock. Extended counts still need device testing.",
+                    es: "Elige de 4 a 6 iconos o prueba el rango experimental de 7 a 50 dentro de Dock. Las capacidades ampliadas aún requieren pruebas en el dispositivo."
                 )
             )
-
-            welcomeRow(
-                icon: "lock.shield",
-                color: .primary,
-                title: EagleLocalization.text(en: "Prepare when you need it", es: "Preparar cuando lo necesitas"),
-                detail: EagleLocalization.text(
-                    en: "In Passcode, Prepare appears inside the style you open. Once ready, the same button says Use style.",
-                    es: "En Código, Preparar aparece dentro del estilo que abres. Cuando está listo, el mismo botón dice Usar estilo."
-                )
-            )
-
-            welcomeRow(
-                icon: "bell",
-                color: .primary,
-                title: EagleLocalization.text(en: "Better notifications", es: "Mejores notificaciones"),
-                detail: EagleLocalization.text(
-                    en: "Tap or swipe up to close them. They speak your language and show the icon of each section.",
-                    es: "Tócalas o desliza hacia arriba para cerrarlas. Salen en tu idioma y con el icono de cada sección."
-                )
-            )
-
-            welcomeRow(
-                icon: "bolt",
-                color: .primary,
-                title: EagleLocalization.text(en: "Faster previews", es: "Vistas previas más rápidas"),
-                detail: EagleLocalization.text(
-                    en: "Wallpaper and passcode previews are much lighter, so the galleries load sooner.",
-                    es: "Las vistas previas de fondos y códigos pesan mucho menos, así que las galerías cargan antes."
-                )
-            )
-
             welcomeRow(
                 icon: "gearshape",
                 color: .primary,
-                title: EagleLocalization.text(en: "Settings, renewed", es: "Ajustes renovado"),
+                title: EagleLocalization.text(en: "Cleaner Settings", es: "Ajustes más claros"),
                 detail: EagleLocalization.text(
-                    en: "Language and the Eagle background now live in Settings. Icon Studio is set aside for now.",
-                    es: "El idioma y el fondo Eagle ahora están en Ajustes. Icon Studio se retira por ahora."
+                    en: "Settings focuses on active controls. Change log dividers from the Logs screen.",
+                    es: "Ajustes se centra en controles activos. Cambia los separadores del registro desde la pantalla Registros."
+                )
+            )
+            welcomeRow(
+                icon: "photo.on.rectangle",
+                color: .primary,
+                title: EagleLocalization.text(en: "Animated wallpaper installs", es: "Instalación de fondos animados"),
+                detail: EagleLocalization.text(
+                    en: "Repeated taps no longer start another installation while the current animated wallpaper is finishing.",
+                    es: "Los toques repetidos ya no inician otra instalación mientras termina la del fondo animado actual."
                 )
             )
         }
     }
 
+    private var transferCard: some View {
+        welcomeCard {
+            welcomeSectionTitle(
+                EagleLocalization.text(en: "Moving from the previous Eagle?", es: "¿Vienes de la versión anterior de Eagle?"),
+                systemImage: "square.and.arrow.down",
+                color: .primary
+            )
+            welcomeRow(
+                icon: "1.circle",
+                color: .primary,
+                title: "Eagle Transfer",
+                detail: EagleLocalization.text(
+                    en: "Update your previous Eagle with Eagle Transfer using the same signing identity. Do not uninstall the old app first.",
+                    es: "Actualiza tu Eagle anterior con Eagle Transfer usando la misma identidad de firma. No desinstales antes la app antigua."
+                )
+            )
+            welcomeRow(
+                icon: "2.circle",
+                color: .primary,
+                title: EagleLocalization.text(en: "Save to Files", es: "Guardar en Archivos"),
+                detail: EagleLocalization.text(
+                    en: "Export the transfer file to Files, outside the app's own folder.",
+                    es: "Exporta el archivo de traslado a Archivos, fuera de la carpeta de la propia app."
+                )
+            )
+            welcomeRow(
+                icon: "3.circle",
+                color: .primary,
+                title: EagleLocalization.text(en: "Import on first launch", es: "Importar al abrir por primera vez"),
+                detail: EagleLocalization.text(
+                    en: "Open the new Eagle and choose Import transfer file before starting a new installation. Keep your backup until you have checked your data.",
+                    es: "Abre la nueva Eagle y elige Importar archivo de traslado antes de comenzar una instalación nueva. Conserva la copia hasta comprobar tus datos."
+                )
+            )
+            Text(EagleLocalization.text(
+                en: "Already imported? Your data is ready to review. Transfers do not move external files or access permissions.",
+                es: "¿Ya importaste? Tus datos están listos para revisar. El traslado no mueve archivos externos ni permisos de acceso."
+            ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var compatibilityCard: some View {
         welcomeCard {
+            welcomeSectionTitle(
+                EagleLocalization.text(en: "Prepare compatibility", es: "Compatibilidad de Preparar"),
+                systemImage: "checkmark.shield",
+                color: .primary
+            )
             Text(EagleLocalization.text(
-                en: "Prepare is available on the engine's admitted versions. Each effect checks its own target; verify Apply and Restore on your device. See Access → Compatibility.",
-                es: "Preparar está disponible en las versiones admitidas por el motor. Cada efecto comprueba su propio destino; verifica Aplicar y Restaurar en el dispositivo. Consulta Acceso → Compatibilidad."
+                en: "Prepare: iOS 17.0–18.7.1 and 26.0–26.0.1 on eligible devices. iOS 16.x remains experimental.",
+                es: "Preparar: iOS 17.0–18.7.1 y 26.0–26.0.1 en dispositivos admitidos. iOS 16.x sigue siendo experimental."
             ))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(EagleLocalization.text(
+                en: "Prepare is unavailable on later iOS 18 releases, iOS 26.0.2 or newer, and A19/M5 devices. Card and Passcode can check their separate experimental access.",
+                es: "Preparar no está disponible en versiones posteriores de iOS 18, iOS 26.0.2 o posteriores ni dispositivos A19/M5. Tarjeta y Código pueden comprobar su acceso experimental por separado."
+            ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(EagleLocalization.text(
+                en: "Feature availability depends on your device. New iOS 16/26 effects and extended Dock counts still need physical Apply and Restore testing. See Access → Compatibility.",
+                es: "Las funciones disponibles dependen del dispositivo. Los efectos nuevos de iOS 16/26 y las capacidades ampliadas del Dock aún requieren pruebas físicas de Aplicar y Restaurar. Consulta Acceso → Compatibilidad."
+            ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -619,13 +609,13 @@ struct EagleBeta10WelcomeView: View {
     private var supportTitle: String {
         switch support.status {
         case .possible:
-            return EagleLocalization.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
+            return EagleLocalization.text(en: "EXPERIMENTAL", es: "EXPERIMENTAL")
         case .testedNeedsMoreTesting:
             return EagleLocalization.text(en: "LIMITED TEST", es: "PRUEBA LIMITADA")
         case .supported:
-            return EagleLocalization.text(en: "SUPPORTED", es: "COMPATIBLE")
+            return EagleLocalization.text(en: "PREPARE AVAILABLE", es: "PREPARAR DISPONIBLE")
         case .unsupported:
-            return EagleLocalization.text(en: "BLOCKED", es: "BLOQUEADO")
+            return EagleLocalization.text(en: "PREPARE UNAVAILABLE", es: "PREPARAR NO DISPONIBLE")
         }
     }
 

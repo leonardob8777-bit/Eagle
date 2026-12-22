@@ -8,11 +8,10 @@ import Foundation
 final class EagleReleaseNews: ObservableObject {
     static let shared = EagleReleaseNews(defaults: .standard)
 
-    /// What 1.0.7 brings, matching its updates window. Update it with each release (EagleHomeToolRoute IDs).
-    private static let version = "1.0.7"
+    /// Sections described in the 1.0.8 updates window (EagleHomeToolRoute IDs).
+    private static let version = "1.0.8"
     private static let sections: Set<EagleHomeToolRoute> = [
-        .wallpapers, .passcode, .islandGallery, .dockGallery,
-        .cards, .dock, .homeLabelColor, .completeStyles,
+        .wallpapers, .passcode, .cards, .dock,
     ]
 
     private static var storageKey: String { "eagle.releaseNews.\(version).opened" }
