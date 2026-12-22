@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Exercise Aura's decorative frame and layer values without system access."""
+"""Exercise Aura's applied decorative geometry without system access.
+
+The fixture compiles the production CGRect helper and checks existing Gallery,
+native-content and animation contracts. It does not run Eagle on a device.
+"""
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RELATIVE = "EagleSources/kexploit/pe/rc.m"
 SOURCE = (ROOT / RELATIVE).read_text()
 BASE = subprocess.check_output(["git", "show", f"073d9871:{RELATIVE}"], cwd=ROOT, text=True)
+BASE108 = subprocess.check_output(["git", "show", f"f5764a72:{RELATIVE}"], cwd=ROOT, text=True)
 
 
 def block(source, marker):
@@ -22,45 +27,102 @@ def block(source, marker):
     return source[start:cursor]
 
 
+def c_tokens(source):
+    """Compare code while allowing harmless comment/formatting changes."""
+    tokens = re.findall(
+        r'''//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d+(?:\.\d*)?|[^\s]''',
+        source,
+    )
+    return [token for token in tokens if not token.startswith(("//", "/*"))]
+
+
 surface_marker = "static bool eagle_style_island_surface("
 fallback_marker = "static bool eagle_install_island_fallback("
-surface, old_surface = (block(value, surface_marker) for value in (SOURCE, BASE))
-fallback, old_fallback = (block(value, fallback_marker) for value in (SOURCE, BASE))
+decoration = block(SOURCE, "static bool eagle_install_island_decoration(")
+adaptive = block(SOURCE, "static bool eagle_install_adaptive_aura_decoration(")
+surface = block(SOURCE, surface_marker)
+fallback = block(SOURCE, fallback_marker)
+old_fallback = block(BASE, fallback_marker)
+capsule = block(SOURCE, "static CGRect eagle_aura_gallery_capsule_frame(")
+eligibility = block(SOURCE, "static bool eagle_island_uses_gallery_sized_aura(")
 
-# The native adaptive view keeps its frame and call sequence. Only two
-# decorative layer values and their explanatory comment change.
-expected_surface = old_surface.replace(
-    "    // expand it. A 5.6 pt luminous core plus a broad shadow is intentionally\n"
-    "    // stronger than the former 3.4 pt hairline without enlarging the Island's\n"
-    "    // actual layout or covering its live content.\n",
-    "    // expand it. An 8 pt luminous core and broader halo strengthen Aura\n"
-    "    // without resizing Apple's content or changing its adaptive layout.\n",
-).replace('proc, layer, "borderWidth", 5.6);', 'proc, layer, "borderWidth", 8.0);').replace(
-    'proc, layer, "shadowRadius", 32.0);', 'proc, layer, "shadowRadius", 38.0);'
-)
-assert surface == expected_surface, "Adaptive host logic changed beyond decorative values"
-assert "setFrame:" not in surface and "setBounds:" not in surface
+# Legacy native styling, including Tint, stays at its build-108 values. The
+# applied size comes from a separate decoration, not altered Apple geometry.
+assert surface == block(BASE108, surface_marker), "Legacy native styling changed"
+assert re.search(
+    r"return\s+eagle_install_island_decoration\(\s*proc,\s*parent,\s*fullColor,"
+    r"\s*tintColor,\s*mode,\s*false\s*\);", fallback,
+), "The existing fallback entry point must retain its non-adaptive route"
 
 declaration = "    bool expandedStudioAura = mode >= 1 && mode <= 4;\n"
-expansion = (
-    "    } else if (expandedStudioAura) {\n"
-    "        // Enlarge only Eagle's decorative capsule, preserving its center.\n"
-    "        // Photo and Gallery canvases keep their calibrated transparent margins.\n"
-    "        auraFrame = CGRectInset(auraFrame, -3.0, -1.5);\n"
-)
-projected = fallback.replace(declaration, "", 1).replace(expansion, "", 1).replace(
-    "        expandedStudioAura ? 8.0 : 5.8,\n        expandedStudioAura ? 38.0 : 34.0,",
-    "        5.8,\n        34.0,", 1,
-)
-assert projected == old_fallback, "Fallback transaction or Gallery geometry changed"
-assert fallback.index("CGRectInset(auraFrame, -3.0, -1.5)") < fallback.index(
+assert declaration in decoration
+assert decoration.index("auraFrame = eagle_aura_gallery_capsule_frame(auraFrame);") < decoration.index(
     "auraFrame = eagle_issue10_aura_frame("
-) < fallback.index("auraFrame = eagle_gallery_position_rect(")
+) < decoration.index("auraFrame = eagle_gallery_position_rect(")
+assert block(decoration, "if (eagle_island_uses_photo_texture(mode))") == block(
+    old_fallback, "if (eagle_island_uses_photo_texture(mode))"
+), "Photo/Gallery's calibrated PNG canvas changed"
+
+# The owned view sits behind live content, accepts no touches and follows
+# expansion. Neutralize the native border only after installation verifies.
+assert 'adaptiveBackground ? "-1" : "2000"' in decoration
+assert 'adaptiveBackground ? "sendSubviewToBack:" : "bringSubviewToFront:"' in decoration
+assert re.search(
+    r'proc,\s*aura,\s*"setAutoresizingMask:",\s*UIViewAutoresizingFlexibleWidth\s*\|'
+    r'\s*UIViewAutoresizingFlexibleHeight', decoration,
+)
+preparation = block(SOURCE, "static bool eagle_prepare_island_fallback_view(")
+assert re.search(r'proc,\s*view,\s*"setUserInteractionEnabled:",\s*0', preparation)
+assert adaptive.index("eagle_install_island_decoration(") < adaptive.index("eagle_style_island_surface(")
+assert re.search(r"eagle_style_island_surface\(proc,\s*surface,\s*0,\s*0,\s*black,\s*0\)", adaptive)
+assert "eagle_verify_island_restore(proc, surface, black)" in adaptive
+assert "eagle_remove_island_fallback(proc, surface, true, &removed)" in adaptive
+for helper in (surface, decoration, adaptive):
+    assert not re.search(
+        r'proc,\s*(?:parent|surface),\s*"set(?:Frame|Bounds|Transform|Center|Position):"', helper,
+    ), "Apple's content geometry must not be mutated"
+    assert not any(f'"{selector}"' in helper for selector in (
+        "setFrame:", "setBounds:", "setTransform:", "setAffineTransform:",
+        "setCenter:", "setPosition:",
+    )), "Geometry setters belong only to the owned-view preparation helper"
+
+# A recursive tag lookup can find an earlier decoration on a child host.
+# Preserve its parent and stacking order during a rejected replacement. The
+# shared promotion/rollback tail otherwise retains its previous decisions.
+rollback = block(SOURCE, "static bool eagle_rollback_island_fallback_candidate(")
+assert 'proc, oldAura, "superview"' in decoration
+assert 'proc, oldAura, "isDescendantOfView:", parent' in decoration
+assert "oldAuraBehindContent = oldZ < 0;" in decoration
+assert "!oldZRead || !isfinite(oldZ)" in decoration
+assert "oldAuraParentOwnership.object = oldAuraParent;" in decoration
+assert re.search(r'proc,\s*previousParent,\s*"addSubview:",\s*previous', rollback)
+assert 'previousBehindContent ? "sendSubviewToBack:" : "bringSubviewToFront:"' in rollback
+assert "previousSuperview == previousParent" in rollback
+assert "restoredSuperview == previousParent" in rollback
+tail_marker = "    if (!geometryVerified)"
+tail = decoration[decoration.index(tail_marker):]
+old_tail = old_fallback[old_fallback.index(tail_marker):]
+manual_restore = block(old_tail, "        if (!predecessorRemoved)")
+old_tail = old_tail.replace(manual_restore, "", 1)
+rollback_calls = re.findall(r"eagle_rollback_island_fallback_candidate\((.*?)\);", tail, re.S)
+assert len(rollback_calls) == 5
+assert all(re.sub(r"\s+", "", call) ==
+           "proc,parent,aura,oldAura,oldAuraParent,oldAuraBehindContent" for call in rollback_calls), \
+    "Every rejection must restore the predecessor's original parent and order"
+projected_tail = re.sub(
+    r"(eagle_rollback_island_fallback_candidate\(\s*proc,\s*parent,\s*aura,\s*oldAura)"
+    r"\s*,\s*oldAuraParent,\s*oldAuraBehindContent", r"\1", tail,
+)
+assert c_tokens(projected_tail) == c_tokens(old_tail), \
+    "Promotion/rollback changed beyond preserving the predecessor's original host"
+
 for marker in (
     "static CGRect eagle_island_fallback_frame(",
     "static CGRect eagle_issue10_aura_frame(",
+    "static CGRect eagle_gallery_position_rect(",
     "static bool eagle_island_uses_photo_texture(",
     "static bool eagle_style_island_fallback_view(",
+    "static bool eagle_verify_island_restore(",
 ):
     assert block(SOURCE, marker) == block(BASE, marker), marker
 for marker in (
@@ -91,7 +153,7 @@ def frame_function(implementation, name):
 enum_start = SOURCE.index("enum {\n    EagleIslandAuraGlacier")
 enum_end = SOURCE.index("};", enum_start) + 2
 photo = block(SOURCE, "static bool eagle_island_uses_photo_texture(")
-style_call = fallback[fallback.index("    bool styled = eagle_style_island_fallback_view("):]
+style_call = decoration[decoration.index("    bool styled = eagle_style_island_fallback_view("):]
 style_values = re.search(r"auraFrame,\s*([^,\n]+),\s*([^,\n]+),\s*shadowOpacity,", style_call)
 assert style_values
 style_begin = surface.index("    eagle_set_cgfloat_layer_value(\n        proc, layer, \"borderWidth\"")
@@ -114,8 +176,8 @@ static bool eagle_set_cgfloat_layer_value(void *proc, uint64_t object,
     return true;
 }
 '''
-fixture += SOURCE[enum_start:enum_end] + "\n" + photo + "\n"
-fixture += frame_function(old_fallback, "previousFrame") + frame_function(fallback, "currentFrame")
+fixture += SOURCE[enum_start:enum_end] + "\n" + photo + "\n" + capsule + "\n" + eligibility + "\n"
+fixture += frame_function(old_fallback, "previousFrame") + frame_function(decoration, "currentFrame")
 fixture += "static CGFloat selectedBorder(int mode) {\n" + declaration + "return " + style_values[1] + ";\n}\n"
 fixture += "static CGFloat selectedHalo(int mode) {\n" + declaration + "return " + style_values[2] + ";\n}\n"
 fixture += "static void styleNative(CALayer *value) { void *proc = NULL; uint64_t layer = (uint64_t)(__bridge void *)value;\n" + layer_values + "}\n"
@@ -130,8 +192,9 @@ int main(void) { @autoreleasepool {
                 CGRect previous = previousFrame(base, mode);
                 CGRect current = currentFrame(base, mode);
                 if (mode >= 1 && mode <= 4) {
-                    NSCAssert(fabs(current.size.width - 140) < 0.0001 &&
-                              fabs(current.size.height - 42) < 0.0001, @"Expanded dimensions");
+                    NSCAssert(fabs(current.size.width - 174) < 0.0001 &&
+                              fabs(current.size.height - (174.0 * 286.0 / 920.0)) < 0.0001,
+                              @"Applied Gallery-proportioned capsule, not the 140x42 preview-era frame");
                     NSCAssert(fabs(CGRectGetMidX(current) - CGRectGetMidX(previous)) < 0.0001 &&
                               fabs(CGRectGetMidY(current) - CGRectGetMidY(previous)) < 0.0001, @"Stable center");
                     NSCAssert(selectedBorder(mode) == 8 && selectedHalo(mode) == 38, @"Studio style");
@@ -139,6 +202,8 @@ int main(void) { @autoreleasepool {
                     NSCAssert(CGRectEqualToRect(current, previous), @"Gallery and other modes preserved");
                     NSCAssert(selectedBorder(mode) == 5.8 && selectedHalo(mode) == 34, @"Other style preserved");
                 }
+                NSCAssert(eagle_island_uses_gallery_sized_aura(mode) ==
+                          (mode == 1 || mode == 2 || mode == 4), @"Glow/Pulse/Rainbow eligibility; legacy Tint preserved");
                 cases++;
             }
         }
@@ -147,12 +212,23 @@ int main(void) { @autoreleasepool {
     layer.frame = CGRectMake(129.5, 13, 134, 39);
     CGRect frame = layer.frame, bounds = layer.bounds;
     CGPoint position = layer.position;
+    CATransform3D transform = layer.transform;
     styleNative(layer);
     NSCAssert(layer.borderWidth == 8 && layer.shadowRadius == 38, @"Real layer values");
     NSCAssert(CGRectEqualToRect(layer.frame, frame) && CGRectEqualToRect(layer.bounds, bounds) &&
-              CGPointEqualToPoint(layer.position, position), @"Adaptive native geometry preserved");
+              CGPointEqualToPoint(layer.position, position) &&
+              CATransform3DEqualToTransform(layer.transform, transform), @"Adaptive native geometry preserved");
+    CGRect expanded = CGRectMake(7, 11, 300, 120);
+    CGRect decoration = eagle_aura_gallery_capsule_frame(expanded);
+    NSCAssert(fabs(decoration.size.width - 340) < 0.0001 &&
+              fabs(decoration.size.height - (120 + 174.0 * 286.0 / 920.0 - 39)) < 0.0001,
+              @"Decoration tracks expanded backgrounds with constant margins");
+    NSCAssert(fabs(CGRectGetMidX(decoration) - CGRectGetMidX(expanded)) < 0.0001 &&
+              fabs(CGRectGetMidY(decoration) - CGRectGetMidY(expanded)) < 0.0001,
+              @"Expanded local-coordinate center is preserved");
     NSCAssert(CGRectEqualToRect(currentFrame(frame, 0), frame), @"Restore never expands a decorative frame");
-    printf("PASS: %d decorative-frame cases; 140x42 centered Aura, Gallery/modes preserved, real CALayer 8pt border/38pt halo without host resize\n", cases);
+    NSCAssert(cases == 15048, @"Full screen/origin/mode matrix");
+    printf("PASS: %d decorative-frame cases; 174x54.0913 centered Aura; Gallery/modes and native CALayer geometry preserved\n", cases);
     return 0;
 } }
 '''
@@ -166,4 +242,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-aura-island-render-geometry-") as
         "-o", str(binary),
     ], check=True, timeout=60)
     subprocess.run([str(binary)], check=True, timeout=15)
-print("PASS: visual-only source delta; native call order, Photo/Gallery drawing, Restore and model offsets preserved; Pulse/Rainbow cannot overwrite border width or halo radius")
+print("PASS: owned decoration precedes native-border neutralization; Gallery, native styling, Restore, offsets and animations preserved; rollback retains its original host and stacking order")

@@ -99,7 +99,9 @@ assert "eagle_install_island_fallback(" not in island_host
 
 # Staging and promotion read back the exact Eagle-owned candidate and leave
 # the previous committed layer available for rollback.
-island_install = body("static bool eagle_install_island_fallback(")
+island_wrapper = body("static bool eagle_install_island_fallback(")
+assert "eagle_install_island_decoration(proc, parent, fullColor, tintColor, mode, false)" in island_wrapper
+island_install = body("static bool eagle_install_island_decoration(")
 ordered(
     island_install,
     "kEagleIslandAuraStagingTag",

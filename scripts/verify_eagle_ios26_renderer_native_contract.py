@@ -50,7 +50,9 @@ assert "if (iosMajor == 17)" in island
 assert "if (iosMajor == 18)" in island
 assert "if (iosMajor >= 18)" not in island
 
-fallback = body("static bool eagle_install_island_fallback(")
+fallback_wrapper = body("static bool eagle_install_island_fallback(")
+assert "eagle_install_island_decoration(proc, parent, fullColor, tintColor, mode, false)" in fallback_wrapper
+fallback = body("static bool eagle_install_island_decoration(")
 assert "oldAura = eagle_main_msg(proc, oldAura, \"retain\"" in fallback
 assert "eagle_rollback_island_fallback_candidate(" in fallback
 assert "kEagleIslandAuraRollbackTag" in fallback
