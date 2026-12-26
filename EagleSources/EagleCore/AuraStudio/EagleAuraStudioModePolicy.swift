@@ -18,7 +18,7 @@ enum EagleAuraStudioModePolicy {
             return false
         case .eagle:
             return isIsland()
-        case .solidGlow:
+        case .solidGlow, .eagleDock:
             return !isIsland()
         case .solidRainbow:
             return !isIsland() && rainbowAllowed()

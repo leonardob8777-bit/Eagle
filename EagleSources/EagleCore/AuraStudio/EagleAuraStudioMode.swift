@@ -16,6 +16,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     case eagle = 37
     case solidGlow = 38
     case solidRainbow = 39
+    case eagleDock = 40
 
     var id: Int { rawValue }
 
@@ -28,6 +29,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         case .rainbow: return localizedText("Rainbow", "Arcoíris")
         case .solidGlow: return localizedText("Solid", "Completo")
         case .solidRainbow: return localizedText("Rainbow", "Arcoíris")
+        case .eagleDock: return localizedText("Eagle", "Eagle")
         case .photo: return localizedText("Photo", "Foto")
         case .photoRainbow: return localizedText("Starlight", "Luz estelar")
         case .photoInferno: return localizedText("Inferno", "Inferno")
@@ -49,6 +51,11 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
             return localizedText(
                 "Black dots move around the entire edge of a white Island with a black shadow.",
                 "Puntos negros recorren todo el contorno de una Isla blanca con sombra negra."
+            )
+        case .eagleDock:
+            return localizedText(
+                "Black dots move around the entire edge of a white Dock with a black shadow.",
+                "Puntos negros recorren todo el contorno de un Dock blanco con sombra negra."
             )
         case .solidGlow:
             return localizedText(
@@ -85,7 +92,7 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     }
 
     var usesFixedPalette: Bool {
-        isRainbowPalette || self == .eagle || isPhotoTexture
+        isRainbowPalette || self == .eagle || self == .eagleDock || isPhotoTexture
     }
 
     var isRainbowPalette: Bool {
@@ -93,11 +100,11 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     }
 
     var modeForCustomColor: Self {
-        self == .solidRainbow ? .solidGlow : .glow
+        self == .solidRainbow || self == .eagleDock ? .solidGlow : .glow
     }
 
     var fillsDockBackground: Bool {
-        self == .solidGlow || self == .solidRainbow
+        self == .solidGlow || self == .solidRainbow || self == .eagleDock
     }
 
     var isPhotoTexture: Bool {

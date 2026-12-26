@@ -80,8 +80,8 @@ extension Host {
                         precondition(a.previewLightColor(for: target) == b.previewLightColor(for: target))
                         precondition(a.activeColor(for: flag) == b.activeColor(for: flag))
                         precondition(reference.events == owned.events)
-                        precondition(owned.events.count == (mode == .eagle ? 10 : (mode.usesFixedPalette ? 11 : 16)))
-                        precondition(owned.events.filter { $0.hasPrefix("hue=") }.count == (mode.usesFixedPalette && mode != .eagle ? 1 : 0))
+                        precondition(owned.events.count == ([.eagle, .eagleDock].contains(mode) ? 10 : (mode.usesFixedPalette ? 11 : 16)))
+                        precondition(owned.events.filter { $0.hasPrefix("hue=") }.count == (mode.usesFixedPalette && ![.eagle, .eagleDock].contains(mode) ? 1 : 0))
                         let activePrefix = flag == Flag.island ? "activeIsland" : "activeDock"
                         precondition(owned.events.suffix(3).allSatisfy { $0.hasPrefix(activePrefix) })
                         events += owned.events.count; actions += 3; scenarios += 1
@@ -110,6 +110,10 @@ extension Host {
         owned.events = []
         precondition(controller.previewLightColor(for: .island) == Color(red: 1, green: 1, blue: 1))
         precondition(owned.events == ["mode=1:37"])
+        owned.selectedMode = .eagleDock
+        owned.events = []
+        precondition(controller.previewLightColor(for: .dock) == Color(red: 1, green: 1, blue: 1))
+        precondition(owned.events == ["mode=2:40"])
         print("PASS: \(scenarios) color scenarios, \(actions) actions, \(events) exact read/sanitize/hue events; both profiles/all modes/unknown flags/nonfinite drafts/extreme stored RGB and 96 reused-controller sequences")
     }
 }

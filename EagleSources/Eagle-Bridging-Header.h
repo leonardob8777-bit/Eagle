@@ -25,6 +25,7 @@
 #import "EagleAdapters/Hotd0g/Hotd0gShim.h"
 #import "EagleServices/Diagnostics/EagleDiagnosticSink.h"
 #import "EagleAdapters/AuraStudio/EagleAuraSignatureFrames.h"
+#import "EagleAdapters/AuraStudio/EagleDockSignatureFrames.h"
 #import "Terminus/sources/krw/krw.h"
 #import "TerminusRemote/EagleTerminusSpringBoardPreflight.h"
 #import "TerminusRemote/EagleTerminusLegacyRemoteSession.h"

@@ -13,10 +13,16 @@ struct EagleHomeAppearanceAccess {
 
         func applyIconNeon(
             style: Int32, palette: Int32, intensity: Int32,
-            red: Int32, green: Int32, blue: Int32
+            red: Int32, green: Int32, blue: Int32,
+            shadowPercent: Int32? = nil
         ) -> Int32 {
             autoreleasepool {
-                eagle_set_home_icon_neon(process, style, palette, intensity, red, green, blue)
+                if intensity > 0, let shadowPercent {
+                    return eagle_set_home_icon_neon_with_shadow(
+                        process, style, palette, shadowPercent, red, green, blue
+                    )
+                }
+                return eagle_set_home_icon_neon(process, style, palette, intensity, red, green, blue)
             }
         }
 

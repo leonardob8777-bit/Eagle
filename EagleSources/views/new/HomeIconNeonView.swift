@@ -73,30 +73,6 @@ private enum HomeIconNeonPalette: Int, CaseIterable, Identifiable {
     }
 }
 
-private enum HomeIconNeonIntensity: Int, CaseIterable, Identifiable {
-    case subtle = 1
-    case vivid = 2
-    case maximum = 3
-
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .subtle: return EagleLocalization.text(en: "Subtle", es: "Suave")
-        case .vivid: return EagleLocalization.text(en: "Vivid", es: "Vivo")
-        case .maximum: return EagleLocalization.text(en: "Maximum", es: "Máximo")
-        }
-    }
-
-    var radius: CGFloat {
-        switch self {
-        case .subtle: return 5
-        case .vivid: return 9
-        case .maximum: return 13
-        }
-    }
-}
-
 private enum HomeIconNeonDiagnostics {
     static func log(_ stage: String, _ detail: String = "") {
         let formatter = ISO8601DateFormatter()
@@ -124,11 +100,13 @@ private enum HomeIconNeonApplyGate {
     }
 }
 
+@MainActor
 struct HomeIconNeonView: View {
     var embedded = false
     /// Aura Studio's own pieces around the embedded editor: its tabs above, its safety note below.
     var tabs: AnyView?
     var note: AnyView?
+    var onOperationChange: ((Bool) -> Void)? = nil
 
     @ObservedObject private var mgr = EagleAccessManager.shared
     private var access: EagleHomeAppearanceAccess { EagleHomeAppearanceAccess(manager: mgr) }
@@ -141,7 +119,9 @@ struct HomeIconNeonView: View {
     @AppStorage("eagle.homeIconNeon.style")
     private var selectedStyleRaw = HomeIconNeonStyle.glow.rawValue
     @AppStorage("eagle.homeIconNeon.intensity")
-    private var selectedIntensityRaw = HomeIconNeonIntensity.vivid.rawValue
+    private var selectedIntensityRaw = 2
+    @AppStorage("eagle.homeIconNeon.shadowIntensity")
+    private var selectedShadowIntensityRaw = -1.0
     @AppStorage("eagle.homeIconNeon.customRed")
     private var customRed = 0.12
     @AppStorage("eagle.homeIconNeon.customGreen")
@@ -152,6 +132,8 @@ struct HomeIconNeonView: View {
     private var activePaletteRaw = 0
     @AppStorage("eagle.homeIconNeon.activeIntensity")
     private var activeIntensityRaw = 0
+    @AppStorage("eagle.homeIconNeon.activeShadowPercent")
+    private var activeShadowPercent = -1
     @AppStorage("eagle.homeIconNeon.activeSpringBoardPID")
     private var activeSpringBoardPID = 0
     @AppStorage("eagle.homeIconNeon.activePageCount")
@@ -174,9 +156,20 @@ struct HomeIconNeonView: View {
         nonmutating set { selectedStyleRaw = newValue.rawValue }
     }
 
-    private var selectedIntensity: HomeIconNeonIntensity {
-        get { HomeIconNeonIntensity(rawValue: selectedIntensityRaw) ?? .vivid }
-        nonmutating set { selectedIntensityRaw = newValue.rawValue }
+    private var selectedShadowIntensity: Double {
+        guard selectedShadowIntensityRaw.isFinite, selectedShadowIntensityRaw >= 0 else {
+            return EagleAuraShadowIntensity.legacyIconUnit(
+                preset: selectedIntensityRaw, style: selectedStyle.rawValue
+            )
+        }
+        return EagleAuraShadowIntensity.unit(selectedShadowIntensityRaw)
+    }
+
+    private var shadowIntensityBinding: Binding<Double> {
+        Binding(
+            get: { selectedShadowIntensity },
+            set: { selectedShadowIntensityRaw = EagleAuraShadowIntensity.unit($0) }
+        )
     }
 
     private var customColor: Color {
@@ -272,9 +265,15 @@ struct HomeIconNeonView: View {
                 .transition(.eagleWorking)
             }
         }
-        .onAppear(perform: reconcileState)
+        .onAppear {
+            migrateShadowIntensity()
+            reconcileState()
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { reconcileState() }
+        }
+        .onChange(of: isApplying) { value in
+            onOperationChange?(value)
         }
     }
 
@@ -348,19 +347,19 @@ struct HomeIconNeonView: View {
                             .overlay {
                                 if selectedStyle == .outline {
                                     RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                        .stroke(selectedDisplayColor, lineWidth: selectedIntensity == .subtle ? 2 : 3.5)
-                                        .padding(-3)
+                                        .stroke(selectedDisplayColor, lineWidth: 1.85)
+                                        .padding(-2)
                                 }
                             }
                             // As one piece: only the icon's outline casts light, not the drawing inside it.
                             .compositingGroup()
                             .shadow(
-                                color: selectedDisplayColor.opacity(selectedStyle == .glow ? 0.95 : 0.62),
-                                radius: selectedStyle == .glow ? selectedIntensity.radius * 1.4 : selectedIntensity.radius
+                                color: selectedDisplayColor.opacity(selectedShadowIntensity),
+                                radius: selectedStyle == .glow ? 16 : 9.5
                             )
                     }
                 }
-                .eagleAuraPop("\(selectedPaletteRaw)|\(selectedStyleRaw)|\(selectedIntensityRaw)")
+                .eagleAuraPop("\(selectedPaletteRaw)|\(selectedStyleRaw)")
             }
             .eagleAuraStage(label: EagleLocalization.text(
                 en: "Home icon preview, \(selectedStyle.title), \(selectedPalette.title)",
@@ -380,15 +379,7 @@ struct HomeIconNeonView: View {
             }
             .pickerStyle(.segmented)
 
-            Picker(
-                EagleLocalization.text(en: "Neon intensity", es: "Intensidad del neón"),
-                selection: $selectedIntensityRaw
-            ) {
-                ForEach(HomeIconNeonIntensity.allCases) { intensity in
-                    Text(intensity.title).tag(intensity.rawValue)
-                }
-            }
-            .pickerStyle(.segmented)
+            shadowIntensitySlider
 
             HStack(spacing: 0) {
                 ForEach(HomeIconNeonPalette.allCases.filter { $0 != .custom }) { palette in
@@ -455,21 +446,17 @@ struct HomeIconNeonView: View {
                                 .foregroundStyle(.white.opacity(0.92))
                         }
                         .shadow(
-                            color: selectedDisplayColor.opacity(
-                                selectedStyle == .glow ? 0.68 : 0.46
-                            ),
+                            color: selectedDisplayColor.opacity(selectedShadowIntensity),
                             radius: selectedStyle == .glow
-                                ? max(4, selectedIntensity.radius - 1)
-                                : max(3, selectedIntensity.radius - 4)
+                                ? 16 * (46.0 / 60)
+                                : 9.5 * (46.0 / 60)
                         )
                         .overlay {
                             if selectedStyle == .outline {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .stroke(
                                         selectedDisplayColor,
-                                        lineWidth: selectedIntensity == .subtle
-                                            ? 1.25
-                                            : (selectedIntensity == .vivid ? 1.85 : 2.45)
+                                        lineWidth: 1.85 * (46.0 / 60)
                                     )
                                     .padding(-2)
                             }
@@ -611,18 +598,7 @@ struct HomeIconNeonView: View {
 
     private var intensityCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(EagleLocalization.text(en: "Intensity", es: "Intensidad"))
-                .font(.headline)
-            Picker(
-                EagleLocalization.text(en: "Neon intensity", es: "Intensidad del neón"),
-                selection: $selectedIntensityRaw
-            ) {
-                ForEach(HomeIconNeonIntensity.allCases) { intensity in
-                    Text(intensity.title).tag(intensity.rawValue)
-                }
-            }
-            .pickerStyle(.segmented)
-            .disabled(isApplying)
+            shadowIntensitySlider
         }
         .padding(18)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -630,6 +606,22 @@ struct HomeIconNeonView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
+        }
+    }
+
+    private var shadowIntensitySlider: some View {
+        EagleGalleryIntensityRow(
+            title: EagleLocalization.text(en: "Shadow", es: "Sombra"),
+            value: selectedShadowIntensity
+        ) {
+            Slider(value: shadowIntensityBinding, in: 0...1, step: 0.01)
+                .disabled(isApplying)
+                .accessibilityLabel(EagleLocalization.text(
+                    en: "Icon shadow intensity", es: "Intensidad de sombra de los iconos"
+                ))
+                .accessibilityValue(selectedShadowIntensity <= 0.005
+                    ? EagleLocalization.text(en: "No shadow", es: "Sin sombra")
+                    : "\(EagleAuraShadowIntensity.percent(selectedShadowIntensity))%")
         }
     }
 
@@ -677,7 +669,7 @@ struct HomeIconNeonView: View {
 
     private var applyButton: some View {
         Button {
-            run(intensity: selectedIntensity.rawValue)
+            run(intensity: 2)
         } label: {
             Text(EagleLocalization.text(en: "Apply to Current Page", es: "Aplicar a la página actual"))
                 .frame(maxWidth: .infinity)
@@ -761,6 +753,13 @@ struct HomeIconNeonView: View {
         }
     }
 
+    private func migrateShadowIntensity() {
+        let migrated = selectedShadowIntensity
+        if selectedShadowIntensityRaw != migrated {
+            selectedShadowIntensityRaw = migrated
+        }
+    }
+
     private func reconcileState() {
         guard hasRecordedEffect else { return }
         if activePageCount == 0, activePaletteRaw != 0 {
@@ -774,6 +773,7 @@ struct HomeIconNeonView: View {
         if activeSpringBoardPID > 0, currentPID != activeSpringBoardPID {
             activePaletteRaw = 0
             activeIntensityRaw = 0
+            activeShadowPercent = -1
             activeSpringBoardPID = 0
             activePageCount = 0
             cleanupRequired = false
@@ -785,12 +785,14 @@ struct HomeIconNeonView: View {
         let operationStyle = selectedStyle
         let operationPalette = selectedPalette
         let operationRGB = selectedRGB
+        let operationShadowPercent = EagleAuraShadowIntensity.percent(selectedShadowIntensity)
         HomeIconNeonDiagnostics.log(
             "request",
             "action=\(removing ? "remove" : "apply") style=\(operationStyle.rawValue) " +
             "palette=\(operationPalette.rawValue) " +
             "rgb=\(operationRGB.red),\(operationRGB.green),\(operationRGB.blue) " +
-            "intensity=\(intensity) device=\(devicemachine()) channel=\(releaseChannel.rawValue)"
+            "intensity=\(intensity) shadowPercent=\(operationShadowPercent) " +
+            "device=\(devicemachine()) channel=\(releaseChannel.rawValue)"
         )
 
         guard !isApplying, HomeIconNeonApplyGate.begin() else {
@@ -897,6 +899,9 @@ struct HomeIconNeonView: View {
                 )
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: deadlineWork)
+            let cancelDeadline: @MainActor @Sendable () -> Void = {
+                deadlineWork.cancel()
+            }
 
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = session.applyIconNeon(
@@ -905,7 +910,8 @@ struct HomeIconNeonView: View {
                     intensity: Int32(intensity),
                     red: operationRGB.red,
                     green: operationRGB.green,
-                    blue: operationRGB.blue
+                    blue: operationRGB.blue,
+                    shadowPercent: removing ? nil : operationShadowPercent
                 )
                 let healthy = session.isHealthy
                 let timedOut = session.lastCallTimedOut
@@ -913,7 +919,7 @@ struct HomeIconNeonView: View {
                 let pidAfter = EagleHomeAppearanceAccess.currentSpringBoardPID()
                 DispatchQueue.main.async {
                     nativeFinished = true
-                    deadlineWork.cancel()
+                    cancelDeadline()
                     access.endExclusive(label: label)
                     HomeIconNeonApplyGate.end()
                     isApplying = false
@@ -951,6 +957,7 @@ struct HomeIconNeonView: View {
                             if activePageCount == 0 {
                                 activePaletteRaw = 0
                                 activeIntensityRaw = 0
+                                activeShadowPercent = -1
                                 activeSpringBoardPID = 0
                             }
                             notice = HomeIconNeonNotice(message: EagleLocalization.text(
@@ -976,6 +983,7 @@ struct HomeIconNeonView: View {
                         activePageCount = min(32, recordedPageCount + 1)
                         activePaletteRaw = operationPalette.rawValue
                         activeIntensityRaw = intensity
+                        activeShadowPercent = Int(operationShadowPercent)
                         activeSpringBoardPID = Int(targetPID)
                         notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "Applied and verified \(effectName) on \(result) app icon\(result == 1 ? "" : "s") on this Home page. \(activePageCount) page\(activePageCount == 1 ? " is" : "s are") now recorded. Dock, folders, App Library, Island, and Prepare were not changed.",

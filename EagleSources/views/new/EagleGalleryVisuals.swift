@@ -300,23 +300,50 @@ struct EagleGalleryNotice: View {
     }
 }
 
-/// A setting of the stage in one row: its name, the slider and the value.
+/// A shared shadow control with a clear value and a full-width slider.
 struct EagleGalleryIntensityRow<Control: View>: View {
     let title: String
     let value: Double
     @ViewBuilder let slider: Control
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-            slider
-                .tint(.primary)
-            Text("\(Int((value * 100).rounded()))%")
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Color.primary.opacity(0.75))
-                .frame(minWidth: 36, alignment: .trailing)
+        let percentage = Int(((value.isFinite ? min(1, max(0, value)) : 0) * 100).rounded())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "circle.lefthalf.filled")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text("\(percentage)%")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .frame(minWidth: 38, alignment: .trailing)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.primary.opacity(0.055), in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(.primary.opacity(0.07), lineWidth: 0.5)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+
+            VStack(spacing: 0) {
+                slider
+                    .tint(.primary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                HStack {
+                    Text("0%")
+                    Spacer()
+                    Text("100%")
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
+            }
         }
     }
 }

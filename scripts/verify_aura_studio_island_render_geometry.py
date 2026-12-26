@@ -53,6 +53,12 @@ surface_projection = surface.replace(
     "eagle_island_background_color(\n        mode, fullColor, tintFillColor, blackColor)",
     "mode == 3 ? tintFillColor : blackColor", 1,
 )
+shadow_setting = '''    char auraShadowOpacity[32] = {0};
+    snprintf(auraShadowOpacity, sizeof(auraShadowOpacity), "%.4f", (double)eagle_aura_shadow_opacity(1, 1.0));
+    eagle_set_decimal_layer_value(proc, layer, "shadowOpacity", auraShadowOpacity);'''
+assert shadow_setting in surface_projection
+surface_projection = surface_projection.replace(shadow_setting,
+    '    eagle_set_decimal_layer_value(proc, layer, "shadowOpacity", "1.0");', 1)
 assert surface_projection == block(BASE108, surface_marker), "Native styling changed beyond the reviewed solid-Glow fill"
 background = block(SOURCE, "static uint64_t eagle_island_background_color(")
 assert "mode == 1 ? fullColor : (mode == 3 ? tintColor : defaultColor)" in background
@@ -187,9 +193,9 @@ photo = block(SOURCE, "static bool eagle_island_uses_photo_texture(")
 style_call = decoration[decoration.index("    bool styled = eagle_style_island_fallback_view("):]
 style_values = re.search(r"auraFrame,\s*([^,\n]+),\s*([^,\n]+),\s*shadowOpacity,", style_call)
 assert style_values
-style_begin = surface.index("    eagle_set_cgfloat_layer_value(\n        proc, layer, \"borderWidth\"")
-style_end = surface.index("    eagle_set_decimal_layer_value(proc, layer, \"shadowOpacity\"", style_begin)
-layer_values = surface[style_begin:style_end]
+style_begin = surface_projection.index("    eagle_set_cgfloat_layer_value(\n        proc, layer, \"borderWidth\"")
+style_end = surface_projection.index("    eagle_set_decimal_layer_value(proc, layer, \"shadowOpacity\"", style_begin)
+layer_values = surface_projection[style_begin:style_end]
 
 fixture = r'''
 #import <Foundation/Foundation.h>

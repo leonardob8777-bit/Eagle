@@ -23,12 +23,12 @@ def originals():
 def signature_originals():
     """Explicit expected style changes; Rainbow remains byte-identical."""
     ring, fill, island, animated = originals()
-    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle {\n            return AnyShapeStyle(Color.white)\n        }\n        if mode == .rainbow {')
+    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle || mode == .eagleDock {\n            return AnyShapeStyle(Color.white)\n        }\n        if mode == .rainbow {')
     ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .solidRainbow {\n            return AnyShapeStyle(dockPaletteColor(phase: 0))\n        }\n        if mode == .rainbow {')
     fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .tint:')
-    fill = replace_once(fill, "case .glow, .pulse,", "case .pulse, .solidGlow, .solidRainbow,")
+    fill = replace_once(fill, "case .glow, .pulse,", "case .pulse, .solidGlow, .solidRainbow, .eagleDock,")
     island = replace_once(island, "        case .rainbow:", "        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .rainbow:")
-    island = replace_once(island, "        case .glow, .pulse, .tint:", '        case .solidGlow, .solidRainbow:\n            return AnyShapeStyle(Color.black)\n        case .glow, .pulse, .tint:')
+    island = replace_once(island, "        case .glow, .pulse, .tint:", '        case .solidGlow, .solidRainbow, .eagleDock:\n            return AnyShapeStyle(Color.black)\n        case .glow, .pulse, .tint:')
     return [ring, fill, island, animated]
 
 
@@ -83,21 +83,34 @@ DOCK_HELPERS = '''func dockPaletteColor(phase: Double) -> Color {
             return AnyShapeStyle(color(.dock))
         case .solidRainbow:
             return AnyShapeStyle(dockPaletteColor(phase: phase))
+        case .eagleDock:
+            return AnyShapeStyle(Color.white)
         default:
             return AnyShapeStyle(Color.clear)
         }
     }'''
 
 # Reviewed 26 December 2026: shared native white/black orbital frame and black shadow.
-REVIEWED_VECTOR_SHA256 = "e04e7f9815c07c0b206f99613c885e2e9a6c5fabc051cd9fd86e0baaad177e03"
+REVIEWED_VECTOR_SHA256 = "9615dcb9efb897adbf4ee3b9f31dfd78377d82685a0a7038de29fcb4c95a1cea"
+REVIEWED_DOCK_SIGNATURE_SHA256 = "9b14e25efb499ef2ac5aff0442526b39002dd6757eafcd9bde0a1cd0daec71ee"
 
 def project_vector_renderer(core):
     method = declaration(core, "func signatureCapsule(")
     assert sha256(method.encode()).hexdigest() == REVIEWED_VECTOR_SHA256, "Unreviewed vector drawing change"
     assert all(value in method for value in ("EagleAuraSignatureFrameAtPhase(phase)",
-        "Image(uiImage: frame)", ".shadow(color: .black.opacity(0.85), radius: 14 * scale)"))
+        "Image(uiImage: frame)", "shadowUnit: Double = 1",
+        ".shadow(color: .black.opacity(0.85 * EagleAuraShadowIntensity.unit(shadowUnit)), radius: 14 * scale)"))
     assert all(value not in method for value in ("dash", "StrokeStyle(", "Path(", "CAShapeLayer", "Capsule()"))
-    return replace_once(core, method, "")
+    core = replace_once(core, method, "")
+    dock = declaration(core, "func dockSignature(")
+    assert sha256(dock.encode()).hexdigest() == REVIEWED_DOCK_SIGNATURE_SHA256
+    assert all(value in dock for value in (
+        "EagleDockSignatureBodyImage(referenceSize, 40, true)",
+        "EagleDockSignatureFrameAtPhase(referenceSize, 40, true, phase)",
+        "Image(uiImage: body)", "Image(uiImage: dots)",
+        ".shadow(color: .black.opacity(0.85 * EagleAuraShadowIntensity.unit(shadowUnit)), radius: 14 * scale)"))
+    assert "UIScreen" not in dock and "stroke" not in dock and "Path(" not in dock
+    return replace_once(core, dock, "")
 
 def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy
@@ -143,11 +156,18 @@ def main():
         raise AssertionError("Accepted mutation: " + before)
     print(f"PASS: four complete public style helpers, exact SwiftUI construction/bridges, full-screen reversal; {len(mutations)} rejected mutations", flush=True)
     sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
-    subprocess.run(["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-strict-concurrency=complete",
-                    "-warnings-as-errors", "-target", "arm64-apple-ios16.0-simulator", "-sdk", sdk,
-                    "-import-objc-header", str(repo / app_source_path("EagleAdapters/AuraStudio/EagleAuraSignatureFrames.h")),
-                    *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
-                      for name in ("Mode", "Target", "Preview")], str(repo / CORE)], check=True, timeout=60)
+    with tempfile.TemporaryDirectory(prefix="eagle-signature-bridge-") as temporary:
+        bridge = Path(temporary) / "Bridge.h"
+        bridge.write_text(''.join('#import "' + str(repo / app_source_path(
+            "EagleAdapters/AuraStudio/" + name + ".h")) + '"\n'
+            for name in ("EagleAuraSignatureFrames", "EagleDockSignatureFrames")))
+        subprocess.run(["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-strict-concurrency=complete",
+                        "-warnings-as-errors", "-target", "arm64-apple-ios16.0-simulator", "-sdk", sdk,
+                        "-import-objc-header", str(bridge),
+                        *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
+                          for name in ("Mode", "Target", "Preview")],
+                        str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraShadowIntensity.swift")),
+                        str(repo / CORE)], check=True, timeout=60)
     fixture = (repo / "scripts/verify_eagle_aura_preview_styles.swift").read_text()
     for name, members in [("PublicHost", signature_originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
         body = "\n".join(members).replace("private func ", "func ").replace("private var ", "var ")

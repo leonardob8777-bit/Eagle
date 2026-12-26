@@ -60,6 +60,7 @@ struct Color {
 @resultBuilder @MainActor enum Builder {
     static func buildExpression<V: View>(_ value: V) -> Recorded { value.recorded }
     static func buildBlock(_ items: Recorded...) -> Recorded { Recorded(controls: items.flatMap(\.controls)) }
+    static func buildOptional(_ item: Recorded?) -> Recorded { item ?? Recorded() }
 }
 @MainActor func HStack(spacing: Double, @Builder content: () -> Recorded) -> Recorded {
     World.log("stack.\(spacing)"); return content()
@@ -82,6 +83,7 @@ struct Rectangle {}
 }
 @MainActor final class Context {
     var editing = false
+    var editingBattery = false
     var target: AuraStudioTarget = .island
     var available = false
     var busy = false
@@ -89,7 +91,7 @@ struct Rectangle {}
     var modes = ["Glow", "Pulse"]
     var events: [String] = []
     var flipTargetOnIconWrite = false
-    var snapshot: String { "\(editing).\(target.rawValue).\(modes)" }
+    var snapshot: String { "\(editing).\(editingBattery).\(target.rawValue).\(modes)" }
 }
 @MainActor enum World {
     static var context = Context()

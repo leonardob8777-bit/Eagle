@@ -58,7 +58,7 @@ def expected_core():
     hue = replace_once(hue, "auraSpectrumPhase(at: Date())", "spectrumPhase(at: now())")
     phase = replace_once(phase, "private func auraSpectrumPhase", "static func spectrumPhase")
     pulse = replace_once(pulse, "private func auraPulseLevel", "static func pulseLevel")
-    hue = replace_once(hue, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow:")
+    hue = replace_once(hue, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow, .eagleDock:")
     hue = replace_once(hue, "        case .photo,", "        case .solidRainbow:\n            return dockRainbowPhase(at: now())\n        case .photo,")
     return PREFIX + "    " + expected_method() + "\n\n" + "\n\n".join([tint, hue, phase, pulse]) + "\n}\n"
 
@@ -111,7 +111,7 @@ def main():
     for name, methods in [("PublicHost", originals()), ("OwnedHost", BRIDGES)]:
         body = "\n".join(methods).replace("private ", "").replace("Date()", "fixtureNow()")
         if name == "PublicHost":
-            body = replace_once(body, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow:")
+            body = replace_once(body, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow, .eagleDock:")
             body = replace_once(body, "        case .photo,", "        case .solidRainbow:\n            return EagleAuraStudioPreview.dockRainbowPhase(at: fixtureNow())\n        case .photo,")
         fixture += f"\n@MainActor struct {name}: PreviewHost {{\nlet context: Context\n{body}\n}}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-preview-") as temporary:

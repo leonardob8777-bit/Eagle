@@ -42,7 +42,7 @@ static struct {
     __unsafe_unretained RemoteCall *proc;
     bool lastMainDispatchSucceeded,lastMainReturnReadSucceeded,budgetExceeded,cleanupBudgetExceeded;
 } gEagleRuntimeCache;
-static bool reducedMotion=false,dropAnimation=false,throwAnimation=false,dropValues=false,dropDuration=false;
+static bool reducedMotion=false,dropAnimation=false,throwAnimation=false,dropValues=false,dropDuration=false,dropContents=false,dropImage=false;
 static bool dropPromotion=false,dropRemoval=false,dropOldRemoval=false,exhaustOnFailure=false,normalBudgetExhausted=false,cleanupActive=false;
 static bool sawPredecessorDuringAnimation=false;
 static UIView *oldDuringAnimation;
@@ -81,6 +81,7 @@ static uint64_t localMessage(RemoteCall *proc,uint64_t object,const char *select
         !strcmp(selector,"addSubview:")||!strcmp(selector,"bringSubviewToFront:")||
         !strcmp(selector,"sendSubviewToBack:")||!strcmp(selector,"insertSubview:aboveSubview:"))mutationCalls++;
     if(dropValues && !strcmp(selector,"setValues:"))return 0;
+    if(dropContents && !strcmp(selector,"setContents:"))return 0;
     if(dropDuration && !strcmp(selector,"setValue:forKey:") && [(id)b isEqual:@"duration"])return 0;
     if(!strcmp(selector,"addAnimation:forKey:")) {
         if(oldDuringAnimation && oldDuringAnimation.superview)sawPredecessorDuringAnimation=true;
@@ -138,7 +139,7 @@ static uint64_t eagle_remote_rgba(RemoteCall *proc,int r,int g,int b,CGFloat a) 
 static bool fixtureReduceMotion(void){return reducedMotion;}
 #define UIAccessibilityIsReduceMotionEnabled fixtureReduceMotion
 enum {EagleIslandAuraGlacier=5,EagleIslandAuraEmber=6,EagleIslandAuraAurora=7,EagleIslandAuraSignature=37,
-    EagleDockAuraSolidGlow=38,EagleDockAuraSolidRainbow=39,EagleDockGalleryBubblegum=15,EagleDockGalleryRemote=35};
+    EagleDockAuraSolidGlow=38,EagleDockAuraSolidRainbow=39,EagleDockAuraSignature=40,EagleDockGalleryBubblegum=15,EagleDockGalleryRemote=35};
 static const NSInteger kEagleDockAuraTag=0xEA725,kEagleDockAuraGlowTag=0xEA726,
     kEagleDockAuraStagingTag=0xEA727,kEagleDockAuraGlowStagingTag=0xEA728,
     kEagleDockAuraRollbackTag=0xEA729,kEagleDockAuraGlowRollbackTag=0xEA72A;
@@ -152,7 +153,7 @@ static int gEagleDockGalleryIntensity=72;
 static CGPoint fixturePosition;
 static CGRect eagle_gallery_position_rect(CGRect frame,int surface){(void)surface;return CGRectOffset(frame,fixturePosition.x,fixturePosition.y);}
 static UIImage *eagle_dock_gallery_glow_image(int r,int g,int b,double width,double height){return nil;}
-static uint64_t eagle_build_remote_image(RemoteCall *proc,NSData *data,const char *name){return 0;}
+static uint64_t eagle_build_remote_image(RemoteCall *proc,NSData *data,const char *name){return ready(proc)&&!dropImage?ID([[UIImage alloc] initWithData:data]):0;}
 static bool eagle_install_dock_gallery_texture(RemoteCall *proc,uint64_t layer,int mode){return false;}
 static void eagle_add_island_pulse(RemoteCall *proc,uint64_t layer){}
 static bool eagle_verify_island_pulse(RemoteCall *proc,uint64_t layer){return true;}
@@ -166,6 +167,57 @@ static bool eagle_verify_island_pulse(RemoteCall *proc,uint64_t layer){return tr
 
 
 MAIN = r'''
+static NSData *pixels(CGImageRef image) {
+    require(image!=NULL,@"Generated CGImage exists");return [(NSData *)CGDataProviderCopyData(CGImageGetDataProvider(image)) autorelease];
+}
+static void checkGenerator(void) {
+    CGSize size=CGSizeMake(363,102.333333);
+    NSArray<UIImage *> *frames=EagleDockSignatureFrames(size,40,YES);
+    require(frames.count==48,@"Dock has48 generated unique frames");
+    CGImageRef first=((UIImage*)frames[0]).CGImage;
+    size_t width=CGImageGetWidth(first),height=CGImageGetHeight(first);
+    require(width==726&&height==204,@"Phone texture is generated atDock2x geometry, never134x44 stretched");
+    require(width*height*4*49<=EAGLE_DOCK_SIGNATURE_DECODED_LIMIT,@"Decoded body+allframes respect32MiB");
+    require(![pixels(first) isEqualToData:pixels(((UIImage*)frames[24]).CGImage)],@"Black-dot pattern advances through the cycle");
+    UIImage *body=EagleDockSignatureBodyImage(size,40,YES);
+    NSData *bodyBytes=pixels(body.CGImage);const uint8_t *bodyPixels=bodyBytes.bytes;
+    size_t stride=CGImageGetBytesPerRow(body.CGImage);
+    require(bodyPixels[3]==0&&bodyPixels[(height/2)*stride+(width/2)*4]==255&&bodyPixels[(height/2)*stride+(width/2)*4+3]==255,
+        @"White body mask follows roundedcorners and remains solid in its center");
+    UIImage *circular=EagleDockSignatureBodyImage(size,40,NO);
+    require(![bodyBytes isEqualToData:pixels(circular.CGImage)],@"Continuous and circular masks follow different actual CALayer cornercurves");
+    NSData *firstBytes=pixels(first);const uint8_t *bytes=firstBytes.bytes;
+    unsigned char *pending=calloc(width*height,1);size_t *queue=malloc(width*height*sizeof(size_t));
+    size_t components=0;double minX=width,maxX=0,minY=height,maxY=0;
+    for(size_t y=0;y<height;y++)for(size_t x=0;x<width;x++) {
+        size_t offset=y*CGImageGetBytesPerRow(first)+x*4;
+        pending[y*width+x]=bytes[offset+3]>96;
+        if(bytes[offset+3]>0)require(bytes[offset]==0&&bytes[offset+1]==0&&bytes[offset+2]==0,@"Textures contain only black dots over transparency");
+        if(bytes[offset+3]>128)require(bodyPixels[y*stride+x*4+3]>0,@"Every blackdot stays within the white stock-shaped body");
+    }
+    for(size_t seed=0;seed<width*height;seed++)if(pending[seed]) {
+        size_t head=0,tail=1,total=0;double xsum=0,ysum=0;queue[0]=seed;pending[seed]=0;
+        while(head<tail){size_t pos=queue[head++],x=pos%width,y=pos/width;total++;xsum+=x;ysum+=y;
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                long nx=(long)x+dx,ny=(long)y+dy;if(nx<0||ny<0||nx>=(long)width||ny>=(long)height)continue;
+                size_t next=(size_t)ny*width+(size_t)nx;if(pending[next]){pending[next]=0;queue[tail++]=next;}
+            }
+        }
+        double x=xsum/total,y=ysum/total;minX=MIN(minX,x);maxX=MAX(maxX,x);minY=MIN(minY,y);maxY=MAX(maxY,y);
+        require(total<=16,@"Each mark stays a small disconnected dot");components++;
+    }
+    free(pending);free(queue);
+    require(components>=110&&components<=155&&minX<8&&maxX>width-8&&minY<8&&maxY>height-8,
+        @"Separated black dots cover the entire perimeter, including both sides");
+    double logicalLeft=(minX+.5)*size.width/width,logicalRight=(maxX+.5)*size.width/width;
+    require(logicalLeft>0&&logicalLeft<2.5&&logicalRight>size.width-2.5&&logicalRight<size.width,
+        @"Fractional-height texture maps both side dotcenters to the original logical Dock edges");
+    NSArray<UIImage *> *wide=EagleDockSignatureFrames(CGSizeMake(1200,110),45,YES);
+    require(wide.count==48,@"Wide iPad-sized Dock has motion frames too");
+    CGImageRef wideImage=((UIImage*)wide[0]).CGImage;
+    require(CGImageGetWidth(wideImage)*CGImageGetHeight(wideImage)*4*49<=EAGLE_DOCK_SIGNATURE_DECODED_LIMIT,
+        @"Wide geometry adapts raster scale within32MiB");
+}
 static BOOL install(RemoteCall *proc,UIView *host,UIColor *color,int mode,bool *rainbow,int *result) {
     normalCalls=0;cleanupCalls=0;scalarCalls=0;mutationCalls=0;
     gEagleRuntimeCache.budgetExceeded=false;gEagleRuntimeCache.cleanupBudgetExceeded=false;
@@ -174,6 +226,55 @@ static BOOL install(RemoteCall *proc,UIView *host,UIColor *color,int mode,bool *
         maxNormal=MAX(maxNormal,normalCalls);maxCleanup=MAX(maxCleanup,cleanupCalls);
         require(normalCalls<=180&&cleanupCalls<=64,@"The entire installer respects the existing 180/64 UI budgets");
     }
+}
+static void oldPair(UIView *host,UIView **outline,UIView **glow);
+static void clearOwned(UIView *host);
+static void checkOld(UIView *host,NSArray *order,UIView *oldOutline,UIView *oldGlow);
+static UIView *signature(RemoteCall *proc,UIView *host,UIView *icons) {
+    bool rainbow=true;int result=0;UIColor *white=UIColor.whiteColor;
+    for(int mode=38;mode<=39;mode++)for(int percent=0;percent<=100;percent+=50) {
+        eagle_configure_aura_shadow_intensity(0,percent);
+        UIColor *color=mode==39?UIColor.systemRedColor:UIColor.systemBlueColor;
+        require(install(proc,host,color,mode,&rainbow,&result),@"Colored filled styles retain their own renderer at0/50/100 intensity");
+        UIView *view=[host viewWithTag:kEagleDockAuraTag];UIView *glow=[host viewWithTag:kEagleDockAuraGlowTag];
+        require(fabs(view.layer.shadowOpacity-percent/100.0)<.00001&&fabs(glow.layer.shadowOpacity-percent/100.0)<.00001&&
+            CGRectEqualToRect(view.frame,CGRectMake(15,-3,363,102.333333))&&view.layer.cornerRadius==40,
+            @"Colored mode intensity changes only shadow opacity, preserving121 geometry and border");
+    }
+    eagle_configure_aura_shadow_intensity(0,100);
+    clearOwned(host);UIView *oldOutline=nil,*oldGlow=nil;oldPair(host,&oldOutline,&oldGlow);
+    NSArray *before=[[host.subviews copy] autorelease];
+    dropImage=true;require(!install(proc,host,white,40,&rainbow,&result)&&result==-21,@"Failed frame preparation cannot mutate previous appearance");dropImage=false;
+    checkOld(host,before,oldOutline,oldGlow);
+    dropValues=true;require(!install(proc,host,white,40,&rainbow,&result)&&result==-21,@"Missing image-animation values cannot apply EagleDock");dropValues=false;checkOld(host,before,oldOutline,oldGlow);
+    dropDuration=true;require(!install(proc,host,white,40,&rainbow,&result)&&result==-21,@"Missing image-animation duration cannot apply EagleDock");dropDuration=false;checkOld(host,before,oldOutline,oldGlow);
+    dropContents=true;require(!install(proc,host,white,40,&rainbow,&result)&&result==-21,@"Dropped poster setter cannot apply EagleDock");dropContents=false;checkOld(host,before,oldOutline,oldGlow);
+    dropAnimation=true;require(!install(proc,host,white,40,&rainbow,&result)&&result==-21,@"Dropped contents-animation attachment rejects EagleDock");dropAnimation=false;checkOld(host,before,oldOutline,oldGlow);
+    for(int percent=0;percent<=100;percent+=50) {
+        eagle_configure_aura_shadow_intensity(0,percent);
+        require(install(proc,host,white,40,&rainbow,&result)&&result==1,@"EagleDock applies with each captured shadow intensity");
+        UIView *view=[host viewWithTag:kEagleDockAuraTag];UIView *glow=[host viewWithTag:kEagleDockAuraGlowTag];
+        require([view.backgroundColor isEqual:white]&&view.alpha==1&&view.layer.borderWidth==0&&!view.hidden,@"Whitebody remains full and visible at every intensity");
+        require(fabs(view.layer.shadowOpacity-.85*percent/100.0)<.00001&&view.layer.shadowRadius==14&&
+            CGColorEqualToColor(view.layer.shadowColor,UIColor.blackColor.CGColor)&&glow.layer.shadowOpacity==0,
+            @"Only black outershadow changes opacity;size/border/motion remain fixed");
+        require(CGRectEqualToRect(view.frame,CGRectMake(15,-3,363,102.333333))&&view.layer.cornerRadius==40&&
+            [view.layer.cornerCurve isEqual:kCACornerCurveContinuous]&&[host.subviews indexOfObject:view]<[host.subviews indexOfObject:icons],
+            @"EagleDock uses measured frame/radius/curve and stays behind icons");
+        require([view.layer.contentsGravity isEqual:kCAGravityResize]&&CGRectEqualToRect(view.layer.contentsRect,CGRectMake(0,0,1,1)),
+            @"Fractional363x102.333 Dock uses the whole dot texture with resize, without aspectfill sidecropping");
+        CAKeyframeAnimation *motion=(id)[view.layer animationForKey:@"eagle.dockAura.signature.contents"];
+        require(motion&&motion.values.count==49&&motion.keyTimes.count==49&&motion.values.firstObject==motion.values.lastObject&&
+            [motion.keyPath isEqual:@"contents"]&&[motion.calculationMode isEqual:kCAAnimationDiscrete]&&motion.duration==2.4,
+            @"EagleDock has49 verified discrete contents values with exact loop closure");
+        for(NSUInteger index=0;index<49;index++)require(fabs([motion.keyTimes[index] doubleValue]-(double)index/48)<.00000001,@"Every keytime matches the shared48-phase preview");
+    }
+    reducedMotion=true;require(install(proc,host,white,40,&rainbow,&result),@"Reduce Motion explicitly admits a verified still poster");
+    UIView *view=[host viewWithTag:kEagleDockAuraTag];require(view.layer.contents&&view.layer.animationKeys.count==0&&
+        [view.layer.contentsGravity isEqual:kCAGravityResize]&&CGRectEqualToRect(view.frame,CGRectMake(15,-3,363,102.333333)),
+        @"Reduce Motion keeps all dots and fractional footprint with the same resize mapping");
+    reducedMotion=false;require(install(proc,host,white,40,&rainbow,&result),@"Normal mode restores mandatory orbit motion");
+    return [host viewWithTag:kEagleDockAuraTag];
 }
 static void oldPair(UIView *host,UIView **outline,UIView **glow) {
     *glow=[[[UIView alloc] initWithFrame:CGRectMake(10,8,373,80)] autorelease];
@@ -248,6 +349,7 @@ static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock 
 }
 - (void)run {
     traces=[NSMutableArray new];RemoteCall *proc=[RemoteCall new];proc.healthy=YES;
+    checkGenerator();
     FixtureDock *owner=[[[FixtureDock alloc] initWithFrame:CGRectMake(0,600,393,130)] autorelease];
     [self.window.rootViewController.view addSubview:owner];
     UIView *material=[[[UIView alloc] initWithFrame:CGRectMake(15,1,363,102.333333)] autorelease];
@@ -329,9 +431,14 @@ static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock 
         require(presentation&&presentation.backgroundColor&&!CGColorEqualToColor(presentation.backgroundColor,first.CGColor),@"Real presentation background changes after a render interval");
         require(CGColorGetAlpha(presentation.backgroundColor)==1,@"Animated presentation stays opaque");
         recovery(proc,host,material,owner,icons,first);
-        printf("UI budget: installer normal maximum=%lu/180 cleanup maximum=%lu/64;scalar calls are counted separately\n",(unsigned long)maxNormal,(unsigned long)maxCleanup);
-        puts("PASS: production Dock full Glow/Rainbow;live material translation/corner/curve;opaque fills;named-color palette;mandatory motion/presentation change;Reduce Motion;clipping rejection;iPad/landscape;offset;old Glow/Gallery order+z preserved on failed setters/animation/promotion/exception;interrupted staging/promotion Restore;16 duplicate views across6tags;partial-pair Apply rejects without mutation;stock material/icons intact;local UIKit only");
-        fflush(stdout);exit(0);
+        UIView *eagle=signature(proc,host,icons);id poster=eagle.layer.contents;[CATransaction flush];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,250*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            id current=eagle.layer.presentationLayer.contents;
+            require(current&&![pixels((CGImageRef)current) isEqualToData:pixels((CGImageRef)poster)],@"Real EagleDock presentation contents change after a render interval");
+            printf("UI budget: installer normal maximum=%lu/180 cleanup maximum=%lu/64;scalar calls are counted separately\n",(unsigned long)maxNormal,(unsigned long)maxCleanup);
+            puts("PASS: production Dock full Glow/Rainbow/Eagle40;realCALayercontinuous/circularshape;opaquewhitebody;fullperimeter movingdots;bounded32MiB raster;0/50/100blackshadowopacity;mandatory49framecontents presentation;ReduceMotion;oldstyles/order/z/Restore preserved;local UIKit only");
+            fflush(stdout);exit(0);
+        });
     });
 }
 @end
@@ -353,7 +460,14 @@ def main():
     start = SOURCE.index("typedef struct {\n    EagleDockAuraGeometry geometry;")
     end = SOURCE.index("// Dock-only copy of the pre-Display-Zoom overlay path.", start)
     helpers = SOURCE[start:end]
-    code = PREFIX + "\n" + HEADER.read_text() + "\n"
+    frames = ROOT / "EagleSources/EagleAdapters/AuraStudio/EagleDockSignatureFrames.m"
+    code = PREFIX + "\n" + frames.with_suffix('.h').read_text() + "\n" + HEADER.read_text() + "\n"
+    shared_start = SOURCE.index("static __thread int gEagleAuraShadowIntensity")
+    shared_end = SOURCE.index("int ptrace(", shared_start)
+    code += SOURCE[shared_start:shared_end] + "\n"
+    owner_start = SOURCE.index("typedef struct {", SOURCE.index("// Local frames are transferred"))
+    owner_end = SOURCE.index("static bool eagle_prepare_signature_contents(", owner_start)
+    code += SOURCE[owner_start:owner_end] + "\n"
     code += function("static bool eagle_aura_is_solid_dock_mode(") + "\n"
     for marker in ("static bool eagle_remote_objects_equal(",
                    "static bool eagle_set_remote_decimal_value(",
@@ -388,8 +502,11 @@ def main():
             "UILaunchScreen": {},
         }))
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
+        frame_object = work / "DockFrames.o"
         subprocess.run(["xcrun", "clang", "-target", "arm64-apple-ios16.0-simulator", "-isysroot", sdk,
-                        "-fno-objc-arc", "-fblocks", "-fobjc-exceptions", "-fexceptions", str(source),
+                        "-fobjc-arc", "-fblocks", "-c", str(frames), "-o", str(frame_object)], check=True, timeout=60)
+        subprocess.run(["xcrun", "clang", "-target", "arm64-apple-ios16.0-simulator", "-isysroot", sdk,
+                        "-fno-objc-arc", "-fblocks", "-fobjc-exceptions", "-fexceptions", str(source), str(frame_object),
                         "-framework", "UIKit", "-framework", "QuartzCore", "-framework", "Foundation",
                         "-framework", "CoreGraphics", "-lobjc", "-o", str(app / "DockFilledQA")], check=True, timeout=60)
         subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True, capture_output=True)

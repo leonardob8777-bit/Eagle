@@ -95,7 +95,7 @@ nonisolated enum EagleAuraStudioPreview {
         case .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:
             return 0.73
-        case .glow, .pulse, .tint, .eagle, .solidGlow:
+        case .glow, .pulse, .tint, .eagle, .solidGlow, .eagleDock:
             return 0
         }
     }

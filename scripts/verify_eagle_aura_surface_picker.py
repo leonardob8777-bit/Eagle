@@ -23,6 +23,12 @@ BRIDGE = """private var surfaceProfilesCard: some View {
             localizedText: { LaraL10n.text(en: $0, es: $1) }
         ).surfaceProfilesCard
     }"""
+BATTERY_BRIDGE = BRIDGE.replace(
+    'localizedText: { LaraL10n.text(en: $0, es: $1) }',
+    'localizedText: { LaraL10n.text(en: $0, es: $1) },\n'
+    '            readEditingBattery: { editingBattery },\n'
+    '            writeEditingBattery: { editingBattery = $0 }'
+)
 PREFIX = """import SwiftUI
 
 /// Existing Island/Dock/Icons navigation UI; state, storage and hardware checks stay with the screen.
@@ -47,6 +53,8 @@ def originals():
 def inline_surface_picker(view):
     from verify_eagle_aura_access_note import inline_access_note
     view = inline_access_note(view)
+    if BATTERY_BRIDGE in view:
+        view = replace_once(view, BATTERY_BRIDGE, BRIDGE)
     return replace_once(view, BRIDGE, "\n\n    ".join(originals()))
 
 
@@ -71,9 +79,42 @@ def expected_source():
     return PREFIX + body + "\n}\n"
 
 
+def project_battery_extension(source):
+    """Project only the optional fourth tab; legacy actions remain pinned."""
+    battery = declaration(source, 'var batteryCompactLink:')
+    assert battery == '''var batteryCompactLink: some View {
+        Button {
+            writeEditingIcons(false)
+            writeEditingBattery?(true)
+        } label: {
+            tile(title: localizedText("Battery", "Batería"), selected: readEditingBattery?() ?? false)
+        }
+        .buttonStyle(EaglePressableStyle(kind: .card))
+        .disabled(operationInProgress())
+        .accessibilityLabel(localizedText("Battery appearance", "Apariencia de batería"))
+    }''', 'Battery actions, state reads or accessibility changed'
+    assert source.count('Button {\n            writeEditingBattery?(false)\n            writeEditingIcons(') == 2
+    source = replace_once(source,
+        '/// Aura surface navigation; state, storage and hardware checks stay with the screen.',
+        '/// Existing Island/Dock/Icons navigation UI; state, storage and hardware checks stay with the screen.')
+    source = replace_once(source, '    var readEditingBattery: (() -> Bool)? = nil\n', '')
+    source = replace_once(source, '    var writeEditingBattery: ((Bool) -> Void)? = nil\n', '')
+    source = replace_once(source, '''            if writeEditingBattery != nil {
+                batteryCompactLink
+            }
+''', '')
+    source = replace_once(source,
+        '!readEditingIcons() && !(readEditingBattery?() ?? false) && readTarget() == target',
+        '!readEditingIcons() && readTarget() == target')
+    assert source.count('            writeEditingBattery?(false)\n') == 2
+    source = source.replace('            writeEditingBattery?(false)\n', '')
+    return replace_once(source, '\n\n    ' + battery, '')
+
+
 def project_visual_picker(source):
     # Only the reviewed tile renderer and two label expressions changed. Keep
     # actions, callback order, availability and accessibility byte-for-byte.
+    source = project_battery_extension(source)
     tile = declaration(source, "private func tile(")
     assert hashlib.sha256(tile.encode()).hexdigest() == "b8e55546374ed96e94f3bd75959cb7e293167498894f05218854b77ea1c9a296"
     comment = '''    /// One option. Solid colours, so it reads the same on the light top of the backdrop as on the dark:
@@ -101,6 +142,19 @@ def project_visual_picker(source):
     return source.replace('.buttonStyle(EaglePressableStyle(kind: .card))', '.buttonStyle(.plain)')
 
 
+def recording_battery_source(source):
+    """Keep actual navigation members, replacing only visual framework pieces."""
+    tile = declaration(source, 'private func tile(')
+    replacement = '''private func tile(title: String, selected: Bool) -> some View {
+        World.log("tile.\\(title).\\(selected)")
+        return Text(title)
+    }'''
+    source = replace_once(source, tile, replacement)
+    assert source.count('.buttonStyle(EaglePressableStyle(kind: .card))') == 3
+    source = source.replace('.buttonStyle(EaglePressableStyle(kind: .card))', '.buttonStyle(.plain)')
+    return replace_once(source, 'import SwiftUI\n', '')
+
+
 def verify_texts(view, source):
     from verify_eagle_aura_mode_policy import inline_policy
     from verify_eagle_aura_mode import BRIDGE as MODE_BRIDGE, MARKER as MODE_MARKER
@@ -123,7 +177,7 @@ def main():
         (0, "modeTitle: { mode(for: $0).title }", "modeTitle: { _ in mode(for: .dock).title }"),
         (1, "writeEditingIcons(false)\n            writeTarget(target)", "writeTarget(target)\n            writeEditingIcons(false)"),
         (1, "target != .island || islandAvailable()", "target == .island || islandAvailable()"),
-        (1, "!readEditingIcons() && readTarget() == target", "readTarget() == target && !readEditingIcons()"),
+        (1, "!readEditingIcons() && !(readEditingBattery?() ?? false) && readTarget() == target", "readTarget() == target && !readEditingIcons()"),
         (1, "writeEditingIcons(true)", "writeEditingIcons(false)"),
         (1, "? 1 : 0.64", "? 1 : 0.5"),
         (1, ".frame(height: 52)", ".frame(height: 48)"),
@@ -131,11 +185,16 @@ def main():
         (1, '"Island" : target.title', '"Dock" : target.title'),
         (1, "operationInProgress() || !isHardwareAvailable", "operationInProgress()"),
         (1, '"Icons", "Iconos"', '"Iconos", "Icons"'),
+        (1, "writeEditingBattery?(false)", "writeEditingBattery?(true)"),
+        (1, "writeEditingBattery?(false)\n            writeEditingIcons(false)", "writeEditingIcons(false)\n            writeEditingBattery?(false)"),
+        (1, "writeEditingIcons(false)\n            writeEditingBattery?(true)", "writeEditingBattery?(true)\n            writeEditingIcons(false)"),
+        (1, "if writeEditingBattery != nil", "if readEditingBattery != nil"),
     ]
     for index, before, after in mutations:
         values = [view, source]
         if index == 0:
-            values[0] = replace_once(view, BRIDGE, replace_once(BRIDGE, before, after))
+            bridge = BATTERY_BRIDGE if BATTERY_BRIDGE in view else BRIDGE
+            values[0] = replace_once(view, bridge, replace_once(bridge, before, after))
         else:
             assert before in source
             values[1] = source.replace(before, after)
@@ -159,6 +218,17 @@ def main():
                             str(repo / app_source_path("EagleCore/AuraStudio/EagleAuraStudioTarget.swift")),
                             str(swift), "-o", str(binary)], check=True, timeout=60)
             subprocess.run([str(binary)], check=True, timeout=60)
+        battery = Path(temporary) / 'BatteryFixture.swift'
+        battery.write_text((repo / 'scripts/verify_eagle_aura_surface_picker.swift').read_text().split('@main struct Runner {')[0]
+                           + '\n' + recording_battery_source(source)
+                           + '\n' + (repo / 'scripts/verify_eagle_aura_surface_picker_battery.swift').read_text())
+        for optimization in ('-Onone', '-O'):
+            binary = Path(temporary) / ('battery-debug' if optimization == '-Onone' else 'battery-release')
+            subprocess.run(['xcrun','swiftc','-swift-version','6','-strict-concurrency=complete',
+                            '-warnings-as-errors','-parse-as-library',optimization,
+                            str(repo / app_source_path('EagleCore/AuraStudio/EagleAuraStudioTarget.swift')),
+                            str(battery),'-o',str(binary)],check=True,timeout=60)
+            subprocess.run([str(binary)],check=True,timeout=60)
 
 
 if __name__ == "__main__":

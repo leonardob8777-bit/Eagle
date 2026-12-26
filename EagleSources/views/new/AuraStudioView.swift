@@ -104,6 +104,10 @@ struct AuraStudioView: View {
     @AppStorage("eagle.dockAura.red") private var dockRed = 0.62
     @AppStorage("eagle.dockAura.green") private var dockGreen = 0.25
     @AppStorage("eagle.dockAura.blue") private var dockBlue = 1.0
+    @AppStorage("eagle.auraStudio.island.shadowIntensity") private var islandShadowIntensity = 1.0
+    @AppStorage("eagle.auraStudio.dock.shadowIntensity") private var dockShadowIntensity = 1.0
+    @AppStorage("eagle.auraStudio.activeIslandShadowPercent") private var activeIslandShadowPercent = 100
+    @AppStorage("eagle.auraStudio.activeDockShadowPercent") private var activeDockShadowPercent = 100
     @AppStorage("eagle.auraStudio.dock.mode") private var dockModeRaw = AuraStudioMode.glow.rawValue
     @AppStorage("eagle.islandGallery.positionX") private var islandPositionX = 0.0
     @AppStorage("eagle.islandGallery.positionY") private var islandPositionY = 0.0
@@ -111,6 +115,7 @@ struct AuraStudioView: View {
     @AppStorage("eagle.dockGallery.positionY") private var dockPositionY = 0.0
     @AppStorage("eagle.auraStudio.editingTarget") private var selectedTargetRaw = AuraStudioTarget.island.rawValue
     @AppStorage("eagle.auraStudio.editingIcons") private var editingIcons = false
+    @AppStorage("eagle.auraStudio.editingBattery") private var editingBattery = false
     @AppStorage("eagle.auraStudio.mode") private var legacySelectedModeRaw = AuraStudioMode.glow.rawValue
     @AppStorage("eagle.auraStudio.independentProfilesMigrated") private var independentProfilesMigrated = false
     @AppStorage("eagle.auraStudio.activeFlags") private var activeFlagsRaw = 0
@@ -128,6 +133,7 @@ struct AuraStudioView: View {
     @AppStorage(EagleReleaseChannel.storageKey) private var releaseChannelRaw =
         EagleReleaseChannel.stable.rawValue
     @State private var isApplying = false
+    @State private var childIsApplying = false
     @State private var notice: AuraStudioNotice?
     @State private var applyStage = ""
     @State private var applySafetyBlocked = false
@@ -138,7 +144,7 @@ struct AuraStudioView: View {
     @State private var operationIsRemoval = false
 
 
-    private let auraEngineBuild = "2026.12.26-eagle-dotted-orbit"
+    private let auraEngineBuild = "2026.12.26-aura-shadow-battery-dock-eagle"
 
     private var islandCompatibility: EagleDynamicIslandCompatibility {
         .current
@@ -221,6 +227,20 @@ struct AuraStudioView: View {
 
     private var auraColor: Color {
         color(for: selectedTarget)
+    }
+
+    private func shadowUnit(for target: AuraStudioTarget) -> Double {
+        EagleAuraShadowIntensity.unit(target == .island ? islandShadowIntensity : dockShadowIntensity)
+    }
+
+    private var selectedShadowUnit: Double { shadowUnit(for: selectedTarget) }
+
+    private var shadowIntensityBinding: Binding<Double> {
+        Binding(get: { selectedShadowUnit }, set: { value in
+            let unit = EagleAuraShadowIntensity.unit(value)
+            if selectedTarget == .island { islandShadowIntensity = unit }
+            else { dockShadowIntensity = unit }
+        })
     }
 
     private var displayGeometry: AuraStudioDisplayGeometry {
@@ -339,14 +359,14 @@ struct AuraStudioView: View {
     var body: some View {
         surface
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !editingIcons || !mgr.dsready {
+            if (!editingIcons && !editingBattery) || !mgr.dsready {
                 auraActionBar
             }
         }
         .eagleScreenBackdrop()
         .navigationTitle("Aura Studio")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(isApplying)
+        .navigationBarBackButtonHidden(isApplying || childIsApplying || mgr.rcrunning || mgr.fileopinprogress)
         .onChange(of: notice?.id) { _ in
             guard let value = notice, !value.offersRespring else { return }
             // What went well comes out elsewhere, or offers a respring.
@@ -407,6 +427,7 @@ struct AuraStudioView: View {
             }
         }
         .onAppear {
+            if editingBattery { editingIcons = false }
             entryFlow.prepareForAppearance()
 #if DEBUG
             if !AuraStudioNativeContract.invariantsHold {
@@ -428,7 +449,9 @@ struct AuraStudioView: View {
     @ViewBuilder
     private var surface: some View {
         if editingIcons {
-            HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote))
+            HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })
+        } else if editingBattery {
+            BatteryAuraView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })
         } else {
             ScrollView {
                 VStack(spacing: 12) {
@@ -475,7 +498,7 @@ struct AuraStudioView: View {
     private var previewCard: some View {
             ZStack {
                 // White light as strong as a colour reads as grey fog: Eagle keeps its stage near black.
-                let light = previewLightColor.opacity(selectedMode == .eagle ? 0.4 : 1)
+                let light = previewLightColor.opacity([.eagle, .eagleDock].contains(selectedMode) ? 0.4 : 1)
                 EagleAuraAmbient(colors: selectedMode.isRainbowPalette ? [.pink, .cyan] : [light, light])
 
                 GeometryReader { geometry in
@@ -493,14 +516,14 @@ struct AuraStudioView: View {
                         // frames that the native effect installs.
                         Group {
                             if reduceMotion {
-                                previewStyles.signatureCapsule(size: islandPreviewSize, phase: 0)
+                                previewStyles.signatureCapsule(size: islandPreviewSize, phase: 0, shadowUnit: selectedShadowUnit)
                             } else {
                                 TimelineView(.animation(
                                     minimumInterval: 1.0 / 20.0,
-                                    paused: scenePhase != .active || !eaglePreviewVisible
+                                    paused: scenePhase != .active || !eaglePreviewVisible || isApplying
                                 )) { context in
                                     let phase = EagleAuraStudioPreview.signaturePhase(at: context.date)
-                                    previewStyles.signatureCapsule(size: islandPreviewSize, phase: phase)
+                                    previewStyles.signatureCapsule(size: islandPreviewSize, phase: phase, shadowUnit: selectedShadowUnit)
                                 }
                             }
                         }
@@ -514,10 +537,11 @@ struct AuraStudioView: View {
                     } else {
                         // 60 fps while the preview animates: the turning ring stepped visibly at 30.
                         TimelineView(.animation(
-                            minimumInterval: 1.0 / 60.0,
-                            paused: reduceMotion ||
-                                ![.pulse, .rainbow, .solidRainbow]
-                                    .contains(selectedMode)
+                            minimumInterval: selectedMode == .eagleDock ? 1.0 / 20.0 : 1.0 / 60.0,
+                            paused: isApplying || reduceMotion ||
+                                ![.pulse, .rainbow, .solidRainbow, .eagleDock]
+                                    .contains(selectedMode) ||
+                                (selectedMode == .eagleDock && (scenePhase != .active || !eaglePreviewVisible))
                         )) { context in
                             let now = context.date
                             if selectedTarget == .island {
@@ -545,7 +569,7 @@ struct AuraStudioView: View {
                                         Capsule()
                                             .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewHaloWidth)
                                             .blur(radius: EagleIslandArtworkGeometry.auraPreviewBlurRadius)
-                                            .opacity(0.48)
+                                            .opacity(0.48 * selectedShadowUnit)
                                         Capsule()
                                             .fill(fill)
                                         Capsule()
@@ -558,7 +582,7 @@ struct AuraStudioView: View {
                                     .shadow(
                                         color: islandMode == .rainbow
                                             ? .clear
-                                            : previewLightColor,
+                                            : previewLightColor.opacity(selectedShadowUnit),
                                         radius: 18
                                     )
                                     .opacity(level)
@@ -577,27 +601,39 @@ struct AuraStudioView: View {
                                     : previewLightColor
                                 let level = dockMode == .pulse ? auraPulseLevel(at: now) : 1
 
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
-                                        .fill(dockMode.fillsDockBackground
-                                            ? previewStyles.dockFillStyle(for: dockMode, phase: dockPhase)
-                                            : AnyShapeStyle(Color.white.opacity(0.075)))
-                                        .overlay {
+                                Group {
+                                    if dockMode == .eagleDock {
+                                        previewStyles.dockSignature(
+                                            size: CGSize(width: dockPreviewWidth, height: dockPreviewHeight),
+                                            phase: reduceMotion ? 0 : EagleAuraStudioPreview.signaturePhase(at: now),
+                                            shadowUnit: selectedShadowUnit
+                                        )
+                                        .onAppear { eaglePreviewVisible = true }
+                                        .onDisappear { eaglePreviewVisible = false }
+                                    } else {
+                                        ZStack {
                                             RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
                                                 .fill(dockMode.fillsDockBackground
-                                                    ? Color.clear
-                                                    : previewLightColor.opacity(0.09))
+                                                    ? previewStyles.dockFillStyle(for: dockMode, phase: dockPhase)
+                                                    : AnyShapeStyle(Color.white.opacity(0.075)))
+                                                .overlay {
+                                                    RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
+                                                        .fill(dockMode.fillsDockBackground
+                                                            ? Color.clear
+                                                            : previewLightColor.opacity(0.09))
+                                                }
                                         }
+                                        .frame(width: dockPreviewWidth, height: dockPreviewHeight)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
+                                                .stroke(dockMode == .solidRainbow
+                                                    ? AnyShapeStyle(dockLight)
+                                                    : previewRingStyle(for: .dock), lineWidth: 3)
+                                        }
+                                        .shadow(color: dockLight.opacity(0.85 * selectedShadowUnit), radius: 13)
+                                        .hueRotation(.degrees(hue * 360))
+                                    }
                                 }
-                                .frame(width: dockPreviewWidth, height: dockPreviewHeight)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
-                                        .stroke(dockMode == .solidRainbow
-                                            ? AnyShapeStyle(dockLight)
-                                            : previewRingStyle(for: .dock), lineWidth: 3)
-                                }
-                                .shadow(color: dockLight.opacity(0.85), radius: 13)
-                                .hueRotation(.degrees(hue * 360))
                                 .opacity(level)
                                 .overlay {
                                     HStack(spacing: 20) {
@@ -707,6 +743,18 @@ struct AuraStudioView: View {
 
             Divider()
 
+            EagleGalleryIntensityRow(
+                title: EagleLocalization.text(en: "Shadow", es: "Sombra"), value: selectedShadowUnit
+            ) {
+                Slider(value: shadowIntensityBinding, in: 0...1, step: 0.01)
+                    .accessibilityLabel(EagleLocalization.text(
+                        en: "Shadow intensity", es: "Intensidad de sombra"
+                    ))
+                    .accessibilityValue("\(EagleAuraShadowIntensity.percent(selectedShadowUnit))%")
+            }
+
+            Divider()
+
             GalleryPositionControl(
                 x: selectedTarget == .island ? $islandPositionX : $dockPositionX,
                 y: selectedTarget == .island ? $islandPositionY : $dockPositionY,
@@ -743,9 +791,11 @@ struct AuraStudioView: View {
             readTarget: { selectedTarget },
             writeTarget: { selectedTarget = $0 },
             islandAvailable: { islandProfileAvailable },
-            operationInProgress: { isApplying },
+            operationInProgress: { isApplying || childIsApplying || mgr.rcrunning || mgr.fileopinprogress },
             modeTitle: { mode(for: $0).title },
-            localizedText: { EagleLocalization.text(en: $0, es: $1) }
+            localizedText: { EagleLocalization.text(en: $0, es: $1) },
+            readEditingBattery: { editingBattery },
+            writeEditingBattery: { editingBattery = $0 }
         ).surfaceProfilesCard
     }
 
@@ -940,7 +990,9 @@ struct AuraStudioView: View {
     }
 
     private func draftMatchesActive(_ target: AuraStudioTarget) -> Bool {
-        profileState.draftMatchesActive(target)
+        profileState.draftMatchesActive(target) &&
+            EagleAuraShadowIntensity.percent(shadowUnit(for: target)) ==
+                (target == .island ? activeIslandShadowPercent : activeDockShadowPercent)
     }
 
     private var profileState: EagleAuraStudioProfileState<AuraStudioTarget> {
@@ -1129,12 +1181,13 @@ struct AuraStudioView: View {
         let redValue = parameters.red
         let greenValue = parameters.green
         let blueValue = parameters.blue
+        let requestedShadowPercent = EagleAuraShadowIntensity.percent(shadowUnit(for: operationTarget))
         AuraStudioDiagnostics.log(
             "preflight.contract",
             "op=\(operationID) target=\(operationTarget.title) " +
                 "flags=0x\(String(requestedFlags, radix: 16)) " +
                 "mode=\(requestedProfileMode.rawValue) " +
-                "rgb=\(redValue),\(greenValue),\(blueValue)"
+                "rgb=\(redValue),\(greenValue),\(blueValue) shadow=\(requestedShadowPercent)"
         )
         let previouslyVerified = EagleStoredThemeValues.flags(activeFlagsRaw) & deviceSupportedFlags
         var retainedVerified = previouslyVerified
@@ -1343,7 +1396,8 @@ struct AuraStudioView: View {
                         positionSurface: positionSurface,
                         red: redValue,
                         green: greenValue,
-                        blue: blueValue
+                        blue: blueValue,
+                        shadowPercent: requestedShadowPercent
                     )
                     let elapsed = Date().timeIntervalSince(started)
                     let processError = process.lastError
@@ -1425,8 +1479,12 @@ struct AuraStudioView: View {
                                 switch field {
                                 case .flags: activeFlagsRaw = value
                                 case .legacyMode: activeModeRaw = value
-                                case .islandMode: activeIslandModeRaw = value
-                                case .dockMode: activeDockModeRaw = value
+                                case .islandMode:
+                                    activeIslandModeRaw = value
+                                    if value > 0 { activeIslandShadowPercent = Int(requestedShadowPercent) }
+                                case .dockMode:
+                                    activeDockModeRaw = value
+                                    if value > 0 { activeDockShadowPercent = Int(requestedShadowPercent) }
                                 case .dockGalleryStyle: activeDockGalleryStyleRaw = value
                                 case .springBoardPID: activeSpringBoardPID = value
                                 case .islandRed: activeIslandRed = value

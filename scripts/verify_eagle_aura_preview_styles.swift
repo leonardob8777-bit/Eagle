@@ -121,7 +121,7 @@ extension Host {
                         precondition(a.islandFillStyle(for: mode, angle: angle) == b.islandFillStyle(for: mode, angle: angle))
                         precondition(reference.events == owned.events)
                         var expected = ["mode:\(target.rawValue)"]
-                        if ![.rainbow, .eagle, .solidRainbow].contains(selected) { expected.append("color:\(target.rawValue):0") }
+                        if ![.rainbow, .eagle, .solidRainbow, .eagleDock].contains(selected) { expected.append("color:\(target.rawValue):0") }
                         if mode == .glow { expected.append("color:1:0") }
                         if mode == .tint { expected.append("tint:0") }
                         if [.glow, .pulse, .tint].contains(mode) { expected.append("color:1:0") }
@@ -162,6 +162,7 @@ extension Host {
         precondition(styles.islandRingStyle(for: .eagle, angle: 90).record == ["solid", "white"])
         precondition(styles.dockFillStyle(for: .solidGlow).record == ["solid", "profile:2:\(owned.seed)"])
         precondition(styles.dockFillStyle(for: .glow).record == ["solid", "clear"])
+        precondition(styles.dockFillStyle(for: .eagleDock).record == ["solid", "white"])
         let palette = [UIColor.systemRed, .systemOrange, .systemYellow, .systemGreen,
                        .systemCyan, .systemBlue, .systemPurple, .systemRed, .systemRed]
         var resolvedSamples = 0

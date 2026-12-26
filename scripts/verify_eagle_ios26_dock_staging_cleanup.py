@@ -152,6 +152,19 @@ static bool eagle_main_set_size(RemoteCall *proc, uint64_t object,
                                 const char *selector, CGSize size) {
     (void)proc; (void)object; (void)selector; (void)size; return true;
 }
+// This fixture isolates staging ownership at the unchanged100% visual
+// default. Real UIKit/0/50/100 opacity is exercised by the full Dock fixture.
+static CGFloat eagle_aura_shadow_opacity(int surface, CGFloat base) {
+    (void)surface; return base;
+}
+static bool eagle_main_get_struct(RemoteCall *proc, uint64_t object,
+                                  const char *selector, void *value, size_t size) {
+    (void)proc; (void)object;
+    if (!strcmp(selector, "shadowOpacity") && size == sizeof(float)) {
+        *(float *)value = 1.0f; return true;
+    }
+    return false;
+}
 static bool eagle_perform_island_update(RemoteCall *proc, uint64_t object,
                                         const char *selector, uint64_t value) {
     (void)proc;

@@ -10,14 +10,40 @@ struct EagleAuraStudioPreviewStyles {
 
     /// Uses the same cached white-capsule and black-thread image as the native
     /// contents animation, scaled from its approved 134x44 geometry.
-    func signatureCapsule(size: CGSize, phase: Double) -> some View {
+    func signatureCapsule(size: CGSize, phase: Double, shadowUnit: Double = 1) -> some View {
         let scale = size.height / 44
         let frame = EagleAuraSignatureFrameAtPhase(phase)
         return Image(uiImage: frame)
             .resizable()
             .interpolation(.high)
             .frame(width: size.width, height: size.height)
-            .shadow(color: .black.opacity(0.85), radius: 14 * scale)
+            .shadow(color: .black.opacity(0.85 * EagleAuraShadowIntensity.unit(shadowUnit)), radius: 14 * scale)
+    }
+
+    /// The parent supplies a preview with the stock Dock's aspect ratio. Recover
+    /// its logical reference size so both cached images use the native mask.
+    func dockSignature(size: CGSize, phase: Double, shadowUnit: Double = 1) -> some View {
+        let scale = max(size.height / 102.3333333333, 0.001)
+        let referenceSize = CGSize(width: max(size.width / scale, 1), height: 102.3333333333)
+        let body = EagleDockSignatureBodyImage(referenceSize, 40, true)
+        let dots = EagleDockSignatureFrameAtPhase(referenceSize, 40, true, phase)
+        return ZStack {
+            if let body {
+                Image(uiImage: body)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                RoundedRectangle(cornerRadius: 40 * scale, style: .continuous)
+                    .fill(.white)
+            }
+            if let dots {
+                Image(uiImage: dots)
+                    .resizable()
+                    .interpolation(.high)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .shadow(color: .black.opacity(0.85 * EagleAuraShadowIntensity.unit(shadowUnit)), radius: 14 * scale)
     }
 
     func dockPaletteColor(phase: Double) -> Color {
@@ -47,6 +73,8 @@ struct EagleAuraStudioPreviewStyles {
             return AnyShapeStyle(color(.dock))
         case .solidRainbow:
             return AnyShapeStyle(dockPaletteColor(phase: phase))
+        case .eagleDock:
+            return AnyShapeStyle(Color.white)
         default:
             return AnyShapeStyle(Color.clear)
         }
@@ -54,7 +82,7 @@ struct EagleAuraStudioPreviewStyles {
 
     func previewRingStyle(for target: EagleAuraStudioTarget) -> AnyShapeStyle {
         let mode = mode(target)
-        if mode == .eagle {
+        if mode == .eagle || mode == .eagleDock {
             return AnyShapeStyle(Color.white)
         }
         if mode == .solidRainbow {
@@ -89,7 +117,7 @@ struct EagleAuraStudioPreviewStyles {
                 startPoint: .leading,
                 endPoint: .trailing
             ))
-        case .pulse, .solidGlow, .solidRainbow,
+        case .pulse, .solidGlow, .solidRainbow, .eagleDock,
              .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:
             return AnyShapeStyle(Color.black)
@@ -111,7 +139,7 @@ struct EagleAuraStudioPreviewStyles {
             // The real preview is the bundled transparent PNG. This fallback
             // style is used only by shared shape helpers.
             return AnyShapeStyle(Color.purple)
-        case .solidGlow, .solidRainbow:
+        case .solidGlow, .solidRainbow, .eagleDock:
             return AnyShapeStyle(Color.black)
         case .glow, .pulse, .tint:
             return AnyShapeStyle(color(.island))

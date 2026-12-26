@@ -82,7 +82,7 @@ def expected_core():
     source = "import Foundation\n@MainActor\nenum EagleAuraStudioModePolicy {\n" + "\n".join(methods) + "\n}\n"
     source = replace_once(source, "return pulseAllowed()", "return false")
     source = replace_once(source, "        case .rainbow:", "        case .eagle:\n            return isIsland()\n        case .rainbow:")
-    source = replace_once(source, "        case .rainbow:", "        case .solidGlow:\n            return !isIsland()\n        case .solidRainbow:\n            return !isIsland() && rainbowAllowed()\n        case .rainbow:")
+    source = replace_once(source, "        case .rainbow:", "        case .solidGlow, .eagleDock:\n            return !isIsland()\n        case .solidRainbow:\n            return !isIsland() && rainbowAllowed()\n        case .rainbow:")
     source = replace_once(source, "        return allows(stored) ? stored : .glow", "        if stored == .pulse && allows(.eagle) { return .eagle }\n        return allows(stored) ? stored : .glow")
     return source
 
@@ -140,7 +140,7 @@ def main():
     print(f"PASS: Pulse hidden in both editors with legacy raw mode preserved; Island-only Eagle, full screen reversal; {len(cases)} rejected mutations", flush=True)
     hosts = []
     legacy_methods = originals()
-    legacy_methods[0] = replace_once(legacy_methods[0], "        case .rainbow:", "        case .eagle, .solidGlow, .solidRainbow: return false\n        case .rainbow:")
+    legacy_methods[0] = replace_once(legacy_methods[0], "        case .rainbow:", "        case .eagle, .solidGlow, .solidRainbow, .eagleDock: return false\n        case .rainbow:")
     for name, methods in (("PublicHost", legacy_methods), ("OwnedHost", BRIDGES)):
         hosts.append("@MainActor final class " + name + ": Host {\n"
                      "override func test(_ raw: Int, _ target: AuraStudioTarget) -> Int { normalizedMode(rawValue: raw, for: target).rawValue }\n"

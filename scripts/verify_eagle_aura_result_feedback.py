@@ -232,6 +232,46 @@ def project_single_screen_layout(repo, source):
         "    /// colour. The surface and style are already named by the controls around it.\n", "")
 
 
+# Reviewed 122: battery navigation and captured per-surface shadow controls.
+# Existing result/session guards are still compared against the frozen source.
+AURA_122_BASELINE = "ec660681"
+AURA_122_VISUALS = {'private var surface: some View': 'e8feb0bd9d743f39f49565266d62faade9d0df7436c489865bd2838363b04ab7', 'private var surfaceProfilesCard: some View': 'd890bed796b0ee8478db1e068c26349178f98dd5438e3db2a929504b1aaf01af', 'private var previewCard: some View': '732bfc1eb636cd59fbd261aa0e2dc93a156b3ca33c960056c7092dc0a84b980f', 'private var appearanceCard: some View': '7d2d4b6074af0fe971ad1dff9cbad3086036dd765a0d2ba5fb55f8a5a66d20be', 'private func draftMatchesActive(': 'd6225da24f620ea95e082ebce90130c26af9b63d4deff9ea3ab58b6d0af1bf04'}
+
+def project_aura_122(repo, source):
+    previous = subprocess.check_output(["git", "show", f"{AURA_122_BASELINE}:{VIEW}"], cwd=repo, text=True)
+    for marker, reviewed in AURA_122_VISUALS.items():
+        current = declaration(source, marker)
+        assert sha256(current.encode()).hexdigest() == reviewed, "Unreviewed 122 UI control: " + marker
+        source = replace_once(source, current, declaration(previous, marker))
+    for line in (
+        '    @AppStorage("eagle.auraStudio.island.shadowIntensity") private var islandShadowIntensity = 1.0\n',
+        '    @AppStorage("eagle.auraStudio.dock.shadowIntensity") private var dockShadowIntensity = 1.0\n',
+        '    @AppStorage("eagle.auraStudio.activeIslandShadowPercent") private var activeIslandShadowPercent = 100\n',
+        '    @AppStorage("eagle.auraStudio.activeDockShadowPercent") private var activeDockShadowPercent = 100\n',
+        '    @AppStorage("eagle.auraStudio.editingBattery") private var editingBattery = false\n',
+        '    @State private var childIsApplying = false\n',
+        '            if editingBattery { editingIcons = false }\n',
+        '        let requestedShadowPercent = EagleAuraShadowIntensity.percent(shadowUnit(for: operationTarget))\n',
+    ):
+        source = replace_once(source, line, "")
+    for marker in ('private func shadowUnit(', 'private var selectedShadowUnit:', 'private var shadowIntensityBinding:'):
+        source = replace_once(source, "    " + declaration(source, marker) + "\n\n", "")
+    source = replace_once(source, 'if (!editingIcons && !editingBattery) || !mgr.dsready {', 'if !editingIcons || !mgr.dsready {')
+    source = replace_once(source, '.navigationBarBackButtonHidden(isApplying || childIsApplying || mgr.rcrunning || mgr.fileopinprogress)', '.navigationBarBackButtonHidden(isApplying)')
+    source = replace_once(source, r'"rgb=\(redValue),\(greenValue),\(blueValue) shadow=\(requestedShadowPercent)"', r'"rgb=\(redValue),\(greenValue),\(blueValue)"')
+    source = replace_once(source, '                        blue: blueValue,\n                        shadowPercent: requestedShadowPercent', '                        blue: blueValue')
+    for surface in ('Island', 'Dock'):
+        lower = surface.lower()
+        before = f'case .{lower}Mode:\n                                    active{surface}ModeRaw = value\n                                    if value > 0 {{ active{surface}ShadowPercent = Int(requestedShadowPercent) }}'
+        source = replace_once(source, before, f'case .{lower}Mode: active{surface}ModeRaw = value')
+    return source
+
+def project_shadow_access_122(adapter):
+    adapter = replace_once(adapter, '            blue: Int32,\n            shadowPercent: Int32 = 100', '            blue: Int32')
+    adapter = replace_once(adapter, '                eagle_configure_aura_shadow_intensity(positionSurface, shadowPercent)\n                defer { eagle_configure_aura_shadow_intensity(positionSurface, 100) }\n', '')
+    return adapter
+
+
 def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
@@ -239,8 +279,9 @@ def read_aura_view(repo):
     # Reviewed diagnostics identity only: the renderer/control-flow comparison
     # still uses its frozen public label below.
     source = replace_once(source,
-        '    private let auraEngineBuild = "2026.12.26-eagle-dotted-orbit"',
+        '    private let auraEngineBuild = "2026.12.26-aura-shadow-battery-dock-eagle"',
         '    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"')
+    source = project_aura_122(repo, source)
     source = project_single_screen_layout(repo, source)
     # Reviewed preview lifecycle state only. No operation/access wiring is
     # projected away; the neon verifier exercises visibility/Reduce Motion.
@@ -286,7 +327,7 @@ def read_aura_view(repo):
         "            EagleNotifications.shared.show(title: \"Aura Studio\", message: value.message, kind: .error)\n",
         "            EagleNotifications.shared.show(title: \"Aura Studio\", message: value.message)\n",
     )
-    source = restore_access_boundary(source, (repo / ACCESS).read_text(), baseline)
+    source = restore_access_boundary(source, project_shadow_access_122((repo / ACCESS).read_text()), baseline)
     return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")
 
 

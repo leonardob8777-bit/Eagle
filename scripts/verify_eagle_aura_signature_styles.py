@@ -10,21 +10,23 @@ FIXTURE = r'''
 import Foundation
 @main struct VerifySignatureStyles {
     @MainActor static func main() async {
-        let raws = [1,2,3,4,8,9,10,11,12,13,14,37,38,39]
+        let raws = [1,2,3,4,8,9,10,11,12,13,14,37,38,39,40]
         precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == raws)
         let eagle = EagleAuraStudioMode.eagle
         precondition(eagle.rawValue == 37 && eagle.id == 37)
         precondition(eagle.photoAssetName == nil && !eagle.isPhotoTexture)
         precondition(eagle.usesFixedPalette && eagle.fillsIslandBackground && !eagle.fillsDockBackground)
+        precondition(EagleAuraStudioMode.eagleDock.rawValue == 40)
+        precondition(EagleAuraStudioMode.eagleDock.modeForCustomColor == .solidGlow)
         precondition(EagleAuraStudioMode.solidGlow.rawValue == 38)
         precondition(EagleAuraStudioMode.solidRainbow.rawValue == 39)
         precondition(EagleAuraStudioMode.solidGlow.fillsDockBackground && !EagleAuraStudioMode.solidGlow.usesFixedPalette)
         precondition(EagleAuraStudioMode.solidRainbow.fillsDockBackground && EagleAuraStudioMode.solidRainbow.usesFixedPalette)
         precondition(EagleAuraStudioMode.solidRainbow.modeForCustomColor == .solidGlow)
         for mode in EagleAuraStudioMode.allCases {
-            precondition(mode.fillsDockBackground == [38, 39].contains(mode.rawValue))
+            precondition(mode.fillsDockBackground == [38, 39, 40].contains(mode.rawValue))
             precondition(mode.isRainbowPalette == [4, 39].contains(mode.rawValue))
-            precondition(mode.usesFixedPalette == ([4,37,39].contains(mode.rawValue) || (8...14).contains(mode.rawValue)))
+            precondition(mode.usesFixedPalette == ([4,37,39,40].contains(mode.rawValue) || (8...14).contains(mode.rawValue)))
         }
         precondition(EagleAuraStudioMode.glow.fillsIslandBackground && !EagleAuraStudioMode.glow.fillsDockBackground)
         precondition(EagleAuraStudioMode.pulse.rawValue == 2)
@@ -47,6 +49,7 @@ import Foundation
                     let offered = EagleAuraStudioMode.allCases.filter(allows)
                     precondition(offered.contains(.eagle) == island)
                     precondition(offered.contains(.solidGlow) == !island)
+                    precondition(offered.contains(.eagleDock) == !island)
                     precondition(offered.contains(.solidRainbow) == (!island && rainbow))
                     precondition(!offered.contains(.pulse))
                     precondition(offered.contains(.rainbow) == (island && rainbow))
@@ -59,7 +62,7 @@ import Foundation
                         case 2: expected = island ? 37 : 1
                         case 4: expected = island && rainbow ? 4 : 1
                         case 37: expected = island ? 37 : 1
-                        case 38: expected = island ? 1 : 38
+                        case 38, 40: expected = island ? 1 : raw
                         case 39: expected = !island && rainbow ? 39 : 1
                         default: expected = 1
                         }
@@ -106,7 +109,7 @@ import Foundation
                 readActiveRGB: { _ in (10, 20, 30) }
             )
             precondition(draft.selectedMode == .glow && dockDraft == 2 && writes.isEmpty)
-            precondition(draft.availableModes.map(\.rawValue) == [1, 38, 39])
+            precondition(draft.availableModes.map(\.rawValue) == [1, 38, 39, 40])
             draft.normalizeDraftModesForPolicy()
             draft.normalizeDraftModesForPolicy()
             precondition(islandDraft == 37 && dockDraft == 1)
@@ -220,13 +223,17 @@ def verify_preview_lifecycle(source):
     assert '.onDisappear { eaglePreviewVisible = false }' in branch
     assert 'signaturePhase(at: context.date)' in branch
     assert 'hueRotation' not in branch and 'auraSpectrumPhase' not in branch
+    assert 'minimumInterval: selectedMode == .eagleDock ? 1.0 / 20.0 : 1.0 / 60.0' in source
+    assert '(selectedMode == .eagleDock && (scenePhase != .active || !eaglePreviewVisible))' in source
+    assert 'phase: reduceMotion ? 0 : EagleAuraStudioPreview.signaturePhase(at: now)' in source
+    assert 'previewStyles.dockSignature(' in source
     assert source.count('EagleIslandCutouts(capsule: islandPreviewSize)') == 2
     styles = (ROOT / 'EagleSources/EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift').read_text()
     start = styles.index('func signatureCapsule(')
-    capsule = styles[start:styles.index('func dockPaletteColor(', start)]
+    capsule = styles[start:styles.index('func dockSignature(', start)]
     assert 'EagleAuraSignatureFrameAtPhase(phase)' in capsule
     assert 'Image(uiImage: frame)' in capsule
-    assert '.shadow(color: .black.opacity(0.85), radius: 14 * scale)' in capsule
+    assert '.shadow(color: .black.opacity(0.85 * EagleAuraShadowIntensity.unit(shadowUnit)), radius: 14 * scale)' in capsule
     assert all(token not in capsule for token in ('dash', 'StrokeStyle(', 'Path(', 'CAShapeLayer', 'signatureBodyWhite'))
 
 screen = (ROOT / 'EagleSources/views/new/AuraStudioView.swift').read_text()
@@ -236,8 +243,11 @@ for before, after in (
     ('.onDisappear { eaglePreviewVisible = false }', '.onDisappear { eaglePreviewVisible = true }'),
     ('if reduceMotion {', 'if false {'),
     ('signaturePhase(at: context.date)', 'signaturePhase(at: Date())'),
+    ('minimumInterval: selectedMode == .eagleDock ? 1.0 / 20.0 : 1.0 / 60.0', 'minimumInterval: 1.0 / 60.0'),
+    ('(selectedMode == .eagleDock && (scenePhase != .active || !eaglePreviewVisible))', 'false'),
+    ('phase: reduceMotion ? 0 : EagleAuraStudioPreview.signaturePhase(at: now)', 'phase: EagleAuraStudioPreview.signaturePhase(at: now)'),
 ):
-    assert screen.count(before) == 1
+    assert screen.count(before) >= 1
     try:
         verify_preview_lifecycle(screen.replace(before, after))
     except (AssertionError, ValueError):
@@ -245,7 +255,7 @@ for before, after in (
     else:
         raise AssertionError('Accepted preview lifecycle mutation: ' + before)
 assert 'dockRainbowRGB' not in (CORE / 'EagleAuraStudioPreview.swift').read_text()
-print('PASS: shared native orbital images, black shadow,20fps preview, Reduce Motion static frame, active/visible gating and4rejected lifecycle mutations')
+print('PASS: shared native Island/Dock images, black shadow,20fps previews, Reduce Motion static frames, active/visible gating and7rejected lifecycle mutations')
 with tempfile.TemporaryDirectory(prefix='eagle-signature-policy-') as temporary:
     source = Path(temporary) / 'Fixture.swift'
     source.write_text(FIXTURE)

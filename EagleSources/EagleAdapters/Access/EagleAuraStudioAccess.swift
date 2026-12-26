@@ -19,11 +19,14 @@ struct EagleAuraStudioAccess {
             positionSurface: Int32,
             red: Int32,
             green: Int32,
-            blue: Int32
+            blue: Int32,
+            shadowPercent: Int32 = 100
         ) -> Int32 {
             autoreleasepool {
                 eagle_configure_gallery_position(positionSurface, position.x, position.y)
                 defer { eagle_configure_gallery_position(positionSurface, 0, 0) }
+                eagle_configure_aura_shadow_intensity(positionSurface, shadowPercent)
+                defer { eagle_configure_aura_shadow_intensity(positionSurface, 100) }
                 return eagle_set_aura_studio(
                     process, red, green, blue, Int32(operation.nativeMode), step.flag
                 )
