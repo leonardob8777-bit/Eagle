@@ -75,7 +75,19 @@ static NSUInteger logicalMainCalls = 0;
 static BOOL fixtureUIRoute = NO;
 static NSUInteger paletteOwnersAlive = 0, paletteColorCalls = 0, paletteCGCalls = 0;
 static NSUInteger paletteRetains = 0, paletteReleases = 0;
-static void eagle_island_trace(const char *stage,const char *format,...) {(void)stage;(void)format;}
+static NSMutableArray<NSString *> *fixtureCheckpoints;
+static NSMutableArray<NSString *> *fixtureSetterCalls;
+static const char *dropMainSetter = NULL;
+static void eagle_island_trace(const char *stage,const char *format,...) {
+    va_list arguments;va_start(arguments,format);
+    NSString *detail=[[[NSString alloc] initWithFormat:[NSString stringWithUTF8String:format] arguments:arguments] autorelease];
+    va_end(arguments);
+    [fixtureCheckpoints addObject:[NSString stringWithFormat:@"%s %@",stage,detail]];
+}
+static BOOL hasCheckpoint(NSString *text) {
+    for(NSString *line in fixtureCheckpoints)if([line containsString:text])return YES;
+    return NO;
+}
 @interface FixturePaletteColor : NSObject { CGColorRef _color; }
 - (instancetype)initWithColor:(CGColorRef)color;
 - (CGColorRef)CGColor;
@@ -163,6 +175,8 @@ static uint64_t eagle_main_read(RemoteCall *p,uint64_t o,const char *s,uint64_t 
 }
 static bool eagle_main_send(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
     if(!ready(p)||!o)return false;
+    if(!strncmp(s,"set",3))[fixtureSetterCalls addObject:[NSString stringWithUTF8String:s]];
+    if(dropMainSetter && !strcmp(s,dropMainSetter))return false;
     if(!strcmp(s,"addAnimation:forKey:") && dropAnimation)return dropAnimation==2;
     eagle_main_msg(p,o,s,a,b,c,d);return ready(p);
 }
@@ -269,12 +283,30 @@ static UIView *newView(UIWindow *window) {
     dispatch_async(dispatch_get_main_queue(),^{[self run];});return YES;
 }
 - (void)run {
+    fixtureCheckpoints=[NSMutableArray new];fixtureSetterCalls=[NSMutableArray new];
     RemoteCall *proc=[RemoteCall new];proc.healthy=YES;fixtureProcess=proc;
     @autoreleasepool {
         require(eagle_signature_palette_acquire(proc,&fixturePalette),@"Palette resolved through UI route");
     }
     require(paletteOwnersAlive==5 && paletteRetains==5 && paletteColorCalls==5 && paletteCGCalls==5 && logicalMainCalls==15,
         @"Palette keeps every owner alive after the creating autorelease pool drains, resolved once in 15 UI calls");
+    for(const char **setter=(const char *[]){"setBackgroundColor:","setValue:forKey:",NULL};*setter;setter++) {
+        [fixtureCheckpoints removeAllObjects];[fixtureSetterCalls removeAllObjects];dropMainSetter=*setter;
+        UIView *rejected=[[[UIView alloc] initWithFrame:CGRectMake(40,100,134,44)] autorelease];
+        uint64_t rejectedLayer=0;
+        BOOL styled=eagle_style_island_fallback_view(proc,ID(rejected),ID(UIColor.darkGrayColor),
+            (uint64_t)UIColor.whiteColor.CGColor,rejected.frame,3,38,"1","-1",EagleIslandAuraSignature,0,&rejectedLayer,&fixturePalette);
+        BOOL staged=styled && eagle_install_signature_aura_vector(proc,rejectedLayer,rejected.bounds,false,&fixturePalette);
+        dropMainSetter=NULL;
+        require(!styled && !staged && rejectedLayer==0,@"Failed common setter cannot expose a layer or enter vector staging");
+        NSString *step=!strcmp(*setter,"setBackgroundColor:") ? @"background" : @"radius";
+        require(hasCheckpoint([NSString stringWithFormat:@"signature.base phase=end result=failed step=%@",step]) &&
+            !hasCheckpoint(@"signature.shape"),@"Failure checkpoints identify the first failed setter and prove vector did not run");
+        NSArray *expected=!strcmp(*setter,"setBackgroundColor:") ? @[@"setBackgroundColor:"] :
+            @[@"setBackgroundColor:",@"setBorderColor:",@"setShadowColor:",@"setMasksToBounds:",@"setValue:forKey:"];
+        require([fixtureSetterCalls isEqualToArray:expected],@"A failed common setter stops every later setter and vector call");
+    }
+    [fixtureCheckpoints removeAllObjects];
     UIView *view=newView(self.window);CGRect frame=view.frame,bounds=view.bounds;
     CGAffineTransform transform=view.transform;
     UIColor *tint=[UIColor colorWithWhite:.28 alpha:1],*black=UIColor.blackColor;
@@ -323,6 +355,10 @@ static UIView *newView(UIWindow *window) {
         require(eagle_verify_signature_aura_vector(proc,ID(view.layer),&fixturePalette),@"Native animation survives a rendering interval");
         NSUInteger reverifyMainCalls=logicalMainCalls;
         require(staticMainCalls+startMainCalls+reverifyMainCalls<=14,@"Vector setup/readback uses at most 14 logical main-thread calls");
+        for(NSString *phase in @[@"signature.base result=ready",@"signature.shape phase=end step=create result=ready",
+            @"signature.pattern phase=end step=values result=ready",@"signature.path result=ready step=path-copy",
+            @"signature.configure phase=end step=shape result=ready",@"signature.attach phase=end selector=addSublayer: result=ready"])
+            require(hasCheckpoint(phase),[NSString stringWithFormat:@"Ordinary rendering checkpoint present: %@",phase]);
         printf("PASS: vector main-thread calls static=%lu start=%lu reverify=%lu total=%lu (no budget changes)\n",
             (unsigned long)staticMainCalls,(unsigned long)startMainCalls,(unsigned long)reverifyMainCalls,
             (unsigned long)(staticMainCalls+startMainCalls+reverifyMainCalls));
@@ -378,6 +414,7 @@ static UIView *newView(UIWindow *window) {
             dropSelector=NULL;eagle_signature_palette_leave(&partial);
         }
         require(paletteOwnersAlive==0,@"Partial palette failure releases preceding owners");
+        puts("PASS: failed common setters cannot enter vector; base/shape/pattern/path/configure/attach checkpoints identify renderer phase");
         puts("PASS: operation-owned UIColor palette; UI-only dispatch; autorelease-pool lifetime; no repeated resolution; complete and partial owner cleanup");
         puts("PASS: exact production native-vector header; secure path roundtrip and 5896 containment points;5 opaque Glow colors/45 body pixels; direct CGColors and dash presentation advance;2.4s timing;Reduce Motion and denied/dropped/path/class/transfer/timeout failures;134x44 preserved; no images or video");
         fflush(stdout);exit(0);

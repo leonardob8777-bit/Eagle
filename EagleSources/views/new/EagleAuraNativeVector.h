@@ -13,14 +13,27 @@ static bool eagle_signature_vector_ready(RemoteCall *proc) {
     return proc && proc.healthy && !proc.lastCallTimedOut;
 }
 
+// Stop an Eagle base-style operation at its first failed ordinary setter.
+// A later stage must never overwrite the useful failure checkpoint.
+static bool eagle_signature_base_setter_ready(RemoteCall *proc, const char *step,
+                                               const char *selector, bool sent) {
+    bool ready = sent && eagle_signature_vector_ready(proc);
+    eagle_island_trace("signature.base", "phase=end result=%s step=%s selector=%s",
+        ready ? "ready" : "failed", step, selector);
+    return ready;
+}
+
 // Only detached, operation-owned CA/Foundation objects use this scalar path.
 // Live hierarchy attachment and animation installation use eagle_main_send.
 static bool eagle_signature_vector_send(RemoteCall *proc, uint64_t object,
                                          const char *selector, uint64_t a0) {
     if (!eagle_signature_vector_ready(proc) || !object ||
         !eagle_cached_remote_responds(proc, object, selector)) return false;
+    eagle_island_trace("signature.setter", "phase=begin selector=%s", selector);
     remote_msg(proc, object, eagle_cached_sel(proc, selector), a0, 0, 0, 0);
-    return eagle_signature_vector_ready(proc);
+    bool ready = eagle_signature_vector_ready(proc);
+    eagle_island_trace("signature.setter", "phase=end selector=%s result=%s", selector, ready ? "ready" : "failed");
+    return ready;
 }
 
 static void eagle_signature_vector_release(RemoteCall *proc, uint64_t object) {
@@ -138,15 +151,23 @@ static uint64_t eagle_signature_vector_shape(RemoteCall *proc, uint64_t baseLaye
 // CAShapeLayer copies the CGPath before the decoder is released. No CGRect+
 // CGFloat remote constructor, historical spatial bridge or custom class is used.
 static bool eagle_signature_vector_set_path(RemoteCall *proc, uint64_t shape, CGRect bounds) {
+    eagle_island_trace("signature.path", "phase=begin step=archive selector=archivedDataWithRootObject:requiringSecureCoding:error:");
     CGRect pathRect = CGRectInset(CGRectMake(0, 0, bounds.size.width, bounds.size.height), 2, 2);
     UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:pathRect
                                                 cornerRadius:pathRect.size.height / 2.0];
     NSError *archiveError = nil;
     NSData *bytes = [NSKeyedArchiver archivedDataWithRootObject:path
                                       requiringSecureCoding:YES error:&archiveError];
-    if (archiveError || bytes.length == 0 || bytes.length > 16384) return false;
+    if (archiveError || bytes.length == 0 || bytes.length > 16384) {
+        eagle_island_trace("signature.path", "result=failed step=archive");
+        return false;
+    }
+    eagle_island_trace("signature.path", "phase=end step=archive result=ready");
     uint64_t buffer = 0, data = 0, decoder = 0;
+    const char *pathStep = "transfer";
+    bool pathReady = false;
     @try {
+        eagle_island_trace("signature.path", "phase=begin step=transfer selector=initWithBytes:length:");
         buffer = RemoteArbCall(proc, malloc, (uint64_t)bytes.length);
         if (!buffer || ![proc remote_write:buffer from:bytes.bytes size:bytes.length]) return false;
         uint64_t allocation = eagle_cached_safe_remote_msg(
@@ -156,6 +177,9 @@ static bool eagle_signature_vector_set_path(RemoteCall *proc, uint64_t shape, CG
         RemoteArbCall(proc, free, buffer);
         buffer = 0;
         if (!data || !eagle_signature_vector_ready(proc)) return false;
+        eagle_island_trace("signature.path", "phase=end step=transfer result=ready");
+        pathStep = "decoder";
+        eagle_island_trace("signature.path", "phase=begin step=decoder selector=initForReadingFromData:error:");
         allocation = eagle_cached_safe_remote_msg(
             proc, eagle_cached_class(proc, "NSKeyedUnarchiver"), "alloc", 0, 0, 0, 0);
         decoder = allocation ? eagle_cached_safe_remote_msg(
@@ -165,16 +189,24 @@ static bool eagle_signature_vector_set_path(RemoteCall *proc, uint64_t shape, CG
             !eagle_signature_vector_send(proc, decoder, "setDecodingFailurePolicy:",
                 NSDecodingFailurePolicySetErrorAndReturn) ||
             !eagle_cached_safe_remote_msg(proc, decoder, "requiresSecureCoding", 0, 0, 0, 0)) return false;
+        eagle_island_trace("signature.path", "phase=end step=decoder result=ready");
+        pathStep = "decode";
+        eagle_island_trace("signature.path", "phase=begin step=decode selector=decodeTopLevelObjectOfClass:forKey:error:");
         uint64_t rootKey = eagle_cached_NSString(proc, NSKeyedArchiveRootObjectKey.UTF8String);
         uint64_t decoded = eagle_cached_safe_remote_msg(proc, decoder,
             "decodeTopLevelObjectOfClass:forKey:error:",
             eagle_cached_class(proc, "UIBezierPath"), rootKey, 0, 0);
+        eagle_island_trace("signature.path", "phase=end step=decode result=%s", decoded ? "ready" : "failed");
+        pathStep = "path-copy";
+        eagle_island_trace("signature.path", "phase=begin step=path-copy selector=CGPath/setPath:");
         uint64_t cgPath = decoded ? eagle_cached_safe_remote_msg(proc, decoded, "CGPath", 0, 0, 0, 0) : 0;
         bool configured = cgPath && eagle_signature_vector_send(proc, shape, "setPath:", cgPath);
         if (!eagle_signature_vector_ready(proc)) return false;
         eagle_cached_safe_remote_msg(proc, decoder, "finishDecoding", 0, 0, 0, 0);
-        return configured && eagle_signature_vector_ready(proc);
+        pathReady = configured && eagle_signature_vector_ready(proc);
+        return pathReady;
     } @finally {
+        eagle_island_trace("signature.path", "result=%s step=%s", pathReady ? "ready" : "failed", pathStep);
         if (buffer && eagle_signature_vector_ready(proc)) RemoteArbCall(proc, free, buffer);
         eagle_signature_vector_release(proc, decoder);
         eagle_signature_vector_release(proc, data);
@@ -298,19 +330,34 @@ static bool eagle_install_signature_aura_vector(RemoteCall *proc, uint64_t baseL
         if (!startAnimation) {
             // A fresh staging layer is required. Replacing an existing visual
             // is the caller's verified transaction, never this helper's job.
+            eagle_island_trace("signature.shape", "phase=begin step=preflight selector=sublayers");
             bool layersRead = false;
             uint64_t layers = eagle_main_read(proc, baseLayer, "sublayers", 0, 0, 0, 0, &layersRead);
             uint64_t existingCount = layers ? eagle_cached_safe_remote_msg(proc, layers, "count", 0, 0, 0, 0) : 0;
-            if (!layersRead || existingCount != 0) return false;
+            if (!layersRead || existingCount != 0) {
+                eagle_island_trace("signature.shape", "result=failed step=preflight");
+                return false;
+            }
+            eagle_island_trace("signature.shape", "phase=begin step=create selector=new");
             shape = eagle_cached_safe_remote_msg(
                 proc, eagle_cached_class(proc, "CAShapeLayer"), "new", 0, 0, 0, 0);
             ownsShape = shape != 0;
+            eagle_island_trace("signature.shape", "phase=end step=create result=%s", shape ? "ready" : "failed");
+            if (!shape) return false;
+            eagle_island_trace("signature.pattern", "phase=begin step=create selector=initWithCapacity:");
             pattern = eagle_signature_vector_new_array(proc, 2);
-            if (!shape || !pattern) return false;
+            eagle_island_trace("signature.pattern", "phase=end step=create result=%s", pattern ? "ready" : "failed");
+            if (!pattern) return false;
+            eagle_island_trace("signature.pattern", "phase=begin step=values selector=addObject:");
             uint64_t first = eagle_remote_decimal(proc, "60"), second = eagle_remote_decimal(proc, "92");
             if (!first || !second ||
                 !eagle_signature_vector_send(proc, pattern, "addObject:", first) ||
-                !eagle_signature_vector_send(proc, pattern, "addObject:", second)) return false;
+                !eagle_signature_vector_send(proc, pattern, "addObject:", second)) {
+                eagle_island_trace("signature.pattern", "result=failed step=values");
+                return false;
+            }
+            eagle_island_trace("signature.pattern", "phase=end step=values result=ready");
+            eagle_island_trace("signature.configure", "phase=begin step=shape selector=setFrame:");
             CGRect localBounds = CGRectMake(0, 0, bounds.size.width, bounds.size.height);
             bool configured = eagle_main_set_rect(proc, shape, "setFrame:", localBounds) &&
                 eagle_signature_vector_set_path(proc, shape, localBounds) &&
@@ -328,7 +375,10 @@ static bool eagle_install_signature_aura_vector(RemoteCall *proc, uint64_t baseL
                 eagle_signature_vector_objects_equal(proc,
                     eagle_cached_safe_remote_msg(proc, baseLayer, "borderColor", 0, 0, 0, 0), black) &&
                 eagle_signature_vector_number_is(proc, baseLayer, "borderWidth", "3");
+            eagle_island_trace("signature.configure", "phase=end step=shape result=%s", configured ? "ready" : "failed");
+            if (configured) eagle_island_trace("signature.attach", "phase=begin selector=addSublayer:");
             attached = configured && eagle_main_send(proc, baseLayer, "addSublayer:", shape, 0, 0, 0);
+            eagle_island_trace("signature.attach", "phase=end selector=addSublayer: result=%s", attached ? "ready" : "failed");
             result = attached && eagle_signature_vector_shape(proc, baseLayer) == shape &&
                 eagle_signature_vector_ready(proc);
             return result;

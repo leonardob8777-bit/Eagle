@@ -239,7 +239,7 @@ def read_aura_view(repo):
     # Reviewed diagnostics identity only: the renderer/control-flow comparison
     # still uses its frozen public label below.
     source = replace_once(source,
-        '    private let auraEngineBuild = "2026.12.26-eagle-vector-ui-palette"',
+        '    private let auraEngineBuild = "2026.12.26-eagle-vector-stage-trace"',
         '    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"')
     source = project_single_screen_layout(repo, source)
     # Reviewed preview lifecycle state only. No operation/access wiring is

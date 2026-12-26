@@ -149,6 +149,17 @@ projected_style = fallback_style.replace(signature_border, "", 1).replace(
 ).replace('proc, layer, "setBorderColor:", borderColor', 'proc, layer, "setBorderColor:", cgColor', 1)
 projected_style = re.sub(r"uint64_t \*layerOut,\s*const EagleSignatureVectorPalette \*signaturePalette\)",
                          "uint64_t *layerOut)", projected_style, count=1)
+# Theme-only checkpoints and the fail-fast Eagle condition must not alter
+# the historical geometry/setter sequence used by other modes.
+assert "if ((gEagleIOS16IslandRendererActive || signature) &&" in fallback_style
+assert '"signature.base"' in fallback_style and '"signature.base.setter"' in fallback_style
+projected_style = projected_style.replace("    bool signature = mode == EagleIslandAuraSignature;\n", "", 1)
+projected_style = re.sub(r'\s*if \(signature\) eagle_island_trace\(.*?\);', '', projected_style, flags=re.S)
+projected_style = re.sub(r'    bool settersReady =.*?;', '', projected_style, count=1, flags=re.S)
+projected_style = re.sub(r'\s*if \(signature && !eagle_signature_base_setter_ready\(.*?\)\) return false;', '', projected_style, flags=re.S)
+projected_style = projected_style.replace("(gEagleIOS16IslandRendererActive || signature)", "gEagleIOS16IslandRendererActive", 1)
+projected_style = re.sub(r'if \(!layer \|\| !cgColor\) \{\s*return false;\s*\}',
+                         'if (!layer || !cgColor) return false;', projected_style, count=1)
 assert c_tokens(projected_style) == c_tokens(block(BASE, "static bool eagle_style_island_fallback_view(")), \
     "Only Eagle's black vector border may differ from legacy styling"
 for marker in (
