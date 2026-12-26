@@ -278,6 +278,14 @@ def read_aura_view(repo):
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
     # Reviewed diagnostics identity only: the renderer/control-flow comparison
     # still uses its frozen public label below.
+    for tag in (
+        "2026.12.26-terminus-pr15-readiness",
+        "2026.12.26-terminus-pr15-krw-route",
+    ):
+        source = source.replace(
+            f'    private let auraEngineBuild = "{tag}"',
+            '    private let auraEngineBuild = "2026.12.26-aura-shadow-battery-dock-eagle"',
+        )
     source = replace_once(source,
         '    private let auraEngineBuild = "2026.12.26-aura-shadow-battery-dock-eagle"',
         '    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"')
