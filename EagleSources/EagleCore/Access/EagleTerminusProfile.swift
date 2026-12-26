@@ -1,5 +1,40 @@
 import Foundation
 
+/// Readiness is deliberately separate from profile detection. A profile or an
+/// upstream demo result never unlocks an Eagle feature by itself.
+nonisolated enum EagleTerminusReadiness: String, Sendable {
+    case profileOnly
+    case kernelDiagnostic
+    case springBoardDiagnostic
+    case eagleEffectUnavailable
+
+    var title: String {
+        switch self {
+        case .profileOnly: return "Profile detected"
+        case .kernelDiagnostic: return "Kernel diagnostic available"
+        case .springBoardDiagnostic: return "SpringBoard diagnostic route"
+        case .eagleEffectUnavailable: return "Eagle effect unavailable"
+        }
+    }
+}
+
+/// The PR #15 tuple is a documented upstream candidate. It is not part of
+/// Eagle's exact profile table until the corresponding provider is separately
+/// validated and admitted.
+nonisolated enum EagleTerminusPR15Assessment {
+    static let machine = "iPhone16,2"
+    static let systemBuild = "24A446"
+    static let upstreamCommit = "ae75bf8d2dc953b8dfd2ffc2cd852a90fe83aeb0"
+
+    static func matches(machine: String, systemBuild: String?) -> Bool {
+        machine == self.machine && systemBuild == self.systemBuild
+    }
+
+    static var summary: String {
+        "Upstream PR #15 reports kernel and RemoteCall milestones for iPhone16,2 / 24A446; Eagle has no admitted Terminus effect provider for this tuple."
+    }
+}
+
 /// Exact profile snapshot from Terminus 0d8a8480d589a60210fd8b4d599d2b688916bd49.
 /// Profile presence describes upstream data, not an initialized Eagle engine.
 ///
@@ -53,6 +88,15 @@ nonisolated enum EagleTerminusProfile: CaseIterable, Equatable, Sendable {
             return false
         }
     }
+
+    /// What Eagle can honestly expose for this exact profile today. These
+    /// values describe the diagnostic surface, not a successful Eagle effect.
+    var readiness: EagleTerminusReadiness {
+        supportsSpringBoardDemo ? .springBoardDiagnostic :
+            (supportsMappedKernelIO ? .kernelDiagnostic : .profileOnly)
+    }
+
+    var eagleEffectsAvailable: Bool { false }
 
     static func resolve(for context: EagleAccessContext) -> Self? {
         guard context.version.majorVersion == 27,
