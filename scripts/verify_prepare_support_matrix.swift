@@ -400,7 +400,20 @@ private enum VerifyPrepareSupportMatrix {
         }
         if EagleAccessComposition.select(for: unavailable) != nil {
             failures += 1
-            fputs("FAIL: iOS 27 must not gain a full Prepare route without an engine\n", stderr)
+            fputs("FAIL: unknown iOS 27 builds must not gain an access route\n", stderr)
+        }
+        for profile in EagleTerminusProfile.allCases {
+            let context = EagleAccessContext(
+                version: .init(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+                machine: profile.machine, systemBuild: profile.systemBuild
+            )
+            let expected = profile.supportsMappedKernelIO
+                ? EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly)
+                : nil
+            if EagleAccessComposition.select(for: context) != expected {
+                failures += 1
+                fputs("FAIL: Terminus route differs for \(profile.machine)/\(profile.systemBuild)\n", stderr)
+            }
         }
         let experimentalIPhone = EagleAccessContext(
             version: .init(majorVersion: 16, minorVersion: 1, patchVersion: 0),

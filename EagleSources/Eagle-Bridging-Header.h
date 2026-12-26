@@ -24,6 +24,7 @@
 #import "EagleCore/PosterBoard/EagleKamuiBridge.h"
 #import "EagleAdapters/Hotd0g/Hotd0gShim.h"
 #import "EagleServices/Diagnostics/EagleDiagnosticSink.h"
+#import "Terminus/sources/krw/krw.h"
 
 #import <zlib.h>
 

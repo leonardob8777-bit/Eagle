@@ -1,0 +1,64 @@
+import Foundation
+
+/// Exact profile snapshot from Terminus 0d8a8480d589a60210fd8b4d599d2b688916bd49.
+/// Profile presence describes upstream data, not an initialized Eagle engine.
+///
+/// Sources: sources/krw/target_profile.m and demo/app/demo_target.m.
+nonisolated enum EagleTerminusProfile: CaseIterable, Equatable, Sendable {
+    case iPad16_1_24B156
+    case iPhone12_1_24B156
+    case iPhone12_3_24B156
+    case iPhone12_8_24B156
+    case iPhone12_8_24A446
+    case iPhone19_2_24A446
+    case iPhone19_4_24A94425
+    case iPhone19_4_24C65
+
+    var machine: String {
+        switch self {
+        case .iPad16_1_24B156: return "iPad16,1"
+        case .iPhone12_1_24B156: return "iPhone12,1"
+        case .iPhone12_3_24B156: return "iPhone12,3"
+        case .iPhone12_8_24B156, .iPhone12_8_24A446: return "iPhone12,8"
+        case .iPhone19_2_24A446: return "iPhone19,2"
+        case .iPhone19_4_24A94425, .iPhone19_4_24C65: return "iPhone19,4"
+        }
+    }
+
+    var systemBuild: String {
+        switch self {
+        case .iPad16_1_24B156, .iPhone12_1_24B156,
+             .iPhone12_3_24B156, .iPhone12_8_24B156:
+            return "24B156"
+        case .iPhone12_8_24A446, .iPhone19_2_24A446:
+            return "24A446"
+        case .iPhone19_4_24A94425:
+            return "24A94425"
+        case .iPhone19_4_24C65:
+            return "24C65"
+        }
+    }
+
+    /// Both arbitrary mapped read and write flags appear in seven upstream
+    /// profiles. The 24C65 entry publishes only PersistentLifecycle.
+    var supportsMappedKernelIO: Bool { self != .iPhone19_4_24C65 }
+
+    /// This is the upstream RemoteCall demo's exact-target gate. It does not
+    /// establish that Eagle's Dock, Island or Aura effects work on the target.
+    var supportsSpringBoardDemo: Bool {
+        switch self {
+        case .iPhone12_8_24B156, .iPhone19_2_24A446, .iPhone19_4_24A94425:
+            return true
+        default:
+            return false
+        }
+    }
+
+    static func resolve(for context: EagleAccessContext) -> Self? {
+        guard context.version.majorVersion == 27,
+              let build = context.systemBuild else { return nil }
+        return allCases.first {
+            $0.machine == context.machine && $0.systemBuild == build
+        }
+    }
+}

@@ -25,7 +25,9 @@ final class EaglePrepareDiagnostics: ObservableObject {
         reportError = nil
 
         let metadata = Self.metadata()
-        let attemptCheckpoint = EaglePrepareAttemptJournal.diagnosticText()
+        let attemptCheckpoint = EaglePrepareAttemptJournal.diagnosticText() + "\n\n" +
+            (EagleTerminusAttemptJournal.latestSummary() ??
+             "Terminus kernel check checkpoints: none")
         DispatchQueue.global(qos: .utility).async {
             do {
                 let url = try Self.writeReport(

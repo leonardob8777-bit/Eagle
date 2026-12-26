@@ -520,6 +520,10 @@
 					"$(inherited)",
 					"$(SRCROOT)/EagleSources",
 					"$(SRCROOT)/EagleSources/kexploit",
+					"$(SRCROOT)/EagleSources/Terminus/sources/krw",
+					"$(SRCROOT)/EagleSources/Terminus/sources/kaslr",
+					"$(SRCROOT)/EagleSources/Terminus/third_party/libgrabkernel2/include",
+					"$(SRCROOT)/EagleSources/Terminus/third_party/partial/include",
 				);
 				INFOPLIST_FILE = EagleSources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Eagle;
@@ -541,6 +545,11 @@
 					"$(PROJECT_DIR)/EagleSources/lib",
 				);
 				MARKETING_VERSION = 1.0.8;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lcompression",
+					"-lz",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.eagle.personalization;
 				PRODUCT_NAME = Eagle;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -574,6 +583,10 @@
 					"$(inherited)",
 					"$(SRCROOT)/EagleSources",
 					"$(SRCROOT)/EagleSources/kexploit",
+					"$(SRCROOT)/EagleSources/Terminus/sources/krw",
+					"$(SRCROOT)/EagleSources/Terminus/sources/kaslr",
+					"$(SRCROOT)/EagleSources/Terminus/third_party/libgrabkernel2/include",
+					"$(SRCROOT)/EagleSources/Terminus/third_party/partial/include",
 				);
 				INFOPLIST_FILE = EagleSources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Eagle;
@@ -595,6 +608,11 @@
 					"$(PROJECT_DIR)/EagleSources/lib",
 				);
 				MARKETING_VERSION = 1.0.8;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lcompression",
+					"-lz",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.eagle.personalization;
 				PRODUCT_NAME = Eagle;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

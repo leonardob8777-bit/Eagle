@@ -430,6 +430,12 @@ private struct EagleBeta10AccessView: View {
                         .eagleArrival(1)
                         .eagleScrollDepth()
 
+                    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+                        EagleTerminusKernelCard()
+                            .eagleArrival(1)
+                            .eagleScrollDepth()
+                    }
+
                     EaglePrepareReportButton()
                     .eagleArrival(2)
                     .eagleScrollDepth()

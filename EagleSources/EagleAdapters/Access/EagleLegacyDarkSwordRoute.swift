@@ -27,7 +27,8 @@ enum EagleLegacyDarkSwordRoute {
 enum EagleAccessComposition {
     static func select(for context: EagleAccessContext) -> EagleAccessRoute? {
         EagleAccessRouter.select(for: context, from: [
-            EagleLegacyDarkSwordRoute.candidate
+            EagleLegacyDarkSwordRoute.candidate,
+            EagleTerminusKernelRoute.candidate
         ])
     }
 }

@@ -8,6 +8,8 @@ PRODUCT_NAME="Eagle"
 EXPECTED_BUNDLE_ID="app.eagle.personalization"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/private/tmp}/eagle-ipa.XXXXXX")"
 VERIFY_MATRIX_SCRIPT="$PROJECT_ROOT/scripts/verify_prepare_matrices.sh"
+VERIFY_TERMINUS_PROFILES_SCRIPT="$PROJECT_ROOT/scripts/verify_terminus_profile_capabilities.sh"
+VERIFY_TERMINUS_JOURNAL_SCRIPT="$PROJECT_ROOT/scripts/verify_terminus_attempt_journal.sh"
 VERIFY_POINTER_GUARDS_SCRIPT="$PROJECT_ROOT/scripts/verify_kernel_pointer_guards.sh"
 FINAL_TEMP_IPA=""
 
@@ -47,6 +49,20 @@ if [ ! -x "$VERIFY_MATRIX_SCRIPT" ]; then
 fi
 
 "$VERIFY_MATRIX_SCRIPT"
+
+if [ ! -x "$VERIFY_TERMINUS_PROFILES_SCRIPT" ]; then
+  echo "ERROR: Terminus profile verifier is missing or not executable: $VERIFY_TERMINUS_PROFILES_SCRIPT" >&2
+  exit 1
+fi
+
+"$VERIFY_TERMINUS_PROFILES_SCRIPT"
+
+if [ ! -x "$VERIFY_TERMINUS_JOURNAL_SCRIPT" ]; then
+  echo "ERROR: Terminus journal verifier is missing or not executable: $VERIFY_TERMINUS_JOURNAL_SCRIPT" >&2
+  exit 1
+fi
+
+"$VERIFY_TERMINUS_JOURNAL_SCRIPT"
 
 if [ ! -x "$VERIFY_POINTER_GUARDS_SCRIPT" ]; then
   echo "ERROR: kernel pointer verifier is missing or not executable: $VERIFY_POINTER_GUARDS_SCRIPT" >&2

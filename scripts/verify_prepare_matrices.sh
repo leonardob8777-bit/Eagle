@@ -12,6 +12,8 @@ trap cleanup EXIT
 SUPPORT_SOURCE="$PROJECT_ROOT/EagleSources/funcs/isunsupported.swift"
 ACCESS_ROUTE_SOURCE="$PROJECT_ROOT/EagleSources/EagleCore/Access/EagleAccessRoute.swift"
 LEGACY_ADAPTER_SOURCE="$PROJECT_ROOT/EagleSources/EagleAdapters/Access/EagleLegacyDarkSwordRoute.swift"
+TERMINUS_PROFILE_SOURCE="$PROJECT_ROOT/EagleSources/EagleCore/Access/EagleTerminusProfile.swift"
+TERMINUS_ROUTE_SOURCE="$PROJECT_ROOT/EagleSources/EagleAdapters/Access/EagleTerminusKernelRoute.swift"
 MATRIX_SOURCE="$PROJECT_ROOT/scripts/verify_prepare_support_matrix.swift"
 
 compile_and_run() {
@@ -25,6 +27,8 @@ compile_and_run() {
     "$SUPPORT_SOURCE" \
     "$ACCESS_ROUTE_SOURCE" \
     "$LEGACY_ADAPTER_SOURCE" \
+    "$TERMINUS_PROFILE_SOURCE" \
+    "$TERMINUS_ROUTE_SOURCE" \
     "$MATRIX_SOURCE" \
     -o "$executable"
   "$executable"
