@@ -67,6 +67,7 @@ fi
 python3 "$PROJECT_ROOT/scripts/verify_prepare_native_lease_handoff.py"
 python3 "$PROJECT_ROOT/scripts/verify_terminus_kernel_session_lease.py"
 python3 "$PROJECT_ROOT/scripts/verify_terminus_feature_admission.py"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_pr15_readiness.py"
 python3 "$PROJECT_ROOT/scripts/verify_terminus_unprofiled_gate.py"
 python3 "$PROJECT_ROOT/scripts/verify_terminus_vfs_boundary.py"
 zsh "$PROJECT_ROOT/scripts/verify_terminus_sandbox_boundary.sh"

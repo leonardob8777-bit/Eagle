@@ -2,7 +2,9 @@
 
 Eagle includes the Terminus kernel read/write source and HWX templates from
 [Revealer-team/Terminus](https://github.com/Revealer-team/Terminus), commit
-`0d8a8480d589a60210fd8b4d599d2b688916bd49`.
+`0d8a8480d589a60210fd8b4d599d2b688916bd49`, plus the exact `iPhone16,2 / 24A446`
+KRW target profile and H18/A17 carrier adaptations from upstream PR #15, commit
+`ae75bf8d2dc953b8dfd2ffc2cd852a90fe83aeb0`.
 
 Terminus is licensed under GNU GPL version 3. Its upstream README states an
 exception for Dopamine and open-source MIT-licensed forks derived from

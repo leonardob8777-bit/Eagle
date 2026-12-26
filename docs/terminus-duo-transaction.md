@@ -1,6 +1,6 @@
 # Scoped Terminus Duo transaction for Eagle
 
-The pinned Terminus source (`0d8a8480d589a60210fd8b4d599d2b688916bd49`) has two exact Duo SpringBoard routes: `iPhone19,4 / 24A94425` and `iPhone19,2 / 24A446`. This document describes the integration contract; Eagle does not yet expose a Duo effect session.
+The pinned Terminus source (`0d8a8480d589a60210fd8b4d599d2b688916bd49`) plus PR #15 (`ae75bf8d2dc953b8dfd2ffc2cd852a90fe83aeb0`) defines three exact Duo SpringBoard routes: `iPhone19,4 / 24A94425`, `iPhone19,2 / 24A446`, and `iPhone16,2 / 24A446` (39-bit VA H18 Phone16, which additionally documents `target_handler_retained=1` / `reboot_required=1`). This document describes the integration contract; Eagle does not yet expose a Duo effect session.
 
 ## Lifetime
 

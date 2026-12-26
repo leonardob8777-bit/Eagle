@@ -8,7 +8,7 @@
 #import <sys/proc.h>
 #import <sys/sysctl.h>
 
-// Target identities match Terminus 0d8a848 demo/app/demo_target.m exactly.
+// Target identities match Terminus 0d8a848 + PR #15 (ae75bf8d) demo_target.m.
 EagleTerminusSpringBoardDemoRoute
 EagleTerminusSpringBoardDemoRouteForTarget(NSString *machine,
                                             NSString *build) {
@@ -23,6 +23,10 @@ EagleTerminusSpringBoardDemoRouteForTarget(NSString *machine,
     if ([machine isEqualToString:@"iPhone19,2"] &&
         [build isEqualToString:@"24A446"]) {
         return EagleTerminusSpringBoardDemoRouteDuo24A446;
+    }
+    if ([machine isEqualToString:@"iPhone16,2"] &&
+        [build isEqualToString:@"24A446"]) {
+        return EagleTerminusSpringBoardDemoRouteDuo24A446Phone16;
     }
     return EagleTerminusSpringBoardDemoRouteNone;
 }

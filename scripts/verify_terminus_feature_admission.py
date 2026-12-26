@@ -48,7 +48,7 @@ func islandCandidate(
 }
 
 let mapped = EagleTerminusProfile.allCases.filter(\.supportsMappedKernelIO)
-precondition(mapped.count == 7)
+precondition(mapped.count == 8)
 for profile in EagleTerminusProfile.allCases {
     let target = context(profile.machine, profile.systemBuild)
     let route = EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly)
@@ -72,7 +72,7 @@ for profile in EagleTerminusProfile.allCases {
         readyCapabilities: [.verifiedPasscodeCache]))
     let island = islandCandidate(profile.machine, profile.systemBuild)
     switch profile {
-    case .iPhone19_2_24A446, .iPhone19_4_24A94425:
+    case .iPhone16_2_24A446, .iPhone19_2_24A446, .iPhone19_4_24A94425:
         precondition(island == .mappedKernelAndSpringBoardDemo)
     case .iPhone19_4_24C65:
         precondition(island == .profileWithoutMappedKernelIO)
@@ -84,6 +84,7 @@ for profile in EagleTerminusProfile.allCases {
 for machine in ["iPhone19,3", "iPhone19,7", "iPhone18,1"] {
     precondition(islandCandidate(machine, "24B156") == .generalDiagnosis)
 }
+precondition(islandCandidate("iPhone16,2", "wrong-build") == .generalDiagnosis)
 precondition(islandCandidate("iPhone19,2", "wrong-build") == .generalDiagnosis)
 precondition(islandCandidate("iPhone19,8", "24A446") == .hardwareUnverified)
 precondition(islandCandidate("iPhone12,1", "wrong-build") == .noIslandHardware)
@@ -98,7 +99,8 @@ precondition(syntheticMappedOnly.islandCandidate(hardware: .supported) ==
 precondition(syntheticMappedOnly.islandCandidate(hardware: .unknown) ==
     .hardwareUnverified)
 
-for (machine, build) in [("iPhone19,2", "24B156"),
+for (machine, build) in [("iPhone16,2", "24B156"),
+                         ("iPhone19,2", "24B156"),
                          ("iPhone19,4", "24A446"),
                          ("iPhone12,1", "24C65"),
                          ("iPad17,1", "24B156")] {

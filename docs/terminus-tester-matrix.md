@@ -1,10 +1,11 @@
 # Terminus tester matrix for Eagle 1.0.8 (112)
 
-This matrix follows Terminus commit `0d8a8480d589a60210fd8b4d599d2b688916bd49`. Match **both** the machine identifier and the iOS build. An iOS marketing version alone is insufficient. Eagle also offers a diagnostic attempt on any other physical iOS 27 device so testers can report Terminus's native result. An unlisted device has no exact upstream profile and cannot be treated as having mapped kernel access from that attempt.
+This matrix follows Terminus commit `0d8a8480d589a60210fd8b4d599d2b688916bd49` plus PR #15 (`ae75bf8d2dc953b8dfd2ffc2cd852a90fe83aeb0`). Match **both** the machine identifier and the iOS build. An iOS marketing version alone is insufficient. Eagle also offers a diagnostic attempt on any other physical iOS 27 device so testers can report Terminus's native result. An unlisted device has no exact upstream profile and cannot be treated as having mapped kernel access from that attempt.
 
 | Machine | Build | Upstream mapped kernel read/write | Upstream SpringBoard demo route |
 | --- | --- | --- | --- |
 | `iPad16,1` | `24B156` | Yes | No |
+| `iPhone16,2` | `24A446` | Yes | Yes (PR #15 Duo H18/39-bit; KRW only in Eagle) |
 | `iPhone12,1` | `24B156` | Yes | No |
 | `iPhone12,3` | `24B156` | Yes | No |
 | `iPhone12,8` | `24A446` | Yes | No |
@@ -13,7 +14,7 @@ This matrix follows Terminus commit `0d8a8480d589a60210fd8b4d599d2b688916bd49`. 
 | `iPhone19,4` | `24A94425` | Yes | Yes |
 | `iPhone19,4` | `24C65` | No; profile publishes `PersistentLifecycle` only | No |
 
-The seven mapped read/write entries are the kernel test candidates. The eighth entry is useful for reporting the upstream capability result; it cannot verify mapped read/write. The SpringBoard column records routes present in Terminus's demo, not working Eagle Dock, Island or Aura effects.
+The eight mapped read/write entries are the kernel test candidates. The ninth entry is useful for reporting the upstream capability result; it cannot verify mapped read/write. The SpringBoard column records routes present in Terminus's demo, not working Eagle Dock, Island or Aura effects.
 
 An `iPhone17,1` (iPhone 16 Pro) on iOS 27, or any other unlisted iOS 27 machine/build, can use the diagnostic and share its report. In the pinned Terminus code, the profile lookup returns `unsupported exact target` before kernel transport starts. A new tester report may guide a future profile, but removing Eagle's filter alone cannot create one.
 

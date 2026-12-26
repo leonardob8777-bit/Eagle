@@ -144,7 +144,7 @@ struct AuraStudioView: View {
     @State private var operationIsRemoval = false
 
 
-    private let auraEngineBuild = "2026.12.26-terminus-pr15-readiness"
+    private let auraEngineBuild = "2026.12.26-terminus-pr15-krw-route"
 
     private var islandCompatibility: EagleDynamicIslandCompatibility {
         .current

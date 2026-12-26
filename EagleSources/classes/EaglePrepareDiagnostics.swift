@@ -281,7 +281,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
         )) != nil {
             let observed = EagleTerminusSpringBoardCapturePreflight()
             terminusPreflight = """
-            Terminus SpringBoard demo route: \(observed.demoRoute.rawValue) (0=none, 1=legacy24B156, 2=duo24A94425, 3=duo24A446)
+            Terminus SpringBoard demo route: \(observed.demoRoute.rawValue) (0=none, 1=legacy24B156, 2=duo24A94425, 3=duo24A446, 4=duo24A446Phone16)
             Terminus native lease acquired: \(observed.nativeLeaseAcquired)
             Terminus kernel session ready at report time: \(observed.kernelSessionReady)
             Terminus mapped read/write at report time: \(observed.mappedKernelRead)/\(observed.mappedKernelWrite)

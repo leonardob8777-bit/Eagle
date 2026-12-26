@@ -109,6 +109,10 @@ int main(void) {
            EagleTerminusSelfProfileIPad16_1_24B156);
     assert(EagleTerminusSelfProfileForTarget("iPhone12,8", "24B156") ==
            EagleTerminusSelfProfileIPhone12_8_24B156);
+    assert(EagleTerminusSelfProfileForTarget("iPhone16,2", "24A446") ==
+           EagleTerminusSelfProfileIPhone16_2_24A446);
+    assert(EagleTerminusSelfProfileForTarget("iPhone16,2", "24B156") ==
+           EagleTerminusSelfProfileNone);
     assert(EagleTerminusSelfProfileForTarget("iPhone12,8", "24A446") ==
            EagleTerminusSelfProfileNone);
     assert(EagleTerminusSelfProfileForTarget("iPhone12,1", "24B156") ==
@@ -117,6 +121,8 @@ int main(void) {
                UINT64_C(0xfffffff00b4642e8));
     CheckRoute(EagleTerminusSelfProfileIPhone12_8_24B156,
                UINT64_C(0xfffffff00acff058));
-    puts("PASS: exact 24B156 self proc/task proof and checked failures");
+    CheckRoute(EagleTerminusSelfProfileIPhone16_2_24A446,
+               UINT64_C(0xfffffff00b3a4208));
+    puts("PASS: exact 24B156 + PR15 24A446 self proc/task proof and checked failures");
     return 0;
 }

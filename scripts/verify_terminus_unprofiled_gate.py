@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory(prefix="terminus-unprofiled-gate-") as director
 int main(void) { @autoreleasepool {
     assert(KRWTargetProfileFind(@"iPhone17,1", @"24B115") == NULL);
     assert(KRWTargetProfileFind(@"iPhone19,4", @"24C5037i") == NULL);
+    assert(KRWTargetProfileFind(@"iPhone16,2", @"24B156") == NULL);
+    assert(KRWTargetProfileFind(@"iPhone16,2", @"24A446") != NULL);
     assert(KRWTargetProfileFind(@"iPhone12,8", @"24B156") != NULL);
     return 0;
 }}

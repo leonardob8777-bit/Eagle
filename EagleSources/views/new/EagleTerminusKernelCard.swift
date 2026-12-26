@@ -26,6 +26,18 @@ struct EagleTerminusKernelCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
+                if EagleTerminusPR15Assessment.matches(
+                    machine: profile.machine, systemBuild: profile.systemBuild
+                ) {
+                    Text(EagleLocalization.text(
+                        en: EagleTerminusPR15Assessment.summary,
+                        es: "La ruta de acceso al kernel del PR #15 de Terminus (iPhone16,2 / 24A446) está integrada para diagnósticos KRW aislados; la ruta Duo RemoteCall retiene el manejador de excepciones (reboot_required=1), por lo que Preparar y los efectos de Eagle siguen sin estar disponibles."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                }
+
                 if profile.supportsMappedKernelIO {
                     Text(EagleLocalization.text(
                         en: "This profile can attempt a kernel read/write check. Keep Eagle open until it finishes. This check does not enable Prepare, Dock, Island, Aura or file changes.",
@@ -177,17 +189,6 @@ struct EagleTerminusKernelCard: View {
                 Text("\(devicemachine()) · \(eagleSystemBuild() ?? "build unknown")")
                     .font(.subheadline.monospaced())
                     .foregroundStyle(.secondary)
-                if EagleTerminusPR15Assessment.matches(
-                    machine: devicemachine(), systemBuild: eagleSystemBuild()
-                ) {
-                    Text(EagleLocalization.text(
-                        en: EagleTerminusPR15Assessment.summary,
-                        es: "El PR #15 de upstream informa hitos de kernel y RemoteCall para iPhone16,2 / 24A446; Eagle todavía no tiene un proveedor de efectos Terminus admitido para esa combinación."
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                }
                 Text(EagleLocalization.text(
                     en: "This device and build are not in Terminus's exact profile table. You can ask its native engine for a diagnostic result and share the report. A rejection does not enable Prepare or effects.",
                     es: "Este dispositivo y esta build no figuran en la tabla de perfiles exactos de Terminus. Puedes pedir un resultado de diagnóstico al motor nativo y compartir el reporte. Un rechazo no habilita Preparar ni los efectos."

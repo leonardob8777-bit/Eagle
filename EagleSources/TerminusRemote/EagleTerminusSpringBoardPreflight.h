@@ -10,6 +10,7 @@ typedef NS_ENUM(NSInteger, EagleTerminusSpringBoardDemoRoute) {
     EagleTerminusSpringBoardDemoRouteLegacy24B156 = 1,
     EagleTerminusSpringBoardDemoRouteDuo24A94425 = 2,
     EagleTerminusSpringBoardDemoRouteDuo24A446 = 3,
+    EagleTerminusSpringBoardDemoRouteDuo24A446Phone16 = 4,
 };
 
 typedef struct {

@@ -7,6 +7,9 @@
 #import "transport.h"
 #import "target_profile.h"
 
+static BOOL gTerminusForceKASLROnly;
+void KRWSetKASLRROnly(BOOL enabled) { gTerminusForceKASLROnly = enabled; }
+
 #import <CommonCrypto/CommonDigest.h>
 #import <errno.h>
 #import <fcntl.h>
@@ -253,6 +256,11 @@ static NSString *Hex64(uint64_t value) {
 static BOOL UsesComposedExactWrite(const KRWTargetProfile *profile) {
     return profile &&
         (profile->capabilities & KRWCapabilityTransientZeroWrite) != 0;
+}
+
+static BOOL ProfileAcceptsCompletedModelLoad(const KRWTargetProfile *profile) {
+    return profile && profile->machine &&
+        strcmp(profile->machine, "iPhone16,2") == 0;
 }
 
 static NSString *ComposedExactWriteRoute(const KRWTargetProfile *profile) {
@@ -906,6 +914,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
 - (BOOL)zero64AtAddress:(uint64_t)address
              loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                   error:(NSError **)error;
+- (BOOL)acceptsCompletedModelLoad:(KRWModelLoadResult *)result;
 - (BOOL)bootstrapWrite64AtAddress:(uint64_t)address
                             value:(uint64_t)value
                             error:(NSError **)error;
@@ -1197,9 +1206,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return nil;
     }
     uint32_t sourceSubtype = Read32(data, 8);
+    BOOL retargetableH18Seed =
+        sourceSubtype == 11 && [name isEqualToString:@"zero_h18_template"];
     if (Read32(data, 0) != 0xbeefface || Read32(data, 4) != 0x80 ||
         !_profile->hwxCPUSubtype ||
-        (sourceSubtype != 7 && sourceSubtype != _profile->hwxCPUSubtype)) {
+        (sourceSubtype != 7 && sourceSubtype != _profile->hwxCPUSubtype &&
+         !retargetableH18Seed)) {
         [self fail:[NSString stringWithFormat:@"template %@ header mismatch", name]
               code:10 error:error];
         return nil;
@@ -1489,7 +1501,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             Hex64(slide), Hex64(base)]];
     }
 
-    if (_kaslrOnly) {
+    if (_kaslrOnly || gTerminusForceKASLROnly) {
         _suppressLogging = NO;
         self.slide = slide;
         self.runtimeKernelBase = base;
@@ -2300,6 +2312,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return YES;
 }
 
+- (BOOL)acceptsCompletedModelLoad:(KRWModelLoadResult *)result {
+    return ProfileAcceptsCompletedModelLoad(_profile) && result &&
+        !result.exceptionRaised && result.loaded &&
+        result.programHandle != 0 && !result.loadError;
+}
+
 - (BOOL)expectedFailResult:(KRWModelLoadResult *)result
                         op:(NSString *)op
                      error:(NSError **)error {
@@ -2314,13 +2332,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         [result.loadError.domain isEqualToString:@"com.apple.appleneuralengine"] &&
         (result.loadError.code == 53 || result.loadError.code == 59) &&
         underlying.unsignedIntValue == 1 && stage.unsignedIntValue == 4;
-    if (!expected) {
-        return [self fail:[NSString stringWithFormat:
-            @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",
-            op, result.loaded, result.programHandle,
-            result.errorChain ?: @"missing-result"] code:22 error:error];
-    }
-    return YES;
+    if (expected) return YES;
+    if ([self acceptsCompletedModelLoad:result]) return YES;
+    return [self fail:[NSString stringWithFormat:
+        @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",
+        op, result.loaded, result.programHandle,
+        result.errorChain ?: @"missing-result"] code:22 error:error];
 }
 
 - (BOOL)prepareZeroRedirectScratchWithError:(NSError **)error {
@@ -2482,12 +2499,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 1 && !result.exceptionRaised &&
         result.loaded && result.programHandle != 0 &&
         result.numInputs == 8 && result.numOutputs == 1 && !result.loadError;
-    if (!h12Completed &&
+    BOOL completed = h12Completed || [self acceptsCompletedModelLoad:result];
+    if (!completed &&
         ![self expectedFailResult:result op:@"zero64" error:error]) return NO;
     if (loadResult) *loadResult = result;
     [self emit:[NSString stringWithFormat:
         @"zero64 issued target=%@ transport=%@ elapsed_ms=%llu",
-        Hex64(address), h12Completed ? @"loaded" : @"post-store-reject",
+        Hex64(address), completed ? @"loaded" : @"post-store-reject",
         ElapsedMilliseconds(operationStart)]];
     return YES;
 }
@@ -2575,14 +2593,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL h18Completed = _profile->zeroMapCount == 2 &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 7 && result.numOutputs == 1;
-    if (!h18Completed &&
+    BOOL completed = h18Completed || [self acceptsCompletedModelLoad:result];
+    if (!completed &&
         ![self expectedFailResult:result op:@"write64_max" error:error]) return NO;
     if (loadResult) *loadResult = result;
     if (!_suppressLogging) {
         [self emit:[NSString stringWithFormat:
             @"write64_max issued target=%@ value=%@ transport=%@ elapsed_ms=%llu",
             Hex64(address), Hex64(value),
-            h18Completed ? @"loaded" : @"post-store-reject",
+            completed ? @"loaded" : @"post-store-reject",
             ElapsedMilliseconds(operationStart)]];
     }
     return YES;
@@ -3185,7 +3204,8 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 2 && result &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 16 && result.numOutputs == 2 && !result.loadError;
-    if (!result || (!h18Completed &&
+    BOOL completed = h18Completed || [self acceptsCompletedModelLoad:result];
+    if (!result || (!completed &&
         ![self expectedFailResult:result op:@"write64_exact" error:error])) {
         _exactScratchReady = NO;
         if (!result && error && !*error) {
@@ -3197,7 +3217,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     [self emit:[NSString stringWithFormat:
         @"write64_exact PASS target=%@ value=%@ transport=%@ transient_target_zero=0 controls_ms=%llu carrier_ms=%llu total_ms=%llu",
         Hex64(address), Hex64(value),
-        h18Completed ? @"loaded" : @"post-store-reject", controlsMs, carrierMs,
+        completed ? @"loaded" : @"post-store-reject", controlsMs, carrierMs,
         ElapsedMilliseconds(exactStart)]];
     // Every direct exact invocation borrows the read graph's aux/envelope
     // links for its descriptor vector. Force the next read to republish the

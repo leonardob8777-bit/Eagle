@@ -74,11 +74,16 @@ EagleTerminusSelfIdentityProof EagleTerminusReadOwnProcTask(void) {
             return Failure(EagleTerminusSelfIdentityNotReady,
                            "kernel-session", 0);
         KRWInfo info = krw_info();
+        size_t expectedSourceGuard =
+            (route == EagleTerminusSelfProfileIPhone16_2_24A446) ? 0x30 : 0;
         if ((info.capabilities & KRWCapabilityArbitraryMappedRead) == 0 ||
             info.primitiveReadSize != sizeof(uint64_t) ||
-            info.sourceGuardSize != 0)
+            info.sourceGuardSize != expectedSourceGuard)
             return Failure(EagleTerminusSelfIdentityMissingCapability,
-                           "socket-read-carrier", 0);
+                           expectedSourceGuard == 0
+                               ? "socket-read-carrier"
+                               : "mapped-read-carrier",
+                           0);
         uint64_t expectedBase = 0;
         if (__builtin_add_overflow(profile->staticKernelBase,
                                    info.kernelSlide, &expectedBase) ||

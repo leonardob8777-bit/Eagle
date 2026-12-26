@@ -14,7 +14,7 @@ means the fields are unknown because native state was busy.
 
 ## Capability boundary
 
-Terminus has eight exact device/build kernel profiles in
+Terminus (`0d8a848` + PR #15 `ae75bf8d`) has nine exact device/build kernel profiles in
 `sources/krw/target_profile.m`. Its SpringBoard RemoteCall demo admits only:
 
 | Device | Build | Demo implementation |
@@ -22,8 +22,9 @@ Terminus has eight exact device/build kernel profiles in
 | `iPhone12,8` | `24B156` | `demo/app/remotecall.m` |
 | `iPhone19,4` | `24A94425` | `demo/app/remotecall/duo_milestone.m` |
 | `iPhone19,2` | `24A446` | `demo/app/remotecall/duo_milestone.m` |
+| `iPhone16,2` | `24A446` | `demo/app/remotecall/duo_milestone.m` (PR #15 H18/39-bit; retains target handler) |
 
-The decision is in `demo/app/demo_target.m:26-38`. No SpringBoard demo route is
+The decision is in `demo/app/demo_target.m:26-41`. No SpringBoard demo route is
 present for the other five kernel profiles. This is an upstream capability
 difference, not a reason to block their kernel access or unrelated Eagle
 features. Retain the exact device/build identity and report each capability

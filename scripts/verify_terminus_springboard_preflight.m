@@ -26,6 +26,10 @@ int main(void) {
                     EagleTerminusSpringBoardDemoRouteDuo24A94425);
         ExpectRoute(@"iPhone19,2", @"24A446",
                     EagleTerminusSpringBoardDemoRouteDuo24A446);
+        ExpectRoute(@"iPhone16,2", @"24A446",
+                    EagleTerminusSpringBoardDemoRouteDuo24A446Phone16);
+        ExpectRoute(@"iPhone16,2", @"24B156",
+                    EagleTerminusSpringBoardDemoRouteNone);
         ExpectRoute(@"iPhone12,8", @"24A446",
                     EagleTerminusSpringBoardDemoRouteNone);
         ExpectRoute(@"iPhone19,4", @"24C65",

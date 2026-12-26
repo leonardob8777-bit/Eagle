@@ -13,6 +13,7 @@ typedef enum {
     EagleTerminusSelfProfileNone = 0,
     EagleTerminusSelfProfileIPad16_1_24B156,
     EagleTerminusSelfProfileIPhone12_8_24B156,
+    EagleTerminusSelfProfileIPhone16_2_24A446,
 } EagleTerminusSelfProfile;
 
 typedef enum {

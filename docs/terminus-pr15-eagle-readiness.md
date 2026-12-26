@@ -11,7 +11,7 @@ Eso establece una capacidad documentada de Terminus para esa combinación.
 No establece que Eagle pueda preparar el dispositivo ni que sus renderers
 de Dock, Island, Aura, Card o Passcode puedan usar ese transporte.
 
-## Estado que Eagle comunica
+## Estado que Eagle comunica e integra
 
 Eagle separa cuatro hechos:
 
@@ -22,9 +22,18 @@ Eagle separa cuatro hechos:
 | `SpringBoard diagnostic route` | Existe una ruta de demostración documentada para la combinación exacta. El resultado se registra y la sesión se cierra. |
 | `Eagle effect unavailable` | No existe un proveedor de Eagle admitido que conecte Apply, Restore y readback de ese efecto. |
 
-El PR #15 se muestra como **candidato upstream** cuando el dispositivo es
-`iPhone16,2` / `24A446`; no se añade a la tabla de perfiles activos de Eagle
-ni se presenta como Prepare o Aura funcional.
+Eagle incorpora la ruta de acceso KRW del PR #15 (`iPhone16,2` / `24A446`) en
+`EagleSources/Terminus/sources/krw` (`target_profile.m`, `krw.m`, `krw_api.m`),
+en `EagleTerminusProfile` (`.iPhone16_2_24A446`), en `EagleTerminusSelfIdentity`
+(VA de 39 bits y descriptor PID-hash `0xfffffff00b3a4208`) y en el preflight de
+SpringBoard (`EagleTerminusSpringBoardDemoRouteDuo24A446Phone16`). Esto permite
+ejecutar en `iPhone16,2` / `24A446` el diagnóstico aislado de lectura,
+escritura y restauración del kernel y exportar el kernelcache guardado, pero
+**no** presenta ni desbloquea Prepare completo, Dock, Island, Aura, Card ni
+Passcode (`eagleEffectsAvailable == false`). La ruta Duo RemoteCall de upstream
+retiene el manejador de excepciones (`target_handler_retained=1`,
+`reboot_required=1`) y usa esperas sin límite de tiempo, por lo que no se
+ejecuta como proveedor de efectos de Eagle.
 
 ## Funciones que pueden mantenerse con mecanismos autorizados
 
@@ -64,11 +73,12 @@ requieren los renderers. Esas son preguntas de portabilidad y de contrato de
 sesión, no se convierten en una afirmación de compatibilidad por inspección.
 
 Eagle no modifica el acceso de DarkSword, no depende de Lara ni de Cyanide y
-conserva el IPA 122 como artefacto independiente.
+conserva los artefactos IPA 122 y 123 intactos.
 
 ## Pruebas añadidas
 
-`EagleTerminusProfile` ahora expone readiness separado de la detección del
-perfil y conserva `eagleEffectsAvailable == false` hasta que exista un
-proveedor admitido. `EagleTerminusKernelCard` muestra esa distinción y
-reconoce el candidato del PR #15 sin desbloquear funciones.
+`EagleTerminusProfile` incluye `.iPhone16_2_24A446` con readiness separado de
+la detección del perfil y conserva `eagleEffectsAvailable == false` hasta que
+exista un proveedor admitido. `EagleTerminusKernelCard` ofrece la comprobación
+KRW aislada para el perfil del PR #15 y explica explícitamente por qué Preparar
+y los efectos de Eagle permanecen bloqueados.

@@ -5,10 +5,14 @@
 #include <string.h>
 
 // Exact-build constants from Terminus 0d8a848 sources/krw/krw.m:212-234,
-// 4839-4893. The iPad and iPhone use the same 39-bit pointer and proc/task
-// layout, but independently resolved kernelcache PID-hash descriptors.
+// 4839-4893 and PR #15 (ae75bf8d2dc953b8dfd2ffc2cd852a90fe83aeb0)
+// offsets_24a94425.h / device_profiles/iphone16,2-24a446.json. All three
+// routes share the 39-bit 0xfffffff... VA and xnu-8792 proc/proc_ro/task
+// layout, with independently resolved kernelcache PID-hash descriptors.
 static const uint64_t kIPadPIDHashDescriptor = UINT64_C(0xfffffff00b4642e8);
 static const uint64_t kIPhonePIDHashDescriptor = UINT64_C(0xfffffff00acff058);
+static const uint64_t kIPhone16_2_24A446PIDHashDescriptor =
+    UINT64_C(0xfffffff00b3a4208);
 static const uint64_t kSocketPointerMask = UINT64_C(0x7fffffffff);
 static const uint64_t kSocketPointerSign = UINT64_C(0x4000000000);
 static const uint64_t kKernelPageMask = UINT64_C(0x3fff);
@@ -16,12 +20,18 @@ static const uint32_t kMaximumReads = 64;
 
 EagleTerminusSelfProfile EagleTerminusSelfProfileForTarget(
     const char *machine, const char *build) {
-    if (!machine || !build || strcmp(build, "24B156") != 0)
+    if (!machine || !build) return EagleTerminusSelfProfileNone;
+    if (strcmp(build, "24B156") == 0) {
+        if (strcmp(machine, "iPad16,1") == 0)
+            return EagleTerminusSelfProfileIPad16_1_24B156;
+        if (strcmp(machine, "iPhone12,8") == 0)
+            return EagleTerminusSelfProfileIPhone12_8_24B156;
         return EagleTerminusSelfProfileNone;
-    if (strcmp(machine, "iPad16,1") == 0)
-        return EagleTerminusSelfProfileIPad16_1_24B156;
-    if (strcmp(machine, "iPhone12,8") == 0)
-        return EagleTerminusSelfProfileIPhone12_8_24B156;
+    }
+    if (strcmp(build, "24A446") == 0 &&
+        strcmp(machine, "iPhone16,2") == 0) {
+        return EagleTerminusSelfProfileIPhone16_2_24A446;
+    }
     return EagleTerminusSelfProfileNone;
 }
 
@@ -123,6 +133,9 @@ EagleTerminusSelfIdentityProof EagleTerminusResolveSelfIdentity24B156(
         break;
     case EagleTerminusSelfProfileIPhone12_8_24B156:
         staticDescriptor = kIPhonePIDHashDescriptor;
+        break;
+    case EagleTerminusSelfProfileIPhone16_2_24A446:
+        staticDescriptor = kIPhone16_2_24A446PIDHashDescriptor;
         break;
     default:
         return Failure(proof, EagleTerminusSelfIdentityUnsupportedTarget,
