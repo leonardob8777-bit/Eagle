@@ -337,28 +337,7 @@ struct AuraStudioView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                surfaceProfilesCard
-                if editingIcons {
-                    HomeIconNeonView(embedded: true)
-                } else {
-                    previewCard
-                    GalleryPositionControl(
-                        x: selectedTarget == .island ? $islandPositionX : $dockPositionX,
-                        y: selectedTarget == .island ? $islandPositionY : $dockPositionY,
-                        disabled: isApplying
-                    )
-                    appearanceCard
-                }
-
-                if applySafetyBlocked || mgr.rcSafetyLocked {
-                    diagnosticsCard
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-        }
+        surface
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !editingIcons || !mgr.dsready {
                 auraActionBar
@@ -370,7 +349,8 @@ struct AuraStudioView: View {
         .navigationBarBackButtonHidden(isApplying)
         .onChange(of: notice?.id) { _ in
             guard let value = notice, !value.offersRespring else { return }
-            EagleNotifications.shared.show(title: "Aura Studio", message: value.message)
+            // What went well comes out elsewhere, or offers a respring.
+            EagleNotifications.shared.show(title: "Aura Studio", message: value.message, kind: .error)
             notice = nil
         }
         .alert(item: Binding(get: { notice?.offersRespring == true ? notice : nil }, set: { notice = $0 })) { notice in
@@ -443,6 +423,33 @@ struct AuraStudioView: View {
 
     }
 
+    /// Island and Dock scroll here. Icons scrolls by itself, with the same tabs on top, so its own actions
+    /// take the same place at the bottom of the screen.
+    @ViewBuilder
+    private var surface: some View {
+        if editingIcons {
+            HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote))
+        } else {
+            ScrollView {
+                VStack(spacing: 12) {
+                    surfaceProfilesCard
+                    previewCard
+                    appearanceCard
+                    safetyNote
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var safetyNote: some View {
+        if applySafetyBlocked || mgr.rcSafetyLocked {
+            diagnosticsCard
+        }
+    }
+
     private var entryFlow: EagleAuraStudioEntryFlow {
         EagleAuraStudioEntryFlow(
             readMigrated: { independentProfilesMigrated },
@@ -463,46 +470,13 @@ struct AuraStudioView: View {
         )
     }
 
+    /// One dark stage that is the card itself: the effect floats on it over a wide, soft light in its own
+    /// colour. The surface and style are already named by the controls around it.
     private var previewCard: some View {
-        VStack(spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: selectedTarget == .island ? "capsule.fill" : "dock.rectangle")
-                    .foregroundStyle(.primary)
-                Text(selectedTarget.title)
-                    .font(.headline)
-                Spacer()
-                Text(selectedMode.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
-            }
-
             ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [
-                            Color(red: 0.035, green: 0.04, blue: 0.065),
-                            Color(red: 0.012, green: 0.014, blue: 0.025),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(RadialGradient(
-                        colors: [
-                            previewLightColor.opacity(0.30),
-                            previewLightColor.opacity(0.08),
-                            .clear,
-                        ],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: 165
-                    ))
-                    .blendMode(.screen)
-                    .allowsHitTesting(false)
+                // White light as strong as a colour reads as grey fog: Eagle keeps its stage near black.
+                let light = previewLightColor.opacity(selectedMode == .eagle ? 0.4 : 1)
+                EagleAuraAmbient(colors: selectedMode == .rainbow ? [.pink, .cyan] : [light, light])
 
                 GeometryReader { geometry in
                     let islandPreviewSize = EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: geometry.size.width)
@@ -527,6 +501,7 @@ struct AuraStudioView: View {
                             .shadow(color: .white.opacity(0.45), radius: 18)
                             .offset(x: GalleryPosition.component(islandPositionX),
                                     y: GalleryPosition.component(islandPositionY))
+                            .overlay { EagleIslandCutouts(capsule: islandPreviewSize) }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .onAppear { eaglePreviewVisible = true }
                             .onDisappear { eaglePreviewVisible = false }
@@ -569,17 +544,9 @@ struct AuraStudioView: View {
                                             .fill(fill)
                                         Capsule()
                                             .strokeBorder(ring, lineWidth: EagleIslandArtworkGeometry.auraPreviewStrokeWidth)
-                                        if islandMode == .tint || islandMode == .rainbow {
-                                            HStack(spacing: 6) {
-                                                Capsule()
-                                                    .fill(.black)
-                                                    .frame(width: 58, height: 17)
-                                                Circle()
-                                                    .fill(.black)
-                                                    .frame(width: 17, height: 17)
-                                            }
-                                            .offset(x: 4)
-                                        }
+                                            // Rainbow already fills with the same colours: a second
+                                            // copy on top only showed as a seam around the openings.
+                                            .opacity(islandMode == .rainbow ? 0 : 1)
                                     }
                                     .frame(width: islandPreviewSize.width, height: islandPreviewSize.height)
                                     .shadow(
@@ -591,6 +558,9 @@ struct AuraStudioView: View {
                                     .opacity(level)
                                     .offset(x: GalleryPosition.component(islandPositionX),
                                             y: GalleryPosition.component(islandPositionY))
+                                    // Hardware: over the light, so they stay pure black under every
+                                    // style, and still, so the arrows show the aura moving around them.
+                                    .overlay { EagleIslandCutouts(capsule: islandPreviewSize) }
                                 }
                             } else {
                                 let dockMode = mode(for: .dock)
@@ -604,13 +574,6 @@ struct AuraStudioView: View {
                                             RoundedRectangle(cornerRadius: 21, style: .continuous)
                                                 .fill(previewLightColor.opacity(0.09))
                                         }
-                                    HStack(spacing: 13) {
-                                        ForEach(0..<4, id: \.self) { index in
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(Color.white.opacity(0.82 - Double(index) * 0.08))
-                                                .frame(width: 40, height: 40)
-                                        }
-                                    }
                                 }
                                 .frame(width: 286, height: 78)
                                 .overlay {
@@ -620,6 +583,13 @@ struct AuraStudioView: View {
                                 .shadow(color: previewLightColor.opacity(0.85), radius: 13)
                                 .hueRotation(.degrees(hue * 360))
                                 .opacity(level)
+                                .overlay {
+                                    HStack(spacing: 20) {
+                                        ForEach(EagleStageAppIcon.App.allCases) { app in
+                                            EagleStageAppIcon(app: app, size: 48)
+                                        }
+                                    }
+                                }
                                 .offset(x: GalleryPosition.component(dockPositionX),
                                         y: GalleryPosition.component(dockPositionY))
                             }
@@ -627,38 +597,18 @@ struct AuraStudioView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                .eagleAuraPop(previewPopKey)
             }
-            .frame(height: 145)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(.white.opacity(0.10), lineWidth: 1)
-            }
-            .padding(8)
-            .background(
-                colorScheme == .dark
-                    ? Color.black.opacity(0.28)
-                    : Color(uiColor: .tertiarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(EagleVisualTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
-            }
-            .eagleSurfaceShadow(cornerRadius: 28, radius: 12, y: 5)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(EagleLocalization.text(
+            .eagleAuraStage(label: EagleLocalization.text(
                 en: "\(selectedTarget.title) preview, \(selectedMode.title)",
                 es: "Vista previa de \(selectedTarget.title), \(selectedMode.title)"
             ))
-        }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-        }
+    }
+
+    /// Changes with the surface, the style or a preset, but not while a custom colour is being dragged.
+    private var previewPopKey: String {
+        let preset = presets.first(where: { presetIsSelected($0) })?.name ?? ""
+        return "\(selectedTarget.rawValue)|\(selectedMode.rawValue)|\(preset)"
     }
 
     private var appearanceCard: some View {
@@ -673,34 +623,9 @@ struct AuraStudioView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-            } else {
-                Label(AuraStudioMode.glow.title, systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(previewLightColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 13)
-                    .frame(height: 40)
-                    .background(
-                        previewLightColor.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
             }
 
-            Divider()
-
-            HStack {
-                Text(EagleLocalization.text(en: "Color", es: "Color"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                ColorPicker(
-                    EagleLocalization.text(en: "Custom color", es: "Color personalizado"),
-                    selection: auraColorBinding,
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-            }
-
-            HStack(spacing: 9) {
+            HStack(spacing: 0) {
                 ForEach(presets, id: \.name) { preset in
                     Button {
                         if selectedMode.usesFixedPalette {
@@ -712,26 +637,10 @@ struct AuraStudioView: View {
                             blue: preset.blue
                         )
                     } label: {
-                        ZStack {
-                            Circle()
-                                .fill(Color(red: preset.red, green: preset.green, blue: preset.blue))
-                                .frame(width: 34, height: 34)
-                                .overlay {
-                                    Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1)
-                                    if presetIsSelected(preset) && !selectedMode.usesFixedPalette {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.white)
-                                            .shadow(color: .black.opacity(0.75), radius: 2)
-                                            .transition(.eagleCheck)
-                                    }
-                                }
-                                .shadow(
-                                    color: Color(red: preset.red, green: preset.green, blue: preset.blue).opacity(0.6),
-                                    radius: 6
-                                )
-                        }
-                        .frame(width: 42, height: 42)
+                        EagleColorSwatch(
+                            fill: Color(red: preset.red, green: preset.green, blue: preset.blue),
+                            selected: presetIsSelected(preset) && !selectedMode.usesFixedPalette
+                        )
                     }
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
                     .accessibilityLabel(preset.name)
@@ -746,31 +655,16 @@ struct AuraStudioView: View {
                     Button {
                         selectedMode = .rainbow
                     } label: {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    AngularGradient(
-                                        colors: [
-                                            .red, .orange, .yellow, .green, .cyan,
-                                            .blue, .purple, .pink, .red,
-                                        ],
-                                        center: .center
-                                    )
-                                )
-                                .frame(width: 36, height: 36)
-                                .overlay {
-                                    Circle().strokeBorder(.white.opacity(0.72), lineWidth: 1.2)
-                                    if selectedMode == .rainbow {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.white)
-                                            .shadow(color: .black.opacity(0.75), radius: 2)
-                                            .transition(.eagleCheck)
-                                    }
-                                }
-                                .shadow(color: previewLightColor.opacity(0.9), radius: 8)
-                        }
-                        .frame(width: 42, height: 42)
+                        EagleColorSwatch(
+                            fill: AngularGradient(
+                                colors: [
+                                    .red, .orange, .yellow, .green, .cyan,
+                                    .blue, .purple, .pink, .red,
+                                ],
+                                center: .center
+                            ),
+                            selected: selectedMode == .rainbow
+                        )
                     }
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
                     .accessibilityLabel(
@@ -783,15 +677,32 @@ struct AuraStudioView: View {
                     )
                 }
 
-                Spacer()
+                ColorPicker(
+                    EagleLocalization.text(en: "Custom color", es: "Color personalizado"),
+                    selection: auraColorBinding,
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                // The system's well is 28 pt; the colours beside it, 34.
+                .scaleEffect(34.0 / 28)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
+
+            Divider()
+
+            GalleryPositionControl(
+                x: selectedTarget == .island ? $islandPositionX : $dockPositionX,
+                y: selectedTarget == .island ? $islandPositionY : $dockPositionY,
+                disabled: isApplying,
+                compact: true
+            )
         }
         .padding(14)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
         }
         .disabled(isApplying)
     }

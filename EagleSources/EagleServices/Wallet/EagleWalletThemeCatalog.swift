@@ -29,13 +29,48 @@ struct EagleWalletTheme: Identifiable, Equatable {
     let category: EagleWalletThemeCategory
     let motif: Motif
     let colors: [UInt32]
+    /// A theme published in Eagle-Gallery (catalogs/card-v1.json). Its artwork
+    /// is the verified 1200x757 PNG kept by EagleCardThemeStore.
+    var remote: EagleRemoteCardTheme? = nil
 
-    var title: String { EagleLocalization.text(en: name, es: spanishName) }
-    var categoryKey: String { category.rawValue }
-    var categoryTitle: String { category.title }
+    init(id: String, name: String, spanishName: String, category: EagleWalletThemeCategory,
+         motif: Motif, colors: [UInt32]) {
+        self.id = id
+        self.name = name
+        self.spanishName = spanishName
+        self.category = category
+        self.motif = motif
+        self.colors = colors
+    }
 
-    /// Eagle's ten original procedural designs. Keep IDs and order for saved themes.
-    static let catalog: [Self] = [
+    init(remote: EagleRemoteCardTheme) {
+        self.init(id: remote.id, name: remote.names["en"] ?? remote.id,
+                  spanishName: remote.names["es"] ?? remote.names["en"] ?? remote.id,
+                  category: .minimal, motif: .orbit, colors: [0x111111, 0x2A2A2A, 0x5A5A5A])
+        self.remote = remote
+    }
+
+    var title: String {
+        if let remote { return Self.localized(remote.names) ?? name }
+        return EagleLocalization.text(en: name, es: spanishName)
+    }
+
+    /// Category used to group themes; remote ones bring their own names.
+    var categoryKey: String { remote?.category ?? category.rawValue }
+    var categoryTitle: String {
+        if let remote { return Self.localized(remote.categoryNames) ?? remote.category }
+        return category.title
+    }
+
+    private static func localized(_ names: [String: String]) -> String? {
+        let language = EagleLocalization.language.rawValue
+        if let value = names[language], !value.isEmpty { return value }
+        return names["en"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Built-in procedural designs. No longer offered (see `retiredIDs`), kept so
+    /// saved favorites and active-theme records still resolve. Do not reorder.
+    static let builtIn: [Self] = [
         .init(id: "midnight-orbit", name: "Midnight Orbit", spanishName: "Órbita nocturna", category: .minimal, motif: .orbit, colors: [0x070B1A, 0x151D37, 0x273C56]),
         .init(id: "silver-rays", name: "Silver Rays", spanishName: "Rayos de plata", category: .minimal, motif: .rays, colors: [0x292D35, 0x626A75, 0xA2A7AA]),
         .init(id: "polar-light", name: "Polar Light", spanishName: "Luz polar", category: .light, motif: .waves, colors: [0x0C2946, 0x157A92, 0x75D4BD]),
@@ -48,34 +83,29 @@ struct EagleWalletTheme: Identifiable, Equatable {
         .init(id: "dusk-valley", name: "Dusk Valley", spanishName: "Valle al anochecer", category: .nature, motif: .horizon, colors: [0x2A214E, 0x766A91, 0xE7A98F])
     ]
 
-    static var visible: [Self] { catalog }
+    /// Built-in designs plus the themes downloaded from Eagle-Gallery. New themes
+    /// are published there, not in the app.
+    static var catalog: [Self] { builtIn + visible }
+
+    /// The built-in procedural designs are no longer offered.
+    static let retiredIDs: Set<String> = [
+        "midnight-orbit", "silver-rays", "polar-light", "golden-hour", "rose-prism",
+        "electric-blue", "copper-glow", "forest-ridge", "ocean-current", "dusk-valley"
+    ]
+
+    /// Themes shown in Card: Eagle-Gallery's, in its order.
+    static var visible: [Self] { EagleCardThemeStore.shared.themes.map(Self.init(remote:)) }
 
     static func contains(_ id: String) -> Bool { catalog.contains { $0.id == id } }
 }
 
-/// Original local artwork for previews and CardView's existing apply flow.
+/// The bytes supplied to CardView's existing backup and apply flow.
 @MainActor
 enum EagleWalletThemeArtwork {
-    private static let thumbnails = NSCache<NSString, UIImage>()
-
-    static func thumbnail(for theme: EagleWalletTheme) -> UIImage {
-        let key = theme.id as NSString
-        if let cached = thumbnails.object(forKey: key) { return cached }
-        let image = render(theme, width: 480)
-        thumbnails.setObject(image, forKey: key)
-        return image
-    }
-
-    /// Sharp enough for the full-width card preview.
-    static func display(for theme: EagleWalletTheme) -> UIImage {
-        let key = ("display." + theme.id) as NSString
-        if let cached = thumbnails.object(forKey: key) { return cached }
-        let image = render(theme, width: 960)
-        thumbnails.setObject(image, forKey: key)
-        return image
-    }
-
+    /// Remote themes hand over their verified PNG exactly; nil if it is missing
+    /// or no longer matches the catalog, so nothing unverified is written.
     static func applicationData(for theme: EagleWalletTheme) -> Data? {
+        if theme.remote != nil { return EagleCardThemeStore.shared.imageData(for: theme.id) }
         return render(theme, width: 1200).pngData()
     }
 

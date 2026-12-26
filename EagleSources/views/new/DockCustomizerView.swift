@@ -4,6 +4,7 @@ import UIKit
 private struct EagleDockAlert: Identifiable {
     let id = UUID()
     let message: String
+    var succeeded = false
 }
 
 struct DockCustomizerView: View {
@@ -51,7 +52,7 @@ struct DockCustomizerView: View {
         .eagleScreenBackdrop()
         .navigationTitle("Dock")
         .navigationBarTitleDisplayMode(.inline)
-        .eagleNotice(item: $alert, title: "Dock") { $0.message }
+        .eagleNotice(item: $alert, title: "Dock", kind: { $0.succeeded ? .success : .error }) { $0.message }
         .overlay {
             if isApplying {
                 ZStack {
@@ -240,8 +241,8 @@ struct DockCustomizerView: View {
                     .foregroundStyle(.secondary)
 
                 Text(EagleLocalization.text(
-                    en: "Scene and Style Undo cannot restore an extended Dock count. Reapply it here after using Undo.",
-                    es: "Deshacer una Scene o un estilo no puede restaurar un Dock ampliado. Vuelve a aplicarlo aquí después de deshacer."
+                    en: "Restoring from Eagle System or Settings cannot bring back an extended Dock count. Reapply it here afterwards.",
+                    es: "Restaurar desde Eagle System o Ajustes no puede recuperar un Dock ampliado. Vuelve a aplicarlo aquí después."
                 ))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -332,7 +333,7 @@ struct DockCustomizerView: View {
                 return
             }
             // An accepted native call does not prove the visible Dock count.
-            // Treat a pending extended request as possibly active for Scene Undo.
+            // Treat a pending extended request as possibly active for Undo.
             if capacity > 6 {
                 UserDefaults.standard.set(true, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
             }
@@ -365,7 +366,7 @@ struct DockCustomizerView: View {
                             : EagleLocalization.text(
                                 en: "The Dock now accepts \(capacity) icons. Return to the Home Screen and drag apps into the new spaces.",
                                 es: "El Dock ahora acepta \(capacity) iconos. Vuelve a la pantalla de inicio y arrastra apps a los espacios nuevos."
-                            ))
+                            ), succeeded: true)
                     } else {
                         self.alert = EagleDockAlert(message: self.message(forResult: capacityResult))
                     }
@@ -435,7 +436,7 @@ struct DockCustomizerView: View {
 
 }
 
-/// Soft wallpaper light behind Dock previews (Dock, Hide Dock + Island), so its frosted glass picks up color the way
+/// Soft wallpaper light behind Dock previews (Dock, Hide Island & Dock Background), so its frosted glass picks up color the way
 /// the real Dock does over a wallpaper. Heavily blurred: no edges, no box.
 struct EagleDockWallpaperLight: View {
     let width: CGFloat

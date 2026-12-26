@@ -67,6 +67,7 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
     static var live: Self { .fixture }
     static var downloads: [String] = []
     case fixture
+    func saved() -> [EagleWallpaper] { [] }
     func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] { [] }
     func download(_ wallpaper: EagleWallpaper) async throws -> Data {
         Self.downloads.append(wallpaper.id)

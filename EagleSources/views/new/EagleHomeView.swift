@@ -20,15 +20,8 @@ struct EagleHomeView: View {
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @State private var pendingDowngrade: EagleReleaseChannel?
-    @State private var flashChannel: EagleReleaseChannel?
-    @State private var flashLevel: Double = 0
     @State private var showingSettings = false
     @State private var showingLaboratory = false
-    /// The selected channel's pill slides between the three segments instead of jumping.
-    @Namespace private var channelPill
-    /// One height for the three channel symbols (they are drawn at different heights), growing with the
-    /// text size, so Stable, Advanced and Laboratory sit on the same line.
-    @ScaledMetric(relativeTo: .subheadline) private var channelIconHeight: CGFloat = 18
 
     var body: some View {
         let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
@@ -42,7 +35,7 @@ struct EagleHomeView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     header
                         .eagleArrival(0)
-                    channelSelector
+                    EagleChannelBar(selected: currentChannel, select: selectChannel)
                         .eagleArrival(1)
                     if EagleFeaturePolicy.allows(.advancedSystemTools, channel: currentChannel) {
                         laboratoryTools
@@ -64,12 +57,6 @@ struct EagleHomeView: View {
                             .eagleScrollDepth()
 
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(EagleLocalization.text(en: "Customize one part", es: "Personalizar una parte"))
-                                    .font(.headline)
-                                    .eagleBackdropText()
-                                    .padding(.horizontal, 2)
-                                    .accessibilityAddTraits(.isHeader)
-
                                 VStack(spacing: 0) {
                                     NavigationLink(destination: islandGalleryDestination.onAppear { releaseNews.markSeen(.islandGallery) }) {
                                         EagleHomeToolRow(
@@ -78,7 +65,7 @@ struct EagleHomeView: View {
                                                 en: "Photo styles with intense halos",
                                                 es: "Estilos fotográficos con halos intensos"
                                             ),
-                                            systemImage: "capsule.fill",
+                                            icon: .islandGallery,
                                             accent: Color(red: 0.69, green: 0.32, blue: 0.87),
                                             badge: newBadge(.islandGallery)
                                         )
@@ -93,7 +80,7 @@ struct EagleHomeView: View {
                                                 en: "Artwork behind your Dock apps",
                                                 es: "Arte detrás de las apps del Dock"
                                             ),
-                                            systemImage: "dock.rectangle",
+                                            icon: .dockGallery,
                                             accent: Color(red: 1.00, green: 0.18, blue: 0.62),
                                             badge: newBadge(.dockGallery)
                                         )
@@ -103,9 +90,9 @@ struct EagleHomeView: View {
 
                                     NavigationLink(destination: hideSurfacesDestination) {
                                         EagleHomeToolRow(
-                                            title: EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"),
+                                            title: EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock"),
                                             subtitle: EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema"),
-                                            systemImage: "eye.slash.fill",
+                                            icon: .hideSurfaces,
                                             accent: .indigo,
                                             badge: newBadge(.hideSurfaces)
                                         )
@@ -117,7 +104,7 @@ struct EagleHomeView: View {
                                     EagleHomeToolRow(
                                         title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
                                         subtitle: EagleLocalization.text(en: "Explore or create", es: "Explora o crea"),
-                                        systemImage: "photo.on.rectangle.angled",
+                                        icon: .wallpapers,
                                         accent: Color(red: 0.34, green: 0.31, blue: 0.88),
                                         badge: newBadge(.wallpapers)
                                     )
@@ -129,7 +116,7 @@ struct EagleHomeView: View {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Passcode", es: "Código"),
                                             subtitle: EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo"),
-                                            systemImage: "circle.grid.3x3.fill",
+                                            icon: .passcode,
                                             accent: Color(red: 0.56, green: 0.28, blue: 0.72),
                                             badge: newBadge(.passcode)
                                         )
@@ -141,7 +128,7 @@ struct EagleHomeView: View {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Cards", es: "Tarjetas"),
                                             subtitle: EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet"),
-                                            systemImage: "creditcard.fill",
+                                            icon: .cards,
                                             accent: Color(red: 0.08, green: 0.48, blue: 0.52),
                                             badge: newBadge(.cards)
                                         )
@@ -153,7 +140,7 @@ struct EagleHomeView: View {
                                         EagleHomeToolRow(
                                             title: "Dock",
                                             subtitle: EagleLocalization.text(en: "4–6 icons · experimental 7–50", es: "4–6 iconos · 7–50 en pruebas"),
-                                            systemImage: "dock.rectangle",
+                                            icon: .dock,
                                             accent: Color(red: 0.12, green: 0.46, blue: 0.86),
                                             badge: newBadge(.dock)
                                         )
@@ -168,7 +155,7 @@ struct EagleHomeView: View {
                                                 en: "Solid Home Screen text colors · Advanced",
                                                 es: "Colores sólidos para los textos de Inicio · Avanzado"
                                             ),
-                                            systemImage: "textformat",
+                                            icon: .nameColor,
                                             accent: Color(red: 0.36, green: 0.30, blue: 0.88),
                                             badge: newBadge(.homeLabelColor)
                                         )
@@ -183,23 +170,9 @@ struct EagleHomeView: View {
                                         .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
                                 }
                             }
-
-                            NavigationLink(destination: CompleteStylesView().onAppear { releaseNews.markSeen(.completeStyles) }) {
-                                EagleHomeFeatureCard(
-                                    title: EagleLocalization.text(en: "Styles", es: "Estilos"),
-                                    subtitle: EagleLocalization.text(
-                                        en: "A complete look for your wallpaper, passcode, and card.",
-                                        es: "Un aspecto completo para el fondo, el código y tu tarjeta."
-                                    ),
-                                    systemImage: "sparkles",
-                                    // Black and white like Eagle's mark; the iPhones bring the colour.
-                                    accent: .primary,
-                                    artwork: .styles,
-                                    badge: newBadge(.completeStyles)
-                                )
-                            }
-                            .buttonStyle(EaglePressableStyle())
-                            .eagleScrollDepth()
+                            // No title on screen; VoiceOver still says what the group is.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(EagleLocalization.text(en: "Customize one part", es: "Personalizar una parte"))
                         }
                         .eagleArrival(3)
                     } else {
@@ -221,8 +194,12 @@ struct EagleHomeView: View {
             .eagleStatusBarVeil()
             // The two catalogs are read once at launch, so NEW shows here before the galleries open.
             .task {
-                await EagleWallpaperGalleryStore.shared.load()
-                await EaglePasscodeGalleryStore.shared.loadThemes()
+                EagleGalleryWarmUp.start()
+                // Leaving Home does not cut them off.
+                Task {
+                    await EagleWallpaperGalleryStore.shared.load()
+                    await EaglePasscodeGalleryStore.shared.loadThemes()
+                }
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
@@ -242,7 +219,6 @@ struct EagleHomeView: View {
                     withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                         channelRaw = target.rawValue
                     }
-                    flashChannelActivation(target)
                     pendingDowngrade = nil
                 } label: {
                     Text(EagleLocalization.text(en: "Switch anyway", es: "Cambiar igualmente"))
@@ -270,7 +246,7 @@ struct EagleHomeView: View {
             EagleHomeToolRow(
                 title: EagleLocalization.text(en: "Laboratory tools", es: "Herramientas de Laboratorio"),
                 subtitle: "Kernelcache · RemoteCall",
-                systemImage: "testtube.2",
+                icon: .laboratory,
                 accent: .primary
             )
         }
@@ -285,97 +261,6 @@ struct EagleHomeView: View {
         EagleFeaturePolicy.channel(from: channelRaw)
     }
 
-    // Three equal, full-width segments (Stable / Advanced / Laboratory) that
-    // replace the old search bar. The visual shell only flips the stored
-    // channel and warns on a downgrade — the deeper feature handling lives
-    // elsewhere.
-    private var channelSelector: some View {
-        HStack(spacing: 6) {
-            ForEach(EagleReleaseChannel.allCases) { channel in
-                channelButton(channel)
-            }
-        }
-        .padding(6)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"))
-    }
-
-    private func channelButton(_ channel: EagleReleaseChannel) -> some View {
-        let isSelected = currentChannel == channel
-        return Button {
-            selectChannel(channel)
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: channelIcon(channel))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(channelIconColor(channel))
-                    .frame(height: channelIconHeight)
-                Text(channel.title)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .foregroundStyle(
-                isSelected
-                    ? AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))
-                    : AnyShapeStyle(Color.primary)
-            )
-            .background {
-                // Only the selected pill is drawn, like the system segmented control: no tile behind the
-                // other two, so the bar reads as one calm control instead of three boxes in a box.
-                ZStack {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(Color.primary)
-                            .matchedGeometryEffect(id: "pill", in: channelPill)
-                    }
-                }
-            }
-            .overlay {
-                // Green confirmation flash that fades out on selection.
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(Color.green.opacity(
-                        0.55 * (flashChannel == channel ? flashLevel : 0)
-                    ))
-                    .allowsHitTesting(false)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        }
-        .buttonStyle(EaglePressableStyle())
-        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isSelected)
-        .accessibilityLabel(channel.title)
-        .accessibilityValue(
-            isSelected ? EagleLocalization.text(en: "Active", es: "Activo") : ""
-        )
-        .accessibilityHint(channel.explanation)
-    }
-
-    private func channelIcon(_ channel: EagleReleaseChannel) -> String {
-        switch channel {
-        case .stable: return "checkmark.shield.fill"     // safe, proven
-        case .beta: return "bolt.fill"                    // advanced, more power
-        case .experimental: return "testtube.2"           // laboratory, experimental
-        }
-    }
-
-    /// Each channel keeps its own accent so the icon reads as that function's
-    /// colour, whether the pill is selected (white) or not (dark).
-    private func channelIconColor(_ channel: EagleReleaseChannel) -> Color {
-        switch channel {
-        case .stable: return Color(red: 0.10, green: 0.72, blue: 0.30)       // vivid green
-        case .beta: return Color(red: 1.00, green: 0.48, blue: 0.00)         // vivid amber
-        case .experimental: return Color(red: 0.55, green: 0.22, blue: 1.00) // vivid purple
-        }
-    }
-
     private func selectChannel(_ channel: EagleReleaseChannel) {
         guard channel != currentChannel else { return }
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
@@ -385,15 +270,6 @@ struct EagleHomeView: View {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                 channelRaw = channel.rawValue
             }
-            flashChannelActivation(channel)
-        }
-    }
-
-    private func flashChannelActivation(_ channel: EagleReleaseChannel) {
-        flashChannel = channel
-        flashLevel = 1
-        withAnimation(.easeOut(duration: 0.6)) {
-            flashLevel = 0
         }
     }
 
@@ -528,7 +404,7 @@ struct EagleHomeView: View {
         EagleHomeToolRow(
             title: route.title,
             subtitle: route.subtitle,
-            systemImage: route.systemImage,
+            icon: route.icon,
             accent: route.accent,
             badge: newBadge(route)
         )
@@ -536,7 +412,7 @@ struct EagleHomeView: View {
 
     private func newBadge(_ route: EagleHomeToolRoute) -> String? {
         if releaseNews.isNew(route) || hasOtherNews(for: route) {
-            return EagleLocalization.text(en: "NEW", es: "NUEVO")
+            return EagleLocalization.text(en: "New", es: "Nuevo")
         }
         return nil
     }
@@ -549,15 +425,13 @@ struct EagleHomeView: View {
         case .homeLabelColor: return !hasSeenHomeLabelColorBeta10
         case .wallpapers: return newItems.hasNew(.wallpaper)
         case .passcode: return newItems.hasNew(.passcode)
-        case .auraStudio, .completeStyles, .eagleSystem, .cards, .dock, .advancedSettings: return false
+        case .auraStudio, .eagleSystem, .cards, .dock, .advancedSettings: return false
         }
     }
 
     @ViewBuilder
     private func toolDestination(for route: EagleHomeToolRoute) -> some View {
         switch route {
-        case .completeStyles:
-            CompleteStylesView()
         case .eagleSystem:
             EagleSystemView()
         case .wallpapers:
@@ -616,27 +490,24 @@ struct EagleHomeView: View {
 }
 
 private extension EagleHomeToolRoute {
-    var systemImage: String {
+    var icon: EagleOptionIcon {
         switch self {
-        case .hideSurfaces: return "eye.slash.fill"
-        case .completeStyles: return "sparkles"
-        case .eagleSystem: return "checkmark.shield.fill"
-        case .wallpapers: return "photo.on.rectangle.angled"
-        case .homeLabelColor: return "textformat"
-        case .cards: return "creditcard.fill"
-        case .passcode: return "circle.grid.3x3.fill"
-        case .dock: return "dock.rectangle"
-        case .islandGallery: return "capsule.fill"
-        case .dockGallery: return "dock.rectangle"
-        case .advancedSettings: return "wrench.and.screwdriver.fill"
-        case .auraStudio: return "sparkles"
+        case .hideSurfaces: return .hideSurfaces
+        case .eagleSystem: return .system
+        case .wallpapers: return .wallpapers
+        case .homeLabelColor: return .nameColor
+        case .cards: return .cards
+        case .passcode: return .passcode
+        case .dock: return .dock
+        case .islandGallery, .auraStudio: return .islandGallery
+        case .dockGallery: return .dockGallery
+        case .advancedSettings: return .laboratory
         }
     }
 
     var accent: Color {
         switch self {
         case .hideSurfaces: return .indigo
-        case .completeStyles: return Color(red: 0.33, green: 0.25, blue: 0.82)
         case .eagleSystem: return .indigo
         case .wallpapers: return Color(red: 0.34, green: 0.31, blue: 0.88)
         case .homeLabelColor: return Color(red: 0.36, green: 0.30, blue: 0.88)

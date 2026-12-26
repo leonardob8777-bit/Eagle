@@ -1,9 +1,6 @@
 import Foundation
 
 typealias AuraStudioMode = EagleAuraStudioMode
-// Only the unrelated Scene types are stubbed.
-enum EagleSceneAuraMode { case glow, pulse, rainbow, tint, eagle }
-enum EagleSceneAuraTarget { case island, dock }
 
 @MainActor class Host {
     var channel = "stable"
@@ -78,14 +75,6 @@ enum EagleSceneAuraTarget { case island, dock }
             let new = AuraStudioMode.allCases.filter { b.eligible($0, .island) }.map(\.rawValue)
             precondition(old == (["beta", "experimental"].contains(channel) ? [1, 2, 4] : [1, 4]))
             precondition(new == [1, 4, 37])
-        }
-        for channel in [EagleReleaseChannel.stable, .beta, .experimental] {
-            for target in [EagleSceneAuraTarget.island, .dock] {
-                precondition(EagleFeaturePolicy.allowsSceneAura(.eagle, target: target, channel: channel) ==
-                    (target == .island && EagleFeaturePolicy.allows(.islandGlow, channel: channel)))
-                precondition(EagleFeaturePolicy.allowsSceneAura(.pulse, target: target, channel: channel) ==
-                    EagleFeaturePolicy.allows(.auraPulse, channel: channel))
-            }
         }
         print("PASS: \(count) normalization cases, \(decisions) eligibility cases, \(injected) injected lazy-policy cases and 5 channel transitions")
     }

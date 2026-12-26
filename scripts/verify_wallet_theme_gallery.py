@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""Typecheck the Card gallery, its original themes, and persisted selection rules.
+"""Check the Card themes, how they are downloaded, and the persisted selection rules.
 
-Remote card artwork remains disabled until redistribution rights are documented.
+Card themes are published in Eagle-Gallery (catalogs/card-v1.json) and downloaded by
+EagleCardThemeStore; none ship inside the app. The screen itself is typechecked with the app:
+it shares its pieces with Wallpapers and Passcode.
 """
 
+import hashlib
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
+import zlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "EagleSources/EagleServices/Wallet/EagleWalletThemeCatalog.swift"
 SELECTION = ROOT / "EagleSources/EagleServices/Wallet/EagleWalletThemeSelection.swift"
 GALLERY = ROOT / "EagleSources/views/tweaks/CardThemeGalleryView.swift"
-TIMELINE = ROOT / "EagleSources/views/new/EagleAmbientTimeline.swift"
+CARD = ROOT / "EagleSources/views/tweaks/CardView.swift"
 STORE = ROOT / "EagleSources/EagleServices/Wallet/EagleCardThemeStore.swift"
 LIKES = ROOT / "EagleSources/EagleCore/Likes/EagleLikes.swift"
 LIKE_MUTATIONS = ROOT / "EagleSources/EagleCore/Likes/EagleLikeMutationCoordinator.swift"
@@ -36,21 +41,108 @@ ASSETS = ROOT / "EagleSources/other/media.xcassets"
 
 def check_catalog() -> None:
     source = CATALOG.read_text()
-    built_in = re.search(r'static let catalog: \[Self\] = \[(.*?)\n    \]', source, re.S)
-    assert built_in, "original catalog missing"
+    built_in = re.search(r'static let builtIn: \[Self\] = \[(.*?)\n    \]', source, re.S)
+    assert built_in, "builtIn missing"
     ids = re.findall(r'\.init\(id: "([^"]+)"', built_in[1])
     # Saved favorites and active records keep these IDs: never reorder or rename.
     assert ids == ORIGINAL_IDS, ids
-    assert "static var visible: [Self] { catalog }" in source
-    assert "EagleRemoteCardTheme" not in source
-    assert "EagleCardThemeStore.shared.themes" not in source
+    retired = re.search(r'retiredIDs: Set<String> = \[(.*?)\]', source, re.S)
+    assert retired, "retiredIDs missing"
+    assert sorted(re.findall(r'"([^"]+)"', retired[1])) == sorted(ORIGINAL_IDS), "retired set must be the original ten"
+    assert "static var visible: [Self] { EagleCardThemeStore.shared.themes.map(Self.init(remote:)) }" in source
+    assert "static var catalog: [Self] { builtIn + visible }" in source
+    apply = source.split("static func applicationData(", 1)[1]
+    assert apply.index("EagleCardThemeStore.shared.imageData(for: theme.id)") < apply.index("render(theme")
 
     store = STORE.read_text()
-    assert "URLSession" not in store and "URLRequest" not in store
-    assert "Data(contentsOf:" not in store and "EagleRemoteCardTheme" not in store
+    # Every download has a limit, and nothing is shown or applied without checking its bytes.
+    assert "URLSession" not in store and store.count("EagleBoundedDownloadedData.fetch(") == 2
+    assert store.count("EagleRemoteCardThemeCatalog.expectedImage(at:") == 3
     bundled = sorted(p.name for p in ASSETS.glob("CardTheme*.imageset"))
     assert not bundled, f"unexpected Card theme images: {bundled}"
-    print(f"PASS: {len(ids)} original Card themes visible; remote artwork disabled")
+
+    gallery, card = GALLERY.read_text(), CARD.read_text()
+    assert "EagleWalletTheme.visible" in gallery and "EagleWalletTheme.catalog" not in gallery
+    # The screen only says what was chosen; CardView writes.
+    for writer in ("writePreferLocal", "applicationData", "markApplied", "fileAccess", "backupService"):
+        assert writer not in gallery, f"{writer} belongs in CardView"
+    # The person's own cards are only named, to choose one: their pictures are never on screen.
+    assert not re.search(r"\bEagleWalletCard\b", gallery), "Card shows themes only"
+    assert "previewimg(" not in card and "PDFDocument(data:" not in card
+    # Applied or not, it looks the same; only VoiceOver says which one is active.
+    assert gallery.count("activeThemeIDs") == 2 and ".accessibilityValue(activeThemeIDs.contains(" in gallery
+    print(f"PASS: {len(ids)} original Card designs retired; Card shows Eagle-Gallery's themes")
+
+
+def fixture_png(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\x00" + b"\x20\x30\x40" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def check_remote_rules(temp: Path) -> None:
+    """Runs the catalog rules from EagleCardThemeStore.swift on the Mac."""
+    source = STORE.read_text()
+    rules = source[:source.index("/// Card themes published in Eagle-Gallery")]
+    rules = rules.replace("import UIKit\n", "").replace("import Combine\n", "")
+    (temp / "Rules.swift").write_text(rules)
+    good = fixture_png(1200, 757)
+    small = fixture_png(600, 378)
+    (temp / "good.png").write_bytes(good)
+    (temp / "small.png").write_bytes(small)
+    digest = hashlib.sha256(good).hexdigest()
+    small_digest = hashlib.sha256(small).hexdigest()
+    (temp / "RulesMain.swift").write_text(f"""import Foundation
+let prefix = "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/card/themes/"
+func theme(_ id: String, image: String? = nil, sha: String = "{digest}", bytes: Int = {len(good)},
+           width: Int = 1200) -> String {{
+    let url = image ?? prefix + id + ".png"
+    return \"\"\"
+    {{"id":"\\(id)","names":{{"en":"Name"}},"category":"y2k","categoryNames":{{"en":"Y2K"}},
+     "image":"\\(url)","sha256":"\\(sha)","byteCount":\\(bytes),"width":\\(width),"height":757}}
+    \"\"\"
+}}
+func catalog(_ themes: [String], version: Int = 1) -> Data {{
+    Data("{{\\"schemaVersion\\":\\(version),\\"themes\\":[\\(themes.joined(separator: ","))]}}".utf8)
+}}
+func accepts(_ data: Data) -> Bool {{
+    (try? EagleRemoteCardThemeCatalog.decode(data, reservedIDs: ["midnight-orbit"])) != nil
+}}
+@main struct VerifyRules {{
+    static func main() throws {{
+        let decoded = try EagleRemoteCardThemeCatalog.decode(catalog([theme("chrome-fang"), theme("blur-star")]),
+                                                             reservedIDs: ["midnight-orbit"])
+        precondition(decoded.map(\\.id) == ["chrome-fang", "blur-star"])
+        precondition(!accepts(catalog([theme("chrome-fang")], version: 2)), "schema")
+        precondition(!accepts(catalog([theme("a"), theme("a")])), "duplicate id")
+        precondition(!accepts(catalog([theme("midnight-orbit")])), "reserved id")
+        precondition(!accepts(catalog([theme("Bad ID")])), "id format")
+        precondition(!accepts(catalog([theme("x", image: "https://example.com/card/themes/x.png")])), "host")
+        precondition(!accepts(catalog([theme("x", image: "http://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/card/themes/x.png")])), "https")
+        precondition(!accepts(catalog([theme("x", image: prefix + "a/x.png")])), "nested")
+        precondition(!accepts(catalog([theme("x", image: prefix + "x.png?v=1")])), "query")
+        precondition(!accepts(catalog([theme("x", image: prefix + "x.jpg")])), "png only")
+        precondition(!accepts(catalog([theme("x", sha: "ABC")])), "sha format")
+        precondition(!accepts(catalog([theme("x", width: 1000)])), "size")
+        let good = try Data(contentsOf: URL(fileURLWithPath: "{temp / 'good.png'}"))
+        let small = try Data(contentsOf: URL(fileURLWithPath: "{temp / 'small.png'}"))
+        let item = decoded[0]
+        precondition(EagleRemoteCardThemeCatalog.isExpectedImage(good, for: item), "good image")
+        var tampered = good; tampered[tampered.count - 20] ^= 0xff
+        precondition(!EagleRemoteCardThemeCatalog.isExpectedImage(tampered, for: item), "tampered bytes")
+        let smallTheme = try EagleRemoteCardThemeCatalog.decode(
+            catalog([theme("s", sha: "{small_digest}", bytes: {len(small)})]), reservedIDs: [])[0]
+        precondition(!EagleRemoteCardThemeCatalog.isExpectedImage(small, for: smallTheme), "pixel size")
+        print("PASS: remote card catalog rules (schema, IDs, host/path, SHA-256, 1200x757)")
+    }}
+}}
+""")
+    binary = temp / "rules"
+    run("swiftc", "-swift-version", "5", "-parse-as-library", "-o", str(binary),
+        str(BOUNDED_DOWNLOAD), str(temp / "Rules.swift"), str(temp / "RulesMain.swift"))
+    run(str(binary))
 
 
 def main() -> None:
@@ -76,26 +168,12 @@ struct EaglePressableStyle: ButtonStyle {
 extension View {
     func eagleSymbolPop<Trigger: Equatable>(_ trigger: Trigger) -> some View { self }
 }
+enum EagleBackdrop { static let storageKey = "backdrop" }
+extension EnvironmentValues {
+    var eagleBackdropShift: CGFloat { 0 }
+}
 extension View {
-    func eagleScreenBackdrop() -> some View { self }
     func eagleBackdropText() -> some View { self }
-}
-final class EagleWalletCardAccess: ObservableObject {
-    static let live = EagleWalletCardAccess()
-    var canMutate = false
-    var providerIdentifier = "darksword"
-    func refreshProbeIfNeeded() {}
-}
-final class EagleHotd0gAccessState: ObservableObject {
-    static let shared = EagleHotd0gAccessState()
-    @Published var generation = UUID()
-}
-struct EagleApplyButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-struct EagleAccessView: View {
-    init(compact: Bool = false, onReady: (() -> Void)? = nil) {}
-    var body: some View { EmptyView() }
 }
 """
         )
@@ -106,7 +184,7 @@ struct EagleAccessView: View {
             "xcrun", "swiftc", "-typecheck", "-swift-version", "5",
             "-default-isolation", "MainActor", "-sdk", sdk,
             "-target", "arm64-apple-ios16.0-simulator",
-            str(ios_stub), str(CATALOG), str(SELECTION), str(GALLERY), str(TIMELINE),
+            str(ios_stub), str(CATALOG), str(SELECTION),
             str(STORE), str(LIKES), str(LIKE_MUTATIONS), str(BOUNDED_DOWNLOAD),
             str(SPINNER), str(GLASS),
         )
@@ -167,7 +245,8 @@ struct EagleWalletCard { let imgpath: String }
         run("swiftc", "-swift-version", "5", "-o", str(binary),
             str(SELECTION), str(host_stub))
         run(str(binary))
-    print("PASS: iOS 16 Card gallery typecheck")
+        check_remote_rules(temp)
+    print("PASS: iOS 16 Card themes typecheck")
 
 
 if __name__ == "__main__":

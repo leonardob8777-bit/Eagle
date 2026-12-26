@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise active-media deletion after verified Aura/Scene replacement."""
+"""Exercise active-media deletion after verified Aura replacement."""
 
 from pathlib import Path
 import subprocess
@@ -10,26 +10,21 @@ from verify_eagle_core_module_build import declaration
 
 
 root = Path(__file__).resolve().parents[1]
-scene_source = (root / app_source_path("classes/EagleSceneAuraExecutor.swift")).read_text()
 view_source = (root / app_source_path("views/new/EagleCustomMediaView.swift")).read_text()
 aura_source = (root / app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultConsumption.swift")).read_text()
 model_source = (root / app_source_path("EagleCore/Media/EagleCustomMediaModels.swift")).read_text()
 island_source = (root / app_source_path("EagleAdapters/Access/EagleIslandGalleryExecutor.swift")).read_text()
 dock_source = (root / app_source_path("EagleAdapters/Access/EagleDockGalleryExecutor.swift")).read_text()
-scene_method = declaration(scene_source, "    private func persistVerified(")
 delete_guard = declaration(view_source, "    private func mustRestoreBeforeDeleting(")
 aura_consume = declaration(aura_source, "    func consume(")
 mark_verified = declaration(model_source, "    static func markVerified(")
 island_clear = declaration(island_source, "    private func clearVerifiedIsland(")
 dock_clear = declaration(dock_source, "    private func clearVerifiedDock(")
 
-assert scene_method.count("EagleCustomMediaActiveIdentity.retireVerifiedReplacement(") == 1
-assert "flags: target.nativeFlag, defaults: defaults" in scene_method
 assert aura_consume.count("EagleCustomMediaActiveIdentity.retireVerifiedReplacement(") == 3
 assert "writeRemoved(readRemoved() | step.flag)\n            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: step.flag)" in aura_consume
 assert "writeNewlyApplied(readNewlyApplied() | islandFlag)\n            EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: islandFlag)" in aura_consume
 assert "writeNewlyApplied(readNewlyApplied() | step.flag)\n        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: step.flag)" in aura_consume
-assert "retireVerifiedReplacement" not in declaration(scene_source, "    private func clearVerifiedBadge(")
 assert mark_verified.index("defaults.set(Int(springBoardPID), forKey: keys.pid)") < mark_verified.index("defaults.set(id.uuidString, forKey: keys.id)")
 assert "EagleCustomMediaActiveIdentity.protectedPID(for: surface, defaults: defaults)" in delete_guard
 for source, clear, method, flag in [
@@ -43,10 +38,6 @@ assert island_source.count("EagleCustomMediaActiveIdentity.retireVerifiedReplace
 dock_persist = dock_source[dock_source.index("    private func persistVerified("):dock_source.index("    private func clearVerifiedDock(")]
 assert dock_persist.count("EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: dockFlag, defaults: defaults)") == 2, "Dock built-in and remote Apply must retire imported media"
 
-scene_method = scene_method.replace("private func persistVerified(", "func persistVerified(", 1)
-scene_method = scene_method.replace("EagleSceneAuraProfile", "FixtureProfile")
-scene_method = scene_method.replace("EagleSceneAuraTarget", "FixtureTarget")
-scene_method = scene_method.replace("UserDefaults.standard", "fixtureDefaults")
 delete_guard = delete_guard.replace("private func mustRestoreBeforeDeleting(", "func mustRestoreBeforeDeleting(", 1)
 delete_guard = delete_guard.replace("UserDefaults.standard", "fixtureDefaults")
 island_clear = island_clear.replace("private func clearVerifiedIsland(", "func clearVerifiedIsland(", 1)
@@ -60,21 +51,6 @@ fixture = '''import Foundation
 @MainActor let fixtureDefaults = UserDefaults(suiteName: fixtureSuiteName)!
 @MainActor var fixturePID: Int32 = 321
 @MainActor func find_process_pid(_ name: UnsafePointer<CChar>) -> Int32 { fixturePID }
-
-enum FixtureTarget {
-    case island, dock
-    var nativeFlag: UInt32 { self == .island ? 1 : (1 << 5) }
-}
-enum FixtureMode: Int { case glow = 1 }
-struct FixtureProfile {
-    let mode: FixtureMode = .glow
-    let red = 12, green = 34, blue = 56
-}
-
-@MainActor final class SceneFixture {
-    let supportedNativeFlags: UInt32 = 1 | (1 << 5)
-''' + scene_method + '''
-}
 
 @MainActor final class MediaDeleteFixture {
     let surface: EagleCustomMediaSurface
@@ -153,9 +129,8 @@ struct FixtureProfile {
         precondition(defaults.object(forKey: "eagle.customMedia.activeDockSpringBoardPID") == nil)
         armBoth()
 
-        // A verified Scene Island replacement releases only the Island asset.
-        SceneFixture().persistVerified(profile: FixtureProfile(), target: .island,
-                                      springBoardPID: 321)
+        // A verified Island replacement releases only the Island asset.
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: 1, defaults: defaults)
         precondition(!islandGate.mustRestoreBeforeDeleting(island))
         precondition(dockGate.mustRestoreBeforeDeleting(dock))
         precondition(defaults.string(forKey: dockGate.activeKey) == dock.id.uuidString)
@@ -168,9 +143,8 @@ struct FixtureProfile {
         precondition(islandGate.mustRestoreBeforeDeleting(island))
         precondition(dockGate.mustRestoreBeforeDeleting(dock))
 
-        // A verified Scene Dock replacement keeps the Island asset protected.
-        SceneFixture().persistVerified(profile: FixtureProfile(), target: .dock,
-                                      springBoardPID: 321)
+        // A verified Dock replacement keeps the Island asset protected.
+        EagleCustomMediaActiveIdentity.retireVerifiedReplacement(flags: 1 << 5, defaults: defaults)
         precondition(islandGate.mustRestoreBeforeDeleting(island))
         precondition(!dockGate.mustRestoreBeforeDeleting(dock))
         precondition(defaults.object(forKey: "eagle.customMedia.activeDockSpringBoardPID") == nil)
@@ -217,7 +191,7 @@ struct FixtureProfile {
                                                     springBoardPID: 456, defaults: defaults)
         precondition(!islandGate.mustRestoreBeforeDeleting(island))
         precondition(islandGate.mustRestoreBeforeDeleting(newAsset))
-        print("PASS: Gallery/Aura/Scene receipts survive uncertain state, retire by verified surface, support legacy and respring")
+        print("PASS: Gallery/Aura receipts survive uncertain state, retire by verified surface, support legacy and respring")
     }
 }
 '''

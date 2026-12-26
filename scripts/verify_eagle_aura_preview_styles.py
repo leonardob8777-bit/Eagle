@@ -54,14 +54,16 @@ def expected_core():
     return PREFIX + source + "\n}\n"
 
 
-REVIEWED_VECTOR_SHA256 = "96497c6cf7516812b3f4ddaf65f5fe591972561f3875177bb09ab6e22ac83c55"
+# Reviewed 23 December 2026: the strokes are fitted to the whole edge, so none is cut where it closes.
+REVIEWED_VECTOR_SHA256 = "a4401b24fd2777eea24936720ba8cdb823102ca866b88c337a424b096d16d577"
 
 def project_vector_renderer(core):
     method = declaration(core, "func signatureCapsule(")
     assert sha256(method.encode()).hexdigest() == REVIEWED_VECTOR_SHA256, "Unreviewed vector drawing change"
     assert "Image(" not in method and "UIImage" not in method
     assert all(value in method for value in ("Capsule()", "StrokeStyle(", "signatureBodyWhite(phase:",
-        "signatureStrokeWhite(phase:", "signatureDashPhase(phase:", "signatureDashPattern", "signatureStrokeWidth"))
+        "signatureStrokeWhite(phase:", "signatureDashPhase(phase:", "signatureDashPattern", "signatureStrokeWidth",
+        "signatureDashPeriod", "* fit"))
     return replace_once(core, method, "")
 
 def verify_texts(view, core):

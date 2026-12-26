@@ -1,30 +1,25 @@
 import SwiftUI
 
-/// Eagle's Telegram button: white, scattered with blue Telegram marks (the modern logo) floating
-/// gently in place, the word "Telegram" large over them, and soft waves leaving its
-/// edge now and then to invite a tap. The action is the screen's own. Appearance only.
+/// Eagle's Telegram button: white, with small black Telegram marks that a breeze carries across it, around
+/// the word "Telegram", and soft waves leaving its edge now and then to invite a tap. The action is the
+/// screen's own. Appearance only.
 struct EagleTelegramButton: View {
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
-    static let blue = Color(red: 34 / 255, green: 158 / 255, blue: 217 / 255)
-    static let lightBlue = Color(red: 42 / 255, green: 171 / 255, blue: 238 / 255)
     private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
     var body: some View {
         Button(action: action) {
             ZStack {
                 Self.shape.fill(.white)
-                EagleTelegramScatter(moving: !reduceMotion)
+                EagleTelegramBreeze(moving: !reduceMotion)
                     .clipShape(Self.shape)
                 Text("Telegram")
                     .font(.system(size: 26, weight: .heavy))
                     .foregroundStyle(.black)
-                    // A soft white edge so the word reads over the marks behind it.
-                    .shadow(color: .white, radius: 1.5)
-                    .shadow(color: .white.opacity(0.8), radius: 4)
             }
             // Narrower than Get started, centred under it.
             .frame(width: 236, height: 54)
@@ -40,19 +35,13 @@ struct EagleTelegramButton: View {
     }
 }
 
-/// The modern Telegram logo: a blue gradient disc with Telegram's own white paper plane.
+/// The Telegram logo in black, with Telegram's own white paper plane.
 struct EagleTelegramMark: View {
     var size: CGFloat
 
     var body: some View {
         ZStack {
-            Circle().fill(
-                LinearGradient(
-                    colors: [EagleTelegramButton.lightBlue, EagleTelegramButton.blue],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            Circle().fill(.black)
             EagleTelegramPlane()
                 .fill(.white)
             EagleTelegramPlane()
@@ -78,48 +67,71 @@ private struct EagleTelegramPlane: Shape {
     }
 }
 
-/// Telegram marks scattered at random sizes and angles (always the same layout), each floating gently
-/// in place (the word sits over them).
-private struct EagleTelegramScatter: View {
+/// Telegram marks that a breeze carries from left to right. It blows harder and softer, lifts and drops them as
+/// they go by, and parts around the word, so that they never cross it.
+struct EagleTelegramBreeze: View {
     let moving: Bool
 
     private struct Mark {
-        let x: CGFloat, y: CGFloat, size: CGFloat, angle: Double, phase: Double
+        /// Where it starts along the way, and how high it flies: from -1, the top, to 1.
+        let start: Double, height: Double
+        let size: Double, phase: Double
     }
 
-    /// A fixed pseudo-random layout, in fractions of the button.
+    /// Always the same: one over the word, one under it, and so on, evenly apart.
     private static let marks: [Mark] = {
-        var seed: UInt64 = 0xEA61E
-        func next() -> Double {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return Double(seed >> 33) / Double(1 << 31)
-        }
-        // One mark per cell of a loose grid, placed at random inside it: the button is covered evenly
-        // without the marks ever lining up.
-        let columns = 9, rows = 3
-        return (0..<(columns * rows)).map { cell in
-            let column = cell % columns, row = cell / columns
-            let x = (Double(column) + 0.15 + next() * 0.7) / Double(columns)
-            let y = (Double(row) + 0.15 + next() * 0.7) / Double(rows)
-            return Mark(x: CGFloat(x), y: CGFloat(y), size: 10 + CGFloat(next()) * 8,
-                        angle: (next() - 0.5) * 60, phase: next() * .pi * 2)
+        let heights = [-0.78, 0.5, -0.22, 0.86, -0.6, 0.2, -0.95, 0.68, -0.4, 0.94, -0.72, 0.34, -0.12, 0.76, -0.88, 0.56]
+        let sizes = [15.0, 12, 11, 14, 10, 13, 12, 10.5, 14.5, 11.5, 12.5, 15, 10, 13.5, 11, 12]
+        return heights.indices.map { index in
+            Mark(start: Double(index) / Double(heights.count), height: heights[index],
+                 size: sizes[index], phase: Double(index) * 2.4)
         }
     }()
 
+    /// Half of the word, with some air around it.
+    private static let word = CGSize(width: 70, height: 19)
+    /// They come in and go out beyond the edges.
+    private static let beyond = 14.0
+
+    /// Where a mark is, for how far along the way it has gone.
+    private static func height(_ mark: Mark, at x: Double, time: Double, in size: CGSize) -> Double {
+        // The same wave goes through all of them, and each one sways a little on its own.
+        let sway = 2.4 * sin(x / 30 - time * 1.3) + 1.2 * sin(time * 1.9 + mark.phase)
+        let free = mark.height * (size.height / 2 - 8) + sway
+        // By the word, those in the middle are pushed over it or under it.
+        let away = (abs(x - size.width / 2) - word.width) / 26
+        let near = 1 - min(max(away, 0), 1)
+        let push = near * near * (3 - 2 * near)
+        let side = mark.height < 0 ? -1.0 : 1.0
+        let around = side * (word.height + 2.5 + abs(mark.height) * 3) + sway * 0.7
+        return size.height / 2 + free + (around - free) * push
+    }
+
+    static func draw(_ canvas: GraphicsContext, _ symbol: GraphicsContext.ResolvedSymbol, size: CGSize, time: Double) {
+        let way = size.width + 2 * beyond
+        // A breeze is never even: it goes from very soft to a gust and back.
+        let blown = 22 * (time + 1.05 * sin(time * 0.55) + 0.3 * sin(time * 1.27))
+        for mark in marks {
+            let gone = mark.start * way + blown + 3 * sin(time * 0.7 + mark.phase)
+            let x = gone - (gone / way).rounded(.down) * way - beyond
+            let y = height(mark, at: x, time: time, in: size)
+            // It leans the way it is going.
+            let climb = height(mark, at: x + 2, time: time, in: size) - height(mark, at: x - 2, time: time, in: size)
+            let lean = atan2(climb, 4) * 0.7 + 0.24 + 0.16 * sin(time * 1.6 + mark.phase)
+            var placed = canvas
+            placed.translateBy(x: x, y: y)
+            placed.rotate(by: .radians(lean))
+            placed.scaleBy(x: mark.size / 22, y: mark.size / 22)
+            placed.draw(symbol, at: .zero)
+        }
+    }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !moving)) { context in
             let time = moving ? context.date.timeIntervalSinceReferenceDate : 0
             Canvas { canvas, size in
-                guard let mark = canvas.resolveSymbol(id: 0) else { return }
-                for item in Self.marks {
-                    let float = CGFloat(sin(time * 0.9 + item.phase)) * 2.5
-                    let center = CGPoint(x: item.x * size.width, y: item.y * size.height + float)
-                    var placed = canvas
-                    placed.translateBy(x: center.x, y: center.y)
-                    placed.rotate(by: .degrees(item.angle + sin(time * 0.6 + item.phase) * 6))
-                    placed.scaleBy(x: item.size / 22, y: item.size / 22)
-                    placed.draw(mark, at: .zero)
-                }
+                guard let symbol = canvas.resolveSymbol(id: 0) else { return }
+                Self.draw(canvas, symbol, size: size, time: time)
             } symbols: {
                 EagleTelegramMark(size: 22).tag(0)
             }
@@ -143,7 +155,7 @@ private struct EagleTelegramWaves: View {
                     let p = min(1, raw / 0.62)
                     let eased = 1 - pow(1 - p, 2.4)
                     RoundedRectangle(cornerRadius: 14 + Self.reach * eased, style: .continuous)
-                        .stroke(EagleTelegramButton.blue.opacity(0.75 * (1 - p)), lineWidth: 1.6 * (1 - p) + 0.4)
+                        .stroke(.primary.opacity(0.24 * (1 - p)), lineWidth: 1.6 * (1 - p) + 0.4)
                         .padding(-Self.reach * eased)
                         .opacity(raw < 0.62 ? 1 : 0)
                 }

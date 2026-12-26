@@ -69,7 +69,7 @@
 | 🖼️ **Island Gallery** | Offers curated Live and Static artwork, Saves, adjustable shadow and precise placement. |
 | 🌈 **Dock Gallery** | Places static and Live artwork behind Dock apps, with Saves, adjustable glow and precise placement. |
 | 🔤 **App Name Color · Advanced** | Applies a page-owned solid color to app names on the current Home Screen page. |
-| 🛡️ **Eagle System** | Adds Guardian checks, Scenes and shareable personalization recipes. |
+| 🛡️ **Eagle System** | Shows what is on the Island and the Dock, and Guardian's recovery points. |
 
 ### New in Eagle 1.0.6
 

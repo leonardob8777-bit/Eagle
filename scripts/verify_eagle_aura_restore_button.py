@@ -43,6 +43,18 @@ def original():
     return declaration(public_file(), MARKER)
 
 
+def visual_original():
+    # Same button, drawn with Eagle's own secondary style and as text only. Actions, enablement, texts,
+    # hints and the order of every state read stay compared with the public original.
+    body = replace_once(original(), """            .font(.caption.weight(.semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+""", """            .labelStyle(.titleOnly)
+            .frame(maxWidth: .infinity)
+""")
+    return replace_once(body, ".buttonStyle(.bordered)", ".buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))")
+
+
 def inline_restore_button(view):
     from verify_eagle_aura_apply_button import inline_apply_button
     view = inline_apply_button(view)
@@ -50,7 +62,7 @@ def inline_restore_button(view):
 
 
 def expected_source():
-    body = original()
+    body = visual_original()
     for before, after, count in [
         (MARKER, "var button: some View", 1),
         ("runAuraOperation(.remove, flags: selectedFlags)", "restore()", 1),
@@ -92,7 +104,8 @@ def main():
         (1, "operationInProgress() || !accessReady()", "!accessReady() || operationInProgress()"),
         (1, "localSafetyBlocked() || remoteSafetyLocked()", "remoteSafetyLocked() || localSafetyBlocked()"),
         (1, "? 0.52 : 1", "? 0.5 : 1"),
-        (1, ".frame(height: 36)", ".frame(height: 48)"),
+        (1, ".labelStyle(.titleOnly)", ".labelStyle(.iconOnly)"),
+        (1, "EagleSecondaryButtonStyle(cornerRadius: 15)", "EagleApplyButtonStyle()"),
         (1, 'systemImage: "arrow.counterclockwise"', 'systemImage: "arrow.clockwise"'),
         (1, 'localizedText("Restore", "Restaurar")', 'localizedText("Apply", "Aplicar")'),
         (1, "restore()\n", "let _ = selectedFlags()\n            restore()\n"),
@@ -111,7 +124,7 @@ def main():
         raise AssertionError("Accepted mutation: " + before)
     print(f"PASS: entire public Restore control, full-screen reversal; {len(mutations)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_restore_button.swift").read_text()
-    for name, body in [("PublicHost", original()), ("OwnedHost", BRIDGE)]:
+    for name, body in [("PublicHost", visual_original()), ("OwnedHost", BRIDGE)]:
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body.replace("private var", "var") + "\n}\n"
     fixture += "\n" + replace_once(source, "import SwiftUI\n", "")
     with tempfile.TemporaryDirectory(prefix="eagle-aura-restore-button-") as temporary:

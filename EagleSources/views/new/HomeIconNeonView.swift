@@ -5,6 +5,7 @@ import Darwin
 private struct HomeIconNeonNotice: Identifiable {
     let id = UUID()
     let message: String
+    var succeeded = false
 }
 
 private enum HomeIconNeonStyle: Int, CaseIterable, Identifiable {
@@ -125,6 +126,9 @@ private enum HomeIconNeonApplyGate {
 
 struct HomeIconNeonView: View {
     var embedded = false
+    /// Aura Studio's own pieces around the embedded editor: its tabs above, its safety note below.
+    var tabs: AnyView?
+    var note: AnyView?
 
     @ObservedObject private var mgr = EagleAccessManager.shared
     private var access: EagleHomeAppearanceAccess { EagleHomeAppearanceAccess(manager: mgr) }
@@ -248,7 +252,8 @@ struct HomeIconNeonView: View {
                 standaloneEditor
             }
         }
-        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "Home Icon Neon", es: "Neón de iconos")) { $0.message }
+        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "Home Icon Neon", es: "Neón de iconos"),
+                     kind: { $0.succeeded ? .success : .error }) { $0.message }
         .overlay {
             if isApplying {
                 ZStack {
@@ -299,77 +304,68 @@ struct HomeIconNeonView: View {
     }
 
     private var compactEditor: some View {
-        VStack(spacing: 12) {
-            compactPreview
-            compactControls
+        ScrollView {
+            VStack(spacing: 12) {
+                tabs
+                compactPreview
+                compactControls
+                if !policyAllowsApply {
+                    // Like the system's own footers: Apply would otherwise stay off without saying why.
+                    channelNote
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                }
+                note
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        // The same bar as Island and Dock. Until Eagle is prepared, Aura Studio shows Prepare there.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if mgr.dsready {
+                EagleApplyBar {
+                    applyButton
+                    removeButton
+                }
+                // Fixed to the screen, like the system's own bars: the largest sizes would cover the editor.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .multilineTextAlignment(.center)
+            }
         }
     }
 
+    /// The same single stage as Island and Dock in Aura Studio.
     private var compactPreview: some View {
-        VStack(spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "app.fill")
-                    .foregroundStyle(selectedDisplayColor)
-                Text(EagleLocalization.text(en: "Home Icon", es: "Icono de inicio"))
-                    .font(.headline)
-                Spacer()
-                Text(selectedStyle.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(selectedDisplayColor)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(selectedDisplayColor.opacity(0.12), in: Capsule())
-            }
-
             ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [
-                            Color(red: 0.035, green: 0.04, blue: 0.065),
-                            Color(red: 0.012, green: 0.014, blue: 0.025),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
+                EagleAuraAmbient(colors: [selectedDisplayColor, selectedDisplayColor])
 
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.88), Color.white.opacity(0.55)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-                    .frame(width: 82, height: 82)
-                    .overlay {
-                        Image(systemName: "app.fill")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(Color.black.opacity(0.72))
+                // The four apps carry the neon as it is applied: beneath each icon or along its edge.
+                HStack(spacing: 22) {
+                    ForEach(EagleStageAppIcon.App.allCases) { app in
+                        EagleStageAppIcon(app: app, size: 60)
+                            .overlay {
+                                if selectedStyle == .outline {
+                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                        .stroke(selectedDisplayColor, lineWidth: selectedIntensity == .subtle ? 2 : 3.5)
+                                        .padding(-3)
+                                }
+                            }
+                            // As one piece: only the icon's outline casts light, not the drawing inside it.
+                            .compositingGroup()
+                            .shadow(
+                                color: selectedDisplayColor.opacity(selectedStyle == .glow ? 0.95 : 0.62),
+                                radius: selectedStyle == .glow ? selectedIntensity.radius * 1.4 : selectedIntensity.radius
+                            )
                     }
-                    .overlay {
-                        if selectedStyle == .outline {
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .stroke(selectedDisplayColor, lineWidth: selectedIntensity == .subtle ? 2 : 3.5)
-                                .padding(-3)
-                        }
-                    }
-                    .shadow(
-                        color: selectedDisplayColor.opacity(selectedStyle == .glow ? 0.95 : 0.62),
-                        radius: selectedStyle == .glow ? selectedIntensity.radius * 1.7 : selectedIntensity.radius
-                    )
+                }
+                .eagleAuraPop("\(selectedPaletteRaw)|\(selectedStyleRaw)|\(selectedIntensityRaw)")
             }
-            .frame(height: 145)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(EagleLocalization.text(
+            .eagleAuraStage(label: EagleLocalization.text(
                 en: "Home icon preview, \(selectedStyle.title), \(selectedPalette.title)",
                 es: "Vista previa del icono, \(selectedStyle.title), \(selectedPalette.title)"
             ))
-        }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
-        }
     }
 
     private var compactControls: some View {
@@ -394,53 +390,34 @@ struct HomeIconNeonView: View {
             }
             .pickerStyle(.segmented)
 
-            Divider()
-
-            HStack {
-                Text(EagleLocalization.text(en: "Color", es: "Color"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
+            HStack(spacing: 0) {
+                ForEach(HomeIconNeonPalette.allCases.filter { $0 != .custom }) { palette in
+                    Button {
+                        selectedPalette = palette
+                    } label: {
+                        EagleColorSwatch(fill: palette.color, selected: selectedPalette == palette)
+                    }
+                    .buttonStyle(EaglePressableStyle(kind: .swatch))
+                    .accessibilityLabel(palette.title)
+                    .accessibilityAddTraits(selectedPalette == palette ? .isSelected : [])
+                }
                 ColorPicker(
                     EagleLocalization.text(en: "Custom color", es: "Color personalizado"),
                     selection: customColorBinding,
                     supportsOpacity: false
                 )
                 .labelsHidden()
+                // The system's well is 28 pt; the colours beside it, 34.
+                .scaleEffect(34.0 / 28)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
-
-            HStack(spacing: 9) {
-                ForEach(HomeIconNeonPalette.allCases.filter { $0 != .custom }) { palette in
-                    Button {
-                        selectedPalette = palette
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(palette.color)
-                                .frame(width: 34, height: 34)
-                                .shadow(color: palette.color.opacity(0.55), radius: 5)
-                            if selectedPalette == palette {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                                    .transition(.eagleCheck)
-                            }
-                        }
-                        .frame(width: 42, height: 42)
-                    }
-                    .buttonStyle(EaglePressableStyle(kind: .swatch))
-                }
-                Spacer(minLength: 0)
-            }
-
-            applyButton
-            removeButton
         }
         .padding(14)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
         }
         .disabled(isApplying)
     }
@@ -702,12 +679,8 @@ struct HomeIconNeonView: View {
         Button {
             run(intensity: selectedIntensity.rawValue)
         } label: {
-            Label(
-                EagleLocalization.text(en: "Apply to Current Page", es: "Aplicar a la página actual"),
-                systemImage: "sparkles.rectangle.stack.fill"
-            )
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            Text(EagleLocalization.text(en: "Apply to Current Page", es: "Aplicar a la página actual"))
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
         .disabled(
@@ -720,15 +693,18 @@ struct HomeIconNeonView: View {
         Button(role: .destructive) {
             run(intensity: 0)
         } label: {
-            Label(
-                EagleLocalization.text(en: "Remove from Current Page", es: "Quitar de la página actual"),
-                systemImage: "arrow.uturn.backward.circle.fill"
-            )
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            Text(EagleLocalization.text(en: "Remove from Current Page", es: "Quitar de la página actual"))
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
         .disabled(isApplying || !mgr.dsready || mgr.rcSafetyLocked)
+    }
+
+    private var channelNote: Text {
+        Text(EagleLocalization.text(
+            en: "Switch the feature channel to Advanced to apply. Remove remains available for recovery.",
+            es: "Cambia el canal de funciones a Avanzado para aplicar. Quitar sigue disponible para recuperación."
+        ))
     }
 
     private var diagnosticsCard: some View {
@@ -754,12 +730,9 @@ struct HomeIconNeonView: View {
             .foregroundStyle(.secondary)
 
             if !policyAllowsApply {
-                Text(EagleLocalization.text(
-                    en: "Switch the feature channel to Advanced to apply. Remove remains available for recovery.",
-                    es: "Cambia el canal de funciones a Avanzado para aplicar. Quitar sigue disponible para recuperación."
-                ))
-                .font(.caption)
-                .foregroundStyle(.orange)
+                channelNote
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
 
             if let lastResult {
@@ -983,7 +956,7 @@ struct HomeIconNeonView: View {
                             notice = HomeIconNeonNotice(message: EagleLocalization.text(
                                 en: "Removed \(result) tagged icon glow\(result == 1 ? "" : "s") from the current page. \(activePageCount) other page\(activePageCount == 1 ? " remains" : "s remain") recorded. Dock and Island were not changed.",
                                 es: "Se quitaron \(result) brillo\(result == 1 ? "" : "s") etiquetado\(result == 1 ? "" : "s") de la página actual. Quedan \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock e Isla no cambiaron."
-                            ))
+                            ), succeeded: true)
                         } else if result == 0 {
                             cleanupRequired = true
                             notice = HomeIconNeonNotice(message: EagleLocalization.text(
@@ -1007,7 +980,7 @@ struct HomeIconNeonView: View {
                         notice = HomeIconNeonNotice(message: EagleLocalization.text(
                             en: "Applied and verified \(effectName) on \(result) app icon\(result == 1 ? "" : "s") on this Home page. \(activePageCount) page\(activePageCount == 1 ? " is" : "s are") now recorded. Dock, folders, App Library, Island, and Prepare were not changed.",
                             es: "Se aplicó y verificó \(effectName) en \(result) icono\(result == 1 ? "" : "s") de esta página. Ahora hay \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
-                        ))
+                        ), succeeded: true)
                     } else {
                         if result == -9 { cleanupRequired = true }
                         notice = HomeIconNeonNotice(message: message(for: result, removing: false))
@@ -1054,5 +1027,29 @@ struct HomeIconNeonView: View {
                 es: "Neón de iconos devolvió \(result). \(removing ? "No se confirmó la limpieza." : "Nada se marcó como activo.")"
             )
         }
+    }
+}
+
+/// A flat colour of a row that shares the width evenly; the chosen one steps in a little and takes a
+/// ring, like the system's own pickers. Used by the three surfaces of Aura Studio.
+struct EagleColorSwatch<Fill: ShapeStyle>: View {
+    let fill: Fill
+    let selected: Bool
+
+    var body: some View {
+        Circle()
+            .fill(fill)
+            .frame(width: 34, height: 34)
+            .scaleEffect(selected ? 0.82 : 1)
+            .overlay {
+                Circle()
+                    .strokeBorder(Color.primary, lineWidth: 2)
+                    .frame(width: 38, height: 38)
+                    .opacity(selected ? 1 : 0)
+            }
+            // At once: without this, letting go of the button would fade the ring in.
+            .animation(nil, value: selected)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
     }
 }

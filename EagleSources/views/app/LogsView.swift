@@ -94,6 +94,8 @@ struct LogsView: View {
                                 es: "Ocultar separadores del registro"
                             ))
                         }
+                        // A menu's own check mark, not Eagle's switch.
+                        .toggleStyle(.automatic)
                     } label: {
                         Image(systemName: "text.alignleft")
                     }

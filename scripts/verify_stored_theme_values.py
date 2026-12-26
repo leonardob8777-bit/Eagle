@@ -38,8 +38,7 @@ if args.baseline:
     raise SystemExit(0)
 
 helper = (root / app_source_path('classes/EagleStoredThemeValues.swift')).read_text()
-for file in [ISLAND_EXECUTOR, DOCK_EXECUTOR, app_source_path('views/new/AuraStudioView.swift'),
-             app_source_path('classes/EagleSceneAuraExecutor.swift')]:
+for file in [ISLAND_EXECUTOR, DOCK_EXECUTOR, app_source_path('views/new/AuraStudioView.swift')]:
     source = (root / file).read_text()
     assert 'UInt32(max(' not in source, file
     assert 'EagleStoredThemeValues.flags(' in source, file

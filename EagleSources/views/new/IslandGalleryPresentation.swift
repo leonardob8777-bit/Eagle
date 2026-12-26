@@ -44,23 +44,29 @@ struct IslandGalleryView: View {
     @AppStorage("eagle.islandGallery.selectedArtworkID") private var selectedID = ""
     @AppStorage("eagle.islandGallery.favoriteIDs") private var favoritesJSON = "[]"
     @ObservedObject private var likes = EagleLikes.shared
-    @AppStorage("eagle.islandGallery.shadowIntensity") private var shadowIntensity = 0.72
+    @AppStorage("eagle.islandGallery.shadowIntensity") private var shadowIntensity = 0.0
     @AppStorage("eagle.islandGallery.positionX") private var positionX = 0.0
     @AppStorage("eagle.islandGallery.positionY") private var positionY = 0.0
     @AppStorage("eagle.auraStudio.activeFlags") private var activeFlagsRaw = 0
     @AppStorage("eagle.auraStudio.activeSpringBoardPID") private var activeSpringBoardPID = 0
     @AppStorage("eagle.auraStudio.activeIslandMode") private var activeIslandModeRaw = 0
     @AppStorage("eagle.islandGallery.activeLiveID") private var activeLiveID = "singularity-live"
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicType
-    @State private var liveThemes: [IslandLiveTheme] = []
+    @State private var liveThemes: [IslandLiveTheme] = EagleGalleryWarmUp.island
     @State private var loading = false
     @State private var catalogStatus: EagleIslandGalleryLoadStatus = .idle
     // No "All" chip: the gallery opens on Static, or on Live when the chosen style is live.
     @State private var filter: IslandGalleryFilter = .still
-    @State private var filterChosenByUser = false
+    /// Whether it is already on the theme it opens with. Until then there is nothing that could change by itself.
+    @State private var opened = false
+    /// With a connection that does not answer, Eagle's own styles do not wait any longer.
+    @State private var waitedEnough = false
     @State private var search = ""
-    @State private var motionPaused = false
+    @State private var searching = false
+    @FocusState private var typing: Bool
+    /// The one colour the wall is narrowed to.
+    @State private var color: EagleGalleryColor?
+    @State private var adjusting = false
     @State private var applying = false
     @State private var showAccess = false
     @State private var showCustomMedia = false
@@ -148,94 +154,142 @@ struct IslandGalleryView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    filterPicker
-                    if let item = selected {
-                        featuredPresentation(item)
-                            .id("island-featured")
-                    }
-                    collectionSection(proxy: proxy)
-                    if catalogStatus == .cached || catalogStatus == .failed { catalogRetry }
-                    if loading {
-                        HStack(spacing: 8) {
-                            EagleRainbowSpinner(size: 16)
-                            Text(EagleLocalization.text(en: "Loading collection…", es: "Cargando colección…"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    if let active = activeArtwork {
-                        activeStyleSummary(active)
-                    } else if hasRetiredIslandStyle {
-                        retiredStyleRestoration
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            actionBar
-            }
-            .eagleScreenBackdrop()
-            .navigationTitle(EagleLocalization.text(en: "Island Gallery", es: "Galería Island"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showCustomMedia = true } label: {
-                        Image(systemName: "photo.on.rectangle.angled")
-                    }
-                    .accessibilityLabel(EagleLocalization.text(en: "Your Island media", es: "Tus archivos de Island"))
-                    .accessibilityIdentifier("eagle-island-custom-media")
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { Task { await loadCatalog(force: true) } } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .disabled(loading || applying)
-                    .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
+        // Asked for once here: every tile would sort the whole collection again.
+        let visible = opened ? visibleArtworks : []
+        let chosen = opened ? selected : nil
+        let active = activeArtwork
+        let hotID = hotArtworkID
+        let colors = Set(visible.map(\.color))
+        EagleGalleryLayout(typing: typing) {
+            if let chosen {
+                stage(chosen, active: chosen.id == active?.id)
+            } else if !opened {
+                EagleGalleryNotice(
+                    message: EagleLocalization.text(en: "Loading collection…", es: "Cargando colección…"), busy: true
+                )
+            } else {
+                EagleGalleryNotice(
+                    message: emptyMessage,
+                    actionTitle: EagleLocalization.text(en: "Explore all", es: "Explorar todo")
+                ) {
+                    search = ""
+                    searching = false
+                    selectFilter(.still)
                 }
             }
-            .sheet(isPresented: $showAccess) { accessSheet }
-            .sheet(isPresented: $showCustomMedia) {
-                NavigationStack { EagleCustomMediaView(surface: .island) }
+        } filters: {
+            EagleGalleryLibraryBar(
+                categories: { filterPicker },
+                color: $color,
+                colors: colors,
+                search: $search,
+                searching: $searching,
+                typing: $typing,
+                disabled: applying,
+                accessibilityPrefix: "island"
+            )
+        } wall: {
+            if let active, active.id != chosen?.id {
+                EagleGalleryActiveRow(status: onYourIsland, title: active.title, disabled: applying) { restore() }
+            } else if hasRetiredIslandStyle {
+                EagleGalleryActiveRow(status: onYourIsland, title: EagleLocalization.text(
+                    en: "A previous Island style is active",
+                    es: "Hay un estilo anterior activo en Island"
+                ), disabled: applying) { restore() }
             }
-            .task { await loadCatalog() }
-            .task { await EagleLikes.shared.refresh(.island, favorites: favorites) }
-            .onAppear {
-                restoreSelection()
-                chooseInitialFilterForSelectedArtwork()
+            wall(visible.filter { color == nil || $0.color == color }, chosenID: chosen?.id, hotID: hotID)
+            if catalogStatus == .cached || catalogStatus == .failed { catalogRetry }
+            if loading, opened, liveThemes.isEmpty {
+                HStack(spacing: 8) {
+                    EagleRainbowSpinner(size: 16)
+                    Text(EagleLocalization.text(en: "Loading collection…", es: "Cargando colección…"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .onChange(of: search) { _ in synchronizeSelection() }
-            .onChange(of: favoritesJSON) { _ in synchronizeSelection() }
+        }
+        // Apply stays fixed at the bottom, in reach of the thumb, and the wall goes on behind it.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !typing { actionBar }
+        }
+        .eagleScreenBackdrop()
+        .navigationTitle(EagleLocalization.text(en: "Island Gallery", es: "Galería Island"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { showCustomMedia = true } label: {
+                    Image(systemName: "photo.on.rectangle.angled")
+                }
+                .accessibilityLabel(EagleLocalization.text(en: "Your Island media", es: "Tus archivos de Island"))
+                .accessibilityIdentifier("eagle-island-custom-media")
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { Task { await loadCatalog(force: true) } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(loading || applying)
+                .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
+            }
+        }
+        .sheet(isPresented: $showAccess) { accessSheet }
+        .sheet(isPresented: $showCustomMedia) {
+            NavigationStack { EagleCustomMediaView(surface: .island) }
+        }
+        .task { await loadCatalog() }
+        .task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if !Task.isCancelled { waitedEnough = true }
+        }
+        .task { await EagleLikes.shared.refresh(.island, favorites: favorites) }
+        .onAppear {
+            restoreSelection()
+            openOnMostLiked()
+        }
+        .modifier(EagleGalleryOrder(kind: .island, hasThemes: hasThemes))
+        .onChange(of: canOpen) { _ in openOnMostLiked() }
+        .onChange(of: search) { _ in synchronizeSelection() }
+        .onChange(of: favoritesJSON) { _ in synchronizeSelection() }
+        // A colour with nothing left in this category would leave the wall empty.
+        .onChange(of: colors) { left in
+            if let color, !left.contains(color) { self.color = nil }
         }
     }
 
     private var filterPicker: some View {
         GalleryFilterBar(
             items: [IslandGalleryFilter.still, .live, .favorites].map {
-                GalleryFilterItem(id: $0.rawValue, title: $0.title, icon: $0.icon)
+                GalleryFilterItem(id: $0.rawValue, title: $0.title)
             },
             selectedID: filter.rawValue,
             disabled: applying,
             accessibilityPrefix: "island"
         ) { id in
             guard let option = IslandGalleryFilter(rawValue: id) else { return }
-            filterChosenByUser = true
             selectFilter(option)
         }
     }
 
-    private func featuredPresentation(_ item: IslandGalleryArtwork) -> some View {
-        VStack(spacing: 16) {
+    private var emptyMessage: String {
+        filter == .favorites && search.isEmpty
+            ? EagleLocalization.text(en: "No favorites yet", es: "Sin favoritos")
+            : EagleLocalization.text(en: "No matching styles.", es: "No encontramos ese estilo.")
+    }
+
+    private var onYourIsland: String { EagleLocalization.text(en: "On your Island", es: "En tu isla") }
+
+    /// Nothing moves behind a sheet.
+    private var covered: Bool { showCustomMedia || showAccess }
+
+    private func stage(_ item: IslandGalleryArtwork, active: Bool) -> some View {
+        EagleGalleryStage(
+            title: item.title,
+            status: active ? onYourIsland : nil,
+            exclusive: EagleExclusive.includes(item.id),
+            adjusting: $adjusting
+        ) {
             IslandGalleryStage(
                 artwork: item,
-                playing: !applying && !motionPaused && !reduceMotion,
-                active: isActive(item),
+                playing: !applying && !covered,
                 shadowIntensity: shadowIntensity,
                 position: GalleryPosition(x: positionX, y: positionY)
             )
@@ -244,236 +298,89 @@ struct IslandGalleryView: View {
                     guard abs(gesture.translation.width) > abs(gesture.translation.height) else { return }
                     animatedStep(gesture.translation.width < 0 ? 1 : -1)
                 })
-            HStack(spacing: 8) {
-                Text(item.title)
-                    .font(.title3.bold())
-                    .lineLimit(2)
-                if item.id == hotArtworkID {
-                    EagleHotBadge()
-                }
-                Spacer(minLength: 6)
-                if item.isLive {
-                    Button { motionPaused.toggle() } label: {
-                        Image(systemName: motionPaused || reduceMotion ? "play.fill" : "pause.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(Color.primary.opacity(0.05), in: Circle())
-                    }
-                    .buttonStyle(EaglePressableStyle(kind: .swatch))
-                    .disabled(reduceMotion)
-                    .accessibilityLabel(motionPaused
-                        ? EagleLocalization.text(en: "Play preview", es: "Reproducir vista previa")
-                        : EagleLocalization.text(en: "Pause preview", es: "Pausar vista previa"))
-                }
-                favoriteButton(item)
+                .accessibilityAdjustableAction { animatedStep($0 == .increment ? 1 : -1) }
+        } like: {
+            EagleLikeButton(kind: .island, id: item.id, isLiked: favorites.contains(item.id), onArtwork: false) {
+                toggleFavorite(item)
             }
-            HStack(spacing: 28) {
-                navigationButton("chevron.left", direction: -1)
-                Text(String(format: "%02d", selectionIndex + 1) + " / " + String(format: "%02d", visibleArtworks.count))
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 54)
-                navigationButton("chevron.right", direction: 1)
+            .disabled(applying)
+            .accessibilityIdentifier("island-favorite")
+        } adjustments: {
+            EagleGalleryIntensityRow(title: EagleLocalization.text(en: "Shadow", es: "Sombra"), value: shadowIntensity) {
+                Slider(value: $shadowIntensity, in: 0...1, step: 0.01)
+                    .disabled(applying)
+                    .accessibilityLabel(EagleLocalization.text(
+                        en: "Island shadow intensity",
+                        es: "Intensidad de sombra de Island"
+                    ))
+                    .accessibilityValue(shadowIntensity <= 0.005
+                        ? EagleLocalization.text(en: "No shadow", es: "Sin sombra")
+                        : "\(Int((shadowIntensity * 100).rounded()))%")
             }
-            .frame(maxWidth: .infinity)
-            shadowControl
-            GalleryPositionControl(
-                x: $positionX,
-                y: $positionY,
-                disabled: applying
-            )
+            GalleryPositionControl(x: $positionX, y: $positionY, disabled: applying, compact: true)
         }
     }
 
-    private var shadowControl: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(EagleLocalization.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(shadowIntensity <= 0.005
-                    ? EagleLocalization.text(en: "Off", es: "Sin sombra")
-                    : "\(Int((shadowIntensity * 100).rounded()))%")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            Slider(value: $shadowIntensity, in: 0...1, step: 0.01)
-                .tint(.primary)
-                .disabled(applying)
-                .accessibilityLabel(EagleLocalization.text(
-                    en: "Island shadow intensity",
-                    es: "Intensidad de sombra de Island"
-                ))
-                .accessibilityValue(shadowIntensity <= 0.005
-                    ? EagleLocalization.text(en: "No shadow", es: "Sin sombra")
-                    : "\(Int((shadowIntensity * 100).rounded()))%")
+    @ViewBuilder
+    private func wall(_ items: [IslandGalleryArtwork], chosenID: String?, hotID: String?) -> some View {
+        let liked = favorites
+        // While a name is being typed the stage, which would say it, is not there.
+        if items.isEmpty, typing {
+            Text(emptyMessage)
+                .font(.subheadline.weight(.semibold))
+                .eagleBackdropText()
+                .padding(.vertical, 24)
         }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 260 : 130), spacing: 16)],
+            spacing: 10
+        ) {
+            ForEach(items) { item in
+                tile(item, isChosen: item.id == chosenID, isHot: item.id == hotID, isLiked: liked.contains(item.id))
+            }
+        }
+        .padding(.top, 8)
     }
 
-    private func navigationButton(_ symbol: String, direction: Int) -> some View {
-        Button { animatedStep(direction) } label: {
-            Image(systemName: symbol).font(.system(size: 13, weight: .bold))
-                .frame(width: 44, height: 44)
-                .eagleGlass(.circle, shadow: false)
-        }
-        .buttonStyle(EaglePressableStyle())
-        .disabled(applying || visibleArtworks.count < 2)
-        .accessibilityLabel(direction < 0
-            ? EagleLocalization.text(en: "Previous style", es: "Estilo anterior")
-            : EagleLocalization.text(en: "Next style", es: "Estilo siguiente"))
-        .accessibilityIdentifier(direction < 0 ? "island-previous" : "island-next")
-    }
-
-    private func collectionSection(proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(filter == .favorites
-                    ? EagleLocalization.text(en: "Your collection", es: "Tu colección")
-                    : EagleLocalization.text(en: "Collection", es: "Colección"))
-                    .font(.headline).tracking(-0.4)
-                Spacer(minLength: 8)
-                Text("\(visibleArtworks.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            searchField
-            if visibleArtworks.isEmpty { emptyCollection }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 260 : 145), spacing: 12)],
-                      spacing: 12) {
-                ForEach(visibleArtworks) { item in
-                    collectionTile(item) {
-                        selectForPreview(item)
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                            proxy.scrollTo("island-featured", anchor: .top)
+    /// The Island itself, as wide as its column and moving if it is Live, with its name below. No box.
+    private func tile(_ item: IslandGalleryArtwork, isChosen: Bool, isHot: Bool, isLiked: Bool) -> some View {
+        VStack(spacing: 2) {
+            Button { choose(item) } label: {
+                Color.clear
+                    .aspectRatio(IslandGalleryArtworkImage.pill.width / IslandGalleryArtworkImage.pill.height, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { proxy in
+                            IslandGalleryArtworkImage(artwork: item, pillWidth: proxy.size.width, playing: !applying && !covered)
                         }
                     }
-                }
-            }
-        }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(EagleLocalization.text(en: "Find a style…", es: "Busca un estilo…"), text: $search)
-                .font(.subheadline)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("island-search")
-            if !search.isEmpty {
-                Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        .frame(width: 28, height: 36)
-                }
-                .accessibilityLabel(EagleLocalization.text(en: "Clear search", es: "Borrar búsqueda"))
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 48)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
-        .disabled(applying)
-    }
-
-    private func collectionTile(_ item: IslandGalleryArtwork, action: @escaping () -> Void) -> some View {
-        let isSelected = item.id == selected?.id
-        return VStack(alignment: .leading, spacing: 0) {
-            Button(action: action) {
-                ZStack {
-                    Color(red: 0.045, green: 0.047, blue: 0.06)
-                    RadialGradient(colors: [item.accent.opacity(0.3), .clear], center: .center,
-                                   startRadius: 0, endRadius: 100)
-                    IslandGalleryArtworkImage(artwork: item, animated: false, compact: true)
-                        .aspectRatio(2.4, contentMode: .fit)
-                        .padding(.horizontal, 10)
-                        .shadow(color: item.accent.opacity(0.4), radius: 9)
-                    VStack {
-                        HStack(spacing: 4) {
-                            Image(systemName: item.isLive ? "play.fill" : "sparkle")
-                            Text(item.isLive ? "LIVE" : "STATIC")
-                            Spacer()
-                            if isActive(item) { Image(systemName: "checkmark.seal.fill").foregroundStyle(.mint) }
-                        }
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .tracking(1).foregroundStyle(.white.opacity(0.7))
-                        Spacer()
-                    }
-                    .padding(12)
-                }
-                .frame(height: 107)
-                .clipShape(RoundedRectangle(cornerRadius: 19))
-                .contentShape(Rectangle())
+                    .clipShape(Capsule(style: .continuous))
+                    .eagleGalleryEdge(hot: isHot, exclusive: EagleExclusive.includes(item.id), Capsule(style: .continuous))
+                    .eagleGalleryRing(isChosen, Capsule(style: .continuous))
+                    .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(EaglePressableStyle())
-            .overlay(alignment: .bottomLeading) {
-                if item.id == hotArtworkID {
-                    EagleHotBadge()
-                        .padding(.leading, 10)
-                        .padding(.bottom, 10)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                EagleLikeButton(kind: .island, id: item.id, isLiked: favorites.contains(item.id)) {
-                    toggleFavorite(item)
-                }
-                .disabled(applying)
-                .padding(2)
-            }
             .accessibilityLabel(EagleLocalization.text(en: "Preview \(item.title)", es: "Ver \(item.title)"))
-            .disabled(applying)
-            HStack(spacing: 2) {
-                Button(action: action) {
-                    Text(item.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .buttonStyle(EaglePressableStyle(kind: .card))
-                .disabled(applying)
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 4)
-            .padding(.vertical, 4)
+            .accessibilityValue(isHot ? EagleLocalization.text(en: "Most liked", es: "El más gustado") : "")
+            EagleGalleryCaption(
+                title: item.title, kind: .island, id: item.id, isLiked: isLiked, isHot: isHot,
+                choose: { choose(item) },
+                toggleLike: { toggleFavorite(item) }
+            )
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19))
-        .overlay {
-            RoundedRectangle(cornerRadius: 19)
-                .strokeBorder(isSelected ? item.accent.opacity(0.9) : Color.primary.opacity(0.065), lineWidth: isSelected ? 1.5 : 1)
-                .animation(.easeInOut(duration: 0.22), value: isSelected)
-        }
+        .disabled(applying)
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityIdentifier("island-tile-\(item.id)")
     }
 
-    private var emptyCollection: some View {
-        VStack(spacing: 14) {
-            Image(systemName: filter == .favorites ? "heart" : "sparkle.magnifyingglass")
-                .font(.system(size: 32, weight: .light)).foregroundStyle(.secondary)
-            Text(filter == .favorites && search.isEmpty
-                ? EagleLocalization.text(en: "No favorites yet", es: "Sin favoritos")
-                : EagleLocalization.text(en: "No matching styles.", es: "No encontramos ese estilo."))
-                .font(.headline)
-            Button(EagleLocalization.text(en: "Explore all", es: "Explorar todo")) {
-                search = ""
-                selectFilter(.still)
-            }
-            .buttonStyle(.bordered)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
-        .padding(.horizontal, 18)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+    private func choose(_ item: IslandGalleryArtwork) {
+        guard !applying else { return }
+        typing = false
+        selectForPreview(item)
     }
 
     private var catalogRetry: some View {
         HStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
             Text(catalogStatus == .cached
                 ? EagleLocalization.text(
                     en: "The Live collection couldn't be refreshed. Showing previously loaded themes.",
@@ -486,57 +393,12 @@ struct IslandGalleryView: View {
                 .font(.caption.weight(.semibold)).disabled(loading || applying)
         }
         .padding(14)
-        .background(Color.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func activeStyleSummary(_ item: IslandGalleryArtwork) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill").foregroundStyle(.mint)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(EagleLocalization.text(en: "ON YOUR ISLAND", es: "EN TU ISLAND"))
-                    .font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(.secondary)
-                Text(item.title).font(.subheadline.weight(.semibold))
-            }
-            Spacer()
-            Button(role: .destructive) { restore() } label: {
-                Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
-            }
-            .disabled(applying)
-            .accessibilityLabel(EagleLocalization.text(en: "Restore original Island", es: "Restaurar Island original"))
-        }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
-    }
-
-    private var retiredStyleRestoration: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill")
-                .foregroundStyle(.secondary)
-            Text(EagleLocalization.text(
-                en: "A previous Island style is active",
-                es: "Hay un estilo anterior activo en Island"
-            ))
-            .font(.subheadline.weight(.semibold))
-            Spacer()
-            Button(role: .destructive) { restore() } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .frame(width: 44, height: 44)
-            }
-            .disabled(applying)
-            .accessibilityLabel(EagleLocalization.text(
-                en: "Restore original Island",
-                es: "Restaurar Island original"
-            ))
-        }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
     }
 
     @ViewBuilder private var actionBar: some View {
-        if let item = selected {
+        if opened, let item = selected {
             HStack(spacing: 10) {
                 Button {
                     if !manager.dsready { showAccess = true }
@@ -544,13 +406,6 @@ struct IslandGalleryView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
-                        else {
-                            Image(systemName: !systemEffectsSupported
-                                ? "eye"
-                                : (!manager.dsready
-                                    ? "lock.shield.fill"
-                                    : (isActive(item) ? "arrow.clockwise" : "arrow.down.circle.fill")))
-                        }
                         Text(!systemEffectsSupported
                             ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
                             : (!manager.dsready
@@ -572,18 +427,17 @@ struct IslandGalleryView: View {
 
                 if isActive(item) && manager.dsready {
                     Button(role: .destructive) { restore() } label: {
-                        Image(systemName: "trash.fill")
-                            .font(.headline)
-                            .frame(width: 48, height: 48)
+                        Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
+                            .foregroundStyle(.red)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.red)
+                    .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
                     .accessibilityLabel(EagleLocalization.text(en: "Remove Island theme", es: "Quitar tema de Island"))
                     .accessibilityIdentifier("island-remove")
                 }
             }
             .disabled(applying)
             .eagleActionBar()
+            .environment(\.eagleActionBarFade, 74)
         }
     }
 
@@ -600,14 +454,6 @@ struct IslandGalleryView: View {
                 }
             }
         }
-    }
-
-    private func favoriteButton(_ item: IslandGalleryArtwork) -> some View {
-        EagleLikeButton(kind: .island, id: item.id, isLiked: favorites.contains(item.id), onArtwork: false) {
-            toggleFavorite(item)
-        }
-        .disabled(applying)
-        .accessibilityIdentifier("island-favorite")
     }
 
     private func toggleFavorite(_ item: IslandGalleryArtwork) {
@@ -659,35 +505,49 @@ struct IslandGalleryView: View {
         )
     }
 
-    /// A saved remote Live theme may appear only after the catalog arrives. Align
-    /// its category before selection synchronization can replace its saved ID.
-    private func chooseInitialFilterForSelectedArtwork() {
-        guard !filterChosenByUser,
-              let chosen = artworks.first(where: { $0.id == selectedID }) else { return }
-        filter = chosen.isLive ? .live : .still
+    /// Its themes are here, or it is known that they will not come and it opens with Eagle's own.
+    private var hasThemes: Bool { !liveThemes.isEmpty || catalogStatus == .failed || waitedEnough }
+
+    /// Its themes and their order are here.
+    private var canOpen: Bool { likes.isSettled(.island) && hasThemes }
+
+    /// It always opens on the most liked of all, in the category it belongs to. From there on only the person
+    /// changes it.
+    private func openOnMostLiked() {
+        guard canOpen, !opened,
+              let first = likes.sortedByLikes(artworks, .island, id: \.id).first else { return }
+        filter = first.isLive ? .live : .still
+        selectedID = first.id
+        selectedRaw = first.style.rawValue
+        opened = true
     }
 
     private func step(_ delta: Int) {
         selectionController.step(delta)
     }
 
+    /// Previous or next on the stage, within the colour the wall is showing.
     private func animatedStep(_ delta: Int) {
-        step(delta)
+        guard let color else { return step(delta) }
+        let shown = visibleArtworks.filter { $0.color == color }
+        guard !shown.isEmpty else { return }
+        let next = shown.firstIndex { $0.id == selected?.id }.map { ($0 + delta + shown.count) % shown.count } ?? 0
+        select(shown[next])
     }
 
     private func loadCatalog(force: Bool = false) async {
+        // The one of a visit that was left half way goes on: its themes are for this one.
+        while loading, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+        if liveThemes.isEmpty { liveThemes = await EagleGalleryWarmUp.savedIsland() }
         await EagleIslandGalleryLoadFlow.load(
             force: force,
             readLoading: { loading },
             writeLoading: { loading = $0 },
             hasCurrentThemes: { !liveThemes.isEmpty },
-            fetch: { try await IslandLiveMedia.loadCatalog(force: $0) },
+            fetch: { try await EagleGalleryWarmUp.loadIsland(force: $0) },
             writeThemes: { liveThemes = $0 },
             writeStatus: { catalogStatus = $0 },
-            restoreSelection: {
-                restoreSelection()
-                chooseInitialFilterForSelectedArtwork()
-            },
+            restoreSelection: { restoreSelection() },
             synchronizeSelection: { synchronizeSelection() }
         )
     }
@@ -717,94 +577,99 @@ struct IslandGalleryView: View {
     }
 }
 
-/// Exactly one featured animation. Collection tiles request only PNG posters.
-private struct IslandGalleryArtworkImage: View {
-    let artwork: IslandGalleryArtwork
-    let animated: Bool
-    var compact = false
-    var presentationMotion = false
-    var body: some View {
-        Group {
-            if artwork.isRemote {
-                EagleGalleryMediaPreview(url: animated ? artwork.motionURL : artwork.posterURL,
-                                       animated: animated, contentMode: compact ? .fill : .fit,
-                                       showsRetry: !compact, compactPlaceholder: compact, background: .clear,
-                                       presentationMotion: presentationMotion && !animated)
-            } else {
-                if compact {
-                    Image(artwork.style.assetName)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
-                        .eagleGalleryPresentationMotion(active: presentationMotion)
-                } else {
-                    Image(artwork.style.assetName)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .eagleGalleryPresentationMotion(active: presentationMotion)
-                }
-            }
-        }
-        .accessibilityHidden(compact)
+private extension IslandGalleryArtwork {
+    /// The picture both the stage and the wall draw: a Live style's is its animation.
+    var artURL: URL? { isLive ? motionURL : posterURL }
+    var artAsset: String? { isRemote ? nil : style.assetName }
+    var color: EagleGalleryColor {
+        let rgb = liveTheme?.rgb ?? style.rgb
+        return EagleGalleryColor(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 }
 
+/// An artwork measured by its pill, which is what sits on the Island. Whatever comes out of the pill in the
+/// artwork comes out of this view too.
+struct IslandGalleryArtworkImage: View {
+    /// Where the pill is inside every 1200 × 500 artwork, in its own pixels.
+    static let pill = CGRect(x: 142, y: 122, width: 920, height: 298)
+
+    let artwork: IslandGalleryArtwork
+    let pillWidth: CGFloat
+    let playing: Bool
+    var showsRetry = false
+    var onFrame: ((CGImage?, Bool) -> Void)? = nil
+    var onFailed: ((Bool) -> Void)? = nil
+
+    var body: some View {
+        let scale = pillWidth / Self.pill.width
+        let pill = CGSize(width: pillWidth, height: Self.pill.height * scale)
+        let shift = CGSize(width: (600 - Self.pill.midX) * scale, height: (250 - Self.pill.midY) * scale)
+        EagleGalleryArt(
+            url: artwork.artURL, quick: artwork.isLive ? nil : artwork.motionURL, asset: artwork.artAsset,
+            pixels: Int((1200 * scale * UIScreen.main.scale).rounded(.up)),
+            playing: playing, showsRetry: showsRetry, onFrame: onFrame, onFailed: onFailed
+        ) {
+            EagleGalleryPlaceholder(accent: artwork.accent)
+                .clipShape(Capsule(style: .continuous))
+                .frame(width: pill.width, height: pill.height)
+                .offset(x: -shift.width, y: -shift.height)
+        }
+        .id(artwork.id)
+        .frame(width: 1200 * scale, height: 500 * scale)
+        .offset(shift)
+        .frame(width: pill.width, height: pill.height)
+        .accessibilityHidden(!showsRetry)
+    }
+}
+
+/// The artwork as it looks on the iPhone: at Aura Studio's size and behind the two openings, which stay
+/// where they are when the artwork is moved.
 private struct IslandGalleryStage: View {
     let artwork: IslandGalleryArtwork
     let playing: Bool
-    let active: Bool
     let shadowIntensity: Double
     let position: GalleryPosition
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var light = EagleGalleryLight()
+    /// The artwork that could not be downloaded.
+    @State private var failedID = ""
+
+    private func shape(in column: CGFloat) -> EagleGalleryLightShape {
+        let pill = IslandGalleryArtworkImage.pill
+        let width = EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: 355).width
+        let size = CGSize(width: width, height: width * pill.height / pill.width)
+        return EagleGalleryLightShape(
+            size: size, corner: size.height / 2, rays: EagleGalleryRay.island,
+            crop: CGRect(x: pill.minX / 1200, y: pill.minY / 500, width: pill.width / 1200, height: pill.height / 500),
+            scale: EagleGalleryLightShape.scale,
+            room: EagleGalleryLightShape.room(for: size, in: column, moved: position.y)
+        )
+    }
 
     var body: some View {
+        let failed = failedID == artwork.id
         GeometryReader { proxy in
-            let islandWidth = EagleIslandArtworkGeometry.stageSize(availableWidth: proxy.size.width).width
-            HStack(spacing: 10) {
-                Text("9:41")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .fixedSize()
-                    .frame(width: 38, alignment: .leading)
-
-                ZStack {
-                    IslandGalleryArtworkImage(
-                        artwork: artwork,
-                        animated: playing && artwork.isLive,
-                        compact: true
-                    )
-                    .id(artwork.id)
-                    .transition(.opacity)
-                }
-                .frame(width: islandWidth, height: 68)
-                // Server previews are 1200×500 with the actual Island inset
-                // inside a transparent canvas. Enlarge only the art, never
-                // the surrounding controls or gallery layout.
-                .scaleEffect(EagleIslandArtworkGeometry.artworkScale)
-                .frame(width: islandWidth, height: 68)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: artwork.id)
-                .shadow(
-                    color: artwork.accent.opacity(0.9 * shadowIntensity),
-                    radius: 17 * shadowIntensity
-                )
-                .offset(x: position.x, y: position.y)
-
-                HStack(spacing: 5) {
-                    Image(systemName: "cellularbars")
-                    Image(systemName: "wifi")
-                    Image(systemName: "battery.100percent")
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .fixedSize()
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            let shape = shape(in: proxy.size.width)
+            IslandGalleryArtworkImage(
+                artwork: artwork, pillWidth: shape.size.width, playing: playing, showsRetry: true,
+                onFrame: { light.show($0, moving: $1, of: artwork.id, on: shape) },
+                onFailed: { failedID = $0 ? artwork.id : "" }
+            )
+            // A little depth, so the artwork stands apart from the light that comes from under it.
+            .shadow(color: .black.opacity(0.55), radius: 9, y: 5)
+            .shadow(
+                color: artwork.accent.opacity(0.9 * shadowIntensity),
+                radius: 17 * shadowIntensity
+            )
+            .background { EagleGalleryAura(light: light, shape: shape) }
+            .offset(x: position.x, y: position.y)
+            .overlay {
+                // They would cover "Try again".
+                if !failed { EagleIslandCutouts(capsule: shape.size) }
             }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 10)
+            .eagleAuraPop(artwork.id, ticks: false)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 112)
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: failed ? .contain : .ignore)
         .accessibilityLabel(artwork.title)
         .accessibilityIdentifier("island-featured-stage")
     }

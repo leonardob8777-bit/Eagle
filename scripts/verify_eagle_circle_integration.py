@@ -32,9 +32,9 @@ def main():
         ]),
         (island, lambda v: island_check(v, read(MODEL)), [
             ("id: item.id, isLiked: favorites.contains(item.id)", "id: item.id, isLiked: true"),
-            (".animation(.easeInOut(duration: 0.22), value: isSelected)", ".animation(.linear, value: isSelected)"),
-            ("                    toggleFavorite(item)", "                    select(item)"),
-            (".disabled(applying || visibleArtworks.count < 2)", ".disabled(false)"),
+            (".eagleGalleryRing(isChosen, Capsule(style: .continuous))", ".eagleGalleryRing(true, Capsule(style: .continuous))"),
+            ("toggleLike: { toggleFavorite(item) }", "toggleLike: { select(item) }"),
+            (".disabled(applying)", ".disabled(false)"),
             (".eagleActionBar()", ".padding()"),
         ]),
         (aura, lambda v: aura_check(v, read(CORE)), [

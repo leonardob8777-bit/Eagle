@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct LaboratoryToolsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @EnvironmentObject var mgr: EagleAccessManager
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
@@ -35,52 +36,32 @@ struct LaboratoryToolsView: View {
         return Text(LocalizedStringKey(String(format: format, EagleLinks.telegram.absoluteString)))
     }
 
-    private var laboratoryIntro: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                SettingsIcon(systemImage: "testtube.2", size: 42)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(EagleLocalization.text(en: "System laboratory", es: "Laboratorio del sistema"))
-                        .font(.headline)
-                    Text("Kernelcache · Offsets · RemoteCall")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 8) {
-                laboratoryStatus(EagleLocalization.text(en: "Access", es: "Acceso"), ready: mgr.dsready)
-                laboratoryStatus("Offsets", ready: mgr.hasOffsets)
-            }
+    /// What the tools need, and whether it is there.
+    private var laboratoryStatus: some View {
+        HStack(spacing: 0) {
+            status(EagleLocalization.text(en: "Access", es: "Acceso"), ready: mgr.dsready)
+            Divider()
+                .padding(.vertical, 4)
+                .padding(.trailing, 18)
+            status("Offsets", ready: mgr.hasOffsets)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func laboratoryStatus(_ title: String, ready: Bool) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(ready ? Color.green : Color.secondary.opacity(0.4))
-                .frame(width: 7, height: 7)
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ready ? Color.primary : Color.secondary)
-            Text(ready
-                 ? EagleLocalization.text(en: "Ready", es: "Listo")
-                 : EagleLocalization.text(en: "Not ready", es: "Sin preparar"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(Color.primary.opacity(0.06), in: Capsule())
+    private func status(_ title: String, ready: Bool) -> some View {
+        EagleStatusCell(
+            title: title,
+            value: ready
+                ? EagleLocalization.text(en: "Ready", es: "Listo")
+                : EagleLocalization.text(en: "Not ready", es: "Sin preparar"),
+            color: ready ? .green : .secondary.opacity(0.5)
+        )
     }
 
     var body: some View {
         NavigationStack {
             List {
                 laboratorySections
+                    .listRowBackground(Color.eagleSettingsCard(opaque: reduceTransparency))
             }
             .eagleSettingsList(title: EagleLocalization.text(en: "Laboratory Tools", es: "Herramientas de Laboratorio"), dismiss: dismiss)
             .fileImporter(isPresented: $showkcacheimport, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
@@ -168,25 +149,18 @@ struct LaboratoryToolsView: View {
 
     @ViewBuilder
     private var laboratorySections: some View {
-        Section {
-            laboratoryIntro
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-        }
-
         if !advancedToolsAllowed {
             Section {
-                Label(
-                    EagleLocalization.text(
-                        en: "Choose the Laboratory channel on Customize to use these tools.",
-                        es: "Elige el canal Laboratorio en Personalizar para usar estas herramientas."
-                    ),
-                    systemImage: "lock.fill"
-                )
+                laboratoryStatus
+                Text(EagleLocalization.text(
+                    en: "Choose the Laboratory channel on Customize to use these tools.",
+                    es: "Elige el canal Laboratorio en Personalizar para usar estas herramientas."
+                ))
                 .foregroundStyle(.secondary)
             }
         } else {
             Section {
+                laboratoryStatus
                 Picker(
                     EagleLocalization.text(en: "Access method", es: "Método de acceso"),
                     selection: $selectedMethod
@@ -202,11 +176,9 @@ struct LaboratoryToolsView: View {
                     EaglePreferenceMigration.persistAccessMethod(newValue.rawValue)
                 }
 
-                NavigationLink(destination: OffsetManagementView()) {
-                    SettingsRowLabel(EagleLocalization.text(en: "Modify offsets", es: "Modificar offsets"), systemImage: "list.number")
+                EagleEnterLink(destination: OffsetManagementView()) {
+                    SettingsRowLabel(EagleLocalization.text(en: "Modify offsets", es: "Modificar offsets"))
                 }
-            } header: {
-                Text(EagleLocalization.text(en: "Access", es: "Acceso"))
             }
 
             Section {
@@ -254,8 +226,7 @@ struct LaboratoryToolsView: View {
                             SettingsRowLabel(
                                 dlingkcache
                                     ? EagleLocalization.text(en: "Fetching kernelcache…", es: "Obteniendo kernelcache…")
-                                    : EagleLocalization.text(en: "Fetch kernelcache", es: "Obtener kernelcache"),
-                                systemImage: "arrow.down.circle.fill"
+                                    : EagleLocalization.text(en: "Fetch kernelcache", es: "Obtener kernelcache")
                             )
                             Spacer()
                             if dlingkcache { ProgressView() }
@@ -271,8 +242,7 @@ struct LaboratoryToolsView: View {
                             SettingsRowLabel(
                                 importingkcache
                                     ? EagleLocalization.text(en: "Importing kernelcache…", es: "Importando kernelcache…")
-                                    : EagleLocalization.text(en: "Import kernelcache", es: "Importar kernelcache"),
-                                systemImage: "square.and.arrow.down.fill"
+                                    : EagleLocalization.text(en: "Import kernelcache", es: "Importar kernelcache")
                             )
                             Spacer()
                             if importingkcache { ProgressView() }
@@ -283,8 +253,9 @@ struct LaboratoryToolsView: View {
                     DisclosureGroup(isExpanded: $showkcachetips) {
                         kernelcacheSteps
                     } label: {
-                        SettingsRowLabel(EagleLocalization.text(en: "How to get a kernelcache", es: "Cómo obtener un kernelcache"), systemImage: "questionmark.circle.fill")
+                        SettingsRowLabel(EagleLocalization.text(en: "How to get a kernelcache", es: "Cómo obtener un kernelcache"))
                     }
+                    .disclosureGroupStyle(EagleDisclosureStyle())
                 }
                 Button(role: .destructive) {
                     Alertinator.shared.alert(
@@ -297,11 +268,9 @@ struct LaboratoryToolsView: View {
                         action: { clearKcacheData() }
                     )
                 } label: {
-                    SettingsRowLabel(EagleLocalization.text(en: "Remove kernelcache", es: "Quitar kernelcache"), systemImage: "trash.fill")
+                    SettingsRowLabel(EagleLocalization.text(en: "Remove kernelcache", es: "Quitar kernelcache"))
                 }
                 .disabled(dlingkcache || importingkcache)
-            } header: {
-                Text("Kernelcache")
             } footer: {
                 if EagleKernelCachePublication.backupMayExist(at: eagleKernelCachePath() ?? "") {
                     Text(EagleLocalization.text(
@@ -321,7 +290,7 @@ struct LaboratoryToolsView: View {
             #if !DISABLE_REMOTECALL
             Section {
                 Toggle(isOn: $stashKRW) {
-                    SettingsRowLabel(EagleLocalization.text(en: "Stash KRW primitives", es: "Guardar primitivas KRW"), systemImage: "archivebox.fill")
+                    SettingsRowLabel(EagleLocalization.text(en: "Stash KRW primitives", es: "Guardar primitivas KRW"))
                 }
                 .onChange(of: stashKRW) { enabled in
                     if enabled && isIOS16() {
@@ -365,8 +334,7 @@ struct LaboratoryToolsView: View {
                             SettingsRowLabel(
                                 stashingKRWNow
                                     ? EagleLocalization.text(en: "Stashing KRW to launchd…", es: "Guardando KRW en launchd…")
-                                    : EagleLocalization.text(en: "Stash KRW to launchd now", es: "Guardar KRW en launchd ahora"),
-                                systemImage: "tray.and.arrow.down.fill"
+                                    : EagleLocalization.text(en: "Stash KRW to launchd now", es: "Guardar KRW en launchd ahora")
                             )
                             Spacer()
                             if stashingKRWNow { ProgressView() }
@@ -375,8 +343,6 @@ struct LaboratoryToolsView: View {
                     .disabled(!mgr.dsready || mgr.rcrunning || stashingKRWNow)
                 }
 
-            } header: {
-                Text("RemoteCall")
             } footer: {
                 if isIOS16() {
                     Text(EagleLocalization.text(

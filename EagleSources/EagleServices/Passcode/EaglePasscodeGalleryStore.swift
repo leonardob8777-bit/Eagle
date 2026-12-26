@@ -72,7 +72,7 @@ final class EaglePasscodeGalleryStore: ObservableObject {
         let generation = refreshGeneration
         let previous = Dictionary(uniqueKeysWithValues: repos.map { ($0.url, $0.data) })
         repos = repoURLs.map {
-            PasscodeRepoState(url: $0, isLoading: true, error: nil, data: previous[$0] ?? nil)
+            PasscodeRepoState(url: $0, isLoading: true, error: nil, data: (previous[$0] ?? nil) ?? saved($0))
         }
 
         await withTaskGroup(of: (String, Result<PasscodeRepoData, Error>).self) { group in
@@ -125,6 +125,14 @@ final class EaglePasscodeGalleryStore: ObservableObject {
         return dest
     }
 
+    /// The collection as it was the last time, until the server answers. Only Eagle's own is kept.
+    private func saved(_ urlString: String) -> PasscodeRepoData? {
+        guard urlString == defaultPasscodeRepoURL, let url = URL(string: urlString),
+              let file = transport.savedCatalogURL(), let data = try? Data(contentsOf: file),
+              data.count <= 1024 * 1024 else { return nil }
+        return try? EaglePasscodeGalleryCatalog.decode(data, baseURL: url.deletingLastPathComponent())
+    }
+
     private func fetchRepo(_ urlString: String, forceRefresh: Bool = false) async throws -> PasscodeRepoData {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
@@ -132,9 +140,16 @@ final class EaglePasscodeGalleryStore: ObservableObject {
         let (data, response) = try await transport.requestData(req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               data.count <= 1024 * 1024 else { throw URLError(.badServerResponse) }
-        return try EaglePasscodeGalleryCatalog.decode(
+        let repo = try EaglePasscodeGalleryCatalog.decode(
             data,
             baseURL: url.deletingLastPathComponent()
         )
+        if urlString == defaultPasscodeRepoURL, let file = transport.savedCatalogURL() {
+            try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? data.write(to: file, options: .atomic)
+        }
+        return repo
     }
 }

@@ -33,18 +33,28 @@ def verify_guardian_source(root):
     assert "return .failure(error.localizedDescription)" in inspection
     assert declaration(source, "    func statusTitle(") == STATUS_TITLE
     assert "pendingCheckpoint" not in source, "Guardian regained silent pending recovery errors"
-    hero = declaration(source, "    private var systemHero:")
-    assert "guardian.pendingStatus.errorMessage != nil" in hero
-    assert "let fullyChecked = !needsAttention && !checkingPending && !hasDeferred" in hero
-    guardian_hero = declaration(source, "    private func guardianHero(")
+    hub = declaration(source, "struct EagleSystemView: View {")
+    attention = declaration(hub, "    private var needsAttention:")
     for snippet in (
-        "pendingIssue != nil || pendingPresent",
-        'Text(pendingIssue != nil || guardian.lastArchiveIssue != nil ||',
-        "guardian.statusTitle(hasPendingIssue: pendingIssue != nil || pendingPresent)",
-        "Text(pendingIssue ?? guardian.lastArchiveIssue ?? (pendingPresent",
+        "if guardian.lastArchiveIssue != nil || guardian.invalidCheckpointCount > 0 { return true }",
+        "case .checking: return nil",
+        "case .present, .failure: return true",
     ):
-        assert snippet in guardian_hero, "Guardian badge no longer exposes pending read errors: " + snippet
+        assert snippet in attention, "Eagle System no longer exposes recovery problems: " + snippet
+    # Guardian always has its way in, and comes first when a point needs the person.
+    assert "attention ? [.guardian, .now, .pages] : [.now, .pages, .guardian]" in hub
+    assert "if let known = $0 { attention = known }" in hub
+    assert "NavigationLink { EagleGuardianView() }" in declaration(hub, "    private var guardianRow:")
+    assert "if attention { return guardian.statusTitle(hasPendingIssue: true) }" in declaration(
+        hub, "    private var guardianDetail:")
     view = declaration(source, "struct EagleGuardianView: View {")
+    for snippet in (
+        'issueCard(EagleLocalization.text(en: "Action needed", es: "Requiere atención"), issue)',
+        "guardian.refreshPending(retryImport: true)",
+        "if let issue = guardian.lastArchiveIssue",
+        "if guardian.invalidCheckpointCount > 0",
+    ):
+        assert snippet in view, "Recovery no longer exposes read errors: " + snippet
     assert "let pendingIssue = guardian.pendingStatus.errorMessage" in view
     assert "if let issue = pendingIssue" in view
     assert "else if case .present(let reference) = guardian.pendingStatus" in view

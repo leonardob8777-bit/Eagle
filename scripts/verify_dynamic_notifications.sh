@@ -14,9 +14,13 @@ xcrun --sdk iphonesimulator swiftc \
   -target arm64-apple-ios16.0-simulator -parse-as-library \
   "$ROOT/EagleSources/views/new/EagleArrival.swift" \
   "$ROOT/EagleSources/views/new/EagleBackdrop.swift" \
+  "$ROOT/EagleSources/views/new/EagleCracks.swift" \
   "$ROOT/EagleSources/views/new/EagleDynamicNotification.swift" \
   "$ROOT/EagleSources/views/new/EagleNotificationMorph.swift" \
+  "$ROOT/EagleSources/views/new/EagleNumbers.swift" \
   "$ROOT/scripts/NotificationPreview.swift" -o "$APP/NotificationPreview"
+# The eagle, for the visual QA.
+cp -X "$ROOT/EagleSources/other/media.xcassets/EagleBrandMark.imageset/Eagle-Light.png" "$APP/EagleBrandMark.png"
 codesign --force --sign - "$APP"
 xcrun simctl install "$DEVICE" "$APP"
 # Prints PASS after approximately 20 seconds; remains open for visual QA.

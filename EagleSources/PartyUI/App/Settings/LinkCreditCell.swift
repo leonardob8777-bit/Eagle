@@ -39,10 +39,7 @@ public struct LinkCreditCell<Icon: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !url.isEmpty {
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.tertiary)
-                        .imageScale(.small)
+                    EagleEnterArrow()
                 }
             }
         }

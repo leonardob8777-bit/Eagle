@@ -195,93 +195,44 @@ struct EagleSupportSnapshotCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "iphone.and.arrow.forward")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.blue)
-                    .frame(width: 42, height: 42)
-                    .background(
-                        Color.blue.opacity(0.11),
-                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    )
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(EagleLocalization.text(
-                        en: "Support Snapshot",
-                        es: "Resumen de soporte"
-                    ))
-                        .font(.headline)
-                    Text(EagleLocalization.text(
-                        en: "Share app, device, iOS, and compatibility details without attaching logs.",
-                        es: "Comparte la app, el dispositivo, iOS y la compatibilidad sin adjuntar logs."
-                    ))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(EagleLocalization.text(
+                    en: "Support Snapshot",
+                    es: "Resumen de soporte"
+                ))
+                    .fontWeight(.medium)
+                Text(EagleLocalization.text(
+                    en: "Share app, device, iOS, and compatibility details without attaching logs.",
+                    es: "Comparte la app, el dispositivo, iOS y la compatibilidad sin adjuntar logs."
+                ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    ShareLink(item: snapshot) {
-                        Label(
-                            EagleLocalization.text(en: "Share", es: "Compartir"),
-                            systemImage: "square.and.arrow.up"
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    // The contrasting colour on the black/white fill, grey while disabled.
-                    .eagleProminentLabel()
-
-                    copyButton
-                }
-
-                VStack(spacing: 10) {
-                    ShareLink(item: snapshot) {
-                        Label(
-                            EagleLocalization.text(en: "Share", es: "Compartir"),
-                            systemImage: "square.and.arrow.up"
-                        )
+            HStack(spacing: 10) {
+                ShareLink(item: snapshot) {
+                    Text(EagleLocalization.text(en: "Share", es: "Compartir"))
                         .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    // The contrasting colour on the black/white fill, grey while disabled.
-                    .eagleProminentLabel()
-
-                    Button(action: copySnapshot) {
-                        copyLabel
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
                 }
+                .buttonStyle(.borderedProminent)
+                // The contrasting colour on the black/white fill, grey while disabled.
+                .eagleProminentLabel()
+
+                Button(action: copySnapshot) {
+                    Text(copied
+                         ? EagleLocalization.text(en: "Copied", es: "Copiado")
+                         : EagleLocalization.text(en: "Copy", es: "Copiar"))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
+            .controlSize(.large)
+            .buttonBorderShape(.capsule)
             .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.primary.opacity(0.05), lineWidth: 1)
-        }
-    }
-
-    private var copyButton: some View {
-        Button(action: copySnapshot) {
-            copyLabel
-        }
-        .buttonStyle(.bordered)
-    }
-
-    private var copyLabel: some View {
-        Label(
-            copied
-                ? EagleLocalization.text(en: "Copied", es: "Copiado")
-                : EagleLocalization.text(en: "Copy", es: "Copiar"),
-            systemImage: copied ? "checkmark" : "doc.on.doc"
-        )
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func copySnapshot() {

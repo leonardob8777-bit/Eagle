@@ -2,7 +2,6 @@ import Foundation
 
 nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
     case auraStudio
-    case completeStyles
     case eagleSystem
     case wallpapers
     case homeLabelColor
@@ -18,7 +17,6 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .completeStyles: return EagleLocalization.text(en: "Styles", es: "Estilos")
         case .eagleSystem: return "Eagle System"
         case .wallpapers: return EagleLocalization.text(en: "Wallpapers", es: "Fondos")
         case .homeLabelColor:
@@ -31,7 +29,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
         case .dockGallery:
             return EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")
         case .hideSurfaces:
-            return EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")
+            return EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock")
         case .advancedSettings:
             return EagleLocalization.text(en: "Advanced system tools", es: "Herramientas avanzadas")
         case .auraStudio: return "Aura Studio"
@@ -42,10 +40,8 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
         switch self {
         case .hideSurfaces:
             return EagleLocalization.text(en: "System visibility", es: "Visibilidad del sistema")
-        case .completeStyles:
-            return EagleLocalization.text(en: "Complete visual styles", es: "Estilos visuales completos")
         case .eagleSystem:
-            return EagleLocalization.text(en: "Guardian and recovery", es: "Guardian y recuperación")
+            return EagleLocalization.text(en: "What is on now", es: "Lo que tienes puesto")
         case .wallpapers:
             return EagleLocalization.text(en: "Explore or create", es: "Explora o crea")
         case .homeLabelColor:
@@ -76,7 +72,6 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
     private var keywords: String {
         switch self {
         case .hideSurfaces: return "hide dock island ocultar isla fondo background visibility visibilidad"
-        case .completeStyles: return "style styles estilo estilos complete completo visual"
         case .eagleSystem: return "system sistema guardian recovery recuperación"
         case .wallpapers: return "wallpaper wallpapers fondo fondos creator creador gallery galería"
         case .homeLabelColor:
@@ -105,7 +100,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
                 return false
             case .advancedSettings:
                 guard includesAdvancedSettings else { return false }
-            case .auraStudio, .completeStyles, .wallpapers, .homeLabelColor, .cards,
+            case .auraStudio, .wallpapers, .homeLabelColor, .cards,
                  .passcode, .dock, .islandGallery, .dockGallery, .hideSurfaces:
                 break
             }

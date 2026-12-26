@@ -21,16 +21,19 @@ def between(source: str, start: str, end: str) -> str:
     return source[left:right]
 
 
-bar = between(view, ".safeAreaInset(edge: .bottom, spacing: 0)", ".eagleScreenBackdrop()")
-assert "EagleApplyBar(ready: access.isReady)" in bar
-assert "if !selectedKeys.isEmpty" in bar  # Apply may be hidden; Restore stays visible once prepared.
+bar = between(view, "    private func actionBar(", "    private var notice: some View {")
+assert "} bar: {\n            actionBar(for: chosen)" in view
+assert "EagleApplyBar(ready: access.isReady || isunsupported())" in bar
+assert bar.index("if access.isReady {") < bar.index("showRestoreConfirmation = true")
+assert "mode == .create && !selectedKeys.isEmpty" in bar  # Apply may be hidden; Restore stays visible once prepared.
+assert bar.index("} else if applies {") < bar.index("applyTheme()") < bar.index("showRestoreConfirmation = true")
 assert 'en: "Restore saved digit images"' in bar
 assert "showRestoreConfirmation = true" in bar
 assert ".disabled(processing || passcodeThemeManager.isApplying)" in bar
 assert '.accessibilityIdentifier("eagle-passcode-restore-original")' in bar
 assert bar.index("showRestoreConfirmation = true") < bar.index(".accessibilityIdentifier")
 
-dialog = between(view, ".confirmationDialog(", ".sheet(item: $openedStyle)")
+dialog = between(view, ".confirmationDialog(", ".fileImporter(")
 assert 'en: "Restore saved digit images?"' in dialog
 assert "isPresented: $showRestoreConfirmation" in dialog
 assert "titleVisibility: .visible" in dialog
@@ -72,7 +75,7 @@ assert "statusIsError = failed" in status
 assert "EagleNotifications.shared.result(!failed," in status
 assert 'statusMessage = keepVisible || message.contains("\\n") || message.hasSuffix("…") ? message : ""' in status
 assert status.index("EagleNotifications.shared.result(!failed,") < status.index("statusMessage = keepVisible")
-assert "PasscodeStatusBanner(message: statusMessage, isError: statusIsError)" in view
+assert "PasscodeStatusBanner(message: statusMessage, isError: statusIsError) { statusMessage = \"\" }" in view
 assert "showStatus(access.isAlternativeSelected ? EagleLocalization.text(" in restore
 assert "keepVisible: true" in restore
 assert 'hasPrefix("Error")' not in view

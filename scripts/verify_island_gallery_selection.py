@@ -13,9 +13,10 @@ assert "presentationPicker" not in source
 assert "collectionIntro" not in source
 assert "Small Island" not in source
 assert "A preview of the look" not in source
-assert source.count("chooseInitialFilterForSelectedArtwork()") == 3
-assert "restoreSelection()\n                chooseInitialFilterForSelectedArtwork()" in source
-assert "filterChosenByUser = true\n            selectFilter(option)" in source
+# It opens on the most liked, once its themes and their order are here, and only the first time.
+assert source.count("openOnMostLiked()") == 3
+assert ".onChange(of: canOpen) { _ in openOnMostLiked() }" in source
+assert "restoreSelection()\n            openOnMostLiked()" in source
 filter_model = (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGalleryFilter.swift")).read_text()
 assert 'case .still: return "Static"' in filter_model
 
@@ -43,15 +44,20 @@ helpers = "\n".join(declaration(marker) for marker in [
     "private func isActive(",
     "private var selectionIndex:", "private var selectionController:", "private func toggleFavorite(", "private func select(",
     "private func selectFilter(", "private func synchronizeSelection(",
-    "private func restoreSelection(", "private func chooseInitialFilterForSelectedArtwork(", "private func step(",
+    "private func restoreSelection(", "private var hasThemes:", "private var canOpen:", "private func openOnMostLiked(", "private func step(",
 ])
 stub = r'''
 enum EagleLocalization { static func text(en: String, es: String) -> String { es } }
-// Unranked offline fixture; no network or preference writes.
+// Unranked offline fixture unless a check says what is most liked; no network or preference writes.
 struct EagleLikes {
     enum Kind { case island }
     static let shared = Self()
-    func sortedByLikes<T>(_ items: [T], _ kind: Kind, id: (T) -> String) -> [T] { items }
+    var settled = true
+    var most: String?
+    func isSettled(_ kind: Kind) -> Bool { settled }
+    func sortedByLikes<T>(_ items: [T], _ kind: Kind, id: (T) -> String) -> [T] {
+        items.filter { id($0) == most } + items.filter { id($0) != most }
+    }
     func setLiked(_ kind: Kind, _ id: String, liked: Bool) {}
 }
 enum IslandLiveMedia {
@@ -79,7 +85,7 @@ enum EagleSpringBoardEffectIdentity {
     }
 }
 @MainActor final class Harness {
-    let likes = EagleLikes.shared
+    var likes = EagleLikes.shared
     var selectedRaw = IslandGalleryStyle.starlight.rawValue
     var selectedID = ""
     var favoritesJSON = "[]"
@@ -89,7 +95,10 @@ enum EagleSpringBoardEffectIdentity {
     var activeLiveID = "singularity-live"
     var liveThemes: [IslandLiveTheme] = []
     var filter: IslandGalleryFilter = .all
-    var filterChosenByUser = false
+    enum Status { case idle, failed }
+    var catalogStatus = Status.idle
+    var waitedEnough = false
+    var opened = false
     var search = ""
     var applying = false
     var rememberedSelections: [IslandGalleryFilter: String] = [:]
@@ -188,38 +197,44 @@ tests = r'''
         restored.liveThemes = []
         restored.synchronizeSelection()
         assert(restored.selected != nil) // Built-in art remains usable offline.
-        // The UI starts on Static. A saved remote Live ID is not in artworks
-        // until the catalog arrives, so the filter must be chosen before sync.
+        // Nothing is chosen until the themes and their order are here.
         let late = Harness()
         late.filter = .still
         late.selectedID = "blue-flame"
+        late.likes.settled = false
+        late.likes.most = "singularity-live"
         late.restoreSelection()
-        late.chooseInitialFilterForSelectedArtwork()
-        assert(late.filter == .still && late.selectedID == "blue-flame")
-        // A failed offline load leaves the saved ID available for a later retry.
+        late.openOnMostLiked()
+        assert(!late.opened && late.filter == .still && late.selectedID == "blue-flame")
         late.liveThemes = catalog.themes
-        late.restoreSelection()
-        late.chooseInitialFilterForSelectedArtwork()
+        late.openOnMostLiked()
+        assert(!late.opened)
+        // Then it opens on the most liked of all, in its category, whatever was seen the last time.
+        late.likes.settled = true
+        late.openOnMostLiked()
         late.synchronizeSelection()
-        assert(late.filter == .live && late.selectedID == "blue-flame" && late.selected?.id == "blue-flame")
-        let cached = Harness()
-        cached.filter = .still
-        cached.selectedID = "blue-flame"
-        cached.liveThemes = catalog.themes
-        cached.restoreSelection()
-        cached.chooseInitialFilterForSelectedArtwork()
-        cached.synchronizeSelection()
-        assert(cached.filter == .live && cached.selected?.id == "blue-flame")
-        // A deliberate Static tap while loading wins over the late catalog.
-        let manual = Harness()
-        manual.filter = .still
-        manual.selectedID = "blue-flame"
-        manual.filterChosenByUser = true
-        manual.liveThemes = catalog.themes
-        manual.chooseInitialFilterForSelectedArtwork()
-        manual.synchronizeSelection()
-        assert(manual.filter == .still && manual.selectedID != "blue-flame")
-        print("PASS: \(allCount) unique styles; \(liveCount) Live; \(stillCount) static; carousel wraparound; category memory; saved/removable favorites; empty/search states; unique active identity; operation lock; cold-start restoration; offline fallback")
+        assert(late.opened && late.filter == .live && late.selected?.id == "singularity-live")
+        assert(late.selectedRaw == late.selected?.style.rawValue)
+        // From there on it does not move by itself: neither another order nor another catalog changes it.
+        late.likes.most = "blue-flame"
+        late.openOnMostLiked()
+        late.synchronizeSelection()
+        assert(late.selected?.id == "singularity-live")
+        late.selectFilter(.still)
+        late.openOnMostLiked()
+        assert(late.filter == .still)
+        // Without the catalog it opens on Eagle's own styles: when it fails, or when it does not answer.
+        for reason in 0..<2 {
+            let offline = Harness()
+            offline.filter = .still
+            offline.restoreSelection()
+            offline.openOnMostLiked()
+            assert(!offline.opened)
+            if reason == 0 { offline.catalogStatus = .failed } else { offline.waitedEnough = true }
+            offline.openOnMostLiked()
+            assert(offline.opened && offline.filter == .still && offline.selected != nil)
+        }
+        print("PASS: \(allCount) unique styles; \(liveCount) Live; \(stillCount) static; carousel wraparound; category memory; saved/removable favorites; empty/search states; unique active identity; operation lock; opens once on the most liked; offline fallback")
     }
 }
 @main struct SelectionChecks {

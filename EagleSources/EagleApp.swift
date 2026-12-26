@@ -149,7 +149,7 @@ private struct EagleRuntimeRoot: View {
             .environmentObject(mgr)
             .environment(\.eagleDeviceIdentified, mgr.sbxready)
             .environment(\.locale, language.locale)
-            // Every switch in the app keeps its knob visible (see EagleSwitchToggleStyle).
+            // Every switch in the app is Eagle's own (see EagleSwitchToggleStyle).
             .toggleStyle(EagleSwitchToggleStyle())
             .preferredColorScheme(preferredColorScheme)
             // Choosing Light, Dark or System in Settings crossfades the window instead of flipping.
@@ -177,17 +177,15 @@ private struct EagleRuntimeRoot: View {
                         mgr.hasOffsets = cachedOffsets
                     }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    if !showingStableUpdate {
-                        EagleSceneManager.shared.applyPendingShortcutIfNeeded()
-                    }
-                }
             }
             .onChange(of: scenephase, perform: handleScenePhase)
             // Once Eagle is prepared, PosterBoard's UUID is saved: wallpapers can then be added later
             // without preparing again (Coconut's way).
             .onChange(of: mgr.sbxready) { ready in
-                if ready { EaglePosterBoardUUID.discoverAndSave() }
+                guard ready else { return }
+                EaglePosterBoardUUID.discoverAndSave()
+                // The same with the hidden Island, to show it as it is without preparing.
+                EagleHiddenIsland.remember()
             }
             .allowsHitTesting(!showingStableUpdate && !showingLaunchSplash)
             .accessibilityHidden(showingStableUpdate || showingLaunchSplash)
@@ -200,7 +198,6 @@ private struct EagleRuntimeRoot: View {
                         EagleWelcomeInstall.markSeen()
                         showingStableUpdate = false
                         EagleArrival.shared.arrive()
-                        EagleSceneManager.shared.applyPendingShortcutIfNeeded()
                     }, onReveal: {
                         // The app's content lands on the backdrop as the welcome clears.
                         EagleArrival.shared.arrive()
@@ -257,11 +254,6 @@ private struct EagleRuntimeRoot: View {
             globallogger.capture()
             mgr.remoteAppDidBecomeActive()
             EagleLikes.shared.startPresence()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                if !showingStableUpdate {
-                    EagleSceneManager.shared.applyPendingShortcutIfNeeded()
-                }
-            }
 
         @unknown default:
             break

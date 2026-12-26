@@ -38,38 +38,47 @@ nonisolated enum EagleWallpaperRouteNotice {
     }
 }
 
+/// The wallpapers to choose from, one at a time and large. Used by the Wallpapers screen and, with only one of
+/// them, as a passcode style's matching wallpaper.
 struct WallpaperGalleryView: View {
     let matchingWallpaperID: String?
+    /// Nil where there is only the matching wallpaper, and nothing to browse.
+    private let mode: Binding<WallpaperMode>?
+    @Binding private var browsing: EagleWallpaperBrowsing
     @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
     @ObservedObject private var access = EagleWallpaperGalleryAccess.live
     @ObservedObject private var likes = EagleLikes.shared
     @ObservedObject private var newItems = EagleNewItems.shared
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage(EagleWallpaperFavorites.storageKey)
     private var favoriteIDsJSON = "[]"
 
-    @State private var searchText = ""
-    @State private var showsFavoritesOnly = false
+    @FocusState private var typing: Bool
+    /// The ones seen for the first time now: they go on saying so until the screen is left.
+    @State private var justSeen: Set<String> = []
+    /// The one whose video is open.
+    @State private var watching: EagleWallpaper?
     @State private var kamuiResult: String?
     @State private var choosingKamuiInstallMethod = false
     @AppStorage("eagle.posterBoard.installationMethod") private var kamuiInstallMethod = "unknown"
     @AppStorage(EaglePosterBoardAccesses.experimentalPreferenceKey) private var experimentalAdapter = "kamui"
 
-    init(matchingWallpaperID: String? = nil) {
+    init(matchingWallpaperID: String) {
         self.matchingWallpaperID = matchingWallpaperID
+        mode = nil
+        _browsing = .constant(EagleWallpaperBrowsing())
     }
 
-    private var columns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-        }
-        if horizontalSizeClass == .regular || verticalSizeClass == .compact {
-            return [GridItem(.adaptive(minimum: 130), spacing: 14)]
-        }
-        return Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
+    init(mode: Binding<WallpaperMode>, browsing: Binding<EagleWallpaperBrowsing>) {
+        matchingWallpaperID = nil
+        self.mode = mode
+        _browsing = browsing
     }
+
+    private var showsFavoritesOnly: Bool { browsing.favoritesOnly }
+    private var searchText: String { browsing.search }
+
+    /// It opens on the most liked, and waits a moment for its order the first time of all.
+    private var isOrdered: Bool { matchingWallpaperID != nil || likes.isSettled(.wallpaper) }
 
     private var displayedItems: [EagleWallpaper] {
         EagleWallpaperCollection.visible(
@@ -82,113 +91,95 @@ struct WallpaperGalleryView: View {
         )
     }
 
-    /// Browse the personal collection and Eagle's gallery when no filter is active.
-    private var showsShowcase: Bool {
-        matchingWallpaperID == nil && !showsFavoritesOnly && searchText.isEmpty
+    var body: some View {
+        if mode == nil {
+            content.eagleScreenBackdrop().modifier(EagleWallpaperResults())
+        } else {
+            content
+        }
     }
 
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                if gallery.isLoading && gallery.wallpapers.isEmpty {
-                    loadingView
-                } else if let error = gallery.errorMessage,
-                          gallery.wallpapers.isEmpty {
-                    errorView(error)
-                } else {
-                    let items = displayedItems
-                    if items.isEmpty {
-                        emptyView
-                    } else {
-                        // Both sections use the same HOT badge winner.
-                        let hotID = likes.hottest(.wallpaper, among: items.map(\.id))
-                        let favoriteIDs = EagleWallpaperFavorites.decode(favoriteIDsJSON)
-                        if showsShowcase {
-                            showcase(items, favoriteIDs: favoriteIDs, hotID: hotID)
-                        } else {
-                            grid(items, favoriteIDs: favoriteIDs, hotID: hotID)
-                        }
-                    }
-                }
+    private var content: some View {
+        let items = isOrdered ? displayedItems : []
+        let chosen = items.first { $0.id == browsing.chosenID } ?? items.first
+        // Of the whole collection: finding one by its name does not make it the most liked.
+        let hotID = likes.hottest(.wallpaper, among: gallery.wallpapers.filter { $0.listed && $0.isCompatibleWithCurrentIOS }.map(\.id))
+        return EagleWallpaperLayout(typing: typing) {
+            if let chosen {
+                EagleWallpaperCarousel(
+                    items: items, chosen: chosen, active: watching == nil,
+                    choose: { browsing.chosenID = $0.id }, open: { watching = $0.motionPreviewURL == nil ? nil : $0 }
+                )
+            } else {
+                notice
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 36)
+        } name: {
+            if let chosen {
+                EagleWallpaperName(
+                    wallpaper: chosen,
+                    isHot: matchingWallpaperID == nil && chosen.id == hotID,
+                    isNew: justSeen.contains(chosen.id) || newItems.isNew(.wallpaper, chosen.id),
+                    isLiked: EagleWallpaperFavorites.decode(favoriteIDsJSON).contains(chosen.id),
+                    toggleLike: {
+                        // Taken out of Saves, the one beside it comes to the middle, not the first of all.
+                        if showsFavoritesOnly, let place = items.firstIndex(where: { $0.id == chosen.id }) {
+                            browsing.chosenID = (items.dropFirst(place + 1).first ?? items.prefix(place).last)?.id
+                        }
+                        toggleFavorite(chosen)
+                    }
+                )
+            }
+        } options: {
+            if let mode { EagleWallpaperOptions(mode: mode, browsing: $browsing, shownID: chosen?.id, typing: $typing) }
+        } bar: {
+            // "Add to Wallpapers" stays fixed at the bottom; Prepare takes its place until Eagle is ready.
+            EagleWallpaperInstallBar(wallpaper: chosen)
         }
-        .searchable(
-            text: $searchText,
-            prompt: EagleLocalization.text(en: "Search wallpaper or creator", es: "Buscar fondo o creador")
-        )
-        .refreshable { await gallery.load(forceRefresh: true) }
+        .modifier(EagleGalleryOrder(kind: .wallpaper, hasThemes: !gallery.wallpapers.isEmpty))
         .task {
-            if gallery.wallpapers.isEmpty {
+            // Home may be loading it. What is here may also be the list of the last time.
+            while gallery.isLoading, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if gallery.wallpapers.isEmpty || gallery.errorMessage != nil {
                 await gallery.load()
             }
         }
         .task {
             await EagleLikes.shared.refresh(.wallpaper, favorites: EagleWallpaperFavorites.decode(favoriteIDsJSON))
         }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showsFavoritesOnly.toggle()
-                } label: {
-                    Image(systemName: showsFavoritesOnly ? "heart.fill" : "heart")
-                }
-                .accessibilityLabel(showsFavoritesOnly
-                    ? EagleLocalization.text(en: "Show all wallpapers", es: "Mostrar todos los fondos")
-                    : EagleLocalization.text(en: "Show favorite wallpapers", es: "Mostrar fondos favoritos"))
-                .accessibilityValue(showsFavoritesOnly
-                    ? EagleLocalization.text(en: "Favorites only", es: "Solo favoritos")
-                    : EagleLocalization.text(en: "All wallpapers", es: "Todos los fondos"))
-            }
-            if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        choosingKamuiInstallMethod = true
-                    } label: {
-                        Image(systemName: "info.circle")
-                    }
-                    .accessibilityLabel(EagleLocalization.text(
-                        en: "Record read-only PosterBoard diagnosis",
-                        es: "Registrar diagnóstico de PosterBoard sin cambios"
-                    ))
-                    .disabled(gallery.installingID != nil)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        checkKamuiAccess()
-                    } label: {
-                        Image(systemName: "checkmark.shield")
-                    }
-                    .accessibilityLabel(EagleLocalization.text(
-                        en: "Verify experimental wallpaper access",
-                        es: "Verificar acceso experimental a Fondos"
-                    ))
-                    .disabled(kamuiInstallMethod == "unknown" || gallery.installingID != nil)
-                }
-            }
-            if EagleWallpaperGalleryAccess.showsExperimentalInstallation,
-               EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        if EaglePosterBoardExperimentPolicy.mutationPaused {
-                            diagnoseKamuiAccess(method: kamuiInstallMethod)
-                        } else {
-                            restoreLatestKamuiWallpaper()
+        .task(id: chosen?.id) {
+            // Seen, not just passed on the way to another one: no longer news.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled, let chosen else { return }
+            // From here on only a person changes it: what the buttons act on is what is being looked at.
+            browsing.chosenID = chosen.id
+            guard newItems.isNew(.wallpaper, chosen.id) else { return }
+            justSeen.insert(chosen.id)
+            newItems.markSeen(.wallpaper, chosen.id)
+        }
+        .sheet(item: $watching) { wallpaper in
+            if let movie = wallpaper.motionPreviewURL {
+                NavigationStack {
+                    EagleWallpaperVideoPreview(url: movie, title: wallpaper.displayName)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button { watching = nil } label: { Image(systemName: "xmark") }
+                                    .accessibilityLabel(EagleLocalization.text(en: "Close", es: "Cerrar"))
+                            }
                         }
-                    } label: {
-                        Image(systemName: EaglePosterBoardExperimentPolicy.mutationPaused
-                            ? "doc.text.magnifyingglass" : "arrow.uturn.backward.circle")
+                }
+            }
+        }
+        .toolbar {
+            if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
+                ToolbarItem(placement: .navigationBarTrailing) { laboratoryTools }
+            }
+            if mode != nil {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { Task { await gallery.load(forceRefresh: true) } } label: {
+                        Image(systemName: "arrow.clockwise")
                     }
-                    .accessibilityLabel(EagleLocalization.text(
-                        en: EaglePosterBoardExperimentPolicy.mutationPaused
-                            ? "Check wallpaper recovery status"
-                            : "Restore last adapter test wallpaper",
-                        es: EaglePosterBoardExperimentPolicy.mutationPaused
-                            ? "Consultar el estado de recuperación del fondo"
-                            : "Restaurar el último fondo de prueba del adaptador"
-                    ))
-                    .disabled(gallery.installingID != nil)
+                    .disabled(gallery.isLoading)
+                    .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
                 }
             }
         }
@@ -256,6 +247,55 @@ struct WallpaperGalleryView: View {
         }
     }
 
+    /// Only where wallpapers are installed through an experimental route.
+    private var laboratoryTools: some View {
+        Menu {
+            Section {
+                Button {
+                    choosingKamuiInstallMethod = true
+                } label: {
+                    Label(EagleLocalization.text(
+                        en: "Record read-only PosterBoard diagnosis",
+                        es: "Registrar diagnóstico de PosterBoard sin cambios"
+                    ), systemImage: "info.circle")
+                }
+                .disabled(gallery.installingID != nil)
+                Button {
+                    checkKamuiAccess()
+                } label: {
+                    Label(EagleLocalization.text(
+                        en: "Verify experimental wallpaper access",
+                        es: "Verificar acceso experimental a Fondos"
+                    ), systemImage: "checkmark.shield")
+                }
+                .disabled(kamuiInstallMethod == "unknown" || gallery.installingID != nil)
+                if EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
+                    Button {
+                        if EaglePosterBoardExperimentPolicy.mutationPaused {
+                            diagnoseKamuiAccess(method: kamuiInstallMethod)
+                        } else {
+                            restoreLatestKamuiWallpaper()
+                        }
+                    } label: {
+                        Label(EagleLocalization.text(
+                            en: EaglePosterBoardExperimentPolicy.mutationPaused
+                                ? "Check wallpaper recovery status"
+                                : "Restore last adapter test wallpaper",
+                            es: EaglePosterBoardExperimentPolicy.mutationPaused
+                                ? "Consultar el estado de recuperación del fondo"
+                                : "Restaurar el último fondo de prueba del adaptador"
+                        ), systemImage: EaglePosterBoardExperimentPolicy.mutationPaused
+                            ? "doc.text.magnifyingglass" : "arrow.uturn.backward.circle")
+                    }
+                    .disabled(gallery.installingID != nil)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel(EagleLocalization.text(en: "Laboratory tools", es: "Herramientas de Laboratorio"))
+    }
+
     private func diagnoseKamuiAccess(method: String) {
         let engine = EaglePosterBoardAccesses.selected
         Task {
@@ -284,93 +324,6 @@ struct WallpaperGalleryView: View {
         }
     }
 
-    @ViewBuilder
-    private func showcase(_ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?) -> some View {
-        let personal = items.filter(\.isPersonal)
-        let eagle = items.filter { !$0.isPersonal }
-
-        if !personal.isEmpty {
-            section(EagleLocalization.text(en: "Personal collection", es: "Colección personal"), personal,
-                    favoriteIDs: favoriteIDs, hotID: hotID)
-        }
-        if !eagle.isEmpty {
-            section(EagleLocalization.text(en: "Eagle Gallery", es: "Galería Eagle"), eagle,
-                    favoriteIDs: favoriteIDs, hotID: hotID)
-        }
-    }
-
-    private func section(
-        _ title: String, _ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.title3.weight(.bold))
-                Spacer()
-                Text("\(items.count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .eagleBackdropText()
-            .padding(.horizontal, 4)
-            grid(items, favoriteIDs: favoriteIDs, hotID: hotID)
-        }
-    }
-
-    private func grid(_ items: [EagleWallpaper], favoriteIDs: Set<String>, hotID: String?) -> some View {
-        LazyVGrid(columns: columns, alignment: .center, spacing: 22) {
-            ForEach(items) { wallpaper in
-                let favorite = favoriteIDs.contains(wallpaper.id)
-                VStack(spacing: 8) {
-                    NavigationLink {
-                        EagleWallpaperDetail(wallpaper: wallpaper)
-                    } label: {
-                        EaglePhoneFrame(wallpaper: wallpaper)
-                    }
-                    .buttonStyle(EaglePressableStyle())
-                    .contextMenu {
-                        Button {
-                            toggleFavorite(wallpaper)
-                        } label: {
-                            Label(
-                                favorite
-                                    ? EagleLocalization.text(en: "Remove like", es: "Quitar me gusta")
-                                    : EagleLocalization.text(en: "Like", es: "Me gusta"),
-                                systemImage: favorite ? "heart.slash" : "heart"
-                            )
-                        }
-                    }
-                    .overlay(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if wallpaper.id == hotID {
-                                EagleHotBadge()
-                                    .transition(.scale(scale: 0.7).combined(with: .opacity))
-                            }
-                            if newItems.isNew(.wallpaper, wallpaper.id) {
-                                EagleNewBadge()
-                            }
-                        }
-                        .padding(.top, 10)
-                        .padding(.leading, 9)
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        EagleLikeButton(kind: .wallpaper, id: wallpaper.id, isLiked: favorite) {
-                            toggleFavorite(wallpaper)
-                        }
-                        .padding(2)
-                    }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: hotID)
-
-                    Text(wallpaper.displayName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .eagleBackdropText()
-                }
-            }
-        }
-    }
-
     private func toggleFavorite(_ wallpaper: EagleWallpaper) {
         let favorite = EagleWallpaperFavorites.toggled(wallpaper.id, in: favoriteIDsJSON)
         favoriteIDsJSON = favorite.json
@@ -378,69 +331,21 @@ struct WallpaperGalleryView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    private var loadingView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                EagleRainbowSpinner(size: 22)
-                Text(EagleLocalization.text(en: "Loading the wallpaper collection…", es: "Cargando la colección…"))
-                    .font(.headline)
-            }
-            Text(EagleLocalization.text(
-                en: "Looking for wallpapers and preparing their previews.",
-                es: "Buscando fondos y preparando sus vistas previas."
-            ))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(
-                EagleLocalization.text(en: "Could not load the wallpaper collection", es: "No pudimos cargar la colección"),
-                systemImage: "wifi.exclamationmark"
+    /// Why there is no wallpaper to show, in the place where it would be.
+    @ViewBuilder
+    private var notice: some View {
+        if gallery.wallpapers.isEmpty ? gallery.isLoading : !isOrdered {
+            EagleGalleryNotice(
+                message: EagleLocalization.text(en: "Loading the wallpaper collection…", es: "Cargando la colección…"),
+                busy: true
             )
-                .font(.headline)
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button(EagleLocalization.text(en: "Try again", es: "Intentar de nuevo")) {
-                Task { await gallery.load(forceRefresh: true) }
-            }
-            .buttonStyle(.borderedProminent)
-            // The contrasting colour on the black/white fill, grey while disabled.
-            .eagleProminentLabel()
+        } else if let error = gallery.errorMessage, gallery.wallpapers.isEmpty {
+            EagleGalleryNotice(
+                message: error, actionTitle: EagleLocalization.text(en: "Try again", es: "Intentar de nuevo")
+            ) { Task { await gallery.load(forceRefresh: true) } }
+        } else {
+            EagleGalleryNotice(message: "\(emptyTitle)\n\(emptyMessage)")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.14), lineWidth: 1)
-        }
-    }
-
-    private var emptyView: some View {
-        VStack(spacing: 10) {
-            Image(systemName: showsFavoritesOnly ? "heart.slash" : "sparkles.rectangle.stack")
-                .font(.system(size: 32, weight: .medium))
-                .foregroundStyle(.secondary)
-            Text(emptyTitle)
-                .font(.headline)
-            Text(emptyMessage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 44)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var emptyTitle: String {
@@ -473,58 +378,122 @@ struct WallpaperGalleryView: View {
     }
 }
 
-private struct EagleWallpaperArtwork: View {
+/// The wallpaper in the middle: its name and what can be done with it besides installing it.
+private struct EagleWallpaperName: View {
     let wallpaper: EagleWallpaper
-    let contentMode: ContentMode
-    var animated = false
+    let isHot: Bool
+    let isNew: Bool
+    let isLiked: Bool
+    let toggleLike: () -> Void
+    @State private var isPreparingDownload = false
+    @State private var shareImage: EagleWallpaperShareImage?
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// The contest it won or who made it. The personal collection is all by the same person.
+    private var credit: String? {
+        if let contest = wallpaper.contest, !contest.isEmpty { return contest }
+        return wallpaper.isPersonal ? nil : wallpaper.authorLine
+    }
 
     var body: some View {
-        ZStack {
-            // Thumbnails use the light still image; the animated preview (a few MB) only when the
-            // wallpaper is open.
-            EagleGalleryMediaPreview(
-                url: animated ? wallpaper.previewURL : (wallpaper.stillPreviewURL ?? wallpaper.previewURL),
-                animated: animated,
-                contentMode: contentMode,
-                showsRetry: false,
-                // Thumbnails show only the spinner while loading: the caption crowded the narrow phone.
-                compactPlaceholder: !animated
-            )
-            if let foregroundURL = wallpaper.foregroundPreviewURL {
-                AsyncImage(url: foregroundURL) { phase in
-                    if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: contentMode)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 7) {
+                    Text(wallpaper.displayName)
+                        .font(.title3.bold())
+                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(0.7)
+                    if isHot {
+                        Text("HOT")
+                            .font(.caption.weight(.heavy))
+                            .tracking(0.6)
+                            .foregroundStyle(EagleHotBadge.warm)
+                            .fixedSize()
+                            .accessibilityLabel(EagleLocalization.text(en: "Most liked", es: "El más gustado"))
                     }
                 }
-                .allowsHitTesting(false)
+                .eagleBackdropText()
+                EagleExclusiveRow(exclusive: EagleExclusive.includes(wallpaper.id)) {
+                    if isNew {
+                        EagleNewBadge(inRow: true)
+                    } else if let credit {
+                        Text(credit)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
             }
+            Spacer(minLength: 4)
+            HStack(spacing: 8) {
+                EagleLikeButton(
+                    kind: .wallpaper, id: wallpaper.id, isLiked: isLiked, onArtwork: false, action: toggleLike
+                )
+                Button {
+                    Task { await downloadImageForSharing() }
+                } label: {
+                    EagleRoundAction(systemImage: "arrow.down.to.line", busy: isPreparingDownload)
+                }
+                .buttonStyle(EaglePressableStyle(kind: .swatch))
+                .disabled(isPreparingDownload)
+                .accessibilityLabel(EagleLocalization.text(en: "Save or share image", es: "Guardar o compartir imagen"))
+            }
+            .fixedSize()
+        }
+        .padding(.leading, 4)
+        .sheet(item: $shareImage) { item in
+            EagleWallpaperShareSheet(url: item.url)
+        }
+    }
+
+    @MainActor
+    private func downloadImageForSharing() async {
+        guard !isPreparingDownload else { return }
+        isPreparingDownload = true
+        defer { isPreparingDownload = false }
+        do {
+            let destination = try await EagleWallpaperShareService.live.prepare(wallpaper)
+            shareImage = EagleWallpaperShareImage(url: destination)
+        } catch {
+            EagleNotifications.shared.show(
+                title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
+                message: error.localizedDescription,
+                kind: .error
+            )
+        }
+    }
+
+}
+
+/// Says how an installation went, wherever the person is in the screen by then: searching or in Create.
+struct EagleWallpaperResults: ViewModifier {
+    @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
+
+    func body(content: Content) -> some View {
+        content
+        .onChange(of: gallery.resultMessage) { value in
+            guard let value else { return }
+            let installed = gallery.didInstall
+            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
+                message: value, kind: installed ? .success : .error,
+                actionTitle: installed ? EagleLocalization.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
+                action: installed ? { gallery.openWallpaperPicker() } : nil)
+            gallery.clearResult()
         }
     }
 }
 
-/// The previews are whole lock-screen captures (clock, island and all), so they are shown as a
-/// complete iPhone at the screen's own proportions: never cropped, nothing laid over them.
-private struct EaglePhoneFrame: View {
-    let wallpaper: EagleWallpaper
-    var animated = false
-
-    var body: some View {
-        EagleDeviceFrame {
-            EagleWallpaperArtwork(wallpaper: wallpaper, contentMode: .fill, animated: animated)
-        }
-    }
-}
-
-private struct EagleWallpaperDetail: View {
-    let wallpaper: EagleWallpaper
+/// "Add to Wallpapers" for the wallpaper in the middle, and what there is to know before pressing it.
+private struct EagleWallpaperInstallBar: View {
+    /// Nil while there is none to add: the bar stays where it is.
+    let wallpaper: EagleWallpaper?
 
     @ObservedObject private var gallery = EagleWallpaperGalleryStore.shared
     @ObservedObject private var access = EagleWallpaperGalleryAccess.live
-    @AppStorage(EagleWallpaperFavorites.storageKey)
-    private var favoriteIDsJSON = "[]"
     /// Observed so Add appears as soon as PosterBoard's UUID is saved.
     @AppStorage(EaglePosterBoardUUID.storageKey) private var savedPosterBoardUUID = ""
-    @State private var isPreparingDownload = false
+    /// Until someone opens or closes it, the notice shows when there is something to do before adding.
+    @State private var showsNotice: Bool?
 
     /// Prepared access, or PosterBoard's saved UUID: Prepare is only needed while neither exists.
     private var canInstall: Bool {
@@ -565,119 +534,53 @@ private struct EagleWallpaperDetail: View {
             )
         }
     }
-    @State private var shareImage: EagleWallpaperShareImage?
 
     private var isInstalling: Bool {
-        gallery.installingID == wallpaper.id
+        wallpaper != nil && gallery.installingID == wallpaper?.id
     }
 
     private var isIncompatible: Bool {
-        !wallpaper.isCompatibleWithCurrentIOS
+        wallpaper.map { !$0.isCompatibleWithCurrentIOS } ?? true
     }
 
-    private var isFavorite: Bool {
-        EagleWallpaperFavorites.decode(favoriteIDsJSON).contains(wallpaper.id)
+    private var title: String {
+        if isInstalling {
+            return EagleLocalization.text(en: "Downloading and installing…", es: "Descargando e instalando…")
+        }
+        if let wallpaper, isIncompatible {
+            return EagleLocalization.text(
+                en: "Requires iOS \(wallpaper.minimumIOSMajor)",
+                es: "Requiere iOS \(wallpaper.minimumIOSMajor)"
+            )
+        }
+        return isPosterBoardExperiment && !canInstall
+            ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+            : EagleLocalization.text(en: "Add to Wallpapers", es: "Agregar a Fondos")
     }
 
     var body: some View {
-        content
-            // Opened: no longer news.
-            .onAppear { EagleNewItems.shared.markSeen(.wallpaper, wallpaper.id) }
-    }
-
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if wallpaper.previewURL != nil {
-                    EaglePhoneFrame(wallpaper: wallpaper, animated: true)
-                        .frame(maxWidth: 220)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 8)
-                }
-
-                // Name on the left, the two secondary actions as small round buttons on the right.
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(wallpaper.displayName)
-                            .font(.title3.weight(.bold))
-                            .lineLimit(1)
-                        Text(wallpaper.contest.flatMap { $0.isEmpty ? nil : $0 } ?? wallpaper.authorLine)
-                            .font(.footnote.weight(.medium))
-                            .opacity(0.6)
-                            .lineLimit(1)
-                    }
-                    .eagleBackdropText()
-
-                    Spacer(minLength: 8)
-
-                    EagleLikeButton(kind: .wallpaper, id: wallpaper.id, isLiked: isFavorite, onArtwork: false) {
-                        toggleLike()
-                    }
-
-                    if let movie = wallpaper.motionPreviewURL {
-                        NavigationLink {
-                            EagleWallpaperVideoPreview(url: movie, title: wallpaper.displayName)
-                        } label: {
-                            EagleRoundAction(systemImage: "play.fill")
-                        }
-                        .buttonStyle(EaglePressableStyle(kind: .swatch))
-                        .accessibilityLabel(EagleLocalization.text(en: "Watch video preview", es: "Ver video de muestra"))
-                    }
-
-                    Button {
-                        Task { await downloadImageForSharing() }
-                    } label: {
-                        EagleRoundAction(systemImage: "arrow.down.to.line", busy: isPreparingDownload)
-                    }
-                    .buttonStyle(EaglePressableStyle(kind: .swatch))
-                    .disabled(isPreparingDownload)
-                    .accessibilityLabel(EagleLocalization.text(en: "Save or share image", es: "Guardar o compartir imagen"))
-                }
-                .padding(.horizontal, 4)
-
-                if isIncompatible {
-                    Label(
-                        EagleLocalization.text(
-                            en: "Requires iOS \(wallpaper.minimumIOSMajor)",
-                            es: "Requiere iOS \(wallpaper.minimumIOSMajor)"
-                        ),
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                if isPosterBoardExperiment {
-                    Label(
-                        experimentalRouteNotice,
-                        systemImage: experimentalRouteStatus == .canCheckAccess
-                            ? "checkmark.shield" : "exclamationmark.triangle"
-                    )
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(12)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
-        }
-        // "Add to Wallpapers" stays fixed at the bottom; Prepare takes its place until Eagle is ready.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            EagleApplyBar(ready: canInstall || isPosterBoardExperiment) {
+        EagleApplyBar(ready: canInstall || isPosterBoardExperiment) {
+            EagleWallpaperBar(
+                hasNotice: isPosterBoardExperiment,
+                showsNotice: Binding(
+                    get: { showsNotice ?? (experimentalRouteStatus == .canCheckAccess) }, set: { showsNotice = $0 }
+                )
+            ) {
+                Label(
+                    experimentalRouteNotice,
+                    systemImage: experimentalRouteStatus == .canCheckAccess
+                        ? "checkmark.shield" : "exclamationmark.triangle"
+                )
+            } action: {
                 Button {
+                    guard let wallpaper else { return }
                     Task { await gallery.install(wallpaper) }
                 } label: {
                     HStack {
                         if isInstalling {
                             EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
-                        } else {
-                            Image(systemName: "arrow.down.circle.fill")
                         }
-                        Text(isInstalling
-                            ? EagleLocalization.text(en: "Downloading and installing…", es: "Descargando e instalando…")
-                            : EagleLocalization.text(en: "Add to Wallpapers", es: "Agregar a Fondos"))
+                        Text(title)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -685,52 +588,11 @@ private struct EagleWallpaperDetail: View {
                 .disabled(!canInstall || gallery.installingID != nil || isIncompatible)
             }
         }
-        .eagleScreenBackdrop()
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: gallery.resultMessage) { value in
-            guard let value else { return }
-            let installed = gallery.didInstall
-            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
-                message: value, kind: installed ? .success : .error,
-                actionTitle: installed ? EagleLocalization.text(en: "Open Wallpapers", es: "Abrir Fondos") : nil,
-                action: installed ? { gallery.openWallpaperPicker() } : nil)
-            gallery.clearResult()
-        }
-        .sheet(item: $shareImage) { item in
-            EagleWallpaperShareSheet(url: item.url)
-        }
     }
-
-    private func toggleLike() {
-        let favorite = EagleWallpaperFavorites.toggled(wallpaper.id, in: favoriteIDsJSON)
-        favoriteIDsJSON = favorite.json
-        EagleLikes.shared.setLiked(.wallpaper, wallpaper.id, liked: favorite.isFavorite)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
-
-    @MainActor
-    private func downloadImageForSharing() async {
-        guard !isPreparingDownload else { return }
-        isPreparingDownload = true
-        defer { isPreparingDownload = false }
-        do {
-            let destination = try await EagleWallpaperShareService.live.prepare(wallpaper)
-            shareImage = EagleWallpaperShareImage(url: destination)
-        } catch {
-            EagleNotifications.shared.show(
-                title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
-                message: error.localizedDescription,
-                kind: .error
-            )
-        }
-    }
-
-
 }
 
 /// A secondary action as a small round button.
-private struct EagleRoundAction: View {
+struct EagleRoundAction: View {
     let systemImage: String
     var busy = false
 

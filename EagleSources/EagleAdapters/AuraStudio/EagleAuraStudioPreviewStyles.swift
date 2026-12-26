@@ -12,8 +12,13 @@ struct EagleAuraStudioPreviewStyles {
     func signatureCapsule(size: CGSize, phase: Double) -> some View {
         let scale = size.height / 44
         let width = EagleAuraStudioPreview.signatureStrokeWidth * scale
-        let dash = EagleAuraStudioPreview.signatureDashPattern.map { $0 * scale }
-        let dashPhase = EagleAuraStudioPreview.signatureDashPhase(phase: phase) * scale
+        // This capsule is a little longer than the native one. The strokes are fitted to its whole edge, a round
+        // number of times, so that they meet where it closes instead of being cut there.
+        let edge = 2 * (size.width - size.height) + .pi * (size.height - width)
+        let period = EagleAuraStudioPreview.signatureDashPeriod * scale
+        let fit = scale * edge / (max(1, (edge / period).rounded()) * period)
+        let dash = EagleAuraStudioPreview.signatureDashPattern.map { $0 * fit }
+        let dashPhase = EagleAuraStudioPreview.signatureDashPhase(phase: phase) * fit
         let body = Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: phase))
         let light = Color(white: EagleAuraStudioPreview.signatureStrokeWhite(phase: phase))
         return ZStack {

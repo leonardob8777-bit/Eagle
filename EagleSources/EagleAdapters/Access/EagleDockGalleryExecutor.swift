@@ -75,7 +75,7 @@ final class DockGalleryExecutor {
             }
             return await run(style: nil, remote: nil, directory: nil,
                              custom: package, customID: asset.id,
-                             intensity: 0.72, restoring: false)
+                             intensity: 0, restoring: false)
         } catch {
             return failure(
                 en: "The custom Dock media could not be prepared. Your Dock was not changed.",

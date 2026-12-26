@@ -5,6 +5,7 @@ import Darwin
 private struct HomeLabelColorNotice: Identifiable {
     let id = UUID()
     let message: String
+    var succeeded = false
 }
 
 private struct HomeLabelColorPreset: Identifiable {
@@ -56,19 +57,6 @@ private enum HomeLabelColorApplyGate {
     }
 }
 
-private struct HomeLabelColorPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(
-                reduceMotion ? nil : .easeOut(duration: 0.15),
-                value: configuration.isPressed
-            )
-    }
-}
-
 struct HomeLabelColorView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
     private var access: EagleHomeAppearanceAccess { EagleHomeAppearanceAccess(manager: mgr) }
@@ -92,6 +80,7 @@ struct HomeLabelColorView: View {
     @State private var notice: HomeLabelColorNotice?
     @State private var lastResult: Int32?
     @State private var showsDetails = false
+    @State private var showsPrepare = false
 
     private var selectedColor: Color {
         Color(red: red, green: green, blue: blue)
@@ -150,22 +139,31 @@ struct HomeLabelColorView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                previewCard
-                colorCard
-                detailsCard
+        EagleWallpaperLayout(typing: false, least: 300) {
+            // Black behind light names and white behind dark ones, so that they always read.
+            EaglePhoneEnd(edge: .top, wallpaper: labelIsLight ? .black : .white, solid: 262) { scale in
+                VStack(spacing: 20 * scale) {
+                    EaglePhoneIsland(scale: scale)
+                    EaglePhoneNames(color: selectedColor, isLight: labelIsLight, scale: scale)
+                }
             }
+            .frame(maxWidth: 400)
             .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 24)
-        }
-        // Apply stays fixed at the bottom, in reach of the thumb; Prepare takes its place until ready.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            EagleApplyBar(ready: mgr.dsready) {
-                applyButton
-                if hasRecordedEffect {
-                    restoreButton
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: labelIsLight)
+        } name: {
+            note
+        } options: {
+            colors
+        } bar: {
+            // Apply stays fixed at the bottom, in reach of the thumb; Prepare takes its place until ready.
+            EagleApplyBar {
+                if mgr.dsready {
+                    applyButton
+                    if hasRecordedEffect {
+                        restoreButton
+                    }
+                } else {
+                    EaglePrepareBarButton(showsPrepare: $showsPrepare)
                 }
             }
         }
@@ -173,7 +171,17 @@ struct HomeLabelColorView: View {
         .navigationTitle(EagleLocalization.text(en: "App Name Color", es: "Color de nombres"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isApplying)
-        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres")) { $0.message }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { showsDetails = true } label: { Image(systemName: "info") }
+                    .disabled(isApplying)
+                    .accessibilityLabel(EagleLocalization.text(en: "How it works", es: "Cómo funciona"))
+            }
+        }
+        .sheet(isPresented: $showsDetails) { details }
+        .eaglePrepareSheet(isPresented: $showsPrepare)
+        .eagleNotice(item: $notice, title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres"),
+                     kind: { $0.succeeded ? .success : .error }) { $0.message }
         .overlay {
             if isApplying {
                 ZStack {
@@ -198,257 +206,137 @@ struct HomeLabelColorView: View {
         }
     }
 
-    /// A Home Screen page: eight apps with their names in the chosen colour, and the recorded state
-    /// only when there is one.
-    private var previewCard: some View {
-        VStack(spacing: 18) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
-                ForEach(Array(previewApps.enumerated()), id: \.offset) { _, app in
-                    previewApp(icon: app.icon, name: app.name, tint: app.tint)
-                }
-            }
-            .accessibilityHidden(true)
-            .animation(
-                reduceMotion ? nil : .easeInOut(duration: 0.25),
-                value: selectedColor
-            )
-
-            if hasRecordedEffect {
-                Label(
-                    cleanupRequired
-                        ? EagleLocalization.text(en: "Restore required", es: "Se requiere restaurar")
-                        : EagleLocalization.text(
-                            en: "\(activePageCount) Home page\(activePageCount == 1 ? "" : "s") recorded",
-                            es: "\(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s")"
-                        ),
-                    systemImage: cleanupRequired ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(cleanupRequired ? Color.orange : Color.green)
+    /// What it changes or, once there is something changed, what is on the iPhone now.
+    private var note: some View {
+        Group {
+            if cleanupRequired {
+                Text(EagleLocalization.text(en: "Restore required", es: "Se requiere restaurar"))
+            } else if !policyAllowsApply {
+                Text(EagleLocalization.text(
+                    en: "Switch the feature channel to Advanced to apply. Restore remains available.",
+                    es: "Cambia el canal de funciones a Avanzado para aplicar. Restaurar sigue disponible."
+                ))
+            } else if activePageCount > 0 {
+                Text(EagleLocalization.text(
+                    en: "\(activePageCount) Home page\(activePageCount == 1 ? "" : "s") recorded",
+                    es: "\(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s")"
+                ))
+            } else {
+                Text(EagleLocalization.text(
+                    en: "Only the names on the current Home page change.",
+                    es: "Solo cambian los nombres de la página de inicio actual."
+                ))
             }
         }
+        .font(.footnote)
+        .multilineTextAlignment(.center)
+        .opacity(0.75)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 22)
-        .background {
-            previewWallpaper
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
-        }
-        .environment(\.colorScheme, .dark)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: labelIsLight)
+        .eagleBackdropText()
     }
 
-    /// Whether the chosen name colour is a light one; the preview wallpaper turns the other way so
-    /// the names always read, like on a real Home Screen.
+    /// Whether the chosen name colour is a light one; the preview's wallpaper turns the other way.
     private var labelIsLight: Bool {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         guard UIColor(selectedColor).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return true }
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.45
     }
 
-    /// A soft Home Screen wallpaper behind the preview: deep for light names, pale for dark ones.
-    private var previewWallpaper: some View {
-        ZStack {
-            wallpaperLayer(
-                top: Color(red: 0.10, green: 0.11, blue: 0.20),
-                bottom: Color(red: 0.05, green: 0.05, blue: 0.09),
-                glowA: Color(red: 0.36, green: 0.30, blue: 0.78).opacity(0.45),
-                glowB: Color(red: 0.10, green: 0.55, blue: 0.70).opacity(0.35)
+    /// The eight colours and, as the ninth, any colour at all.
+    private var colors: some View {
+        let chosen = HomeLabelColorPreset.all.first(where: matchesSelection)
+        return HStack(spacing: 0) {
+            ForEach(HomeLabelColorPreset.all) { preset in
+                let selected = preset.id == chosen?.id
+                Button {
+                    guard !selected else { return }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    store(preset.color)
+                } label: {
+                    EagleColorSwatch(fill: preset.color, selected: selected)
+                        // White on a white card, and black on a black one.
+                        .overlay {
+                            Circle()
+                                .strokeBorder(Color.primary.opacity(0.2), lineWidth: 1)
+                                .frame(width: 34, height: 34)
+                                .scaleEffect(selected ? 0.82 : 1)
+                        }
+                        .scaleEffect(0.88)
+                }
+                .buttonStyle(EaglePressableStyle(kind: .swatch))
+                .accessibilityLabel(preset.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+
+            ColorPicker(
+                EagleLocalization.text(en: "Choose any color", es: "Elegir cualquier color"),
+                selection: selectedColorBinding,
+                supportsOpacity: false
             )
-            .opacity(labelIsLight ? 1 : 0)
-
-            wallpaperLayer(
-                top: Color(red: 0.93, green: 0.94, blue: 0.97),
-                bottom: Color(red: 0.86, green: 0.88, blue: 0.93),
-                glowA: Color(red: 1.00, green: 0.80, blue: 0.62).opacity(0.55),
-                glowB: Color(red: 0.62, green: 0.78, blue: 1.00).opacity(0.55)
-            )
-            .opacity(labelIsLight ? 0 : 1)
+            .labelsHidden()
+            // The system's well is 28 pt; the colours beside it, 30.
+            .scaleEffect(30.0 / 28)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
-    }
-
-    /// The gradient sets the size; the two glows only paint on top of it.
-    private func wallpaperLayer(top: Color, bottom: Color, glowA: Color, glowB: Color) -> some View {
-        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
-            .overlay {
-                GeometryReader { proxy in
-                    Circle()
-                        .fill(glowA)
-                        .frame(width: 230, height: 230)
-                        .blur(radius: 70)
-                        .position(x: proxy.size.width * 0.18, y: proxy.size.height * 0.2)
-                    Circle()
-                        .fill(glowB)
-                        .frame(width: 220, height: 220)
-                        .blur(radius: 70)
-                        .position(x: proxy.size.width * 0.85, y: proxy.size.height * 0.85)
-                }
-            }
-    }
-
-    private var previewApps: [(icon: String, name: String, tint: Color)] {
-        [
-            ("message.fill", EagleLocalization.text(en: "Messages", es: "Mensajes"), .green),
-            ("safari.fill", "Safari", .blue),
-            ("music.note", EagleLocalization.text(en: "Music", es: "Música"), .pink),
-            ("camera.fill", EagleLocalization.text(en: "Camera", es: "Cámara"), .gray),
-            ("photo.fill", EagleLocalization.text(en: "Photos", es: "Fotos"), .orange),
-            ("map.fill", EagleLocalization.text(en: "Maps", es: "Mapas"), .teal),
-            ("cloud.sun.fill", EagleLocalization.text(en: "Weather", es: "Tiempo"), .cyan),
-            ("gearshape.fill", EagleLocalization.text(en: "Settings", es: "Ajustes"), .gray),
-        ]
-    }
-
-    private func previewApp(icon: String, name: String, tint: Color) -> some View {
-        VStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(tint.gradient)
-                .frame(width: 54, height: 54)
-                .overlay {
-                    Image(systemName: icon)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                }
-                .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
-            Text(name)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(selectedColor)
-                .shadow(color: .black.opacity(labelIsLight ? 0.35 : 0), radius: 1.5, y: 0.5)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The eight colours and, as the ninth swatch, any colour at all.
-    private var colorCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(EagleLocalization.text(en: "Text color", es: "Color del texto"))
-                .font(.headline)
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 12) {
-                ForEach(HomeLabelColorPreset.all) { preset in
-                    Button {
-                        store(preset.color)
-                    } label: {
-                        swatch(preset.color, selected: matchesSelection(preset))
-                    }
-                    .buttonStyle(HomeLabelColorPressStyle())
-                    .disabled(isApplying)
-                    .accessibilityLabel(preset.title)
-                    .accessibilityAddTraits(matchesSelection(preset) ? .isSelected : [])
-                }
-
-                ColorPicker(
-                    EagleLocalization.text(en: "Choose any color", es: "Elegir cualquier color"),
-                    selection: selectedColorBinding,
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-                .scaleEffect(1.25)
-                .frame(width: 48, height: 48)
-                .disabled(isApplying)
-            }
-
-            if !policyAllowsApply {
-                Label(
-                    EagleLocalization.text(
-                        en: "Switch the feature channel to Advanced to apply. Restore remains available.",
-                        es: "Cambia el canal de funciones a Avanzado para aplicar. Restaurar sigue disponible."
-                    ),
-                    systemImage: "bolt.fill"
-                )
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.orange)
-            }
-        }
-        .padding(18)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .disabled(isApplying)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
+                .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
         }
     }
 
-    private func swatch(_ color: Color, selected: Bool) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: 34, height: 34)
-            .overlay { Circle().strokeBorder(.primary.opacity(0.22), lineWidth: 1) }
-            .padding(4)
-            .overlay {
-                Circle()
-                    .strokeBorder(Color.primary, lineWidth: 2)
-                    .opacity(selected ? 1 : 0)
-            }
-            .frame(width: 48, height: 48)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
-    }
-
-    /// What it changes in one line; the rest (limits, compatibility, logs) folded away.
-    private var detailsCard: some View {
-        DisclosureGroup(isExpanded: $showsDetails) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(EagleLocalization.text(
-                    en: "Visit the Home page you want, reopen Eagle, then apply. Dock, folders, App Library, Dynamic Island, and Prepare are excluded.",
-                    es: "Visita la página de inicio deseada, vuelve a abrir Eagle y aplica. Dock, carpetas, Biblioteca, Dynamic Island y Preparar quedan excluidos."
-                ))
-                Text(EagleLocalization.text(
-                    en: "SpringBoard may rebuild labels after changing pages, rotating, or respringing. Restore removes only Eagle's colored copy; the original system label is not modified.",
-                    es: "SpringBoard puede reconstruir los nombres al cambiar de página, rotar o hacer respring. Restaurar elimina solo la copia coloreada de Eagle; el nombre original del sistema no se modifica."
-                ))
-                Text(supportedDevice
-                    ? EagleLocalization.text(
-                        en: "The access engine supports this device. This effect still needs testing on each device and iOS version.",
-                        es: "El motor de acceso admite este dispositivo. Este efecto aún necesita pruebas en cada dispositivo y versión de iOS."
-                    )
-                    : EagleLocalization.text(
-                        en: "The access engine does not support this device and iOS version.",
-                        es: "El motor de acceso no admite este dispositivo y esta versión de iOS."
+    /// Limits, compatibility and logs, on a sheet of their own.
+    private var details: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(EagleLocalization.text(
+                        en: "Visit the Home page you want, reopen Eagle, then apply. Dock, folders, App Library, Dynamic Island, and Prepare are excluded.",
+                        es: "Visita la página de inicio deseada, vuelve a abrir Eagle y aplica. Dock, carpetas, Biblioteca, Dynamic Island y Preparar quedan excluidos."
                     ))
-                if let lastResult {
-                    Text(EagleLocalization.text(en: "Native result: \(lastResult)", es: "Resultado nativo: \(lastResult)"))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
+                    Text(EagleLocalization.text(
+                        en: "SpringBoard may rebuild labels after changing pages, rotating, or respringing. Restore removes only Eagle's colored copy; the original system label is not modified.",
+                        es: "SpringBoard puede reconstruir los nombres al cambiar de página, rotar o hacer respring. Restaurar elimina solo la copia coloreada de Eagle; el nombre original del sistema no se modifica."
+                    ))
+                    Text(supportedDevice
+                        ? EagleLocalization.text(
+                            en: "The access engine supports this device. This effect still needs testing on each device and iOS version.",
+                            es: "El motor de acceso admite este dispositivo. Este efecto aún necesita pruebas en cada dispositivo y versión de iOS."
+                        )
+                        : EagleLocalization.text(
+                            en: "The access engine does not support this device and iOS version.",
+                            es: "El motor de acceso no admite este dispositivo y esta versión de iOS."
+                        ))
+                    if let lastResult {
+                        Text(EagleLocalization.text(en: "Native result: \(lastResult)", es: "Resultado nativo: \(lastResult)"))
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    NavigationLink {
+                        LogsView(logger: globallogger)
+                    } label: {
+                        Text(EagleLocalization.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .padding(.top, 4)
                 }
-                NavigationLink {
-                    LogsView(logger: globallogger)
-                } label: {
-                    Label(
-                        EagleLocalization.text(en: "Open Eagle Logs", es: "Abrir registros de Eagle"),
-                        systemImage: "doc.text.magnifyingglass"
-                    )
-                    .font(.subheadline.weight(.semibold))
+                .font(.subheadline)
+                .eagleHeaderCard()
+                .padding(.horizontal, 20)
+            }
+            .eagleScreenBackdrop()
+            .navigationTitle(EagleLocalization.text(en: "How it works", es: "Cómo funciona"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(EagleLocalization.text(en: "Done", es: "Listo")) { showsDetails = false }
                 }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(EagleLocalization.text(en: "How it works", es: "Cómo funciona"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(EagleLocalization.text(
-                    en: "Only the names on the current Home page change.",
-                    es: "Solo cambian los nombres de la página de inicio actual."
-                ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .tint(.secondary)
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
         }
     }
 
@@ -670,7 +558,7 @@ struct HomeLabelColorView: View {
                         notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "Applied and verified the selected color on \(result) app name\(result == 1 ? "" : "s") on this page. Dock, folders, App Library, Island, and Prepare were not changed.",
                             es: "Se aplicó y verificó el color elegido en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página. Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
-                        ))
+                        ), succeeded: true)
                     } else if !enabled, result > 0 {
                         activePageCount = max(0, activePageCount - 1)
                         if activePageCount == 0 { activeSpringBoardPID = 0 }
@@ -678,7 +566,7 @@ struct HomeLabelColorView: View {
                         notice = HomeLabelColorNotice(message: EagleLocalization.text(
                             en: "Restored the automatic system color for \(result) app name\(result == 1 ? "" : "s") on this page.",
                             es: "Se restauró el color automático del sistema en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página."
-                        ))
+                        ), succeeded: true)
                     } else {
                         notice = HomeLabelColorNotice(
                             message: message(for: result, restoring: !enabled)

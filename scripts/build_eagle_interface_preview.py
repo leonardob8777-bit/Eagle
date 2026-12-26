@@ -70,6 +70,7 @@ NOTIFICATION_SOURCES = (
 VISUAL_SUPPORT_SOURCES = tuple(app_source_path(f"views/new/{name}.swift") for name in (
     "EagleBackdrop",
     "EagleArrival",
+    "EagleCracks",
 ))
 RAINBOW_ORIGINAL = app_source_path("views/new/EagleRainbowLoadingView.swift")
 RAINBOW_GENERATED = f"{PREVIEW_ROOT}/GeneratedRainbowComponents.swift"

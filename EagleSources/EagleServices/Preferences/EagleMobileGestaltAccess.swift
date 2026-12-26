@@ -47,7 +47,7 @@ struct EagleMobileGestaltAccess {
         }
     }
 
-    /// Gestalt exposes the same Island setting as Hide Dock + Island. Preserve
+    /// Gestalt exposes the same Island setting as Hide Island & Dock Background. Preserve
     /// the complete prior plist and require exact readback before reporting
     /// success; an accepted VFS write alone is not evidence of a saved value.
     func setVerifiedIslandSuppression(path: String, enabled: Bool) -> WriteResult {

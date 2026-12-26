@@ -14,7 +14,12 @@ VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 PREVIEW_BASELINE = "76e6417a883bdc69d86cb80ad68f04fd5c56f7b2"
-REVIEWED_GALLERY_PREVIEW_SHA256 = "f6c217008a686a975d66b6c7776b30060aadc4eb65f23ee42e64f65fbbafce3b"
+REVIEWED_GALLERY_PREVIEW_SHA256 = "feae63f88d1a885c6539b6111dc9b79f45572787e4c3e7e6dec4e9d1c1da40ef"
+REVIEWED_APPEARANCE_SHA256 = "9110067645581f4fd05e2c7693f09608a6112526bcb6e0eef8b7374fbfacd53c"
+LAYOUT_BASELINE = "e3189ae0"
+VISUALS = app_source_path("views/new/EagleAuraStudioVisuals.swift")
+REVIEWED_CUTOUTS_SHA256 = "aada13a0bb513e0cd1bfc7e0208278c9b9985a763aa404321b22a04bf4176b51"
+REVIEWED_STAGE_SHA256 = "279efee4d1d312898def55792a6b8f4cd33bf9b31f5070705a5fae6d4f14e712"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioResultFeedback.swift")
 OLD_RESTORE_EN = "The original system appearance is restored."
 OLD_RESTORE_ES = "Se restauró la apariencia original del sistema."
@@ -139,11 +144,99 @@ def project_gallery_matched_preview(source, previous):
         "Aura preview changed beyond the reviewed Gallery sizing, direct-color Eagle vector drawing and filled-Glow preview adjustment"
     return replace_once(source, current, declaration(previous, marker))
 
+# Read-only text that times the preview's bounce; it writes no state.
+POP_KEY = r'''    /// Changes with the surface, the style or a preset, but not while a custom colour is being dragged.
+    private var previewPopKey: String {
+        let preset = presets.first(where: { presetIsSelected($0) })?.name ?? ""
+        return "\(selectedTarget.rawValue)|\(selectedMode.rawValue)|\(preset)"
+    }
+
+'''
+
+
+# The same cards in the same order; Icons only moved to a scroll of its own, with these tabs and this note.
+SURFACE = '''    /// Island and Dock scroll here. Icons scrolls by itself, with the same tabs on top, so its own actions
+    /// take the same place at the bottom of the screen.
+    @ViewBuilder
+    private var surface: some View {
+        if editingIcons {
+            HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote))
+        } else {
+            ScrollView {
+                VStack(spacing: 12) {
+                    surfaceProfilesCard
+                    previewCard
+                    appearanceCard
+                    safetyNote
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var safetyNote: some View {
+        if applySafetyBlocked || mgr.rcSafetyLocked {
+            diagnosticsCard
+        }
+    }
+
+'''
+
+
+def verify_shared_visuals(text):
+    """The iPhone's two openings stay black in every style and VoiceOver still names the preview."""
+    for marker, reviewed in (("struct EagleIslandCutouts: View", REVIEWED_CUTOUTS_SHA256),
+                             ("func eagleAuraStage(label: String) -> some View", REVIEWED_STAGE_SHA256)):
+        assert sha256(declaration(text, marker).encode()).hexdigest() == reviewed, "Reviewed visual changed: " + marker
+
+
+def project_single_screen_layout(repo, source):
+    """Undo only the reviewed one-screen layout: card order, the stage note and the colour/position panel."""
+    previous = subprocess.check_output(["git", "show", f"{LAYOUT_BASELINE}:{VIEW}"], cwd=repo, text=True)
+    marker = "private var appearanceCard: some View"
+    current = declaration(source, marker)
+    assert sha256(current.encode()).hexdigest() == REVIEWED_APPEARANCE_SHA256, \
+        "Aura appearance panel changed beyond the reviewed one-screen layout"
+    source = replace_once(source, current, declaration(previous, marker))
+    source = replace_once(source, POP_KEY, "")
+    source = replace_once(source, SURFACE, "")
+    source = replace_once(source, "    var body: some View {\n        surface\n",
+        '''    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                surfaceProfilesCard
+                if editingIcons {
+                    HomeIconNeonView(embedded: true)
+                } else {
+                    previewCard
+                    GalleryPositionControl(
+                        x: selectedTarget == .island ? $islandPositionX : $dockPositionX,
+                        y: selectedTarget == .island ? $islandPositionY : $dockPositionY,
+                        disabled: isApplying
+                    )
+                    appearanceCard
+                }
+
+                if applySafetyBlocked || mgr.rcSafetyLocked {
+                    diagnosticsCard
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+''')
+    return replace_once(source,
+        "    /// One dark stage that is the card itself: the effect floats on it over a wide, soft light in its own\n"
+        "    /// colour. The surface and style are already named by the controls around it.\n", "")
+
 
 def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    source = project_single_screen_layout(repo, source)
     # Reviewed preview lifecycle state only. No operation/access wiring is
     # projected away; the neon verifier exercises visibility/Reduce Motion.
     source = replace_once(source, "    @Environment(\\.scenePhase) private var scenePhase\n", "")
@@ -181,6 +274,13 @@ def read_aura_view(repo):
         baseline, "private var previewCard: some View"
     ), "Frozen Aura visual reference drifted from the access fixture"
     source = project_gallery_matched_preview(source, previous_preview)
+    # Only the colour of the words changes: this notice is the one for what did not work.
+    source = replace_once(
+        source,
+        "            // What went well comes out elsewhere, or offers a respring.\n"
+        "            EagleNotifications.shared.show(title: \"Aura Studio\", message: value.message, kind: .error)\n",
+        "            EagleNotifications.shared.show(title: \"Aura Studio\", message: value.message)\n",
+    )
     source = restore_access_boundary(source, (repo / ACCESS).read_text(), baseline)
     return project_previous_manager_name(source).replace("EagleLocalization.text(", "LaraL10n.text(")
 
@@ -224,6 +324,16 @@ def main():
     view = read_aura_view(repo)
     core = (repo / CORE).read_text()
     verify_texts(view, core)
+    visuals = (repo / VISUALS).read_text()
+    verify_shared_visuals(visuals)
+    for before, after in ((".foregroundStyle(.black)", ".foregroundStyle(.white)"),
+                          ("height: 32 * scale)\n            Circle()", "height: 12 * scale)\n            Circle()"),
+                          ("                    .accessibilityLabel(label)\n", "")):
+        try:
+            verify_shared_visuals(replace_once(visuals, before, after))
+        except AssertionError:
+            continue
+        raise AssertionError("Accepted shared visual mutation " + before)
     cases = [
         (0, "islandFlag: Flag.island", "islandFlag: Flag.dock"),
         (0, "dockFlag: Flag.dock", "dockFlag: Flag.island"),

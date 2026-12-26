@@ -150,7 +150,7 @@ nonisolated enum EagleCustomMediaDockCanvas {
     }
 }
 
-/// A successful Aura or Scene operation can replace imported artwork on just
+/// A successful Aura operation can replace imported artwork on just
 /// one SpringBoard surface. Retire only that surface's active-media identity;
 /// an unverified native result must leave its recovery marker untouched.
 nonisolated enum EagleCustomMediaActiveIdentity {

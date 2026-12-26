@@ -7,9 +7,15 @@ nonisolated struct EaglePasscodeGalleryTransport {
 
     let requestData: @Sendable (URLRequest) async throws -> (Data, URLResponse)
     let urlData: @Sendable (URL) async throws -> (Data, URLResponse)
+    /// Where the last collection is kept, to open the gallery with while the server answers.
+    var savedCatalogURL: @Sendable () -> URL? = { nil }
 
     static let live = EaglePasscodeGalleryTransport(
         requestData: { try await EagleBoundedDownloadedData.fetch($0, maximumBytes: maximumCatalogOrPreviewBytes) },
-        urlData: { try await EagleBoundedDownloadedData.fetch(URLRequest(url: $0), maximumBytes: maximumPackageBytes) }
+        urlData: { try await EagleBoundedDownloadedData.fetch(URLRequest(url: $0), maximumBytes: maximumPackageBytes) },
+        savedCatalogURL: {
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("EagleGallery/passcode-v1.json")
+        }
     )
 }

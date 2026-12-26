@@ -2,27 +2,20 @@ import SwiftUI
 import UIKit
 import Combine
 
-// Native adaptation of the capsule/drop interaction in rit3zh's
-// expo-dynamic-notifications. See NOTICE_Dynamic_Notifications.txt.
 enum EagleNoticeKind: Sendable {
     case success, error, information
 
-    var symbol: String {
+    /// Only a result has one.
+    var symbol: String? {
         switch self {
         case .success: return "checkmark.circle.fill"
         case .error: return "exclamationmark.circle.fill"
-        case .information: return "info.circle.fill"
+        case .information: return nil
         }
     }
 
-    /// Accent for the title and symbols, as in the reference (#2F9BFF), with system green and red for results.
-    var color: Color {
-        switch self {
-        case .success: return Color(red: 0.204, green: 0.78, blue: 0.349)
-        case .error: return Color(red: 1, green: 0.231, blue: 0.188)
-        case .information: return Color(red: 0.184, green: 0.608, blue: 1)
-        }
-    }
+    /// When something goes wrong only the words are red.
+    var symbolColor: Color { self == .error ? .primary : .green }
 }
 
 struct EagleDynamicNotice: Identifiable {
@@ -32,31 +25,12 @@ struct EagleDynamicNotice: Identifiable {
     let kind: EagleNoticeKind
     let actionTitle: String?
     let action: (() -> Void)?
-    var immediate = false
-    /// The card takes the colour opposite to the app: white over a dark app, black over a light one.
+    /// The opposite of what it comes out over: white over black, black over white.
     var lightCard = true
-
-    var sourceSymbol: String {
-        // Titles come in English, Spanish or Chinese, so each source lists its words in all three.
-        let source = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-        func any(_ words: String...) -> Bool { words.contains { source.contains($0) } }
-        if any("island", "isla", "灵动岛") { return "capsule" }
-        if any("dock", "程序坞") { return "dock.rectangle" }
-        if any("prepare", "prepar", "准备") || source == "eagle" { return "lock.shield.fill" }
-        if any("passcode", "codigo", "密码") { return "circle.grid.3x3.fill" }
-        if any("battery", "bateria", "电池") { return "battery.100percent" }
-        if any("emoji", "表情") { return "face.smiling" }
-        if any("font", "fuente", "字体") { return "textformat" }
-        if any("wallpaper", "fondo", "壁纸") { return "photo.fill" }
-        if any("card", "tarjeta", "wallet", "卡") { return "creditcard.fill" }
-        if any("icon", "icono", "图标") { return "square.grid.2x2.fill" }
-        if any("scene", "escena", "composer", "场景") { return "square.stack.3d.up.fill" }
-        return "sparkles"
-    }
 }
 
 /// One visible notification and one cancellable expiry. No polling, network,
-/// background work or permanent animation. Only the card itself takes touches (a tap or a swipe up
+/// background work or permanent animation. Only the card itself takes touches (a tap or a push up
 /// closes it); everywhere else, taps reach the app underneath.
 @MainActor
 final class EagleNotifications: ObservableObject {
@@ -72,8 +46,8 @@ final class EagleNotifications: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     /// Where the card sits on screen while it is showing; the only area of the overlay that takes touches.
     fileprivate var cardRect: CGRect = .zero
-    /// Length of the exit choreography in EagleNoticeCard, plus a frame of margin.
-    static let exitDuration: UInt64 = 780_000_000
+    /// Length of the exit in EagleNoticeCard, plus a little margin.
+    static let exitDuration: UInt64 = 520_000_000
 
     private init() {
         observers.append(NotificationCenter.default.addObserver(
@@ -129,8 +103,7 @@ final class EagleNotifications: ObservableObject {
     private func schedule(_ next: EagleDynamicNotice) {
         presentation?.cancel()
         presentation = Task { [weak self] in
-            // Let the triggering control finish its own state transition
-            // before the separate Island overlay begins to expand.
+            // Let the triggering control finish its own state transition first.
             do { try await Task.sleep(nanoseconds: 320_000_000) }
             catch { return }
             guard let self, !Task.isCancelled else { return }
@@ -148,7 +121,6 @@ final class EagleNotifications: ObservableObject {
         expiry?.cancel()
         retirement?.cancel()
         var incoming = next
-        incoming.immediate = current != nil
         if window == nil {
             let overlay = EagleNoticeWindow(windowScene: scene)
             overlay.touchArea = { [weak self] in
@@ -163,27 +135,37 @@ final class EagleNotifications: ObservableObject {
             EagleStatusBar.adopt(controller, from: scene)
             window = overlay
         }
-        incoming.lightCard = appIsDark(scene)
+        incoming.lightCard = EagleStatusBar.topIsDark(in: appWindow(scene))
         current = incoming
         visible = true
         window?.isHidden = false // deliberately never becomes key window
-        // Purely visual: actions are not offered from the notice, so no longer lifetime for them.
-        let lifetime: UInt64 = UIAccessibility.isVoiceOverRunning ? 12 : (incoming.kind == .error ? 7 : 4)
+        // Purely visual: actions are not offered from the notice, so no longer lifetime for them. A long
+        // message stays longer.
+        let base: Double = UIAccessibility.isVoiceOverRunning ? 12 : (incoming.kind == .error ? 7 : 4.5)
+        expire(incoming.id, after: base + Double(incoming.message.count / 60))
+    }
+
+    private func expire(_ id: UUID, after seconds: Double) {
+        expiry?.cancel()
         expiry = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: (lifetime * 1_000_000_000) + (incoming.immediate ? 0 : 560_000_000)) }
+            do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
             catch { return }
-            guard let self, self.current?.id == incoming.id else { return }
+            guard let self, self.current?.id == id else { return }
             self.dismiss()
         }
     }
 
     func hold() { expiry?.cancel(); expiry = nil }
 
-    /// Reads the appearance the app is actually showing (dark, light or following the system).
-    private func appIsDark(_ scene: UIWindowScene) -> Bool {
-        let app = scene.windows.first { !($0 is EagleNoticeWindow) && $0.isKeyWindow }
+    /// After `hold`, when the finger leaves the card where it was.
+    fileprivate func release() {
+        guard visible, expiry == nil, let current else { return }
+        expire(current.id, after: 3)
+    }
+
+    private func appWindow(_ scene: UIWindowScene) -> UIWindow? {
+        scene.windows.first { !($0 is EagleNoticeWindow) && $0.isKeyWindow }
             ?? scene.windows.first { !($0 is EagleNoticeWindow) }
-        return (app?.traitCollection.userInterfaceStyle ?? .dark) != .light
     }
 
     func dismiss() {
@@ -196,16 +178,22 @@ final class EagleNotifications: ObservableObject {
         visible = false
         retirement?.cancel()
         retirement = Task { [weak self] in
-            // Keep the overlay until the exit has fully played (the drop back inside the island).
+            // Keep the overlay until the exit has fully played.
             do { try await Task.sleep(nanoseconds: Self.exitDuration) }
             catch { return }
             guard let self, self.current?.id == id else { return }
-            self.clear()
+            // Without `clear`: another notice may already be on its way.
+            self.takeDown()
         }
     }
 
     private func clear() {
         presentation?.cancel(); presentation = nil
+        pending = nil
+        takeDown()
+    }
+
+    private func takeDown() {
         expiry?.cancel(); expiry = nil
         retirement?.cancel(); retirement = nil
         visible = false
@@ -213,7 +201,6 @@ final class EagleNotifications: ObservableObject {
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
-        pending = nil
     }
 }
 
@@ -246,46 +233,155 @@ private struct EagleNoticeOverlay: View {
     var body: some View {
         GeometryReader { geometry in
             if let notice = center.current {
-                EagleNoticeCard(notice: notice, visible: center.visible,
-                    layout: EagleNotificationLayout(width: geometry.size.width,
-                                                    insetTop: geometry.safeAreaInsets.top),
-                    center: center)
-                    .id(notice.id)
-                    // The source overlay begins at the SCREEN top, not the safe
-                    // area. This is what makes the droplet join the actual cutout.
-                    .offset(y: -geometry.safeAreaInsets.top)
+                // The same card while it is on screen: a new result changes what it says, not the card.
+                EagleNoticeCard(notice: notice, visible: center.visible, center: center)
+                    .frame(maxWidth: 396)
+                    .padding(.horizontal, 14)
+                    // Under the status bar and the island, or where they would be.
+                    .padding(.top, max(12 - geometry.safeAreaInsets.top, 0) + 6)
+                    .frame(maxWidth: .infinity)
             }
         }
     }
 }
 
+/// A notification: a crack runs across and opens into the card, the eagle spreads its wings and two cracks cut
+/// into the card. It leaves the same way, by itself, with a tap or with a push up.
 private struct EagleNoticeCard: View {
     let notice: EagleDynamicNotice
     let visible: Bool
-    let layout: EagleNotificationLayout
-    @ObservedObject var center: EagleNotifications
+    let center: EagleNotifications
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var drop: CGFloat = 0
-    @State private var expand: CGFloat = 0
-    @State private var reveal: CGFloat = 0
-    @State private var tint: CGFloat = 0
-    @State private var dragY: CGFloat = 0
-    @State private var shown = false
-    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 17
-    @ScaledMetric(relativeTo: .footnote) private var messageSize: CGFloat = 14
+    @State private var run: CGFloat = 0
+    @State private var open: CGFloat = 0
+    @State private var content: CGFloat = 0
+    @State private var wings: CGFloat = 0
+    @State private var cracks: CGFloat = 0
+    @State private var lift: CGFloat = 0
+    @State private var announced: UUID?
+    @GestureState private var pushing = false
 
-    /// Entrance: a quick spring per part, offset by `delay`. Exit: all parts fade together, fast.
-    private func entry(_ delay: Double) -> Animation {
-        shown ? .spring(response: 0.42, dampingFraction: 0.82).delay(delay) : .easeOut(duration: 0.14)
+    private var tone: Color { notice.lightCard ? .white : .black }
+
+    /// Red that reads on the card, for what went wrong.
+    private var alarm: Color? {
+        guard notice.kind == .error else { return nil }
+        return notice.lightCard ? Color(red: 0.82, green: 0.07, blue: 0.09) : Color(red: 1, green: 0.32, blue: 0.29)
     }
 
-    private func announceHaptic() {
-        switch notice.kind {
-        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
-        case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
-        case .information: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    private var rift: EagleNoticeRift { EagleNoticeRift(run: run, open: open) }
+
+    var body: some View {
+        card
+            .environment(\.colorScheme, notice.lightCard ? .light : .dark)
+            .animation(.easeInOut(duration: 0.22), value: notice.id)
+            .background {
+                GeometryReader { proxy in
+                    let rect = proxy.frame(in: .global)
+                    Color.clear
+                        .onAppear { center.cardRect = rect }
+                        .onChange(of: rect) { center.cardRect = $0 }
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: EagleNoticeRift.corner, style: .continuous))
+            .onTapGesture { close() }
+            .gesture(push)
+            .offset(y: lift)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(notice.title + ". " + notice.message)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(EagleLocalization.text(en: "Closes the notification", es: "Cierra la notificación"))
+            .accessibilityAction { close() }
+            .task(id: visible) { await play() }
+            .onChange(of: notice.id) { _ in replaced() }
+            .onChange(of: pushing) { if !$0 { settle() } }
+    }
+
+    private var card: some View {
+        HStack(spacing: 13) {
+            EagleNoticeWings(spread: wings)
+                .foregroundStyle(.primary)
+                // Room for the crack.
+                .padding(.trailing, 11)
+            words
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, notice.kind.symbol == nil ? 24 : 0)
+            if let symbol = notice.kind.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(notice.kind.symbolColor)
+                    .scaleEffect(0.5 + 0.5 * cracks)
+                    .opacity(cracks)
+                    .id(symbol)
+                    .transition(.opacity)
+                    // Room for the crack beside it.
+                    .padding(.leading, 6)
+                    .accessibilityHidden(true)
+            }
         }
+        .padding(.leading, 17).padding(.trailing, 18).padding(.vertical, 13)
+        .frame(maxWidth: .infinity, minHeight: 70)
+        .opacity(content)
+        // What it says is behind the crack, and shows as it opens.
+        .mask { rift }
+        .background { slab }
+    }
+
+    private var slab: some View {
+        ZStack {
+            rift.fill(tone)
+            // In the colour of what is behind the card, for it to look broken there.
+            EagleNoticeCracks(grown: cracks, result: notice.kind.symbol != nil)
+                .fill(notice.lightCard ? Color.black : Color(red: 245 / 255, green: 245 / 255, blue: 243 / 255))
+                .mask { rift }
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.24 * Double(min(open, 1))), radius: 14, y: 7)
+        .accessibilityHidden(true)
+    }
+
+    private var words: some View {
+        ZStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(alarm ?? .primary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                Text(notice.message)
+                    .font(.footnote)
+                    .foregroundStyle(alarm ?? .secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 6 : 4)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .id(notice.id)
+            .transition(.opacity)
+        }
+    }
+
+    /// It gives a little under the finger, never as far as the clock and the island.
+    private var push: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .updating($pushing) { _, state, _ in state = true }
+            .onChanged { value in
+                guard visible else { return }
+                center.hold()
+                let y = value.translation.height
+                lift = (y < 0 ? -12 : 12) * (1 - exp(-abs(y) / 50))
+            }
+            .onEnded { value in
+                guard visible else { return }
+                if value.translation.height < -22 || value.predictedEndTranslation.height < -70 {
+                    center.dismiss()
+                }
+            }
+    }
+
+    /// Back in its place, also when the system takes the gesture away halfway.
+    private func settle() {
+        guard visible else { return }
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.74)) { lift = 0 }
+        center.release()
     }
 
     private func close() {
@@ -294,147 +390,59 @@ private struct EagleNoticeCard: View {
         center.dismiss()
     }
 
-    private var resolvedLayout: EagleNotificationLayout {
-        // Normal type uses the reference's exact 74-point card. Larger type
-        // retains readable text rather than clipping accessibility settings.
-        EagleNotificationLayout(width: layout.width, insetTop: layout.insetTop,
-                                cardHeight: typeSize.isAccessibilitySize ? 132 : 74)
+    /// The notice on screen now, once: it may have changed since this view was made.
+    private func announce() {
+        guard let notice = center.current, notice.id != announced else { return }
+        announced = notice.id
+        switch notice.kind {
+        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .information: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        UIAccessibility.post(notification: .announcement, argument: notice.title + ". " + notice.message)
     }
 
-    var body: some View {
-        let l = resolvedLayout
-        EagleNotificationMorph(layout: l, drop: drop, expand: expand,
-                               reveal: reveal, tint: tint, dragY: dragY,
-                               cardTone: notice.lightCard ? 1 : 0) {
-            // Reference body (notification-body.tsx): 46 pt avatar disc, accent title, grey message,
-            // 27 pt accent symbol, on the card the island's drop turns into. Its parts arrive in a
-            // short cascade and leave together.
-            let light = notice.lightCard
-            HStack(spacing: 12) {
-                Image(systemName: notice.sourceSymbol)
-                    // Same symbol design in every language (textformat is redrawn per language).
-                    .environment(\.locale, Locale(identifier: "en"))
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(notice.kind.color)
-                    .frame(width: 46, height: 46)
-                    .background(light ? Color(red: 0.91, green: 0.914, blue: 0.922) : Color(white: 0.17),
-                                in: Circle())
-                    .scaleEffect(shown ? 1 : 0.6)
-                    .opacity(shown ? 1 : 0)
-                    .animation(entry(0), value: shown)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(notice.title)
-                        .font(.system(size: titleSize, weight: .bold))
-                        .tracking(-0.35)
-                        .foregroundStyle(notice.kind.color)
-                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                        .offset(y: shown ? 0 : 5)
-                        .opacity(shown ? 1 : 0)
-                        .animation(entry(0.05), value: shown)
-                    Text(notice.message)
-                        .font(.system(size: messageSize, weight: .medium))
-                        .tracking(-0.2)
-                        .foregroundStyle(light ? Color(red: 0.467, green: 0.471, blue: 0.49) : Color(white: 0.64))
-                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
-                        .offset(y: shown ? 0 : 5)
-                        .opacity(shown ? 1 : 0)
-                        .animation(entry(0.1), value: shown)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                EagleNoticeResultSymbol(symbol: notice.kind.symbol, color: notice.kind.color, shown: shown)
-                    .scaleEffect(shown ? 1 : 0.4)
-                    .opacity(shown ? 1 : 0)
-                    .animation(shown ? .spring(response: 0.45, dampingFraction: 0.58).delay(0.15)
-                                     : .easeOut(duration: 0.14), value: shown)
-                    .accessibilityHidden(true)
-            }
-            .padding(.leading, 13).padding(.trailing, 20)
-            .frame(width: l.cardWidth, height: l.cardHeight)
-            .background(light ? Color.white : Color.black, in: Capsule())
-            .environment(\.colorScheme, light ? .light : .dark)
-            // A tap or a swipe up sends the card back into the island early.
-            .contentShape(Capsule())
-            .onTapGesture { close() }
-            .simultaneousGesture(DragGesture(minimumDistance: 8).onEnded { value in
-                if value.translation.height < -12 || value.predictedEndTranslation.height < -40 { close() }
-            })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(notice.title + ". " + notice.message)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(EagleLocalization.text(en: "Closes the notification", es: "Cierra la notificación"))
-        }
-        .frame(width: l.width, height: l.canvasHeight, alignment: .topLeading)
-        .onAppear { center.cardRect = l.cardRect }
-        .onChange(of: l.cardRect) { center.cardRect = $0 }
-        .task(id: visible) {
-            if reduceMotion || (visible && notice.immediate) {
-                if visible { announceHaptic() }
-                shown = visible
-                drop = visible ? 1 : 0
-                expand = visible ? 1 : 0
-                reveal = visible ? 1 : 0
-                tint = visible ? 1 : 0
-                return
-            }
+    /// Another result while the card is out: the eagle flaps once.
+    private func replaced() {
+        guard visible, open > 0 else { return }
+        announce()
+        guard !reduceMotion else { return }
+        wings = 0.35
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { wings = 1 }
+    }
+
+    private func pause(_ seconds: Double) async -> Bool {
+        do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) } catch { return false }
+        return !Task.isCancelled
+    }
+
+    private func play() async {
+        if reduceMotion {
             if visible {
-                announceHaptic()
-                // Faster than the reference (drop 1150 ms, tint +110, expand +340, reveal +560): the drop
-                // leaves the island with a bulge, stretches into the card with a small width "pop",
-                // and the body cascades in as soon as the card has its shape.
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 900, dampingRatio: 0.8)) {
-                    drop = 1
-                }
-                do { try await Task.sleep(nanoseconds: 80_000_000) } catch { return }
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 520, dampingRatio: 1)) {
-                    tint = 1
-                }
-                do { try await Task.sleep(nanoseconds: 180_000_000) } catch { return }
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 780, dampingRatio: 0.72)) {
-                    expand = 1
-                }
-                do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 480, dampingRatio: 1)) {
-                    reveal = 1
-                }
-                shown = true
-                UIAccessibility.post(notification: .announcement,
-                                     argument: notice.title + ". " + notice.message)
-            } else {
-                // The body leaves first, the card folds into a drop, then the island draws it back in,
-                // accelerating, and swells as it swallows it. ~0.75 s (EagleNotifications.exitDuration).
-                shown = false
-                do { try await Task.sleep(nanoseconds: 70_000_000) } catch { return }
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 240, dampingRatio: 1)) {
-                    reveal = 0
-                }
-                do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return }
-                withAnimation(EagleReferenceSpring.animation(milliseconds: 460, dampingRatio: 0.9)) {
-                    expand = 0
-                }
-                do { try await Task.sleep(nanoseconds: 110_000_000) } catch { return }
-                withAnimation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.5)) {
-                    drop = 0; tint = 0; dragY = 0
-                }
+                (run, open, wings, lift) = (1, 1, 1, 0)
+                announce()
             }
-        }
-    }
-}
-
-/// The result glyph; on iOS 17 and later it bounces once as it lands.
-private struct EagleNoticeResultSymbol: View {
-    let symbol: String
-    let color: Color
-    let shown: Bool
-
-    var body: some View {
-        let image = Image(systemName: symbol)
-            .font(.system(size: 27, weight: .semibold))
-            .foregroundStyle(color)
-        if #available(iOS 17.0, *) {
-            image.symbolEffect(.bounce, value: shown)
+            withAnimation(.easeInOut(duration: 0.25)) { content = visible ? 1 : 0; cracks = visible ? 1 : 0 }
+            if !visible {
+                guard await pause(0.25) else { return }
+                (run, open) = (0, 0)
+            }
+        } else if visible {
+            if content < 0.01 { lift = 0 } else { withAnimation(.easeOut(duration: 0.2)) { lift = 0 } }
+            withAnimation(.easeOut(duration: 0.24)) { run = 1 }
+            guard await pause(0.17) else { return }
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) { open = 1 }
+            withAnimation(.easeOut(duration: 0.26).delay(0.05)) { content = 1 }
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.56).delay(0.1)) { wings = 1 }
+            guard await pause(0.2) else { return }
+            announce()
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.6)) { cracks = 1 }
         } else {
-            image
+            withAnimation(.easeOut(duration: 0.13)) { content = 0; cracks = 0 }
+            guard await pause(0.06) else { return }
+            withAnimation(.easeInOut(duration: 0.24)) { open = 0; wings = 0 }
+            guard await pause(0.2) else { return }
+            withAnimation(.easeIn(duration: 0.17)) { run = 0 }
         }
     }
 }

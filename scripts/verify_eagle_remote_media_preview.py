@@ -127,8 +127,11 @@ def verify_sources(repo, public=None):
         "Full preview rendering/lifecycle differs from public projection"
     )
     assert composition == EXPECTED_COMPOSITION, "Preview defaults or dependency binding changed"
+    # The Dock wall draws its own frames, each decoded no wider than its tile, so none is held at full size.
     grid = (repo / app_source_path("views/new/DockGalleryView.swift")).read_text()
-    assert "compactPlaceholder: true,\n                        thumbnail: true" in grid
+    assert "theme: theme, pixels: Int((proxy.size.width * UIScreen.main.scale).rounded(.up)), playing: !isApplying" in grid
+    art = (repo / app_source_path("views/new/EagleGalleryArt.swift")).read_text()
+    assert "kCGImageSourceThumbnailMaxPixelSize: self.pixels" in art and "[kCGImageSourceShouldCache: false]" in art
     shell = (repo / app_source_path("views/new/EagleAppShellView.swift")).read_text()
     for section in ("access", "customize"):
         assert shell.count(

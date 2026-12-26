@@ -75,7 +75,7 @@ def project_visual_picker(source):
     # Only the reviewed tile renderer and two label expressions changed. Keep
     # actions, callback order, availability and accessibility byte-for-byte.
     tile = declaration(source, "private func tile(")
-    assert hashlib.sha256(tile.encode()).hexdigest() == "d8f5f445a8c2a97f0584a3be9c8c81e1c7902bf55f45f0e420cac0f710e38837"
+    assert hashlib.sha256(tile.encode()).hexdigest() == "b8e55546374ed96e94f3bd75959cb7e293167498894f05218854b77ea1c9a296"
     comment = '''    /// One option. Solid colours, so it reads the same on the light top of the backdrop as on the dark:
     /// the chosen one in the action colours (white with black text in dark appearance, black with white
     /// text in light), the others on their own opaque surface with a hairline.
@@ -85,13 +85,12 @@ def project_visual_picker(source):
     labels = [
         ('func profileButton(for target:', '''} label: {
             tile(
-                icon: target == .island ? "capsule.fill" : "dock.rectangle",
                 title: target == .island ? "Island" : target.title,
                 selected: isSelected
             )
         }'''),
         ('var homeIconCompactLink:', '''} label: {
-            tile(icon: "app.fill", title: localizedText("Icons", "Iconos"), selected: readEditingIcons())
+            tile(title: localizedText("Icons", "Iconos"), selected: readEditingIcons())
         }'''),
     ]
     for marker, current_label in labels:
@@ -129,7 +128,7 @@ def main():
         (1, "? 1 : 0.64", "? 1 : 0.5"),
         (1, ".frame(height: 52)", ".frame(height: 48)"),
         (1, "HStack(spacing: 8)", "HStack(spacing: 10)"),
-        (1, '"capsule.fill"', '"app.fill"'),
+        (1, '"Island" : target.title', '"Dock" : target.title'),
         (1, "operationInProgress() || !isHardwareAvailable", "operationInProgress()"),
         (1, '"Icons", "Iconos"', '"Iconos", "Icons"'),
     ]

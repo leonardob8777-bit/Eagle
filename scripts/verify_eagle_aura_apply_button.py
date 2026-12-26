@@ -48,9 +48,12 @@ def original():
 
 
 def visual_original():
-    # The user's accepted visual base changed only this style. Keep all public
-    # actions, enablement, labels, reads and borders as the comparison oracle.
-    return replace_once(original(), ".buttonStyle(.plain)", ".buttonStyle(EagleApplyButtonStyle(fill: nil))")
+    # The user's accepted visual base changed only this style, shows the label as text only and gives the
+    # button the 50 pt of every other Apply. Keep all public actions, enablement, labels, reads and borders
+    # as the comparison oracle.
+    body = replace_once(original(), ".buttonStyle(.plain)", ".buttonStyle(EagleApplyButtonStyle(fill: nil))")
+    body = replace_once(body, ".frame(height: 48)", ".frame(height: 50)")
+    return replace_once(body, "            .font(.headline)\n", "            .labelStyle(.titleOnly)\n            .font(.headline)\n")
 
 
 def inline_apply_button(view):
@@ -102,7 +105,8 @@ def main():
         (0, "isDark: { colorScheme == .dark }", "isDark: { false }"),
         (0, "targetTitle: { selectedTarget.title }", "targetTitle: { \"Dock\" }"),
         (1, "systemImage: accessReady()", "systemImage: !accessReady()"),
-        (1, ".frame(height: 48)", ".frame(height: 36)"),
+        (1, ".labelStyle(.titleOnly)", ".labelStyle(.iconOnly)"),
+        (1, ".frame(height: 50)", ".frame(height: 36)"),
         (1, "cornerRadius: 15", "cornerRadius: 16"),
         (1, "? 0.42 : 0.30", "? 0.30 : 0.42"),
         (1, ".disabled(isDisabled())", ".disabled(false)"),

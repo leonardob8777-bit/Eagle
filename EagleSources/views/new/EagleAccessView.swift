@@ -672,10 +672,13 @@ private struct EagleAccessTile: View {
                     .stroke(Color.green.opacity(burst ? 0 : 0.6), lineWidth: 2)
                     .scaleEffect(burst ? 1.9 : 1)
                     .opacity(finishing ? 1 : 0)
-                EagleAccessSymbol(name: finishing ? "checkmark.shield.fill" : "lock.shield.fill", bounce: finishing)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.green)
-                    .scaleEffect(1 + 0.05 * breath)
+                ZStack {
+                    EagleOptionGlyph(icon: .lock, side: 25).opacity(finishing ? 0 : 1)
+                    EagleOptionGlyph(icon: .unlocked, side: 25).opacity(finishing ? 1 : 0)
+                }
+                .foregroundStyle(.green)
+                .scaleEffect((finishing ? 1.08 : 1) + 0.05 * breath)
+                .animation(.spring(response: 0.38, dampingFraction: 0.5), value: finishing)
             }
             .frame(width: 42, height: 42)
             .scaleEffect(kick ? 1.14 : 1)
@@ -823,24 +826,5 @@ private struct EaglePrepareButtonPress: View {
             .onChange(of: configuration.isPressed) { pressed in
                 if pressed { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
             }
-    }
-}
-
-/// SF Symbol that swaps with the system's replace effect and bounces when `bounce` turns true
-/// (iOS 17+); a plain crossfade on iOS 16.
-private struct EagleAccessSymbol: View {
-    let name: String
-    let bounce: Bool
-
-    var body: some View {
-        if #available(iOS 17.0, *) {
-            Image(systemName: name)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.bounce, value: bounce)
-        } else {
-            Image(systemName: name)
-                .id(name)
-                .transition(.opacity)
-        }
     }
 }

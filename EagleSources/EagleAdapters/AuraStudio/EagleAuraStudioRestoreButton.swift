@@ -20,11 +20,10 @@ struct EagleAuraStudioRestoreButton {
                 localizedText("Restore", "Restaurar"),
                 systemImage: "arrow.counterclockwise"
             )
-            .font(.caption.weight(.semibold))
+            .labelStyle(.titleOnly)
             .frame(maxWidth: .infinity)
-            .frame(height: 36)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
         .disabled(
             operationInProgress() || !accessReady() || selectedFlags() == 0 ||
             localSafetyBlocked() || remoteSafetyLocked()

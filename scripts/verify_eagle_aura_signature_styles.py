@@ -131,7 +131,10 @@ def verify_preview_lifecycle(source):
     assert "signaturePhase(at: context.date)" in branch
     assert "hueRotation" not in branch and "auraSpectrumPhase" not in branch
     assert "Image(" not in branch and "UIImage" not in branch and "signatureFrame" not in branch
-    assert "if islandMode == .tint || islandMode == .rainbow {" in source
+    # The physical pill and camera stay black under every style: once in the
+    # Eagle branch and once, without any mode condition, in the shared one.
+    assert source.count("EagleIslandCutouts(capsule: islandPreviewSize)") == 2
+    assert "if islandMode == .tint || islandMode == .rainbow {" not in source
     styles = (ROOT / 'EagleSources/EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.swift').read_text()
     start = styles.index("func signatureCapsule(")
     vector = styles[start:]

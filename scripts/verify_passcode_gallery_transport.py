@@ -70,6 +70,23 @@ expected_store = expected_store[:package_start] + (
     "        )\n"
 ) + expected_store[package_end:]
 expected_store = expected_store.replace("import CryptoKit\n", "")
+SAVED_COLLECTION = '''    /// The collection as it was the last time, until the server answers. Only Eagle's own is kept.
+    private func saved(_ urlString: String) -> PasscodeRepoData? {
+        guard urlString == defaultPasscodeRepoURL, let url = URL(string: urlString),
+              let file = transport.savedCatalogURL(), let data = try? Data(contentsOf: file),
+              data.count <= 1024 * 1024 else { return nil }
+        return try? EaglePasscodeGalleryCatalog.decode(data, baseURL: url.deletingLastPathComponent())
+    }
+
+'''
+KEEP_COLLECTION = '''        if urlString == defaultPasscodeRepoURL, let file = transport.savedCatalogURL() {
+            try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? data.write(to: file, options: .atomic)
+        }
+        return repo
+'''
 # The catalog owner now rejects responses from an older overlapping refresh.
 for old, new in (
     ("    private let transport: EaglePasscodeGalleryTransport\n",
@@ -82,6 +99,12 @@ for old, new in (
      "                // Ignore an older request after a newer refresh changed the\n"
      "                // displayed catalog, including New Items observations.\n"
      "                guard generation == refreshGeneration else { continue }\n"),
+    # Eagle's own collection is kept, to open the gallery with while the server answers.
+    ("data: previous[$0] ?? nil)", "data: (previous[$0] ?? nil) ?? saved($0))"),
+    ("    private func fetchRepo(_ urlString: String", SAVED_COLLECTION + "    private func fetchRepo(_ urlString: String"),
+    ("        return try EaglePasscodeGalleryCatalog.decode(\n            data,\n            baseURL: url.deletingLastPathComponent()\n        )\n",
+     "        let repo = try EaglePasscodeGalleryCatalog.decode(\n            data,\n            baseURL: url.deletingLastPathComponent()\n        )\n"
+     + KEEP_COLLECTION),
 ):
     assert expected_store.count(old) == 1, old
     expected_store = expected_store.replace(old, new, 1)
@@ -89,39 +112,26 @@ assert expected_store == project_previous_project_banner((root / store_path).rea
 payload = (root / app_source_path("EagleCore/Passcode/EaglePasscodeGalleryPayload.swift")).read_text()
 assert "Data(SHA256.hash(data: data))" in payload
 assert payload.count("Data(SHA256.hash(data: data))") == 2
-for screen in [
-    "lara/views/tweaks/passcode/PasscodeExploreView.swift",
-    "lara/views/tweaks/passcode/PasscodeRepoView.swift",
-]:
-    before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
-    changed = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore")
-    changed = changed.replace("LaraRemoteMediaPreview(", "EagleGalleryMediaPreview(")
-    if screen.endswith("PasscodeRepoView.swift"):
-        changed = changed.replace("LaraL10n", "EagleLocalization")
-    # Keep the gallery and repository screens exact; their transport is unchanged.
-    visual_polish = {
-        "PasscodeExploreView.swift": [
-            ("ProgressView().controlSize(.large)", "EagleMarkSpinner(size: 34, color: .secondary)"),
-            ("ProgressView().tint(.white)", "EagleMarkSpinner(size: 22, color: .white)"),
-            ("showsRetry: false\n                    )",
-             "showsRetry: false,\n                        compactPlaceholder: true\n                    )"),
-        ],
-    }
-    for old, new in visual_polish.get(screen.rsplit("/", 1)[-1], []):
-        assert changed.count(old) == 1, (screen, old)
-        changed = changed.replace(old, new)
-    assert changed == project_previous_project_banner((root / app_source_path(screen.removeprefix('lara/'))).read_text())
+screen = "lara/views/tweaks/passcode/PasscodeRepoView.swift"
+before = subprocess.check_output(["git", "show", f"5c7a6f1:{screen}"], cwd=root, text=True)
+changed = before.replace("PasscodeGalleryManager", "EaglePasscodeGalleryStore").replace("LaraL10n", "EagleLocalization")
+# Keep the repository screen exact; its transport is unchanged.
+assert changed == project_previous_project_banner((root / app_source_path(screen.removeprefix("lara/"))).read_text())
+
+# The styles are drawn from the store, and their animations only after it has checked them.
+explore = (root / app_source_path("views/tweaks/passcode/PasscodeExploreView.swift")).read_text()
+assert explore.count("gallery.previewURL(for:") == 2
+assert explore.count("try? await gallery.animatedPreviewHTML(for: chosen)") == 1
+assert "URLSession" not in explore and "PasscodeGalleryManager" not in explore
 
 # PasscodeView now has restore and explicit result-state controls. Protect its
 # gallery transport contract without tying that UI to an older full-file image.
 passcode = (root / app_source_path("views/tweaks/passcode/PasscodeView.swift")).read_text()
 assert "@ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared" in passcode
 assert "await styleGallery.loadThemes()" in passcode
-assert "PasscodeExploreView(access: access) { url in" in passcode
-assert "importPassthmFile(url: url, styleName: styleGallery.themes.first" in passcode
-assert "previewURL: styleGallery.previewURL(for: theme)" in passcode
-assert "isDownloading: styleGallery.isDownloading(theme)" in passcode
-assert "PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)" in passcode
+assert "EaglePasscodeCarousel(styles: styles, chosen: chosen, gallery: styleGallery) {" in passcode
+assert "EagleApplyButtonStyle(busy: styleGallery.isDownloading(style))" in passcode
+assert ".disabled(styleGallery.isDownloading(style) || processing || passcodeThemeManager.isApplying)" in passcode
 use_style = passcode.split("    private func useStyle(", 1)[1].split("    func handleFileImport(", 1)[0]
 assert "let url = try await styleGallery.downloadAndImport(theme)" in use_style
 assert use_style.index("await styleGallery.downloadAndImport(theme)") < use_style.index("importPassthmFile(url: url, styleName: theme.displayName)")
@@ -130,8 +140,12 @@ assert "URLSession.shared" not in passcode and "PasscodeGalleryManager" not in p
 
 home = (root / app_source_path("views/new/EagleHomeView.swift")).read_text()
 assert home.count("""            .task {
-                await EagleWallpaperGalleryStore.shared.load()
-                await EaglePasscodeGalleryStore.shared.loadThemes()
+                EagleGalleryWarmUp.start()
+                // Leaving Home does not cut them off.
+                Task {
+                    await EagleWallpaperGalleryStore.shared.load()
+                    await EaglePasscodeGalleryStore.shared.loadThemes()
+                }
             }""") == 1
 assert "PasscodeGalleryManager" not in home
 

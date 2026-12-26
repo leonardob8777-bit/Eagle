@@ -39,24 +39,36 @@ struct EaglePressableStyle: ButtonStyle {
 /// capsule like the rest of the options, instead of the system's washed-out translucent grey, with the
 /// same give under the finger as the cards. Appearance only: the button and its action are unchanged.
 struct EagleSecondaryButtonStyle: ButtonStyle {
+    /// Nil is the capsule. Aura Studio passes the corner of the Apply button right above it.
+    var cornerRadius: CGFloat? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        EagleSecondaryButtonBody(configuration: configuration)
+        EagleSecondaryButtonBody(configuration: configuration, cornerRadius: cornerRadius)
     }
 }
 
 private struct EagleSecondaryButtonBody: View {
     let configuration: ButtonStyleConfiguration
+    let cornerRadius: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
+        if let cornerRadius {
+            button(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            button(in: Capsule())
+        }
+    }
+
+    private func button(in shape: some InsettableShape) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(.primary)
             .padding(.horizontal, 18)
             .frame(minHeight: 50)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1) }
-            .contentShape(Capsule())
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 1) }
+            .contentShape(shape)
             .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.45)
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.68), value: configuration.isPressed)

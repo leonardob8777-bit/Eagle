@@ -2,17 +2,15 @@ import Foundation
 
 // Recording view construction, not a SwiftUI renderer or gesture dispatcher.
 @MainActor protocol View {}
-enum Weight { case semibold }
-enum Font { case caption; func weight(_ value: Weight) -> Font { self } }
-enum ButtonStyle { case bordered }
+enum LabelStyle { case titleOnly }
+struct EagleSecondaryButtonStyle { let cornerRadius: Double }
 @MainActor struct Recorded: View {
     var action: (() -> Void)?
     var blocked = false
     var alpha = 1.0
-    func font(_ value: Font) -> Recorded { World.log("font.caption.semibold"); return self }
+    func labelStyle(_ value: LabelStyle) -> Recorded { World.log("label.titleOnly"); return self }
     func frame(maxWidth: Double) -> Recorded { World.log("width.\(maxWidth)"); return self }
-    func frame(height: Double) -> Recorded { World.log("height.\(height)"); return self }
-    func buttonStyle(_ value: ButtonStyle) -> Recorded { World.log("style.bordered"); return self }
+    func buttonStyle(_ value: EagleSecondaryButtonStyle) -> Recorded { World.log("style.secondary"); return self }
     func disabled(_ value: Bool) -> Recorded {
         World.log("disabled.\(value)"); var copy = self; copy.blocked = value; return copy
     }

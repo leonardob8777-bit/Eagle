@@ -11,7 +11,12 @@ root = Path(__file__).resolve().parents[1]
 current = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
 assert "@ObservedObject private var access = EagleWalletCardAccess.live" in current
 assert "private var fileAccess: EagleWalletCardFileAccess { access.files }" in current
-assert "EagleAccessView(compact: true)" in current
+# Prepare takes the place of the main button in the gallery that Card shows.
+gallery = (root / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()
+bar = (root / app_source_path("views/new/EagleScreenBackdrop.swift")).read_text().split("struct EagleApplyBar", 1)[1]
+assert "CardThemeGalleryView(" in current
+assert 'EagleApplyBar(ready: access.canMutate || access.providerIdentifier != "darksword")' in gallery
+assert "EagleAccessView(compact: true" in bar.split("\n}\n", 1)[0]
 assert current.count("access.respring()") == 1
 assert ".onChange(of: access.canDiscover)" in current
 assert ".onChange(of: access.canMutate)" in current

@@ -58,11 +58,11 @@ for current in EagleReleaseChannel.allCases {
         let expected: [EagleProductFeature]
         switch (current, target) {
         case (.experimental, .stable):
-            expected = [.scenes, .auraPulse, .islandTint, .homeIconNeon, .homeLabelColor, .advancedSystemTools]
+            expected = [.auraPulse, .islandTint, .homeIconNeon, .homeLabelColor, .advancedSystemTools]
         case (.experimental, .beta):
             expected = [.islandTint, .advancedSystemTools]
         case (.beta, .stable):
-            expected = [.scenes, .auraPulse, .homeIconNeon, .homeLabelColor]
+            expected = [.auraPulse, .homeIconNeon, .homeLabelColor]
         default:
             expected = []
         }

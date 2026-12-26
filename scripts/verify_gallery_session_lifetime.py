@@ -144,7 +144,6 @@ tests = r'''
 files = [
     ('IslandGalleryView.swift', ISLAND_EXECUTOR),
     ('DockGalleryView.swift', DOCK_EXECUTOR),
-    ('EagleSceneAuraExecutor.swift', app_source_path('classes/EagleSceneAuraExecutor.swift')),
 ]
 if not args.baseline:
     for screen in ('IslandGalleryView.swift', 'IslandGalleryPresentation.swift', 'DockGalleryView.swift'):

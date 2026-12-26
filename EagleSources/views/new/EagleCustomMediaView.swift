@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -13,6 +14,8 @@ struct EagleCustomMediaView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var height
     @StateObject private var playback = EagleCustomMediaPlayback()
     @State private var pickerSelection: PhotosPickerItem?
     @State private var selectedID: UUID?
@@ -41,108 +44,38 @@ struct EagleCustomMediaView: View {
     }
 
     var body: some View {
-        // The preview stays put above the scrolling part, so every adjustment below
-        // can be watched while it is made.
-        VStack(spacing: 0) {
-            EagleCustomMediaStage(
-                surface: surface,
-                asset: selectedAsset,
-                edit: draftEdit,
-                player: playback.player
-            )
-            .frame(maxWidth: 540)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 4)
-
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                PhotosPicker(
-                    selection: $pickerSelection,
-                    matching: .any(of: [.images, .videos]),
-                    preferredItemEncoding: .current
-                ) {
-                    HStack(spacing: 12) {
-                        EagleCustomMediaIconTile(systemImage: "photo.badge.plus")
-                        Text(EagleLocalization.text(en: "Import photo or video", es: "Importar foto o video"))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        if importing {
-                            EagleRainbowSpinner(size: 18)
-                        } else {
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 62)
-                    .eagleCustomMediaCard(cornerRadius: 18)
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .buttonStyle(EaglePressableStyle(kind: .card))
-                .disabled(importing || applying || library.loadError != nil)
-                .accessibilityIdentifier("eagle-custom-media-import")
-
-                if importing {
-                    Text(EagleLocalization.text(en: "Checking media…", es: "Verificando el archivo…"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, -14)
-                        .padding(.horizontal, 4)
-                }
-
-                if library.loadError != nil {
-                    libraryRecoveryCard
-                }
-
+        let asset = selectedAsset
+        // The adjustments are taller than the filters of a gallery: they stay put only where there is room.
+        EagleGalleryLayout(typing: false, pinsFiltersFrom: 900) {
+            stage(asset)
+        } filters: {
+            VStack(spacing: 14) {
+                // What went wrong comes first, never under the adjustments.
+                if library.loadError != nil { libraryRecoveryCard }
                 if let status {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: statusSucceeded == false ? "exclamationmark.triangle.fill"
-                              : statusSucceeded == true ? "checkmark.circle.fill" : "hourglass")
-                            .foregroundStyle(statusSucceeded == false ? Color.red
-                                             : statusSucceeded == true ? Color.green : Color.secondary)
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(14)
-                    .eagleCustomMediaCard(cornerRadius: 16)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("eagle-custom-media-status")
+                    Text(status)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(statusSucceeded == false ? Color.red : Color.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        // Red does not read over the grey of the backdrop's fade.
+                        .background(
+                            Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                        .accessibilityIdentifier("eagle-custom-media-status")
                 }
-
-                if !savedAssets.isEmpty {
-                    librarySection
-                }
-
-                if let asset = selectedAsset {
-                    editor(for: asset)
-                }
-
-                systemEffectSection
+                if let asset { editor(for: asset) }
             }
-            .frame(maxWidth: 540)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 20)
+        } wall: {
+            librarySection
+            systemEffectSection
         }
-        // On the scroll view itself: the list runs under the bar and fades out,
-        // instead of being cut in a straight line at the bar's top.
-        .safeAreaInset(edge: .bottom) { applyBar }
-        // What scrolls up dissolves under the preview instead of ending in a straight cut.
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 22)
-                Color.black
-            }
-        }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { applyBar }
         .eagleScreenBackdrop()
-        .navigationTitle(title)
+        .navigationTitle(EagleLocalization.text(en: "Your media", es: "Tus archivos"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -197,87 +130,127 @@ struct EagleCustomMediaView: View {
         }
     }
 
+    /// Only what changes with the chosen file.
     private var systemEffectSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(EagleLocalization.text(en: "System effect", es: "Efecto del sistema"))
-            VStack(alignment: .leading, spacing: 10) {
-            if !systemEffectOSSupported {
-                Label {
-                    Text(EagleLocalization.text(
-                        en: "Import and preview are available. Applying to SpringBoard on this iOS version still needs a device test.",
-                        es: "Puedes importar y previsualizar. Aplicar el contenido a SpringBoard en esta versión de iOS aún necesita una prueba en dispositivo."
-                    ))
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                .font(.footnote.weight(.semibold))
-            } else if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 {
-                Text(EagleLocalization.text(
-                    en: "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.",
-                    es: "iOS 16 usa un motor nativo candidato. Aplicar y Restaurar aún requieren comprobar el resultado visible en el dispositivo."
-                ))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.orange)
-            }
-            Text(EagleLocalization.text(
-                en: "Apply sends validated PNG frames through the existing Gallery engine when SpringBoard exposes a compatible host. A preview alone does not change the system. GIF uses its first frame.",
-                es: "Aplicar envía fotogramas PNG validados mediante el motor Gallery existente cuando SpringBoard expone un host compatible. La vista previa no cambia el sistema. GIF usa su primer fotograma."
-            ))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+        VStack(spacing: 6) {
             if selectedAsset?.kind == .video {
                 Text(EagleLocalization.text(
                     en: "Up to the first 2.83 seconds of the video loop after Apply.",
                     es: "Se repiten hasta los primeros 2,83 segundos del video tras Aplicar."
                 ))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            } else if selectedAsset?.kind == .gif {
+                Text(EagleLocalization.text(
+                    en: "A GIF uses its first frame when applied.",
+                    es: "Al aplicarlo, un GIF usa su primer fotograma."
+                ))
             }
+            if systemEffectOSSupported, ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 {
+                Text(EagleLocalization.text(
+                    en: "iOS 16 uses a candidate native renderer. Apply and Restore still need a visible check on the device.",
+                    es: "iOS 16 usa un motor nativo candidato. Aplicar y Restaurar aún requieren comprobar el resultado visible en el dispositivo."
+                ))
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .eagleCustomMediaCard(cornerRadius: 20)
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Without a file yet, the Island or the Dock with nothing in it.
+    private func stage(_ asset: EagleCustomMediaAsset?) -> some View {
+        VStack(spacing: 0) {
+            EagleCustomMediaStage(surface: surface, asset: asset, edit: draftEdit, player: playback.player)
+                .frame(maxWidth: .infinity)
+                .frame(height: EagleGalleryStage<EmptyView, EmptyView, EmptyView>.previewHeight - 14)
+                // Room for its light.
+                .padding(.bottom, 14)
+            // With large text the buttons go under the name, which would be cut beside them.
+            let row = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            row {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(asset.map(kind) ?? EagleLocalization.text(en: "Use your own photo", es: "Pon tu propia foto"))
+                        .font(.title3.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if let detail = detail(of: asset) {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(Color.primary.opacity(0.75))
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .eagleBackdropText()
+                if let asset { actions(for: asset) }
+            }
+            .frame(minHeight: 44)
+            .padding(.leading, 4)
         }
     }
 
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.title3.bold())
-            .padding(.horizontal, 4)
-            .eagleBackdropText()
+    private func kind(of asset: EagleCustomMediaAsset) -> String {
+        switch asset.kind {
+        case .video: EagleLocalization.text(en: "Video", es: "Video")
+        case .gif: "GIF"
+        case .photo: EagleLocalization.text(en: "Photo", es: "Foto")
+        }
+    }
+
+    private func detail(of asset: EagleCustomMediaAsset?) -> String? {
+        guard let asset else {
+            let files = EagleLocalization.text(en: "Photo, video or GIF", es: "Foto, video o GIF")
+            // Said before choosing one, not after.
+            return systemEffectOSSupported ? files : files + " · " + EagleLocalization.text(
+                en: "Preview only on this iOS", es: "Solo vista previa en este iOS"
+            )
+        }
+        guard isVerifiedActive(asset) else { return nil }
+        return surface == .island
+            ? EagleLocalization.text(en: "On your Island", es: "En tu isla")
+            : EagleLocalization.text(en: "On your Dock", es: "En tu Dock")
+    }
+
+    private func actions(for asset: EagleCustomMediaAsset) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                draftEdit = EagleCustomMediaEdit()
+                saveEdit(asset.id)
+            } label: {
+                Text(EagleLocalization.text(en: "Reset", es: "Restablecer")).eagleGalleryCapsule()
+            }
+            // There while there is something to undo. Its place stays, so nothing beside it moves.
+            .opacity(draftEdit == EagleCustomMediaEdit() ? 0 : 1)
+            .disabled(draftEdit == EagleCustomMediaEdit())
+            Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                Text(EagleLocalization.text(en: "Delete", es: "Eliminar")).eagleGalleryCapsule()
+            }
+        }
+        .buttonStyle(EaglePressableStyle(kind: .swatch))
+        .fixedSize()
+        .disabled(importing || applying || library.loadError != nil)
     }
 
     private var libraryRecoveryCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label {
-                Text(EagleLocalization.text(
-                    en: "Your media library could not be loaded. Eagle has not reset it.",
-                    es: "No se pudo cargar tu biblioteca de medios. Eagle no la ha restablecido."
-                ))
-                .foregroundStyle(.primary)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+        EagleGalleryNotice(
+            message: EagleLocalization.text(
+                en: "Your media library could not be loaded. Eagle has not reset it.",
+                es: "No se pudo cargar tu biblioteca de medios. Eagle no la ha restablecido."
+            ),
+            actionTitle: EagleLocalization.text(en: "Retry", es: "Reintentar"),
+            compact: selectedAsset != nil
+        ) {
+            do {
+                try library.reload()
+                status = nil
+                statusSucceeded = nil
+                synchronizeSelection()
+            } catch {
+                // The visible library error remains until a successful read.
             }
-            .font(.subheadline.weight(.semibold))
-
-            Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
-                do {
-                    try library.reload()
-                    status = nil
-                    statusSucceeded = nil
-                    synchronizeSelection()
-                } catch {
-                    // The visible library error remains until a successful read.
-                }
-            }
-            .buttonStyle(.bordered)
-            .disabled(importing || applying)
-            .accessibilityIdentifier("eagle-custom-media-retry")
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .eagleCustomMediaCard(cornerRadius: 20)
+        .disabled(importing || applying)
         .accessibilityIdentifier("eagle-custom-media-library-error")
     }
 
@@ -293,74 +266,66 @@ struct EagleCustomMediaView: View {
         )
     }
 
+    /// Without a file yet, what there is to do is to choose one.
     private var applyBar: some View {
-        VStack(spacing: 8) {
-            if let asset = selectedAsset, isVerifiedActive(asset) {
-                Label(EagleLocalization.text(
-                    en: [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
-                        ? "Registered in SpringBoard; check appearance"
-                        : "Applied on this SpringBoard session",
-                    es: [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
-                        ? "Registrado en SpringBoard; comprueba el aspecto"
-                        : "Aplicado en esta sesión de SpringBoard"
-                ),
-                      systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.green)
-            }
-            HStack(spacing: 10) {
-                Button { applySelected() } label: {
-                    Group {
-                        if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
-                        else {
-                            Text(systemEffectOSSupported
-                                ? EagleLocalization.text(en: "Apply", es: "Aplicar")
-                                : EagleLocalization.text(en: "Preview only", es: "Solo vista previa"))
-                        }
+        HStack(spacing: 10) {
+            if selectedAsset == nil {
+                picker {
+                    HStack(spacing: 8) {
+                        if importing { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
+                        Text(importing
+                            ? EagleLocalization.text(en: "Checking media…", es: "Verificando el archivo…")
+                            : EagleLocalization.text(en: "Import photo or video", es: "Importar foto o video"))
+                            .font(.headline)
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(EagleVisualTheme.actionText)
+                }
+                .buttonStyle(EagleApplyButtonStyle(busy: importing))
+                .accessibilityIdentifier("eagle-custom-media-import")
+            } else {
+                Button { applySelected() } label: {
+                    HStack(spacing: 8) {
+                        if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
+                        Text(systemEffectOSSupported
+                            ? EagleLocalization.text(en: "Apply", es: "Aplicar")
+                            : EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS"))
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(EagleVisualTheme.actionText)
                 }
                 // Eagle's own Apply look, as on every other Apply screen.
                 .buttonStyle(EagleApplyButtonStyle(busy: applying))
-                .disabled(selectedAsset == nil || applying || importing ||
-                          library.loadError != nil || !systemEffectOSSupported)
+                .disabled(applying || importing || library.loadError != nil || !systemEffectOSSupported)
                 .accessibilityIdentifier("eagle-custom-media-apply")
+            }
 
-                Button { restoreOriginal() } label: {
-                    Label(EagleLocalization.text(en: "Restore original", es: "Restaurar original"),
-                          systemImage: "arrow.uturn.backward")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 14)
-                        .frame(height: 50)
-                        .eagleCustomMediaCard(cornerRadius: 15)
-                        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            if systemEffectOSSupported {
+                Button(role: .destructive) { restoreOriginal() } label: {
+                    Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
+                        .foregroundStyle(.red)
                 }
-                .buttonStyle(EaglePressableStyle(kind: .swatch))
-                .disabled(applying || importing || !systemEffectOSSupported)
-                .opacity(applying || importing || !systemEffectOSSupported ? 0.45 : 1)
+                .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
+                .disabled(applying || importing)
+                .accessibilityLabel(EagleLocalization.text(en: "Restore original", es: "Restaurar original"))
                 .accessibilityIdentifier("eagle-custom-media-restore")
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 40)
-        .padding(.bottom, 10)
-        // Fades into the screen instead of a grey band with a hard top edge.
-        .background {
-            LinearGradient(
-                stops: [
-                    .init(color: Color(uiColor: .systemBackground).opacity(0), location: 0),
-                    .init(color: Color(uiColor: .systemBackground).opacity(0.55), location: 0.14),
-                    .init(color: Color(uiColor: .systemBackground).opacity(0.92), location: 0.26),
-                    .init(color: Color(uiColor: .systemBackground), location: 0.34)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-        }
+        .eagleActionBar()
+        .environment(\.eagleActionBarFade, 74)
+    }
+
+    private func picker<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        PhotosPicker(
+            selection: $pickerSelection,
+            matching: .any(of: [.images, .videos]),
+            preferredItemEncoding: .current,
+            label: label
+        )
+        .disabled(importing || applying || library.loadError != nil)
     }
 
     private func isVerifiedActive(_ asset: EagleCustomMediaAsset) -> Bool {
@@ -450,122 +415,134 @@ struct EagleCustomMediaView: View {
         }
     }
 
+    /// The person's files in the shape they will have, and faint places for those to come.
     private var librarySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(EagleLocalization.text(en: "Your media", es: "Tus archivos"))
-
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 10) {
-                    ForEach(savedAssets) { asset in
-                        let selected = asset.id == selectedAsset?.id
-                        let kind = asset.kind == .video
-                            ? EagleLocalization.text(en: "Video", es: "Video")
-                            : asset.kind == .gif ? "GIF" : EagleLocalization.text(en: "Photo", es: "Foto")
-                        Button {
-                            selectedID = asset.id
-                            draftEdit = asset.edit
-                            status = nil
-                            statusSucceeded = nil
-                        } label: {
-                            VStack(spacing: 6) {
-                                if let image = UIImage(contentsOfFile: asset.thumbnailURL.path) {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 92, height: 66)
-                                        .clipped()
-                                } else {
-                                    Image(systemName: "photo")
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 92, height: 66)
-                                }
-                                Text(kind)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                            }
-                            .frame(width: 96)
-                            .padding(5)
-                            .eagleCustomMediaCard(cornerRadius: 13)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 10) {
+            tile(EagleLocalization.text(en: "Add", es: "Añadir")) {
+                picker {
+                    EagleCustomMediaTile(surface: surface) {
+                        ZStack {
+                            Color(uiColor: .secondarySystemGroupedBackground)
+                            if importing {
+                                EagleRainbowSpinner(size: 18)
+                            } else {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 19, weight: .semibold))
+                                    .foregroundStyle(Color.primary)
                             }
                         }
-                        .buttonStyle(EaglePressableStyle(kind: .card))
-                        .disabled(importing || applying)
-                        .accessibilityLabel(kind)
-                        .accessibilityValue(selected
-                            ? EagleLocalization.text(en: "Selected", es: "Seleccionado") : "")
-                        .accessibilityIdentifier("eagle-custom-media-\(asset.id.uuidString)")
                     }
                 }
-                .padding(2)
+                .buttonStyle(EaglePressableStyle())
+                .accessibilityLabel(EagleLocalization.text(en: "Import photo or video", es: "Importar foto o video"))
+                .accessibilityIdentifier("eagle-custom-media-add")
             }
-            .scrollIndicators(.hidden)
+            ForEach(savedAssets) { asset in
+                let selected = asset.id == selectedAsset?.id
+                tile(kind(of: asset)) {
+                    Button {
+                        guard !selected else { return }
+                        selectedID = asset.id
+                        draftEdit = asset.edit
+                        status = nil
+                        statusSucceeded = nil
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        EagleCustomMediaTile(surface: surface, selected: selected) {
+                            EagleCustomMediaArtwork(
+                                surface: surface, edit: selected ? draftEdit : asset.edit,
+                                picture: EagleCustomMediaPictures.thumbnail(of: asset)
+                            )
+                        }
+                    }
+                    .buttonStyle(EaglePressableStyle())
+                    .disabled(importing || applying)
+                    .accessibilityLabel(kind(of: asset))
+                    .accessibilityValue(selected
+                        ? EagleLocalization.text(en: "Selected", es: "Seleccionado") : "")
+                    .accessibilityIdentifier("eagle-custom-media-\(asset.id.uuidString)")
+                }
+            }
+            ForEach(Array((savedAssets.count + 1)..<max(savedAssets.count + 1, 8)), id: \.self) { place in
+                tile("") {
+                    EagleCustomMediaTile(surface: surface) { Color.primary.opacity(0.07) }
+                        .opacity(1 - Double(place) * 0.11)
+                }
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func tile<Artwork: View>(_ caption: String, @ViewBuilder artwork: () -> Artwork) -> some View {
+        VStack(spacing: 2) {
+            artwork()
+            Text(caption)
+                .font(.footnote.weight(.semibold))
+                .eagleBackdropText()
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                .padding(.horizontal, 6)
+                .accessibilityHidden(true)
         }
     }
 
     private func editor(for asset: EagleCustomMediaAsset) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(EagleLocalization.text(en: "Adjust preview", es: "Ajustar vista previa"))
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                crop(.fill, EagleLocalization.text(en: "Fill", es: "Llenar"))
+                crop(.fit, EagleLocalization.text(en: "Whole", es: "Entera"))
+            }
+            .padding(.horizontal, scrolls ? 0 : -4)
+            .onChange(of: draftEdit.cropMode) { _ in saveEdit(asset.id) }
 
-            VStack(alignment: .leading, spacing: 0) {
-                Picker(EagleLocalization.text(en: "Crop", es: "Recorte"), selection: $draftEdit.cropMode) {
-                    Text(EagleLocalization.text(en: "Fill", es: "Llenar")).tag(EagleCustomMediaCropMode.fill)
-                    Text(EagleLocalization.text(en: "Fit", es: "Ajustar")).tag(EagleCustomMediaCropMode.fit)
-                }
-                .pickerStyle(.segmented)
-                .padding(.bottom, 14)
-                .onChange(of: draftEdit.cropMode) { _ in saveEdit(asset.id) }
-
-                editorSlider(EagleLocalization.text(en: "Scale", es: "Escala"), symbol: "arrow.up.left.and.arrow.down.right",
+            Grid(horizontalSpacing: 12, verticalSpacing: 8) {
+                editorSlider(EagleLocalization.text(en: "Size", es: "Tamaño"),
                              value: $draftEdit.scale, range: 1...3, readout: String(format: "%.1f×", draftEdit.scale), id: asset.id)
-                editorSlider(EagleLocalization.text(en: "Horizontal position", es: "Posición horizontal"), symbol: "arrow.left.and.right",
+                editorSlider(EagleLocalization.text(en: "Horizontal", es: "Horizontal"),
                              value: $draftEdit.offsetX, range: -1...1, readout: signedPercent(draftEdit.offsetX), id: asset.id)
-                editorSlider(EagleLocalization.text(en: "Vertical position", es: "Posición vertical"), symbol: "arrow.up.and.down",
+                editorSlider(EagleLocalization.text(en: "Vertical", es: "Vertical"),
                              value: $draftEdit.offsetY, range: -1...1, readout: signedPercent(draftEdit.offsetY), id: asset.id)
                 if surface == .dock {
-                    editorSlider(EagleLocalization.text(en: "Transparency", es: "Transparencia"), symbol: "circle.lefthalf.filled",
+                    editorSlider(EagleLocalization.text(en: "Transparency", es: "Transparencia"),
                                  value: $draftEdit.opacity, range: 0...1,
                                  readout: "\(Int((draftEdit.opacity * 100).rounded()))%", id: asset.id)
                 }
-                if asset.kind != .photo {
-                    Divider().padding(.vertical, 6)
-                    Toggle(isOn: $draftEdit.loop) {
-                        Label(EagleLocalization.text(en: "Loop preview", es: "Repetir vista previa"),
-                              systemImage: "repeat")
-                            .font(.subheadline)
-                    }
+            }
+            if asset.kind != .photo {
+                Toggle(EagleLocalization.text(en: "Loop preview", es: "Repetir vista previa"), isOn: $draftEdit.loop)
+                    .font(.subheadline.weight(.semibold))
                     .onChange(of: draftEdit.loop) { _ in
                         saveEdit(asset.id)
                         updatePlayback()
                     }
-                }
-
-                Divider().padding(.vertical, 10)
-
-                HStack {
-                    Button {
-                        draftEdit = EagleCustomMediaEdit()
-                        saveEdit(asset.id)
-                    } label: {
-                        Label(EagleLocalization.text(en: "Reset adjustments", es: "Restablecer ajustes"),
-                              systemImage: "arrow.counterclockwise")
-                    }
-                    .foregroundStyle(.primary)
-                    Spacer()
-                    Button(role: .destructive) { showDeleteConfirmation = true } label: {
-                        Label(EagleLocalization.text(en: "Delete", es: "Eliminar"), systemImage: "trash")
-                    }
-                    .foregroundStyle(.red)
-                }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderless)
             }
-            .padding(16)
-            .eagleCustomMediaCard(cornerRadius: 20)
+        }
+        .padding(.horizontal, scrolls ? 14 : 4)
+        .padding(.vertical, scrolls ? 14 : 0)
+        // Scrolling takes it over the whole backdrop, its light part and its dark one.
+        .background {
+            if scrolls {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
         }
         .disabled(importing || applying || library.loadError != nil)
+    }
+
+    private var scrolls: Bool { textSize.isAccessibilitySize || height == .compact }
+
+    private func crop(_ mode: EagleCustomMediaCropMode, _ title: String) -> some View {
+        Button {
+            guard draftEdit.cropMode != mode else { return }
+            draftEdit.cropMode = mode
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            Text(title)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .eagleGalleryTab(selected: draftEdit.cropMode == mode)
+        }
+        .buttonStyle(EaglePressableStyle())
+        .accessibilityAddTraits(draftEdit.cropMode == mode ? .isSelected : [])
     }
 
     private func signedPercent(_ value: Double) -> String {
@@ -573,28 +550,36 @@ struct EagleCustomMediaView: View {
         return percent > 0 ? "+\(percent)%" : "\(percent)%"
     }
 
-    private func editorSlider(_ title: String, symbol: String, value: Binding<Double>, range: ClosedRange<Double>,
+    /// One row, with its slider as long as those over and under it. With the largest text the slider goes under
+    /// its name and keeps the whole width.
+    @ViewBuilder
+    private func editorSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
                               readout: String, id: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-                Text(title).font(.subheadline)
-                Spacer()
-                Text(readout)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            Slider(value: value, in: range) { editing in
-                if !editing { saveEdit(id) }
-            }
-            .tint(.primary)
-            .accessibilityLabel(title)
-            .accessibilityValue(readout)
+        let name = Text(title)
+            .font(.subheadline.weight(.semibold))
+        let slider = Slider(value: value, in: range) { editing in
+            if !editing { saveEdit(id) }
         }
-        .padding(.vertical, 4)
+        .tint(.primary)
+        .accessibilityLabel(title)
+        .accessibilityValue(readout)
+        let reading = Text(readout)
+            .font(.caption.monospacedDigit().weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                name
+                reading
+                slider
+            }
+        } else {
+            GridRow {
+                name.gridColumnAlignment(.leading)
+                slider
+                reading.frame(minWidth: 40, alignment: .trailing)
+            }
+        }
     }
 
     private func synchronizeSelection() {
@@ -643,8 +628,8 @@ struct EagleCustomMediaView: View {
         guard let asset = selectedAsset else { return }
         guard !mustRestoreBeforeDeleting(asset) else {
             status = EagleLocalization.text(
-                en: "Restore the original appearance before deleting applied media.",
-                es: "Restaura la apariencia original antes de eliminar el archivo aplicado."
+                en: "This file is in use. Tap Remove first, and then delete it.",
+                es: "Este archivo está en uso. Toca primero Quitar y después elimínalo."
             )
             statusSucceeded = false
             return
@@ -717,148 +702,291 @@ struct EagleCustomMediaView: View {
 
 }
 
-private struct EagleCustomMediaIconTile: View {
-    let systemImage: String
+/// Where a file goes on each surface: the canvas that Eagle draws for the system, and what of it can be seen.
+private extension EagleCustomMediaSurface {
+    var canvas: CGSize {
+        self == .island
+            ? CGSize(width: 1200, height: 500)
+            : CGSize(width: EagleCustomMediaDockCanvas.pixelWidth, height: EagleCustomMediaDockCanvas.pixelHeight)
+    }
+
+    /// The Island's pill, where it is in all of its artwork, or the whole Dock.
+    var shown: CGRect {
+        self == .island ? CGRect(x: 142, y: 122, width: 920, height: 298) : CGRect(origin: .zero, size: canvas)
+    }
+}
+
+/// A picture laid out like the one that Eagle will apply: cropped, enlarged and moved on the same canvas. It
+/// takes the size it is given, which is that of the pill or of the Dock.
+private struct EagleCustomMediaArtwork: View {
+    let surface: EagleCustomMediaSurface
+    let edit: EagleCustomMediaEdit
+    let picture: CGImage?
+    /// The video, instead of the picture.
+    var player: AVQueuePlayer? = nil
 
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Color.accentColor)
-            .frame(width: 36, height: 36)
-            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-    }
-}
-
-private extension View {
-    /// Eagle's grouped card: system card colour, continuous corners, hairline edge.
-    func eagleCustomMediaCard(cornerRadius: CGFloat) -> some View {
-        background(Color(uiColor: .secondarySystemGroupedBackground),
-                   in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+        GeometryReader { proxy in
+            let shown = surface.shown, scale = proxy.size.width / shown.width
+            let canvas = CGSize(width: surface.canvas.width * scale, height: surface.canvas.height * scale)
+            ZStack {
+                if surface == .island {
+                    // With nothing in it yet, its openings still show.
+                    picture == nil && player == nil ? Color(white: 0.19) : Color.black
+                } else {
+                    Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                }
+                Group {
+                    if let player {
+                        EagleCustomMediaVideoLayer(player: player, cropMode: edit.cropMode)
+                    } else if let picture {
+                        Image(decorative: picture, scale: 1)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: edit.cropMode == .fill ? .fill : .fit)
+                    }
+                }
+                .frame(width: canvas.width, height: canvas.height)
+                .scaleEffect(edit.scale)
+                .offset(x: edit.offsetX * canvas.width * 0.5, y: edit.offsetY * canvas.height * 0.5)
+                .frame(width: canvas.width, height: canvas.height)
+                .clipped()
+                .opacity(surface == .dock ? edit.opacity : 1)
+                .offset(
+                    x: (surface.canvas.width / 2 - shown.midX) * scale,
+                    y: (surface.canvas.height / 2 - shown.midY) * scale
+                )
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        }
+    }
+
+    /// The same, as a small picture: what its light comes from.
+    static func drawn(_ picture: CGImage, _ edit: EagleCustomMediaEdit, on surface: EagleCustomMediaSurface) -> CGImage? {
+        let size = CGSize(width: surface.canvas.width / 3, height: surface.canvas.height / 3)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        let across = size.width / CGFloat(picture.width), down = size.height / CGFloat(picture.height)
+        let scale = (edit.cropMode == .fill ? max(across, down) : min(across, down)) * edit.scale
+        let drawn = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+        context.interpolationQuality = .medium
+        context.draw(picture, in: CGRect(
+            x: (size.width - drawn.width + edit.offsetX * size.width) / 2,
+            y: (size.height - drawn.height - edit.offsetY * size.height) / 2,
+            width: drawn.width, height: drawn.height
+        ))
+        return context.makeImage()
     }
 }
 
-/// The preview drawn the way Island Gallery and Dock Gallery draw theirs: only the exact shape
-/// of the island or the Dock, straight on Eagle's backdrop, with the status bar or app icons
-/// around it. Presentation only.
+/// One of the person's files as it was saved, still, at the size of the pill or of the Dock that it is given.
+struct EagleCustomMediaStill: View {
+    let asset: EagleCustomMediaAsset
+    @State private var sharp: CGImage?
+
+    var body: some View {
+        EagleCustomMediaArtwork(
+            surface: asset.surface, edit: asset.edit,
+            picture: sharp ?? EagleCustomMediaPictures.thumbnail(of: asset)
+        )
+        .task {
+            guard asset.kind != .video else { return }
+            sharp = await EagleCustomMediaPictures.sharp(asset.mediaURL)
+        }
+    }
+}
+
+/// A place on the wall, in the shape of the Island or of the Dock.
+private struct EagleCustomMediaTile<Content: View>: View {
+    let surface: EagleCustomMediaSurface
+    var selected = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = Capsule(style: surface == .island ? .continuous : .circular)
+        Color.clear
+            .aspectRatio(surface.shown.width / surface.shown.height, contentMode: .fit)
+            .overlay { content }
+            .clipShape(shape)
+            .eagleGalleryEdge(hot: false, shape)
+            .eagleGalleryRing(selected, shape)
+            .contentShape(shape)
+    }
+}
+
+/// The pictures of the person's files, read once each.
+private enum EagleCustomMediaPictures {
+    private static let thumbnails = NSCache<NSUUID, UIImage>()
+
+    @MainActor static func thumbnail(of asset: EagleCustomMediaAsset) -> CGImage? {
+        if let known = thumbnails.object(forKey: asset.id as NSUUID) { return known.cgImage }
+        guard let image = UIImage(contentsOfFile: asset.thumbnailURL.path) else { return nil }
+        thumbnails.setObject(image, forKey: asset.id as NSUUID)
+        return image.cgImage
+    }
+
+    /// Sharp enough for the stage: the saved thumbnail is a small one.
+    nonisolated static func sharp(_ url: URL) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithURL(
+                url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary
+            ) else { return nil }
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1400
+            ] as CFDictionary)
+        }.value
+    }
+
+    /// The part of a video that plays, in small frames: its light moves with them.
+    nonisolated static func frames(of url: URL, duration: Double) async -> (start: Double, frames: [CGImage]) {
+        let movie = AVURLAsset(url: url)
+        guard let track = try? await movie.loadTracks(withMediaType: .video).first else { return (0, []) }
+        let start = await EagleCustomMediaVideoTimeline.firstFrameSecond(for: track, duration: duration)
+        let reader = AVAssetImageGenerator(asset: movie), fps = EagleCustomMediaVideoTimeline.framesPerSecond
+        reader.appliesPreferredTrackTransform = true
+        reader.maximumSize = CGSize(width: 400, height: 400)
+        reader.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 12)
+        reader.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 12)
+        var frames: [CGImage] = []
+        for index in 0..<EagleCustomMediaVideoTimeline.framesPerLoop {
+            let second = start + Double(index) / fps
+            guard !Task.isCancelled, second < duration,
+                  let frame = try? await reader.image(at: CMTime(seconds: second, preferredTimescale: 600)).image
+            else { break }
+            frames.append(frame)
+        }
+        return (start, frames)
+    }
+}
+
+/// The file as it looks on the iPhone, drawn like Island Gallery and Dock Gallery draw theirs: on the Island
+/// behind its two openings, on the Dock under four apps, and with the file's own light. Presentation only.
 private struct EagleCustomMediaStage: View {
     let surface: EagleCustomMediaSurface
     let asset: EagleCustomMediaAsset?
     let edit: EagleCustomMediaEdit
     let player: AVQueuePlayer
+    @State private var light = EagleGalleryLight()
+    @State private var sharp: (id: UUID, picture: CGImage)?
+    /// The adjustments as they are now, for the light of a video, which goes on while they change.
+    @State private var latest = EagleCustomMediaEdit()
+    /// What a video shows, also while it is paused.
+    @State private var frame: (id: UUID, picture: CGImage)?
 
     var body: some View {
-        Group {
-            if surface == .island { islandStage } else { dockStage }
+        GeometryReader { proxy in
+            let shape = shape(in: proxy.size.width)
+            let outline = Capsule(style: surface == .island ? .continuous : .circular)
+            EagleCustomMediaArtwork(
+                surface: surface, edit: edit, picture: picture,
+                player: asset?.kind == .video ? player : nil
+            )
+            .frame(width: shape.size.width, height: shape.size.height)
+            .clipShape(outline)
+            .overlay {
+                if asset == nil { outline.strokeBorder(Color.white.opacity(0.22), lineWidth: 1) }
+            }
+            // A little depth, so it stands apart from the light that comes from under it.
+            .shadow(color: .black.opacity(0.55), radius: 9, y: 5)
+            .background {
+                EagleGalleryAura(light: light, shape: shape)
+                    .opacity(surface == .dock && asset != nil ? edit.opacity : 1)
+            }
+            .overlay {
+                if surface == .island {
+                    EagleIslandCutouts(capsule: shape.size)
+                } else {
+                    HStack(spacing: shape.size.height * 0.25) {
+                        ForEach(EagleStageAppIcon.App.allCases) { app in
+                            EagleStageAppIcon(app: app, size: shape.size.height * 0.58)
+                        }
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .onAppear {
+                latest = edit
+                shine(picture, on: shape)
+            }
+            .onChange(of: edit) { edit in
+                latest = edit
+                // A video that is playing takes it with its next frame.
+                guard asset?.kind == .video else { return shine(picture, on: shape) }
+                if player.rate == 0 { shine(frame?.id == asset?.id ? frame?.picture : picture, on: shape) }
+            }
+            .task(id: "\(asset?.id.uuidString ?? "")-\(shape.size.width)") { await follow(on: shape) }
         }
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(EagleLocalization.text(en: "Local media preview", es: "Vista previa local"))
     }
 
-    /// The media laid out on a canvas of the given size, with the user's crop, scale and offset.
-    @ViewBuilder
-    private func media(width: CGFloat, height: CGFloat) -> some View {
-        if let asset {
-            Group {
-                if asset.kind == .video {
-                    EagleCustomMediaVideoLayer(player: player, cropMode: edit.cropMode)
-                } else if let image = UIImage(contentsOfFile: asset.thumbnailURL.path) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: edit.cropMode == .fill ? .fill : .fit)
-                }
-            }
-            .frame(width: width, height: height)
-            .scaleEffect(edit.scale)
-            .offset(x: edit.offsetX * width * 0.5, y: edit.offsetY * height * 0.5)
-            .frame(width: width, height: height)
-            .clipped()
-        }
+    /// Nothing until there is a file: only what the person chooses is ever shown here.
+    private var picture: CGImage? {
+        guard let asset else { return nil }
+        if let sharp, sharp.id == asset.id { return sharp.picture }
+        return EagleCustomMediaPictures.thumbnail(of: asset)
     }
 
-    // Same sizes as Island Gallery's stage: the 1200x500 canvas, island inset in it,
-    // cut by the island mask and enlarged 1.4 times between the time and the status icons.
-    private var islandStage: some View {
-        GeometryReader { proxy in
-            let islandWidth = min(max(proxy.size.width - 145, 126), 210)
-            let canvasHeight = islandWidth / 2.4
-            HStack(spacing: 10) {
-                Text(verbatim: "9:41")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .fixedSize()
-                    .frame(width: 38, alignment: .leading)
-                    .eagleBackdropText()
-
-                ZStack {
-                    Color.black
-                    media(width: islandWidth, height: canvasHeight)
-                }
-                .frame(width: islandWidth, height: canvasHeight)
-                .mask {
-                    Image("PhotoAuraVortex")
-                        .resizable()
-                        .frame(width: islandWidth, height: canvasHeight)
-                }
-                .scaleEffect(1.40)
-                .frame(width: islandWidth, height: canvasHeight)
-
-                HStack(spacing: 5) {
-                    Image(systemName: "cellularbars")
-                    Image(systemName: "wifi")
-                    Image(systemName: "battery.100percent")
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .fixedSize()
-                .eagleBackdropText()
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(height: 112)
+    private func shape(in column: CGFloat) -> EagleGalleryLightShape {
+        let shown = surface.shown, canvas = surface.canvas
+        let width = surface == .island
+            ? EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: 355).width
+            // A little narrower than the screen, as in Dock Gallery: its light needs room on both sides.
+            : EagleCustomMediaDockCanvas.previewSize(available: CGSize(
+                width: max(column - 20, 1), height: 102.333333
+            )).width
+        let size = CGSize(width: width, height: width * shown.height / shown.width)
+        return EagleGalleryLightShape(
+            size: size, corner: size.height / 2, rays: surface == .island ? EagleGalleryRay.island : EagleGalleryRay.dock,
+            crop: CGRect(
+                x: shown.minX / canvas.width, y: shown.minY / canvas.height,
+                width: shown.width / canvas.width, height: shown.height / canvas.height
+            ),
+            scale: EagleGalleryLightShape.scale,
+            room: EagleGalleryLightShape.room(for: size, in: column, moved: 0)
+        )
     }
 
-    // Use the exact 1146×318 canvas sent to Gallery. Screen width is not the
-    // Dock frame width on iPad or in a split view.
-    private var dockStage: some View {
-        GeometryReader { proxy in
-            let actualHeight: CGFloat = 102.333333
-            let previewSize = EagleCustomMediaDockCanvas.previewSize(available: proxy.size)
-            let width = previewSize.width
-            let height = previewSize.height
-            let scale = height / actualHeight
-            let shape = RoundedRectangle(cornerRadius: height / 2, style: .circular)
+    private func shine(_ picture: CGImage?, moving: Bool = false, on shape: EagleGalleryLightShape) {
+        let edit = latest
+        light.show(
+            picture.flatMap { EagleCustomMediaArtwork.drawn($0, edit, on: surface) },
+            moving: moving, of: asset?.id.uuidString ?? "", on: shape
+        )
+    }
 
-            ZStack {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    media(width: width, height: height)
-                        .opacity(edit.opacity)
-                }
-                .frame(width: width, height: height)
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1) }
-
-                HStack(spacing: 14 * scale) {
-                    ForEach(0..<4, id: \.self) { index in
-                        RoundedRectangle(cornerRadius: 10 * scale, style: .continuous)
-                            .fill(Color.white.opacity(0.90 - Double(index) * 0.08))
-                            .frame(width: 43 * scale, height: 43 * scale)
-                            .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
-            .environment(\.colorScheme, .dark)
-            .frame(width: proxy.size.width, height: proxy.size.height)
+    /// It starts again with each file, and when the last one is deleted. A photo gets sharper as soon as it is
+    /// read. The light of a video goes with what is playing.
+    private func follow(on shape: EagleGalleryLightShape) async {
+        latest = edit
+        shine(picture, on: shape)
+        guard let asset else { return }
+        guard asset.kind == .video else {
+            guard let picture = await EagleCustomMediaPictures.sharp(asset.mediaURL), !Task.isCancelled else { return }
+            sharp = (asset.id, picture)
+            shine(picture, on: shape)
+            return
         }
-        .frame(height: 150)
+        let (start, frames) = await EagleCustomMediaPictures.frames(of: asset.mediaURL, duration: asset.duration ?? 0)
+        var last: Int?
+        while !Task.isCancelled, frames.count > 1 {
+            if player.rate > 0 {
+                let played = max(player.currentTime().seconds - start, 0)
+                let index = Int(played * EagleCustomMediaVideoTimeline.framesPerSecond) % frames.count
+                if index != last {
+                    frame = (asset.id, frames[index])
+                    shine(frames[index], moving: true, on: shape)
+                }
+                last = index
+            }
+            try? await Task.sleep(nanoseconds: 80_000_000)
+        }
     }
 }
 

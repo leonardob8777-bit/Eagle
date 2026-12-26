@@ -35,8 +35,24 @@ final class EagleLikes: ObservableObject {
     /// The counts as the server last sent them, for ordering galleries. Unlike `counts` it does not
     /// move when this iPhone taps a heart, so the grid does not rearrange under the finger.
     @Published private(set) var ranking: [Kind: [String: Int]] = [:]
+    private static let rankingKey = "eagle.likes.lastRanking"
+    /// Those whose order did not arrive in time: the gallery opened without it.
+    @Published private var gaveUp: Set<Kind> = []
+    private var onScreen: [Kind: Int] = [:]
+    /// Since when each gallery is on screen, in seconds of the iPhone being on.
+    private var openedAt: [Kind: TimeInterval] = [:]
+    /// The galleries on screen keep the order they opened with; what the server sends meanwhile waits here.
+    private var nextRanking: [Kind: [String: Int]] = [:]
     private var lastRefresh: [Kind: Date] = [:]
     private let mutations = EagleLikeMutationCoordinator()
+
+    /// The last order known, so that a gallery opens on its most liked before the server answers.
+    init() {
+        guard let data = UserDefaults.standard.data(forKey: Self.rankingKey),
+              let saved = try? JSONDecoder().decode([String: [String: Int]].self, from: data) else { return }
+        for kind in Kind.allCases { ranking[kind] = saved[kind.rawValue] }
+        counts = ranking
+    }
 
     /// This iPhone's anonymous ID, created once.
     static var deviceID: String {
@@ -51,6 +67,11 @@ final class EagleLikes: ObservableObject {
 
     /// The server accepts lowercase letters, digits and hyphens; any other ID is mapped onto that.
     static func itemKey(_ id: String) -> String {
+        // Almost every ID is one already, and ordering a gallery asks for all of them.
+        let isKey = id.utf8.count <= 80 && id.utf8.allSatisfy {
+            (97...122).contains($0) || (48...57).contains($0) || $0 == 45
+        }
+        if isKey { return id }
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-")
         let mapped = String(id.lowercased().map { allowed.contains($0) ? $0 : "-" })
         return String(mapped.prefix(80))
@@ -85,7 +106,7 @@ final class EagleLikes: ObservableObject {
             counts[kind] = mutations.preservingPending(
                 kind: kind.rawValue, fetched: received, visible: counts[kind] ?? [:]
             )
-            ranking[kind] = received
+            order(kind, by: received)
         } catch {
             lastRefresh[kind] = nil
         }
@@ -194,18 +215,60 @@ final class EagleLikes: ObservableObject {
 }
 
 extension EagleLikes {
+    /// Whether there is an order to open a gallery with.
+    func isSettled(_ kind: Kind) -> Bool { ranking[kind] != nil || gaveUp.contains(kind) }
+
+    /// The first time there is none yet: a gallery with its themes here waits for the server's until it has been
+    /// on screen for a moment, and without it opens in the catalogue's order.
+    func settle(_ kind: Kind) async {
+        let limit = (openedAt[kind] ?? ProcessInfo.processInfo.systemUptime) + 2.5
+        while !isSettled(kind), ProcessInfo.processInfo.systemUptime < limit {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled else { return }
+        }
+        if ranking[kind] == nil { gaveUp.insert(kind) }
+    }
+
+    /// From when a gallery comes on screen until it leaves, nothing in it changes place by itself.
+    func hold(_ kind: Kind) {
+        if onScreen[kind, default: 0] == 0 { openedAt[kind] = ProcessInfo.processInfo.systemUptime }
+        onScreen[kind, default: 0] += 1
+    }
+
+    func letGo(_ kind: Kind) {
+        onScreen[kind] = max(onScreen[kind, default: 0] - 1, 0)
+        guard onScreen[kind] == 0, let next = nextRanking.removeValue(forKey: kind) else { return }
+        ranking[kind] = next
+    }
+
+    private func order(_ kind: Kind, by received: [String: Int]) {
+        if onScreen[kind, default: 0] > 0, isSettled(kind) {
+            nextRanking[kind] = received
+        } else {
+            ranking[kind] = received
+        }
+        let latest = ranking.merging(nextRanking) { _, next in next }
+        let saved = Dictionary(uniqueKeysWithValues: latest.map { ($0.key.rawValue, $0.value) })
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.rankingKey)
+    }
+
     /// `items` from most to least liked, by the last counts from the server; items with the same
     /// count keep their catalogue order.
     func sortedByLikes<Item>(_ items: [Item], _ kind: Kind, id: (Item) -> String) -> [Item] {
         let table = ranking[kind] ?? [:]
         guard !table.isEmpty else { return items }
-        return items.enumerated()
-            .sorted { lhs, rhs in
-                let left = table[Self.itemKey(id(lhs.element))] ?? 0
-                let right = table[Self.itemKey(id(rhs.element))] ?? 0
-                return left != right ? left > right : lhs.offset < rhs.offset
+        // Few of them have likes: only those have to be put in order.
+        var liked: [(item: Item, count: Int, place: Int)] = []
+        var others: [Item] = []
+        for (place, item) in items.enumerated() {
+            if let count = table[Self.itemKey(id(item))], count > 0 {
+                liked.append((item, count, place))
+            } else {
+                others.append(item)
             }
-            .map(\.element)
+        }
+        liked.sort { $0.count != $1.count ? $0.count > $1.count : $0.place < $1.place }
+        return liked.map(\.item) + others
     }
 
     /// The item for the HOT tag: the first of `ids` once sorted by likes (so it is always the first
@@ -214,6 +277,20 @@ extension EagleLikes {
         guard let first = sortedByLikes(ids, kind, id: { $0 }).first,
               (ranking[kind]?[Self.itemKey(first)] ?? 0) > 0 else { return nil }
         return first
+    }
+}
+
+/// A gallery opens in the order of its likes and keeps it for as long as it is on screen.
+struct EagleGalleryOrder: ViewModifier {
+    let kind: EagleLikes.Kind
+    /// With nothing to show yet, there is still time for its order to arrive.
+    let hasThemes: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { EagleLikes.shared.hold(kind) }
+            .onDisappear { EagleLikes.shared.letGo(kind) }
+            .task(id: hasThemes) { if hasThemes { await EagleLikes.shared.settle(kind) } }
     }
 }
 
@@ -269,40 +346,47 @@ struct EagleLikeButton: View {
     }
 }
 
-/// The tag on the most liked item.
+/// The tag on the most liked item, over its artwork.
 struct EagleHotBadge: View {
+    /// The colours that mark the most liked item everywhere.
+    static let warm = LinearGradient(
+        colors: [
+            Color(red: 1, green: 0.5, blue: 0.04), Color(red: 1, green: 0.27, blue: 0.23),
+            Color(red: 1, green: 0.18, blue: 0.43)
+        ],
+        startPoint: .leading, endPoint: .trailing
+    )
+
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.orange)
-            Text("HOT")
-                .font(.system(size: 10, weight: .heavy))
-                .tracking(0.6)
-                .foregroundStyle(.black)
-        }
-        .padding(.horizontal, 7)
-        .frame(height: 20)
-        .background(Color.white, in: Capsule())
-        .accessibilityLabel(EagleLocalization.text(en: "Most liked", es: "El más gustado"))
+        Text("HOT")
+            .font(.system(size: 10, weight: .heavy))
+            .tracking(0.7)
+            .foregroundStyle(Self.warm)
+            .padding(.leading, 0.7)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            // Dark enough for the letters to read over any artwork.
+            .background(Color(white: 0.05), in: Capsule())
+            .overlay { Capsule().strokeBorder(Self.warm, lineWidth: 1.2) }
+            .accessibilityLabel(EagleLocalization.text(en: "Most liked", es: "El más gustado"))
     }
 }
 
 /// How many people have Eagle open: a head-and-shoulders symbol and the number, glowing and slowly
-/// breathing, red under five people and green from five. Shown on Customize and Access, under Settings.
+/// breathing in green. Shown on Customize and Access, under Settings.
 struct EagleOnlineBadge: View {
-    /// A fixed number to show instead of the live one (the in-app guide's example).
-    var sample: Int? = nil
     @ObservedObject private var likes = EagleLikes.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var breathing = false
 
-    private static let glowRed = Color(red: 1.0, green: 0.16, blue: 0.2)
     private static let glowGreen = Color(red: 0.2, green: 0.95, blue: 0.4)
+    /// The same green, dark enough to read over white.
+    private static let deepGreen = Color(red: 0.04, green: 0.55, blue: 0.2)
 
     var body: some View {
-        if let online = sample ?? likes.online {
-            let glow = online < 5 ? Self.glowRed : Self.glowGreen
+        if let online = likes.online {
+            let glow = colorScheme == .dark ? Self.glowGreen : Self.deepGreen
             HStack(spacing: 6) {
                 Image(systemName: "person.fill")
                     .font(.caption.weight(.bold))

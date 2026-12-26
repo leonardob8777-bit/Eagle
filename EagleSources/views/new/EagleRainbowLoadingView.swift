@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 enum EagleAppearanceMode: String, CaseIterable, Identifiable {
@@ -271,6 +272,23 @@ extension EnvironmentValues {
     }
 }
 
+/// Where on the screen the people counter is, for the guide to point at it.
+final class EagleCounterPlace: ObservableObject {
+    static let shared = EagleCounterPlace()
+    @Published private(set) var frame: CGRect?
+    /// The header it belongs to: each tab has its own, and one may come before the other is gone.
+    private var owner: UUID?
+
+    func set(_ frame: CGRect, by owner: UUID) {
+        self.owner = owner
+        self.frame = frame
+    }
+
+    func clear(by owner: UUID) {
+        if self.owner == owner { frame = nil }
+    }
+}
+
 /// Shared top header for both the Customize and Access screens: the Eagle
 /// wordmark on the left, the language and settings controls together on the
 /// right at the same level, and the device-identity pill fixed on the line
@@ -281,19 +299,28 @@ struct EagleHeaderBar: View {
 
     @State private var gearTurns = 0.0
     @State private var wordmarkHop = false
+    @State private var headerID = UUID()
     @State private var readyRingScale: CGFloat = 1
     @State private var readyRingOpacity: Double = 0
 
+    @AppStorage(EagleBackdrop.storageKey) private var backdropEnabled = true
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.eagleDeviceIdentified) private var isDeviceIdentified
+
+    /// The backdrop's top is the inverse of the appearance.
+    private var topScheme: ColorScheme { backdropEnabled == (colorScheme == .dark) ? .light : .dark }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
                 EagleWordmark(invertsOnBackdrop: true)
-                    // A tap on the wordmark makes it hop, with a soft tap of feedback.
+                    .clearOfEagleNumbers()
+                    // A tap on the wordmark makes it hop, with a soft tap of feedback. Three in a row turn the
+                    // backdrop into falling numbers, and back (`EagleNumbers`).
                     .scaleEffect(wordmarkHop ? 1.06 : 1, anchor: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture {
+                    .onTapGesture(coordinateSpace: .global) { point in
+                        EagleNumbers.shared.tap(at: point)
                         UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.8)
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { wordmarkHop = true }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
@@ -309,9 +336,20 @@ struct EagleHeaderBar: View {
                 Spacer(minLength: 8)
                 // How many people have Eagle open, under Settings, on Customize and Access alike.
                 EagleOnlineBadge()
+                    .background {
+                        GeometryReader { place in
+                            let frame = place.frame(in: .global)
+                            Color.clear
+                                .onAppear { EagleCounterPlace.shared.set(frame, by: headerID) }
+                                .onChange(of: frame) { EagleCounterPlace.shared.set($0, by: headerID) }
+                                .onDisappear { EagleCounterPlace.shared.clear(by: headerID) }
+                        }
+                    }
             }
             // A fixed height, so nothing moves between Access and Customize, nor when the count arrives.
             .frame(height: 44)
+            // The glass above it turns to the backdrop's colours by itself; this row's stayed grey.
+            .environment(\.colorScheme, topScheme)
         }
     }
 
@@ -327,9 +365,7 @@ struct EagleHeaderBar: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "globe")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.primary)
+                EagleOptionGlyph(icon: .language, side: 15, relativeTo: .caption)
                 Text(language.shortName)
                     .font(.caption.weight(.bold))
             }
@@ -338,22 +374,24 @@ struct EagleHeaderBar: View {
             .frame(minHeight: 34)
             .eagleGlass(.capsule, shadow: false)
         }
+        // The menu's own style dims a drawing in its label.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .tint(.primary)
         .accessibilityLabel(EagleLocalization.text(en: "Language", es: "Idioma"))
         .accessibilityValue(language.displayName)
     }
 
-    /// The gear gives a quarter turn as Settings opens.
+    /// The gear gives half a turn as Settings opens.
     private var settingsButton: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) { gearTurns += 1 }
+            withAnimation(.spring(response: 0.62, dampingFraction: 0.66)) { gearTurns += 1 }
             onSettings()
         } label: {
-            Image(systemName: "gearshape.fill")
-                .font(.subheadline.weight(.semibold))
+            EagleOptionGlyph(icon: .settings, side: 19)
                 .foregroundStyle(.primary)
-                .rotationEffect(.degrees(gearTurns * 90))
+                .rotationEffect(.degrees(gearTurns * 180))
                 .frame(width: 44, height: 44)
                 .eagleGlass(.circle, shadow: false)
         }

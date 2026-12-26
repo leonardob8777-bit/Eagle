@@ -290,12 +290,10 @@ struct EagleBeta10WelcomeView: View {
     private var currentDeviceCard: some View {
         welcomeCard {
             HStack(spacing: 13) {
-                Image(systemName: supportSymbol)
-                    .font(.title2.weight(.semibold))
+                EagleOptionGlyph(icon: supportIcon, side: 30)
                     .foregroundStyle(supportColor)
                     .frame(width: 42, height: 42)
                     .background(supportColor.opacity(0.11), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 6) {
                     ViewThatFits(in: .horizontal) {
@@ -337,11 +335,11 @@ struct EagleBeta10WelcomeView: View {
         welcomeCard {
             welcomeSectionTitle(
                 "Eagle \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")",
-                systemImage: "sparkles",
+                icon: .system,
                 color: .primary
             )
             welcomeRow(
-                icon: "app.badge",
+                icon: .identity,
                 color: .primary,
                 title: EagleLocalization.text(en: "A new identity for Eagle", es: "Una nueva identidad para Eagle"),
                 detail: EagleLocalization.text(
@@ -350,7 +348,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "arrow.triangle.2.circlepath",
+                icon: .transfer,
                 color: .primary,
                 title: EagleLocalization.text(en: "Transfer Eagle data", es: "Trasladar datos de Eagle"),
                 detail: EagleLocalization.text(
@@ -359,7 +357,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "checkmark.shield",
+                icon: .compatibility,
                 color: .primary,
                 title: EagleLocalization.text(en: "Clearer compatibility", es: "Compatibilidad más clara"),
                 detail: EagleLocalization.text(
@@ -374,11 +372,11 @@ struct EagleBeta10WelcomeView: View {
         welcomeCard {
             welcomeSectionTitle(
                 EagleLocalization.text(en: "Improvements in this version", es: "Mejoras de esta versión"),
-                systemImage: "checkmark.circle",
+                icon: .done,
                 color: .primary
             )
             welcomeRow(
-                icon: "capsule",
+                icon: .aura,
                 color: .primary,
                 title: EagleLocalization.text(en: "Fuller Island aura", es: "Un aura de Isla más amplia"),
                 detail: EagleLocalization.text(
@@ -387,7 +385,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "dock.rectangle",
+                icon: .dock,
                 color: .primary,
                 title: EagleLocalization.text(en: "Dock controls together", es: "Controles del Dock juntos"),
                 detail: EagleLocalization.text(
@@ -396,7 +394,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "gearshape",
+                icon: .settings,
                 color: .primary,
                 title: EagleLocalization.text(en: "Cleaner Settings", es: "Ajustes más claros"),
                 detail: EagleLocalization.text(
@@ -405,7 +403,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "photo.on.rectangle",
+                icon: .wallpapers,
                 color: .primary,
                 title: EagleLocalization.text(en: "Animated wallpaper installs", es: "Instalación de fondos animados"),
                 detail: EagleLocalization.text(
@@ -420,11 +418,11 @@ struct EagleBeta10WelcomeView: View {
         welcomeCard {
             welcomeSectionTitle(
                 EagleLocalization.text(en: "Moving from the previous Eagle?", es: "¿Vienes de la versión anterior de Eagle?"),
-                systemImage: "square.and.arrow.down",
+                icon: .transfer,
                 color: .primary
             )
             welcomeRow(
-                icon: "1.circle",
+                icon: .one,
                 color: .primary,
                 title: "Eagle Transfer",
                 detail: EagleLocalization.text(
@@ -433,7 +431,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "2.circle",
+                icon: .two,
                 color: .primary,
                 title: EagleLocalization.text(en: "Save to Files", es: "Guardar en Archivos"),
                 detail: EagleLocalization.text(
@@ -442,7 +440,7 @@ struct EagleBeta10WelcomeView: View {
                 )
             )
             welcomeRow(
-                icon: "3.circle",
+                icon: .three,
                 color: .primary,
                 title: EagleLocalization.text(en: "Import on first launch", es: "Importar al abrir por primera vez"),
                 detail: EagleLocalization.text(
@@ -464,7 +462,7 @@ struct EagleBeta10WelcomeView: View {
         welcomeCard {
             welcomeSectionTitle(
                 EagleLocalization.text(en: "Prepare compatibility", es: "Compatibilidad de Preparar"),
-                systemImage: "checkmark.shield",
+                icon: .compatibility,
                 color: .primary
             )
             Text(EagleLocalization.text(
@@ -495,7 +493,7 @@ struct EagleBeta10WelcomeView: View {
         welcomeCard {
             welcomeSectionTitle(
                 EagleLocalization.text(en: "Reference device", es: "Dispositivo de referencia"),
-                systemImage: "iphone.gen3",
+                icon: .compatibility,
                 color: .cyan
             )
 
@@ -521,7 +519,7 @@ struct EagleBeta10WelcomeView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: "lock.shield.fill")
+            EagleOptionGlyph(icon: .shield, side: 20, relativeTo: .footnote)
                 .foregroundStyle(.orange)
         }
         .padding(.horizontal, 4)
@@ -547,41 +545,30 @@ struct EagleBeta10WelcomeView: View {
 
     private func welcomeSectionTitle(
         _ title: String,
-        systemImage: String,
+        icon: EagleOptionIcon,
         color: Color
     ) -> some View {
-        /// Puts the icon in the rows' 28 pt tile column, so the heading lines up with the row titles.
-        struct TileColumnLabelStyle: LabelStyle {
-            func makeBody(configuration: Configuration) -> some View {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    configuration.icon
-                        .frame(width: 28)
-                        .accessibilityHidden(true)
-                    configuration.title
-                }
-                .accessibilityElement(children: .combine)
-            }
+        HStack(spacing: 12) {
+            // The rows' tile column, so the heading lines up with the row titles.
+            EagleOptionGlyph(icon: icon, side: 20, relativeTo: .headline)
+                .frame(minWidth: 32)
+            Text(title)
         }
-        return Label(title, systemImage: systemImage)
-            .labelStyle(TileColumnLabelStyle())
-            .font(.headline)
-            .foregroundStyle(color)
-            .accessibilityAddTraits(.isHeader)
+        .font(.headline)
+        .foregroundStyle(color)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func welcomeRow(
-        icon: String,
+        icon: EagleOptionIcon,
         color: Color,
         title: String,
         detail: String
     ) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
+            EagleOptionIconView(icon: icon, side: 32)
                 .foregroundStyle(color)
-                .frame(width: 28, height: 28)
-                .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -636,11 +623,11 @@ struct EagleBeta10WelcomeView: View {
         }
     }
 
-    private var supportSymbol: String {
+    private var supportIcon: EagleOptionIcon {
         switch support.status {
-        case .possible, .testedNeedsMoreTesting: return "exclamationmark.shield.fill"
-        case .supported: return "checkmark.shield.fill"
-        case .unsupported: return "xmark.shield.fill"
+        case .possible, .testedNeedsMoreTesting: return .untested
+        case .supported: return .compatibility
+        case .unsupported: return .unsupported
         }
     }
 }

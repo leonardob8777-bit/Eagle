@@ -21,6 +21,7 @@ private typealias RemoteDockGalleryTheme = EagleDockGalleryTheme
 private extension EagleDockGalleryTheme {
     var localizedSubtitle: String { EagleLocalization.text(en: subtitle, es: subtitleES) }
     var color: Color { Color(eagleHex: accent) }
+    var family: EagleGalleryColor { EagleGalleryColor(red: rgb.0, green: rgb.1, blue: rgb.2) }
 }
 
 private extension Color {
@@ -42,6 +43,7 @@ struct DockGalleryView: View {
     @StateObject private var remoteGallery = EagleGalleryServices.dock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("eagle.dockGallery.selectedStyle")
     private var selectedRaw = DockGalleryStyle.bubblegum.rawValue
     @AppStorage("eagle.dockGallery.activeStyle") private var activeRaw = 0
@@ -49,16 +51,27 @@ struct DockGalleryView: View {
     @AppStorage("eagle.auraStudio.activeSpringBoardPID") private var activeSpringBoardPID = 0
     @AppStorage("eagle.auraStudio.activeDockMode") private var activeDockModeRaw = 0
     @AppStorage("eagle.dockGallery.activeRemoteID") private var activeRemoteID = ""
-    @AppStorage("eagle.dockGallery.glowIntensity") private var glowIntensity = 0.72
+    @AppStorage("eagle.dockGallery.glowIntensity") private var glowIntensity = 0.0
     @AppStorage("eagle.dockGallery.positionX") private var positionX = 0.0
     @AppStorage("eagle.dockGallery.positionY") private var positionY = 0.0
     @AppStorage("eagle.dockGallery.favoriteIDs") private var favoriteIDsJSON = "[]"
     @ObservedObject private var likes = EagleLikes.shared
     @AppStorage("eagle.dockGallery.lastViewedStaticID") private var lastViewedStaticID = ""
     @AppStorage("eagle.dockGallery.lastViewedLiveID") private var lastViewedLiveID = ""
+    @State private var search = ""
+    @State private var searching = false
+    @FocusState private var typing: Bool
+    /// The one colour the wall is narrowed to.
+    @State private var color: EagleGalleryColor?
+    @State private var adjusting = false
+    @State private var light = EagleGalleryLight()
+    /// The theme on the stage whose artwork could not be downloaded.
+    @State private var failedID = ""
     @State private var isApplying = false
     @State private var session: EagleDockGallerySession = .init()
     @State private var needsNewVisitOnResume = false
+    /// Whether it is already on the theme it opens with. Until then there is nothing that could change by itself.
+    @State private var opened = false
     @State private var showAccessSetup = false
     @State private var showCustomMedia = false
 
@@ -93,27 +106,49 @@ struct DockGalleryView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    onlineCollection
-                        .id("dock-top")
-                    if !remoteGallery.themes.isEmpty, !visibleRemoteThemes.isEmpty {
-                        collectionGrid(proxy: proxy)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 120)
+        // Asked for once here: every tile would sort the whole collection again.
+        let visible = opened ? visibleRemoteThemes : []
+        let chosen = opened ? selectedRemoteTheme : nil
+        let active = remoteGallery.themes.first(where: activeCheck)
+        let hotID = likes.hottest(.dock, among: visible.map(\.id))
+        let colors = Set(visible.map(\.family))
+        EagleGalleryLayout(typing: typing) {
+            if let chosen {
+                stage(chosen, active: chosen.id == active?.id)
+            } else {
+                notice
             }
-            .scrollIndicators(.hidden)
+        } filters: {
+            if !remoteGallery.themes.isEmpty {
+                EagleGalleryLibraryBar(
+                    categories: { mediaFilterControl },
+                    color: $color,
+                    colors: colors,
+                    search: $search,
+                    searching: $searching,
+                    typing: $typing,
+                    disabled: isApplying || remoteGallery.downloadingID != nil,
+                    accessibilityPrefix: "dock"
+                )
+            }
+        } wall: {
+            if let active, active.id != chosen?.id {
+                EagleGalleryActiveRow(status: onYourDock, title: active.localizedTitle,
+                                      disabled: isApplying || remoteGallery.downloadingID != nil) { restore() }
+            }
+            wall(shown(of: visible), chosenID: chosen?.id, hotID: hotID)
+        }
+        // A colour with nothing left in this category would leave the wall empty.
+        .onChange(of: colors) { left in
+            if let color, !left.contains(color) { self.color = nil }
         }
         // The selected theme's Apply stays fixed at the bottom, in reach of the thumb.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let theme = selectedRemoteTheme {
+            if opened, let theme = selectedRemoteTheme, !typing {
                 EagleApplyBar {
                     remoteActionButton(theme)
                 }
+                .environment(\.eagleActionBarFade, 74)
             }
         }
         .eagleScreenBackdrop()
@@ -207,6 +242,10 @@ struct DockGalleryView: View {
         .onChange(of: favoriteIDsJSON) { _ in
             synchronizeRemoteSelection()
         }
+        .modifier(DockGalleryOpening(
+            hasThemes: !remoteGallery.themes.isEmpty, canOpen: canOpen, visitStarted: visitStarted,
+            opened: $opened, session: $session, open: openOnMostLiked
+        ))
     }
 
     private func themeCard(_ style: DockGalleryStyle) -> some View {
@@ -289,148 +328,109 @@ struct DockGalleryView: View {
         }
     }
 
+    /// What the stage says while there is no theme to show on it.
+    private var notice: some View {
+        if let error = remoteGallery.errorMessage, remoteGallery.themes.isEmpty, !remoteGallery.loading {
+            return EagleGalleryNotice(
+                message: error,
+                actionTitle: EagleLocalization.text(en: "Try again", es: "Reintentar")
+            ) { Task { await remoteGallery.load(force: true) } }
+        }
+        guard opened else {
+            return EagleGalleryNotice(
+                message: EagleLocalization.text(en: "Loading online collection…", es: "Cargando colección en línea…"),
+                busy: true
+            )
+        }
+        return EagleGalleryNotice(
+            message: mediaFilter == .favorites
+                ? EagleLocalization.text(en: "Save your favorites with ♡", es: "Guarda tus favoritos con ♡")
+                : EagleLocalization.text(en: "No styles in this category yet.", es: "Aún no hay estilos en esta categoría."),
+            actionTitle: EagleLocalization.text(en: "Explore all", es: "Explorar todo")
+        ) { selectMediaFilter(.still) }
+    }
+
+    private var onYourDock: String { EagleLocalization.text(en: "On your Dock", es: "En tu Dock") }
+
+    /// Whether a theme is the one on the Dock now. SpringBoard is asked once, not for every theme.
+    private var activeCheck: (RemoteDockGalleryTheme) -> Bool {
+        guard !activeRemoteID.isEmpty, hasVerifiedDock else { return { _ in false } }
+        return { theme in
+            activeRemoteID == theme.id &&
+                (activeDockModeRaw == 35 || Self.remoteID(forLegacyMode: activeDockModeRaw) == theme.id)
+        }
+    }
+
+    /// The category narrowed to the colour chosen or the name typed.
+    private func shown(of themes: [RemoteDockGalleryTheme]) -> [RemoteDockGalleryTheme] {
+        let name = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return themes.filter {
+            (color == nil || $0.family == color) && (name.isEmpty ||
+                $0.title.localizedCaseInsensitiveContains(name) || $0.titleES.localizedCaseInsensitiveContains(name))
+        }
+    }
+
     @ViewBuilder
-    private var onlineCollection: some View {
-        if remoteGallery.loading && remoteGallery.themes.isEmpty {
-            HStack(spacing: 10) {
-                EagleRainbowSpinner(size: 18)
-                Text(EagleLocalization.text(en: "Loading online collection…", es: "Cargando colección en línea…"))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
-        } else if let error = remoteGallery.errorMessage, remoteGallery.themes.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(error).foregroundStyle(.secondary)
-                Button(EagleLocalization.text(en: "Try again", es: "Reintentar")) {
-                    Task { await remoteGallery.load(force: true) }
-                }
-                .buttonStyle(.bordered)
-            }
-        } else if !remoteGallery.themes.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                mediaFilterControl
-
-                if let theme = selectedRemoteTheme {
-                    remoteThemeCard(theme)
-                    GalleryPositionControl(
-                        x: $positionX,
-                        y: $positionY,
-                        disabled: isApplying || remoteGallery.downloadingID != nil
-                    )
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: mediaFilter == .favorites ? "heart" : "photo")
-                            .font(.title2)
-                        Text(mediaFilter == .favorites
-                            ? EagleLocalization.text(en: "Save your favorites with ♡", es: "Guarda tus favoritos con ♡")
-                            : EagleLocalization.text(en: "No styles in this category yet.", es: "Aún no hay estilos en esta categoría."))
-                            .font(.subheadline)
-                            .multilineTextAlignment(.center)
-                    }
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 180)
-                }
+    private func wall(_ themes: [RemoteDockGalleryTheme], chosenID: String?, hotID: String?) -> some View {
+        let liked = favoriteIDs
+        // While a name is being typed the stage, which would say it, is not there.
+        if themes.isEmpty, typing || !search.isEmpty {
+            Text(search.isEmpty
+                ? EagleLocalization.text(en: "Save your favorites with ♡", es: "Guarda tus favoritos con ♡")
+                : EagleLocalization.text(en: "No matching styles.", es: "No encontramos ese estilo."))
+                .font(.subheadline.weight(.semibold))
+                .eagleBackdropText()
+                .padding(.vertical, 24)
+        }
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 260 : 130), spacing: 16)],
+            spacing: 10
+        ) {
+            ForEach(themes) { theme in
+                tile(theme, isChosen: theme.id == chosenID, isHot: theme.id == hotID, isLiked: liked.contains(theme.id))
             }
         }
+        .padding(.top, 8)
     }
 
-    /// Every theme of the current filter at a glance, as in Island Gallery: a tap shows it in the preview above.
-    private func collectionGrid(proxy: ScrollViewProxy) -> some View {
-        let themes = visibleRemoteThemes
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(mediaFilter == .favorites
-                    ? EagleLocalization.text(en: "Your collection", es: "Tu colección")
-                    : EagleLocalization.text(en: "Collection", es: "Colección"))
-                    .font(.headline).tracking(-0.4)
-                Spacer(minLength: 8)
-                Text("\(themes.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
-                ForEach(themes) { theme in
-                    collectionTile(theme) {
-                        selectRemote(theme)
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                            proxy.scrollTo("dock-top", anchor: .top)
+    /// The Dock itself, as wide as its column and moving if it is Live, with its name below. No box.
+    private func tile(_ theme: RemoteDockGalleryTheme, isChosen: Bool, isHot: Bool, isLiked: Bool) -> some View {
+        VStack(spacing: 2) {
+            Button { choose(theme) } label: {
+                Color.clear
+                    .aspectRatio(DockGalleryArtwork.proportion, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { proxy in
+                            let corner = proxy.size.height * DockGalleryArtwork.corner
+                            let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
+                            DockGalleryArtwork(
+                                theme: theme, pixels: Int((proxy.size.width * UIScreen.main.scale).rounded(.up)), playing: !isApplying && !covered
+                            )
+                            .clipShape(shape)
+                            .eagleGalleryEdge(hot: isHot, exclusive: EagleExclusive.includes(theme.id), corner: corner, shape)
+                            .eagleGalleryRing(isChosen, shape)
                         }
                     }
-                }
-            }
-        }
-    }
-
-    private func collectionTile(_ theme: RemoteDockGalleryTheme, action: @escaping () -> Void) -> some View {
-        let isSelected = theme.id == selectedRemoteTheme?.id
-        let isActive = hasVerifiedDock && activeRemoteID == theme.id &&
-            (activeDockModeRaw == 35 || Self.remoteID(forLegacyMode: activeDockModeRaw) == theme.id)
-        return VStack(alignment: .leading, spacing: 0) {
-            Button(action: action) {
-                ZStack {
-                    Color(red: 0.045, green: 0.047, blue: 0.06)
-                    RadialGradient(colors: [theme.color.opacity(0.3), .clear], center: .center,
-                                   startRadius: 0, endRadius: 100)
-                    EagleGalleryMediaPreview(
-                        url: theme.previewURL,
-                        animated: false,
-                        contentMode: .fill,
-                        showsRetry: false,
-                        compactPlaceholder: true,
-                        thumbnail: true
-                    )
-                        .aspectRatio(3.6, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
-                        .padding(.horizontal, 10)
-                        .shadow(color: theme.color.opacity(0.4), radius: 9)
-                    VStack {
-                        HStack(spacing: 4) {
-                            Image(systemName: theme.frameCount > 1 ? "play.fill" : "sparkle")
-                            Text(theme.frameCount > 1 ? "LIVE" : "STATIC")
-                            Spacer()
-                            if isActive { Image(systemName: "checkmark.seal.fill").foregroundStyle(.mint) }
-                        }
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .tracking(1).foregroundStyle(.white.opacity(0.7))
-                        Spacer()
-                    }
-                    .padding(12)
-                }
-                .frame(height: 107)
-                .clipShape(RoundedRectangle(cornerRadius: 19))
-                .contentShape(Rectangle())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(EaglePressableStyle())
-            .overlay(alignment: .bottomTrailing) {
-                EagleLikeButton(kind: .dock, id: theme.id, isLiked: favoriteIDs.contains(theme.id)) {
-                    toggleFavorite(theme)
-                }
-                .padding(2)
-            }
             .accessibilityLabel(EagleLocalization.text(en: "Preview \(theme.localizedTitle)", es: "Ver \(theme.localizedTitle)"))
-            Button(action: action) {
-                Text(theme.localizedTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }
-            .buttonStyle(EaglePressableStyle(kind: .card))
-            .padding(.leading, 12)
-            .padding(.trailing, 4)
-            .padding(.vertical, 4)
-        }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19))
-        .overlay {
-            RoundedRectangle(cornerRadius: 19)
-                .strokeBorder(isSelected ? theme.color.opacity(0.9) : Color.primary.opacity(0.065), lineWidth: isSelected ? 1.5 : 1)
-                .animation(.easeInOut(duration: 0.22), value: isSelected)
+            .accessibilityValue(isHot ? EagleLocalization.text(en: "Most liked", es: "El más gustado") : "")
+            EagleGalleryCaption(
+                title: theme.localizedTitle, kind: .dock, id: theme.id, isLiked: isLiked, isHot: isHot,
+                choose: { choose(theme) },
+                toggleLike: { toggleFavorite(theme) }
+            )
         }
         .disabled(isApplying || remoteGallery.downloadingID != nil)
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityIdentifier("dock-tile-\(theme.id)")
+    }
+
+    private func choose(_ theme: RemoteDockGalleryTheme) {
+        typing = false
+        selectRemote(theme)
     }
 
     private func selectRemote(_ theme: RemoteDockGalleryTheme) {
@@ -442,66 +442,90 @@ struct DockGalleryView: View {
     }
 
     private var glowIntensityControl: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(EagleLocalization.text(en: "Shadow", es: "Sombra"), systemImage: "circle.lefthalf.filled")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(glowIntensity <= 0.005
-                    ? EagleLocalization.text(en: "Off", es: "Sin sombra")
-                    : "\(Int((glowIntensity * 100).rounded()))%")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
+        EagleGalleryIntensityRow(title: EagleLocalization.text(en: "Shadow", es: "Sombra"), value: glowIntensity) {
             Slider(value: $glowIntensity, in: 0...1, step: 0.01)
-                .tint(.primary)
                 .disabled(isApplying || remoteGallery.downloadingID != nil)
                 .accessibilityLabel(EagleLocalization.text(en: "Dock light intensity", es: "Intensidad de luz del Dock"))
         }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
     }
 
-    private func remoteThemeCard(_ theme: RemoteDockGalleryTheme) -> some View {
-        let active = hasVerifiedDock && activeRemoteID == theme.id &&
-            (activeDockModeRaw == 35 || Self.remoteID(forLegacyMode: activeDockModeRaw) == theme.id)
-        return VStack(alignment: .center, spacing: 14) {
-            GeometryReader { proxy in
-                let availableWidth = max(proxy.size.width - 16, 1)
-                let actualDockWidth = max(UIScreen.main.bounds.width - 30, 250)
-                let actualDockHeight: CGFloat = 102.333333
-                let aspectRatio = actualDockWidth / actualDockHeight
-                let dockHeight = min(proxy.size.height, availableWidth / aspectRatio)
-                let dockWidth = min(availableWidth, dockHeight * aspectRatio)
-                let intensity = CGFloat(min(max(glowIntensity, 0), 1))
-                let lightScale = dockHeight / actualDockHeight
-                let lightPadding = CGFloat(eagle_dock_gallery_glow_padding()) * lightScale
+    /// Nothing moves behind a sheet.
+    private var covered: Bool { showCustomMedia || showAccessSetup }
 
+    private func stage(_ theme: RemoteDockGalleryTheme, active: Bool) -> some View {
+        EagleGalleryStage(
+            title: theme.localizedTitle,
+            status: active ? onYourDock : nil,
+            exclusive: EagleExclusive.includes(theme.id),
+            adjusting: $adjusting
+        ) {
+            dockPreview(theme)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24)
+                        .onEnded { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                            animatedStepRemote(value.translation.width < 0 ? 1 : -1)
+                        }
+                )
+                .accessibilityElement(children: failedID == theme.id ? .contain : .ignore)
+                .accessibilityLabel(theme.localizedTitle)
+                .accessibilityAdjustableAction { animatedStepRemote($0 == .increment ? 1 : -1) }
+        } like: {
+            EagleLikeButton(kind: .dock, id: theme.id, isLiked: favoriteIDs.contains(theme.id), onArtwork: false) {
+                toggleFavorite(theme)
+            }
+            .disabled(isApplying || remoteGallery.downloadingID != nil)
+        } adjustments: {
+            glowIntensityControl
+            GalleryPositionControl(
+                x: $positionX,
+                y: $positionY,
+                disabled: isApplying || remoteGallery.downloadingID != nil,
+                compact: true
+            )
+        }
+    }
+
+    /// The Dock practically at its real size, with the light it will have and the four apps over it, which
+    /// stay where they are when the artwork is moved.
+    private func dockPreview(_ theme: RemoteDockGalleryTheme) -> some View {
+        GeometryReader { proxy in
+            let actualDockWidth = min(max(UIScreen.main.bounds.width - 30, 250), 570)
+            let actualDockHeight: CGFloat = 102.333333
+            // A little narrower than the screen: the light needs its room on both sides too.
+            let dockWidth = min(max(proxy.size.width - 20, 1), actualDockWidth)
+            let lightScale = dockWidth / actualDockWidth
+            let dockHeight = actualDockHeight * lightScale
+            let lightPadding = CGFloat(eagle_dock_gallery_glow_padding()) * lightScale
+            let outline = RoundedRectangle(cornerRadius: 40 * lightScale, style: .circular)
+            // The artwork fills the Dock, which is wider in landscape and on an iPad: what does not fit gives no light.
+            let artWidth = dockHeight * DockGalleryArtwork.proportion
+            let shown = CGSize(width: min(dockWidth / artWidth, 1), height: min(artWidth / dockWidth, 1))
+            let size = CGSize(width: dockWidth, height: dockHeight)
+            let shape = EagleGalleryLightShape(
+                size: size, corner: 40 * lightScale, rays: EagleGalleryRay.dock,
+                crop: CGRect(x: (1 - shown.width) / 2, y: (1 - shown.height) / 2, width: shown.width, height: shown.height),
+                scale: EagleGalleryLightShape.scale,
+                room: EagleGalleryLightShape.room(
+                    for: size, in: proxy.size.width, moved: GalleryPosition.component(positionY) * lightScale
+                )
+            )
+
+            ZStack {
                 ZStack {
-                    if readyRemotePreviewID == theme.id,
-                       let halo = eagle_dock_gallery_glow_image(
-                           theme.rgb.0, theme.rgb.1, theme.rgb.2,
-                           Double(actualDockWidth), Double(actualDockHeight)) {
+                    EagleGalleryAura(light: light, shape: shape)
+                    if glowIntensity > 0, let halo = eagle_dock_gallery_glow_image(
+                        theme.rgb.0, theme.rgb.1, theme.rgb.2,
+                        Double(actualDockWidth), Double(actualDockHeight)) {
                         Image(uiImage: halo)
                             .resizable()
                             .frame(width: dockWidth + 2 * lightPadding, height: dockHeight + 2 * lightPadding)
-                            .opacity(Double(intensity))
-                            .offset(
-                                x: GalleryPosition.component(positionX) * lightScale,
-                                y: GalleryPosition.component(positionY) * lightScale
-                            )
+                            .opacity(min(max(glowIntensity, 0), 1))
                             .allowsHitTesting(false)
-                            .accessibilityHidden(true)
                     }
-
-                    EagleGalleryMediaPreview(
-                        url: theme.presentationPreviewURL,
-                        animated: theme.frameCount > 1,
-                        contentMode: .fill,
-                        showsRetry: true,
-                        background: .clear,
-                        presentationMotion: theme.frameCount == 1,
+                    DockGalleryArtwork(
+                        theme: theme, pixels: 1100, playing: !isApplying && !covered, showsRetry: true,
                         onReady: { ready in
                             EagleDockGalleryPreviewReadiness.update(
                                 ready,
@@ -510,84 +534,33 @@ struct DockGalleryView: View {
                                 readyPreviewID: { readyRemotePreviewID },
                                 setReadyPreviewID: { readyRemotePreviewID = $0 }
                             )
-                        }
-                    )
-                    .id("dock-preview-\(theme.id)")
-                    .transition(.opacity)
-                    .frame(width: dockWidth, height: dockHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 40 * lightScale, style: .circular))
-                    .offset(
-                        x: GalleryPosition.component(positionX) * lightScale,
-                        y: GalleryPosition.component(positionY) * lightScale
-                    )
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: theme.id)
-
-                    if readyRemotePreviewID == theme.id {
-                        HStack(spacing: 14) {
-                            ForEach(0..<4, id: \.self) { index in
-                                DockGalleryGlassIcon()
-                            }
-                        }
-                        .transaction { transaction in
-                            transaction.animation = nil
-                        }
-                    }
-
-                    EagleGalleryPreviewSheen(
-                        active: readyRemotePreviewID == theme.id && !isApplying,
-                        opacity: 0.095
+                        },
+                        onFrame: { light.show($0, moving: $1, of: theme.id, on: shape) },
+                        onFailed: { failedID = $0 ? theme.id : "" }
                     )
                     .frame(width: dockWidth, height: dockHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 40 * lightScale, style: .circular))
-                    .offset(
-                        x: GalleryPosition.component(positionX) * lightScale,
-                        y: GalleryPosition.component(positionY) * lightScale
-                    )
+                    .clipShape(outline)
+                    // A little depth, so the artwork stands apart from the light that comes from under it.
+                    .shadow(color: .black.opacity(0.55), radius: 9, y: 5)
                 }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-            .frame(height: 212)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24)
-                    .onEnded { value in
-                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        animatedStepRemote(value.translation.width < 0 ? 1 : -1)
+                .offset(
+                    x: GalleryPosition.component(positionX) * lightScale,
+                    y: GalleryPosition.component(positionY) * lightScale
+                )
+
+                // They would cover "Try again".
+                if failedID != theme.id {
+                    HStack(spacing: dockHeight * 0.25) {
+                        ForEach(EagleStageAppIcon.App.allCases) { app in
+                            EagleStageAppIcon(app: app, size: dockHeight * 0.58)
+                        }
                     }
-            )
-
-            HStack(spacing: 8) {
-                Text(theme.localizedTitle)
-                    .font(.title3.bold())
-                    .lineLimit(2)
-                if active {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(theme.color)
+                    .allowsHitTesting(false)
                 }
-                if theme.id == likes.hottest(.dock, among: visibleRemoteThemes.map(\.id)) {
-                    EagleHotBadge()
-                }
-                Spacer(minLength: 6)
-                EagleLikeButton(kind: .dock, id: theme.id, isLiked: favoriteIDs.contains(theme.id), onArtwork: false) {
-                    toggleFavorite(theme)
-                }
-                .disabled(isApplying || remoteGallery.downloadingID != nil)
             }
-
-            HStack(spacing: 28) {
-                remoteArrowButton(symbol: "chevron.left", step: -1)
-                Text(remotePositionText)
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 54)
-                remoteArrowButton(symbol: "chevron.right", step: 1)
-            }
-            .frame(maxWidth: .infinity)
-
-            glowIntensityControl
+            .eagleAuraPop(theme.id, ticks: false)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .animation(.easeOut(duration: 0.16), value: glowIntensity)
     }
 
     private func remoteActionButton(_ theme: RemoteDockGalleryTheme) -> some View {
@@ -605,12 +578,6 @@ struct DockGalleryView: View {
                 HStack(spacing: 8) {
                     if downloading || isApplying {
                         EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText)
-                    } else {
-                        Image(systemName: !systemEffectsSupported
-                            ? "eye"
-                            : (!manager.dsready
-                                ? "lock.shield.fill"
-                                : (active ? "arrow.clockwise" : "arrow.down.circle.fill")))
                     }
                     Text(!systemEffectsSupported
                         ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
@@ -630,12 +597,10 @@ struct DockGalleryView: View {
                 Button(role: .destructive) {
                     restore()
                 } label: {
-                    Image(systemName: "trash.fill")
-                        .font(.headline)
-                        .frame(width: 48, height: 48)
+                    Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
+                        .foregroundStyle(.red)
                 }
-                .buttonStyle(.bordered)
-                .tint(.red)
+                .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
                 .accessibilityLabel(EagleLocalization.text(
                     en: "Remove Dock theme",
                     es: "Quitar tema del Dock"
@@ -644,6 +609,21 @@ struct DockGalleryView: View {
         }
         .disabled(isApplying || remoteGallery.downloadingID != nil || !systemEffectsSupported)
         .animation(.none, value: theme.id)
+    }
+
+    /// Its themes and their order are here.
+    private var canOpen: Bool { visitStarted && likes.isSettled(.dock) && !remoteGallery.themes.isEmpty }
+
+    /// It always opens on the most liked of all, in the category it belongs to. From there on only the person
+    /// changes it.
+    private func openOnMostLiked() {
+        guard canOpen, !opened,
+              let first = likes.sortedByLikes(remoteGallery.themes, .dock, id: \.id).first else { return }
+        synchronizeRemoteSelection()
+        mediaFilter = first.frameCount > 1 ? .live : .still
+        selectedRemoteID = first.id
+        rememberViewedTheme()
+        opened = true
     }
 
     private var selectedRemoteTheme: RemoteDockGalleryTheme? {
@@ -700,7 +680,7 @@ struct DockGalleryView: View {
     private var mediaFilterControl: some View {
         GalleryFilterBar(
             items: MediaFilter.allCases.map {
-                GalleryFilterItem(id: $0.rawValue, title: $0.title, icon: $0.icon)
+                GalleryFilterItem(id: $0.rawValue, title: $0.title)
             },
             selectedID: mediaFilter.rawValue,
             disabled: isApplying || remoteGallery.downloadingID != nil,
@@ -799,23 +779,6 @@ struct DockGalleryView: View {
         return String(format: "%02d", current + 1) + " / " + String(format: "%02d", themes.count)
     }
 
-    private func remoteArrowButton(symbol: String, step: Int) -> some View {
-        Button {
-            animatedStepRemote(step)
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .eagleGlass(.circle, shadow: false)
-        }
-        .buttonStyle(EaglePressableStyle())
-        .disabled(isApplying || remoteGallery.downloadingID != nil || visibleRemoteThemes.count < 2)
-        .accessibilityLabel(step < 0
-            ? EagleLocalization.text(en: "Previous theme", es: "Tema anterior")
-            : EagleLocalization.text(en: "Next theme", es: "Tema siguiente"))
-    }
-
     private func stepRemote(_ step: Int) {
         EagleDockGalleryInteractions.step(
             step,
@@ -829,8 +792,13 @@ struct DockGalleryView: View {
         )
     }
 
+    /// Previous or next on the stage, within what the wall is showing.
     private func animatedStepRemote(_ step: Int) {
-        stepRemote(step)
+        guard color != nil || !search.isEmpty else { return stepRemote(step) }
+        let themes = shown(of: visibleRemoteThemes)
+        guard !themes.isEmpty else { return }
+        let current = themes.firstIndex { $0.id == selectedRemoteTheme?.id }
+        selectRemote(themes[current.map { ($0 + step + themes.count) % themes.count } ?? 0])
     }
 
     @ViewBuilder
@@ -1025,5 +993,32 @@ private struct DockGalleryGlassIcon: View {
             .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// A theme's artwork, sized by whoever shows it.
+private struct DockGalleryArtwork: View {
+    /// Every theme is 1146 × 318, and the Dock's corner is 40 of its 102.33 points.
+    static let proportion: CGFloat = 1146 / 318
+    static let corner: CGFloat = 40 / 102.333333
+
+    let theme: RemoteDockGalleryTheme
+    let pixels: Int
+    let playing: Bool
+    var showsRetry = false
+    var onReady: ((Bool) -> Void)? = nil
+    var onFrame: ((CGImage?, Bool) -> Void)? = nil
+    var onFailed: ((Bool) -> Void)? = nil
+
+    var body: some View {
+        EagleGalleryArt(
+            url: theme.presentationPreviewURL, pixels: pixels, playing: playing && theme.frameCount > 1,
+            showsRetry: showsRetry, onReady: onReady, onFrame: onFrame, onFailed: onFailed
+        ) {
+            EagleGalleryPlaceholder(accent: theme.color)
+        }
+        // A new version of the same theme has a new address.
+        .id(theme.presentationPreviewURL)
+        .accessibilityHidden(!showsRetry)
     }
 }

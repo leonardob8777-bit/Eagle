@@ -9,7 +9,7 @@ import UIKit
 
 /// Subtle press feedback for custom card-style buttons (e.g. the developer card).
 /// Honors Reduce Motion by dropping the scale transform and animation.
-private struct PressableCardButtonStyle: ButtonStyle {
+struct PressableCardButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -25,6 +25,7 @@ private struct PressableCardButtonStyle: ButtonStyle {
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(EagleReleaseChannel.storageKey)
     private var channelRaw = EagleReleaseChannel.stable.rawValue
     @AppStorage(EagleAppearanceMode.storageKey)
@@ -34,6 +35,7 @@ struct SettingsView: View {
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @State private var showingTelegram = false
     @AppStorage(EagleBackdrop.storageKey) private var backdropEnabled = true
+    @ObservedObject private var appIcon = EagleAppIconStore.shared
 
     private var channel: EagleReleaseChannel {
         EagleFeaturePolicy.channel(from: channelRaw)
@@ -43,64 +45,43 @@ struct SettingsView: View {
         EagleFeaturePolicy.allows(.advancedSystemTools, channel: channel)
     }
 
-    /// On iOS 26 the navigation bar keeps no black band of its own: the list slides under the title and
-    /// Close behind the system's soft edge instead of being cut by a straight line. Earlier systems keep
-    /// the bar exactly as before. Appearance only.
-    private static var navigationBarBackgroundVisibility: Visibility {
-        if #available(iOS 26.0, *) { return .hidden }
-        return .automatic
-    }
-
-    /// Eagle and its creator in one card: the app with its version, then the link to Leonardo's GitHub.
-    private var identityCard: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                AppIcon()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AppInfo.appName)
-                        .font(.title3.weight(.semibold))
-                    Text(EagleLocalization.text(
-                        en: "Version \(AppInfo.appVersion) (\(AppInfo.appBuild))",
-                        es: "Versión \(AppInfo.appVersion) (\(AppInfo.appBuild))"
-                    ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-
-            Divider()
-                .padding(.leading, 16)
-                .padding(.trailing, identityCardDividerTrailingInset)
-
+    /// Eagle, straight on the cracks: its icon and name, which one it is, and who made it.
+    private var identity: some View {
+        VStack(spacing: 6) {
+            EagleAppIconArt(icon: appIcon.icon, side: 76)
+            Text("Eagle")
+                .font(.system(size: 32, weight: .semibold, design: .serif).lowercaseSmallCaps())
+                .tracking(1.5)
+            Text(EagleLocalization.text(
+                en: "Version \(AppInfo.appVersion) (\(AppInfo.appBuild))",
+                es: "Versión \(AppInfo.appVersion) (\(AppInfo.appBuild))"
+            ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Link(destination: URL(string: "https://github.com/leonardob8777-bit")!) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Image("LeonardoAvatar")
                         .resizable()
                         .interpolation(.high)
                         .scaledToFill()
-                        .frame(width: 34, height: 34)
+                        .frame(width: 26, height: 26)
                         .clipShape(Circle())
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(EagleLocalization.text(en: "Made by Leonardo", es: "Hecho por Leonardo"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text("@leonardob8777-bit")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: "arrow.up.forward")
+                    Text(EagleLocalization.text(en: "Made by Leonardo", es: "Hecho por Leonardo"))
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    Image(systemName: "arrow.up.forward")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+                .foregroundStyle(.primary)
+                .padding(.leading, 5)
+                .padding(.trailing, 13)
+                .padding(.vertical, 5)
+                .frame(minHeight: 36)
+                .background(Color.eagleSettingsCard(opaque: reduceTransparency), in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(PressableCardButtonStyle())
+            .padding(.top, 6)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(EagleLocalization.text(
                 en: "Leonardo, creator of Eagle. Opens GitHub profile.",
@@ -108,20 +89,7 @@ struct SettingsView: View {
             ))
             .accessibilityAddTraits(.isLink)
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: identityCardCornerRadius, style: .continuous))
-    }
-
-    /// On iOS 26 the card takes the 26 pt corners of the grouped sections below it; earlier systems keep its original 20 pt.
-    private var identityCardCornerRadius: CGFloat {
-        if #available(iOS 26.0, *) { return 26 }
-        return 20
-    }
-
-    /// On iOS 26 the list separators stop 16 pt before the trailing edge, so this divider does too; earlier systems keep it running to the edge.
-    private var identityCardDividerTrailingInset: CGFloat {
-        if #available(iOS 26.0, *) { return 16 }
-        return 0
+        .frame(maxWidth: .infinity)
     }
 
     var body: some View {
@@ -130,8 +98,7 @@ struct SettingsView: View {
                 preferencesSections
             }
             .eagleSettingsList(title: EagleLocalization.text(en: "Settings", es: "Ajustes"), dismiss: dismiss)
-            // iOS 26: a soft edge under the title bar instead of a straight black cut (see above).
-            .toolbarBackground(Self.navigationBarBackgroundVisibility, for: .navigationBar)
+            .modifier(EagleAppliedStyleNotice())
             .sheet(isPresented: $showingTelegram) {
                 TelegramSafariView(url: EagleLinks.telegram)
                     .ignoresSafeArea()
@@ -145,8 +112,8 @@ struct SettingsView: View {
     @ViewBuilder
     private var preferencesSections: some View {
         Section {
-            identityCard
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            identity
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
         }
 
@@ -156,7 +123,7 @@ struct SettingsView: View {
                     Text(option.displayName).tag(option)
                 }
             } label: {
-                SettingsRowLabel(EagleLocalization.text(en: "Language", es: "Idioma"), systemImage: "globe")
+                SettingsRowLabel(EagleLocalization.text(en: "Language", es: "Idioma"))
             }
             .pickerStyle(.menu)
 
@@ -165,11 +132,19 @@ struct SettingsView: View {
                     Text(mode.title).tag(mode.rawValue)
                 }
             } label: {
-                SettingsRowLabel(EagleLocalization.text(en: "Appearance", es: "Apariencia"), systemImage: "circle.lefthalf.filled")
+                SettingsRowLabel(EagleLocalization.text(en: "Appearance", es: "Apariencia"))
             }
             .pickerStyle(.menu)
             // The menu keeps the chosen option's old text; rebuilt so it follows a language change.
             .id(language)
+
+            EagleEnterLink(destination: EagleAppIconView()) {
+                LabeledContent {
+                    Text(appIcon.icon.design.title)
+                } label: {
+                    SettingsRowLabel(EagleLocalization.text(en: "Eagle icon", es: "Icono de Eagle"))
+                }
+            }
 
             // The Eagle background, moved here from Access. From a sheet there is no switch on the
             // screen to open the circle from, so the background simply fades in or out.
@@ -180,11 +155,14 @@ struct SettingsView: View {
                     withAnimation(.easeInOut(duration: EagleBackdrop.toggleDuration)) { backdropEnabled = on }
                 }
             )) {
-                SettingsRowLabel(EagleLocalization.text(en: "Eagle background", es: "Fondo Eagle"), systemImage: "photo.fill.on.rectangle.fill")
+                SettingsRowLabel(EagleLocalization.text(en: "Eagle background", es: "Fondo Eagle"))
             }
 
             Toggle(isOn: $keepAlive) {
-                SettingsRowLabel(EagleLocalization.text(en: "Keep Alive", es: "Mantener activa"), systemImage: "bolt.fill")
+                SettingsRowLabel(
+                    EagleLocalization.text(en: "Keep Alive", es: "Mantener activa"),
+                    detail: EagleLocalization.text(en: "Eagle keeps working in the background.", es: "Eagle sigue funcionando en segundo plano.")
+                )
             }
             .onChange(of: keepAlive) { _ in
                 if keepAlive {
@@ -193,32 +171,25 @@ struct SettingsView: View {
                     if kaenabled { toggleka() }
                 }
             }
-        } header: {
-            Text(EagleLocalization.text(en: "General", es: "General"))
-        } footer: {
-            Text(EagleLocalization.text(
-                en: "Keep Alive lets Eagle keep working while it is in the background.",
-                es: "Mantener activa permite que Eagle siga funcionando en segundo plano."
-            ))
         }
+        .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+        .listRowBackground(Color.eagleSettingsCard(opaque: reduceTransparency))
 
         Section {
-            NavigationLink(destination: EagleDataTransferView(mode: .export)) {
-                SettingsRowLabel(EagleLocalization.text(en: "Transfer Eagle data", es: "Trasladar datos de Eagle"), systemImage: "arrow.triangle.2.circlepath")
+            EagleEnterLink(destination: EagleDataTransferView(mode: .export)) {
+                SettingsRowLabel(EagleLocalization.text(en: "Transfer Eagle data", es: "Trasladar datos de Eagle"))
             }
-            NavigationLink(destination: EagleCompatibilityCenterView()) {
-                SettingsRowLabel(EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"), systemImage: "checkmark.shield.fill")
+            EagleEnterLink(destination: EagleCompatibilityCenterView()) {
+                SettingsRowLabel(EagleLocalization.text(en: "Compatibility", es: "Compatibilidad"))
             }
             LabeledContent {
                 Text(channel.title)
             } label: {
-                SettingsRowLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"), systemImage: "slider.horizontal.3")
+                SettingsRowLabel(EagleLocalization.text(en: "Feature channel", es: "Canal de funciones"))
             }
-            NavigationLink(destination: CreditsView()) {
-                SettingsRowLabel(EagleLocalization.text(en: "Credits", es: "Créditos"), systemImage: "heart.fill")
+            EagleEnterLink(destination: CreditsView()) {
+                SettingsRowLabel(EagleLocalization.text(en: "Credits", es: "Créditos"))
             }
-        } header: {
-            Text("Eagle")
         } footer: {
             if !advancedToolsAllowed {
                 Text(EagleLocalization.text(
@@ -227,12 +198,15 @@ struct SettingsView: View {
                 ))
             }
         }
+        .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+        .listRowBackground(Color.eagleSettingsCard(opaque: reduceTransparency))
+
+        EagleAppliedStyleSection(background: Color.eagleSettingsCard(opaque: reduceTransparency))
 
         // The same Telegram button as the welcome, closing the list.
         Section {
             EagleTelegramButton { showingTelegram = true }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
                 .listRowBackground(Color.clear)
         }
     }

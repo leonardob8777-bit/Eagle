@@ -4,6 +4,7 @@ import Foundation
 @MainActor protocol View {}
 enum Font { case headline }
 enum ButtonStyle { case plain }
+enum LabelStyle { case titleOnly }
 struct EagleApplyButtonStyle { let fill: Color? }
 enum CornerStyle { case continuous }
 enum Scheme { case light, dark }
@@ -17,6 +18,7 @@ struct Color {
 @MainActor struct Recorded: View {
     var action: (() -> Void)?
     var blocked = false
+    func labelStyle(_ value: LabelStyle) -> Recorded { World.log("label.titleOnly"); return self }
     func font(_ value: Font) -> Recorded { World.log("font.headline"); return self }
     func foregroundStyle(_ value: Color) -> Recorded { World.log("foreground.\(value.token)"); return self }
     func frame(maxWidth: Double) -> Recorded { World.log("width.\(maxWidth)"); return self }

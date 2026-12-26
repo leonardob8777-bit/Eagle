@@ -2,408 +2,166 @@ import Foundation
 import SwiftUI
 import UIKit
 
-struct EagleHomeFeatureCard: View {
-    enum Artwork {
-        case aura
-        case styles
-        case wallpaper
-        case card
-        case passcode
-    }
-
-    let title: String
-    let subtitle: String
-    let systemImage: String
-    let accent: Color
-    let artwork: Artwork
-    let badge: String?
-
-    init(
-        title: String,
-        subtitle: String,
-        systemImage: String,
-        accent: Color,
-        artwork: Artwork,
-        badge: String? = nil
-    ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.systemImage = systemImage
-        self.accent = accent
-        self.artwork = artwork
-        self.badge = badge
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                accent.opacity(0.12)
-
-                switch artwork {
-                case .aura:
-                    auraArtwork
-                case .styles:
-                    stylesArtwork
-                case .wallpaper:
-                    wallpaperArtwork
-                case .card:
-                    cardArtwork
-                case .passcode:
-                    passcodeArtwork
-                }
-            }
-            .frame(height: 154)
-            .overlay(alignment: .bottom) {
-                // The artwork melts into the card instead of ending on a straight edge.
-                LinearGradient(
-                    stops: [
-                        .init(color: Color(uiColor: .secondarySystemGroupedBackground).opacity(0), location: 0),
-                        .init(color: Color(uiColor: .secondarySystemGroupedBackground).opacity(0.55), location: 0.55),
-                        .init(color: Color(uiColor: .secondarySystemGroupedBackground), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 46)
-                .allowsHitTesting(false)
-            }
-            .clipped()
-            .accessibilityHidden(true)
-
-            HStack(alignment: .center, spacing: 14) {
-                Image(systemName: systemImage)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 40, height: 40)
-                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(18)
-        }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-        }
-        .overlay(alignment: .topTrailing) {
-            if let badge {
-                EagleNewBadge(text: badge)
-                    .padding(12)
-                    .accessibilityLabel(EagleLocalization.text(en: "New", es: "Nuevo"))
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(subtitle)
-    }
-
-    private var auraArtwork: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.black, Color(red: 0.11, green: 0.05, blue: 0.24), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            Capsule(style: .continuous)
-                .stroke(Color.purple.opacity(0.20), lineWidth: 15)
-                .frame(width: 164, height: 58)
-                .blur(radius: 13)
-
-            Capsule(style: .continuous)
-                .fill(Color.black)
-                .frame(width: 154, height: 49)
-                .overlay {
-                    Capsule(style: .continuous)
-                        .stroke(
-                            AngularGradient(
-                                colors: [.cyan, .blue, .purple, .pink, .orange, .cyan],
-                                center: .center
-                            ),
-                            lineWidth: 3.5
-                        )
-                }
-                .shadow(color: .cyan.opacity(0.52), radius: 11)
-                .shadow(color: .pink.opacity(0.34), radius: 20)
-        }
-    }
-
-    /// Three real iPhones fanned out: a passcode style on the left, wallpapers in the middle and on
-    /// the right, all from Eagle-Gallery (the gallery's light still images, nothing bundled).
-    private var stylesArtwork: some View {
-        let previews = "https://raw.githubusercontent.com/leonardob8777-bit/Eagle-Gallery/main/previews/"
-        return HStack(alignment: .center, spacing: -24) {
-            coverPhone(previews + "passcode/symbols-v1/iced-out.jpg")
-                .rotationEffect(.degrees(-9))
-                .offset(y: 12)
-            coverPhone(previews + "wallpapers/hora-dorada.png")
-                .scaleEffect(1.1)
-                .zIndex(1)
-            coverPhone(previews + "wallpapers/avion-azul.png")
-                .rotationEffect(.degrees(9))
-                .offset(y: 12)
-        }
-        .padding(.top, 14)
-    }
-
-    private func coverPhone(_ address: String) -> some View {
-        EagleDeviceFrame {
-            EagleGalleryMediaPreview(
-                url: URL(string: address),
-                animated: false,
-                contentMode: .fill,
-                showsRetry: false,
-                compactPlaceholder: true
-            )
-        }
-        .frame(width: 64)
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
-    }
-
-    private var wallpaperArtwork: some View {
-        HStack(spacing: -22) {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(accent.opacity(0.35))
-                .frame(width: 92, height: 126)
-                .rotationEffect(.degrees(-8))
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(accent)
-                .frame(width: 96, height: 132)
-                .overlay(alignment: .top) {
-                    VStack(spacing: 1) {
-                        Text("9:41")
-                            .font(.system(size: 26, weight: .semibold, design: .rounded))
-                        Text("jueves, 13 de agosto")
-                            .font(.system(size: 6, weight: .medium))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.top, 22)
-                }
-                .shadow(color: accent.opacity(0.25), radius: 18, y: 10)
-        }
-    }
-
-    private var cardArtwork: some View {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(accent)
-            .frame(width: 220, height: 132)
-            .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 34) {
-                    Image(systemName: "wave.3.right")
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(.primary)
-                    HStack {
-                        Text("•••• 4242")
-                            .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                        Spacer()
-                        Image(systemName: "apple.logo")
-                            .foregroundStyle(.primary)
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.95))
-                .padding(18)
-            }
-            .rotationEffect(.degrees(-3))
-            .shadow(color: accent.opacity(0.25), radius: 18, y: 10)
-    }
-
-    private var passcodeArtwork: some View {
-        VStack(spacing: 9) {
-            ForEach(0..<3, id: \.self) { row in
-                HStack(spacing: 14) {
-                    ForEach(1..<4, id: \.self) { column in
-                        let number = row * 3 + column
-                        Circle()
-                            .fill(accent.opacity(number.isMultiple(of: 2) ? 0.82 : 1))
-                            .frame(width: 35, height: 35)
-                            .overlay {
-                                Text("\(number)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                            }
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .background(Color.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .rotationEffect(.degrees(2))
-        .shadow(color: accent.opacity(0.22), radius: 18, y: 10)
-    }
-}
-
+/// The way into Aura Studio: its name and, next to it, an iPhone seen from close by whose Island gives off
+/// the light that it puts there. Only the light moves.
 struct EagleHomeAuraCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var neonOnScreen = false
+    @State private var onScreen = false
 
     let title: String
     let subtitle: String
 
+    private static let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    private static let phone = CGSize(width: 200, height: 410)
+    private static let island = CGSize(width: 98, height: 31)
+    /// How far the light gets around the Island, in points. It ends by itself before that.
+    private static let reach: CGFloat = 92
+
     var body: some View {
-        HStack(spacing: 16) {
-            neonCapsule
-
-            VStack(alignment: .leading, spacing: -2) {
-                Text("Aura")
-                Text("Studio")
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: -3) {
+                ForEach(title.split(separator: " "), id: \.self) { Text($0) }
             }
-            .font(.system(size: 34, weight: .bold))
+            .font(.system(size: 32, weight: .bold))
             .foregroundStyle(.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-
-            Spacer(minLength: 6)
-
-            Image(systemName: "chevron.right")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(auraBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(EagleVisualTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
+        .padding(.leading, 22)
+        .frame(height: 140)
+        .background {
+            GeometryReader { card in
+                iPhone
+                    .rotationEffect(.degrees(-12))
+                    // On a narrow card it goes further out on the right, never under the name.
+                    .offset(x: max(card.size.width - 194, 160), y: 25)
+            }
         }
+        // The same surface as every other card.
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(Self.shape)
+        .overlay { Self.shape.strokeBorder(EagleVisualTheme.surfaceBorder(for: colorScheme), lineWidth: 1) }
         .eagleSurfaceShadow(cornerRadius: 24)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .contentShape(Self.shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(subtitle)
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
     }
 
-    private var auraBackground: some View {
-        ZStack {
-            // Same neutral system surface as every other card — no more purple.
-            Color(uiColor: .secondarySystemGroupedBackground)
-
-            // A soft aurora gathered on the left, behind the dynamic-island
-            // preview, so the island reads with some colour and style without
-            // repainting the whole card.
-            auroraGlow
+    /// Its metal edge, the black one inside it and the screen, all concentric.
+    private var iPhone: some View {
+        let corner = Self.phone.width * 0.172
+        func outline(_ inset: CGFloat) -> RoundedRectangle {
+            RoundedRectangle(cornerRadius: corner - inset, style: .continuous)
         }
-    }
-
-    private var auroraGlow: some View {
-        ZStack {
-            auroraBlob(Color(red: 0.28, green: 0.82, blue: 1.00), size: 165,
-                       x: -128, y: -16, opacity: colorScheme == .dark ? 0.34 : 0.20)
-            auroraBlob(Color(red: 0.60, green: 0.42, blue: 1.00), size: 150,
-                       x: -74, y: 20, opacity: colorScheme == .dark ? 0.30 : 0.17)
-            auroraBlob(Color(red: 1.00, green: 0.44, blue: 0.74), size: 135,
-                       x: -158, y: 26, opacity: colorScheme == .dark ? 0.26 : 0.15)
-            auroraBlob(Color(red: 0.35, green: 0.95, blue: 0.72), size: 120,
-                       x: -104, y: 34, opacity: colorScheme == .dark ? 0.22 : 0.13)
+        return ZStack {
+            outline(0).fill(LinearGradient(
+                stops: [
+                    .init(color: Color(white: 0.30), location: 0), .init(color: Color(white: 0.72), location: 0.1),
+                    .init(color: Color(white: 0.36), location: 0.24), .init(color: Color(white: 0.55), location: 0.5),
+                    .init(color: Color(white: 0.22), location: 1)
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ))
+            outline(1.1).fill(Color(white: 0.17)).padding(1.1)
+            outline(2.6).fill(.black).padding(2.6)
+            Color(white: 0.015)
+                .overlay(alignment: .top) { litIsland.padding(.top, 16) }
+                .clipShape(outline(7))
+                .padding(7)
         }
-        // The card's full size, flattened into one image: the four large blurs are rendered once and
-        // kept, instead of being composed again on every frame of the turning neon ring above them.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .drawingGroup()
-        .allowsHitTesting(false)
+        .frame(width: Self.phone.width, height: Self.phone.height)
     }
 
-    private func auroraBlob(
-        _ color: Color, size: CGFloat, x: CGFloat, y: CGFloat, opacity: Double
-    ) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: size, height: size)
-            .offset(x: x, y: y)
-            .blur(radius: 42)
-            .opacity(opacity)
-    }
-
-    /// The neon ring turns at 60 frames a second (at 30 its edge stepped visibly) and stops while the
-    /// card is off screen. Only the coloured ring is redrawn each frame: the glow and the capsule do not
-    /// depend on the turn (the shadows follow the ring's shape, not its colours), so they are drawn
-    /// once, outside the clock, instead of re-blurring two shadows every frame. Looks the same.
-    private var neonCapsule: some View {
-        ZStack {
-            Capsule(style: .continuous)
-                .stroke(Color.purple.opacity(0.30), lineWidth: 15)
-                .frame(width: 128, height: 48)
-                .blur(radius: 14)
-
-            // The capsule with the ring's exact outline, and its glow.
-            Capsule(style: .continuous)
-                .fill(Color.black)
-                .frame(width: 122, height: 44)
-                .overlay {
-                    Capsule(style: .continuous)
-                        .stroke(Color.black, lineWidth: 3)
-                }
-                .shadow(color: .cyan.opacity(0.5), radius: 10)
-                .shadow(color: .pink.opacity(0.36), radius: 16)
-
-            // The colours are painted once and only turned (a transform, nearly free to draw); turning
-            // the gradient about the centre is exactly what changing its angle did.
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || !neonOnScreen)) { context in
-                let cycles = context.date.timeIntervalSinceReferenceDate / 5.2
-                let angle = reduceMotion ? 0 : (cycles - floor(cycles)) * 360
-                AngularGradient(
-                    colors: [.cyan, .blue, .purple, .pink, .orange, .cyan],
-                    center: .center
-                )
-                // Big enough that, turning, it always covers the capsule's ends (half-diagonal ≈ 66 pt).
-                .frame(width: 140, height: 140)
-                .rotationEffect(.degrees(angle))
-                .frame(width: 122, height: 44)
-                .mask {
-                    Capsule(style: .continuous)
-                        .stroke(lineWidth: 3)
-                        .frame(width: 122, height: 44)
+    private var litIsland: some View {
+        let size = Self.island, edge = size.height * 0.1
+        let opening = size.height - 2 * edge, gap = edge * 1.35
+        return ZStack {
+            // The colours are painted once and only turned, which costs next to nothing. The same ones give
+            // the edge and its light, so each side is lit in the colour that it has.
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || !onScreen)) { context in
+                let turned = reduceMotion ? 0.08 : (context.date.timeIntervalSinceReferenceDate / 8)
+                    .truncatingRemainder(dividingBy: 1)
+                ZStack {
+                    colors(size: 370, turned: turned, stretch: 1.5)
+                        .frame(width: size.width + 2 * Self.reach, height: size.height + 2 * Self.reach)
+                        .mask { Image(uiImage: Self.light) }
+                    colors(size: 80, turned: turned, stretch: 2.2)
+                        .frame(width: size.width, height: size.height)
+                        .mask { Capsule(style: .continuous) }
                 }
             }
+            HStack(spacing: gap) {
+                Capsule(style: .continuous)
+                    .frame(width: size.width - 2 * edge - opening - gap, height: opening)
+                Circle()
+                    .frame(width: opening, height: opening)
+            }
+            .foregroundStyle(.black)
         }
-        .frame(width: 138, height: 96)
-        .onAppear { neonOnScreen = true }
-        .onDisappear { neonOnScreen = false }
-        .accessibilityHidden(true)
+        .frame(width: size.width, height: size.height)
     }
+
+    private func colors(size: CGFloat, turned: Double, stretch: CGFloat) -> some View {
+        AngularGradient(colors: Self.rainbow, center: .center)
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(turned * 360))
+            .scaleEffect(x: stretch)
+    }
+
+    /// A rainbow without corners: each colour comes and goes in a wave, so no ray shows where one ends.
+    private static let rainbow: [Color] = (0...36).map { step in
+        let angle = Double(step) / 36 * 2 * .pi
+        func wave(_ start: Double) -> Double { pow(0.5 + 0.5 * cos(angle - start), 0.8) }
+        return Color(red: wave(0), green: wave(2.2) * 0.86, blue: wave(4.2))
+    }
+
+    /// How strong the light is at each point around the Island: bright at its edge, like a neon tube, and then a
+    /// round cloud that falls a little down the screen and reaches zero by itself.
+    private static let light: UIImage = {
+        let width = Int(island.width + 2 * reach), height = Int(island.height + 2 * reach)
+        let radius = Double(island.height / 2), straight = Double(island.width / 2) - radius
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        // The context reads them until its image is made.
+        defer { withExtendedLifetime(pixels) {} }
+        for row in 0..<height {
+            for column in 0..<width {
+                let x = Double(column) + 0.5 - Double(width) / 2, y = Double(row) + 0.5 - Double(height) / 2
+                let past = max(abs(x) - straight, 0)
+                let distance = max((past * past + y * y).squareRoot() - radius, 0)
+                let across = 2 * x / Double(width), down = 2 * (y < 0 ? y * 1.25 : y) / Double(height)
+                let away = (across * across + down * down).squareRoot()
+                let end = max(1 - away * away, 0)
+                let strength = 0.62 * exp(-distance / 7) * min(end * 3, 1) + 0.85 * end * end * exp(-2.2 * away)
+                let value = UInt8(min(strength, 1) * 255), start = (row * width + column) * 4
+                for channel in start..<(start + 4) { pixels[channel] = value }
+            }
+        }
+        let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        return context?.makeImage().map { UIImage(cgImage: $0) } ?? UIImage()
+    }()
 }
 
 struct EagleHomeToolRow: View {
     let title: String
     let subtitle: String
-    let systemImage: String
+    let icon: EagleOptionIcon
     let accent: Color
     var badge: String? = nil
-    /// Keep SOON visually quieter than the monochrome NEW badge.
+    /// SOON: a grey capsule, without the blue dot of New.
     var badgeIsMuted: Bool = false
     var badgeCount: Int? = nil
     var showsDisclosureIndicator = true
 
     var body: some View {
         HStack(spacing: 13) {
-            Image(systemName: systemImage)
-                // Symbols such as "textformat" are redrawn per language (格式 in Chinese); the row
-                // icons keep their Latin design in every language.
-                .environment(\.locale, Locale(identifier: "en"))
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .eagleArrivalBounce()
-                .frame(width: 38, height: 38)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            EagleOptionIconView(icon: icon)
+                .eagleArrivalBounce(drawing: true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -425,14 +183,12 @@ struct EagleHomeToolRow: View {
                         .background(Color.primary.opacity(0.10), in: Capsule())
                         .accessibilityHidden(true)
                 } else {
-                    EagleNewBadge(text: badge)
+                    EagleNewBadge(text: badge, inRow: true)
                         .accessibilityHidden(true)
                 }
             }
             if showsDisclosureIndicator {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                EagleEnterArrow()
             }
         }
         .padding(.horizontal, 14)

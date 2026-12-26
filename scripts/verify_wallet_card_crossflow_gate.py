@@ -79,10 +79,17 @@ assert "imageProviderIdentity = nil" in reset and "pendingcard = nil" in reset
 assert "sandboxReady: access.canMutate" in view_access
 
 gallery = (ROOT / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()
-restore = gallery.split("if hasOriginalBackup {", 1)[1].split(".buttonStyle(.bordered)", 1)[0]
-assert restore.index("if access.canMutate") < restore.index("onRestoreOriginal()")
-assert "preparingRestore = true" in restore
-assert "if showPrepare && preparingRestore && !access.canMutate" in gallery
+menu = declaration(card_source, "private var ownCardMenu: some View")
+assert "begin(.restore)" in menu
+assert ".disabled(!access.canMutate ||" in menu, "Restore must wait for Wallet access"
+assert declaration(card_source, "private func begin(").index("guard access.canMutate") >= 0
+errand = declaration(card_source, "private func run(")
+for write in ("restoreimg(card: card)", "beginArtworkProbe(for: card", "shownumbereditor = true"):
+    assert errand.index("guard access.canMutate else { return }") < errand.index(write)
+bar = declaration(gallery, "private func bar(")
+assert bar.index("if access.canMutate {") < bar.index("onApply(theme)")
+tap = declaration(gallery, "private func apply(")
+assert tap.index("guard !isCheckingCard") < tap.index("if access.canMutate {") < tap.index("onApply(theme)")
 
 style_cases = (
     ("func apply(selection: CompleteStyleSelection, sceneToken: UUID? = nil)", "card: selection.cardPack != nil"),

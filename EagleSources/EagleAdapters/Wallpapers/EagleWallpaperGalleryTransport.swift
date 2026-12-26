@@ -5,6 +5,8 @@ import Foundation
 nonisolated struct EagleWallpaperGalleryTransport {
     let bundledCatalogURL: @Sendable () -> URL?
     let requestData: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    /// Where the last collection is kept, to open the gallery with while the server answers.
+    var savedCatalogURL: @Sendable () -> URL? = { nil }
 
     static let live = EagleWallpaperGalleryTransport(
         bundledCatalogURL: {
@@ -15,8 +17,21 @@ nonisolated struct EagleWallpaperGalleryTransport {
             let limit = request.url == EagleWallpaperCatalogLocation.catalogURL
                 ? 1024 * 1024 : EagleTendiesPackage.maximumCompressedSize
             return try await EagleBoundedDownloadedData.fetch(request, maximumBytes: limit)
+        },
+        savedCatalogURL: {
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("EagleGallery/wallpaper-v1.json")
         }
     )
+
+    /// The collection as it was the last time.
+    func saved() -> [EagleWallpaper] {
+        guard let url = savedCatalogURL(), let data = try? Data(contentsOf: url), data.count <= 1024 * 1024,
+              let remote = try? EagleWallpaperCatalog.decodeRemote(data) else { return [] }
+        let bundled = (try? bundledWallpapers()) ?? []
+        let localIDs = Set(bundled.map(\.id))
+        return bundled + remote.filter { !localIDs.contains($0.id) }
+    }
 
     func fetch(forceRefresh: Bool) async throws -> [EagleWallpaper] {
         let bundled = try bundledWallpapers()
@@ -47,7 +62,14 @@ nonisolated struct EagleWallpaperGalleryTransport {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw EagleWallpaperError.invalidResponse
         }
-        return try EagleWallpaperCatalog.decodeRemote(data)
+        let wallpapers = try EagleWallpaperCatalog.decodeRemote(data)
+        if let saved = savedCatalogURL() {
+            try? FileManager.default.createDirectory(
+                at: saved.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? data.write(to: saved, options: .atomic)
+        }
+        return wallpapers
     }
 
     func download(_ wallpaper: EagleWallpaper) async throws -> Data {

@@ -48,7 +48,7 @@ def verify_contract(values):
     assert preference_lines(values["current"]) == preference_lines(values["public_view"]), (
         "Last-viewed preference keys/defaults changed"
     )
-    assert values["current"].count("rememberViewedTheme()") == 4, (
+    assert values["current"].count("rememberViewedTheme()") == 5, (  # The fifth: opening on the most liked theme.
         "Dock last-viewed persistence gained/lost a call site"
     )
     assert values["public_view"].count("rememberViewedTheme()") == 3, (

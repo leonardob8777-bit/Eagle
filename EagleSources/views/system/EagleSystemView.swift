@@ -3,7 +3,6 @@ import Combine
 import Darwin
 import Foundation
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Guardian
 
@@ -27,8 +26,8 @@ nonisolated enum EagleGuardianError: LocalizedError, Sendable {
             )
         case .integrity:
             return EagleLocalization.text(
-                en: "Verification failed. Guardian blocked the restore before changing any file.",
-                es: "La verificación falló. Guardian bloqueó la restauración antes de cambiar archivos."
+                en: "Verification failed. Eagle blocked the restore before changing any file.",
+                es: "La verificación falló. Eagle bloqueó la restauración antes de cambiar archivos."
             )
         case .unsafeSnapshot:
             return EagleLocalization.text(
@@ -1035,8 +1034,8 @@ final class EagleGuardianStore: ObservableObject {
 
     func reportArchiveIssue(_ error: Error) {
         lastArchiveIssue = EagleLocalization.text(
-            en: "The latest Guardian point could not be saved. Undo remains available.",
-            es: "No se pudo guardar el último punto de Guardian. Deshacer sigue disponible."
+            en: "The latest recovery point could not be saved. Restore saved appearance remains available in Settings.",
+            es: "No se pudo guardar el último punto de recuperación. Restaurar apariencia guardada sigue disponible en Ajustes."
         ) + " \(error.localizedDescription)"
     }
 
@@ -1053,29 +1052,6 @@ final class EagleGuardianStore: ObservableObject {
             maximumEncodedBytes: maximumEncodedCheckpointBytes
         )
         pruneIfNeeded(preserving: url.lastPathComponent)
-    }
-
-    func protectLiveChange(named title: String) async throws {
-        let styleManager = CompleteStyleManager.shared
-        var snapshot = CompleteStyleUndoSnapshot(
-            createdAt: Date(),
-            previousActiveName: styleManager.activeStyleName,
-            previousActivePackID: styleManager.activePackID,
-            previousVisualPackID: styleManager.activeVisualPackID,
-            passcodeFiles: [],
-            cardFile: nil,
-            installedWallpaperPaths: [],
-            changedComponents: ["homeScreen"]
-        )
-        snapshot.transactionID = UUID()
-        snapshot.displayName = title
-        snapshot.previousDockCapacity = EagleStoredThemeValues.dockUndoCapacity()
-        snapshot.previousIconThemeNames = IconThemeManager.shared.selectedThemeNames
-        snapshot.previousIconShape = IconThemeManager.shared.selectedIconShape.rawValue
-        snapshot.changedLiveConfiguration = true
-        try CompleteStyleUndoStore.shared.begin(snapshot)
-        try await CompleteStyleUndoStore.shared.commit(snapshot)
-        styleManager.refreshUndoAvailability()
     }
 
     func refresh() {
@@ -1233,19 +1209,7 @@ final class EagleGuardianStore: ObservableObject {
     }
 }
 
-// MARK: - Scenes
-
-extension EagleSceneAuraMode {
-    var localizedName: String {
-        switch self {
-        case .glow: return EagleLocalization.text(en: "Glow", es: "Brillo")
-        case .pulse: return EagleLocalization.text(en: "Pulse", es: "Pulso")
-        case .eagle: return EagleLocalization.text(en: "Eagle", es: "Eagle")
-        case .tint: return EagleLocalization.text(en: "Tint", es: "Color")
-        case .rainbow: return EagleLocalization.text(en: "Rainbow", es: "Arcoíris")
-        }
-    }
-}
+// MARK: - Live values a recovery point brings back
 
 extension EagleSceneComponent {
     var localizedName: String {
@@ -1269,382 +1233,6 @@ extension EagleSceneResultState {
         case .skipped: return EagleLocalization.text(en: "Skipped", es: "Omitido")
         case .failed: return EagleLocalization.text(en: "Failed", es: "Falló")
         }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .pending: return "clock.fill"
-        case .applied: return "checkmark.circle.fill"
-        case .skipped: return "minus.circle.fill"
-        case .failed: return "exclamationmark.triangle.fill"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .pending: return .blue
-        case .applied: return .green
-        case .skipped: return .secondary
-        case .failed: return .orange
-        }
-    }
-}
-
-struct EagleScene: Codable, Identifiable, Hashable {
-    let id: UUID
-    var name: String
-    var symbol: String
-    var packID: String
-    var wallpaperPackID: String? = nil
-    var passcodePackID: String? = nil
-    var cardPackID: String? = nil
-    var wallpaper: Bool
-    var passcode: Bool
-    var card: Bool
-    var dockCapacity: Int?
-    var iconThemeNames: [String]
-    var iconShapeRaw: String?
-    var islandAura: EagleSceneAuraProfile? = nil
-    var dockAura: EagleSceneAuraProfile? = nil
-    var isBuiltIn: Bool
-    let createdAt: Date
-
-    var pack: CompleteStylePack? {
-        CompleteStylePack.all.first { $0.id == packID }
-    }
-
-    var wallpaperPack: CompleteStylePack? {
-        CompleteStylePack.all.first { $0.id == (wallpaperPackID ?? packID) }
-    }
-
-    var passcodePack: CompleteStylePack? {
-        CompleteStylePack.all.first { $0.id == (passcodePackID ?? packID) }
-    }
-
-    var cardPack: CompleteStylePack? {
-        CompleteStylePack.all.first { $0.id == (cardPackID ?? packID) }
-    }
-
-    var isFusion: Bool {
-        let identifiers = Set([
-            wallpaper ? wallpaperPack?.id : nil,
-            passcode ? passcodePack?.id : nil,
-            card ? cardPack?.id : nil
-        ].compactMap { $0 })
-        return identifiers.count > 1
-    }
-
-    var localizedName: String {
-        guard isBuiltIn else { return name }
-        switch name {
-        case "Focus": return EagleLocalization.text(en: "Focus", es: "Enfoque")
-        case "Night": return EagleLocalization.text(en: "Night", es: "Noche")
-        case "Play": return EagleLocalization.text(en: "Play", es: "Juego")
-        case "Calm": return EagleLocalization.text(en: "Calm", es: "Calma")
-        default: return name
-        }
-    }
-
-    var selectedPartCount: Int {
-        [wallpaper, passcode, card].filter { $0 }.count
-    }
-
-    var requestedComponents: [EagleSceneComponent] {
-        var components: [EagleSceneComponent] = []
-        if wallpaper { components.append(.wallpaper) }
-        if passcode { components.append(.passcode) }
-        if card { components.append(.card) }
-        if dockCapacity != nil { components.append(.dockLayout) }
-        if !iconThemeNames.isEmpty || iconShapeRaw != nil { components.append(.icons) }
-        if islandAura != nil { components.append(.islandAura) }
-        if dockAura != nil { components.append(.dockAura) }
-        return components
-    }
-
-    var summary: String {
-        var parts: [String] = []
-        if isFusion { parts.append("Fusion") }
-        if wallpaper {
-            parts.append(isFusion
-                ? EagleLocalization.text(
-                    en: "Wallpaper \(wallpaperPack?.localizedName ?? "—")",
-                    es: "Fondo \(wallpaperPack?.localizedName ?? "—")"
-                )
-                : EagleLocalization.text(en: "Wallpaper", es: "Fondo"))
-        }
-        if passcode {
-            parts.append(isFusion
-                ? EagleLocalization.text(
-                    en: "Passcode \(passcodePack?.localizedName ?? "—")",
-                    es: "Código \(passcodePack?.localizedName ?? "—")"
-                )
-                : EagleLocalization.text(en: "Passcode", es: "Código"))
-        }
-        if card {
-            parts.append(isFusion
-                ? EagleLocalization.text(
-                    en: "Card \(cardPack?.localizedName ?? "—")",
-                    es: "Tarjeta \(cardPack?.localizedName ?? "—")"
-                )
-                : EagleLocalization.text(en: "Card", es: "Tarjeta"))
-        }
-        if let dockCapacity { parts.append("Dock \(dockCapacity)") }
-        if !iconThemeNames.isEmpty || iconShapeRaw != nil {
-            parts.append(EagleLocalization.text(en: "Icons", es: "Iconos"))
-        }
-        if let islandAura {
-            parts.append("Island \(islandAura.mode.localizedName)")
-        }
-        if let dockAura {
-            parts.append("Dock Aura \(dockAura.mode.localizedName)")
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    func importedCopy() -> EagleScene {
-        EagleScene(
-            id: UUID(),
-            name: localizedName,
-            symbol: symbol,
-            packID: packID,
-            wallpaperPackID: wallpaperPackID,
-            passcodePackID: passcodePackID,
-            cardPackID: cardPackID,
-            wallpaper: wallpaper,
-            passcode: passcode,
-            card: card,
-            dockCapacity: dockCapacity,
-            iconThemeNames: iconThemeNames,
-            iconShapeRaw: iconShapeRaw,
-            islandAura: islandAura,
-            dockAura: dockAura,
-            isBuiltIn: false,
-            createdAt: Date()
-        )
-    }
-
-    static let builtIns: [EagleScene] = [
-        EagleScene(
-            id: UUID(uuidString: "EAF10000-0000-4000-8000-000000000001")!,
-            name: "Focus",
-            symbol: "scope",
-            packID: "terminal",
-            wallpaper: true,
-            passcode: true,
-            card: true,
-            dockCapacity: 4,
-            iconThemeNames: [],
-            iconShapeRaw: nil,
-            isBuiltIn: true,
-            createdAt: Date(timeIntervalSince1970: 1)
-        ),
-        EagleScene(
-            id: UUID(uuidString: "EAF10000-0000-4000-8000-000000000002")!,
-            name: "Night",
-            symbol: "moon.stars.fill",
-            packID: "obsidian",
-            wallpaper: true,
-            passcode: true,
-            card: true,
-            dockCapacity: 5,
-            iconThemeNames: [],
-            iconShapeRaw: nil,
-            isBuiltIn: true,
-            createdAt: Date(timeIntervalSince1970: 2)
-        ),
-        EagleScene(
-            id: UUID(uuidString: "EAF10000-0000-4000-8000-000000000003")!,
-            name: "Play",
-            symbol: "gamecontroller.fill",
-            packID: "arcade",
-            wallpaper: true,
-            passcode: true,
-            card: true,
-            dockCapacity: 6,
-            iconThemeNames: [],
-            iconShapeRaw: nil,
-            isBuiltIn: true,
-            createdAt: Date(timeIntervalSince1970: 3)
-        ),
-        EagleScene(
-            id: UUID(uuidString: "EAF10000-0000-4000-8000-000000000004")!,
-            name: "Calm",
-            symbol: "wind",
-            packID: "brisa",
-            wallpaper: true,
-            passcode: true,
-            card: true,
-            dockCapacity: 5,
-            iconThemeNames: [],
-            iconShapeRaw: nil,
-            isBuiltIn: true,
-            createdAt: Date(timeIntervalSince1970: 4)
-        )
-    ]
-}
-
-struct EagleMomentSuggestion {
-    let scene: EagleScene
-    let headline: String
-    let reason: String
-    let factors: [String]
-    let accent: Color
-}
-
-enum EagleMomentEngine {
-    static func suggestion(at date: Date = Date()) -> EagleMomentSuggestion {
-        let calendar = Calendar.autoupdatingCurrent
-        let hour = calendar.component(.hour, from: date)
-        let weekday = calendar.component(.weekday, from: date)
-        let weekend = weekday == 1 || weekday == 7
-        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-
-        if lowPower {
-            return build(
-                name: EagleLocalization.text(en: "Essential", es: "Esencial"),
-                symbol: "battery.25percent",
-                wallpaper: "terminal",
-                passcode: "terminal",
-                card: "obsidian",
-                dock: 4,
-                headline: EagleLocalization.text(en: "Less noise, less energy", es: "Menos ruido, menos energía"),
-                reason: EagleLocalization.text(
-                    en: "Low Power Mode is active, so Moment favors a dark, focused combination and a compact Dock.",
-                    es: "El modo de bajo consumo está activo, así que Moment prioriza una combinación oscura y un Dock compacto."
-                ),
-                factors: [
-                    EagleLocalization.text(en: "Low Power", es: "Bajo consumo"),
-                    EagleLocalization.text(en: "Dark palette", es: "Paleta oscura"),
-                    "Dock 4"
-                ],
-                accent: .green
-            )
-        }
-
-        if hour >= 21 || hour < 6 {
-            return build(
-                name: EagleLocalization.text(en: "After Dark", es: "Trasnoche"),
-                symbol: "moon.stars.fill",
-                wallpaper: "obsidian",
-                passcode: "neon",
-                card: "obsidian",
-                dock: 5,
-                headline: EagleLocalization.text(en: "Color without nighttime glare", es: "Color sin brillo nocturno"),
-                reason: EagleLocalization.text(
-                    en: "It is late, so Moment keeps the wallpaper and Wallet dark while giving the passcode a controlled neon accent.",
-                    es: "Es tarde, así que Moment mantiene oscuros el fondo y Wallet, con un acento neón controlado en el código."
-                ),
-                factors: [
-                    EagleLocalization.text(en: "Night", es: "Noche"),
-                    EagleLocalization.text(en: "High contrast", es: "Alto contraste"),
-                    "Dock 5"
-                ],
-                accent: .indigo
-            )
-        }
-
-        if weekend && hour >= 10 && hour < 21 {
-            return build(
-                name: EagleLocalization.text(en: "Weekend Energy", es: "Energía de fin de semana"),
-                symbol: "sparkles",
-                wallpaper: "arcade",
-                passcode: "neon",
-                card: "aero",
-                dock: 6,
-                headline: EagleLocalization.text(en: "A brighter, playful mix", es: "Una mezcla más viva y divertida"),
-                reason: EagleLocalization.text(
-                    en: "It is daytime on the weekend, so Moment opens the palette and gives the Dock maximum useful space.",
-                    es: "Es de día durante el fin de semana, así que Moment abre la paleta y da al Dock el máximo espacio útil."
-                ),
-                factors: [
-                    EagleLocalization.text(en: "Weekend", es: "Fin de semana"),
-                    EagleLocalization.text(en: "Daylight", es: "Luz de día"),
-                    "Dock 6"
-                ],
-                accent: .orange
-            )
-        }
-
-        if !weekend && hour >= 7 && hour < 18 {
-            return build(
-                name: EagleLocalization.text(en: "Deep Work", es: "Concentración"),
-                symbol: "scope",
-                wallpaper: "terminal",
-                passcode: "terminal",
-                card: "obsidian",
-                dock: 4,
-                headline: EagleLocalization.text(en: "Useful information, fewer distractions", es: "Información útil, menos distracciones"),
-                reason: EagleLocalization.text(
-                    en: "It is a weekday work period, so Moment chooses a precise palette and the standard Dock layout.",
-                    es: "Es un período de trabajo entre semana, así que Moment elige una paleta precisa y el Dock estándar."
-                ),
-                factors: [
-                    EagleLocalization.text(en: "Weekday", es: "Entre semana"),
-                    EagleLocalization.text(en: "Focus", es: "Enfoque"),
-                    "Dock 4"
-                ],
-                accent: .green
-            )
-        }
-
-        return build(
-            name: EagleLocalization.text(en: "Reset", es: "Reinicio"),
-            symbol: "wind",
-            wallpaper: "brisa",
-            passcode: "aero",
-            card: "brisa",
-            dock: 5,
-            headline: EagleLocalization.text(en: "A calmer transition", es: "Una transición más tranquila"),
-            reason: EagleLocalization.text(
-                en: "This is a transition period, so Moment uses a balanced blue palette with comfortable Dock spacing.",
-                es: "Es un período de transición, así que Moment usa una paleta azul equilibrada y un Dock cómodo."
-            ),
-            factors: [
-                EagleLocalization.text(en: "Balanced", es: "Equilibrado"),
-                EagleLocalization.text(en: "Calm palette", es: "Paleta tranquila"),
-                "Dock 5"
-            ],
-            accent: .cyan
-        )
-    }
-
-    private static func build(
-        name: String,
-        symbol: String,
-        wallpaper: String,
-        passcode: String,
-        card: String,
-        dock: Int,
-        headline: String,
-        reason: String,
-        factors: [String],
-        accent: Color
-    ) -> EagleMomentSuggestion {
-        let stableID = UUID(uuidString: "EAF20000-0000-4000-8000-000000000001")!
-        let scene = EagleScene(
-            id: stableID,
-            name: name,
-            symbol: symbol,
-            packID: wallpaper,
-            wallpaperPackID: wallpaper,
-            passcodePackID: passcode,
-            cardPackID: card,
-            wallpaper: true,
-            passcode: true,
-            card: true,
-            dockCapacity: dock,
-            iconThemeNames: [],
-            iconShapeRaw: nil,
-            isBuiltIn: false,
-            createdAt: Date()
-        )
-        return EagleMomentSuggestion(
-            scene: scene,
-            headline: headline,
-            reason: reason,
-            factors: factors,
-            accent: accent
-        )
     }
 }
 
@@ -1673,8 +1261,8 @@ final class EagleLiveConfigurationController {
         )
         let requestedShape = iconShapeRaw.flatMap(EagleIconShape.init(rawValue:))
         let extendedDockBlockedDetail = EagleLocalization.text(
-            en: "An extended Dock capacity may be active. Apply a standard Dock capacity in Dock before changing it with a Scene or Style.",
-            es: "Puede haber una capacidad ampliada del Dock activa. Aplica una capacidad estándar en Dock antes de cambiarla con una Scene o un Estilo."
+            en: "An extended Dock capacity may be active. Apply a standard Dock capacity in Dock before restoring it.",
+            es: "Puede haber una capacidad ampliada del Dock activa. Aplica una capacidad estándar en Dock antes de restaurarla."
         )
 
         if extendedDockMayBeActive && dockCapacity != nil {
@@ -1809,8 +1397,8 @@ final class EagleLiveConfigurationController {
                     component: .icons,
                     state: .skipped,
                     detail: EagleLocalization.text(
-                        en: "None of the Scene's icon themes are installed.",
-                        es: "Ninguno de los temas de iconos de la Scene está instalado."
+                        en: "None of the saved icon themes are installed.",
+                        es: "Ninguno de los temas de iconos guardados está instalado."
                     )
                 ))
                 return results
@@ -1848,25 +1436,6 @@ final class EagleLiveConfigurationController {
         return results
     }
 
-    /// Compatibility adapter for Complete Styles while Scenes consumes the
-    /// structured component results directly.
-    func apply(
-        dockCapacity: Int?,
-        iconThemeNames: [String]?,
-        iconShapeRaw: String?,
-        applyIcons: Bool
-    ) async -> String {
-        let results = await applyForScene(
-            dockCapacity: dockCapacity,
-            iconThemeNames: iconThemeNames,
-            iconShapeRaw: iconShapeRaw,
-            applyIcons: applyIcons
-        )
-        return results.map {
-            "\($0.component.localizedName): \($0.state.localizedName) — \($0.detail)"
-        }.joined(separator: ". ")
-    }
-
     private func prepareSpringBoardSession() async -> Bool {
         let mgr = EagleAccessManager.shared
         if mgr.rcready, mgr.sbProc != nil { return true }
@@ -1886,1079 +1455,340 @@ private final class EagleRemoteCallBox: @unchecked Sendable {
     }
 }
 
-/// Scenes contain names and selected component identifiers, never artwork.
-/// Read the exact bounded regular file and retain damaged entries for review.
-nonisolated enum EagleSceneRecordFile {
-    static let maximumBytes = 16 * 1024 * 1024
+// MARK: - Eagle System
 
-    struct Stamp: Equatable {
-        let device: UInt64
-        let inode: UInt64
-        let size: Int64
-        let modifiedSeconds: Int64
-        let modifiedNanoseconds: Int64
-        let changedSeconds: Int64
-        let changedNanoseconds: Int64
-
-        init?(_ info: stat) {
-            guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-                  info.st_nlink == 1,
-                  info.st_size > 0,
-                  info.st_size <= EagleSceneRecordFile.maximumBytes else { return nil }
-            device = UInt64(info.st_dev)
-            inode = UInt64(info.st_ino)
-            size = Int64(info.st_size)
-            modifiedSeconds = Int64(info.st_mtimespec.tv_sec)
-            modifiedNanoseconds = Int64(info.st_mtimespec.tv_nsec)
-            changedSeconds = Int64(info.st_ctimespec.tv_sec)
-            changedNanoseconds = Int64(info.st_ctimespec.tv_nsec)
-        }
-    }
-
-    struct Record {
-        let data: Data
-        let stamp: Stamp
-    }
-
-    static func read(at url: URL, afterOpening: () -> Void = {}) throws -> Data? {
-        try readRecord(at: url, afterOpening: afterOpening)?.data
-    }
-
-    static func readRecord(at url: URL, afterOpening: () -> Void = {}) throws -> Record? {
-        let parent = url.deletingLastPathComponent()
-        let directory = Darwin.open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard directory >= 0 else { throw CocoaError(.fileReadUnknown) }
-        defer { _ = Darwin.close(directory) }
-        var parentBefore = stat()
-        var parentNamed = stat()
-        guard Darwin.fstat(directory, &parentBefore) == 0,
-              Darwin.lstat(parent.path, &parentNamed) == 0,
-              parentNamed.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-              parentNamed.st_dev == parentBefore.st_dev,
-              parentNamed.st_ino == parentBefore.st_ino else {
-            throw CocoaError(.fileReadUnknown)
-        }
-        let descriptor = url.lastPathComponent.withCString {
-            Darwin.openat(directory, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        }
-        if descriptor < 0 {
-            if errno == ENOENT { return nil }
-            throw CocoaError(.fileReadUnknown)
-        }
-        defer { _ = Darwin.close(descriptor) }
-
-        var before = stat()
-        guard Darwin.fstat(descriptor, &before) == 0,
-              let openedStamp = Stamp(before) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        afterOpening()
-        let expected = Int(before.st_size)
-        var data = Data()
-        data.reserveCapacity(expected)
-        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        while data.count < expected {
-            let remaining = min(buffer.count, expected - data.count)
-            let count = buffer.withUnsafeMutableBytes {
-                Darwin.read(descriptor, $0.baseAddress, remaining)
-            }
-            if count < 0 {
-                if errno == EINTR { continue }
-                throw CocoaError(.fileReadUnknown)
-            }
-            guard count > 0 else { throw CocoaError(.fileReadCorruptFile) }
-            data.append(contentsOf: buffer.prefix(count))
-        }
-        var extra: UInt8 = 0
-        var extraCount: Int
-        repeat { extraCount = Darwin.read(descriptor, &extra, 1) }
-            while extraCount < 0 && errno == EINTR
-        var after = stat()
-        var named = stat()
-        var parentAfter = stat()
-        guard extraCount == 0,
-              Darwin.fstat(descriptor, &after) == 0,
-              Darwin.fstatat(directory, url.lastPathComponent, &named, AT_SYMLINK_NOFOLLOW) == 0,
-              Darwin.lstat(parent.path, &parentAfter) == 0,
-              Stamp(after) == openedStamp,
-              Stamp(named) == openedStamp,
-              parentAfter.st_dev == parentBefore.st_dev,
-              parentAfter.st_ino == parentBefore.st_ino else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return Record(data: data, stamp: openedStamp)
-    }
-
-    static func write(_ data: Data, to url: URL, expected: Stamp? = nil) throws -> Stamp {
-        guard !data.isEmpty, data.count <= maximumBytes else {
-            throw CocoaError(.fileWriteOutOfSpace)
-        }
-        let parent = url.deletingLastPathComponent()
-        var parentInfo = stat()
-        guard Darwin.lstat(parent.path, &parentInfo) == 0,
-              parentInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        var existing = stat()
-        let currentStamp: Stamp?
-        if Darwin.lstat(url.path, &existing) == 0 {
-            guard let stamp = Stamp(existing) else { throw CocoaError(.fileWriteUnknown) }
-            currentStamp = stamp
-        } else if errno != ENOENT {
-            throw CocoaError(.fileWriteUnknown)
-        } else {
-            currentStamp = nil
-        }
-        guard currentStamp == expected else { throw CocoaError(.fileWriteUnknown) }
-        try data.write(to: url, options: .atomic)
-        guard let written = try readRecord(at: url), written.data == data else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        return written.stamp
-    }
-
-    static func removeIfPresent(at url: URL, expected: Stamp?) throws {
-        let parent = url.deletingLastPathComponent()
-        let directory = Darwin.open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard directory >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        defer { _ = Darwin.close(directory) }
-        var existing = stat()
-        let found = Darwin.fstatat(directory, url.lastPathComponent, &existing, AT_SYMLINK_NOFOLLOW)
-        if found != 0 {
-            if errno == ENOENT, expected == nil { return }
-            throw CocoaError(.fileWriteUnknown)
-        }
-        guard let stamp = Stamp(existing), stamp == expected,
-              Darwin.unlinkat(directory, url.lastPathComponent, 0) == 0 else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        var remaining = stat()
-        guard Darwin.fstatat(directory, url.lastPathComponent, &remaining, AT_SYMLINK_NOFOLLOW) != 0,
-              errno == ENOENT else { throw CocoaError(.fileWriteUnknown) }
-    }
-}
-
-@MainActor
-final class EagleSceneManager: ObservableObject {
-    static let shared = EagleSceneManager()
-
-    @Published private(set) var customScenes: [EagleScene] = []
-    @Published private(set) var activeSceneID: UUID?
-    @Published private(set) var activeTransientScene: EagleScene?
-    @Published private(set) var isApplying = false
-    @Published private(set) var progress: Double = 0
-    @Published private(set) var lastRun: EagleSceneRunReport?
-    @Published private(set) var pendingScene: EagleScene?
-    @Published private(set) var storageIssue: String?
-    @Published var notice: EagleNotice?
-
-    private let fm = FileManager.default
-    private let fileURL: URL
-    private let lastRunURL: URL
-    private let pendingSceneURL: URL
-    private let activeKey = "eagle.scenes.active"
-    private var libraryBlocked = false
-    private var historyBlocked = false
-    private var pendingBlocked = false
-    private var libraryStamp: EagleSceneRecordFile.Stamp?
-    private var historyStamp: EagleSceneRecordFile.Stamp?
-    private var pendingStamp: EagleSceneRecordFile.Stamp?
-
-    private init() {
-        let directory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Eagle", isDirectory: true)
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("Scenes.plist")
-        lastRunURL = directory.appendingPathComponent("LastSceneRun.plist")
-        pendingSceneURL = directory.appendingPathComponent("PendingScene.plist")
-        reloadStorage()
-        if let raw = UserDefaults.standard.string(forKey: activeKey) {
-            activeSceneID = UUID(uuidString: raw)
-        }
-    }
-
-    func reloadStorage() {
-        var issues: [String] = []
-        do {
-            let record = try EagleSceneRecordFile.readRecord(at: fileURL)
-            let scenes = try record.map { try PropertyListDecoder().decode([EagleScene].self, from: $0.data) }
-            customScenes = (scenes ?? []).filter { !$0.isBuiltIn }
-            libraryStamp = record?.stamp
-            libraryBlocked = false
-        } catch {
-            libraryStamp = nil
-            libraryBlocked = true
-            issues.append(EagleLocalization.text(en: "saved Scenes", es: "Scenes guardadas"))
-        }
-        do {
-            let record = try EagleSceneRecordFile.readRecord(at: lastRunURL)
-            lastRun = try record.map { try PropertyListDecoder().decode(EagleSceneRunReport.self, from: $0.data) }
-            historyStamp = record?.stamp
-            historyBlocked = false
-        } catch {
-            historyStamp = nil
-            historyBlocked = true
-            issues.append(EagleLocalization.text(en: "Scene history", es: "historial de Scenes"))
-        }
-        do {
-            let record = try EagleSceneRecordFile.readRecord(at: pendingSceneURL)
-            pendingScene = try record.map { try PropertyListDecoder().decode(EagleScene.self, from: $0.data) }
-            pendingStamp = record?.stamp
-            pendingBlocked = false
-        } catch {
-            pendingStamp = nil
-            pendingBlocked = true
-            issues.append(EagleLocalization.text(en: "pending Scene", es: "Scene pendiente"))
-        }
-        storageIssue = issues.isEmpty ? nil : EagleLocalization.text(
-            en: "Eagle kept unreadable Scene data. Retry after reviewing the saved files.",
-            es: "Eagle conservó los datos de Scenes que no pudo leer. Reintenta después de revisar los archivos guardados."
-        ) + " " + issues.joined(separator: ", ") + "."
-    }
-
-    var allScenes: [EagleScene] { EagleScene.builtIns + customScenes }
-
-    var activeScene: EagleScene? {
-        allScenes.first { $0.id == activeSceneID }
-            ?? (activeTransientScene?.id == activeSceneID ? activeTransientScene : nil)
-    }
-
-    var hasPendingShortcut: Bool {
-        guard EagleFeaturePolicy.allows(.scenes) else { return false }
-        return UserDefaults.standard.string(forKey: EagleSceneShortcutBridge.pendingSceneKey) != nil ||
-            UserDefaults.standard.bool(forKey: EagleSceneShortcutBridge.pendingMomentKey)
-    }
-
-    var hasPendingPreparation: Bool {
-        pendingScene != nil && !pendingBlocked
-    }
-
-    @discardableResult
-    func save(_ scene: EagleScene) -> Bool {
-        var value = scene
-        value.isBuiltIn = false
-        var next = customScenes
-        if let index = next.firstIndex(where: { $0.id == value.id }) {
-            next[index] = value
-        } else {
-            next.append(value)
-        }
-        guard persistScenes(next) else { return false }
-        customScenes = next
-        return true
-    }
-
-    @discardableResult
-    func delete(_ scene: EagleScene) -> Bool {
-        guard !scene.isBuiltIn else { return false }
-        let next = customScenes.filter { $0.id != scene.id }
-        guard persistScenes(next) else { return false }
-        customScenes = next
-        if activeSceneID == scene.id {
-            activeSceneID = nil
-            UserDefaults.standard.removeObject(forKey: activeKey)
-        }
-        return true
-    }
-
-    func applyPendingShortcutIfNeeded() {
-        guard !isApplying else { return }
-        guard !pendingBlocked else {
-            reportStorageFailure(EagleLocalization.text(
-                en: "Review the saved pending Scene before starting another Scene.",
-                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
-            ))
-            return
-        }
-        guard EagleFeaturePolicy.allows(.scenes) else {
-            let hadPendingShortcut = UserDefaults.standard.string(
-                forKey: EagleSceneShortcutBridge.pendingSceneKey
-            ) != nil || UserDefaults.standard.bool(
-                forKey: EagleSceneShortcutBridge.pendingMomentKey
-            )
-            guard hadPendingShortcut else { return }
-            UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingSceneKey)
-            UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingMomentKey)
-            notice = EagleNotice(EagleLocalization.text(
-                en: "Scenes require the Advanced or Laboratory feature channel. Nothing was applied.",
-                es: "Escenas requiere el canal Avanzado o Laboratorio. No se aplicó ningún cambio."
-            ))
-            return
-        }
-        if pendingScene != nil {
-            resumePendingIfReady()
-            if isApplying || pendingScene != nil { return }
-        }
-        let scene: EagleScene
-        if UserDefaults.standard.bool(forKey: EagleSceneShortcutBridge.pendingMomentKey) {
-            scene = EagleMomentEngine.suggestion().scene
-        } else if let raw = UserDefaults.standard.string(
-                    forKey: EagleSceneShortcutBridge.pendingSceneKey
-                  ),
-                  let id = UUID(uuidString: raw),
-                  let saved = allScenes.first(where: { $0.id == id }) {
-            scene = saved
-        } else {
-            return
-        }
-        UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingSceneKey)
-        UserDefaults.standard.removeObject(forKey: EagleSceneShortcutBridge.pendingMomentKey)
-        apply(scene)
-    }
-
-    func resumePendingIfReady() {
-        guard EagleFeaturePolicy.allows(.scenes) else { return }
-        guard let pendingScene, !isApplying else { return }
-        guard hasRequiredAccess(for: pendingScene) else { return }
-        apply(pendingScene)
-    }
-
-    func apply(_ scene: EagleScene) {
-        guard EagleFeaturePolicy.allows(.scenes) else {
-            notice = EagleNotice(EagleLocalization.text(
-                en: "Scenes are unavailable on the Stable channel. Choose Advanced in Compatibility first.",
-                es: "Escenas no está disponible en el canal Estable. Elige Avanzado en Compatibilidad primero."
-            ))
-            return
-        }
-        guard !isApplying, !CompleteStyleManager.shared.isWorking else { return }
-        guard !pendingBlocked else {
-            reportStorageFailure(EagleLocalization.text(
-                en: "Review the saved pending Scene before starting another Scene.",
-                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
-            ))
-            return
-        }
-        let wallpaperPack = scene.wallpaper ? scene.wallpaperPack : nil
-        let passcodePack = scene.passcode ? scene.passcodePack : nil
-        let cardPack = scene.card ? scene.cardPack : nil
-        let requestedComponents = scene.requestedComponents
-        guard !requestedComponents.isEmpty else {
-            notice = EagleNotice(EagleLocalization.text(
-                en: "This Scene does not contain any changes.",
-                es: "Esta Scene no contiene cambios."
-            ))
-            return
-        }
-
-        guard hasRequiredAccess(for: scene) else {
-            if queuePending(scene, components: requestedComponents) {
-                notice = EagleNotice(EagleLocalization.text(
-                    en: "This Scene is saved as pending. Prepare Eagle once and it will continue in order from the first component.",
-                    es: "Esta Scene quedó pendiente. Prepara Eagle una vez y continuará en orden desde el primer componente."
-                ))
-            }
-            return
-        }
-
-        let changesLiveConfiguration = scene.dockCapacity != nil ||
-            !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil
-        guard let sceneReservation = EagleGuardianTransactionContext.shared.reserveScene() else {
-            return
-        }
-        // Hold the Scene gate while the recovery point is archived off the UI
-        // actor. No live change may start until its Undo commit has returned.
-        isApplying = true
-        Task {
-            defer {
-                // An unavailable Style pack or an early Undo failure may leave
-                // this marker unconsumed. Never pass it to the next operation.
-                _ = EagleGuardianTransactionContext.shared.consumeLiveChange()
-                EagleGuardianTransactionContext.shared.releaseScene(sceneReservation)
-            }
-            if changesLiveConfiguration {
-                if scene.selectedPartCount == 0 {
-                    do {
-                        try await EagleGuardianStore.shared.protectLiveChange(
-                            named: scene.localizedName
-                        )
-                    } catch {
-                        notice = EagleNotice(EagleLocalization.text(
-                            en: "Guardian could not protect the current Home Screen state, so this Scene was not applied.",
-                            es: "Guardian no pudo proteger el estado actual de inicio, así que no aplicó esta Scene."
-                        ))
-                        isApplying = false
-                        return
-                    }
-                }
-            }
-
-            guard clearPendingScene() else {
-                isApplying = false
-                return
-            }
-            if changesLiveConfiguration && scene.selectedPartCount > 0 {
-                EagleGuardianTransactionContext.shared.markLiveChange()
-            }
-            progress = 0
-            let startedAt = Date()
-            lastRun = EagleSceneRunReport(
-                id: UUID(), sceneID: scene.id, sceneName: scene.localizedName,
-                startedAt: startedAt, finishedAt: nil, results: []
-            )
-            persistLastRun()
-
-            var results: [EagleSceneComponentResult] = []
-
-            let hasValidStylePart = wallpaperPack != nil || passcodePack != nil || cardPack != nil
-            if hasValidStylePart {
-                CompleteStyleManager.shared.clearSceneResult(for: sceneReservation)
-                CompleteStyleManager.shared.lastResult = nil
-                CompleteStyleManager.shared.apply(selection: CompleteStyleSelection(
-                    title: scene.localizedName,
-                    wallpaperPack: wallpaperPack,
-                    passcodePack: passcodePack,
-                    cardPack: cardPack
-                ), sceneToken: sceneReservation)
-                while CompleteStyleManager.shared.isWorking {
-                    let styleWeight = Double(scene.selectedPartCount) / Double(requestedComponents.count)
-                    progress = max(progress, CompleteStyleManager.shared.progress * styleWeight)
-                    try? await Task.sleep(nanoseconds: 180_000_000)
-                }
-            }
-
-            let liveUndoProtected = scene.selectedPartCount == 0 ||
-                CompleteStyleManager.shared.hasConfirmedSceneUndo(for: sceneReservation)
-            let completedStyleComponents = hasValidStylePart
-                ? (CompleteStyleManager.shared.consumeSceneResult(for: sceneReservation)?.components ?? [])
-                : []
-            let styleResults = Dictionary(
-                uniqueKeysWithValues: completedStyleComponents.map {
-                    (sceneComponent(for: $0.component), EagleSceneComponentResult(
-                        component: sceneComponent(for: $0.component),
-                        state: sceneState(for: $0.state),
-                        detail: $0.detail
-                    ))
-                }
-            )
-            for component in [EagleSceneComponent.wallpaper, .passcode, .card]
-                where requestedComponents.contains(component) {
-                if let value = styleResults[component] {
-                    results.append(value)
-                } else {
-                    results.append(.init(
-                        component: component,
-                        state: .failed,
-                        detail: EagleLocalization.text(
-                            en: "The referenced Style pack is unavailable; this component was not applied.",
-                            es: "El paquete de Estilo referenciado no está disponible; este componente no se aplicó."
-                        )
-                    ))
-                }
-                updateProgress(results.count, total: requestedComponents.count)
-            }
-
-            if scene.dockCapacity != nil || !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil {
-                if liveUndoProtected {
-                    let liveResults = await EagleLiveConfigurationController.shared.applyForScene(
-                        dockCapacity: scene.dockCapacity,
-                        iconThemeNames: scene.iconThemeNames,
-                        iconShapeRaw: scene.iconShapeRaw,
-                        applyIcons: !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil
-                    )
-                    results.append(contentsOf: liveResults)
-                } else {
-                    let reason = EagleLocalization.text(
-                        en: "The Style did not save Undo, so Dock and Icons were not changed.",
-                        es: "El Estilo no guardó Deshacer; Dock e Iconos no se cambiaron."
-                    )
-                    for component in [EagleSceneComponent.dockLayout, .icons]
-                        where requestedComponents.contains(component) {
-                        results.append(.init(component: component, state: .failed, detail: reason))
-                    }
-                }
-                updateProgress(results.count, total: requestedComponents.count)
-            }
-
-            if let islandAura = scene.islandAura {
-                results.append(await EagleSceneAuraExecutor.shared.apply(islandAura, to: .island))
-                updateProgress(results.count, total: requestedComponents.count)
-            }
-            if let dockAura = scene.dockAura {
-                results.append(await EagleSceneAuraExecutor.shared.apply(dockAura, to: .dock))
-                updateProgress(results.count, total: requestedComponents.count)
-            }
-
-            let remainsPending = results.contains { $0.state == .pending }
-            lastRun = EagleSceneRunReport(
-                id: lastRun?.id ?? UUID(),
-                sceneID: scene.id,
-                sceneName: scene.localizedName,
-                startedAt: startedAt,
-                finishedAt: remainsPending ? nil : Date(),
-                results: results
-            )
-            let pendingRecordReady = remainsPending
-                ? persistPendingScene(scene) : clearPendingScene()
-            persistLastRun()
-
-            if lastRun?.hasAppliedChanges == true {
-                activeSceneID = scene.id
-                activeTransientScene = allScenes.contains(where: { $0.id == scene.id }) ? nil : scene
-                UserDefaults.standard.set(scene.id.uuidString, forKey: activeKey)
-            }
-            progress = 1
-            isApplying = false
-            let summary = runSummary(for: scene, results: results)
-            notice = EagleNotice(pendingRecordReady ? summary : summary + " " + EagleLocalization.text(
-                en: "Pending Scene storage needs review before continuing.",
-                es: "Debes revisar el almacenamiento de la Scene pendiente antes de continuar."
-            ))
-            EagleGuardianStore.shared.refresh()
-        }
-    }
-
-    private func hasRequiredAccess(for scene: EagleScene) -> Bool {
-        if scene.selectedPartCount > 0, !EagleAccessManager.shared.sbxready { return false }
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        let needsProtectedLiveAccess = scene.dockCapacity != nil ||
-            !scene.iconThemeNames.isEmpty || scene.iconShapeRaw != nil ||
-            auraCanAttempt(scene, component: .islandAura, version: version) ||
-            auraCanAttempt(scene, component: .dockAura, version: version)
-        if needsProtectedLiveAccess, !EagleAccessManager.shared.dsready { return false }
-        return true
-    }
-
-    private func auraCanAttempt(
-        _ scene: EagleScene,
-        component: EagleSceneComponent,
-        version: OperatingSystemVersion
-    ) -> Bool {
-        switch component {
-        case .islandAura:
-            guard let profile = scene.islandAura else { return false }
-            return EagleSpringBoardEffectIdentity.supportsRenderer(
-                version, surface: .island,
-                modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
-            ) && EagleFeaturePolicy.allowsSceneAura(
-                profile.mode, target: .island, operatingSystemVersion: version
-            ) && EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
-        case .dockAura:
-            guard let profile = scene.dockAura else { return false }
-            return EagleSpringBoardEffectIdentity.supportsRenderer(
-                version, surface: .dock, modelIdentifier: devicemachine()
-            ) && EagleFeaturePolicy.allowsSceneAura(
-                profile.mode, target: .dock, operatingSystemVersion: version
-            )
-        default:
-            return false
-        }
-    }
-
-    private func queuedResult(
-        for component: EagleSceneComponent,
-        in scene: EagleScene,
-        version: OperatingSystemVersion
-    ) -> EagleSceneComponentResult {
-        let auraEligibilityDeferred = (component == .islandAura || component == .dockAura) &&
-            !auraCanAttempt(scene, component: component, version: version)
-        return EagleSceneComponentResult(
-            component: component,
-            state: .pending,
-            detail: auraEligibilityDeferred
-                ? EagleLocalization.text(
-                    en: "Eagle will recheck Aura eligibility when this Scene continues; nothing has been sent.",
-                    es: "Eagle volverá a comprobar si Aura está disponible cuando continúe esta Scene; no se ha enviado nada."
-                )
-                : EagleLocalization.text(
-                    en: "Waiting for one explicit Prepare attempt.",
-                    es: "Esperando un intento explícito de Preparar."
-                )
-        )
-    }
-
-    private func queuePending(_ scene: EagleScene, components: [EagleSceneComponent]) -> Bool {
-        guard persistPendingScene(scene) else { return false }
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        lastRun = EagleSceneRunReport(
-            id: UUID(),
-            sceneID: scene.id,
-            sceneName: scene.localizedName,
-            startedAt: Date(),
-            finishedAt: nil,
-            results: components.map { queuedResult(for: $0, in: scene, version: version) }
-        )
-        persistLastRun()
-        return true
-    }
-
-    private func persistPendingScene(_ scene: EagleScene) -> Bool {
-        guard !pendingBlocked else {
-            reportStorageFailure(EagleLocalization.text(
-                en: "Review the saved pending Scene before starting another Scene.",
-                es: "Revisa la Scene pendiente guardada antes de iniciar otra Scene."
-            ))
-            return false
-        }
-        do {
-            let data = try PropertyListEncoder().encode(scene)
-            pendingStamp = try EagleSceneRecordFile.write(data, to: pendingSceneURL, expected: pendingStamp)
-            pendingScene = scene
-            return true
-        } catch {
-            pendingBlocked = true
-            reportStorageFailure(EagleLocalization.text(
-                en: "The pending Scene could not be verified on disk. Eagle kept its file for review.",
-                es: "No se pudo verificar la Scene pendiente en el disco. Eagle conservó el archivo para revisión."
-            ))
-            return false
-        }
-    }
-
-    private func clearPendingScene() -> Bool {
-        guard !pendingBlocked else { return false }
-        do {
-            try EagleSceneRecordFile.removeIfPresent(at: pendingSceneURL, expected: pendingStamp)
-            pendingStamp = nil
-            pendingScene = nil
-            return true
-        } catch {
-            pendingBlocked = true
-            reportStorageFailure(EagleLocalization.text(
-                en: "The pending Scene could not be cleared. Eagle kept it for review.",
-                es: "No se pudo borrar la Scene pendiente. Eagle la conservó para revisión."
-            ))
-            return false
-        }
-    }
-
-    private func persistLastRun() {
-        guard let lastRun, !historyBlocked else { return }
-        do {
-            let data = try PropertyListEncoder().encode(lastRun)
-            historyStamp = try EagleSceneRecordFile.write(data, to: lastRunURL, expected: historyStamp)
-        } catch {
-            historyBlocked = true
-            reportStorageFailure(EagleLocalization.text(
-                en: "Scene history could not be verified on disk. Eagle kept the file for review.",
-                es: "No se pudo verificar el historial de Scenes en el disco. Eagle conservó el archivo para revisión."
-            ))
-        }
-    }
-
-    private func sceneComponent(for component: CompleteStyleComponent) -> EagleSceneComponent {
-        switch component {
-        case .wallpaper: return .wallpaper
-        case .passcode: return .passcode
-        case .card: return .card
-        }
-    }
-
-    private func sceneState(for state: CompleteStyleResultState) -> EagleSceneResultState {
-        switch state {
-        case .applied: return .applied
-        case .skipped: return .skipped
-        case .failed: return .failed
-        }
-    }
-
-    private func updateProgress(_ completed: Int, total: Int) {
-        progress = Double(min(completed, total)) / Double(max(total, 1))
-    }
-
-    private func runSummary(
-        for scene: EagleScene,
-        results: [EagleSceneComponentResult]
-    ) -> String {
-        let applied = results.filter { $0.state == .applied }.count
-        let skipped = results.filter { $0.state == .skipped }.count
-        let failed = results.filter { $0.state == .failed }.count
-        let pending = results.filter { $0.state == .pending }.count
-        return EagleLocalization.text(
-            en: "\(scene.localizedName): \(applied) applied, \(skipped) skipped, \(failed) failed, \(pending) pending. Review the component report below.",
-            es: "\(scene.localizedName): \(applied) aplicado(s), \(skipped) omitido(s), \(failed) fallido(s), \(pending) pendiente(s). Revisa el informe por componente."
-        )
-    }
-
-    private func persistScenes(_ scenes: [EagleScene]) -> Bool {
-        guard !libraryBlocked else {
-            reportStorageFailure(EagleLocalization.text(
-                en: "Saved Scenes need review before changes can be saved.",
-                es: "Revisa las Scenes guardadas antes de guardar cambios."
-            ))
-            return false
-        }
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        do {
-            let data = try encoder.encode(scenes)
-            libraryStamp = try EagleSceneRecordFile.write(data, to: fileURL, expected: libraryStamp)
-            return true
-        } catch {
-            libraryBlocked = true
-            reportStorageFailure(EagleLocalization.text(
-                en: "Saved Scenes could not be verified on disk. Eagle kept the previous view; review the file and retry.",
-                es: "No se pudieron verificar las Scenes guardadas en el disco. Eagle conservó la vista anterior; revisa el archivo y reintenta."
-            ))
-            return false
-        }
-    }
-
-    private func reportStorageFailure(_ message: String) {
-        storageIssue = message
-        notice = EagleNotice(message)
-    }
-}
-
-struct EagleNotice: Identifiable {
-    let id = UUID()
-    let message: String
-
-    init(_ message: String) {
-        self.message = message
-    }
-}
-
-// MARK: - Capsules
-
-enum EagleCapsuleError: LocalizedError {
-    case tooLarge
-    case unreadable
-    case wrongType
-    case integrity
-    case invalidScene
-
-    var errorDescription: String? {
-        switch self {
-        case .tooLarge:
-            return EagleLocalization.text(en: "This Capsule is larger than the safe limit.", es: "Esta Capsule supera el límite seguro.")
-        case .unreadable:
-            return EagleLocalization.text(en: "This file is not a readable Eagle Capsule.", es: "Este archivo no es una Eagle Capsule legible.")
-        case .wrongType:
-            return EagleLocalization.text(en: "This Capsule type or version is not supported.", es: "Este tipo o versión de Capsule no es compatible.")
-        case .integrity:
-            return EagleLocalization.text(en: "The Capsule checksum does not match. Import was blocked.", es: "El checksum de la Capsule no coincide. Se bloqueó la importación.")
-        case .invalidScene:
-            return EagleLocalization.text(en: "The Capsule contains an invalid Scene recipe.", es: "La Capsule contiene una receta de Scene no válida.")
-        }
-    }
-}
-
-private struct EagleCapsulePayload: Codable {
-    let formatVersion: Int
-    let capsuleID: UUID
-    let name: String
-    let creator: String
-    let createdAt: Date
-    let scene: EagleScene
-}
-
-private struct EagleCapsuleEnvelope: Codable {
-    let type: String
-    let formatVersion: Int
-    let payload: Data
-    let checksum: String
-}
-
-enum EagleCapsuleCodec {
-    static let maximumSize = 512 * 1024
-
-    static func encode(_ scene: EagleScene) throws -> Data {
-        let payload = EagleCapsulePayload(
-            formatVersion: 1,
-            capsuleID: UUID(),
-            name: scene.localizedName,
-            creator: "Eagle",
-            createdAt: Date(),
-            scene: scene
-        )
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        let payloadData = try encoder.encode(payload)
-        let envelope = EagleCapsuleEnvelope(
-            type: "com.eagle.scene",
-            formatVersion: 1,
-            payload: payloadData,
-            checksum: EagleIntegrity.digest(payloadData)
-        )
-        let data = try encoder.encode(envelope)
-        guard data.count <= maximumSize else { throw EagleCapsuleError.tooLarge }
-        return data
-    }
-
-    static func decode(_ data: Data) throws -> EagleScene {
-        guard data.count <= maximumSize else { throw EagleCapsuleError.tooLarge }
-        guard let envelope = try? PropertyListDecoder().decode(EagleCapsuleEnvelope.self, from: data) else {
-            throw EagleCapsuleError.unreadable
-        }
-        guard envelope.type == "com.eagle.scene", envelope.formatVersion == 1 else {
-            throw EagleCapsuleError.wrongType
-        }
-        guard EagleIntegrity.digest(envelope.payload) == envelope.checksum else {
-            throw EagleCapsuleError.integrity
-        }
-        guard let payload = try? PropertyListDecoder().decode(EagleCapsulePayload.self, from: envelope.payload),
-              payload.formatVersion == 1 else {
-            throw EagleCapsuleError.unreadable
-        }
-        let scene = payload.scene
-        let availablePackIDs = Set(CompleteStylePack.all.map(\.id))
-        let referencedPackIDs = [
-            scene.packID,
-            scene.wallpaperPackID,
-            scene.passcodePackID,
-            scene.cardPackID
-        ].compactMap { $0 }
-        guard scene.name.count <= 40,
-              !scene.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              referencedPackIDs.allSatisfy({ availablePackIDs.contains($0) }),
-              scene.dockCapacity.map({ (4...6).contains($0) }) ?? true,
-              scene.iconThemeNames.count <= 8,
-              scene.iconThemeNames.allSatisfy({ $0.count <= 80 && !$0.contains("/") && !$0.contains("\\") }),
-              scene.iconShapeRaw.map({ EagleIconShape(rawValue: $0) != nil }) ?? true,
-              scene.dockAura?.mode != .tint else {
-            throw EagleCapsuleError.invalidScene
-        }
-        return scene.importedCopy()
-    }
-}
-
-extension UTType {
-    static let eagleCapsule = UTType(
-        exportedAs: "com.leonardobaptiste.eagle.scene-capsule",
-        conformingTo: .data
-    )
-}
-
-struct EagleCapsuleDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.eagleCapsule, .data] }
-    var data: Data
-
-    init(data: Data = Data()) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw EagleCapsuleError.unreadable
-        }
-        self.data = data
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
-
-// MARK: - System hub
-
+/// What Eagle has on the iPhone now: the Island and the Dock with their real artwork, and each one opens the
+/// tool that changes it or takes it off. Recovery is here only while there is something to recover: nothing
+/// makes new points any more, but whoever has old ones must reach them.
 struct EagleSystemView: View {
-    @ObservedObject private var guardian = EagleGuardianStore.shared
-    @ObservedObject private var scenes = EagleSceneManager.shared
-    @AppStorage(EagleReleaseChannel.storageKey)
-    private var channelRaw = EagleReleaseChannel.stable.rawValue
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private enum Part { case now, pages, guardian }
 
-    private var scenesAllowed: Bool {
-        EagleFeaturePolicy.allows(
-            .scenes,
-            channel: EagleFeaturePolicy.channel(from: channelRaw)
-        )
+    @ObservedObject private var guardian = EagleGuardianStore.shared
+    @ObservedObject private var dockGallery = EagleGalleryServices.dock
+    @ObservedObject private var files = EagleCustomMediaLibrary.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var island: EagleSurfaceTheme?
+    @State private var dock: EagleSurfaceTheme?
+    @State private var islandThemes: [IslandLiveTheme] = []
+    @State private var namePages = 0
+    @State private var iconPages = 0
+    /// What the tools had saved when it was last read.
+    @State private var saved: [String] = []
+    @State private var attention = false
+    /// Off while one of its tools is open: what each row opens depends on what is read here, so reading then
+    /// would change the open tool for another.
+    @State private var inFront = false
+
+    /// A gallery can still be applying when the person comes back here from it.
+    private static let changes = NotificationCenter.default
+        .publisher(for: UserDefaults.didChangeNotification)
+        .receive(on: DispatchQueue.main)
+
+    private static let hasIsland = EagleDynamicIslandCompatibility.current.availability != .unsupported
+
+    /// Nil while Guardian is still looking at an interrupted change.
+    private var needsAttention: Bool? {
+        if guardian.lastArchiveIssue != nil || guardian.invalidCheckpointCount > 0 { return true }
+        switch guardian.pendingStatus {
+        case .checking: return nil
+        case .absent: return false
+        case .present, .failure: return true
+        }
     }
+
+    private var hasPoints: Bool {
+        !guardian.checkpoints.isEmpty || guardian.additionalCheckpointCount > 0
+    }
+
+    /// Guardian is always here, and comes first when it needs the person.
+    private var parts: [Part] { attention ? [.guardian, .now, .pages] : [.now, .pages, .guardian] }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                systemHero
-
-                NavigationLink(destination: EagleGuardianView()) {
-                    systemRow(
-                        title: "Guardian",
-                        subtitle: guardian.checkpoints.isEmpty
-                            ? EagleLocalization.text(en: "Verified recovery begins with your next change", es: "La recuperación verificada comienza con tu próximo cambio")
-                            : EagleLocalization.text(en: "\(guardian.checkpoints.count) verified recovery points", es: "\(guardian.checkpoints.count) puntos de recuperación verificados"),
-                        symbol: "checkmark.shield.fill",
-                        color: .green
-                    )
-                }
-
-                if scenesAllowed {
-                    NavigationLink(destination: EagleScenesView()) {
-                        systemRow(
-                            title: EagleLocalization.text(en: "Scenes", es: "Escenas"),
-                            subtitle: scenes.activeScene.map {
-                                EagleLocalization.text(en: "\($0.localizedName) is active", es: "\($0.localizedName) está activa")
-                            } ?? EagleLocalization.text(en: "Change the whole mood in one action", es: "Cambia todo el ambiente en una acción"),
-                            symbol: "rectangle.3.group.fill",
-                            color: .indigo
-                        )
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(parts, id: \.self) { part in
+                    switch part {
+                    case .now: onNow
+                    case .pages: homePages
+                    case .guardian: guardianRow
                     }
-
-                    NavigationLink(destination: EagleCapsulesView()) {
-                        systemRow(
-                            title: "Capsules",
-                            subtitle: EagleLocalization.text(en: "Share safe, checksum-verified Scenes", es: "Comparte Escenas seguras y verificadas"),
-                            symbol: "shippingbox.fill",
-                            color: .orange
-                        )
-                    }
-                } else {
-                    NavigationLink(destination: EagleCompatibilityCenterView()) {
-                        systemRow(
-                            title: EagleLocalization.text(en: "Scenes require Advanced", es: "Escenas requiere Avanzado"),
-                            subtitle: EagleLocalization.text(
-                                en: "Open Compatibility to choose the Advanced channel",
-                                es: "Abre Compatibilidad para elegir el canal Avanzado"
-                            ),
-                            symbol: "lock.shield.fill",
-                            color: .secondary
-                        )
-                    }
-                    .accessibilityHint(EagleLocalization.text(
-                        en: "Opens feature channel settings",
-                        es: "Abre los ajustes del canal de funciones"
-                    ))
                 }
-
-                HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: "lock.doc.fill")
-                        .foregroundStyle(.blue)
-                    Text(EagleLocalization.text(
-                        en: scenesAllowed
-                            ? "One engine connects all three: every Scene uses Guardian, and every Capsule can contain only a validated Scene recipe."
-                            : "Guardian remains available on Stable. Scenes and Capsules appear only when the Advanced or Laboratory channel is selected.",
-                        es: scenesAllowed
-                            ? "Un solo motor conecta las tres: cada Escena usa Guardian y cada Capsule solo puede contener una receta validada."
-                            : "Guardian permanece disponible en Estable. Escenas y Capsules aparecen solo al elegir Avanzado o Laboratorio."
-                    ))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .padding(16)
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
         .eagleScreenBackdrop()
         .navigationTitle("Eagle System")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            inFront = true
+            attention = needsAttention ?? attention
             guardian.refresh()
+            readThemes()
+        }
+        .onChange(of: needsAttention) { if let known = $0 { attention = known } }
+        .onDisappear { inFront = false }
+        .onChange(of: scenePhase) { if inFront, $0 == .active { readThemes() } }
+        .onReceive(Self.changes) { _ in
+            if inFront, EagleSurfaceTheme.saved() != saved { readThemes() }
+        }
+        .task(id: island) {
+            guard case .gallery(let id) = island, !islandThemes.contains(where: { $0.id == id }),
+                  let catalog = try? await IslandLiveMedia.loadCatalog() else { return }
+            islandThemes = catalog.themes
+        }
+        .task(id: dock) {
+            guard case .gallery = dock else { return }
+            // Dock Gallery shares this list: leaving the screen must not cut its download short.
+            Task { await dockGallery.load() }
         }
     }
 
-    private var systemHero: some View {
-        let pendingPresent: Bool = {
-            if case .present = guardian.pendingStatus { return true }
-            return false
-        }()
-        let needsAttention = guardian.invalidCheckpointCount > 0 ||
-            guardian.pendingStatus.errorMessage != nil || pendingPresent ||
-            guardian.lastArchiveIssue != nil
-        let checkingPending: Bool = {
-            if case .checking = guardian.pendingStatus { return true }
-            return false
-        }()
-        let hasDeferredPending: Bool = {
-            if case .present(let reference) = guardian.pendingStatus {
-                return reference.fileStamp.byteCount >
-                    EagleGuardianRecoveryCodec.maximumEagerPendingBytes
-            }
-            return false
-        }()
-        let hasDeferred = hasDeferredPending || guardian.checkpoints.contains { !$0.verifiedAtRefresh }
-        let fullyChecked = !needsAttention && !checkingPending && !hasDeferred
-        return VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                ZStack {
-                    Circle().fill(.white.opacity(0.18))
-                    Image(systemName: "bird.fill")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
+    @ViewBuilder
+    private var onNow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(EagleLocalization.text(en: "On now", es: "Puesto ahora"))
+                .font(.headline)
+                .eagleBackdropText()
+                .padding(.horizontal, 2)
+                .accessibilityAddTraits(.isHeader)
+
+            surface {
+                if Self.hasIsland || island != nil {
+                    NavigationLink { islandTool } label: {
+                        themeRow(EagleLocalization.text(en: "Island", es: "Isla"), islandName) {
+                            EagleSystemIsland(theme: island, artwork: islandArtwork, file: ownFile(island))
+                        }
+                    }
+                    Divider().padding(.horizontal, 18)
                 }
-                .frame(width: 52, height: 52)
-                Spacer()
-                Label(
-                    fullyChecked
-                        ? EagleLocalization.text(en: "Verified", es: "Verificado")
-                        : hasDeferred && !needsAttention && !checkingPending
-                            ? EagleLocalization.text(en: "Available", es: "Disponible")
-                            : EagleLocalization.text(en: "Review", es: "Revisar"),
-                    systemImage: fullyChecked ? "checkmark.seal.fill"
-                        : hasDeferred && !needsAttention && !checkingPending
-                            ? "shield.lefthalf.filled" : "exclamationmark.triangle.fill"
-                )
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                NavigationLink { dockTool } label: {
+                    themeRow("Dock", dockName) {
+                        EagleSystemDock(theme: dock, artwork: dockArtwork, file: ownFile(dock))
+                    }
+                }
             }
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text(EagleLocalization.text(en: "One tap. One safe way back.", es: "Un toque. Una forma segura de volver."))
-                    .font(.title2.bold())
+            if island != nil || dock != nil {
                 Text(EagleLocalization.text(
-                    en: "Scenes for speed, Guardian for confidence, Capsules for sharing.",
-                    es: "Scenes para velocidad, Guardian para confianza y Capsules para compartir."
+                    en: "Restarting the iPhone returns the Island and the Dock to their original look.",
+                    es: "Al reiniciar el iPhone, la Isla y el Dock vuelven a su aspecto original."
                 ))
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
             }
         }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                LinearGradient(
-                    colors: [Color(red: 0.09, green: 0.18, blue: 0.42), .indigo, Color(red: 0.36, green: 0.18, blue: 0.65)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                heroSheen
+    }
+
+    @ViewBuilder
+    private var homePages: some View {
+        if namePages > 0 || iconPages > 0 {
+            surface {
+                if namePages > 0 {
+                    NavigationLink { HomeLabelColorView() } label: {
+                        row(EagleLocalization.text(en: "App Name Color", es: "Color de nombres"), pages(namePages))
+                    }
+                }
+                if namePages > 0 && iconPages > 0 { Divider().padding(.leading, 18) }
+                if iconPages > 0 {
+                    NavigationLink { HomeIconNeonView() } label: {
+                        row(EagleLocalization.text(en: "Home Icon Neon", es: "Neón de iconos"), pages(iconPages))
+                    }
+                }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    // A soft light that drifts slowly across the hero so the header feels alive;
-    // it holds still when Reduce Motion is on.
-    private var heroSheen: some View {
-        EagleAmbientTimeline(paused: reduceMotion) { context in
-            let seconds = context.date.timeIntervalSinceReferenceDate
-            let a = reduceMotion
-                ? 0.6
-                : (seconds / 9).truncatingRemainder(dividingBy: 1) * 2 * Double.pi
+    // MARK: What is on
 
-            Circle()
-                .fill(Color.white.opacity(0.13))
-                .frame(width: 190, height: 190)
-                .blur(radius: 55)
-                .offset(x: CGFloat(cos(a)) * 120, y: CGFloat(sin(a)) * 44)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// The galleries' own check: what they saved counts while the Home Screen they changed is still running.
+    private func readThemes() {
+        saved = EagleSurfaceTheme.saved()
+        let running = "SpringBoard".withCString { find_process_pid($0) }
+        func isCurrent(_ stored: Int, _ surface: EagleSpringBoardEffectIdentity.Surface, _ model: String) -> Bool {
+            EagleSpringBoardEffectIdentity.isCurrent(
+                storedPID: stored, currentPID: running,
+                version: ProcessInfo.processInfo.operatingSystemVersion,
+                surface: surface, modelIdentifier: model
+            )
         }
-        .allowsHitTesting(false)
+        island = .onIsland { isCurrent($0, .island, EagleDynamicIslandCompatibility.current.modelIdentifier) }
+        dock = .onDock { isCurrent($0, .dock, devicemachine()) }
+        namePages = EagleSurfaceTheme.homePages("homeLabelColor") { running > 0 && $0 == Int(running) }
+        iconPages = EagleSurfaceTheme.homePages("homeIconNeon") { running > 0 && $0 == Int(running) }
     }
 
-    private func systemRow(title: String, subtitle: String, symbol: String, color: Color) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(color)
-                .frame(width: 46, height: 46)
-                .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
+    private var islandArtwork: IslandGalleryArtwork? {
+        switch island {
+        case .gallery(let id):
+            return islandThemes.first { $0.id == id }.map { IslandGalleryArtwork(style: .singularityLive, liveTheme: $0) }
+        case .style(let mode):
+            return IslandGalleryStyle(rawValue: mode).map { IslandGalleryArtwork(style: $0) }
+        default:
+            return nil
+        }
+    }
+
+    private var dockArtwork: EagleDockGalleryTheme? {
+        guard case .gallery(let id) = dock else { return nil }
+        return dockGallery.themes.first { $0.id == id }
+    }
+
+    private func ownFile(_ theme: EagleSurfaceTheme?) -> EagleCustomMediaAsset? {
+        guard case .own(let id) = theme else { return nil }
+        return files.items.first { $0.id == id }
+    }
+
+    private var islandName: String { islandArtwork?.title ?? name(of: island) }
+    private var dockName: String { dockArtwork?.localizedTitle ?? name(of: dock) }
+
+    private func name(of theme: EagleSurfaceTheme?) -> String {
+        switch theme {
+        case nil: return "Original"
+        case .own: return EagleLocalization.text(en: "Your file", es: "Tu archivo")
+        case .aura(let mode, _, _, _):
+            return "Aura Studio · " + mode.title(localizedText: { EagleLocalization.text(en: $0, es: $1) })
+        case .gallery, .style, .other: return EagleLocalization.text(en: "Eagle theme", es: "Tema de Eagle")
+        }
+    }
+
+    private var islandTool: some View {
+        EagleSystemTool(aura: Self.isAura(island) ? .island : nil) { IslandGalleryView() }
+    }
+
+    private var dockTool: some View {
+        EagleSystemTool(aura: Self.isAura(dock) ? .dock : nil) { DockGalleryView() }
+    }
+
+    private static func isAura(_ theme: EagleSurfaceTheme?) -> Bool {
+        if case .aura = theme { return true }
+        return false
+    }
+
+    private func pages(_ count: Int) -> String {
+        count == 1
+            ? EagleLocalization.text(en: "1 Home page", es: "1 página de inicio")
+            : EagleLocalization.text(en: "\(count) Home pages", es: "\(count) páginas de inicio")
+    }
+
+    // MARK: Guardian
+
+    private var guardianRow: some View {
+        surface {
+            NavigationLink { EagleGuardianView() } label: {
+                row("Guardian", guardianDetail, warning: attention)
+            }
+        }
+    }
+
+    private var guardianDetail: String {
+        if attention { return guardian.statusTitle(hasPendingIssue: true) }
+        return hasPoints
+            ? EagleLocalization.text(en: "Recovery points available", es: "Puntos de recuperación disponibles")
+            : EagleLocalization.text(en: "No recovery points", es: "No hay puntos de recuperación")
+    }
+
+    // MARK: Pieces
+
+    private func surface<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .buttonStyle(EaglePressableStyle(kind: .row))
+            .eagleSystemSurface(colorScheme)
+    }
+
+    private func themeRow<Picture: View>(
+        _ place: String, _ name: String, @ViewBuilder picture: () -> Picture
+    ) -> some View {
+        VStack(spacing: 22) {
+            picture().frame(maxWidth: .infinity)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(place).font(.subheadline).foregroundStyle(.secondary)
+                    Text(name).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                EagleEnterArrow()
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 28)
+        .padding(.bottom, 16)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ title: String, _ detail: String, warning: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).foregroundStyle(.primary)
+                Text(detail).font(.subheadline).foregroundStyle(warning ? Color.orange : .secondary)
             }
+            .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.tertiary)
+            EagleEnterArrow()
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.primary.opacity(0.05), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - Guardian UI
+/// The tool that a surface opens. It stays the one it was when it opened: taking an aura off in Aura Studio must
+/// not change that screen for a gallery.
+private struct EagleSystemTool<Gallery: View>: View {
+    @State private var aura: EagleAuraStudioTarget?
+    private let gallery: Gallery
 
+    init(aura: EagleAuraStudioTarget?, @ViewBuilder gallery: () -> Gallery) {
+        _aura = State(initialValue: aura)
+        self.gallery = gallery()
+    }
+
+    var body: some View {
+        if let aura { EagleSystemAuraStudio(target: aura) } else { gallery }
+    }
+}
+
+/// Aura Studio on the part that was tapped, not on the one that was edited last.
+private struct EagleSystemAuraStudio: View {
+    let target: EagleAuraStudioTarget
+    @AppStorage("eagle.auraStudio.editingTarget") private var editingTarget = EagleAuraStudioTarget.island.rawValue
+    @AppStorage("eagle.auraStudio.editingIcons") private var editingIcons = false
+    @State private var opened = false
+
+    var body: some View {
+        AuraStudioView().onAppear {
+            guard !opened else { return }
+            opened = true
+            editingIcons = false
+            editingTarget = target.rawValue
+        }
+    }
+}
+
+private extension View {
+    /// The card that both screens of Eagle System are made of: the same as in the main tabs.
+    func eagleSystemSurface(_ colorScheme: ColorScheme) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(EagleVisualTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
+            }
+            .eagleSurfaceShadow(cornerRadius: 22)
+    }
+}
+
+// MARK: - Guardian screen
+
+/// The recovery points that are left, and a change that was cut short, if there is one. Restoring, verifying and
+/// deleting are Guardian's; this is only how it looks.
 struct EagleGuardianView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var guardian = EagleGuardianStore.shared
     @ObservedObject private var styleManager = CompleteStyleManager.shared
     @State private var restoreCandidate: EagleGuardianRestoreSource?
@@ -2970,66 +1800,52 @@ struct EagleGuardianView: View {
 
     var body: some View {
         let pendingIssue = guardian.pendingStatus.errorMessage
-        let pendingPresent: Bool = {
-            if case .present = guardian.pendingStatus { return true }
-            return false
-        }()
         ScrollView {
-            VStack(spacing: 18) {
-                guardianHero(pendingIssue: pendingIssue, pendingPresent: pendingPresent)
-
-                if let issue = guardian.lastArchiveIssue {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(EagleLocalization.text(en: "Guardian point unavailable", es: "Punto de Guardian no disponible"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.orange)
-                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                }
-
+            VStack(alignment: .leading, spacing: 18) {
                 if let issue = pendingIssue {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(EagleLocalization.text(en: "Action needed", es: "Requiere atención"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.orange)
-                        Text(issue).font(.subheadline).foregroundStyle(.secondary)
-                        Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
-                            guardian.refreshPending(retryImport: true)
-                        }
-                        .buttonStyle(.bordered)
+                    issueCard(EagleLocalization.text(en: "Action needed", es: "Requiere atención"), issue) {
+                        guardian.refreshPending(retryImport: true)
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
                 } else if case .present(let reference) = guardian.pendingStatus {
                     pendingCard(reference)
                 } else if case .checking = guardian.pendingStatus {
                     ProgressView(EagleLocalization.text(en: "Checking…", es: "Comprobando…"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                 }
 
-                if guardian.checkpoints.isEmpty {
-                    emptyTimeline
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(EagleLocalization.text(en: "Recovery timeline", es: "Línea de recuperación"))
-                            .font(.title3.bold())
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                if let issue = guardian.lastArchiveIssue {
+                    issueCard(EagleLocalization.text(
+                        en: "Recovery point unavailable", es: "Punto de recuperación no disponible"
+                    ), issue)
+                }
+                if guardian.invalidCheckpointCount > 0 {
+                    issueCard(EagleLocalization.text(en: "Action needed", es: "Requiere atención"), EagleLocalization.text(
+                        en: "\(guardian.invalidCheckpointCount) unreadable point(s) remain on disk for review.",
+                        es: "\(guardian.invalidCheckpointCount) punto(s) ilegibles permanecen en el disco para revisión."
+                    ))
+                }
 
+                if !guardian.checkpoints.isEmpty {
+                    VStack(spacing: 0) {
                         ForEach(guardian.checkpoints) { checkpoint in
                             checkpointRow(checkpoint)
+                            if checkpoint.id != guardian.checkpoints.last?.id { Divider().padding(.leading, 18) }
                         }
                     }
+                    .eagleSystemSurface(colorScheme)
+                } else if case .absent = guardian.pendingStatus, guardian.lastArchiveIssue == nil,
+                          guardian.invalidCheckpointCount == 0 {
+                    Text(EagleLocalization.text(en: "No recovery points", es: "No hay puntos de recuperación"))
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 220)
                 }
 
                 guardianRules
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
         .eagleScreenBackdrop()
         .navigationTitle("Guardian")
@@ -3059,8 +1875,8 @@ struct EagleGuardianView: View {
             }
         } message: {
             Text(EagleLocalization.text(
-                en: "Guardian will create a new recovery point first, verify every stored file, and then restore.",
-                es: "Guardian creará primero un punto nuevo, verificará cada archivo guardado y luego restaurará."
+                en: "Eagle saves how everything is now, checks every stored file, and then restores.",
+                es: "Eagle guarda cómo está todo ahora, comprueba cada archivo guardado y luego restaura."
             ))
         }
         .confirmationDialog(
@@ -3090,7 +1906,7 @@ struct EagleGuardianView: View {
         } message: {
             Text(loadError ?? "")
         }
-        .eagleNotice(item: $styleManager.lastResult, title: "Eagle Styles") { $0.message }
+        .modifier(EagleAppliedStyleNotice(tellsWhatIsPending: true))
         .overlay {
             if styleManager.isWorking {
                 EagleBlockingProgress(
@@ -3101,136 +1917,32 @@ struct EagleGuardianView: View {
         }
     }
 
-    private func guardianHero(pendingIssue: String?, pendingPresent: Bool) -> some View {
-        let needsAttention = guardian.invalidCheckpointCount > 0 ||
-            pendingIssue != nil || pendingPresent || guardian.lastArchiveIssue != nil
-        let checkingPending: Bool = {
-            if case .checking = guardian.pendingStatus { return true }
-            return false
-        }()
-        let visibleArchiveBytes = guardian.checkpoints.reduce(Int64(0)) {
-            $0 + max(0, $1.fileByteCount)
-        }
-        let hasDeferredPending: Bool = {
-            if case .present(let reference) = guardian.pendingStatus {
-                return reference.fileStamp.byteCount >
-                    EagleGuardianRecoveryCodec.maximumEagerPendingBytes
-            }
-            return false
-        }()
-        let hasDeferred = hasDeferredPending || guardian.checkpoints.contains { !$0.verifiedAtRefresh }
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                Image(systemName: needsAttention
-                      ? "exclamationmark.shield.fill"
-                      : checkingPending || hasDeferred
-                        ? "shield.lefthalf.filled" : "checkmark.shield.fill")
-                    .font(.system(size: 38))
-                    .foregroundStyle(needsAttention ? .orange : checkingPending || hasDeferred
-                                     ? .blue : .green)
-                Spacer()
-                Text(pendingIssue != nil || guardian.lastArchiveIssue != nil ||
-                     guardian.invalidCheckpointCount > 0
-                     ? "BLOCKED" : pendingPresent
-                     ? EagleLocalization.text(en: "Review", es: "Revisar").uppercased()
-                     : checkingPending
-                     ? EagleLocalization.text(en: "Checking…", es: "Comprobando…")
-                     : hasDeferred
-                     ? EagleLocalization.text(en: "On restore", es: "Al restaurar")
-                     : "SHA-256")
-                    .font(.caption2.monospaced().bold())
-                    .padding(.horizontal, 9)
-                    .frame(height: 27)
-                    .background(.primary.opacity(0.06), in: Capsule())
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(guardian.statusTitle(hasPendingIssue: pendingIssue != nil || pendingPresent))
-                    .font(.title2.bold())
-                Text(pendingIssue ?? guardian.lastArchiveIssue ?? (pendingPresent
-                     ? EagleLocalization.text(
-                        en: "An interrupted change needs your decision below.",
-                        es: "Un cambio interrumpido necesita tu decisión más abajo."
-                     ) : checkingPending
-                     ? EagleLocalization.text(en: "Checking…", es: "Comprobando…")
-                     : !needsAttention
-                     ? EagleLocalization.text(
-                        en: "Eagle verifies every recovery point before restoring it. Large points load only when selected.",
-                        es: "Eagle verifica cada punto antes de restaurarlo. Los puntos grandes se cargan solo al elegirlos."
-                     )
-                     : EagleLocalization.text(
-                        en: "\(guardian.invalidCheckpointCount) unreadable point(s) remain on disk for review.",
-                        es: "\(guardian.invalidCheckpointCount) punto(s) ilegibles permanecen en el disco para revisión."
-                     )))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 10) {
-                guardianMetric(value: "\(guardian.checkpoints.count)", label: EagleLocalization.text(en: "Points", es: "Puntos"))
-                guardianMetric(value: "12", label: EagleLocalization.text(en: "Visible limit", es: "Límite visible"))
-                guardianMetric(
-                    value: "\(guardian.checkpoints.filter(\.verifiedAtRefresh).count)",
-                    label: EagleLocalization.text(en: "Verified now", es: "Verificados ahora")
-                )
-            }
-            if guardian.additionalCheckpointCount > 0 {
-                Text(EagleLocalization.text(
-                    en: "\(guardian.additionalCheckpointCount) additional file(s) remain on disk. Remove visible points or review the files to reach them.",
-                    es: "\(guardian.additionalCheckpointCount) archivo(s) adicionales permanecen en el disco. Elimina puntos visibles o revisa los archivos para acceder a ellos."
-                ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            if visibleArchiveBytes >= 2 * 1_024 * 1_024 * 1_024 {
-                Text(EagleLocalization.text(
-                    en: "Visible recovery files total over 2 GB. Review saved points if storage is low.",
-                    es: "Los archivos de recuperación visibles suman más de 2 GB. Revisa los puntos guardados si queda poco espacio."
-                ))
-                .font(.caption)
-                .foregroundStyle(.orange)
+    /// What went wrong, said before anything else.
+    private func issueCard(_ title: String, _ issue: String, retry: (() -> Void)? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).foregroundStyle(.orange)
+            Text(issue).font(.subheadline).foregroundStyle(.secondary)
+            if let retry {
+                Button(EagleLocalization.text(en: "Retry", es: "Reintentar"), action: retry)
+                    .buttonStyle(.bordered)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-
-    private func guardianMetric(value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline.monospacedDigit())
-            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(18)
+        .eagleSystemSurface(colorScheme)
     }
 
     private func pendingCard(_ reference: EagleGuardianPendingReference) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(
-                EagleLocalization.text(en: "Interrupted change detected", es: "Se detectó un cambio interrumpido"),
-                systemImage: "bolt.shield.fill"
-            )
-            .font(.headline)
-            .foregroundStyle(.orange)
+            Text(EagleLocalization.text(en: "Interrupted change detected", es: "Se detectó un cambio interrumpido"))
+                .font(.headline)
+                .foregroundStyle(.orange)
 
             Text(EagleLocalization.text(
                 en: "Eagle found a protected state from an operation that did not finish. You can recover it or discard it after checking your phone.",
                 es: "Eagle encontró un estado protegido de una operación que no terminó. Puedes recuperarlo o descartarlo después de revisar tu iPhone."
             ))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if reference.fileStamp.byteCount >
-                EagleGuardianRecoveryCodec.maximumEagerPendingBytes {
-                Label(
-                    EagleLocalization.text(en: "Verify on recover", es: "Verificar al recuperar"),
-                    systemImage: "shield.lefthalf.filled"
-                )
-                .font(.caption)
-                .foregroundStyle(.orange)
-            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
 
             HStack {
                 if verifyingID == reference.url.path {
@@ -3254,118 +1966,76 @@ struct EagleGuardianView: View {
                 .disabled(styleManager.isWorking || verificationToken != nil)
             }
         }
-        .padding(17)
-        .background(Color.orange.opacity(0.10))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var emptyTimeline: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 34))
-                .foregroundStyle(.secondary)
-            Text(EagleLocalization.text(en: "Your timeline starts automatically", es: "Tu línea comienza automáticamente"))
-                .font(.headline)
-            Text(EagleLocalization.text(
-                en: "Apply a Style or Scene. Eagle will protect the files it is about to touch—there is no backup button to remember.",
-                es: "Aplica un Estilo o Scene. Eagle protegerá los archivos que va a tocar; no hay un botón de respaldo que recordar."
-            ))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(18)
+        .eagleSystemSurface(colorScheme)
     }
 
     private func checkpointRow(_ checkpoint: EagleGuardianCheckpointReference) -> some View {
-        HStack(alignment: .top, spacing: 13) {
-            VStack(spacing: 0) {
-                Circle()
-                    .fill(.green)
-                    .frame(width: 11, height: 11)
-                    .overlay(Circle().stroke(.green.opacity(0.22), lineWidth: 6))
-                Rectangle()
-                    .fill(.primary.opacity(0.08))
-                    .frame(width: 2, height: 62)
-            }
-            .padding(.top, 7)
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(checkpoint.title).font(.headline).lineLimit(1)
-                    Spacer()
-                    Text(checkpoint.createdAt, style: .relative)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text(checkpoint.componentTitles)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(checkpoint.title).font(.headline)
+                Spacer(minLength: 8)
+                Text(checkpoint.createdAt, format: .dateTime.day().month().year())
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    if let count = checkpoint.manifestCount {
-                        Label("\(count)", systemImage: "doc.fill")
-                    }
-                    Label(ByteCountFormatter.string(
-                        fromByteCount: checkpoint.verifiedByteCount ?? checkpoint.fileByteCount,
-                        countStyle: .file
-                    ), systemImage: "externaldrive.fill")
-                    Label(checkpoint.verifiedAtRefresh
-                          ? EagleLocalization.text(en: "Verified", es: "Verificado")
-                          : EagleLocalization.text(en: "Verify on restore", es: "Verificar al restaurar"),
-                          systemImage: checkpoint.verifiedAtRefresh ? "checkmark.seal.fill" : "shield.lefthalf.filled")
-                        .foregroundStyle(checkpoint.verifiedAtRefresh ? .green : .orange)
-                }
-                .font(.caption2)
+            }
+            Text(checkpoint.componentTitles)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
 
-                HStack {
-                    if verifyingID == checkpoint.id {
-                        ProgressView()
-                        Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) {
-                            cancelVerification()
-                        }
-                        .buttonStyle(.bordered)
-                    } else {
-                        Button(EagleLocalization.text(en: "Restore", es: "Restaurar")) {
-                            verifyForConfirmation(.archive(checkpoint))
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(styleManager.isWorking || verificationToken != nil)
+            HStack {
+                if verifyingID == checkpoint.id {
+                    ProgressView()
+                    Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) {
+                        cancelVerification()
                     }
-
-                    Spacer()
-                    Button(role: .destructive) {
-                        deleteCandidate = checkpoint
-                    } label: {
-                        Image(systemName: "trash")
+                    .buttonStyle(.bordered)
+                } else {
+                    Button(EagleLocalization.text(en: "Restore", es: "Restaurar")) {
+                        verifyForConfirmation(.archive(checkpoint))
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
                     .disabled(styleManager.isWorking || verificationToken != nil)
                 }
+                Spacer(minLength: 8)
+                Button(EagleLocalization.text(en: "Delete", es: "Eliminar"), role: .destructive) {
+                    deleteCandidate = checkpoint
+                }
+                .buttonStyle(.borderless)
+                .disabled(styleManager.isWorking || verificationToken != nil)
             }
-            .padding(15)
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .font(.subheadline.weight(.semibold))
+            .padding(.top, 8)
         }
+        .padding(18)
     }
 
+    /// The little there is to know, and only what applies to this iPhone.
     private var guardianRules: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(EagleLocalization.text(en: "Guardian rules", es: "Reglas de Guardian"), systemImage: "lock.fill")
-                .font(.headline)
-            Text(EagleLocalization.text(
-                en: "• A new restore never starts until the current files are protected.\n• A damaged checksum is blocked, not ignored.\n• Only Eagle-owned wallpaper additions are removed.\n• Up to 12 points appear here; other files remain on disk.",
-                es: "• Una restauración no comienza hasta proteger los archivos actuales.\n• Un checksum dañado se bloquea, no se ignora.\n• Solo se retiran fondos agregados por Eagle.\n• Aquí aparecen hasta 12 puntos; los demás archivos permanecen en el disco."
-            ))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            if !guardian.checkpoints.isEmpty {
+                Text(EagleLocalization.text(
+                    en: "Eagle checks every point before it restores it. A damaged one is never used.",
+                    es: "Eagle comprueba cada punto antes de restaurarlo. Uno dañado no se usa nunca."
+                ))
+            }
+            if guardian.additionalCheckpointCount > 0 {
+                Text(EagleLocalization.text(
+                    en: "\(guardian.additionalCheckpointCount) additional file(s) remain on disk. Remove visible points or review the files to reach them.",
+                    es: "\(guardian.additionalCheckpointCount) archivo(s) adicionales permanecen en el disco. Elimina puntos visibles o revisa los archivos para acceder a ellos."
+                ))
+            }
+            if guardian.checkpoints.reduce(Int64(0), { $0 + max(0, $1.fileByteCount) }) >= 2 * 1_024 * 1_024 * 1_024 {
+                Text(EagleLocalization.text(
+                    en: "Visible recovery files total over 2 GB. Review saved points if storage is low.",
+                    es: "Los archivos de recuperación visibles suman más de 2 GB. Revisa los puntos guardados si queda poco espacio."
+                ))
+                .foregroundStyle(.orange)
+            }
         }
-        .padding(17)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.green.opacity(0.075))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
     }
 
     private func verifyForConfirmation(_ source: EagleGuardianRestoreSource) {
@@ -3432,828 +2102,6 @@ struct EagleGuardianView: View {
         verificationTask = nil
         verificationToken = nil
         verifyingID = nil
-    }
-}
-
-// MARK: - Scenes UI
-
-struct EagleScenesView: View {
-    @ObservedObject private var manager = EagleSceneManager.shared
-    @State private var showingEditor = false
-    @State private var previewScene: EagleScene?
-    @State private var moment = EagleMomentEngine.suggestion()
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                sceneHero
-
-                if let issue = manager.storageIssue {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label(EagleLocalization.text(en: "Scene data needs review", es: "Revisa los datos de Scenes"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                        Text(issue).font(.subheadline)
-                        Button(EagleLocalization.text(en: "Retry", es: "Reintentar")) {
-                            manager.reloadStorage()
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                }
-
-                if manager.hasPendingPreparation {
-                    EagleAccessView(compact: true) {
-                        manager.resumePendingIfReady()
-                    }
-                }
-
-                if let report = manager.lastRun {
-                    sceneRunReport(report)
-                }
-
-                momentCard
-
-                Text(EagleLocalization.text(en: "Ready-made Scenes", es: "Scenes listas"))
-                    .font(.title3.bold())
-
-                ForEach(EagleScene.builtIns) { scene in
-                    sceneCard(scene)
-                }
-
-                HStack {
-                    Text(EagleLocalization.text(en: "Your Scenes", es: "Tus Scenes"))
-                        .font(.title3.bold())
-                    Spacer()
-                    Button {
-                        showingEditor = true
-                    } label: {
-                        Label(EagleLocalization.text(en: "New", es: "Nueva"), systemImage: "plus")
-                    }
-                    .buttonStyle(.bordered)
-                }
-
-                if manager.customScenes.isEmpty {
-                    Button {
-                        showingEditor = true
-                    } label: {
-                        VStack(spacing: 10) {
-                            Image(systemName: "plus.rectangle.on.rectangle")
-                                .font(.title)
-                            Text(EagleLocalization.text(en: "Create your first Scene", es: "Crea tu primera Scene"))
-                                .font(.headline)
-                            Text(EagleLocalization.text(
-                                en: "Choose one look, the parts you want, and your Dock. Eagle handles the order and recovery.",
-                                es: "Elige un estilo, las partes que quieres y tu Dock. Eagle controla el orden y la recuperación."
-                            ))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(25)
-                        .frame(maxWidth: .infinity)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
-                    }
-                    .buttonStyle(EaglePressableStyle(kind: .card))
-                } else {
-                    ForEach(manager.customScenes) { scene in
-                        sceneCard(scene)
-                            .contextMenu {
-                                Button(role: .destructive) { manager.delete(scene) } label: {
-                                    Label(EagleLocalization.text(en: "Delete Scene", es: "Eliminar Scene"), systemImage: "trash")
-                                }
-                            }
-                    }
-                }
-            }
-            .padding(20)
-        }
-        .eagleScreenBackdrop()
-        .navigationTitle(EagleLocalization.text(en: "Scenes", es: "Escenas"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            moment = EagleMomentEngine.suggestion()
-            manager.resumePendingIfReady()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            moment = EagleMomentEngine.suggestion()
-        }
-        .sheet(isPresented: $showingEditor) {
-            EagleSceneEditorView()
-        }
-        .sheet(item: $previewScene) { scene in
-            CompleteStyleLivePreviewView(
-                title: scene.localizedName,
-                wallpaperPack: scene.wallpaper ? scene.wallpaperPack : nil,
-                passcodePack: scene.passcode ? scene.passcodePack : nil,
-                cardPack: scene.card ? scene.cardPack : nil
-            ) {
-                manager.apply(scene)
-            }
-        }
-        .eagleNotice(item: $manager.notice, title: "Scenes") { $0.message }
-        .overlay {
-            if manager.isApplying {
-                EagleBlockingProgress(
-                    title: EagleLocalization.text(en: "Applying Scene safely", es: "Aplicando Scene de forma segura"),
-                    progress: manager.progress
-                )
-            }
-        }
-    }
-
-    private func sceneRunReport(_ report: EagleSceneRunReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(
-                    report.isPending
-                        ? EagleLocalization.text(en: "Scene pending", es: "Scene pendiente")
-                        : EagleLocalization.text(en: "Last Scene result", es: "Último resultado de Scene"),
-                    systemImage: report.isPending ? "clock.badge.exclamationmark" : "checklist"
-                )
-                .font(.headline)
-                Spacer()
-                Text(report.sceneName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            ForEach(report.results) { item in
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: item.state.systemImage)
-                        .foregroundStyle(item.state.color)
-                        .frame(width: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(item.component.localizedName)
-                                .font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Text(item.state.localizedName)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(item.state.color)
-                        }
-                        Text(item.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var sceneHero: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack {
-                Image(systemName: manager.activeScene?.symbol ?? "rectangle.3.group.fill")
-                    .font(.title2.weight(.semibold))
-                    .frame(width: 48, height: 48)
-                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                Spacer()
-                Text(manager.activeScene == nil
-                     ? EagleLocalization.text(en: "ONE TAP", es: "UN TOQUE")
-                     : EagleLocalization.text(en: "ACTIVE", es: "ACTIVA"))
-                    .font(.caption.monospaced().bold())
-            }
-            Text(manager.activeScene?.localizedName ?? EagleLocalization.text(en: "Your phone, by moment", es: "Tu iPhone, según el momento"))
-                .font(.title2.bold())
-            Text(manager.activeScene?.summary ?? EagleLocalization.text(
-                en: "A Scene coordinates Style, Dock, and optional icons as one protected transaction.",
-                es: "Una Scene coordina Estilo, Dock e iconos opcionales como una transacción protegida."
-            ))
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
-        }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-    }
-
-    private var momentCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: moment.scene.symbol)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(moment.accent)
-                    .frame(width: 46, height: 46)
-                    .background(moment.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Eagle Moment")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(moment.accent)
-                    Text(moment.scene.localizedName)
-                        .font(.title3.bold())
-                    Text(moment.headline)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "wand.and.stars")
-                    .foregroundStyle(moment.accent)
-            }
-
-            Text(moment.reason)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 7) {
-                ForEach(moment.factors, id: \.self) { factor in
-                    Text(factor)
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .frame(height: 26)
-                        .background(moment.accent.opacity(0.09), in: Capsule())
-                }
-            }
-
-            HStack(spacing: 9) {
-                Button {
-                    previewScene = moment.scene
-                } label: {
-                    Label(EagleLocalization.text(en: "Preview", es: "Vista previa"), systemImage: "eye.fill")
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    manager.apply(moment.scene)
-                } label: {
-                    Label(EagleLocalization.text(en: "Use Moment", es: "Usar Moment"), systemImage: "sparkles")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(EagleVisualTheme.actionFill)
-                .eagleProminentLabel()
-
-                Menu {
-                    Button {
-                        let saved = moment.scene.importedCopy()
-                        if manager.save(saved) {
-                            manager.notice = EagleNotice(EagleLocalization.text(
-                                en: "\(saved.localizedName) was saved to Your Scenes.",
-                                es: "\(saved.localizedName) se guardó en Tus Scenes."
-                            ))
-                        }
-                    } label: {
-                        Label(EagleLocalization.text(en: "Save as Scene", es: "Guardar como Scene"), systemImage: "square.and.arrow.down")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.bordered)
-            }
-            .disabled(manager.isApplying)
-        }
-        .padding(17)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(moment.accent.opacity(0.18), lineWidth: 1)
-        }
-    }
-
-    private func sceneCard(_ scene: EagleScene) -> some View {
-        let pack = scene.pack
-        return HStack(spacing: 14) {
-            ZStack {
-                LinearGradient(
-                    colors: [pack?.primary.color ?? .indigo, pack?.tertiary.color ?? .purple],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Image(systemName: scene.symbol)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 54, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(scene.localizedName).font(.headline)
-                    if manager.activeSceneID == scene.id {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
-                }
-                Text(scene.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 7) {
-                Button {
-                    previewScene = scene
-                } label: {
-                    Image(systemName: "eye.fill")
-                        .frame(width: 26, height: 26)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(EagleLocalization.text(en: "Preview Scene", es: "Vista previa de Scene"))
-
-                Button(EagleLocalization.text(en: "Apply", es: "Aplicar")) {
-                    manager.apply(scene)
-                }
-                .buttonStyle(EagleApplyButtonStyle(busy: manager.isApplying, compact: true))
-            }
-            .disabled(manager.isApplying)
-        }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-}
-
-private enum EagleSceneAuraColorPreset: String, CaseIterable, Identifiable {
-    case cyan
-    case violet
-    case pink
-    case amber
-
-    var id: String { rawValue }
-
-    var localizedName: String {
-        switch self {
-        case .cyan: return EagleLocalization.text(en: "Electric cyan", es: "Cian eléctrico")
-        case .violet: return EagleLocalization.text(en: "Deep violet", es: "Violeta intenso")
-        case .pink: return EagleLocalization.text(en: "Neon pink", es: "Rosa neón")
-        case .amber: return EagleLocalization.text(en: "Warm amber", es: "Ámbar cálido")
-        }
-    }
-
-    var color: Color {
-        let rgb = components
-        return Color(
-            red: Double(rgb.red) / 255,
-            green: Double(rgb.green) / 255,
-            blue: Double(rgb.blue) / 255
-        )
-    }
-
-    var components: (red: Int, green: Int, blue: Int) {
-        switch self {
-        case .cyan: return (26, 199, 255)
-        case .violet: return (158, 64, 255)
-        case .pink: return (255, 54, 174)
-        case .amber: return (255, 174, 46)
-        }
-    }
-
-    func profile(mode: EagleSceneAuraMode) -> EagleSceneAuraProfile {
-        let rgb = components
-        return EagleSceneAuraProfile(
-            mode: mode,
-            red: rgb.red,
-            green: rgb.green,
-            blue: rgb.blue
-        )
-    }
-}
-
-private struct EagleSceneEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var iconManager = IconThemeManager.shared
-    @AppStorage(EagleReleaseChannel.storageKey)
-    private var channelRaw = EagleReleaseChannel.stable.rawValue
-    @State private var name = ""
-    @State private var symbol = "sparkles"
-    @State private var packID = CompleteStylePack.all.first?.id ?? "obsidian"
-    @State private var fusion = false
-    @State private var wallpaperPackID = CompleteStylePack.all.first?.id ?? "obsidian"
-    @State private var passcodePackID = CompleteStylePack.all.first?.id ?? "obsidian"
-    @State private var cardPackID = CompleteStylePack.all.first?.id ?? "obsidian"
-    @State private var wallpaper = true
-    @State private var passcode = true
-    @State private var card = true
-    @State private var dockCapacity = 5
-    @State private var includeCurrentIcons = false
-    @State private var includeIslandAura = false
-    @State private var islandAuraMode = EagleSceneAuraMode.glow
-    @State private var islandAuraColor = EagleSceneAuraColorPreset.cyan
-    @State private var includeDockAura = false
-    @State private var dockAuraMode = EagleSceneAuraMode.glow
-    @State private var dockAuraColor = EagleSceneAuraColorPreset.violet
-    @State private var saveError: String?
-
-    private var channel: EagleReleaseChannel {
-        EagleFeaturePolicy.channel(from: channelRaw)
-    }
-
-    private var islandAuraModes: [EagleSceneAuraMode] {
-        EagleSceneAuraMode.allCases.filter {
-            $0 != .pulse &&
-                EagleFeaturePolicy.allowsSceneAura($0, target: .island, channel: channel)
-        }
-    }
-
-    private var dockAuraModes: [EagleSceneAuraMode] {
-        EagleSceneAuraMode.allCases.filter {
-            EagleFeaturePolicy.allowsSceneAura($0, target: .dock, channel: channel)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField(EagleLocalization.text(en: "Scene name", es: "Nombre de la Scene"), text: $name)
-                        .textInputAutocapitalization(.words)
-                    Picker(EagleLocalization.text(en: "Look", es: "Estilo"), selection: $packID) {
-                        ForEach(CompleteStylePack.all) { pack in
-                            Label(pack.localizedName, systemImage: pack.symbol).tag(pack.id)
-                        }
-                    }
-                } header: {
-                    Text(EagleLocalization.text(en: "Identity", es: "Identidad"))
-                }
-
-                Section {
-                    Toggle(EagleLocalization.text(en: "Wallpaper", es: "Fondo"), isOn: $wallpaper)
-                    Toggle(EagleLocalization.text(en: "Passcode", es: "Código"), isOn: $passcode)
-                    Toggle(EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet"), isOn: $card)
-                } header: {
-                    Text(EagleLocalization.text(en: "Style parts", es: "Partes del estilo"))
-                } footer: {
-                    Text(EagleLocalization.text(
-                        en: "Unavailable parts are skipped without stopping compatible ones.",
-                        es: "Las partes no disponibles se omiten sin detener las compatibles."
-                    ))
-                }
-
-                Section {
-                    Toggle(
-                        EagleLocalization.text(en: "Mix a different Style for each part", es: "Mezclar un Estilo diferente en cada parte"),
-                        isOn: $fusion
-                    )
-
-                    if fusion {
-                        if wallpaper {
-                            Picker(EagleLocalization.text(en: "Wallpaper look", es: "Estilo del fondo"), selection: $wallpaperPackID) {
-                                ForEach(CompleteStylePack.all) { pack in
-                                    Text(pack.localizedName).tag(pack.id)
-                                }
-                            }
-                        }
-                        if passcode {
-                            Picker(EagleLocalization.text(en: "Passcode look", es: "Estilo del código"), selection: $passcodePackID) {
-                                ForEach(CompleteStylePack.all) { pack in
-                                    Text(pack.localizedName).tag(pack.id)
-                                }
-                            }
-                        }
-                        if card {
-                            Picker(EagleLocalization.text(en: "Card look", es: "Estilo de tarjeta"), selection: $cardPackID) {
-                                ForEach(CompleteStylePack.all) { pack in
-                                    Text(pack.localizedName).tag(pack.id)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Scene Fusion")
-                } footer: {
-                    Text(fusion
-                         ? EagleLocalization.text(
-                            en: "Fusion creates one protected Scene from several Eagle Styles.",
-                            es: "Fusion crea una Scene protegida desde varios Estilos de Eagle."
-                         )
-                         : EagleLocalization.text(
-                            en: "Optional. Leave this off to keep one consistent look.",
-                            es: "Opcional. Déjalo apagado para conservar un solo estilo."
-                         ))
-                }
-
-                Section {
-                    Picker("Dock", selection: $dockCapacity) {
-                        Text("4").tag(4)
-                        Text("5").tag(5)
-                        Text("6").tag(6)
-                    }
-                    .pickerStyle(.segmented)
-                    Toggle(
-                        EagleLocalization.text(en: "Include current icon setup", es: "Incluir configuración actual de iconos"),
-                        isOn: $includeCurrentIcons
-                    )
-                    .disabled(iconManager.selectedThemeNames.isEmpty && iconManager.selectedIconShape == .original)
-                } header: {
-                    Text(EagleLocalization.text(en: "Home Screen", es: "Pantalla de inicio"))
-                } footer: {
-                    Text(EagleLocalization.text(
-                        en: "Eagle stores theme names, never third-party icon files, inside a Scene.",
-                        es: "Eagle guarda nombres de temas, nunca archivos de iconos de terceros, dentro de una Scene."
-                    ))
-                }
-
-                Section {
-                    Toggle("Dynamic Island Aura", isOn: $includeIslandAura)
-                    if includeIslandAura {
-                        Picker(EagleLocalization.text(en: "Island effect", es: "Efecto de Island"), selection: $islandAuraMode) {
-                            ForEach(islandAuraModes) { mode in
-                                Text(mode.localizedName).tag(mode)
-                            }
-                        }
-                        Picker(EagleLocalization.text(en: "Island color", es: "Color de Island"), selection: $islandAuraColor) {
-                            ForEach(EagleSceneAuraColorPreset.allCases) { preset in
-                                Label(preset.localizedName, systemImage: "circle.fill")
-                                    .foregroundStyle(preset.color)
-                                    .tag(preset)
-                            }
-                        }
-                    }
-
-                    Toggle("Dock Aura", isOn: $includeDockAura)
-                    if includeDockAura {
-                        Picker(EagleLocalization.text(en: "Dock effect", es: "Efecto del Dock"), selection: $dockAuraMode) {
-                            ForEach(dockAuraModes) { mode in
-                                Text(mode.localizedName).tag(mode)
-                            }
-                        }
-                        Picker(EagleLocalization.text(en: "Dock color", es: "Color del Dock"), selection: $dockAuraColor) {
-                            ForEach(EagleSceneAuraColorPreset.allCases) { preset in
-                                Label(preset.localizedName, systemImage: "circle.fill")
-                                    .foregroundStyle(preset.color)
-                                    .tag(preset)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Aura profiles")
-                } footer: {
-                    Text(EagleLocalization.text(
-                        en: "Island and Dock keep separate modes and RGB colors. Eagle applies them one at a time and never restarts the iPhone automatically.",
-                        es: "Island y Dock conservan modos y colores RGB separados. Eagle los aplica uno por uno y nunca reinicia el iPhone automáticamente."
-                    ))
-                }
-            }
-            .onChange(of: fusion) { enabled in
-                if enabled {
-                    wallpaperPackID = packID
-                    passcodePackID = packID
-                    cardPackID = packID
-                }
-            }
-            .navigationTitle(EagleLocalization.text(en: "New Scene", es: "Nueva Scene"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(EagleLocalization.text(en: "Cancel", es: "Cancelar")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(EagleLocalization.text(en: "Save", es: "Guardar")) { save() }
-                        .disabled(trimmedName.isEmpty || (![wallpaper, passcode, card].contains(true) && dockCapacity == 4 && !includeCurrentIcons))
-                }
-            }
-            .alert(
-                EagleLocalization.text(en: "Scene could not be saved", es: "No se pudo guardar la Scene"),
-                isPresented: Binding(
-                    get: { saveError != nil },
-                    set: { if !$0 { saveError = nil } }
-                )
-            ) {
-                Button(EagleLocalization.text(en: "OK", es: "Aceptar")) { saveError = nil }
-            } message: {
-                Text(saveError ?? "")
-            }
-        }
-    }
-
-    private var trimmedName: String {
-        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-    }
-
-    private func save() {
-        let pack = CompleteStylePack.all.first { $0.id == packID }
-        let newScene = EagleScene(
-            id: UUID(),
-            name: trimmedName,
-            symbol: pack?.symbol ?? symbol,
-            packID: packID,
-            wallpaperPackID: fusion && wallpaper ? wallpaperPackID : nil,
-            passcodePackID: fusion && passcode ? passcodePackID : nil,
-            cardPackID: fusion && card ? cardPackID : nil,
-            wallpaper: wallpaper,
-            passcode: passcode,
-            card: card,
-            dockCapacity: dockCapacity,
-            iconThemeNames: includeCurrentIcons ? iconManager.selectedThemeNames : [],
-            iconShapeRaw: includeCurrentIcons ? iconManager.selectedIconShape.rawValue : nil,
-            islandAura: includeIslandAura ? islandAuraColor.profile(mode: islandAuraMode) : nil,
-            dockAura: includeDockAura ? dockAuraColor.profile(mode: dockAuraMode) : nil,
-            isBuiltIn: false,
-            createdAt: Date()
-        )
-        if EagleSceneManager.shared.save(newScene) {
-            dismiss()
-        } else {
-            saveError = EagleSceneManager.shared.storageIssue ?? EagleLocalization.text(
-                en: "Scene data needs review", es: "Revisa los datos de Scenes"
-            )
-        }
-    }
-}
-
-// MARK: - Capsules UI
-
-struct EagleCapsulesView: View {
-    @ObservedObject private var scenes = EagleSceneManager.shared
-    @State private var importing = false
-    @State private var exporting = false
-    @State private var exportDocument: EagleCapsuleDocument?
-    @State private var exportFilename = "Eagle-Scene"
-    @State private var notice: EagleNotice?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                capsuleHero
-
-                Button {
-                    importing = true
-                } label: {
-                    Label(EagleLocalization.text(en: "Import Eagle Capsule", es: "Importar Eagle Capsule"), systemImage: "square.and.arrow.down.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                }
-                .buttonStyle(.borderedProminent)
-                // The contrasting colour on the black/white fill, grey while disabled.
-                .eagleProminentLabel()
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(EagleLocalization.text(en: "Share a Scene", es: "Compartir una Scene"))
-                        .font(.title3.bold())
-                    Text(EagleLocalization.text(
-                        en: "The Capsule contains settings only. The recipient chooses when to apply them.",
-                        es: "La Capsule solo contiene ajustes. La persona decide cuándo aplicarlos."
-                    ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                ForEach(scenes.allScenes) { scene in
-                    HStack(spacing: 13) {
-                        Image(systemName: scene.symbol)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(scene.pack?.secondary.color ?? .indigo)
-                            .frame(width: 45, height: 45)
-                            .background((scene.pack?.secondary.color ?? .indigo).opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(scene.localizedName).font(.headline)
-                            Text(scene.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        Button {
-                            prepareExport(scene)
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
-                                .frame(width: 34, height: 34)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .padding(14)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                capsuleSafety
-            }
-            .padding(20)
-        }
-        .eagleScreenBackdrop()
-        .navigationTitle("Capsules")
-        .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(
-            isPresented: $importing,
-            allowedContentTypes: [.eagleCapsule, .data],
-            allowsMultipleSelection: false
-        ) { result in
-            importCapsule(result)
-        }
-        .fileExporter(
-            isPresented: $exporting,
-            document: exportDocument,
-            contentType: .eagleCapsule,
-            defaultFilename: exportFilename
-        ) { result in
-            if case .failure(let error) = result {
-                notice = EagleNotice(error.localizedDescription)
-            }
-            exportDocument = nil
-        }
-        .eagleNotice(item: $notice, title: "Capsules") { $0.message }
-    }
-
-    private var capsuleHero: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Image(systemName: "shippingbox.and.arrow.backward.fill")
-                    .font(.title2)
-                    .frame(width: 50, height: 50)
-                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                Spacer()
-                Text(".EAGLE")
-                    .font(.caption.monospaced().bold())
-            }
-            Text(EagleLocalization.text(en: "Share the recipe, not the risk.", es: "Comparte la receta, no el riesgo."))
-                .font(.title2.bold())
-            Text(EagleLocalization.text(
-                en: "A Capsule is a tiny, versioned Scene with a SHA-256 checksum. It cannot carry executable code or system paths.",
-                es: "Una Capsule es una Scene pequeña y versionada con checksum SHA-256. No puede llevar código ejecutable ni rutas del sistema."
-            ))
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.8))
-        }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-    }
-
-    private var capsuleSafety: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Label(EagleLocalization.text(en: "Import firewall", es: "Firewall de importación"), systemImage: "firewall.fill")
-                .font(.headline)
-            capsuleRule("512 KB", EagleLocalization.text(en: "Hard size limit", es: "Límite rígido"))
-            capsuleRule("SHA-256", EagleLocalization.text(en: "Payload must match", es: "El paquete debe coincidir"))
-            capsuleRule("v1", EagleLocalization.text(en: "Known schema only", es: "Solo esquema conocido"))
-            capsuleRule("0", EagleLocalization.text(en: "Executable files and paths", es: "Ejecutables y rutas"))
-        }
-        .padding(17)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func capsuleRule(_ value: String, _ label: String) -> some View {
-        HStack {
-            Text(value).font(.subheadline.monospaced().bold())
-            Text(label).font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        }
-    }
-
-    private func prepareExport(_ scene: EagleScene) {
-        do {
-            exportDocument = EagleCapsuleDocument(data: try EagleCapsuleCodec.encode(scene))
-            let safeName = scene.localizedName
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }
-                .joined(separator: "-")
-            exportFilename = (safeName.isEmpty ? "Eagle-Scene" : safeName) + ".eagle"
-            exporting = true
-        } catch {
-            notice = EagleNotice(error.localizedDescription)
-        }
-    }
-
-    private func importCapsule(_ result: Result<[URL], Error>) {
-        do {
-            let url = try result.get().first
-            guard let url else { throw EagleCapsuleError.unreadable }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-            guard values.isRegularFile == true else { throw EagleCapsuleError.unreadable }
-            guard (values.fileSize ?? 0) <= EagleCapsuleCodec.maximumSize else {
-                throw EagleCapsuleError.tooLarge
-            }
-            // The picker URL may change after its metadata is queried. Read the
-            // opened file with the capsule limit before decoding it.
-            let data = try EagleBoundedDownloadedData.read(
-                at: url, maximumBytes: EagleCapsuleCodec.maximumSize
-            )
-            let scene = try EagleCapsuleCodec.decode(data)
-            guard scenes.save(scene) else {
-                notice = EagleNotice(scenes.storageIssue ?? EagleLocalization.text(
-                    en: "Scene data needs review", es: "Revisa los datos de Scenes"
-                ))
-                return
-            }
-            notice = EagleNotice(EagleLocalization.text(
-                en: "\(scene.localizedName) was verified and added to Your Scenes. Nothing was applied automatically.",
-                es: "\(scene.localizedName) fue verificada y añadida a Tus Scenes. Nada se aplicó automáticamente."
-            ))
-        } catch {
-            notice = EagleNotice(error.localizedDescription)
-        }
     }
 }
 

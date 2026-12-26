@@ -161,6 +161,14 @@ struct HideDockIslandView: View {
     @State private var isUpdatingIslandSetting = false
     @State private var islandReadFailed = false
     @State private var showAccess = false
+    /// As they were the last time they could be read, which is how they are shown until Eagle is prepared.
+    @AppStorage(EagleHiddenIsland.key) private var islandHidden = false
+    @AppStorage("eagle.dock.backgroundRecipeHidden") private var dockHidden = false
+    /// What a tap on the preview shows the other way round for a moment.
+    @State private var peeked: VerticalEdge?
+    @State private var peeks = 0
+    /// With large text the two switches need more, and the screen scrolls.
+    @ScaledMetric private var least: CGFloat = 400
     private let springBoardPreferencesPath =
         "/var/Managed Preferences/mobile/com.apple.springboard.plist"
     private let suppressSystemIslandKey = "SBSuppressDynamicIslandCompletely"
@@ -173,14 +181,18 @@ struct HideDockIslandView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                HideSurfacesPreview(
-                    islandHidden: systemIslandSuppressed,
-                    dockHidden: dockBackgroundController.hidden
-                )
-                systemIslandCard
-                if dockBackgroundController.needsRecovery {
+        EagleWallpaperLayout(typing: false, least: least) {
+            iPhone
+        } name: {
+            note
+        } options: {
+            EmptyView()
+        } bar: {
+            EagleApplyBar {
+                if !mgr.dsready || islandWaits {
+                    EaglePrepareBarButton(showsPrepare: $showAccess)
+                }
+                if dockBackgroundController.needsRecovery, dockSupported {
                     Button {
                         updateDockBackgroundVisibility(false)
                     } label: {
@@ -189,15 +201,6 @@ struct HideDockIslandView: View {
                     }
                     .buttonStyle(EagleSecondaryButtonStyle())
                     .disabled(!mgr.dsready || !mgr.hasOffsets)
-                }
-                if !mgr.dsready {
-                    Button { showAccess = true } label: {
-                        Label(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"),
-                              systemImage: "lock.shield.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    // Same Apply-style button as the rest of Eagle's screens.
-                    .buttonStyle(EagleApplyButtonStyle())
                 }
                 if islandReadFailed {
                     Button {
@@ -208,39 +211,27 @@ struct HideDockIslandView: View {
                     }
                     .buttonStyle(EagleSecondaryButtonStyle())
                 }
-                if busy { EagleRainbowSpinner(size: 24).frame(maxWidth: .infinity) }
             }
-            .padding(20)
             .disabled(busy)
         }
         .eagleScreenBackdrop()
-        .navigationTitle(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"))
+        .navigationTitle(EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
-        .sheet(isPresented: $showAccess) {
-            NavigationStack {
-                ScrollView { EagleAccessView(compact: true) { showAccess = false }.padding(20) }
-                    .navigationTitle(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"))
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(EagleLocalization.text(en: "Done", es: "Listo")) { showAccess = false }
-                        }
-                    }
-            }
-        }
+        .eaglePrepareSheet(isPresented: $showAccess)
         .onChange(of: notice?.id) { _ in
             guard let value = notice, !value.offersRespring else { return }
-            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla"), message: value.message)
+            EagleNotifications.shared.show(title: EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock"), message: value.message, kind: .error)
             notice = nil
         }
         .alert(item: Binding(get: { notice?.offersRespring == true ? notice : nil }, set: { notice = $0 })) { notice in
             if notice.offersRespring {
-                return Alert(title: Text(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")), message: Text(notice.message),
+                return Alert(title: Text(EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock")), message: Text(notice.message),
                     primaryButton: .default(Text(EagleLocalization.text(en: "Respring now", es: "Respring ahora"))) {
                         mgr.respring()
                     }, secondaryButton: .cancel(Text(EagleLocalization.text(en: "Later", es: "Después"))))
             }
-            return Alert(title: Text(EagleLocalization.text(en: "Hide Dock + Island", es: "Ocultar Dock + Isla")), message: Text(notice.message),
+            return Alert(title: Text(EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock")), message: Text(notice.message),
                          dismissButton: .default(Text("OK")))
         }
         .onAppear { refreshState() }
@@ -255,107 +246,130 @@ struct HideDockIslandView: View {
         guard !busy else { return }
         reconcileDockBackgroundState()
         readSystemIslandSetting()
+        EagleHiddenIsland.remember()
     }
 
-    private var systemIslandCard: some View {
+    /// One iPhone from top to bottom, seen from close: the Island, the Dock and, between them, where the rest of
+    /// it has melted away, the two switches.
+    private var iPhone: some View {
+        VStack(spacing: 2) {
+            EaglePhoneEnd(edge: .top, solid: 76) { scale in
+                EaglePhoneIsland(hidden: islandHidden != (peeked == .top), scale: scale)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { peek(.top) }
+
+            switches
+                .disabled(busy)
+                // Its words go first; the iPhone takes what is left.
+                .layoutPriority(1)
+
+            EaglePhoneEnd(edge: .bottom, solid: 122) { scale in
+                EaglePhoneDock(hidden: dockHidden != (peeked == .bottom), scale: scale)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { peek(.bottom) }
+        }
+        .frame(maxWidth: 400)
+        .padding(.horizontal, 20)
+        .animation(.easeInOut(duration: 0.35), value: islandHidden)
+        .animation(.easeInOut(duration: 0.35), value: dockHidden)
+        .animation(.easeInOut(duration: 0.35), value: peeked)
+    }
+
+    /// Without touching anything on the iPhone: what it would look like, and back.
+    private func peek(_ edge: VerticalEdge) {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.8)
+        peeked = edge
+        peeks += 1
+        let this = peeks
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if this == peeks { peeked = nil }
+        }
+    }
+
+    private var note: some View {
+        ZStack {
+            if busy {
+                EagleRainbowSpinner(size: 24)
+            } else {
+                Text(islandWaits
+                    ? EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero")
+                    : mgr.dsready && (islandSupported || dockSupported)
+                    ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
+                    : EagleLocalization.text(
+                        en: "Tap the Island or the Dock to see how it looks.",
+                        es: "Toca la isla o el Dock para ver cómo queda."
+                    ))
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .opacity(0.75)
+                    .eagleBackdropText()
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Prepare got half way: enough for the Dock, not for the Island.
+    private var islandWaits: Bool { mgr.dsready && islandSupported && !mgr.sbxready }
+    private var canPrepare: Bool { eagleSupportAssessment().allowsPrepare }
+
+    /// Until Eagle is prepared they show what is on the iPhone, and a tap on them asks to prepare it.
+    private var switches: some View {
         VStack(spacing: 0) {
-            systemIslandRow
+            row(EagleLocalization.text(en: "Hide system Island", es: "Ocultar Island del sistema"),
+                supported: islandSupported,
+                isOn: Binding(get: { islandHidden }, set: { hidden in
+                    guard mgr.sbxready else { return showAccess = true }
+                    updateSystemIslandSuppression(hidden)
+                    EagleHiddenIsland.remember()
+                }))
+                .disabled(
+                    !islandSupported || islandReadFailed || !mgr.sbxready && !canPrepare ||
+                    isReadingSystemIslandSetting || isUpdatingIslandSetting || isUpdatingDockBackground
+                )
 
             Divider()
-                .padding(.leading, 62)
+                .padding(.leading, 18)
 
-            dockBackgroundRow
+            row(EagleLocalization.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"),
+                supported: dockSupported,
+                isOn: Binding(get: { dockHidden }, set: { hidden in
+                    guard mgr.dsready else { return showAccess = true }
+                    updateDockBackgroundVisibility(hidden)
+                }))
+                .disabled(
+                    !dockSupported || mgr.dsready && !mgr.hasOffsets || mgr.dsrunning || mgr.rcrunning ||
+                    mgr.vfsrunning || mgr.fileopinprogress || scenePhase != .active ||
+                    isUpdatingIslandSetting || isUpdatingDockBackground
+                )
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
         }
     }
 
-    private var systemIslandRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "eye.slash.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 36, height: 36)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
+    private func row(_ title: String, supported: Bool, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(EagleLocalization.text(
-                    en: "Hide system Island",
-                    es: "Ocultar Island del sistema"
-                ))
-                .font(.subheadline.weight(.semibold))
-                Text(!islandSupported
-                     ? EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo")
-                     : mgr.sbxready
-                     ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
-                     : EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                // With neither of them, the bar says it once.
+                if !supported, islandSupported || dockSupported {
+                    Text(EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-
-            Spacer(minLength: 4)
-
-            Toggle("", isOn: Binding(
-                get: { systemIslandSuppressed },
-                set: updateSystemIslandSuppression
-            ))
-            .labelsHidden()
-            .accessibilityLabel(EagleLocalization.text(en: "Hide system Island", es: "Ocultar Island del sistema"))
-            .disabled(
-                !islandSupported || islandReadFailed || !mgr.sbxready || isReadingSystemIslandSetting ||
-                isUpdatingIslandSetting || isUpdatingDockBackground
-            )
         }
-        .padding(14)
-    }
-
-    private var dockBackgroundRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "dock.rectangle")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 36, height: 36)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(EagleLocalization.text(
-                    en: "Hide Dock background",
-                    es: "Ocultar fondo del Dock"
-                ))
-                .font(.subheadline.weight(.semibold))
-                Text(!dockSupported
-                     ? EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
-                     : mgr.dsready
-                     ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
-                     : EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 4)
-
-            if isUpdatingDockBackground {
-                EagleRainbowSpinner(size: 18)
-                    .accessibilityLabel(EagleLocalization.text(en: "Updating Dock", es: "Actualizando Dock"))
-            }
-
-            Toggle("", isOn: Binding(
-                get: { dockBackgroundController.hidden },
-                set: updateDockBackgroundVisibility
-            ))
-            .labelsHidden()
-            .accessibilityLabel(EagleLocalization.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"))
-            .disabled(
-                !dockSupported || !mgr.dsready || !mgr.hasOffsets || mgr.dsrunning || mgr.rcrunning ||
-                mgr.vfsrunning || mgr.fileopinprogress || scenePhase != .active ||
-                isUpdatingIslandSetting || isUpdatingDockBackground
-            )
-        }
-        .padding(14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .frame(minHeight: 60)
     }
 
     private func updateDockBackgroundVisibility(_ enabled: Bool) {
@@ -515,89 +529,4 @@ struct HideDockIslandView: View {
         return number.boolValue
     }
 
-}
-
-
-/// The two things this screen hides, straight on Eagle's backdrop: the Dynamic Island between the time
-/// and the status icons, and the Dock with four apps. Each one fades out as its switch is turned on,
-/// so the result is visible before respringing. Appearance only.
-private struct HideSurfacesPreview: View {
-    let islandHidden: Bool
-    let dockHidden: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            let actualWidth = min(max(proxy.size.width, 250), 430)
-            let width = min(proxy.size.width, actualWidth)
-            let scale = width / actualWidth
-            let dockHeight = 102.333333 * scale
-            let dock = RoundedRectangle(cornerRadius: 40 * scale, style: .circular)
-
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Text(verbatim: "9:41")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .fixedSize()
-                        .frame(width: 60, alignment: .leading)
-                        .eagleBackdropText()
-
-                    Capsule(style: .continuous)
-                        .fill(Color.black)
-                        .frame(width: 126 * 1.15, height: 37.33 * 1.15)
-                        .scaleEffect(islandHidden ? 0.72 : 1)
-                        .opacity(islandHidden ? 0 : 1)
-                        .frame(maxWidth: .infinity)
-
-                    HStack(spacing: 5) {
-                        Image(systemName: "cellularbars")
-                        Image(systemName: "wifi")
-                        Image(systemName: "battery.100percent")
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .fixedSize()
-                    .frame(width: 60, alignment: .trailing)
-                    .eagleBackdropText()
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 6)
-
-                Spacer(minLength: 24)
-
-                ZStack {
-                    EagleDockWallpaperLight(width: width, height: dockHeight)
-
-                    dock.fill(.ultraThinMaterial)
-                        .overlay { dock.strokeBorder(Color.white.opacity(0.14), lineWidth: 1) }
-                        .opacity(dockHidden ? 0 : 1)
-
-                    HStack(spacing: 24 * scale) {
-                        ForEach(Array(Self.apps.enumerated()), id: \.offset) { _, app in
-                            RoundedRectangle(cornerRadius: 60 * scale * 0.225, style: .continuous)
-                                .fill(app.tint.gradient)
-                                .frame(width: 60 * scale, height: 60 * scale)
-                                .overlay {
-                                    Image(systemName: app.symbol)
-                                        .font(.system(size: 60 * scale * 0.42, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                }
-                                .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
-                        }
-                    }
-                }
-                .frame(width: width, height: dockHeight)
-                .environment(\.colorScheme, .dark)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .frame(height: 220)
-        .padding(.bottom, 4)
-        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: islandHidden)
-        .animation(.easeInOut(duration: 0.3), value: dockHidden)
-        .accessibilityHidden(true)
-    }
-
-    private static let apps: [(symbol: String, tint: Color)] = [
-        ("phone.fill", .green), ("safari.fill", .blue), ("message.fill", .indigo), ("music.note", .pink)
-    ]
 }

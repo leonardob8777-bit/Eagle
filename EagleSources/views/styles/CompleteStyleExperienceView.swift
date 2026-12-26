@@ -377,6 +377,7 @@ struct CompleteStyleMixerView: View {
                         ProgressView(value: manager.progress)
                             .tint(cardPack.secondary.color)
                     }
+                    .eagleActionBarCard()
                 }
 
                 Button {

@@ -81,6 +81,8 @@ struct NotesView: View {
     }
 ''' + '\n'.join(parts) + '\n}\n'
 code += (ROOT/app_source_path('EagleAdapters/Appearance/EagleVisualTheme.swift')).read_text()
+for icons in ['EagleOptionIcons', 'EagleMarkSpinner', 'EagleLaunchSplash']:
+    code += (ROOT/app_source_path(f'views/new/{icons}.swift')).read_text()
 for language in ['Chinese', 'Russian', 'Vietnamese']:
     code += (ROOT/app_source_path(f'config/Eagle{language}Text.swift')).read_text()
 notes = '\n'.join(parts[:4])

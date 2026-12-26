@@ -125,6 +125,5 @@ assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
 assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
 assert "canAttemptWallpaperInstallation: !simulator" in center
 assert "if island.isSimulator {\n            return EagleLocalization.text(en: \"Prepare unavailable\"" in center
-assert "prepareAllowedOnDevice ? \"checkmark.shield.fill\"" in center
 assert "if !prepareAllowedOnDevice { return .red }" in center
 print("PASS: snapshot, diagnostic report and Compatibility Center use admission-aware labels")

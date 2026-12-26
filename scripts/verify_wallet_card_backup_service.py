@@ -35,9 +35,12 @@ assert "return" in json_apply.split("guard backuppassjsonifneeded(card: card) el
 assert "No changes were made." in image_apply and "No changes were made." in json_apply
 assert image_apply.index("fileAccess.writePreferLocal(") < image_apply.index("observed == data")
 assert image_apply.index("observed == data") < image_apply.index("themeSelection.markApplied(")
-assert "CardThemeGalleryView(" in current and "onRestoreOriginal:" in current
-assert "hotd0gArtworkBackups.contains(card.imgpath)" in current
-assert "backupService.backupExists(path: access.backupPath(for: card.imgpath))" in current
+assert "CardThemeGalleryView(" in current and "begin(.restore)" in current
+# Restore is always offered, so each way of restoring has to say by itself that there is nothing saved.
+restore = current.split("    private func restoreimg(", 1)[1].split("    private func ", 1)[0]
+assert restore.index("guard backupService.backupExists(path: backuppath) else") < restore.index("fileAccess.writePreferLocal(")
+hotd0g_restore = current.split("    private func restoreHotd0gArtwork(", 1)[1].split("    private func ", 1)[0]
+assert "case .missingBackup:" in hotd0g_restore and "worker.restoreArtwork()" in hotd0g_restore
 assert "backup: access.backupPath(for: card.imgpath)" in current
 assert "access.backupPath(for: passjsonpath(for: card))" in current
 assert "guard backupService.backupExists(path: backuppath) else" in current

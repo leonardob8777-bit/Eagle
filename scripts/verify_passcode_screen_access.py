@@ -34,11 +34,17 @@ require_count(passcode, 'self.access = access', 1, passcode_path)
 require_count(passcode, 'ObservedObject(wrappedValue: access.originalThemeManager)', 1, passcode_path)
 require_count(passcode, 'ObservedObject(wrappedValue: access.alternativeThemeManager)', 1, passcode_path)
 require_count(passcode, 'private var passcodeThemeManager: EaglePasscodeThemeManager { access.themeManager }', 1, passcode_path)
-require_count(passcode, 'EagleApplyBar(ready: access.isReady)', 1, passcode_path)
+# Without access there is only the line that says so: nothing that applies, uses or restores is drawn.
+require_count(passcode, 'EagleApplyBar(ready: access.isReady || isunsupported())', 1, passcode_path)
+bar = passcode.split('    private func actionBar(', 1)[1].split('    private var notice: some View {', 1)[0]
+allowed, denied = bar.split('            if access.isReady {', 1)[1].split('            } else {\n                Button {} label: {', 1)
+for action in ('await useStyle(style)', 'applyTheme()', 'showRestoreConfirmation = true'):
+    require_count(bar, action, 1, passcode_path)
+    assert action in allowed and action not in denied, f'{action} must need access'
+assert '.disabled(true)' in denied, passcode_path
 require_count(passcode, 'EaglePasscodeTelephonyCache.resolve(record: access.record)', 1, passcode_path)
 require_count(passcode, 'access.restoreCachePath(record: access.record)', 1, passcode_path)
-require_count(passcode, 'PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access)', 1, passcode_path)
-require_count(passcode, 'PasscodeExploreView(access: access)', 1, passcode_path)
+require_count(passcode, 'EaglePasscodeCarousel(styles: styles, chosen: chosen, gallery: styleGallery) {', 1, passcode_path)
 assert 'access.record("applied ' in passcode and 'access.record("failed ' in passcode, passcode_path
 
 
@@ -91,9 +97,8 @@ for action in ('Apply', 'Restore'):
     else:
         raise AssertionError(f'{action}: removed Prepare guard was accepted')
 
-require_count(explore, '@ObservedObject var access: EaglePasscodeScreenAccess', 2, explore_path)
-require_count(explore, 'PasscodeStyleSheet(theme: theme, gallery: gallery, access: access)', 1, explore_path)
-require_count(explore, 'EagleApplyBar(ready: access.isReady)', 1, explore_path)
+# The styles are only shown there: what is used or applied is decided by the screen, behind its own bar.
+assert not re.search(r'EaglePasscodeScreenAccess|EagleApplyBar|downloadAndImport|applyTheme|restoreTheme', explore), explore_path
 
 bindings = (
     ('views/tweaks/TweaksView.swift', 'PasscodeView(access: .legacy(manager: mgr))', 1),

@@ -582,8 +582,8 @@ private enum CompleteStyleRecoveryReads {
             throw EagleStyleRecoveryReadError(underlying: NSError(
                 domain: "EagleStyleRecovery", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: EagleLocalization.text(
-                    en: "A recovery point is pending. Open Guardian before continuing.",
-                    es: "Hay un punto de recuperación pendiente. Abre Guardian antes de continuar."
+                    en: "A recovery point is pending. Open Eagle System before continuing.",
+                    es: "Hay un punto de recuperación pendiente. Abre Eagle System antes de continuar."
                 )]
             ))
         }
@@ -1040,8 +1040,8 @@ final class CompleteStyleManager: ObservableObject {
             }
             if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
                 message += EagleLocalization.text(
-                    en: " Guardian did not save a timeline point. Undo remains available.",
-                    es: " Guardian no guardó un punto en la línea de recuperación. Deshacer sigue disponible."
+                    en: " Guardian did not save a timeline point. Restore saved appearance remains available in Settings.",
+                    es: " Guardian no guardó un punto en la línea de recuperación. Restaurar apariencia guardada sigue disponible en Ajustes."
                 )
             }
 
@@ -1366,8 +1366,8 @@ final class CompleteStyleManager: ObservableObject {
             }
             if changed, EagleGuardianStore.shared.lastArchiveIssue != nil {
                 message += EagleLocalization.text(
-                    en: " Guardian did not save a timeline point. Undo remains available.",
-                    es: " Guardian no guardó un punto en la línea de recuperación. Deshacer sigue disponible."
+                    en: " Guardian did not save a timeline point. Restore saved appearance remains available in Settings.",
+                    es: " Guardian no guardó un punto en la línea de recuperación. Restaurar apariencia guardada sigue disponible en Ajustes."
                 )
             }
 
@@ -1592,10 +1592,11 @@ final class CompleteStyleManager: ObservableObject {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(
-                    en: "Prepare access before restoring a Guardian checkpoint.",
-                    es: "Prepara el acceso antes de restaurar un punto de Guardian."
+                    en: "Prepare access before restoring a recovery point.",
+                    es: "Prepara el acceso antes de restaurar un punto de recuperación."
                 ),
-                components: []
+                components: [],
+                failed: true
             )
             return
         }
@@ -1616,7 +1617,8 @@ final class CompleteStyleManager: ObservableObject {
                 lastResult = CompleteStyleRunResult(
                     title: EagleLocalization.text(en: "Checkpoint blocked", es: "Punto bloqueado"),
                     message: error.localizedDescription,
-                    components: []
+                    components: [],
+                    failed: true
                 )
             }
         }
@@ -1722,10 +1724,11 @@ final class CompleteStyleManager: ObservableObject {
                 lastResult = CompleteStyleRunResult(
                     title: EagleLocalization.text(en: "Nothing was changed", es: "No se cambió nada"),
                     message: EagleLocalization.text(
-                        en: "Guardian could not protect the current state, so the checkpoint was not restored.",
-                        es: "Guardian no pudo proteger el estado actual, así que no restauró el punto."
+                        en: "Eagle could not protect the current state, so the recovery point was not restored.",
+                        es: "Eagle no pudo proteger el estado actual, así que no restauró el punto."
                     ),
-                    components: []
+                    components: [],
+                    failed: true
                 )
                 return
             }
@@ -1870,12 +1873,13 @@ final class CompleteStyleManager: ObservableObject {
             lastResult = CompleteStyleRunResult(
                 title: failed
                     ? EagleLocalization.text(en: "Some files need another attempt", es: "Algunos archivos necesitan otro intento")
-                    : EagleLocalization.text(en: "Guardian restore complete", es: "Restauración de Guardian terminada"),
+                    : EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
                 message: EagleLocalization.text(
                     en: "Eagle restored only files whose checkpoint passed verification. \(liveMessage)",
                     es: "Eagle restauró solo archivos cuyo punto pasó la verificación. \(liveMessage)"
                 ),
-                components: results
+                components: results,
+                failed: failed
             )
             EagleGuardianStore.shared.refresh()
             _ = PosterBoardWriter.refreshCollections()
@@ -1888,7 +1892,8 @@ final class CompleteStyleManager: ObservableObject {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Eagle needs access", es: "Eagle necesita acceso"),
                 message: EagleLocalization.text(en: "Prepare access before restoring.", es: "Prepara el acceso antes de restaurar."),
-                components: []
+                components: [],
+                failed: true
             )
             return
         }
@@ -1903,7 +1908,8 @@ final class CompleteStyleManager: ObservableObject {
             lastResult = CompleteStyleRunResult(
                 title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
                 message: error.localizedDescription,
-                components: []
+                components: [],
+                failed: true
             )
             return
         }
@@ -1945,7 +1951,8 @@ final class CompleteStyleManager: ObservableObject {
                 lastResult = CompleteStyleRunResult(
                     title: EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta"),
                     message: error.localizedDescription,
-                    components: []
+                    components: [],
+                    failed: true
                 )
                 isWorking = false
                 return
@@ -2054,7 +2061,8 @@ final class CompleteStyleManager: ObservableObject {
                     ? EagleLocalization.text(en: "Restore incomplete", es: "Restauración incompleta")
                     : EagleLocalization.text(en: "Restore complete", es: "Restauración terminada"),
                 message: resultMessage,
-                components: results
+                components: results,
+                failed: failed
             )
             _ = PosterBoardWriter.refreshCollections()
         }
@@ -3615,6 +3623,7 @@ private struct CompleteStyleDetailView: View {
                     ProgressView(value: manager.progress)
                         .tint(pack.tertiary.color)
                 }
+                .eagleActionBarCard()
                 .transition(.opacity)
             }
 

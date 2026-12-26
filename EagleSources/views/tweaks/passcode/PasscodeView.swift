@@ -21,8 +21,13 @@ struct PasscodeKey: Identifiable {
 
 struct PasscodeView: View {
     @ObservedObject var access: EaglePasscodeScreenAccess
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// All and Saves show Eagle's styles; Create, the numbers that are going to be applied.
+    @State private var mode: WallpaperMode = .explore
+    @State private var browsing = EagleWallpaperBrowsing()
+    @FocusState private var typing: Bool
+    /// The ones seen for the first time now: they go on saying so until the screen is left.
+    @State private var justSeen: Set<String> = []
     @State private var selectedKeys: [String: Data] = [:]
     @State private var showImagePicker: String?
     @State private var showFilePicker = false
@@ -32,9 +37,9 @@ struct PasscodeView: View {
     @State private var showRestoreConfirmation = false
     @State private var styleLoadID = UUID()
     @State private var loadedStyleName: String?
-    @State private var openedStyle: PasscodeGalleryTheme?
     @ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared
     @ObservedObject private var likes = EagleLikes.shared
+    @ObservedObject private var newItems = EagleNewItems.shared
 #if os(iOS)
     @ObservedObject private var alternativeCarrier = EagleHotd0gAccessState.shared
     @State private var checkingAlternative = false
@@ -81,69 +86,78 @@ struct PasscodeView: View {
         nil, "0", nil
     ]
     
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                lockScreenPreview
-
-                if passcodeThemeManager.isApplying {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(passcodeThemeManager.message)
-                                .font(.footnote.weight(.medium))
-                            Spacer()
-                            Text("\(Int(passcodeThemeManager.progress * 100))%")
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        ProgressView(value: passcodeThemeManager.progress, total: 1.0)
-                    }
-                    .eagleHeaderCard()
-                }
-
-                if !statusMessage.isEmpty {
-                    PasscodeStatusBanner(message: statusMessage, isError: statusIsError)
-                }
-
-                stylesCarousel
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .padding(.bottom, 24)
+    /// Most liked first.
+    private var displayedStyles: [PasscodeGalleryTheme] {
+        var styles = likes.sortedByLikes(styleGallery.themes, .passcode, id: \.id)
+        if browsing.favoritesOnly {
+            let favorites = EaglePasscodeFavorites.decode(favoriteStyleIDsJSON)
+            styles = styles.filter { favorites.contains($0.id) }
         }
-        // Keep Restore visible beside Apply so a user can return to Eagle's saved
-        // digit images without hunting through the overflow menu.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            EagleApplyBar(ready: access.isReady) {
-                if !selectedKeys.isEmpty {
-                    Button {
-                        applyTheme()
-                    } label: {
-                        Text(EagleLocalization.text(en: "Apply style", es: "Aplicar estilo"))
-                            .frame(maxWidth: .infinity)
+        guard !browsing.search.isEmpty else { return styles }
+        return styles.filter {
+            "\($0.name) \($0.displayName) \($0.authorLine)".range(
+                of: browsing.search,
+                options: [.caseInsensitive, .diacriticInsensitive],
+                locale: .current
+            ) != nil
+        }
+    }
+
+    var body: some View {
+        // It opens on the most liked, and waits a moment for its order the first time of all.
+        let isOrdered = likes.isSettled(.passcode)
+        let styles = isOrdered ? displayedStyles : []
+        let chosen = styles.first { $0.id == browsing.chosenID } ?? styles.first
+        EagleWallpaperLayout(typing: typing) {
+            if mode == .create {
+                EaglePasscodeKeypad(layout: passcodeKeyLayout) { keyId in
+                    if let digit = passcodeKeyMap[keyId] {
+                        PasscodeKeyButton(
+                            key: digit,
+                            imageData: selectedKeys[digit.id],
+                            onSelect: { showImagePicker = digit.id }
+                        )
+                        .disabled(processing || passcodeThemeManager.isApplying)
                     }
-                    .buttonStyle(EagleApplyButtonStyle(busy: processing || passcodeThemeManager.isApplying))
-                    .disabled(
-                        selectedKeys.isEmpty ||
-                        processing ||
-                        passcodeThemeManager.isApplying ||
-                        access.isRecoveryOnly ||
-                        !access.isReady
-                    )
                 }
-                Button {
-                    showRestoreConfirmation = true
-                } label: {
-                    Label(
-                        EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"),
-                        systemImage: "arrow.uturn.backward"
-                    )
-                    .frame(maxWidth: .infinity)
+            } else if let chosen {
+                EaglePasscodeCarousel(styles: styles, chosen: chosen, gallery: styleGallery) {
+                    browsing.chosenID = $0.id
                 }
-                .buttonStyle(EagleSecondaryButtonStyle())
-                .disabled(processing || passcodeThemeManager.isApplying)
-                .accessibilityIdentifier("eagle-passcode-restore-original")
+            } else {
+                notice
             }
+        } name: {
+            VStack(spacing: 12) {
+                // What is still going on is said under the name instead.
+                if !statusMessage.isEmpty, !statusMessage.hasSuffix("…") {
+                    PasscodeStatusBanner(message: statusMessage, isError: statusIsError) { statusMessage = "" }
+                }
+                // Applying or restoring says how far it is in every tab.
+                if mode == .create || passcodeThemeManager.isApplying {
+                    ownNumbers
+                } else if let chosen {
+                    name(of: chosen, in: styles)
+                }
+            }
+        } options: {
+            EagleWallpaperOptions(
+                mode: $mode, browsing: $browsing, shownID: chosen?.id,
+                prompt: EagleLocalization.text(en: "Search style or creator", es: "Buscar estilo o creador"),
+                accessibilityPrefix: "passcode", typing: $typing
+            )
+        } bar: {
+            actionBar(for: chosen)
+        }
+        .task(id: mode == .explore ? chosen?.id : nil) {
+            // Seen, not just passed on the way to another one: no longer news.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled, mode == .explore, let chosen else { return }
+            // From here on only a person changes it: what the button uses is what is being looked at.
+            browsing.chosenID = chosen.id
+            guard newItems.isNew(.passcode, chosen.id) else { return }
+            justSeen.insert(chosen.id)
+            newItems.markSeen(.passcode, chosen.id)
         }
         .eagleScreenBackdrop()
         .navigationTitle(EagleLocalization.text(en: "Passcode", es: "Código"))
@@ -216,9 +230,16 @@ struct PasscodeView: View {
                     }
 #endif
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { Task { await styleGallery.loadThemes(forceRefresh: true) } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(styleGallery.isLoading)
+                .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
             }
         }
         .sheet(item: $showImagePicker) { keyId in
@@ -240,25 +261,26 @@ struct PasscodeView: View {
                 es: "Esto restaura la imagen guardada de cada número. Si usaste Estilos antes de crear esas copias, puede volver a aparecer un tema de Estilos. El número de tu código no cambia."
             ))
         }
-        .sheet(item: $openedStyle) { theme in
-            PasscodeStyleSheet(theme: theme, gallery: styleGallery, access: access) {
-                Task { await useStyle(theme) }
-            }
-        }
         .fileImporter(
             isPresented: $showFilePicker,
             allowedContentTypes: [UTType(filenameExtension: "passthm") ?? .zip, .zip],
             allowsMultipleSelection: false
         ) { result in
             handleFileImport(result)
+            // What was brought in is there to be seen, and changed, before applying it.
+            if processing { mode = .create }
         }
         .task {
             if let url = initialImportURL {
                 importPassthmFile(url: url)
+                mode = .create
             }
         }
+        .modifier(EagleGalleryOrder(kind: .passcode, hasThemes: !styleGallery.themes.isEmpty))
         .task {
-            if styleGallery.themes.isEmpty {
+            // Home may be loading it. What is here may also be the list of the last time.
+            while styleGallery.isLoading, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if styleGallery.themes.isEmpty || styleGallery.loadError != nil {
                 await styleGallery.loadThemes()
             }
         }
@@ -276,154 +298,206 @@ struct PasscodeView: View {
 #endif
     }
 
-    /// The keypad as the lock screen shows it, on a complete iPhone: the loaded style's digits on
-    /// Eagle's dark backdrop. Each digit can still be replaced on its own by tapping it.
-    private var lockScreenPreview: some View {
-        VStack(spacing: 14) {
-            EagleDeviceFrame {
-                GeometryReader { proxy in
-                    let width = proxy.size.width
-                    let key = width * 0.21
-                    ZStack {
-                        PasscodePreviewBackdrop(reduceMotion: reduceMotion)
-                        VStack(spacing: 0) {
-                            Text(EagleLocalization.text(en: "Enter Passcode", es: "Introduce el código"))
-                                .font(.system(size: width * 0.068))
-                                .foregroundStyle(.white)
-                                .padding(.top, proxy.size.height * 0.2)
-                            HStack(spacing: width * 0.045) {
-                                ForEach(0..<6, id: \.self) { _ in
-                                    Circle()
-                                        .strokeBorder(Color.white.opacity(0.85), lineWidth: 1)
-                                        .frame(width: width * 0.036, height: width * 0.036)
-                                }
-                            }
-                            .padding(.top, width * 0.05)
-                            .accessibilityHidden(true)
-
-                            LazyVGrid(
-                                columns: Array(repeating: GridItem(.fixed(key), spacing: width * 0.07), count: 3),
-                                spacing: width * 0.045
-                            ) {
-                                ForEach(Array(passcodeKeyLayout.enumerated()), id: \.offset) { _, keyId in
-                                    if let keyId, let digit = passcodeKeyMap[keyId] {
-                                        PasscodeKeyButton(
-                                            key: digit,
-                                            imageData: selectedKeys[digit.id],
-                                            onSelect: { showImagePicker = digit.id }
-                                        )
-                                        .disabled(processing || passcodeThemeManager.isApplying)
-                                    } else {
-                                        Color.clear.frame(width: key, height: key)
-                                    }
-                                }
-                            }
-                            .padding(.top, width * 0.1)
-
-                            Spacer(minLength: 0)
-
-                            HStack {
-                                Text(EagleLocalization.text(en: "Emergency", es: "Emergencia"))
-                                Spacer()
-                                Text(EagleLocalization.text(en: "Cancel", es: "Cancelar"))
-                            }
-                            .font(.system(size: width * 0.052))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, width * 0.11)
-                            .padding(.bottom, proxy.size.height * 0.05)
-                            .accessibilityHidden(true)
-                        }
-
-                        // The Dynamic Island, so the preview reads as a real iPhone.
-                        Capsule(style: .continuous)
-                            .fill(Color.black)
-                            .frame(width: width * 0.31, height: width * 0.09)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .padding(.top, width * 0.035)
-                            .accessibilityHidden(true)
+    /// The style in the middle: its name, how much it is liked and, where there is one, the wallpaper that goes
+    /// with it.
+    private func name(of style: PasscodeGalleryTheme, in styles: [PasscodeGalleryTheme]) -> some View {
+        // Of the whole collection: finding one by its name does not make it the most liked.
+        let isHot = style.id == likes.hottest(.passcode, among: styleGallery.themes.map(\.id))
+        let isNew = justSeen.contains(style.id) || newItems.isNew(.passcode, style.id)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 7) {
+                    Text(style.displayName)
+                        .font(.title3.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if isHot {
+                        Text("HOT")
+                            .font(.caption.weight(.heavy))
+                            .tracking(0.6)
+                            .foregroundStyle(EagleHotBadge.warm)
+                            .fixedSize()
+                            .accessibilityLabel(EagleLocalization.text(en: "Most liked", es: "El más gustado"))
                     }
                 }
+                .eagleBackdropText()
+                if isNew || !style.canInstall || EagleExclusive.includes(style.id) {
+                    EagleExclusiveRow(exclusive: EagleExclusive.includes(style.id)) {
+                        HStack(spacing: 7) {
+                            if isNew { EagleNewBadge(inRow: true) }
+                            if !style.canInstall {
+                                Text(EagleLocalization.text(
+                                    en: "Preview only for now", es: "Por ahora, solo vista previa"
+                                ))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                        }
+                    }
+                } else if style.authorLine != "Eagle" {
+                    Text(style.authorLine)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .eagleBackdropText()
+                }
             }
-            .frame(maxWidth: 220)
-            .environment(\.colorScheme, .dark)
-
-            VStack(spacing: 2) {
-                Text(loadedStyleName ?? EagleLocalization.text(en: "Your passcode", es: "Tu código"))
-                    .font(.headline)
-                Text(EagleLocalization.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
-                    .font(.caption)
-                    .opacity(0.6)
+            Spacer(minLength: 4)
+            HStack(spacing: 8) {
+                EagleLikeButton(
+                    kind: .passcode, id: style.id,
+                    isLiked: EaglePasscodeFavorites.decode(favoriteStyleIDsJSON).contains(style.id), onArtwork: false
+                ) {
+                    // Taken out of Saves, the one beside it comes to the middle, not the first of all.
+                    if browsing.favoritesOnly, let place = styles.firstIndex(where: { $0.id == style.id }) {
+                        browsing.chosenID = (styles.dropFirst(place + 1).first ?? styles.prefix(place).last)?.id
+                    }
+                    toggleStyleLike(style)
+                }
+                if let wallpaperID = style.wallpaperID {
+                    NavigationLink {
+                        WallpaperGalleryView(matchingWallpaperID: wallpaperID)
+                            .navigationTitle(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        EagleRoundAction(systemImage: "photo")
+                    }
+                    .buttonStyle(EaglePressableStyle(kind: .swatch))
+                    .accessibilityLabel(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
+                }
             }
-            .multilineTextAlignment(.center)
-            .eagleBackdropText()
+            .fixedSize()
         }
-        .frame(maxWidth: .infinity)
+        .padding(.leading, 4)
     }
 
-    /// Eagle's styles at hand: a row of complete iPhones, each opening its sheet, and the gallery.
-    @ViewBuilder
-    private var stylesCarousel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(EagleLocalization.text(en: "Eagle styles", es: "Estilos Eagle"))
-                    .font(.title3.weight(.bold))
-                Spacer()
-                NavigationLink {
-                    PasscodeExploreView(access: access) { url in
-                        let id = url.deletingPathExtension().lastPathComponent
-                        importPassthmFile(url: url, styleName: styleGallery.themes.first { $0.id == id }?.displayName)
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(EagleLocalization.text(en: "See all", es: "Ver todos"))
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.semibold))
+    /// The numbers that are going to be applied: the style they come from and, while Eagle works, how far it is.
+    private var ownNumbers: some View {
+        let working = passcodeThemeManager.isApplying
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(loadedStyleName ?? EagleLocalization.text(en: "Your passcode", es: "Tu código"))
+                .font(.title3.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            HStack {
+                Text(working ? passcodeThemeManager.message : statusMessage.hasSuffix("…") ? statusMessage
+                    : EagleLocalization.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if working {
+                    Text("\(Int(passcodeThemeManager.progress * 100))%")
+                        .monospacedDigit()
                 }
             }
-            .eagleBackdropText()
-            .padding(.horizontal, 2)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .eagleBackdropText()
+        .padding(.leading, 4)
+        .overlay(alignment: .bottom) {
+            if working {
+                ProgressView(value: passcodeThemeManager.progress, total: 1.0)
+                    .tint(.primary)
+                    .offset(y: 8)
+            }
+        }
+    }
 
-            if styleGallery.themes.isEmpty {
-                HStack(spacing: 10) {
-                    if styleGallery.isLoading {
-                        EagleMarkSpinner(size: 18, color: .secondary)
-                    }
-                    Text(styleGallery.isLoading
-                        ? EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…")
-                        : EagleLocalization.text(en: "Styles could not be loaded.", es: "No se pudieron cargar los estilos."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 120)
-                .eagleHeaderCard()
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 14) {
-                        // Most liked first, with the same like button and HOT tag as the gallery.
-                        let themes = likes.sortedByLikes(styleGallery.themes, .passcode, id: \.id)
-                        let hotID = likes.hottest(.passcode, among: themes.map(\.id))
-                        let favoriteIDs = EaglePasscodeFavorites.decode(favoriteStyleIDsJSON)
-                        ForEach(themes) { theme in
-                            PasscodeStyleThumbnail(
-                                theme: theme,
-                                previewURL: styleGallery.previewURL(for: theme),
-                                isDownloading: styleGallery.isDownloading(theme),
-                                isFavorite: favoriteIDs.contains(theme.id),
-                                isSelected: theme.displayName == loadedStyleName,
-                                isHot: theme.id == hotID,
-                                onLike: { toggleStyleLike(theme) },
-                                onOpen: { openedStyle = theme }
-                            )
-                            .frame(width: 86)
+    /// Restore stays in sight beside the main button, so a user can return to Eagle's saved digit images
+    /// without hunting through the menu.
+    private func actionBar(for style: PasscodeGalleryTheme?) -> some View {
+        // On an iOS that Eagle cannot prepare it says so, in one line, instead of offering Prepare.
+        EagleApplyBar(ready: access.isReady || isunsupported()) {
+            if access.isReady {
+                let usesStyle = mode == .explore && style?.canInstall == true
+                let applies = mode == .create && !selectedKeys.isEmpty
+                HStack(spacing: 8) {
+                    if usesStyle, let style {
+                        Button {
+                            Task {
+                                await useStyle(style)
+                                // It is there to be seen, and changed, before applying it.
+                                if processing || loadedStyleName == style.displayName { mode = .create }
+                            }
+                        } label: {
+                            Text(EagleLocalization.text(en: "Use style", es: "Usar estilo"))
+                                .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(EagleApplyButtonStyle(busy: styleGallery.isDownloading(style)))
+                        .disabled(styleGallery.isDownloading(style) || processing || passcodeThemeManager.isApplying)
+                    } else if applies {
+                        Button {
+                            applyTheme()
+                        } label: {
+                            Text(EagleLocalization.text(en: "Apply style", es: "Aplicar estilo"))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(EagleApplyButtonStyle(busy: processing || passcodeThemeManager.isApplying))
+                        .disabled(
+                            selectedKeys.isEmpty ||
+                            processing ||
+                            passcodeThemeManager.isApplying ||
+                            access.isRecoveryOnly ||
+                            !access.isReady
+                        )
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 6)
+                    Button {
+                        showRestoreConfirmation = true
+                    } label: {
+                        Text(usesStyle || applies
+                            ? EagleLocalization.text(en: "Restore", es: "Restaurar")
+                            : EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: usesStyle || applies ? nil : .infinity)
+                    }
+                    .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
+                    .disabled(processing || passcodeThemeManager.isApplying)
+                    .accessibilityLabel(EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"))
+                    .accessibilityIdentifier("eagle-passcode-restore-original")
                 }
-                .padding(.horizontal, -18)
+            } else {
+                Button {} label: {
+                    Text(EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS"))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(EagleApplyButtonStyle())
+                .disabled(true)
             }
+        }
+    }
+
+    /// The screen with nothing to show: it says why in the same place, so nothing below it moves.
+    @ViewBuilder
+    private var notice: some View {
+        if styleGallery.themes.isEmpty
+            ? styleGallery.isLoading || styleGallery.repos.isEmpty : !likes.isSettled(.passcode) {
+            EagleGalleryNotice(message: EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…"), busy: true)
+        } else if styleGallery.themes.isEmpty, styleGallery.loadError != nil {
+            EagleGalleryNotice(
+                message: EagleLocalization.text(en: "Styles could not be loaded.", es: "No se pudieron cargar los estilos."),
+                actionTitle: EagleLocalization.text(en: "Try again", es: "Intentar de nuevo")
+            ) { Task { await styleGallery.loadThemes(forceRefresh: true) } }
+        } else if !browsing.search.isEmpty {
+            EagleGalleryNotice(message: """
+            \(EagleLocalization.text(en: "No styles found", es: "No encontramos estilos"))
+            \(EagleLocalization.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador."))
+            """)
+        } else if browsing.favoritesOnly {
+            EagleGalleryNotice(message: """
+            \(EagleLocalization.text(en: "No favorite styles yet", es: "Todavía no hay estilos favoritos"))
+            \(EagleLocalization.text(
+                en: "Tap the heart on a style to save it here.", es: "Toca el corazón de un estilo para guardarlo aquí."
+            ))
+            """)
+        } else {
+            EagleGalleryNotice(message: """
+            \(EagleLocalization.text(en: "Eagle styles are coming soon", es: "Pronto habrá estilos Eagle"))
+            \(EagleLocalization.text(
+                en: "New styles will appear here when published.", es: "Los estilos nuevos aparecerán aquí al publicarse."
+            ))
+            """)
         }
     }
 
@@ -788,8 +862,9 @@ struct PasscodeKeyButton: View {
         return Button(action: onSelect) {
             GeometryReader { geo in
                 ZStack {
+                    // A chosen picture takes the place of all of the key, not only of its number.
                     Circle()
-                        .fill(Color.white.opacity(0.12))
+                        .fill(Color.white.opacity(isCustom ? 0 : 0.12))
 
                     if let data = imageData,
                        let uiImage = UIImage(data: data) {
@@ -835,63 +910,55 @@ private struct PasscodePressStyle: ButtonStyle {
     }
 }
 
-private struct PasscodePreviewBackdrop: View {
-    var reduceMotion: Bool
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: reduceMotion)) { timeline in
-            let phase = timeline.date.timeIntervalSinceReferenceDate * 0.10
-            let breath = 0.5 + 0.5 * sin(phase * 1.3)
-
-            ZStack {
-                Color.black
-                RadialGradient(
-                    colors: [Color.purple.opacity(0.30 + 0.10 * breath), .clear],
-                    center: UnitPoint(
-                        x: CGFloat(0.30 + 0.14 * cos(phase)),
-                        y: CGFloat(0.26 + 0.10 * sin(phase * 0.9))
-                    ),
-                    startRadius: 4,
-                    endRadius: 280
-                )
-                RadialGradient(
-                    colors: [Color(red: 0.28, green: 0.20, blue: 0.55).opacity(0.36), .clear],
-                    center: UnitPoint(
-                        x: CGFloat(0.74 + 0.12 * cos(phase * 0.8 + 1.6)),
-                        y: CGFloat(0.78 + 0.10 * sin(phase * 1.1 + 0.5))
-                    ),
-                    startRadius: 4,
-                    endRadius: 320
-                )
-            }
-        }
-    }
-}
-
+/// How the last thing ended. It stays until the next one, or until it is closed.
 private struct PasscodeStatusBanner: View {
     let message: String
     let isError: Bool
+    let close: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.footnote)
                 .foregroundStyle(isError ? Color.red : Color.green)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            // As tall as what it says, up to five lines: a failure may list every file, and then it scrolls in
+            // its place instead of pushing the iPhone out.
+            text
+                .lineLimit(5)
+                .hidden()
+                .overlay(alignment: .top) {
+                    ViewThatFits(in: .vertical) {
+                        text
+                        // Also while the screen itself does not scroll.
+                        ScrollView { text }.scrollDisabled(false)
+                    }
+                }
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .padding(-13)
+            .accessibilityLabel(EagleLocalization.text(en: "Close", es: "Cerrar"))
         }
+        .font(.footnote)
         .padding(14)
         .background(
-            (isError ? Color.red : Color.green).opacity(0.10),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder((isError ? Color.red : Color.green).opacity(0.22), lineWidth: 1)
-        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+    }
+
+    private var text: some View {
+        Text(message)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

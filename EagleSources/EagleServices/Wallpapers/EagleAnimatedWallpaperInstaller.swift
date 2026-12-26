@@ -31,6 +31,8 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
     @Published private(set) var progressLabel = EagleLocalization.text(en: "Preparing", es: "Preparando")
     @Published private(set) var resultMessage: String?
     @Published private(set) var didInstall = false
+    /// The wallpaper was added, but Wallpapers did not open: nothing failed with the wallpaper itself.
+    private(set) var pickerFailed = false
 
     private let cancellation = AnimatedWallpaperCancellation()
     private let access: EagleWallpaperGalleryAccess
@@ -46,6 +48,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
         cancellation.reset()
 
         didInstall = false
+        pickerFailed = false
         resultMessage = nil
         isWorking = true
         progress = 0
@@ -126,6 +129,7 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
     func openWallpaperPicker() -> Bool {
         let opened = access.openPicker()
         access.record("(wallpaper) PosterBoard launch success=\(opened)")
+        pickerFailed = !opened
         if !opened {
             didInstall = false
             resultMessage = EagleLocalization.text(

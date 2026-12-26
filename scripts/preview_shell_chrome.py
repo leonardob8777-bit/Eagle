@@ -38,12 +38,6 @@ extension EnvironmentValues {
         set { self[MediaPreviewKey.self] = newValue }
     }
 }
-final class EagleSceneManager: ObservableObject {
-    static let shared = EagleSceneManager()
-    @Published var notice: Notice?
-    var isApplying = false
-    var progress = 0.0
-}
 final class EagleNotifications: ObservableObject {
     static let shared = EagleNotifications()
     var visible = false
@@ -145,6 +139,9 @@ with tempfile.TemporaryDirectory(prefix="eagle-shell-preview-") as temporary:
         str(swift),
         str(repo / app_source_path("views/new/EagleGlass.swift")),
         str(repo / app_source_path("views/new/EagleSymbolMotion.swift")),
+        str(repo / app_source_path("views/new/EagleOptionIcons.swift")),
+        str(repo / app_source_path("views/new/EagleMarkSpinner.swift")),
+        str(repo / app_source_path("views/new/EagleLaunchSplash.swift")),
         "-o", str(app / "ShellPreview")
     ], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)

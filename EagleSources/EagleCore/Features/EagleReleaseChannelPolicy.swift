@@ -37,8 +37,8 @@ nonisolated enum EagleReleaseChannel: String, CaseIterable, Identifiable {
             )
         case .beta:
             return EagleLocalization.text(
-                en: "Adds Scenes and tested motion effects with safe fallbacks.",
-                es: "Añade Escenas y efectos animados probados con alternativas seguras."
+                en: "Adds tested motion effects with safe fallbacks.",
+                es: "Añade efectos animados probados con alternativas seguras."
             )
         case .experimental:
             return EagleLocalization.text(
@@ -52,10 +52,8 @@ nonisolated enum EagleReleaseChannel: String, CaseIterable, Identifiable {
 nonisolated enum EagleProductFeature: String, CaseIterable, Identifiable {
     case prepare
     case wallpapers
-    case completeStyles
     case islandGlow
     case dockGlow
-    case scenes
     case auraPulse
     case auraRainbow
     case islandTint
@@ -67,10 +65,10 @@ nonisolated enum EagleProductFeature: String, CaseIterable, Identifiable {
 
     var minimumChannel: EagleReleaseChannel {
         switch self {
-        case .prepare, .wallpapers, .completeStyles, .islandGlow, .dockGlow,
+        case .prepare, .wallpapers, .islandGlow, .dockGlow,
                 .auraRainbow:
             return .stable
-        case .scenes, .auraPulse, .homeIconNeon, .homeLabelColor:
+        case .auraPulse, .homeIconNeon, .homeLabelColor:
             return .beta
         case .islandTint, .advancedSystemTools:
             return .experimental
@@ -81,10 +79,8 @@ nonisolated enum EagleProductFeature: String, CaseIterable, Identifiable {
         switch self {
         case .prepare: return EagleLocalization.text(en: "Prepare iPhone", es: "Preparar iPhone")
         case .wallpapers: return EagleLocalization.text(en: "Wallpapers", es: "Fondos")
-        case .completeStyles: return EagleLocalization.text(en: "Complete Styles", es: "Estilos completos")
         case .islandGlow: return "Island Glow"
         case .dockGlow: return "Dock Glow"
-        case .scenes: return EagleLocalization.text(en: "Scenes", es: "Escenas")
         case .auraPulse: return "Aura Pulse"
         case .auraRainbow: return "Aura Rainbow"
         case .islandTint: return "True Tint"

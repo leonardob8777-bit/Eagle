@@ -28,197 +28,6 @@ enum EaglePasscodeFavorites {
     }
 }
 
-struct PasscodeExploreView: View {
-    @ObservedObject var access: EaglePasscodeScreenAccess
-    @ObservedObject private var gallery = EaglePasscodeGalleryStore.shared
-    @ObservedObject private var likes = EagleLikes.shared
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(EaglePasscodeFavorites.storageKey)
-    private var favoriteThemeIDsJSON = "[]"
-
-    @State private var searchTerm = ""
-    @State private var showsFavoritesOnly = false
-    @State private var alertMessage: String?
-    @State private var openedTheme: PasscodeGalleryTheme?
-    var onImport: ((URL) -> Void)? = nil
-    @Environment(\.dismiss) private var dismiss
-    
-    private func handleDownload(_ theme: PasscodeGalleryTheme) async {
-        do {
-            let dest = try await gallery.downloadAndImport(theme)
-            onImport?(dest)
-            dismiss()
-        } catch { alertMessage = error.localizedDescription }
-    }
-
-    private var displayed: [PasscodeGalleryTheme] {
-        // Most liked first.
-        var themes = likes.sortedByLikes(gallery.themes, .passcode, id: \.id)
-        if showsFavoritesOnly {
-            let favorites = EaglePasscodeFavorites.decode(favoriteThemeIDsJSON)
-            themes = themes.filter { favorites.contains($0.id) }
-        }
-        guard !searchTerm.isEmpty else { return themes }
-        return themes.filter {
-            "\($0.name) \($0.displayName) \($0.authorLine)".range(
-                of: searchTerm,
-                options: [.caseInsensitive, .diacriticInsensitive],
-                locale: .current
-            ) != nil
-        }
-    }
-
-    private var gridColumns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-        }
-        return Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
-    }
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if gallery.isLoading && gallery.themes.isEmpty {
-                    loadingView
-                } else if let error = gallery.loadError, gallery.themes.isEmpty {
-                    errorView(error)
-                } else if displayed.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "circle.grid.3x3")
-                            .font(.system(size: 32, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text(emptyTitle)
-                            .font(.headline)
-                        Text(emptyMessage)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 50)
-                } else {
-                    LazyVGrid(columns: gridColumns, spacing: 22) {
-                        let favoriteIDs = EaglePasscodeFavorites.decode(favoriteThemeIDsJSON)
-                        let hotID = likes.hottest(.passcode, among: displayed.map(\.id))
-                        ForEach(displayed) { theme in
-                            PasscodeGalleryCard(
-                                theme: theme,
-                                previewURL: gallery.previewURL(for: theme),
-                                isDownloading: gallery.isDownloading(theme),
-                                isFavorite: favoriteIDs.contains(theme.id),
-                                isHot: theme.id == hotID,
-                                onToggleFavorite: { toggleFavorite(theme) },
-                                onOpen: { openedTheme = theme }
-                            )
-                        }
-                    }
-                }
-
-            }
-            .padding(16)
-        }
-        .eagleScreenBackdrop()
-        .navigationTitle(EagleLocalization.text(en: "Passcode styles", es: "Estilos de código"))
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchTerm,
-            prompt: EagleLocalization.text(en: "Search style or creator", es: "Buscar estilo o creador")
-        )
-        .refreshable { await gallery.loadThemes(forceRefresh: true) }
-        .task { if gallery.themes.isEmpty { await gallery.loadThemes() } }
-        .task {
-            await EagleLikes.shared.refresh(.passcode, favorites: EaglePasscodeFavorites.decode(favoriteThemeIDsJSON))
-        }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showsFavoritesOnly.toggle()
-                } label: {
-                    Image(systemName: showsFavoritesOnly ? "heart.fill" : "heart")
-                }
-                .accessibilityLabel(showsFavoritesOnly
-                    ? EagleLocalization.text(en: "Show all styles", es: "Mostrar todos los estilos")
-                    : EagleLocalization.text(en: "Show favorite styles", es: "Mostrar estilos favoritos"))
-                .accessibilityValue(showsFavoritesOnly
-                    ? EagleLocalization.text(en: "Favorites only", es: "Solo favoritos")
-                    : EagleLocalization.text(en: "All styles", es: "Todos los estilos"))
-            }
-        }
-        .eagleStatus($alertMessage, title: EagleLocalization.text(en: "Passcode styles", es: "Estilos del código"))
-        .sheet(item: $openedTheme) { theme in
-            PasscodeStyleSheet(theme: theme, gallery: gallery, access: access) {
-                Task { await handleDownload(theme) }
-            }
-        }
-    }
-
-    private var emptyTitle: String {
-        if showsFavoritesOnly {
-            return searchTerm.isEmpty
-                ? EagleLocalization.text(en: "No favorite styles yet", es: "Todavía no hay estilos favoritos")
-                : EagleLocalization.text(en: "No matching favorites", es: "No hay favoritos coincidentes")
-        }
-        return searchTerm.isEmpty
-            ? EagleLocalization.text(en: "Eagle styles are coming soon", es: "Pronto habrá estilos Eagle")
-            : EagleLocalization.text(en: "No styles found", es: "No encontramos estilos")
-    }
-
-    private var emptyMessage: String {
-        if showsFavoritesOnly && searchTerm.isEmpty {
-            return EagleLocalization.text(
-                en: "Tap the heart on a style to save it here.",
-                es: "Toca el corazón de un estilo para guardarlo aquí."
-            )
-        }
-        return searchTerm.isEmpty
-            ? EagleLocalization.text(en: "New styles will appear here when published.", es: "Los estilos nuevos aparecerán aquí al publicarse.")
-            : EagleLocalization.text(en: "Try another name or creator.", es: "Prueba con otro nombre o creador.")
-    }
-
-    private func toggleFavorite(_ theme: PasscodeGalleryTheme) {
-        var favorites = EaglePasscodeFavorites.decode(favoriteThemeIDsJSON)
-        let liked = favorites.insert(theme.id).inserted
-        if !liked {
-            favorites.remove(theme.id)
-        }
-        favoriteThemeIDsJSON = EaglePasscodeFavorites.encode(favorites)
-        EagleLikes.shared.setLiked(.passcode, theme.id, liked: liked)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
-
-    private var loadingView: some View {
-        VStack(spacing: 12) {
-            EagleMarkSpinner(size: 34, color: .secondary)
-            Text(EagleLocalization.text(en: "Loading styles…", es: "Cargando estilos…"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 80)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(EagleLocalization.text(
-                en: "Styles could not be loaded",
-                es: "No se pudieron cargar los estilos"
-            ))
-                .font(.headline)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Button(EagleLocalization.text(en: "Try Again", es: "Intentar de nuevo")) {
-                Task { await gallery.loadThemes(forceRefresh: true) }
-            }
-            .buttonStyle(.borderedProminent)
-            // The contrasting colour on the black/white fill, grey while disabled.
-            .eagleProminentLabel()
-        }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-}
-
 /// A complete iPhone at the screen's own proportions (1170 × 2532): the screen content fills the
 /// display, inside a thin black bezel whose corners follow the width. Used wherever Eagle shows a
 /// wallpaper or passcode capture, so they are never cropped and nothing is laid over them.
@@ -244,242 +53,150 @@ struct EagleDeviceFrame<Screen: View>: View {
     }
 }
 
-private struct PasscodeGalleryCard: View {
-    let theme: PasscodeGalleryTheme
-    let previewURL: URL?
-    let isDownloading: Bool
-    let isFavorite: Bool
-    let isHot: Bool
-    let onToggleFavorite: () -> Void
-    let onOpen: () -> Void
-
-    var body: some View {
-        // The style itself is the card; Use and the matching wallpaper live in its sheet.
-        PasscodeStyleThumbnail(
-            theme: theme,
-            previewURL: previewURL,
-            isDownloading: isDownloading,
-            isFavorite: isFavorite,
-            isHot: isHot,
-            onLike: onToggleFavorite,
-            onOpen: onOpen
-        )
-        .contextMenu {
-            Button(action: onToggleFavorite) {
-                Label(
-                    isFavorite
-                        ? EagleLocalization.text(en: "Remove like", es: "Quitar me gusta")
-                        : EagleLocalization.text(en: "Like", es: "Me gusta"),
-                    systemImage: isFavorite ? "heart.slash" : "heart"
-                )
-            }
-        }
-    }
-}
-
-/// A style's lock-screen capture as a complete iPhone, with its name underneath: tapped to open the
-/// style, with its like button and the HOT tag on the artwork. Shared by the gallery grid and the
-/// row of styles on the Passcode screen.
-struct PasscodeStyleThumbnail: View {
-    let theme: PasscodeGalleryTheme
-    let previewURL: URL?
-    var isDownloading = false
-    var isFavorite = false
-    var isSelected = false
-    var isHot = false
-    var onLike: (() -> Void)? = nil
-    let onOpen: () -> Void
-    @ObservedObject private var newItems = EagleNewItems.shared
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Button(action: onOpen) {
-                EagleDeviceFrame {
-                    EagleGalleryMediaPreview(
-                        url: previewURL,
-                        animated: false,
-                        contentMode: .fill,
-                        showsRetry: false,
-                        compactPlaceholder: true
-                    )
-                    .overlay {
-                        if isDownloading {
-                            ZStack {
-                                Color.black.opacity(0.5)
-                                EagleMarkSpinner(size: 22, color: .white)
-                            }
-                        }
-                    }
-                }
-            }
-            .buttonStyle(EaglePressableStyle())
-            .accessibilityLabel(theme.displayName)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .overlay(alignment: .topTrailing) {
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(.black)
-                        .frame(width: 22, height: 22)
-                        .background(Color.white, in: Circle())
-                        .offset(x: 5, y: -5)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if isHot {
-                        EagleHotBadge()
-                            .transition(.scale(scale: 0.7).combined(with: .opacity))
-                    }
-                    if newItems.isNew(.passcode, theme.id) {
-                        EagleNewBadge()
-                    }
-                }
-                .padding(.top, 10)
-                .padding(.leading, 9)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if let onLike {
-                    EagleLikeButton(kind: .passcode, id: theme.id, isLiked: isFavorite, action: onLike)
-                        .padding(2)
-                }
-            }
-
-            Text(theme.displayName)
-                .font(.caption.weight(isSelected ? .bold : .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .eagleBackdropText()
-        }
-    }
-}
-
-/// One style, up close: its live animation (or capture) on a complete iPhone, its name with the
-/// matching wallpaper beside it, and Use at the bottom. Opened from the gallery and from the Passcode
-/// screen's row of styles.
-struct PasscodeStyleSheet: View {
-    let theme: PasscodeGalleryTheme
+/// The styles side by side, each on its iPhone.
+struct EaglePasscodeCarousel: View {
+    let styles: [PasscodeGalleryTheme]
+    let chosen: PasscodeGalleryTheme
     @ObservedObject var gallery: EaglePasscodeGalleryStore
-    @ObservedObject var access: EaglePasscodeScreenAccess
-    let onUse: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var html: String?
-    @AppStorage(EaglePasscodeFavorites.storageKey) private var favoritesJSON = "[]"
+    let choose: (PasscodeGalleryTheme) -> Void
 
-    private var isLiked: Bool {
-        EaglePasscodeFavorites.decode(favoritesJSON).contains(theme.id)
-    }
+    /// The animation of the one that has stayed in the middle, where it has one.
+    @State private var animation: (id: String, html: String)?
+    /// The one that was tapped to see it move, where it does not do it by itself.
+    @State private var askedID: String?
+    /// Those whose picture could not be downloaded, which is when "Try again" shows on them.
+    @State private var failed: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private func toggleLike() {
-        var favorites = EaglePasscodeFavorites.decode(favoritesJSON)
-        let liked = favorites.insert(theme.id).inserted
-        if !liked {
-            favorites.remove(theme.id)
-        }
-        favoritesJSON = EaglePasscodeFavorites.encode(favorites)
-        EagleLikes.shared.setLiked(.passcode, theme.id, liked: liked)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    private var moves: Bool {
+        askedID == chosen.id || !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    EagleDeviceFrame {
-                        if let html {
-                            EaglePasscodeHTMLPreview(html: html)
-                        } else {
-                            EagleGalleryMediaPreview(
-                                url: gallery.previewURL(for: theme),
-                                animated: false,
-                                contentMode: .fill,
-                                showsRetry: false
-                            )
-                        }
-                    }
-                    .frame(maxWidth: 240)
-
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(theme.displayName)
-                                .font(.title3.weight(.bold))
-                                .lineLimit(1)
-                            Text(theme.canInstall
-                                ? theme.authorLine
-                                : EagleLocalization.text(en: "Preview only for now", es: "Por ahora, solo vista previa"))
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        EagleLikeButton(kind: .passcode, id: theme.id, isLiked: isLiked, onArtwork: false) {
-                            toggleLike()
-                        }
-                        if let wallpaperID = theme.wallpaperID {
-                            NavigationLink {
-                                WallpaperGalleryView(matchingWallpaperID: wallpaperID)
-                                    .navigationTitle(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
-                                    .navigationBarTitleDisplayMode(.inline)
-                            } label: {
-                                Image(systemName: "photo")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 44, height: 44)
-                                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
-                                    .overlay { Circle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
-                            }
-                            .buttonStyle(EaglePressableStyle(kind: .swatch))
-                            .accessibilityLabel(EagleLocalization.text(en: "Matching wallpaper", es: "Fondo a juego"))
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                // Prepare takes the place of Use style until the iPhone is ready.
-                if theme.canInstall {
-                    EagleApplyBar(ready: access.isReady) {
-                        Button {
-                            dismiss()
-                            onUse()
-                        } label: {
-                            Text(EagleLocalization.text(en: "Use style", es: "Usar estilo"))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(EagleApplyButtonStyle(busy: gallery.isDownloading(theme)))
-                        .disabled(gallery.isDownloading(theme))
+        EaglePhoneCarousel(items: styles, chosen: chosen, choose: choose, open: { askedID = $0.id }) { style in
+            EaglePasscodePhone {
+                EagleGalleryArt(url: gallery.previewURL(for: style), pixels: 1200, showsRetry: true, onFailed: {
+                    if $0 { failed.insert(style.id) } else { failed.remove(style.id) }
+                }) {
+                    ZStack {
+                        Color(uiColor: .secondarySystemGroupedBackground)
+                        if !failed.contains(style.id) { EagleRainbowSpinner(size: 18) }
                     }
                 }
-            }
-            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel(EagleLocalization.text(en: "Close", es: "Cerrar"))
+                .id(gallery.previewURL(for: style))
+                if let animation, animation.id == style.id {
+                    EaglePasscodeHTMLPreview(html: animation.html)
                 }
-            }
-            .task {
-                guard theme.hasAnimatedPreview, html == nil else { return }
-                html = try? await gallery.animatedPreviewHTML(for: theme)
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        // Opened: no longer news.
-        .onAppear { EagleNewItems.shared.markSeen(.passcode, theme.id) }
+        .task(id: "\(chosen.id)-\(moves)") {
+            guard moves else { return animation = nil }
+            guard chosen.hasAnimatedPreview, animation?.id != chosen.id else { return }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled, let html = try? await gallery.animatedPreviewHTML(for: chosen),
+                  !Task.isCancelled else { return }
+            animation = (chosen.id, html)
+        }
+        .accessibilityElement(children: failed.contains(chosen.id) ? .contain : .ignore)
+        .accessibilityLabel(chosen.displayName)
+        .accessibilityAdjustableAction { direction in
+            let index = (styles.firstIndex { $0.id == chosen.id } ?? 0) + (direction == .increment ? 1 : -1)
+            if styles.indices.contains(index) { choose(styles[index]) }
+        }
+        .accessibilityIdentifier("passcode-carousel")
     }
 }
 
+/// The lock screen asking for the passcode, on an iPhone. There is nothing around the numbers, so all of it is
+/// a little larger: they are what there is to see.
+struct EaglePasscodePhone<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        EagleDeviceFrame {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                ZStack { content }
+                    .frame(width: width, height: proxy.size.height)
+                    .scaleEffect(1.12, anchor: UnitPoint(x: 0.5, y: 0.56))
+                    .overlay(alignment: .top) {
+                        // The Dynamic Island, so that it reads as a real iPhone.
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: width * 0.31, height: width * 0.09)
+                            .padding(.top, width * 0.035)
+                            .accessibilityHidden(true)
+                    }
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// The person's own numbers, large, each ready to be replaced.
+struct EaglePasscodeKeypad<Key: View>: View {
+    /// From the first one to the last, three in each row. Nil leaves its place empty.
+    let layout: [String?]
+    @ViewBuilder let key: (String) -> Key
+
+    var body: some View {
+        GeometryReader { proxy in
+            let phone = EaglePhoneStage.phone(in: proxy.size)
+            EaglePasscodePhone {
+                GeometryReader { screen in face(screen.size) }
+                    .background(LinearGradient(
+                        colors: [Color(white: 0.13), Color(white: 0.01)], startPoint: .top, endPoint: .bottom
+                    ))
+            }
+            .frame(width: phone.width, height: phone.height)
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 7)
+            .environment(\.colorScheme, .dark)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+
+    /// Everything where it is in the styles' pictures, so going from one to the other moves nothing.
+    private func face(_ screen: CGSize) -> some View {
+        let width = screen.width, height = screen.height
+        return ZStack {
+            Text(EagleLocalization.text(en: "Enter Passcode", es: "Introduce el código"))
+                .font(.system(size: width * 0.048))
+                .position(x: width / 2, y: height * 0.203)
+            HStack(spacing: width * 0.064) {
+                ForEach(0..<6, id: \.self) { _ in
+                    Circle()
+                        .strokeBorder(.white.opacity(0.9), lineWidth: 1)
+                        .frame(width: width * 0.028, height: width * 0.028)
+                }
+            }
+            .position(x: width / 2, y: height * 0.244)
+            .accessibilityHidden(true)
+            ForEach(Array(layout.enumerated()), id: \.offset) { index, digit in
+                if let digit {
+                    key(digit)
+                        .frame(width: width * 0.207, height: width * 0.207)
+                        .position(
+                            x: width * (0.25 + 0.25 * CGFloat(index % 3)),
+                            y: height * (0.39 + 0.109 * CGFloat(index / 3))
+                        )
+                }
+            }
+            HStack {
+                Text(EagleLocalization.text(en: "Emergency", es: "Emergencia"))
+                Spacer()
+                Text(EagleLocalization.text(en: "Cancel", es: "Cancelar"))
+            }
+            .font(.system(size: width * 0.042))
+            .padding(.horizontal, width * 0.14)
+            .position(x: width / 2, y: height * 0.908)
+            .accessibilityHidden(true)
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+    }
+}
+
+/// A style's animation, over its still picture. It is not seen until it has something to show.
 private struct EaglePasscodeHTMLPreview: UIViewRepresentable {
     let html: String
 
@@ -491,6 +208,8 @@ private struct EaglePasscodeHTMLPreview: UIViewRepresentable {
         web.scrollView.bounces = false
         web.allowsLinkPreview = false
         web.isUserInteractionEnabled = false
+        web.alpha = 0
+        web.navigationDelegate = context.coordinator
         return web
     }
 
@@ -502,7 +221,12 @@ private struct EaglePasscodeHTMLPreview: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, WKNavigationDelegate {
         var loadedHTML: String?
+
+        func webView(_ web: WKWebView, didFinish navigation: WKNavigation?) {
+            // It has loaded, but its first frame is still on its way to the screen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak web] in web?.alpha = 1 }
+        }
     }
 }

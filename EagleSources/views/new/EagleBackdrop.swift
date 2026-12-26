@@ -1,9 +1,32 @@
 import SwiftUI
 import UIKit
 
+/// How the backdrop passes from its top colour to the content's. Everything drawn over it that has to know
+/// where it is light and where it is dark asks here.
+nonisolated enum EagleBackdropFade {
+    /// The top colour holds down to here, about where a navigation bar ends.
+    static let start = 0.118
+    static let end = 0.7
+
+    /// How much of the content's colour there is at a height of the screen (0 = top, 1 = bottom). It leaves the
+    /// top colour gently and lands even more gently, so that neither end shows as an edge.
+    static func amount(at y: Double) -> Double {
+        let u = 1 - pow(1 - min(max((y - start) / (end - start), 0), 1), 1.7)
+        return u * u * (3 - 2 * u)
+    }
+
+    /// How far what is written over the backdrop has turned to the colour that reads on the top (0 or 1 nearly
+    /// everywhere). It turns decisively around the middle of the fade instead of following it step by step, so it
+    /// is grey on a grey of the same shade only for a moment.
+    static func turn(at y: Double) -> Double {
+        let k = min(max((0.6 - amount(at: y)) / 0.2, 0), 1)
+        return k * k * (3 - 2 * k)
+    }
+}
+
 /// Eagle's app background: the welcome screen's studio white fading into black, inverted with the
-/// appearance so the content always sits on its own colour. The fade is the welcome's last frame
-/// (measured), so the welcome dissolves onto it without the background changing:
+/// appearance so the content always sits on its own colour. The fade is long (`EagleBackdropFade`), and the
+/// welcome dissolves onto it:
 /// - dark appearance: white at the top, black where the content is;
 /// - light appearance: black at the top, white where the content is.
 /// It can be switched off from Settings (`storageKey`), which brings back the plain system background.
@@ -20,6 +43,9 @@ struct EagleBackdrop: View {
     static var toggleBounds: CGRect = .zero
     /// How long the gradient takes to open or close from the switch.
     static let toggleDuration = 0.6
+
+    /// How far down a screen with a taller bar puts it. The numbers still begin at the top of the screen.
+    var lowered: CGFloat = 0
 
     @AppStorage(EagleBackdrop.storageKey) private var enabled = true
     @Environment(\.colorScheme) private var colorScheme
@@ -40,6 +66,8 @@ struct EagleBackdrop: View {
             Color(uiColor: .systemGroupedBackground)
             gradient
                 .modifier(EagleBackdropReveal(progress: reveal, origin: Self.toggleOrigin))
+            // Hidden in Eagle's name.
+            EagleNumbersBackdrop(lightOnTop: enabled ? colorScheme == .dark : nil, raised: lowered)
         }
         .background(EagleStatusBarProbe(style: statusBarStyle, active: statusBarActive && tabIsCurrent))
         .animation(.easeInOut(duration: 0.45), value: colorScheme)
@@ -68,14 +96,12 @@ struct EagleBackdrop: View {
         let dark = colorScheme == .dark
         let top = dark ? Self.studio : Color.black
         let bottom = dark ? Color.black : Self.studio
-        // The top colour holds behind the header, then eases into the content colour exactly where the
-        // welcome's fade does (smoothstep stops, so the transition has no visible bands).
+        // The top colour holds behind the header, then eases into the content colour.
         var stops: [Gradient.Stop] = [.init(color: top, location: 0)]
-        let start = 0.118, end = 0.388, count = 24
+        let start = EagleBackdropFade.start, end = EagleBackdropFade.end, count = 48
         for i in 0...count {
-            let u = Double(i) / Double(count)
-            let eased = u * u * (3 - 2 * u)
-            stops.append(.init(color: mix(top, bottom, eased, dark: dark), location: start + (end - start) * u))
+            let y = start + (end - start) * Double(i) / Double(count)
+            stops.append(.init(color: mix(top, bottom, EagleBackdropFade.amount(at: y), dark: dark), location: y))
         }
         stops.append(.init(color: bottom, location: 1))
         return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
@@ -225,6 +251,27 @@ enum EagleStatusBar {
         return probes.allObjects.first {
             $0.window === window && $0.isDescendant(of: view) && isFrontmost($0) && $0.style != nil
         }?.style
+    }
+
+    /// Whether the screen in front, sheets included, is dark at its top, where a notification comes out: the
+    /// inverse of its appearance if it has Eagle's backdrop, and otherwise simply its appearance.
+    static func topIsDark(in window: UIWindow?) -> Bool {
+        guard let window, var front = window.rootViewController else { return true }
+        while let next = front.presentedViewController, !next.isBeingDismissed,
+              !(next is UIAlertController), reachesTop(next, of: window) { front = next }
+        let backdrop = front.viewIfLoaded.flatMap { view in
+            probes.allObjects.first {
+                $0.window === window && $0.isDescendant(of: view) && isFrontmost($0) && $0.style != nil
+            }?.style
+        }
+        if let backdrop { return backdrop == .lightContent }
+        return front.traitCollection.userInterfaceStyle != .light
+    }
+
+    /// Not a sheet that only covers the lower part of the screen.
+    private static func reachesTop(_ controller: UIViewController, of window: UIWindow) -> Bool {
+        guard let view = controller.viewIfLoaded, view.window === window else { return false }
+        return view.convert(view.bounds, to: window).minY < window.safeAreaInsets.top + 60
     }
 
     /// A non-key notification window must mirror its app window, not its own default appearance.

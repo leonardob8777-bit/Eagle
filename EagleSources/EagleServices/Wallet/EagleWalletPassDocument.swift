@@ -16,6 +16,11 @@ nonisolated struct EagleWalletPassDocument {
         fields["primaryAccountSuffix"] as? String
     }
 
+    var name: String? {
+        let name = (fields["organizationName"] ?? fields["description"]) as? String
+        return name.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     func settingSuffix(_ input: String) -> (data: Data, trimmed: String)? {
         var changed = fields
         let trimmed = input.trimmingCharacters(in: .whitespaces)

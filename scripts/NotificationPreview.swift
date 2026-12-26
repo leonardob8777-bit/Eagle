@@ -87,10 +87,17 @@ struct PreviewScreen: View {
         center.result(true, title: "Third", message: "Applied")
         try? await Task.sleep(nanoseconds: 500_000_000)
         assert(center.current?.title == "Third", "stale dismiss removed replacement")
+        center.dismiss()
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        center.result(true, title: "Third", message: "Late")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        assert(center.current?.message == "Late" && center.visible, "a result during another one's exit was lost")
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let overlay = scene.windows.first(where: { String(describing: type(of: $0)).contains("EagleNoticeWindow") }) else {
             fatalError("notification window missing")
         }
+        let light = ProcessInfo.processInfo.arguments.contains("--light")
+        assert(center.current?.lightCard == !light, "the card has the colour of the screen under it")
         assert(!overlay.isKeyWindow, "notification stole key-window focus")
         assert(overlay.hitTest(CGPoint(x: 5, y: overlay.bounds.height - 100), with: nil) == nil,
                "notification blocks controls outside card")
@@ -104,6 +111,7 @@ struct PreviewScreen: View {
         assert(center.current == nil && !center.visible, "background notification retained")
         assert(!scene.windows.contains(where: { String(describing: type(of: $0)).contains("EagleNoticeWindow") && !$0.isHidden }),
                "background overlay remained visible")
+        await verifySheets(in: scene, light: light)
         center.result(true, title: "Expires", message: "Auto dismiss")
         try? await Task.sleep(nanoseconds: 7_500_000_000)
         print("Expiry: \(center.current?.title ?? "nil"), visible: \(center.visible)")
@@ -116,62 +124,74 @@ struct PreviewScreen: View {
         center.hold()
     }
 
-    private func verifyGeometry() {
-        let l = EagleNotificationLayout(width: 402, insetTop: 62)
-        assert(l.cardRect == CGRect(x: 16, y: 85, width: 370, height: 74))
-        // Independently evaluated from the TypeScript reference equations.
-        let samples: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (0.35, 0, 189.87778617264144, 47.185512895325175, 22.244427654717146, 40.82911420934965, 20.76911986496389),
-            (0.7, 0.2, 146.05433388485477, 65.38401227206606, 109.89133223029044, 63.01665545586788, 25.113823845652377),
-            (1, 1, 16, 85, 370, 74, 0)
-        ]
-        for (d, e, x, y, w, h, n) in samples {
-            let g = EagleNotificationGeometry(drop: d, expand: e, layout: l)
-            for (actual, expected) in zip([g.rect.minX, g.rect.minY, g.rect.width, g.rect.height, g.neck.width], [x,y,w,h,n]) {
-                assert(abs(actual - expected) < 0.000001, "reference geometry diverged")
-            }
+    /// The card goes by the sheet in front, if it reaches the top, and not by the app under it.
+    @MainActor
+    private func verifySheets(in scene: UIWindowScene, light: Bool) async {
+        guard let window = scene.windows.first(where: \.isKeyWindow), let root = window.rootViewController else {
+            fatalError("app window missing")
         }
-        for width: CGFloat in [320, 375, 393, 402, 430, 440, 1024] {
-            for inset: CGFloat in [0, 20, 44, 59, 62] {
-                let layout = EagleNotificationLayout(width: width, insetTop: inset)
-                for step in 0...105 {
-                    let p = CGFloat(step) / 100
-                    let g = EagleNotificationGeometry(drop: p, expand: p, layout: layout)
-                    assert(g.rect.minX.isFinite && g.rect.minY.isFinite && g.radius.isFinite)
-                    assert(g.rect.width >= 0 && g.rect.width <= width - 20)
-                    assert(g.radius >= 0 && g.radius <= min(g.rect.width, g.rect.height) / 2)
+        assert(EagleStatusBar.topIsDark(in: window) == !light)
+        for low in [false, true] {
+            let sheet = UIViewController()
+            sheet.overrideUserInterfaceStyle = light ? .dark : .light
+            if low { sheet.sheetPresentationController?.detents = [.medium()] }
+            root.present(sheet, animated: false)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            assert(EagleStatusBar.topIsDark(in: window) == (low ? !light : light), "the card ignores the sheet in front")
+            sheet.dismiss(animated: false)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        assert(EagleStatusBar.topIsDark(in: window) == !light)
+    }
+
+    private func verifyGeometry() {
+        for width: CGFloat in [292, 347, 365, 374, 396] {
+            for height: CGFloat in [70, 88, 132, 240] {
+                let rect = CGRect(x: 14, y: 6, width: width, height: height)
+                assert(EagleNoticeRift(run: 0, open: 0).path(in: rect).isEmpty, "something shows before the crack runs")
+                for step in 0...100 {
+                    let part = CGFloat(step) / 100
+                    let crack = EagleNoticeRift(run: part, open: 0).path(in: rect).boundingRect
+                    if !crack.isNull {
+                        assert(crack.height < 20, "the crack is already a card")
+                        assert(abs(crack.midX - rect.midX) < 0.01, "the crack does not start in the middle")
+                    }
+                    let opening = EagleNoticeRift(run: 1, open: part * 1.05).path(in: rect).boundingRect
+                    assert(opening.minX.isFinite && opening.minY.isFinite && opening.maxY.isFinite)
+                    assert(opening.width <= width + 0.01, "wider than the card")
+                    assert(opening.minY >= rect.minY - 10 && opening.maxY <= rect.maxY + 10, "it opens too far")
+                }
+                let card = EagleNoticeRift(run: 1, open: 1).path(in: rect)
+                let bounds = card.boundingRect
+                assert(abs(bounds.minY - rect.minY) < 0.01 && abs(bounds.maxY - rect.maxY) < 0.01)
+                assert(abs(bounds.width - width) < 0.01)
+                let round = Path(roundedRect: rect, cornerRadius: EagleNoticeRift.corner, style: .circular)
+                // Not on the edge's own line, where a point is neither in nor out.
+                for x in stride(from: rect.minX + 0.5, to: rect.maxX, by: 1) {
+                    for y in stride(from: rect.minY + 0.5, to: rect.maxY, by: 1) {
+                        let inner = CGPoint(x: x, y: y)
+                        let near = round.strokedPath(StrokeStyle(lineWidth: 0.6)).contains(inner)
+                        assert(near || card.contains(inner) == round.contains(inner), "the open card is not rounded")
+                    }
                 }
             }
         }
-        print("PASS: TypeScript geometry parity and 3,710 width/inset/spring samples")
+        print("PASS: the crack starts empty, stays thin until it opens and ends as the rounded card")
         fflush(stdout)
     }
 }
 
+/// `--phase=` 0 to 0.4, the crack runs; to 1, it opens.
 struct FrozenMorphScreen: View {
     let phase: CGFloat
     var body: some View {
-        GeometryReader { geometry in
-            let l = EagleNotificationLayout(width: geometry.size.width,
-                                             insetTop: geometry.safeAreaInsets.top)
-            ZStack(alignment: .topLeading) {
-                Color(red: 0.76, green: 0.82, blue: 0.90).ignoresSafeArea()
-                Text("Eagle · original morph geometry").padding(.top, 260).padding(.horizontal)
-                EagleNotificationMorph(layout: l, drop: phase,
-                    expand: max(0, (phase - 0.4) / 0.6),
-                    reveal: max(0, (phase - 0.6) / 0.4), tint: phase, dragY: 0) {
-                    HStack {
-                        Circle().fill(.gray.opacity(0.2)).frame(width: 46, height: 46)
-                        VStack(alignment: .leading) {
-                            Text("Island Gallery").foregroundStyle(.blue).bold()
-                            Text("Tema aplicado correctamente").font(.caption).foregroundStyle(.gray)
-                        }
-                        Spacer()
-                        Image(systemName: "checkmark").foregroundStyle(.blue)
-                    }.padding(.horizontal, 16).frame(width: l.cardWidth, height: 74)
-                }
-                .offset(y: -geometry.safeAreaInsets.top)
-            }
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            EagleNoticeRift(run: min(phase / 0.4, 1), open: max(0, (phase - 0.4) / 0.6))
+                .fill(.white)
+                .frame(height: 70)
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
         }
     }
 }

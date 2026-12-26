@@ -757,6 +757,7 @@ typealias CompletePasscodeStyleEngine = RecoveryEngine
     let title: String
     let message: String
     let components: [CompleteStyleComponentResult]
+    var failed = false
 }
 @MainActor final class FixturePasscodeReservation {
     func release() { Fixture.gateReleases += 1 }

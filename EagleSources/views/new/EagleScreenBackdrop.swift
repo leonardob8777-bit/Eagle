@@ -31,6 +31,24 @@ extension View {
     }
 }
 
+extension EagleBackdrop {
+    /// How far below the navigation bar an inner screen's content starts.
+    static let contentInset: CGFloat = 26
+}
+
+extension View {
+    /// For an inner screen where nothing scrolls up to its top: the band that dissolves it there is not
+    /// needed and would cut in a straight line whatever is near the navigation bar. Appearance only.
+    func eagleTopVeilHidden(_ hidden: Bool) -> some View {
+        preference(key: EagleTopVeilHiddenKey.self, value: hidden)
+    }
+}
+
+private struct EagleTopVeilHiddenKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 private struct EagleStatusBarVeilModifier: ViewModifier {
     @AppStorage(EagleBackdrop.storageKey) private var enabled = true
     @Environment(\.colorScheme) private var colorScheme
@@ -54,7 +72,10 @@ private struct EagleStatusBarVeilModifier: ViewModifier {
                     )
                     .frame(height: 22)
                 }
-                .ignoresSafeArea(edges: .top)
+                .overlay(alignment: .top) {
+                    EagleNumbersTop(light: enabled == (colorScheme == .dark), solid: top, fade: 22)
+                }
+                .ignoresSafeArea(edges: [.top, .horizontal])
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -79,6 +100,8 @@ private struct EagleRootNavigationBarModifier: ViewModifier {
 
 private struct EagleScreenBackdropModifier: ViewModifier {
     @AppStorage(EagleBackdrop.storageKey) private var enabled = true
+    @ObservedObject private var numbers = EagleNumbers.shared
+    @State private var screen = UUID()
     @Environment(\.colorScheme) private var colorScheme
     /// The navigation bar's bottom edge and the screen's height, measured below.
     @State private var header: CGFloat = 0
@@ -90,9 +113,7 @@ private struct EagleScreenBackdropModifier: ViewModifier {
 
     /// The content starts just below the navigation bar, with no empty band, and that is where it
     /// comes back to after being pulled down.
-    private static let inset: CGFloat = 26
-
-    private var contentInset: CGFloat { enabled ? Self.inset : 0 }
+    private var contentInset: CGFloat { enabled ? EagleBackdrop.contentInset : 0 }
 
     func body(content: Content) -> some View {
         content
@@ -107,8 +128,8 @@ private struct EagleScreenBackdropModifier: ViewModifier {
             // Under that band the backdrop is still the top colour (its fade starts at the bar's edge),
             // so it looks exactly like masking the content, but the scrolling list no longer has to be
             // redrawn off screen on every frame.
-            .overlay(alignment: .top) {
-                if enabled {
+            .overlayPreferenceValue(EagleTopVeilHiddenKey.self, alignment: .top) { hidden in
+                if enabled, !hidden {
                     GeometryReader { proxy in
                         VStack(spacing: 0) {
                             topColor.frame(height: proxy.safeAreaInsets.top)
@@ -122,7 +143,10 @@ private struct EagleScreenBackdropModifier: ViewModifier {
                             )
                             .frame(height: contentInset)
                         }
-                        .ignoresSafeArea(edges: .top)
+                        .overlay(alignment: .top) {
+                            EagleNumbersTop(light: colorScheme == .dark, solid: proxy.safeAreaInsets.top, fade: contentInset)
+                        }
+                        .ignoresSafeArea(edges: [.top, .horizontal])
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -136,7 +160,7 @@ private struct EagleScreenBackdropModifier: ViewModifier {
                     // right where the bar ends instead of being cut by it.
                     ZStack(alignment: .top) {
                         if enabled { topColor }
-                        EagleBackdrop()
+                        EagleBackdrop(lowered: enabled ? backdropShift : 0)
                             .offset(y: enabled ? backdropShift : 0)
                     }
                     // One layer: while the screen slides in or out, the backdrop's base colour no
@@ -148,6 +172,8 @@ private struct EagleScreenBackdropModifier: ViewModifier {
                         .onChange(of: proxy.safeAreaInsets.top) { _ in measure(proxy) }
                 }
             }
+            .clearOfEagleNumbers(stays: true, barArea)
+            .environment(\.eagleNumbersScreen, screen)
             .background(EagleNavigationBarClipProbe(active: enabled, style: navigationBarStyle))
             .modifier(EagleTopScrollEdgeEffectHidden(hidden: enabled))
             // The bar is painted in the backdrop's own top colour (the backdrop holds that colour down
@@ -167,15 +193,30 @@ private struct EagleScreenBackdropModifier: ViewModifier {
 
     /// The bar's colour for this pass: the top colour, nudged by a tenth of a level on odd passes.
     private var barColor: Color {
+        // The numbers go on behind the bar, over the same colour.
+        if numbers.showing { return topColor.opacity(0.01) }
         guard barPass % 2 == 1 else { return topColor }
         let level = colorScheme == .dark ? 244.9 / 255 : 0.1 / 255
         return colorScheme == .dark ? Color(red: level, green: level, blue: 242.9 / 255) : Color(red: level, green: level, blue: level)
     }
 
+    /// Where the title is, for the hidden numbers to go around it, in this screen or sheet. Before iOS 26 the
+    /// buttons beside it have no glass of their own either.
+    private func barArea(_ proxy: GeometryProxy) -> CGRect {
+        let screen = proxy.frame(in: .global), insets = proxy.safeAreaInsets
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        // In a sheet the bar is at its top; in a full screen, under the time.
+        let edge = screen.minY - insets.top, start = edge > 1 ? edge : (window?.safeAreaInsets.top ?? 0)
+        let row = CGRect(x: screen.minX, y: start, width: screen.width, height: min(screen.minY - start, 56))
+        guard row.height > 30 else { return .zero }
+        if #available(iOS 26.0, *) { return row.insetBy(dx: row.width * 0.2, dy: 8) }
+        return row
+    }
+
     /// How far the backdrop moves down so its fade starts under a taller navigation bar.
     private var backdropShift: CGFloat {
         guard screenHeight > 0 else { return 0 }
-        return max(0, header - screenHeight * 0.118)
+        return max(0, header - screenHeight * EagleBackdropFade.start)
     }
 
     private func measure(_ proxy: GeometryProxy) {
@@ -341,19 +382,31 @@ final class EagleNavigationBarStyleSentinel: UIView {
 
 extension View {
     /// The fixed bottom bar of an inner screen (Apply, Restore, Prepare), in reach of the thumb, that
-    /// stays put while the screen scrolls. It sits on the backdrop's own bottom colour and the content
-    /// above dissolves into it over a soft fade, so there is no grey band and no straight line where
-    /// the content ends. Appearance only.
+    /// stays put while the screen scrolls. The backdrop goes on behind it and so does the content, more
+    /// and more out of focus, so there is no band of any colour and no line where the bar begins.
+    /// Appearance only.
     func eagleActionBar() -> some View {
         modifier(EagleActionBarModifier())
+    }
+
+    /// For words in that bar that are not on a button, such as the progress: a card of their own, so that
+    /// they read whatever scrolls behind them. Appearance only.
+    func eagleActionBarCard() -> some View {
+        padding(14)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
     }
 }
 
 private struct EagleActionBarModifier: ViewModifier {
     @AppStorage(EagleBackdrop.storageKey) private var enabled = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.eagleActionBarFade) private var contentFade
 
-    /// Height of the fade above the bar, where the content dissolves.
+    /// With Reduce Transparency on, how far above the bar the content starts to fade.
     private let fade: CGFloat = 30
 
     /// The backdrop's colour at the bottom of the screen: black in dark appearance, studio white in light.
@@ -364,27 +417,41 @@ private struct EagleActionBarModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .clearOfEagleNumbers()
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
             .frame(maxWidth: .infinity)
+            // A finger beside a button is not for what is behind the bar.
+            .contentShape(Rectangle())
             .background(alignment: .top) {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        stops: (0...10).map { i in
-                            let u = Double(i) / 10
-                            return .init(color: base.opacity(u * u * (3 - 2 * u)), location: u)
-                        },
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: fade)
-                    base
+                Group {
+                    if reduceTransparency {
+                        solid.padding(.top, -fade)
+                    } else if contentFade > 0 {
+                        EagleEdgeBlur(edge: .bottom, fade: contentFade + 30).padding(.top, -contentFade)
+                    }
                 }
-                .padding(.top, -fade)
-                .ignoresSafeArea(edges: .bottom)
+                // Beside the camera too, in landscape: it would end there in a straight line.
+                .ignoresSafeArea(edges: [.bottom, .horizontal])
                 .allowsHitTesting(false)
             }
+    }
+
+    /// With Reduce Transparency on, the backdrop's own colour, faded in at the top.
+    private var solid: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                stops: (0...10).map { i in
+                    let u = Double(i) / 10
+                    return .init(color: base.opacity(u * u * (3 - 2 * u)), location: u)
+                },
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: fade)
+            base
+        }
     }
 }
 
@@ -486,18 +553,13 @@ private struct EagleBackdropTextModifier: ViewModifier {
             let screenHeight = max(UIScreen.main.bounds.height, 1)
             let shift = shift
             content.visualEffect { effect, proxy in
-                // `EagleBackdrop`'s fade runs from 11.8 % to 38.8 % of the screen (smoothstep).
                 let y = (proxy.frame(in: .global).midY - shift) / screenHeight
-                let u = min(1, max(0, (y - 0.118) / (0.388 - 0.118)))
-                let topness = 1 - u * u * (3 - 2 * u)
-                // Flips decisively around the middle of the fade instead of following it step by step,
-                // so the text is never grey on a grey of the same shade for more than a moment.
-                let k = min(1, max(0, (topness - 0.3) / 0.4))
-                let flip = k * k * (3 - 2 * k)
+                let flip = EagleBackdropFade.turn(at: y)
                 return effect.brightness(dark ? -flip : flip)
             }
+            .clearOfEagleNumbers()
         } else {
-            content
+            content.clearOfEagleNumbers()
         }
     }
 }

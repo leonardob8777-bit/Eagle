@@ -25,6 +25,8 @@ for name, source in [("Island", island), ("Dock", dock)]:
     assert "!Task.isCancelled" in custom[prepared:stale_guard], f"{name}: canceled preparation may apply"
     assert run.index("guard operationGate.begin()") < run.index("await "), f"{name}: native work began before gate"
     assert "defer { operationGate.end() }" in run, f"{name}: gate is not released"
+    call = custom[run_call:custom.index("} catch {", run_call)].lower()
+    assert "intensity: 0" in call and "intensity: 0." not in call, f"{name}: the user's own media gets a shadow"
 
 fixture = """import Foundation
 

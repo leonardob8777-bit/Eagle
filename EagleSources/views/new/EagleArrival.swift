@@ -59,22 +59,32 @@ private struct EagleArrivalModifier: ViewModifier {
 extension View {
     /// An SF Symbol gives one small bounce just after its screen lands on opening Eagle. Not on tab
     /// changes: there the icons must simply be there. iOS 17 and later; otherwise nothing changes.
-    func eagleArrivalBounce(delay: Double = 0.42) -> some View {
-        modifier(EagleArrivalBounceModifier(delay: delay))
+    /// `drawing` gives the same bounce to Eagle's own icons, which are not symbols.
+    func eagleArrivalBounce(delay: Double = 0.42, drawing: Bool = false) -> some View {
+        modifier(EagleArrivalBounceModifier(delay: delay, drawing: drawing))
     }
 }
 
 private struct EagleArrivalBounceModifier: ViewModifier {
     let delay: Double
+    let drawing: Bool
 
     @ObservedObject private var arrival = EagleArrival.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.eagleTabIsCurrent) private var tabIsCurrent
     @State private var bounces = 0
+    @State private var isRaised = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
+        if drawing {
+            content
+                .scaleEffect(isRaised ? 1.09 : 1)
+                .animation(.spring(response: isRaised ? 0.2 : 0.36, dampingFraction: isRaised ? 0.8 : 0.5), value: isRaised)
+                .onChange(of: arrival.arrived) { arrived in
+                    if arrived && tabIsCurrent { bounce() }
+                }
+        } else if #available(iOS 17.0, *) {
             content
                 .symbolEffect(.bounce, value: bounces)
                 .onChange(of: arrival.arrived) { arrived in
@@ -87,6 +97,10 @@ private struct EagleArrivalBounceModifier: ViewModifier {
 
     private func bounce() {
         guard !reduceMotion else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { bounces += 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            bounces += 1
+            isRaised = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.13) { isRaised = false }
     }
 }

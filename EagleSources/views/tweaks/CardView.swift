@@ -46,13 +46,20 @@ struct CardView: View {
     @State private var currentcardnum = ""
     @State private var pendingnumcard: carditem?
     @State private var pendingrestorecard: carditem?
-    @State private var gallerySession: GallerySession?
     @State private var themeAwaitingCard: EagleWalletTheme?
     @State private var showCardChooser = false
     @State private var activeThemeIDs: Set<String> = []
+    /// What the menu was asked to do, while the person says to which card.
+    @State private var errandAwaitingCard: CardErrand?
+    @State private var showErrandChooser = false
+    @State private var showsCardSkin = false
+    /// Downloaded by the person from CardSkin, until its site has closed.
+    @State private var cardSkinPicture: Data?
+    /// The same one, while Wallet is still being read.
+    @State private var pictureAwaitingCard: Data?
     @State private var hotd0gArtwork: [String: Data] = [:]
     @State private var hotd0gEndings: [String: String] = [:]
-    @State private var hotd0gArtworkBackups: Set<String> = []
+    @State private var hotd0gNames: [String: String] = [:]
     @State private var hotd0gDocumentBackups: Set<String> = []
     @State private var promptforrespring = false
     @State private var artworkProbeRequestID = UUID()
@@ -64,10 +71,18 @@ struct CardView: View {
 
     private typealias carditem = EagleWalletCard
 
-    private struct GallerySession: Identifiable {
-        let id = UUID()
-        let card: carditem?
-        let initialThemeID: String?
+    /// What the menu does to one of the person's own cards.
+    private enum CardErrand {
+        case replace(replaceoption)
+        case put(Data)
+        case editEnding
+        case restore
+
+        /// Nothing else is asked before it: the card is, even when there is only one.
+        var changesAtOnce: Bool {
+            if case .put = self { return true }
+            return false
+        }
     }
 
     private enum PendingArtworkAction {
@@ -76,234 +91,27 @@ struct CardView: View {
         case applyImage(carditem, Data)
     }
 
-    private struct cardrow: View {
-        let card: carditem
-        let ending: String?
-        let canMutate: Bool
-        let onreplace: (carditem, replaceoption) -> Void
-        let onrestore: (carditem) -> Void
-        let oneditnum: (carditem) -> Void
-        let ongallery: (carditem) -> Void
-        let previewimg: (carditem) -> UIImage?
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 16) {
-                EagleCardArtPreview(image: previewimg(card))
-
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet"))
-                            .font(.headline)
-                        Text(ending.map { "•••• \($0)" }
-                            ?? EagleLocalization.text(en: "No ending shown", es: "Sin terminación visible"))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .eagleBackdropText()
-
-                    Spacer(minLength: 8)
-
-                    Menu {
-                        Button {
-                            oneditnum(card)
-                        } label: {
-                            Label(EagleLocalization.text(en: "Edit card ending", es: "Editar terminación"), systemImage: "number")
-                        }
-
-                        Button(role: .destructive) {
-                            onrestore(card)
-                        } label: {
-                            Label(EagleLocalization.text(en: "Restore saved card design", es: "Restaurar diseño guardado de la tarjeta"), systemImage: "arrow.uturn.backward")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 44, height: 44)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
-                            .overlay { Circle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
-                    }
-                    .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
-                    .disabled(!canMutate)
-                }
-                .padding(.horizontal, 4)
-
-                Button {
-                    ongallery(card)
-                } label: {
-                    Label(EagleLocalization.text(en: "Explore card themes", es: "Explorar temas de tarjeta"),
-                          systemImage: "square.grid.2x2")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                }
-                .buttonStyle(CardSecondaryButtonStyle())
-
-                Menu {
-                    Button {
-                        onreplace(card, .photos)
-                    } label: {
-                        Label(EagleLocalization.text(en: "Choose from Photos", es: "Elegir de Fotos"), systemImage: "photo.on.rectangle")
-                    }
-
-                    Button {
-                        onreplace(card, .files)
-                    } label: {
-                        Label(EagleLocalization.text(en: "Choose from Files", es: "Elegir de Archivos"), systemImage: "folder")
-                    }
-                } label: {
-                    Text(EagleLocalization.text(en: "Change design", es: "Cambiar diseño"))
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                }
-                .buttonStyle(CardProminentButtonStyle())
-                .disabled(!canMutate)
-            }
-        }
-    }
-
-    // Use a paired dynamic fill and foreground so the light button always has
-    // dark text, including when the app's accent itself resolves to white.
-    private struct CardProminentButtonStyle: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .foregroundStyle(EagleVisualTheme.actionText)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(EagleVisualTheme.actionFill)
-                        .opacity(configuration.isPressed ? 0.85 : 1)
-                )
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
-        }
-    }
-
-    // Acción secundaria: relleno translúcido neutro y misma escala al presionar.
-    private struct CardSecondaryButtonStyle: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .foregroundStyle(.primary)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                        .opacity(configuration.isPressed ? 0.7 : 1)
-                )
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
-        }
-    }
-    
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
-                CardThemeShowcase(
-                    activeThemeIDs: activeThemeIDs,
-                    onSelect: { theme in
-                        gallerySession = GallerySession(card: nil, initialThemeID: theme.id)
-                    },
-                    onSeeAll: {
-                        gallerySession = GallerySession(card: nil, initialThemeID: nil)
-                    }
-                )
-
-                if !access.canMutate {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(access.providerIdentifier == "darksword"
-                             ? EagleLocalization.text(
-                                en: "Preview any theme now. Applying one to a Wallet card needs Prepare first.",
-                                es: "Puedes ver cualquier tema ahora. Para aplicarlo a una tarjeta de Wallet, primero hace falta Prepare."
-                             ) : EagleLocalization.text(
-                                en: "Preview themes now. Set up file access in Compatibility; Card will verify the exact Wallet files before Apply.",
-                                es: "Previsualiza los temas. Configura el acceso a archivos en Compatibilidad; Card verificará los archivos exactos de Wallet antes de Aplicar."
-                             ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .eagleBackdropText()
-                        if access.providerIdentifier == "darksword" {
-                            EagleAccessView(compact: true)
-                        }
-                    }
-                }
-
-                if access.canDiscover && working {
-                    HStack(spacing: 12) {
-                        EagleMarkSpinner(size: 20, color: .secondary)
-                        Text(EagleLocalization.text(en: "Looking for cards…", es: "Buscando tarjetas…"))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 120)
-                    .eagleHeaderCard()
-                } else if access.canDiscover && cards.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: cardScanStatus == .unreadable ? "lock.slash" : "creditcard")
-                            .font(.system(size: 30, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text(emptyCardTitle)
-                            .font(.headline)
-                        Text(emptyCardDetail)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button(EagleLocalization.text(en: "Search again", es: "Buscar de nuevo")) {
-                            refresh()
-                        }
-                        .buttonStyle(EagleSecondaryButtonStyle())
-                        .padding(.top, 6)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .eagleHeaderCard()
-                } else if access.admitsDiscovery(cardsProviderIdentity) {
-                    ForEach(cards) { card in
-                        cardrow(
-                            card: card,
-                            ending: readcardnum(for: card).flatMap { $0.isEmpty ? nil : $0 },
-                            canMutate: access.canMutate,
-                            onreplace: { card, option in
-                                beginArtworkProbe(for: card, action: .chooseImage(card, option))
-                            },
-                            onrestore: { card in
-                                guard access.canMutate else { return }
-                                pendingrestorecard = card
-                                restoreimg(card: card)
-                            },
-                            oneditnum: { card in
-                                guard access.canMutate else { return }
-                                pendingnumcard = card
-                                currentcardnum = readcardnum(for: card) ?? ""
-                                cardnuminput = currentcardnum
-                                shownumbereditor = true
-                            },
-                            ongallery: { card in
-                                beginArtworkProbe(for: card)
-                                gallerySession = GallerySession(card: card, initialThemeID: nil)
-                            },
-                            previewimg: previewimg
-                        )
-                    }
-                }
-
-                // Credit for the original idea, kept small at the end.
-                Link(destination: URL(string: "https://github.com/drkm9743")!) {
-                    Text(EagleLocalization.text(en: "Original idea by drkm9743", es: "Idea original de drkm9743"))
-                        .font(.caption.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                }
-                .eagleBackdropText()
-                .opacity(0.6)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 32)
-        }
+        CardThemeGalleryView(
+            activeThemeIDs: activeThemeIDs,
+            isCheckingCard: artworkProbeChecking || working && (themeAwaitingCard != nil || pictureAwaitingCard != nil),
+            onApply: { theme in
+                pictureAwaitingCard = nil
+                themeAwaitingCard = theme
+                presentPendingThemeIfReady()
+            },
+            onCardSkin: { showsCardSkin = true }
+        )
+        .overlay(alignment: .bottom) { cardChooser }
         .eagleScreenBackdrop()
         .navigationTitle(EagleLocalization.text(en: "Card", es: "Tarjeta"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { ownCardMenu }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     refresh()
+                    Task { await EagleCardThemeStore.shared.refresh(force: true) }
                 } label: {
                     if working {
                         EagleMarkSpinner(size: 18)
@@ -311,8 +119,8 @@ struct CardView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .disabled(working || !access.canDiscover)
-                .accessibilityLabel(EagleLocalization.text(en: "Search for cards", es: "Buscar tarjetas"))
+                .disabled(working)
+                .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
             }
         }
         .alert(EagleLocalization.text(en: "Card", es: "Tarjeta"), isPresented: Binding(
@@ -364,75 +172,13 @@ struct CardView: View {
         .sheet(isPresented: $showdocpicker) {
             CardImageDocumentPicker(requestID: imageRequestID ?? UUID(), selection: $pickedImage)
         }
-        .sheet(item: $gallerySession, onDismiss: {
-            presentPendingThemeIfReady()
-        }) { session in
-            if let card = session.card {
-                CardThemeGalleryView(
-                    currentImage: previewimg(for: card),
-                    activeThemeID: themeSelection.activeThemeID(
-                        for: card,
-                        currentArtwork: access.providerIdentifier == "hotd0g-card"
-                            ? hotd0gArtwork[card.imgpath]
-                            : fileAccess.readCompletePreferLocal(
-                                path: card.imgpath, maximumSize: 16 * 1024 * 1024
-                              )
-                    ),
-                    hasOriginalBackup: access.providerIdentifier == "hotd0g-card"
-                        ? hotd0gArtworkBackups.contains(card.imgpath)
-                        : backupService.backupExists(path: access.backupPath(for: card.imgpath)),
-                    hasSelectedCard: true,
-                    selectedCardApplyReady: artworkApplyReady(for: card),
-                    selectedCardApplyChecking: artworkProbeChecking,
-                    initialThemeID: session.initialThemeID,
-                    onApply: { theme in applyTheme(theme, to: card) },
-                    onCheckSelectedCard: { beginArtworkProbe(for: card) },
-                    onRestoreOriginal: { restoreimg(card: card) }
-                )
-            } else {
-                CardThemeGalleryView(
-                    currentImage: cards.count == 1 ? previewimg(for: cards[0]) : nil,
-                    activeThemeID: themeSelection.activeThemeID(forOnlyCardIn: cards) { card in
-                        access.providerIdentifier == "hotd0g-card"
-                            ? hotd0gArtwork[card.imgpath]
-                            : fileAccess.readCompletePreferLocal(
-                                path: card.imgpath, maximumSize: 16 * 1024 * 1024
-                              )
-                    },
-                    hasOriginalBackup: false,
-                    hasSelectedCard: false,
-                    selectedCardApplyReady: false,
-                    selectedCardApplyChecking: false,
-                    initialThemeID: session.initialThemeID,
-                    // Wait for this sheet to finish closing before applying or
-                    // presenting the card chooser.
-                    onApply: { theme in themeAwaitingCard = theme },
-                    onCheckSelectedCard: {},
-                    onRestoreOriginal: {}
-                )
-            }
-        }
-        .confirmationDialog(
-            EagleLocalization.text(en: "Choose a card", es: "Elige una tarjeta"),
-            isPresented: $showCardChooser,
-            titleVisibility: .visible
-        ) {
-            ForEach(Array(cards.enumerated()), id: \.element.id) { entry in
-                let card = entry.element
-                let description = readcardnum(for: card).flatMap { $0.isEmpty ? nil : "•••• \($0)" }
-                    ?? EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet")
-                Button("\(entry.offset + 1). \(description)") {
-                    if let theme = themeAwaitingCard {
-                        beginArtworkProbe(for: card, action: .applyTheme(theme, card))
-                    }
-                    themeAwaitingCard = nil
-                }
-            }
-            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
-                themeAwaitingCard = nil
-            }
-        } message: {
-            Text(EagleLocalization.text(en: "Which card should use this theme?", es: "¿Qué tarjeta usará este tema?"))
+        .fullScreenCover(isPresented: $showsCardSkin, onDismiss: {
+            // Once it is out of the way, there is room to ask which card.
+            pictureAwaitingCard = cardSkinPicture
+            cardSkinPicture = nil
+            putPictureIfReady()
+        }) {
+            EagleCardSkinView { cardSkinPicture = $0 }
         }
         .onChange(of: pickedImage?.id) { _ in
             guard let received = pickedImage else { return }
@@ -519,8 +265,125 @@ struct CardView: View {
                 pendingrestorecard = nil
                 themeAwaitingCard = nil
                 showCardChooser = false
+                errandAwaitingCard = nil
+                showErrandChooser = false
                 shownumbereditor = false
+                putPictureIfReady()
             }
+        }
+    }
+
+    // MARK: - The person's own cards, only ever named
+
+    /// Where the list of cards comes out of: over the main button, so that the theme is still seen meanwhile.
+    private var cardChooser: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .padding(.bottom, 74)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .confirmationDialog(
+                EagleLocalization.text(en: "Choose a card", es: "Elige una tarjeta"),
+                isPresented: $showCardChooser,
+                titleVisibility: .visible
+            ) {
+                cardNames { card in
+                    if let theme = themeAwaitingCard {
+                        beginArtworkProbe(for: card, action: .applyTheme(theme, card))
+                    }
+                    themeAwaitingCard = nil
+                }
+                Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+                    themeAwaitingCard = nil
+                }
+            } message: {
+                Text(EagleLocalization.text(en: "Which card should use this theme?", es: "¿Qué tarjeta usará este tema?"))
+            }
+            .confirmationDialog(
+                EagleLocalization.text(en: "Choose a card", es: "Elige una tarjeta"),
+                isPresented: $showErrandChooser,
+                titleVisibility: .visible
+            ) {
+                cardNames { card in
+                    if let errand = errandAwaitingCard { run(errand, on: card) }
+                    errandAwaitingCard = nil
+                }
+                Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {
+                    errandAwaitingCard = nil
+                }
+            }
+    }
+
+    private func cardNames(choose: @escaping (carditem) -> Void) -> some View {
+        ForEach(Array(cards.enumerated()), id: \.element.id) { entry in
+            let card = entry.element
+            let description = readcardnum(for: card).flatMap { $0.isEmpty ? nil : "•••• \($0)" }
+                ?? cardName(for: card)
+                ?? EagleLocalization.text(en: "Wallet card", es: "Tarjeta de Wallet")
+            Button("\(entry.offset + 1). \(description)") { choose(card) }
+        }
+    }
+
+    /// Whatever else can be done to a card of the person's own, without showing it.
+    private var ownCardMenu: some View {
+        Menu {
+            Group {
+                Button { begin(.replace(.photos)) } label: {
+                    Label(EagleLocalization.text(en: "Choose from Photos", es: "Elegir de Fotos"), systemImage: "photo.on.rectangle")
+                }
+                Button { begin(.replace(.files)) } label: {
+                    Label(EagleLocalization.text(en: "Choose from Files", es: "Elegir de Archivos"), systemImage: "folder")
+                }
+                Button { begin(.editEnding) } label: {
+                    Label(EagleLocalization.text(en: "Edit card ending", es: "Editar terminación"), systemImage: "number")
+                }
+                Button(role: .destructive) { begin(.restore) } label: {
+                    Label(
+                        EagleLocalization.text(en: "Restore saved card design", es: "Restaurar diseño guardado de la tarjeta"),
+                        systemImage: "arrow.uturn.backward"
+                    )
+                }
+            }
+            .disabled(!access.canMutate || working || artworkProbeChecking)
+            Divider()
+            Link(
+                EagleLocalization.text(en: "Original idea by drkm9743", es: "Idea original de drkm9743"),
+                destination: URL(string: "https://github.com/drkm9743")!
+            )
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel(EagleLocalization.text(en: "More options", es: "Más opciones"))
+    }
+
+    /// With one card there is nothing to choose.
+    private func begin(_ errand: CardErrand) {
+        guard access.canMutate, !working else { return }
+        if cards.isEmpty {
+            status = noCardMessage
+        } else if cards.count == 1, !errand.changesAtOnce {
+            run(errand, on: cards[0])
+        } else {
+            errandAwaitingCard = errand
+            showErrandChooser = true
+        }
+    }
+
+    private func run(_ errand: CardErrand, on card: carditem) {
+        guard access.canMutate else { return }
+        switch errand {
+        case .replace(let option):
+            beginArtworkProbe(for: card, action: .chooseImage(card, option))
+        case .put(let data):
+            beginArtworkProbe(for: card, action: .applyImage(card, data))
+        case .editEnding:
+            pendingnumcard = card
+            currentcardnum = readcardnum(for: card) ?? ""
+            cardnuminput = currentcardnum
+            shownumbereditor = true
+        case .restore:
+            pendingrestorecard = card
+            restoreimg(card: card)
         }
     }
 
@@ -535,7 +398,7 @@ struct CardView: View {
         activeThemeIDs = []
         hotd0gArtwork = [:]
         hotd0gEndings = [:]
-        hotd0gArtworkBackups = []
+        hotd0gNames = [:]
         hotd0gDocumentBackups = []
         working = false
         imageRequestID = nil
@@ -545,6 +408,8 @@ struct CardView: View {
         pendingrestorecard = nil
         themeAwaitingCard = nil
         showCardChooser = false
+        errandAwaitingCard = nil
+        showErrandChooser = false
         shownumbereditor = false
     }
 
@@ -666,7 +531,7 @@ struct CardView: View {
             let result = scanCards()
             var artwork: [String: Data] = [:]
             var endings: [String: String] = [:]
-            var artworkBackups: Set<String> = []
+            var names: [String: String] = [:]
             var documentBackups: Set<String> = []
             if useHotd0g {
                 var totalArtworkBytes = 0
@@ -691,14 +556,9 @@ struct CardView: View {
                         path: document, maximumSize: 512 * 1024
                        ) {
                         totalDocumentBytes += data.count
-                        if let ending = EagleWalletPassDocument(data: data)?.suffix {
-                            endings[card.dirpath] = ending
-                        }
-                    }
-                    if EagleHotd0gWalletCardProvider.hasPossibleBackup(
-                        for: card.imgpath, files: files
-                    ) {
-                        artworkBackups.insert(card.imgpath)
+                        let pass = EagleWalletPassDocument(data: data)
+                        endings[card.dirpath] = pass?.suffix
+                        names[card.dirpath] = pass?.name
                     }
                     if EagleHotd0gWalletCardProvider.hasPossibleBackup(
                         for: document, files: files
@@ -719,7 +579,7 @@ struct CardView: View {
                 self.cards = result.cards
                 self.hotd0gArtwork = artwork
                 self.hotd0gEndings = endings
-                self.hotd0gArtworkBackups = artworkBackups
+                self.hotd0gNames = names
                 self.hotd0gDocumentBackups = documentBackups
                 self.cardsProviderIdentity = providerIdentity
                 self.cardScanStatus = result.status
@@ -727,6 +587,8 @@ struct CardView: View {
                 self.updateActiveThemes()
                 if self.themeAwaitingCard != nil, !self.showCardChooser {
                     self.presentPendingThemeIfReady()
+                } else {
+                    self.putPictureIfReady()
                 }
             }
         }
@@ -760,26 +622,40 @@ struct CardView: View {
         switch cards.count {
         case 0:
             themeAwaitingCard = nil
-            status = EagleLocalization.text(
-                en: "No compatible Wallet card was found. No card was changed.",
-                es: "No se encontró una tarjeta de Wallet compatible. No se cambió ninguna tarjeta."
-            )
+            status = noCardMessage
         case 1:
             themeAwaitingCard = nil
             beginArtworkProbe(for: cards[0], action: .applyTheme(theme, cards[0]))
         default:
             themeAwaitingCard = theme
-            // The chooser opens from sheet onDismiss, after the gallery is gone.
+            // The chooser opens from presentPendingThemeIfReady.
         }
     }
 
     private func presentPendingThemeIfReady() {
         guard let theme = themeAwaitingCard, !working else { return }
-        if access.canMutate && cards.count > 1 {
+        // With one card it is asked too: tapping a theme never changes Wallet by itself.
+        if access.canMutate && !cards.isEmpty {
             showCardChooser = true
         } else {
             applyThemeToChosenCard(theme)
         }
+    }
+
+    /// The downloaded card. If Wallet is being read, it waits for it instead of getting lost.
+    private func putPictureIfReady() {
+        guard let picture = pictureAwaitingCard else { return }
+        guard access.canMutate else {
+            pictureAwaitingCard = nil
+            status = EagleLocalization.text(
+                en: "Card access changed. Search for cards again before applying.",
+                es: "Cambió el acceso a la tarjeta. Busca tarjetas de nuevo antes de aplicar."
+            )
+            return
+        }
+        guard !working else { return }
+        pictureAwaitingCard = nil
+        begin(.put(picture))
     }
 
     private func updateActiveThemes() {
@@ -796,6 +672,9 @@ struct CardView: View {
             )
         })
     }
+
+    /// Why there is no card to choose.
+    private var noCardMessage: String { "\(emptyCardTitle)\n\n\(emptyCardDetail)" }
 
     private var emptyCardTitle: String {
         switch cardScanStatus {
@@ -826,41 +705,6 @@ struct CardView: View {
                 es: "Eagle no encontró una carpeta de tarjetas compatible en esta estructura de Wallet. No se cambió ninguna tarjeta."
             )
         }
-    }
-
-    private func previewimg(for card: carditem) -> UIImage? {
-        if access.providerIdentifier == "hotd0g-card" {
-            guard let data = hotd0gArtwork[card.imgpath],
-                  let image = EagleWalletCardArtworkDecoder.decode(data, maximumDimension: 640) else {
-                return nil
-            }
-            return UIImage(cgImage: image)
-        }
-        let lower = card.bgfilename.lowercased()
-        if lower.hasSuffix(".pdf") {
-            // PDFKit otherwise opens and parses an unbounded Wallet file on the
-            // main actor. Use the same complete, capped read as Card writes.
-            if let data = fileAccess.readCompletePreferLocal(
-                path: card.imgpath, maximumSize: 16 * 1024 * 1024
-            ), let doc = PDFDocument(data: data),
-               let page = doc.page(at: 0) {
-                return page.thumbnail(of: CGSize(width: 640, height: 400), for: .cropBox)
-            }
-            return nil
-        } else if let image = EagleWalletCardArtworkDecoder.previewFile(
-            URL(fileURLWithPath: card.imgpath)
-        ) {
-            return UIImage(cgImage: image)
-        }
-
-        if let data = fileAccess.readVFS(path: card.imgpath, maximumSize: 8 * 1024 * 1024) {
-            if let image = EagleWalletCardArtworkDecoder.decode(
-                data, maximumDimension: 640
-            ) {
-                return UIImage(cgImage: image)
-            }
-        }
-        return nil
     }
 
     private func applyreplace(card: carditem, imgdata: Data, themeID: String? = nil) {
@@ -1079,6 +923,12 @@ struct CardView: View {
             write: { fileAccess.writePreferLocal(path: path, data: $0) },
             read: { fileAccess.readCompletePreferLocal(path: path, maximumSize: 512 * 1024) }
         )
+    }
+
+    /// Its name in Wallet, to tell apart the cards without an ending.
+    private func cardName(for card: carditem) -> String? {
+        if access.providerIdentifier == "hotd0g-card" { return hotd0gNames[card.dirpath] }
+        return readpassjson(for: card).flatMap { EagleWalletPassDocument(data: $0)?.name }
     }
 
     private func readcardnum(for card: carditem) -> String? {

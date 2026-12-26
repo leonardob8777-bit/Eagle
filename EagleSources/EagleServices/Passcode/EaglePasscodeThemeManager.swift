@@ -455,8 +455,8 @@ final class EaglePasscodeThemeManager: ObservableObject {
     private func uncertainStylesOriginal() -> NSError {
         NSError(domain: "PasscodeTheme", code: 11, userInfo: [
             NSLocalizedDescriptionKey: EagleLocalization.text(
-                en: "Eagle cannot verify a new Passcode backup while Styles or Guardian recovery is active or uncertain. Review that recovery before applying a direct Passcode theme.",
-                es: "Eagle no puede verificar una nueva copia del código mientras la recuperación de Estilos o Guardian esté activa o sea incierta. Revísala antes de aplicar un tema directo del código."
+                en: "Eagle cannot verify a new Passcode backup while an earlier style or Guardian recovery is active or uncertain. If Settings shows Restore saved appearance, use it before applying a Passcode theme.",
+                es: "Eagle no puede verificar una nueva copia del código mientras un estilo anterior o una recuperación de Guardian esté activa o sea incierta. Si en Ajustes aparece Restaurar apariencia guardada, úsala antes de aplicar un tema del código."
             )
         ])
     }

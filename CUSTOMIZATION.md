@@ -27,7 +27,7 @@ together when updating the public catalogs.
 - Icon Studio (beta)
 - Six-app Dock experiments
 - Island Aura (experimental native route plus compact fallback)
-- Eagle System: Guardian, Scenes and safe sharing
+- Eagle System: what is on the Island and the Dock, and Guardian
 
 ## Adding a feature
 

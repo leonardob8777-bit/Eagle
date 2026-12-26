@@ -46,6 +46,18 @@ expected = expected.replace(
     "            // can still update its result or remove its build files.\n"
     "            await MainActor.run { self.isWorking = false }\n", 1
 )
+# Whoever shows the result knows when only Wallpapers did not open, which is not an error of the wallpaper.
+for old, new in (
+    ("    @Published private(set) var didInstall = false\n",
+     "    @Published private(set) var didInstall = false\n"
+     "    /// The wallpaper was added, but Wallpapers did not open: nothing failed with the wallpaper itself.\n"
+     "    private(set) var pickerFailed = false\n"),
+    ("        didInstall = false\n        resultMessage = nil\n",
+     "        didInstall = false\n        pickerFailed = false\n        resultMessage = nil\n"),
+    ("PosterBoard launch success=\\(opened)\")\n", "PosterBoard launch success=\\(opened)\")\n        pickerFailed = !opened\n"),
+):
+    assert expected.count(old) == 1, old
+    expected = expected.replace(old, new, 1)
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
 view = (repo / view_path).read_text()
 assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1

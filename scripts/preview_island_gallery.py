@@ -31,7 +31,7 @@ model += "\n" + (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGall
 model += "\n" + (repo / app_source_path("EagleCore/IslandGallery/EagleIslandGallerySelection.swift")).read_text()
 model += "\n" + "\n".join((repo / app_source_path(f"EagleCore/IslandGallery/EagleIslandGallery{name}.swift")).read_text()
                             for name in ("Collection", "Recovery", "LoadFlow", "ActionFlow"))
-load_guard = '        if !forceRefresh, loadedURL == url, case .loaded = state {'
+load_guard = '        if !forceRefresh, loadedURL == url, loadedProfile == profile {'
 assert loader.count(load_guard) == 1, "The preview fixture must replace exactly one loader entry"
 loader = loader.replace(load_guard, '''
         let file = Bundle.main.bundleURL.appendingPathComponent("previews/" + url.lastPathComponent)
@@ -40,7 +40,7 @@ loader = loader.replace(load_guard, '''
             state = .loaded(data, Self.mimeType(for: url, response: nil), UUID())
             return
         }
-        if !forceRefresh, loadedURL == url, case .loaded = state {''')
+        if !forceRefresh, loadedURL == url, loadedProfile == profile {''')
 media = "\n".join((
     loader,
     (repo / app_source_path("EagleAdapters/EagleRemoteMediaPreview.swift")).read_text(),
@@ -64,10 +64,14 @@ language = (repo / app_source_path("EagleCore/Localization/EagleLocalization.swi
 visuals = "\n".join((repo / app_source_path(path)).read_text() for path in (
     "views/new/EagleArrival.swift",
     "views/new/EagleBackdrop.swift",
+    "views/new/EagleNumbers.swift",
     "views/new/EagleScreenBackdrop.swift",
     "views/new/EaglePressableStyle.swift",
     "views/new/EagleTouchPoint.swift",
     "views/new/EagleSymbolMotion.swift",
+    "views/new/EagleOptionIcons.swift",
+    "views/new/EagleMarkSpinner.swift",
+    "views/new/EagleLaunchSplash.swift",
     "EagleAdapters/Appearance/EagleVisualTheme.swift",
     "EagleAdapters/Appearance/EagleApplyButtonStyle.swift",
 ))
@@ -127,13 +131,6 @@ struct EagleRainbowSpinner: View {
 extension View {
     func eagleNotice<Item: Identifiable>(item: Binding<Item?>, title: String,
         message: @escaping (Item) -> String) -> some View { self }
-}
-@MainActor final class EagleSceneManager: ObservableObject {
-    static let shared = EagleSceneManager()
-    struct Notice: Identifiable { let id = UUID(); let message: String }
-    @Published var notice: Notice?
-    @Published var isApplying = false
-    var progress: Double = 0
 }
 struct EagleBlockingProgress: View {
     let title: String

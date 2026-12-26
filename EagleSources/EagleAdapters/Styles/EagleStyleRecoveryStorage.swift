@@ -182,8 +182,8 @@ nonisolated final class EagleStyleRecoveryStorage: @unchecked Sendable {
         _ failure: EagleStyleRecoveryReadError
     ) -> EagleStyleRecoveryReadError {
         let instruction = EagleLocalization.text(
-            en: "Open Guardian and tap Retry after reviewing your saved recovery files.",
-            es: "Abre Guardian y pulsa Reintentar después de revisar los archivos de recuperación guardados."
+            en: "Open Guardian in Eagle System and tap Retry after reviewing your saved recovery files.",
+            es: "Abre Guardian en Eagle System y pulsa Reintentar después de revisar los archivos de recuperación guardados."
         )
         return EagleStyleRecoveryReadError(underlying: NSError(
             domain: "EagleStyleRecovery", code: 4,

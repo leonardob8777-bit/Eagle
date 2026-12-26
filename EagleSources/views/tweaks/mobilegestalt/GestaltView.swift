@@ -732,6 +732,7 @@ struct GestaltView: View {
 
                 if result.ok {
                     nuggetValues[key] = enabled
+                    if key == "SBSuppressDynamicIslandCompletely" { EagleHiddenIsland.save(enabled) }
                 } else {
                     Alertinator.shared.alert(
                         title: "Failed to Apply Tweak",
@@ -786,6 +787,7 @@ struct GestaltView: View {
                 result = access.setVerifiedIslandSuppression(
                     path: path, enabled: false
                 )
+                if result.ok { EagleHiddenIsland.save(false) }
             } else {
                 result = access.setPreference(
                     path: path,

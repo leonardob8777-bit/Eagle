@@ -30,10 +30,11 @@ struct EagleAuraStudioApplyButton {
                     ),
                 systemImage: accessReady() ? "sparkles" : "lock.shield.fill"
             )
+            .labelStyle(.titleOnly)
             .font(.headline)
             .foregroundStyle(foreground())
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(height: 50)
             .background(
                 background(),
                 in: RoundedRectangle(cornerRadius: 15, style: .continuous)

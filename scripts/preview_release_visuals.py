@@ -25,6 +25,11 @@ VISUAL_SOURCES = (
     "views/new/EagleScrollDepth.swift",
     "views/new/EagleNewBadge.swift",
     "views/new/EagleBackdrop.swift",
+    "views/new/EagleNumbers.swift",
+    "views/new/EagleAuraStudioVisuals.swift",
+    "views/new/EagleOptionIcons.swift",
+    "views/new/EagleMarkSpinner.swift",
+    "views/new/EagleLaunchSplash.swift",
 )
 
 
@@ -47,10 +52,7 @@ def preview_source(repo):
     home = read("views/new/EagleHomeView.swift")
     cards = declaration(home, "VStack(alignment: .leading, spacing: 20)")
     # This tool previews the Aura card and the complete grouped tools section.
-    # Styles artwork uses remote media and belongs to the separate gallery preview.
-    styles = "NavigationLink(destination: CompleteStylesView().onAppear"
-    assert cards.count(styles) == 1
-    cards = cards[:cards.index(styles)] + "\n}"
+    assert "CompleteStylesView" not in home
     assert cards.count("EagleHomeAuraCard(") == 1
     assert cards.count("EagleHomeToolRow(") == 8
 

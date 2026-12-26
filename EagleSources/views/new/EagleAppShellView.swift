@@ -8,7 +8,6 @@ private enum EagleAppSection: Hashable {
 
 struct EagleAppShellView: View {
     let passcodeAccess: EaglePasscodeScreenAccess
-    @ObservedObject private var sceneManager = EagleSceneManager.shared
     @State private var selectedSection = EagleAppSection.customize
     /// Observed so the tab titles and contents change language at once, like the rest of the app.
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
@@ -36,7 +35,7 @@ struct EagleAppShellView: View {
                 .environment(\.eagleTabIsCurrent, selectedSection == .access)
                 .modifier(EagleFloatingTabBarRoom(enabled: usesFloatingBar, height: keyboardShown ? 0 : floatingBarClearance))
                 .tabItem {
-                    Label(EagleLocalization.text(en: "Access", es: "Acceso"), systemImage: "lock.shield.fill")
+                    EagleTabLabel(title: EagleLocalization.text(en: "Access", es: "Acceso"), icon: .access)
                 }
                 .tag(EagleAppSection.access)
 
@@ -46,7 +45,7 @@ struct EagleAppShellView: View {
                 .environment(\.eagleTabIsCurrent, selectedSection == .customize)
                 .modifier(EagleFloatingTabBarRoom(enabled: usesFloatingBar, height: keyboardShown ? 0 : floatingBarClearance))
                 .tabItem {
-                    Label(EagleLocalization.text(en: "Customize", es: "Personalizar"), systemImage: "sparkles")
+                    EagleTabLabel(title: EagleLocalization.text(en: "Customize", es: "Personalizar"), icon: .customize)
                 }
                 .tag(EagleAppSection.customize)
         }
@@ -77,18 +76,6 @@ struct EagleAppShellView: View {
             // so when it opens they are already in place and nothing lands afterwards.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { EagleArrival.shared.arrive() }
         }
-        .eagleNotice(item: $sceneManager.notice, title: "Eagle Scenes") { $0.message }
-        .overlay {
-            if sceneManager.isApplying {
-                EagleBlockingProgress(
-                    title: EagleLocalization.text(
-                        en: "Applying Scene safely",
-                        es: "Aplicando Scene de forma segura"
-                    ),
-                    progress: sceneManager.progress
-                )
-            }
-        }
     }
 
     /// The glass capsule, low over the home indicator like the iOS 26 bar. Hidden under the keyboard.
@@ -108,12 +95,12 @@ struct EagleAppShellView: View {
                             .init(
                                 section: .access,
                                 title: EagleLocalization.text(en: "Access", es: "Acceso"),
-                                systemImage: "lock.shield.fill"
+                                icon: .access
                             ),
                             .init(
                                 section: .customize,
                                 title: EagleLocalization.text(en: "Customize", es: "Personalizar"),
-                                systemImage: "sparkles"
+                                icon: .customize
                             ),
                         ]
                     )
@@ -255,7 +242,7 @@ private struct EagleFloatingTabBar: View {
     struct Item: Identifiable {
         let section: EagleAppSection
         let title: String
-        let systemImage: String
+        let icon: EagleOptionIcon
         var id: EagleAppSection { section }
     }
 
@@ -377,8 +364,7 @@ private struct EagleFloatingTabBar: View {
             selection = item.section
         } label: {
             VStack(spacing: 2) {
-                Image(systemName: item.systemImage)
-                    .font(.system(size: 22, weight: .semibold))
+                EagleOptionIconView(icon: item.icon)
                     .frame(height: 28)
                 Text(item.title)
                     .font(.system(size: 10, weight: selected ? .semibold : .medium))
@@ -394,7 +380,7 @@ private struct EagleFloatingTabBar: View {
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(EagleFloatingTabPressStyle())
-        .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.systemImage) }
+        .accessibilityShowsLargeContentViewer { EagleTabLabel(title: item.title, icon: item.icon) }
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -414,13 +400,13 @@ enum EagleLinks {
     static let telegram = URL(string: "https://t.me/LBsignapp")!
 }
 
-/// Opens a link (Telegram) in Safari inside Eagle, tinted Telegram blue.
+/// Opens a link (Telegram) in Safari inside Eagle, its controls in black and white.
 struct TelegramSafariView: UIViewControllerRepresentable {
     let url: URL
 
     func makeUIViewController(context: Context) -> SFSafariViewController {
         let controller = SFSafariViewController(url: url)
-        controller.preferredControlTintColor = UIColor(red: 0.15, green: 0.62, blue: 0.87, alpha: 1)
+        controller.preferredControlTintColor = .label
         return controller
     }
 
@@ -428,7 +414,6 @@ struct TelegramSafariView: UIViewControllerRepresentable {
 }
 
 private struct EagleBeta10AccessView: View {
-    @ObservedObject private var sceneManager = EagleSceneManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     @State private var showingSettings = false
@@ -441,27 +426,9 @@ private struct EagleBeta10AccessView: View {
                     accessHeader
                         .eagleArrival(0)
 
-                    if sceneManager.hasPendingShortcut {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label(
-                                EagleLocalization.text(en: "Scene waiting", es: "Scene en espera"),
-                                systemImage: "bolt.shield.fill"
-                            )
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-
-                            EagleAccessView(compact: true) {
-                                sceneManager.applyPendingShortcutIfNeeded()
-                            }
-                        }
-                        .eagleArrival(1)
-                    } else {
-                        EagleAccessView(compact: false) {
-                            sceneManager.applyPendingShortcutIfNeeded()
-                        }
+                    EagleAccessView(compact: false)
                         .eagleArrival(1)
                         .eagleScrollDepth()
-                    }
 
                     EaglePrepareReportButton()
                     .eagleArrival(2)
@@ -482,7 +449,7 @@ private struct EagleBeta10AccessView: View {
                                         en: "Device support and reports",
                                         es: "Compatibilidad y reportes"
                                     ),
-                                    systemImage: "checkmark.shield.fill",
+                                    icon: .compatibility,
                                     accent: .blue
                                 )
                             }
@@ -493,10 +460,10 @@ private struct EagleBeta10AccessView: View {
                                 accessRow(
                                     title: "Eagle System",
                                     subtitle: EagleLocalization.text(
-                                        en: "Guardian and recovery",
-                                        es: "Guardian y recuperación"
+                                        en: "What is on now",
+                                        es: "Lo que tienes puesto"
                                     ),
-                                    systemImage: "shield.lefthalf.filled",
+                                    icon: .system,
                                     accent: .indigo
                                 )
                             }
@@ -545,19 +512,12 @@ private struct EagleBeta10AccessView: View {
     private func accessRow(
         title: String,
         subtitle: String,
-        systemImage: String,
+        icon: EagleOptionIcon,
         accent: Color
     ) -> some View {
         HStack(spacing: 13) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.primary)
-                .eagleArrivalBounce(delay: 0.5)
-                .frame(width: 38, height: 38)
-                .background(
-                    Color.primary.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                )
+            EagleOptionIconView(icon: icon)
+                .eagleArrivalBounce(delay: 0.5, drawing: true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -567,9 +527,7 @@ private struct EagleBeta10AccessView: View {
 
             Spacer(minLength: 4)
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            EagleEnterArrow()
         }
         .padding(14)
         .contentShape(Rectangle())
@@ -581,24 +539,14 @@ private struct EagleBeta10AccessView: View {
             showingTelegram = true
         } label: {
             HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.24, green: 0.70, blue: 0.90),
-                                    Color(red: 0.11, green: 0.52, blue: 0.79),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .offset(x: -1, y: 1)
-                }
-                .frame(width: 54, height: 54)
+                // The same black Telegram as in its button, on white.
+                EagleTelegramMark(size: 38)
+                    .frame(width: 54, height: 54)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .strokeBorder(.black.opacity(0.08), lineWidth: 1)
+                    }
 
                 Text(EagleLocalization.text(en: "Join the channel", es: "Únete al canal"))
                     .font(.title3.weight(.bold))
@@ -607,9 +555,7 @@ private struct EagleBeta10AccessView: View {
 
                 Spacer(minLength: 8)
 
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                EagleEnterArrow()
             }
             .padding(14)
             .contentShape(Rectangle())
@@ -633,9 +579,9 @@ private struct EagleBeta10AccessView: View {
 
     private var trustNote: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "checkmark.shield.fill")
+            EagleOptionGlyph(icon: .shield, side: 23, relativeTo: .title3)
                 .foregroundStyle(.primary)
-                .font(.title3)
+                .clearOfEagleNumbers()
             VStack(alignment: .leading, spacing: 3) {
                 Text(EagleLocalization.text(en: "You stay in control", es: "Tú mantienes el control"))
                     .font(.subheadline.weight(.semibold))
@@ -646,6 +592,7 @@ private struct EagleBeta10AccessView: View {
                 .font(.footnote)
                 .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
             }
+            .clearOfEagleNumbers()
             Spacer()
         }
         .padding(.top, 4)

@@ -23,8 +23,10 @@ final class EagleWallpaperGalleryStore: ObservableObject {
         isLoading = true
         errorMessage = nil
 
+        if wallpapers.isEmpty { wallpapers = EagleWallpaperGalleryTransport.live.saved() }
         do {
-            wallpapers = try await EagleWallpaperGalleryTransport.live.fetch(forceRefresh: forceRefresh)
+            let received = try await EagleWallpaperGalleryTransport.live.fetch(forceRefresh: forceRefresh)
+            if wallpapers != received { wallpapers = received }
             EagleNewItems.shared.observe(.wallpaper, ids: wallpapers.filter(\.listed).map(\.id))
         } catch {
             errorMessage = error.localizedDescription

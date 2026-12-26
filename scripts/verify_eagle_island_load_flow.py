@@ -12,18 +12,18 @@ VIEW = app_source_path("views/new/IslandGalleryPresentation.swift")
 CORE = app_source_path("EagleCore/IslandGallery/EagleIslandGalleryLoadFlow.swift")
 MARKER = "private func loadCatalog(force: Bool = false) async"
 BRIDGE = '''private func loadCatalog(force: Bool = false) async {
+        // The one of a visit that was left half way goes on: its themes are for this one.
+        while loading, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+        if liveThemes.isEmpty { liveThemes = await EagleGalleryWarmUp.savedIsland() }
         await EagleIslandGalleryLoadFlow.load(
             force: force,
             readLoading: { loading },
             writeLoading: { loading = $0 },
             hasCurrentThemes: { !liveThemes.isEmpty },
-            fetch: { try await IslandLiveMedia.loadCatalog(force: $0) },
+            fetch: { try await EagleGalleryWarmUp.loadIsland(force: $0) },
             writeThemes: { liveThemes = $0 },
             writeStatus: { catalogStatus = $0 },
-            restoreSelection: {
-                restoreSelection()
-                chooseInitialFilterForSelectedArtwork()
-            },
+            restoreSelection: { restoreSelection() },
             synchronizeSelection: { synchronizeSelection() }
         )
     }'''
@@ -73,10 +73,8 @@ def verify_sources(repo):
         (0, "hasCurrentThemes: { !liveThemes.isEmpty }", "hasCurrentThemes: { false }"),
         (0, "writeThemes: { liveThemes = $0 }", "writeThemes: { _ in }"),
         (0, "writeStatus: { catalogStatus = $0 }", "writeStatus: { _ in }"),
-        (0, "restoreSelection: {\n                restoreSelection()\n                chooseInitialFilterForSelectedArtwork()\n            },",
-         "restoreSelection: { chooseInitialFilterForSelectedArtwork() },"),
-        (0, "restoreSelection: {\n                restoreSelection()\n                chooseInitialFilterForSelectedArtwork()\n            },",
-         "restoreSelection: { restoreSelection() },"),
+        (0, "restoreSelection: { restoreSelection() },", "restoreSelection: {},"),
+        (0, "fetch: { try await EagleGalleryWarmUp.loadIsland(force: $0) },", "fetch: { try await EagleGalleryWarmUp.loadIsland(force: false) },"),
         (0, "synchronizeSelection: { synchronizeSelection() }", "synchronizeSelection: {}"),
         (0, '.task { await loadCatalog() }', '.task { await loadCatalog(force: true) }'),
         (0, 'Task { await loadCatalog(force: true) }', 'Task { await loadCatalog(force: false) }'),

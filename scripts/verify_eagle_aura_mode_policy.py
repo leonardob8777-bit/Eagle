@@ -8,11 +8,10 @@ from verify_eagle_aura_result_feedback import PUBLIC_VIEW, read_aura_view
 from verify_eagle_dock_apply_flow import declaration, replace_once, compact
 
 PUBLIC = "823ab22c60ac6289314577034085784b8fdc24a4"
-PUBLIC_SCENE_FEATURES = "lara/config/EagleFeaturePolicy.swift"
+PUBLIC_FEATURES = "lara/config/EagleFeaturePolicy.swift"
 CORE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioModePolicy.swift")
 MODE = app_source_path("EagleCore/AuraStudio/EagleAuraStudioMode.swift")
 FEATURES = app_source_path("EagleCore/Features/EagleReleaseChannelPolicy.swift")
-SCENE_FEATURES = app_source_path("config/EagleFeaturePolicy.swift")
 LOCALIZATION = app_source_path("EagleCore/Localization/EagleLocalization.swift")
 MARKERS = ["private func policyAllows(", "private func normalizedMode("]
 BRIDGES = ['''private func policyAllows(
@@ -99,14 +98,21 @@ def main():
     view = read_aura_view(repo)
     core = (repo / CORE).read_text()
     verify_texts(view, core)
-    previous = public_file(PUBLIC_SCENE_FEATURES)
+    previous = public_file(PUBLIC_FEATURES)
     scene_marker = "    /// Resolves a saved Scene Aura profile"
-    expected_scene = "import Foundation\n\nextension EagleFeaturePolicy {\n" + previous[previous.index(scene_marker):]
-    expected_scene = replace_once(expected_scene, "        case .rainbow:", "        case .eagle:\n            return target == .island && allows(.islandGlow, channel: channel)\n        case .rainbow:")
-    assert (repo / SCENE_FEATURES).read_text() == expected_scene
     current = (repo / FEATURES).read_text()
     shared = current[:current.index("\n\n    static func lostFeatures(")]
     expected = previous[:previous.index(scene_marker)].rstrip()
+    # The owner removed Styles from Eagle: these three lines, and nothing else, are gone.
+    expected = replace_once(expected, "    case completeStyles\n", "")
+    expected = replace_once(expected, ".wallpapers, .completeStyles, .islandGlow", ".wallpapers, .islandGlow")
+    expected = replace_once(expected, '        case .completeStyles: return LaraL10n.text(en: "Complete Styles", es: "Estilos completos")\n', "")
+    # The owner also removed Scenes: its feature, and its name in the Advanced channel's description.
+    expected = replace_once(expected, "    case scenes\n", "")
+    expected = replace_once(expected, "case .scenes, .auraPulse", "case .auraPulse")
+    expected = replace_once(expected, '        case .scenes: return LaraL10n.text(en: "Scenes", es: "Escenas")\n', "")
+    expected = replace_once(expected, "Adds Scenes and tested motion effects", "Adds tested motion effects")
+    expected = replace_once(expected, "Añade Escenas y efectos animados", "Añade efectos animados")
     assert shared.replace("nonisolated enum", "enum").replace("EagleLocalization", "LaraL10n") == expected
     cases = [
         (0, "isIsland: target == .island", "isIsland: true"),
@@ -149,7 +155,7 @@ def main():
             binary = Path(temporary) / ("debug" if mode == "-Onone" else "release")
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
                             "-warnings-as-errors", "-parse-as-library", mode, str(repo / MODE),
-                            str(repo / CORE), str(repo / FEATURES), str(repo / SCENE_FEATURES),
+                            str(repo / CORE), str(repo / FEATURES),
                             str(repo / LOCALIZATION), str(source), "-o", str(binary)],
                            check=True, timeout=55)
             subprocess.run([str(binary)], check=True, timeout=55)

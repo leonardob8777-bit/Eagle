@@ -17,6 +17,8 @@ def verify(root, backdrop, notice):
     assert '.onChange(of: showingLaunchSplash) { _ in EagleStatusBar.refresh() }' in root
     assert root.index('.statusBarHidden(showingStableUpdate || showingLaunchSplash)') > root.index('.zIndex(101)')
     assert 'visibleBackdrops' not in backdrop and 'backdropStyle' not in backdrop
+    # The style of the bar and whether there is one to give are asked the same way: of this screen only.
+    assert backdrop.count('$0.window === window && $0.isDescendant(of: view) && isFrontmost($0)') == 2
     for fragment in [
         'NSHashTable<EagleStatusBarProbeView>.weakObjects()',
         'NSMapTable<UIViewController, UIWindow>.weakToWeakObjects()',

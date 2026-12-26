@@ -18,6 +18,8 @@ nonisolated struct CompleteStyleRunResult: Identifiable {
     let title: String
     let message: String
     let components: [CompleteStyleComponentResult]
+    /// For what goes wrong outside the components. It only changes how the notice looks.
+    var failed = false
 
     var hasAppliedComponent: Bool {
         components.contains { $0.state == .applied }

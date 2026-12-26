@@ -682,7 +682,16 @@ def verify_sources(repo):
         method_exchangeImplementations(origMethod, fixMethod)
 '''
             current_lifecycle = once(current_lifecycle, guarded_picker, historical_picker)
-        assert current_lifecycle == declaration(reference, marker), "Logger lifecycle changed"
+        expected_lifecycle = declaration(reference, marker)
+        if "handleScenePhase" in marker:
+            # The owner removed Scenes, and with them the shortcut that waited for the app to come back.
+            expected_lifecycle = once(expected_lifecycle, """            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                if !showingStableUpdate {
+                    EagleSceneManager.shared.applyPendingShortcutIfNeeded()
+                }
+            }
+""", "")
+        assert current_lifecycle == expected_lifecycle, "Logger lifecycle changed"
     assert root.count("globallogger.capture()") == 2 and root.count("globallogger.flushToDisk()") == 1
     membership = inspect_membership(load_project(repo), repo)
     assert all(path in membership["source_paths"] for path in (OWNED_PATH, SEARCH_PATH, LOG_FILES_PATH))

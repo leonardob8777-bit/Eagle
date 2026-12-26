@@ -36,7 +36,7 @@ import Foundation
 let testSuite = "eagle-dock-operation-\(UUID().uuidString)"
 let testDefaults = UserDefaults(suiteName: testSuite)!
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
-struct EagleDockAlert { let message: String }
+struct EagleDockAlert { let message: String; var succeeded = false }
 final class UIApplication {
     static let shared = UIApplication()
     enum State { case active, background }

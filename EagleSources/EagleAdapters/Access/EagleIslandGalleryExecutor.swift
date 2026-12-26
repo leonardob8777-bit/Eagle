@@ -99,7 +99,8 @@ final class IslandGalleryExecutor {
                 )
             }
             return await run(style: .singularityLive, restoring: false,
-                             custom: package, customID: asset.id)
+                             custom: package, customID: asset.id,
+                             shadowIntensity: 0)
         } catch {
             return failure(
                 en: "The custom Island media could not be prepared. Your Island was not changed.",
