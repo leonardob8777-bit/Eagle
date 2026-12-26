@@ -276,9 +276,9 @@ struct EagleAccessView: View {
                 .eagleTouchAnchor(prepareTouch)
                 .allowsHitTesting(!finishing)
 #if EAGLE_A18_PREPARE_LAB
-                .disabled(isBusy || isKernelStageReady || labAttemptLocked || isunsupported() || isdebugged())
+                .disabled(isBusy || isKernelStageReady || labAttemptLocked || !canAttemptPrepare || isdebugged())
 #else
-                .disabled(isBusy || isunsupported() || isdebugged())
+                .disabled(isBusy || !canAttemptPrepare || isdebugged())
 #endif
                 .transition(.asymmetric(insertion: .opacity,
                                         removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .top))))
@@ -292,6 +292,30 @@ struct EagleAccessView: View {
         if mgr.rcrunning { return true }
         #endif
         return mgr.dsrunning || mgr.sbxrunning || mgr.vfsrunning || mgr.fileopinprogress
+    }
+
+    private var prepareAdmission: EaglePrepareViewAdmission {
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: devicemachine(), systemBuild: eagleSystemBuild()
+        )
+        let route = EagleAccessComposition.select(for: context)
+        return EaglePrepareViewAdmission(
+            route: route,
+            fullPrepareBackendRegistered: route.map {
+                EaglePrepareEngineRegistry.make(for: $0) != nil
+            } ?? false
+        )
+    }
+
+    private var canAttemptPrepare: Bool {
+#if EAGLE_A18_PREPARE_LAB
+        return prepareAdmission.canAttemptPrepare(
+            privateKernelStageLab: isA18KernelStageLabRuntime
+        )
+#else
+        return prepareAdmission.canAttemptPrepare(privateKernelStageLab: false)
+#endif
     }
 
 #if EAGLE_A18_PREPARE_LAB
@@ -323,7 +347,7 @@ struct EagleAccessView: View {
     }
 
     private func prepare() {
-        guard !isBusy, !isunsupported(), !isdebugged() else { return }
+        guard !isBusy, canAttemptPrepare, !isdebugged() else { return }
 #if EAGLE_A18_PREPARE_LAB
         let version = ProcessInfo.processInfo.operatingSystemVersion
         let machine = devicemachine()
@@ -364,6 +388,12 @@ struct EagleAccessView: View {
         ), nil)
 
         if mgr.dsready {
+            guard prepareAdmission.canResumeLegacyCompatibility(
+                preparedEngineIdentifier: mgr.preparedEngineIdentifier
+            ) else {
+                failUnavailableCompatibilityPipeline()
+                return
+            }
             guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
                 state = .failed(EagleLocalization.text(
                     en: "Compatibility data is busy. Try again after the current operation finishes.",
@@ -578,7 +608,21 @@ struct EagleAccessView: View {
     }
 #endif
 
+    private func failUnavailableCompatibilityPipeline() {
+        state = .failed(EagleLocalization.text(
+            en: "The selected provider has no matching compatibility pipeline in Eagle.",
+            es: "El proveedor seleccionado no tiene un flujo de compatibilidad correspondiente en Eagle."
+        ))
+    }
+
     private func resolveOffsetsAndOpenSandbox(cacheReservation existingReservation: UUID? = nil) {
+        guard prepareAdmission.canResumeLegacyCompatibility(
+            preparedEngineIdentifier: mgr.preparedEngineIdentifier
+        ) else {
+            if let existingReservation { EagleKernelCacheOperation.finish(existingReservation) }
+            failUnavailableCompatibilityPipeline()
+            return
+        }
         if mgr.hasOffsets {
             openSandbox(cacheReservation: existingReservation)
             return

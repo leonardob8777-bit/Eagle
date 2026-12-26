@@ -11,15 +11,16 @@ from verify_eagle_core_module_build import declaration
 
 root = Path(__file__).resolve().parents[1]
 source = (root / app_source_path("views/new/EagleAccessView.swift")).read_text()
-busy_start = source.index("    private var isBusy: Bool {")
-busy_end = source.index("\n#if EAGLE_A18_PREPARE_LAB", busy_start)
 prepare_start = source.index("    private func prepare() {")
 prepare_end = source.index(
     "\n#if EAGLE_A18_PREPARE_LAB\n    private func prepareA18KernelStageLab",
     prepare_start,
 )
-busy = source[busy_start:busy_end]
+busy = declaration(source, "private var isBusy: Bool")
 prepare = source[prepare_start:prepare_end]
+failure = declaration(source, "private func failUnavailableCompatibilityPipeline()")
+admission = (root / app_source_path("EagleCore/Access/EaglePrepareViewAdmission.swift")).read_text()
+routes = (root / app_source_path("EagleCore/Access/EagleAccessRoute.swift")).read_text()
 gate = declaration(
     (root / app_source_path("funcs/fetchkcache.swift")).read_text(),
     "nonisolated enum EagleKernelCacheOperation",
@@ -29,6 +30,8 @@ fixture = r'''
 import Foundation
 
 /* ACTUAL_CACHE_GATE */
+/* ACTUAL_ROUTES */
+/* ACTUAL_ADMISSION */
 
 enum State {
     case idle
@@ -45,6 +48,7 @@ final class Manager {
     var rcrunning = false
     #endif
     var dsready = false
+    var preparedEngineIdentifier: String? { dsready ? "darksword" : nil }
     var runCount = 0
     func run(completion: @escaping (Bool) -> Void) {
         guard let reservation = EagleKernelCacheOperation.tryBegin() else {
@@ -61,7 +65,6 @@ final class Manager {
 enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
 }
-func isunsupported() -> Bool { false }
 func isdebugged() -> Bool { false }
 var offsetCalls = 0
 func offsets_init() { offsetCalls += 1 }
@@ -80,13 +83,22 @@ func offsets_init() { offsetCalls += 1 }
     let mgr = Manager()
     @StateBox var state = State.idle
     @StateBox var sandboxCalls = 0
+    var prepareAdmission: EaglePrepareViewAdmission {
+        EaglePrepareViewAdmission(
+            route: EagleAccessRoute(engineID: "darksword", scope: .fullPrepare),
+            fullPrepareBackendRegistered: true
+        )
+    }
+    var canAttemptPrepare: Bool {
+        prepareAdmission.canAttemptPrepare(privateKernelStageLab: false)
+    }
     func resolveOffsetsAndOpenSandbox(cacheReservation: UUID? = nil) {
         sandboxCalls += 1
         if let cacheReservation { EagleKernelCacheOperation.finish(cacheReservation) }
     }
     func tap() { prepare() }
     func busy() -> Bool { isBusy }
-''' + busy + prepare + r'''
+''' + "\n".join([busy, prepare, failure]) + r'''
 }
 
 @main struct Checks {
@@ -145,7 +157,9 @@ func offsets_init() { offsetCalls += 1 }
 with tempfile.TemporaryDirectory(prefix="eagle-prepare-view-gate-") as folder:
     source_file = Path(folder) / "Check.swift"
     binary = Path(folder) / "check"
-    source_file.write_text(fixture.replace("/* ACTUAL_CACHE_GATE */", gate))
+    source_file.write_text(fixture.replace("/* ACTUAL_CACHE_GATE */", gate)
+                          .replace("/* ACTUAL_ROUTES */", routes)
+                          .replace("/* ACTUAL_ADMISSION */", admission))
     for flags in [[], ["-D", "DISABLE_REMOTECALL"]]:
         subprocess.run(
             ["swiftc", "-swift-version", "5", "-parse-as-library", *flags,

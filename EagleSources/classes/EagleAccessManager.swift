@@ -15,6 +15,9 @@ import WebKit
 
 final class EagleAccessManager: ObservableObject {
     private var prepareEngine: any EaglePrepareEngine = EagleDarkSwordPrepareEngine()
+    var preparedEngineIdentifier: String? {
+        dsready ? prepareEngine.identifier : nil
+    }
     private var prepareEngineGeneration = UUID()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private var sandboxTokens: any EagleSandboxTokenAccess { prepareEngine.sandboxTokens }
