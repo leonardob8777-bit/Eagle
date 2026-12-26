@@ -111,8 +111,8 @@ assert "restoredSuperview == previousParent" in rollback
 tail_marker = "    if (!geometryVerified)"
 tail = decoration[decoration.index(tail_marker):]
 signature_motion = block(tail, "    if (mode == EagleIslandAuraSignature)")
-assert "eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true)" in signature_motion
-assert "eagle_verify_signature_aura_vector(proc, verifiedLayer)" in signature_motion
+assert "eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true, &signaturePalette)" in signature_motion
+assert "eagle_verify_signature_aura_vector(proc, verifiedLayer, &signaturePalette)" in signature_motion
 assert "proc, parent, aura, oldAura, oldAuraParent, oldAuraBehindContent" in signature_motion
 assert "return false;" in signature_motion
 tail = tail.replace(signature_motion, "", 1)
@@ -141,10 +141,14 @@ for marker in (
     assert block(SOURCE, marker) == block(BASE, marker), marker
 fallback_style = block(SOURCE, "static bool eagle_style_island_fallback_view(")
 signature_border = block(fallback_style, "    if (mode == EagleIslandAuraSignature)")
-assert '"blackColor"' in signature_border and '"CGColor"' in signature_border
+assert "eagle_signature_palette_ready(proc, signaturePalette)" in signature_border
+assert "signaturePalette->colors[EagleSignatureBlack]" in signature_border
+assert '"blackColor"' not in signature_border and '"CGColor"' not in signature_border
 projected_style = fallback_style.replace(signature_border, "", 1).replace(
     "    uint64_t borderColor = cgColor;\n", "", 1,
 ).replace('proc, layer, "setBorderColor:", borderColor', 'proc, layer, "setBorderColor:", cgColor', 1)
+projected_style = re.sub(r"uint64_t \*layerOut,\s*const EagleSignatureVectorPalette \*signaturePalette\)",
+                         "uint64_t *layerOut)", projected_style, count=1)
 assert c_tokens(projected_style) == c_tokens(block(BASE, "static bool eagle_style_island_fallback_view(")), \
     "Only Eagle's black vector border may differ from legacy styling"
 for marker in (

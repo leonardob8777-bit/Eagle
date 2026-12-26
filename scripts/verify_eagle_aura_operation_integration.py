@@ -26,7 +26,9 @@ def main():
         methods += feedback.BRIDGES if owned else feedback.originals()
         methods += [completion.BRIDGE if owned else completion.original()]
         methods += recovery.BRIDGES if owned else recovery.originals()
-        methods += [failure.BRIDGE if owned else failure.original()]
+        # Preserve exact state/side-effect comparisons while projecting only
+        # the reviewed compact failure notice and complete diagnostic summary.
+        methods += [failure.BRIDGE if owned else failure.reviewed_original()]
         body = "\n".join(methods)
         if not owned:
             # The public operation fixture still describes the old Restore

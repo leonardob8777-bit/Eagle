@@ -16,13 +16,15 @@ struct Input { let retained: UInt32; let applied: UInt32; let removed: UInt32; l
     var busy = true
     var spanish = false
     var url: URL?
+    var diagnosticSummary: String?
     var notice: AuraStudioNotice?
     var phase = "initial"
     var state: String {
-        "\(flags)|\(fields.sorted { $0.key < $1.key })|\(safetyBlocked)|\(quarantined)|\(gateLocked)|\(busy)|\(url?.absoluteString ?? "nil")|\(notice?.message ?? "nil")"
+        "\(flags)|\(fields.sorted { $0.key < $1.key })|\(safetyBlocked)|\(quarantined)|\(gateLocked)|\(busy)"
     }
     func report(_ reason: String) -> URL? {
         events.append("report:\(reason)")
+        diagnosticSummary = reason
         precondition(quarantined && gateLocked && safetyBlocked)
         return reason.isEmpty ? nil : URL(string: "https://fixture.invalid/report")
     }
@@ -97,7 +99,7 @@ extension Host {
         let scripts: [[Int]] = [[], [0, 0, 0], [1, 32, 33], [0, 32, 0]]
         for retained in masks { for applied in masks { for spanish in [false, true] {
             for pid: Int32 in [0, 123, -1] { for result: Int32? in [nil, -12, Int32.min] {
-                for detail: String? in [nil, "", "Detalle\nsecond line 🦅"] { for target in ["Dynamic Island", "Dock"] {
+                for detail: String? in [nil, "", "Detalle\nsecond line 🦅", String(repeating: "Detalle 🦅 ", count: 500)] { for target in ["Dynamic Island", "Dock"] {
                     for reads in scripts {
                         let a = Context(), b = Context()
                         for c in [a, b] { c.pid = pid; c.spanish = spanish; c.overrides = reads }
@@ -109,7 +111,14 @@ extension Host {
                             PublicHost(context: a, input: input).failAfterNativeCall(reason, result: result, userDetail: detail)
                             Runtime.context = b
                             OwnedHost(context: b, input: input).failAfterNativeCall(reason, result: result, userDetail: detail)
-                            precondition(a.events == b.events && a.state == b.state, "Public/owned mismatch at \(cases):\(attempt)")
+                            let presentationPrefixes = ["report:", "write.report:", "text:", "notice:"]
+                            func unchangedEvents(_ context: Context) -> [String] {
+                                context.events.filter { event in
+                                    !presentationPrefixes.contains { event.hasPrefix($0) }
+                                }
+                            }
+                            precondition(unchangedEvents(a) == unchangedEvents(b) && a.state == b.state,
+                                         "Non-presentation behavior changed at \(cases):\(attempt)")
                             precondition(b.flagReads == 3 && b.flags == Int(retained | applied))
                             let actualReads = reads.isEmpty ? Array(repeating: Int(retained | applied), count: 3) : reads
                             if actualReads[0] & 1 == 0 { precondition(b.fields["activeModeRaw"] == 0 && b.fields["activeIslandModeRaw"] == 0) }
@@ -119,9 +128,18 @@ extension Host {
                             precondition(b.events.filter { $0 == "pid.read" }.count == (actualReads[2] == 0 ? 0 : 1))
                             precondition(b.events.firstIndex(of: "quarantine:\(reason)")! < b.events.firstIndex(of: "write.safety:true")!)
                             precondition(b.events.firstIndex(of: "write.safety:true")! < b.events.firstIndex(of: "gate.lock")!)
-                            precondition(b.events.firstIndex(of: "gate.lock")! < b.events.firstIndex(of: "report:\(reason)")!)
+                            let expectedSummary = detail.map { reason + "\n\n" + $0 } ?? reason
+                            precondition(b.diagnosticSummary == expectedSummary,
+                                         "Full failure detail was not retained in diagnostics")
+                            precondition((b.url != nil) == !expectedSummary.isEmpty)
+                            precondition(b.events.firstIndex(of: "gate.lock")! < b.events.firstIndex(of: "report:\(expectedSummary)")!)
                             precondition(b.events.filter { $0 == "target.title:reset" }.count == 2)
-                            if let detail { precondition(b.notice!.message.hasSuffix("\n\n" + detail)) }
+                            let expectedBanner = spanish
+                                ? "No se pudo verificar \(target)-reset. Diagnóstico abajo. Cierra Eagle por completo y vuelve a abrirla."
+                                : "Could not verify \(target)-reset. Diagnostics below. Fully close and reopen Eagle before another test."
+                            precondition(b.notice?.message == expectedBanner)
+                            precondition(b.notice!.message.count < 140,
+                                         "Failure banner can no longer fit its compact presentation")
                             precondition(b.events.last?.hasPrefix("notice:") == true)
                             actions += 1; events += b.events.count
                         }
@@ -130,6 +148,6 @@ extension Host {
                 }}
             }}
         }}}
-        print("PASS: \(cases) unverified-failure scenarios, \(actions) repeated actions, \(events) ordered events; public parity, lazy PID, preserved reads and fail-closed order")
+        print("PASS: \(cases) unverified-failure scenarios, \(actions) repeated actions, \(events) ordered events; unchanged state/order, compact EN/ES notices and complete diagnostic detail")
     }
 }

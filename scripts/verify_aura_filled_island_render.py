@@ -35,15 +35,20 @@ def verify_wiring():
     assert 'eagle_island_background_color(mode, fullColor, tintColor, studioBackground)' in install
     assert 'uint64_t expectedBackground = eagle_island_background_color(' in entry
     assert 'bool requiresTexture = eagle_island_uses_photo_texture(mode);' in install
-    assert '? eagle_install_signature_aura_vector(proc, auraLayer, vectorBounds, false)' in install
+    assert '? eagle_install_signature_aura_vector(proc, auraLayer, vectorBounds, false, &signaturePalette)' in install
     assert 'bool photoReady = !requiresTexture ||' in install
     assert 'fillReady = backgroundRead && eagle_remote_objects_equal(proc, background, fullColor);' in install
     assert 'photoReady && fillReady && shadowReady' in install
     assert install.index('if (!geometryVerified)') < install.index('if (mode == EagleIslandAuraSignature) {', install.index('if (!geometryVerified)')) < install.index('bool promoted')
-    assert 'attached && eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true)' in install
-    assert 'motionReady = eagle_verify_signature_aura_vector(proc, verifiedLayer);' in install
+    assert 'attached && eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true, &signaturePalette)' in install
+    assert 'motionReady = eagle_verify_signature_aura_vector(proc, verifiedLayer, &signaturePalette);' in install
     assert 'if (!motionReady)' in install and 'eagle_rollback_island_fallback_candidate(' in install
     assert 'eagle_signature_compact_frame(auraFrame)' in install
+    assert 'eagle_signature_palette_acquire(proc, &signaturePalette)' in install
+    assert install.index('eagle_signature_palette_acquire(') < install.index('eagle_critical_scope_enter(')
+    assert 'signaturePalette->colors[EagleSignatureBlack]' in block(SOURCE, 'static bool eagle_style_island_fallback_view(')
+    assert 'eagle_signature_vector_color(' not in header
+    assert 'eagle_island_ui_msg(proc, colorClass, names[index]' in header
     assert 'UIImage' not in header and 'CGImage' not in header and 'imageNamed' not in header
     assert 'NSKeyedArchiver' in header and 'requiringSecureCoding:YES' in header
     assert 'decodeTopLevelObjectOfClass:forKey:error:' in header
@@ -62,10 +67,26 @@ PREFIX = r'''
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
+#include <stdarg.h>
 
 static BOOL reducedMotion = NO, dropWrite = NO;
 static const char *missingClass = NULL, *dropSelector = NULL;
 static NSUInteger logicalMainCalls = 0;
+static BOOL fixtureUIRoute = NO;
+static NSUInteger paletteOwnersAlive = 0, paletteColorCalls = 0, paletteCGCalls = 0;
+static NSUInteger paletteRetains = 0, paletteReleases = 0;
+static void eagle_island_trace(const char *stage,const char *format,...) {(void)stage;(void)format;}
+@interface FixturePaletteColor : NSObject { CGColorRef _color; }
+- (instancetype)initWithColor:(CGColorRef)color;
+- (CGColorRef)CGColor;
+@end
+@implementation FixturePaletteColor
+- (instancetype)initWithColor:(CGColorRef)color {
+    if((self=[super init])) {_color=CGColorRetain(color);paletteOwnersAlive++;}return self;
+}
+- (CGColorRef)CGColor {return _color;}
+- (void)dealloc {paletteOwnersAlive--;CGColorRelease(_color);[super dealloc];}
+@end
 static int dropAnimation = 0; // denied or silently dropped installation
 static BOOL fixtureReduceMotion(void) { return reducedMotion; }
 static uint64_t ID(id value) { return (uint64_t)value; }
@@ -88,7 +109,10 @@ static uint64_t localArb(RemoteCall *p,const char *name,uint64_t arg) {
     if (!ready(p)) return 0;
     if (!strcmp(name,"malloc")) return (uint64_t)malloc((size_t)arg);
     if (!strcmp(name,"free")) {free((void *)(uintptr_t)arg);return 0;}
-    if (!strcmp(name,"objc_release")) {[(id)arg release];return 0;}
+    if (!strcmp(name,"objc_release")) {
+        if([(id)arg isKindOfClass:FixturePaletteColor.class])paletteReleases++;
+        [(id)arg release];return 0;
+    }
     require(NO,@"Unexpected local primitive");return 0;
 }
 #define RemoteArbCall(proc,function,...) localArb(proc,#function,__VA_ARGS__)
@@ -107,14 +131,30 @@ static bool eagle_cached_remote_responds(RemoteCall *p,uint64_t o,const char *s)
 }
 static uint64_t remote_msg(RemoteCall *p,uint64_t o,uint64_t selector,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
     if (!ready(p) || !o) return 0;
-    if (dropSelector && !strcmp(sel_getName((SEL)selector),dropSelector)) return 0;
+    const char *name=sel_getName((SEL)selector);
+    if (dropSelector && !strcmp(name,dropSelector)) return 0;
+    BOOL colorClass=(id)o==UIColor.class;
+    BOOL paletteOwner=!colorClass && [(id)o isKindOfClass:FixturePaletteColor.class];
+    BOOL namedColor=colorClass && (!strcmp(name,"darkGrayColor") || !strcmp(name,"grayColor") ||
+        !strcmp(name,"blackColor") || !strcmp(name,"whiteColor") || !strcmp(name,"lightGrayColor"));
+    if(namedColor || (paletteOwner && !strcmp(name,"CGColor")))
+        require(fixtureUIRoute,@"UIColor palette getters must use the UI route even in the local fixture");
+    if(namedColor) {
+        paletteColorCalls++;
+        UIColor *color=((id(*)(id,SEL))objc_msgSend)(UIColor.class,(SEL)selector);
+        return (uint64_t)[[[FixturePaletteColor alloc] initWithColor:color.CGColor] autorelease];
+    }
+    if(paletteOwner && !strcmp(name,"CGColor"))paletteCGCalls++;
+    if(paletteOwner && !strcmp(name,"retain"))paletteRetains++;
     return ((uint64_t(*)(id,SEL,uint64_t,uint64_t,uint64_t,uint64_t))objc_msgSend)((id)o,(SEL)selector,a,b,c,d);
 }
 static uint64_t eagle_cached_safe_remote_msg(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
     return eagle_cached_remote_responds(p,o,s) ? remote_msg(p,o,eagle_cached_sel(p,s),a,b,c,d) : 0;
 }
 static uint64_t eagle_main_msg(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
-    require(NSThread.isMainThread,@"Main UI primitive");logicalMainCalls++;return eagle_cached_safe_remote_msg(p,o,s,a,b,c,d);
+    require(NSThread.isMainThread,@"Main UI primitive");logicalMainCalls++;
+    BOOL old=fixtureUIRoute;fixtureUIRoute=YES;
+    uint64_t result=eagle_cached_safe_remote_msg(p,o,s,a,b,c,d);fixtureUIRoute=old;return result;
 }
 static uint64_t eagle_main_read(RemoteCall *p,uint64_t o,const char *s,uint64_t a,uint64_t b,uint64_t c,uint64_t d,bool *read) {
     bool okay=eagle_cached_remote_responds(p,o,s);
@@ -207,11 +247,12 @@ static void checkPath(CAShapeLayer *shape) {
     require(points==5896,@"Dense path containment cases");
 }
 static RemoteCall *fixtureProcess;
+static EagleSignatureVectorPalette fixturePalette;
 static UIView *newView(UIWindow *window) {
     UIView *view=[[[UIView alloc] initWithFrame:CGRectMake(40,100,134,44)] autorelease];
     uint64_t layer=0;
     require(eagle_style_island_fallback_view(fixtureProcess,ID(view),ID(UIColor.darkGrayColor),
-        (uint64_t)UIColor.whiteColor.CGColor,view.frame,3,38,"1","-1",EagleIslandAuraSignature,0,&layer),
+        (uint64_t)UIColor.whiteColor.CGColor,view.frame,3,38,"1","-1",EagleIslandAuraSignature,0,&layer,&fixturePalette),
         @"Exact common renderer preconfigures the vector base");
     require(layer==ID(view.layer),@"Common renderer returns the owned layer");
     [window.rootViewController.view addSubview:view];return view;
@@ -229,6 +270,11 @@ static UIView *newView(UIWindow *window) {
 }
 - (void)run {
     RemoteCall *proc=[RemoteCall new];proc.healthy=YES;fixtureProcess=proc;
+    @autoreleasepool {
+        require(eagle_signature_palette_acquire(proc,&fixturePalette),@"Palette resolved through UI route");
+    }
+    require(paletteOwnersAlive==5 && paletteRetains==5 && paletteColorCalls==5 && paletteCGCalls==5 && logicalMainCalls==15,
+        @"Palette keeps every owner alive after the creating autorelease pool drains, resolved once in 15 UI calls");
     UIView *view=newView(self.window);CGRect frame=view.frame,bounds=view.bounds;
     CGAffineTransform transform=view.transform;
     UIColor *tint=[UIColor colorWithWhite:.28 alpha:1],*black=UIColor.blackColor;
@@ -239,12 +285,12 @@ static UIView *newView(UIWindow *window) {
             (mode==1?ID(selected):(mode==3?ID(tint):ID(black))),@"Only Glow uses the selected background");
         uint64_t layer=0;
         require(eagle_style_island_fallback_view(proc,ID(view),eagle_island_background_color(1,ID(selected),ID(tint),ID(black)),
-            (uint64_t)selected.CGColor,view.frame,8,38,"1","-1",1,0,&layer),@"Exact common Glow renderer");
+            (uint64_t)selected.CGColor,view.frame,8,38,"1","-1",1,0,&layer,NULL),@"Exact common Glow renderer");
         colorPixels(view,colors[i][0],colors[i][1],colors[i][2]);
     }
     [view removeFromSuperview];view=newView(self.window);frame=view.frame;bounds=view.bounds;transform=view.transform;
     logicalMainCalls=0;
-    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,false),@"Exact native vector staging succeeds");
+    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,false,&fixturePalette),@"Exact native vector staging succeeds");
     NSUInteger staticMainCalls=logicalMainCalls;
     require(view.layer.contents==nil && view.layer.sublayers.count==1,@"One vector layer and no image contents");
     CAShapeLayer *shape=(id)eagle_signature_vector_shape(proc,ID(view.layer));
@@ -253,9 +299,9 @@ static UIView *newView(UIWindow *window) {
     require(CGColorEqualToColor(shape.strokeColor,UIColor.whiteColor.CGColor) && shape.fillColor==nil &&
         shape.lineWidth==3 && [shape.lineDashPattern isEqualToArray:@[@60,@92]],@"Static native vector stroke/pattern");
     colorPixels(view,85,85,85);
-    require(!eagle_verify_signature_aura_vector(proc,ID(view.layer)),@"Unstarted non-reduced motion is not falsely verified");
+    require(!eagle_verify_signature_aura_vector(proc,ID(view.layer),&fixturePalette),@"Unstarted non-reduced motion is not falsely verified");
     logicalMainCalls=0;
-    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,true),@"Native direct-color and dash animations installed");
+    require(eagle_install_signature_aura_vector(proc,ID(view.layer),view.bounds,true,&fixturePalette),@"Native direct-color and dash animations installed");
     NSUInteger startMainCalls=logicalMainCalls;
     CABasicAnimation *phase=(id)[shape animationForKey:@"eagle.aura.signature.phase"];
     CAKeyframeAnimation *stroke=(id)[shape animationForKey:@"eagle.aura.signature.strokeColor"];
@@ -274,7 +320,7 @@ static UIView *newView(UIWindow *window) {
     [CATransaction flush];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,160*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
         logicalMainCalls=0;
-        require(eagle_verify_signature_aura_vector(proc,ID(view.layer)),@"Native animation survives a rendering interval");
+        require(eagle_verify_signature_aura_vector(proc,ID(view.layer),&fixturePalette),@"Native animation survives a rendering interval");
         NSUInteger reverifyMainCalls=logicalMainCalls;
         require(staticMainCalls+startMainCalls+reverifyMainCalls<=14,@"Vector setup/readback uses at most 14 logical main-thread calls");
         printf("PASS: vector main-thread calls static=%lu start=%lu reverify=%lu total=%lu (no budget changes)\n",
@@ -288,40 +334,51 @@ static UIView *newView(UIWindow *window) {
             !CGColorEqualToColor(presentBody.backgroundColor,view.layer.backgroundColor),@"Real presentation colors change directly");
         for(int drop=1;drop<=2;drop++) {
             UIView *bad=newView(self.window);
-            require(eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Failure fixture staged");
+            require(eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette),@"Failure fixture staged");
             dropAnimation=drop;
-            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true),@"Denied/silently dropped motion rejected");
+            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true,&fixturePalette),@"Denied/silently dropped motion rejected");
             dropAnimation=0;[bad removeFromSuperview];
         }
         for(const char **selector=(const char *[]){"setPath:","setStrokeColor:","addSublayer:",NULL};*selector;selector++) {
             UIView *bad=newView(self.window);dropSelector=*selector;
-            BOOL staged=eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false);
-            require(!staged || !eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true),@"Dropped path/color/attachment cannot report Apply");
+            BOOL staged=eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette);
+            require(!staged || !eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,true,&fixturePalette),@"Dropped path/color/attachment cannot report Apply");
             dropSelector=NULL;[bad removeFromSuperview];
         }
         UIView *wrongBase=newView(self.window);wrongBase.layer.backgroundColor=UIColor.blackColor.CGColor;
-        require(!eagle_install_signature_aura_vector(proc,ID(wrongBase.layer),wrongBase.bounds,false),@"Incorrect common background is rejected");
+        require(!eagle_install_signature_aura_vector(proc,ID(wrongBase.layer),wrongBase.bounds,false,&fixturePalette),@"Incorrect common background is rejected");
         [wrongBase removeFromSuperview];
         for(const char **name=(const char *[]){"CAShapeLayer","NSKeyedUnarchiver",NULL};*name;name++) {
             UIView *bad=newView(self.window);missingClass=*name;
-            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Missing native classes rejected");
+            require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette),@"Missing native classes rejected");
             missingClass=NULL;[bad removeFromSuperview];
         }
         UIView *bad=newView(self.window);dropWrite=YES;
-        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Failed path transfer rejected");
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette),@"Failed path transfer rejected");
         dropWrite=NO;proc.lastCallTimedOut=YES;
-        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Timeout rejected");
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette),@"Timeout rejected");
         proc.lastCallTimedOut=NO;proc.healthy=NO;
-        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false),@"Unhealthy channel rejected");
+        require(!eagle_install_signature_aura_vector(proc,ID(bad.layer),bad.bounds,false,&fixturePalette),@"Unhealthy channel rejected");
         proc.healthy=YES;[bad removeFromSuperview];
         UIView *still=newView(self.window);reducedMotion=YES;
-        require(eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,false) &&
-            eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,true) &&
-            eagle_verify_signature_aura_vector(proc,ID(still.layer)),@"Reduce Motion verifies static vector");
+        require(eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,false,&fixturePalette) &&
+            eagle_install_signature_aura_vector(proc,ID(still.layer),still.bounds,true,&fixturePalette) &&
+            eagle_verify_signature_aura_vector(proc,ID(still.layer),&fixturePalette),@"Reduce Motion verifies static vector");
         CAShapeLayer *stillShape=(id)eagle_signature_vector_shape(proc,ID(still.layer));
         require(still.layer.animationKeys.count==0 && stillShape.animationKeys.count==0 && still.layer.contents==nil,
             @"Reduce Motion uses native static colors, no loops or images");
         reducedMotion=NO;[still removeFromSuperview];[view removeFromSuperview];
+        require(paletteColorCalls==5 && paletteCGCalls==5,@"No palette resolution repeats during stage/start/verify");
+        eagle_signature_palette_leave(&fixturePalette);
+        require(paletteOwnersAlive==0 && paletteReleases==5,@"Operation palette releases every owner exactly once");
+        EagleSignatureVectorPalette partial={.proc=proc};
+        @autoreleasepool {
+            dropSelector="blackColor";
+            require(!eagle_signature_palette_acquire(proc,&partial),@"Partial palette failure rejects drawing");
+            dropSelector=NULL;eagle_signature_palette_leave(&partial);
+        }
+        require(paletteOwnersAlive==0,@"Partial palette failure releases preceding owners");
+        puts("PASS: operation-owned UIColor palette; UI-only dispatch; autorelease-pool lifetime; no repeated resolution; complete and partial owner cleanup");
         puts("PASS: exact production native-vector header; secure path roundtrip and 5896 containment points;5 opaque Glow colors/45 body pixels; direct CGColors and dash presentation advance;2.4s timing;Reduce Motion and denied/dropped/path/class/transfer/timeout failures;134x44 preserved; no images or video");
         fflush(stdout);exit(0);
     });
@@ -341,12 +398,11 @@ def main():
     helper=SOURCE[enumStart:enumEnd]+"\n"+"\n".join(block(SOURCE,marker) for marker in (
         'static bool eagle_island_uses_photo_texture(',
         'static uint64_t eagle_island_background_color(',
-        'static bool eagle_style_island_fallback_view(',
     ))
     with tempfile.TemporaryDirectory(prefix='eagle-filled-vector-render-') as work:
         work=Path(work);app=work/'FilledIslandQA.app';app.mkdir()
         code=work/'Fixture.m'
-        code.write_text(PREFIX+'\n'+helper+'\n'+HEADER.read_text()+'\n'+MAIN)
+        code.write_text(PREFIX+'\n'+helper+'\n'+HEADER.read_text()+'\n'+block(SOURCE,'static bool eagle_style_island_fallback_view(')+'\n'+MAIN)
         (app/'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleIdentifier':'local.eagle.filled-island-qa','CFBundleExecutable':'FilledIslandQA',
             'CFBundleName':'FilledIslandQA','CFBundlePackageType':'APPL','CFBundleVersion':'2',
@@ -364,6 +420,22 @@ def main():
         if 'PASS: exact production native-vector header' not in result.stdout:
             raise RuntimeError(result.stdout+'\n'+result.stderr)
         print(result.stdout.strip())
+        original=code.read_text()
+        ui_call='eagle_island_ui_msg(proc, colorClass, names[index], 0, 0, 0, 0)'
+        assert original.count(ui_call)==1
+        code.write_text(original.replace(ui_call,'eagle_cached_safe_remote_msg(proc, colorClass, names[index], 0, 0, 0, 0)'))
+        subprocess.run(['xcrun','clang','-target','arm64-apple-ios16.0-simulator','-isysroot',sdk,
+                        '-fno-objc-arc','-fblocks',str(code),'-framework','UIKit','-framework','QuartzCore',
+                        '-framework','Foundation','-framework','CoreGraphics','-lobjc','-o',str(app/'FilledIslandQA')],
+                       check=True,timeout=60)
+        subprocess.run(['codesign','--force','--sign','-',str(app)],check=True,capture_output=True)
+        subprocess.run(['xcrun','simctl','install',args.simulator,str(app)],check=True,timeout=30)
+        rejected=subprocess.run(['xcrun','simctl','launch','--console',args.simulator,'local.eagle.filled-island-qa'],
+                                capture_output=True,text=True,timeout=50)
+        output=rejected.stdout+'\n'+rejected.stderr
+        assert 'UIColor palette getters must use the UI route' in output,output
+        assert 'PASS: exact production native-vector header' not in output,output
+        print('PASS: reverting the palette getter to scalar dispatch reproduces the rejected UI-route regression')
     print('PASS: native/fallback full-fill wiring and vector-only readback; local Simulator only, no Eagle engine or physical Apply')
 
 

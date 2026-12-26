@@ -138,7 +138,7 @@ struct AuraStudioView: View {
     @State private var operationIsRemoval = false
 
 
-    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"
+    private let auraEngineBuild = "2026.12.26-eagle-vector-ui-palette"
 
     private var islandCompatibility: EagleDynamicIslandCompatibility {
         .current

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public fail-closed Aura state/presentation parity; native effects are recorded, never executed."""
+"""Public fail-closed Aura state parity with reviewed compact feedback; no native effects."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,6 +16,19 @@ SUBSTITUTIONS = [["AuraStudioDiagnostics.log(","log(",1],["activeFlagsRaw = Int(
 def original():
     return declaration(public_file(), MARKER)
 
+def reviewed_original():
+    """Project only the reviewed compact feedback onto the integration host."""
+    source = replace_once(original(), "makeDiagnosticsReport(summary: reason)",
+        'makeDiagnosticsReport(summary: userDetail.map { reason + "\\n\\n" + $0 } ?? reason)')
+    source = replace_once(source,
+        r'"Aura Studio stopped because \(operationTarget.title) could not be verified. The other aura was not changed and no automatic respring was attempted. Share the diagnostic report, then fully close and reopen Eagle before another test."',
+        r'"Could not verify \(operationTarget.title). Diagnostics below. Fully close and reopen Eagle before another test."')
+    source = replace_once(source,
+        r'"Aura Studio se detuvo porque no pudo verificar \(operationTarget.title). No se cambió la otra aura ni se intentó un respring automático. Comparte el informe y luego cierra y abre Eagle completamente antes de otra prueba."',
+        r'"No se pudo verificar \(operationTarget.title). Diagnóstico abajo. Cierra Eagle por completo y vuelve a abrirla."')
+    source = replace_once(source, 'let detailSuffix = userDetail.map { "\\n\\n\\($0)" } ?? ""', "")
+    return replace_once(source, "baseMessage + detailSuffix", "baseMessage")
+
 def inline_unverified_failure(view):
     from verify_eagle_aura_diagnostics_report import inline_diagnostics_report
     view = inline_diagnostics_report(view)
@@ -26,6 +39,19 @@ def expected_core():
     for before, after, count in SUBSTITUTIONS:
         assert source.count(before) == count, (before, source.count(before), count)
         source = source.replace(before, after)
+    # Reviewed presentation-only delta: keep the complete failure in the
+    # diagnostic summary and reserve the compact banner for recovery actions.
+    source = replace_once(source, "recordDiagnostics(reason)",
+        'recordDiagnostics(userDetail.map { reason + "\\n\\n" + $0 } ?? reason)')
+    source = replace_once(source,
+        r'"Aura Studio stopped because \(targetTitle()) could not be verified. The other aura was not changed and no automatic respring was attempted. Share the diagnostic report, then fully close and reopen Eagle before another test."',
+        r'"Could not verify \(targetTitle()). Diagnostics below. Fully close and reopen Eagle before another test."')
+    source = replace_once(source,
+        r'"Aura Studio se detuvo porque no pudo verificar \(targetTitle()). No se cambió la otra aura ni se intentó un respring automático. Comparte el informe y luego cierra y abre Eagle completamente antes de otra prueba."',
+        r'"No se pudo verificar \(targetTitle()). Diagnóstico abajo. Cierra Eagle por completo y vuelve a abrirla."')
+    source = replace_once(source,
+        '        let detailSuffix = userDetail.map { "\\n\\n\\($0)" } ?? ""\n        showNotice(baseMessage + detailSuffix)',
+        '        showNotice(baseMessage)')
     return PREFIX + source + "\n}\n"
 
 def verify_texts(view, core):
@@ -33,7 +59,7 @@ def verify_texts(view, core):
     from verify_eagle_aura_mode import BRIDGE as MODE_BRIDGE, MARKER as MODE_MARKER
     restored = replace_once(inline_policy(view), MODE_BRIDGE, declaration(public_file(), MODE_MARKER))
     assert restored == public_file(), "Native guards/calls or unrelated screen changed"
-    assert compact(core) == compact(expected_core()), "Fail-closed state/presentation sequence changed"
+    assert compact(core) == compact(expected_core()), "Fail-closed sequence or reviewed compact failure feedback changed"
 
 def main():
     repo = Path(__file__).resolve().parents[1]
@@ -55,8 +81,9 @@ def main():
         (1, "lockGate()", ""),
         (1, "writeIslandMode(0)", ""),
         (1, "writeDockMode(0)", ""),
-        (1, "recordDiagnostics(reason)\n        resetOperationUI()", "resetOperationUI()\n        recordDiagnostics(reason)"),
-        (1, "baseMessage + detailSuffix", "baseMessage"),
+        (1, 'recordDiagnostics(userDetail.map { reason + "\\n\\n" + $0 } ?? reason)\n        resetOperationUI()', 'resetOperationUI()\n        recordDiagnostics(userDetail.map { reason + "\\n\\n" + $0 } ?? reason)'),
+        (1, 'recordDiagnostics(userDetail.map { reason + "\\n\\n" + $0 } ?? reason)', 'recordDiagnostics(reason)'),
+        (1, "showNotice(baseMessage)", "showNotice(reason)"),
     ]
     for index, before, after in cases:
         texts = [view, core]
@@ -67,7 +94,7 @@ def main():
         try: verify_texts(*texts)
         except AssertionError: continue
         raise AssertionError(f"Accepted mutation {before}")
-    print(f"PASS: entire public unverified-failure body, exact bindings and whole-screen reversal; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: preserved fail-closed bindings, reviewed compact feedback and whole-screen reversal; {len(cases)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_unverified_failure.swift").read_text()
     fields = ["activeModeRaw", "activeIslandModeRaw", "activeDockModeRaw", "activeSpringBoardPID"]
     fixture += "\nextension Host {\n"

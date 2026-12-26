@@ -55,14 +55,15 @@ struct EagleAuraStudioUnverifiedFailure {
         quarantine(reason)
         writeSafetyBlocked(true)
         lockGate()
-        recordDiagnostics(reason)
+        // Keep the complete failure in the report; the four-line notice is
+        // reserved for the outcome and the next action.
+        recordDiagnostics(userDetail.map { reason + "\n\n" + $0 } ?? reason)
         resetOperationUI()
         let baseMessage = localizedText(
-            "Aura Studio stopped because \(targetTitle()) could not be verified. The other aura was not changed and no automatic respring was attempted. Share the diagnostic report, then fully close and reopen Eagle before another test.",
-            "Aura Studio se detuvo porque no pudo verificar \(targetTitle()). No se cambió la otra aura ni se intentó un respring automático. Comparte el informe y luego cierra y abre Eagle completamente antes de otra prueba."
+            "Could not verify \(targetTitle()). Diagnostics below. Fully close and reopen Eagle before another test.",
+            "No se pudo verificar \(targetTitle()). Diagnóstico abajo. Cierra Eagle por completo y vuelve a abrirla."
         )
-        let detailSuffix = userDetail.map { "\n\n\($0)" } ?? ""
-        showNotice(baseMessage + detailSuffix)
+        showNotice(baseMessage)
     }
 }
 

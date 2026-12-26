@@ -44,10 +44,71 @@ static bool eagle_signature_vector_objects_equal(RemoteCall *proc,
         proc, first, "isEqual:", second, 0, 0, 0)) && eagle_signature_vector_ready(proc);
 }
 
-static uint64_t eagle_signature_vector_color(RemoteCall *proc, const char *name) {
-    uint64_t color = eagle_cached_safe_remote_msg(
-        proc, eagle_cached_class(proc, "UIColor"), name, 0, 0, 0, 0);
-    return color ? eagle_cached_safe_remote_msg(proc, color, "CGColor", 0, 0, 0, 0) : 0;
+// Every UIColor belongs to this bounded drawing operation. Its CGColor is
+// borrowed only while that owner remains retained. Resolve the palette once
+// through the existing UI route, before the mutation's critical reserve.
+enum {
+    EagleSignatureDarkGray, EagleSignatureGray, EagleSignatureBlack,
+    EagleSignatureWhite, EagleSignatureLightGray, EagleSignatureColorCount
+};
+typedef struct {
+    __unsafe_unretained RemoteCall *proc;
+    uint64_t owners[EagleSignatureColorCount];
+    uint64_t colors[EagleSignatureColorCount];
+    bool ready;
+} EagleSignatureVectorPalette;
+
+static void eagle_signature_palette_leave(EagleSignatureVectorPalette *palette) {
+    if (!palette) return;
+    for (size_t index = 0; index < EagleSignatureColorCount; index++) {
+        eagle_signature_vector_release(palette->proc, palette->owners[index]);
+        palette->owners[index] = 0;
+        palette->colors[index] = 0;
+    }
+    palette->ready = false;
+}
+
+static bool eagle_signature_palette_acquire(RemoteCall *proc,
+                                             EagleSignatureVectorPalette *palette) {
+    if (!palette || palette->ready || !eagle_signature_vector_ready(proc)) return false;
+    palette->proc = proc;
+    const char *names[] = {"darkGrayColor", "grayColor", "blackColor", "whiteColor", "lightGrayColor"};
+    uint64_t colorClass = eagle_cached_class(proc, "UIColor");
+    if (!colorClass) {
+        eagle_island_trace("signature.palette", "result=failed step=class");
+        return false;
+    }
+    for (size_t index = 0; index < EagleSignatureColorCount; index++) {
+        uint64_t color = eagle_island_ui_msg(proc, colorClass, names[index], 0, 0, 0, 0);
+        if (!color || !eagle_signature_vector_ready(proc)) {
+            eagle_island_trace("signature.palette", "result=failed role=%s step=color", names[index]);
+            return false;
+        }
+        uint64_t owner = eagle_island_ui_msg(proc, color, "retain", 0, 0, 0, 0);
+        if (!owner || !eagle_signature_vector_ready(proc)) {
+            eagle_island_trace("signature.palette", "result=failed role=%s step=retain", names[index]);
+            return false;
+        }
+        palette->owners[index] = owner;
+        palette->colors[index] = eagle_island_ui_msg(proc, owner, "CGColor", 0, 0, 0, 0);
+        if (!palette->colors[index] || !eagle_signature_vector_ready(proc)) {
+            eagle_island_trace("signature.palette", "result=failed role=%s step=cgcolor", names[index]);
+            return false;
+        }
+    }
+    palette->ready = true;
+    eagle_island_trace("signature.palette", "result=ready colors=5 owned=1");
+    return true;
+}
+
+static bool eagle_signature_palette_ready(RemoteCall *proc,
+                                           const EagleSignatureVectorPalette *palette) {
+    if (!palette || !palette->ready || palette->proc != proc ||
+        !eagle_signature_vector_ready(proc)) return false;
+    for (size_t index = 0; index < EagleSignatureColorCount; index++) {
+        if (!palette->owners[index] || !palette->colors[index]) return false;
+    }
+    return true;
 }
 
 // Returned shape is borrowed from the exact staging view's layer. A duplicate
@@ -174,8 +235,9 @@ static bool eagle_signature_vector_animation_is(RemoteCall *proc, uint64_t layer
         proc, calculation, eagle_cached_NSString(proc, "linear"));
 }
 
-static bool eagle_verify_signature_aura_vector(RemoteCall *proc, uint64_t baseLayer) {
-    if (!eagle_signature_vector_ready(proc) || !baseLayer) return false;
+static bool eagle_verify_signature_aura_vector(RemoteCall *proc, uint64_t baseLayer,
+                                                const EagleSignatureVectorPalette *palette) {
+    if (!eagle_signature_palette_ready(proc, palette) || !baseLayer) return false;
     uint64_t shape = eagle_signature_vector_shape(proc, baseLayer);
     if (!shape) return false;
     CGRect actualFrame = CGRectZero;
@@ -190,9 +252,9 @@ static bool eagle_verify_signature_aura_vector(RemoteCall *proc, uint64_t baseLa
     uint64_t backgroundColor = eagle_cached_safe_remote_msg(proc, baseLayer, "backgroundColor", 0, 0, 0, 0);
     uint64_t borderColor = eagle_cached_safe_remote_msg(proc, baseLayer, "borderColor", 0, 0, 0, 0);
     if (!frameReady || !eagle_cached_safe_remote_msg(proc, shape, "path", 0, 0, 0, 0) ||
-        !eagle_signature_vector_objects_equal(proc, strokeColor, eagle_signature_vector_color(proc, "whiteColor")) ||
-        !eagle_signature_vector_objects_equal(proc, backgroundColor, eagle_signature_vector_color(proc, "darkGrayColor")) ||
-        !eagle_signature_vector_objects_equal(proc, borderColor, eagle_signature_vector_color(proc, "blackColor")) ||
+        !eagle_signature_vector_objects_equal(proc, strokeColor, palette->colors[EagleSignatureWhite]) ||
+        !eagle_signature_vector_objects_equal(proc, backgroundColor, palette->colors[EagleSignatureDarkGray]) ||
+        !eagle_signature_vector_objects_equal(proc, borderColor, palette->colors[EagleSignatureBlack]) ||
         !eagle_signature_vector_number_is(proc, shape, "lineWidth", "3") ||
         !eagle_signature_vector_number_is(proc, baseLayer, "borderWidth", "3") ||
         !eagle_signature_vector_objects_equal(proc, first, eagle_remote_decimal(proc, "60")) ||
@@ -218,19 +280,20 @@ static bool eagle_verify_signature_aura_vector(RemoteCall *proc, uint64_t baseLa
 }
 
 static bool eagle_install_signature_aura_vector(RemoteCall *proc, uint64_t baseLayer,
-                                                CGRect bounds, bool startAnimation) {
-    if (!eagle_signature_vector_ready(proc) || !baseLayer ||
+                                                CGRect bounds, bool startAnimation,
+                                                const EagleSignatureVectorPalette *palette) {
+    if (!eagle_signature_palette_ready(proc, palette) || !baseLayer ||
         !isfinite(bounds.size.width) || !isfinite(bounds.size.height) ||
         fabs(bounds.size.width - 134) > 0.5 || fabs(bounds.size.height - 44) > 0.5) return false;
     uint64_t shape = 0, pattern = 0, phase = 0, stroke = 0, body = 0;
     uint64_t bodyValues = 0, strokeValues = 0;
     bool ownsShape = false, attached = false, result = false;
     @try {
-        uint64_t darkGray = eagle_signature_vector_color(proc, "darkGrayColor");
-        uint64_t gray = eagle_signature_vector_color(proc, "grayColor");
-        uint64_t black = eagle_signature_vector_color(proc, "blackColor");
-        uint64_t white = eagle_signature_vector_color(proc, "whiteColor");
-        uint64_t lightGray = eagle_signature_vector_color(proc, "lightGrayColor");
+        uint64_t darkGray = palette->colors[EagleSignatureDarkGray];
+        uint64_t gray = palette->colors[EagleSignatureGray];
+        uint64_t black = palette->colors[EagleSignatureBlack];
+        uint64_t white = palette->colors[EagleSignatureWhite];
+        uint64_t lightGray = palette->colors[EagleSignatureLightGray];
         if (!darkGray || !gray || !black || !white || !lightGray) return false;
         if (!startAnimation) {
             // A fresh staging layer is required. Replacing an existing visual
@@ -273,7 +336,7 @@ static bool eagle_install_signature_aura_vector(RemoteCall *proc, uint64_t baseL
         shape = eagle_signature_vector_shape(proc, baseLayer);
         if (!shape) return false;
         if (UIAccessibilityIsReduceMotionEnabled()) {
-            result = eagle_verify_signature_aura_vector(proc, baseLayer);
+            result = eagle_verify_signature_aura_vector(proc, baseLayer, palette);
             return result;
         }
         phase = eagle_signature_vector_new_animation(proc, "CABasicAnimation", "lineDashPhase");
@@ -300,7 +363,7 @@ static bool eagle_install_signature_aura_vector(RemoteCall *proc, uint64_t baseL
             stroke, eagle_cached_NSString(proc, kEagleSignatureStrokeKey), 0, 0);
         bool bodyAdded = strokeAdded && eagle_main_send(proc, baseLayer, "addAnimation:forKey:",
             body, eagle_cached_NSString(proc, kEagleSignatureBodyKey), 0, 0);
-        result = bodyAdded && eagle_verify_signature_aura_vector(proc, baseLayer);
+        result = bodyAdded && eagle_verify_signature_aura_vector(proc, baseLayer, palette);
         return result;
     } @finally {
         // On an installation failure the root transaction removes its own

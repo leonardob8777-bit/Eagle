@@ -236,6 +236,11 @@ def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
     source = (repo / VIEW).read_text()
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
+    # Reviewed diagnostics identity only: the renderer/control-flow comparison
+    # still uses its frozen public label below.
+    source = replace_once(source,
+        '    private let auraEngineBuild = "2026.12.26-eagle-vector-ui-palette"',
+        '    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"')
     source = project_single_screen_layout(repo, source)
     # Reviewed preview lifecycle state only. No operation/access wiring is
     # projected away; the neon verifier exercises visibility/Reduce Motion.
