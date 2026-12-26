@@ -111,8 +111,7 @@ assert "restoredSuperview == previousParent" in rollback
 tail_marker = "    if (!geometryVerified)"
 tail = decoration[decoration.index(tail_marker):]
 signature_motion = block(tail, "    if (mode == EagleIslandAuraSignature)")
-assert "eagle_install_signature_aura_vector(proc, verifiedLayer, vectorBounds, true, &signaturePalette)" in signature_motion
-assert "eagle_verify_signature_aura_vector(proc, verifiedLayer, &signaturePalette)" in signature_motion
+assert "eagle_start_verified_signature_contents(proc, aura, verifiedLayer, &signatureContents)" in signature_motion
 assert "proc, parent, aura, oldAura, oldAuraParent, oldAuraBehindContent" in signature_motion
 assert "return false;" in signature_motion
 tail = tail.replace(signature_motion, "", 1)
@@ -140,20 +139,14 @@ for marker in (
 ):
     assert block(SOURCE, marker) == block(BASE, marker), marker
 fallback_style = block(SOURCE, "static bool eagle_style_island_fallback_view(")
-signature_border = block(fallback_style, "    if (mode == EagleIslandAuraSignature)")
-assert "eagle_signature_palette_ready(proc, signaturePalette)" in signature_border
-assert "signaturePalette->colors[EagleSignatureBlack]" in signature_border
-assert '"blackColor"' not in signature_border and '"CGColor"' not in signature_border
-projected_style = fallback_style.replace(signature_border, "", 1).replace(
-    "    uint64_t borderColor = cgColor;\n", "", 1,
-).replace('proc, layer, "setBorderColor:", borderColor', 'proc, layer, "setBorderColor:", cgColor', 1)
-projected_style = re.sub(r"uint64_t \*layerOut,\s*const EagleSignatureVectorPalette \*signaturePalette\)",
-                         "uint64_t *layerOut)", projected_style, count=1)
+assert '"blackColor"' not in fallback_style and '"CGColor"' not in fallback_style
+projected_style = re.sub(r"uint64_t \*layerOut,\s*bool verifySignatureSetters\)",
+                         "uint64_t *layerOut)", fallback_style, count=1)
 # Theme-only checkpoints and the fail-fast Eagle condition must not alter
 # the historical geometry/setter sequence used by other modes.
 assert "if ((gEagleIOS16IslandRendererActive || signature) &&" in fallback_style
 assert '"signature.base"' in fallback_style and '"signature.base.setter"' in fallback_style
-projected_style = projected_style.replace("    bool signature = mode == EagleIslandAuraSignature;\n", "", 1)
+projected_style = projected_style.replace("    bool signature = verifySignatureSetters;\n", "", 1)
 projected_style = re.sub(r'\s*if \(signature\) eagle_island_trace\(.*?\);', '', projected_style, flags=re.S)
 projected_style = re.sub(r'    bool settersReady =.*?;', '', projected_style, count=1, flags=re.S)
 projected_style = re.sub(r'\s*if \(signature && !eagle_signature_base_setter_ready\(.*?\)\) return false;', '', projected_style, flags=re.S)
@@ -161,7 +154,7 @@ projected_style = projected_style.replace("(gEagleIOS16IslandRendererActive || s
 projected_style = re.sub(r'if \(!layer \|\| !cgColor\) \{\s*return false;\s*\}',
                          'if (!layer || !cgColor) return false;', projected_style, count=1)
 assert c_tokens(projected_style) == c_tokens(block(BASE, "static bool eagle_style_island_fallback_view(")), \
-    "Only Eagle's black vector border may differ from legacy styling"
+    "Only Eagle's strict setter status may differ from legacy styling"
 for marker in (
     "static void eagle_add_island_pulse(",
     "static bool eagle_add_aura_rainbow(",
@@ -214,6 +207,7 @@ static bool eagle_set_cgfloat_layer_value(void *proc, uint64_t object,
     return true;
 }
 '''
+fixture += "#define EAGLE_AURA_SIGNATURE_SHADOW_RADIUS 14.0\n"
 fixture += SOURCE[enum_start:enum_end] + "\n" + photo + "\n" + capsule + "\n" + signature_capsule + "\n" + eligibility + "\n"
 fixture += frame_function(old_fallback, "previousFrame") + frame_function(decoration, "currentFrame")
 fixture += "static CGFloat selectedBorder(int mode) {\n" + declaration + "return " + style_values[1] + ";\n}\n"
@@ -235,7 +229,7 @@ int main(void) { @autoreleasepool {
                               @"Applied silhouette matches the visible Gallery reference, not its padded canvas");
                     NSCAssert(fabs(CGRectGetMidX(current) - CGRectGetMidX(previous)) < 0.0001 &&
                               fabs(CGRectGetMidY(current) - CGRectGetMidY(previous)) < 0.0001, @"Stable center");
-                    NSCAssert(selectedBorder(mode) == (mode == EagleIslandAuraSignature ? 3 : 8) && selectedHalo(mode) == 38, @"Studio style");
+                    NSCAssert(selectedBorder(mode) == (mode == EagleIslandAuraSignature ? 0 : 8) && selectedHalo(mode) == (mode == EagleIslandAuraSignature ? 14 : 38), @"Studio style");
                 } else {
                     NSCAssert(CGRectEqualToRect(current, previous), @"Gallery and other modes preserved");
                     NSCAssert(selectedBorder(mode) == 5.8 && selectedHalo(mode) == 34, @"Other style preserved");
@@ -281,7 +275,7 @@ int main(void) { @autoreleasepool {
             CGRect vector = eagle_signature_compact_frame(host);
             NSCAssert(vector.size.width == 134 && vector.size.height == 44 &&
                 CGRectGetMidX(vector) == CGRectGetMidX(host) &&
-                CGRectGetMidY(vector) == CGRectGetMidY(host), @"Vector never grows with its activity host");
+                CGRectGetMidY(vector) == CGRectGetMidY(host), @"Eagle frame never grows with its activity host");
         }
     }
     NSCAssert(CGRectEqualToRect(currentFrame(frame, 0), frame), @"Restore never expands a decorative frame");

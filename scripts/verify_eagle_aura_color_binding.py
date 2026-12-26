@@ -55,6 +55,8 @@ def expected_source():
         ("blue: Double(nextBlue)", "Double(nextBlue)"),
     ]:
         body = replace_once(body, before, after)
+    body = replace_once(body, "if readMode().usesFixedPalette {", "let mode = readMode()\n                if mode.usesFixedPalette {")
+    body = replace_once(body, "writeMode(.glow)", "writeMode(mode.modeForCustomColor)")
     return PREFIX + body + "\n}\n"
 
 
@@ -76,8 +78,8 @@ def main():
         (0, "readMode: { selectedMode }", "readMode: { .glow }"),
         (0, "writeMode: { selectedMode = $0 }", "writeMode: { _ in }"),
         (0, "setSelectedRGB(red: $0, green: $1, blue: $2)", "setSelectedRGB(red: $2, green: $1, blue: $0)"),
-        (1, "if readMode().usesFixedPalette", "if !readMode().usesFixedPalette"),
-        (1, "writeMode(.glow)", "writeMode(.rainbow)"),
+        (1, "if mode.usesFixedPalette", "if !mode.usesFixedPalette"),
+        (1, "writeMode(mode.modeForCustomColor)", "writeMode(.rainbow)"),
         (1, "var nextRed: CGFloat = 0", "var nextRed: CGFloat = 1"),
         (1, "var alpha: CGFloat = 0", "var alpha: CGFloat = 1"),
         (1, "else { return }", "else { writeRGB(0, 0, 0); return }"),
@@ -98,7 +100,8 @@ def main():
         raise AssertionError("Accepted mutation: " + before)
     print(f"PASS: complete public picker binding, exact callbacks and whole-screen reversal; {len(mutations)} rejected mutations", flush=True)
     fixture = (repo / "scripts/verify_eagle_aura_color_binding.swift").read_text()
-    for name, body in [("PublicHost", original()), ("OwnedHost", BRIDGE)]:
+    reference = original().replace("if selectedMode.usesFixedPalette {", "let mode = selectedMode\n                if mode.usesFixedPalette {").replace("selectedMode = .glow", "selectedMode = mode.modeForCustomColor")
+    for name, body in [("PublicHost", reference), ("OwnedHost", BRIDGE)]:
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body.replace("private var", "var") + "\n}\n"
     fixture += "\n" + replace_once(source, "import SwiftUI\nimport UIKit\n", "")
     with tempfile.TemporaryDirectory(prefix="eagle-aura-color-binding-") as temporary:

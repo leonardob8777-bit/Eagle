@@ -58,26 +58,13 @@ def expected_core():
     hue = replace_once(hue, "auraSpectrumPhase(at: Date())", "spectrumPhase(at: now())")
     phase = replace_once(phase, "private func auraSpectrumPhase", "static func spectrumPhase")
     pulse = replace_once(pulse, "private func auraPulseLevel", "static func pulseLevel")
-    hue = replace_once(hue, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle:")
+    hue = replace_once(hue, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow:")
+    hue = replace_once(hue, "        case .photo,", "        case .solidRainbow:\n            return dockRainbowPhase(at: now())\n        case .photo,")
     return PREFIX + "    " + expected_method() + "\n\n" + "\n\n".join([tint, hue, phase, pulse]) + "\n}\n"
 
 def project_neon_helpers(core):
-    """Only new vector helpers are projected; old calculations stay pinned."""
-    for constant in (
-        "    static let signatureCycleDuration = 2.4\n",
-        "    static let signatureDashPattern: [CGFloat] = [60, 92]\n",
-        "    static let signatureDashPeriod: CGFloat = 152\n",
-        "    static let signatureStrokeWidth: CGFloat = 3\n",
-    ):
-        core = replace_once(core, constant, "")
-    for marker in ("static func signaturePhase(", "static func signatureBodyWhite(",
-                   "static func signatureStrokeWhite(", "static func signatureDashPhase(",
-                   "private static func signatureNormalizedPhase(", "private static func signatureTriangle("):
-        core = replace_once(core, declaration(core, marker), "")
-    # Pure helper documentation changes no legacy code.
-    core = core.replace("    /// Matches the continuous native color and dash animations. Eagle does not\n"
-                        "    /// use the Rainbow hue clock or a sequence of raster frames.\n", "")
-    return core
+    """New clocks/frame/color helpers have independent focused goldens."""
+    return PREFIX + "    " + core[core.index("static func compactIslandSize("):]
 
 def verify_texts(view, core):
     from verify_eagle_aura_mode_policy import inline_policy
@@ -124,7 +111,8 @@ def main():
     for name, methods in [("PublicHost", originals()), ("OwnedHost", BRIDGES)]:
         body = "\n".join(methods).replace("private ", "").replace("Date()", "fixtureNow()")
         if name == "PublicHost":
-            body = replace_once(body, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle:")
+            body = replace_once(body, "case .glow, .pulse, .tint:", "case .glow, .pulse, .tint, .eagle, .solidGlow:")
+            body = replace_once(body, "        case .photo,", "        case .solidRainbow:\n            return EagleAuraStudioPreview.dockRainbowPhase(at: fixtureNow())\n        case .photo,")
         fixture += f"\n@MainActor struct {name}: PreviewHost {{\nlet context: Context\n{body}\n}}\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-preview-") as temporary:
         source = Path(temporary) / "Fixture.swift"

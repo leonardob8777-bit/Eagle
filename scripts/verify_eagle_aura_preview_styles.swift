@@ -8,12 +8,53 @@ struct Color: RecordedStyle {
     let name: String
     init(name: String) { self.name = name }
     init(white: Double) { self.name = "white:" + String(white.bitPattern) }
+    init(red: Double, green: Double, blue: Double) {
+        self.name = "rgb:" + [red, green, blue].map { String($0.bitPattern) }.joined(separator: ",")
+    }
+    init(uiColor: UIColor) {
+        self.init(red: uiColor.components[0], green: uiColor.components[1], blue: uiColor.components[2])
+    }
     var record: [String] { ["solid", name] }
     static let pink = Color(name: "pink"), orange = Color(name: "orange")
     static let yellow = Color(name: "yellow"), green = Color(name: "green")
     static let cyan = Color(name: "cyan"), blue = Color(name: "blue")
     static let purple = Color(name: "purple"), red = Color(name: "red")
     static let black = Color(name: "black"), white = Color(name: "white")
+    static let clear = Color(name: "clear")
+}
+struct UITraitCollection {
+    @TaskLocal static var useDarkMode = false
+    let isDark: Bool
+    static var current: Self { Self(isDark: useDarkMode) }
+}
+// Named colors deliberately use different arbitrary channel values in each
+// trait. The adapter must resolve their identities; a frozen RGB table fails.
+struct UIColor {
+    let components: [Double]
+    let darkComponents: [Double]
+    init(light: [Double], dark: [Double]) { components = light; darkComponents = dark }
+    init(red: Double, green: Double, blue: Double, alpha: Double) {
+        precondition(alpha == 1)
+        components = [red, green, blue]; darkComponents = components
+    }
+    init(dynamicProvider: (UITraitCollection) -> UIColor) {
+        self = dynamicProvider(.current)
+    }
+    func resolvedColor(with traits: UITraitCollection) -> Self {
+        let resolved = traits.isDark ? darkComponents : components
+        return Self(light: resolved, dark: resolved)
+    }
+    func getRed(_ red: inout CGFloat, green: inout CGFloat, blue: inout CGFloat, alpha: inout CGFloat) -> Bool {
+        red = CGFloat(components[0]); green = CGFloat(components[1]); blue = CGFloat(components[2]); alpha = 1
+        return true
+    }
+    static let systemRed = UIColor(light: [0.9, 0.1, 0.2], dark: [0.99, 0.2, 0.3])
+    static let systemOrange = UIColor(light: [0.8, 0.3, 0.1], dark: [0.9, 0.4, 0.2])
+    static let systemYellow = UIColor(light: [0.8, 0.7, 0.1], dark: [0.9, 0.8, 0.2])
+    static let systemGreen = UIColor(light: [0.1, 0.7, 0.2], dark: [0.2, 0.8, 0.3])
+    static let systemCyan = UIColor(light: [0.1, 0.6, 0.8], dark: [0.2, 0.7, 0.9])
+    static let systemBlue = UIColor(light: [0.1, 0.2, 0.8], dark: [0.2, 0.3, 0.9])
+    static let systemPurple = UIColor(light: [0.6, 0.1, 0.7], dark: [0.7, 0.2, 0.8])
 }
 enum UnitPoint: String { case leading, trailing, center }
 struct Angle {
@@ -80,7 +121,7 @@ extension Host {
                         precondition(a.islandFillStyle(for: mode, angle: angle) == b.islandFillStyle(for: mode, angle: angle))
                         precondition(reference.events == owned.events)
                         var expected = ["mode:\(target.rawValue)"]
-                        if ![.rainbow, .eagle].contains(selected) { expected.append("color:\(target.rawValue):0") }
+                        if ![.rainbow, .eagle, .solidRainbow].contains(selected) { expected.append("color:\(target.rawValue):0") }
                         if mode == .glow { expected.append("color:1:0") }
                         if mode == .tint { expected.append("tint:0") }
                         if [.glow, .pulse, .tint].contains(mode) { expected.append("color:1:0") }
@@ -117,8 +158,30 @@ extension Host {
         precondition(styles.islandFillStyle(for: .rainbow, angle: 90).record == ["angular", "center", String(90.0.bitPattern), "red", "orange", "yellow", "green", "cyan", "blue", "purple", "red"])
         precondition(styles.islandRingStyle(for: .photo, angle: 0).record == ["solid", "purple"])
         precondition(styles.islandPreviewFillStyle(for: .glow).record == ["solid", "profile:1:\(owned.seed)"])
-        precondition(styles.islandPreviewFillStyle(for: .eagle).record == ["solid", "white:" + String((1.0 / 3.0).bitPattern)])
+        precondition(styles.islandPreviewFillStyle(for: .eagle).record == ["solid", "white"])
         precondition(styles.islandRingStyle(for: .eagle, angle: 90).record == ["solid", "white"])
+        precondition(styles.dockFillStyle(for: .solidGlow).record == ["solid", "profile:2:\(owned.seed)"])
+        precondition(styles.dockFillStyle(for: .glow).record == ["solid", "clear"])
+        let palette = [UIColor.systemRed, .systemOrange, .systemYellow, .systemGreen,
+                       .systemCyan, .systemBlue, .systemPurple, .systemRed, .systemRed]
+        var resolvedSamples = 0
+        for dark in [false, true] {
+            UITraitCollection.$useDarkMode.withValue(dark) {
+                for segment in 0..<8 {
+                    let a = palette[segment].resolvedColor(with: .current).components
+                    let b = palette[segment + 1].resolvedColor(with: .current).components
+                    for fraction in [0.0, 0.25, 0.5, 0.75] {
+                        let components = zip(a, b).map { $0 + ($1 - $0) * fraction }
+                        let expected = Color(red: components[0], green: components[1], blue: components[2])
+                        let phase = (Double(segment) + fraction) / 8
+                        precondition(styles.dockFillStyle(for: .solidRainbow, phase: phase).record == expected.record)
+                        precondition(styles.dockPaletteColor(phase: phase).record == expected.record)
+                        resolvedSamples += 1
+                    }
+                }
+            }
+        }
+        print("PASS: \(resolvedSamples) named Dock palette resolutions/interpolated samples across light and dark traits")
         print("PASS: \(scenarios) style scenarios, \(calls) style calls, \(events) exact lazy reads, 132 reused-controller sequences and seven independent palette/geometry goldens; recording styles, not pixel rendering")
     }
 }

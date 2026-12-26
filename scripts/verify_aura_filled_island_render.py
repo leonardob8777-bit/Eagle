@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Exercise exact native vector helpers on UIKit Simulator with local transports.
+"""HISTORICAL vector fixture for the builds 112–119 investigation.
 
-The production header is compiled unchanged. The fixture uses real secure
-UIBezierPath archives, CAShapeLayer, CGColors and live Core Animation. It does
-not link Eagle's access engine, mutate SpringBoard or prove physical Apply.
+This keeps the local test evidence for the superseded CAShapeLayer/archive
+implementation. It is not the active Eagle effect and may require its matching
+historical source revision. The current effect is verified by
+verify_eagle_aura_signature_contents.py. Other local fixtures may reuse this
+module's in-process test stubs without executing its vector fixture.
 """
 from pathlib import Path
 import argparse

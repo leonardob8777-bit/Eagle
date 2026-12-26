@@ -18,9 +18,13 @@ enum EagleAuraStudioModePolicy {
             return !isIsland() && pulseAllowed()
         case .eagle:
             return isIsland()
+        case .solidGlow:
+            return !isIsland()
+        case .solidRainbow:
+            return !isIsland() && rainbowAllowed()
         case .rainbow:
-            // Animated palettes are Island-only. Dock keeps its independently
-            // verified static renderer and cannot receive these modes.
+            // Preserve the legacy Island Rainbow separately from Dock's
+            // explicitly filled Rainbow mode and its independent profile.
             return isIsland() && rainbowAllowed()
         case .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:

@@ -1,5 +1,9 @@
 # Eagle: colores y trazo nativos en Aura Studio
 
+> Registro histórico de las builds 112–119. Tras el fallo físico localizado
+> en `setPath:` y el nuevo diseño solicitado, la ruta de 120 se describe en
+> [Eagle blanco y Dock completo](aura-eagle-120-white-orbit-dock.md).
+
 Candidato: Eagle 1.0.8 (112). Sustituye el método de fotogramas de 111 para
 el estilo Eagle. El usuario pidió expresamente colores directos, sin vídeo
 ni PNG, conservando la identidad de Aura Studio.

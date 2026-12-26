@@ -14,6 +14,8 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     case photoBubblegum = 13
     case photoTraffic = 14
     case eagle = 37
+    case solidGlow = 38
+    case solidRainbow = 39
 
     var id: Int { rawValue }
 
@@ -24,6 +26,8 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
         case .eagle: return localizedText("Eagle", "Eagle")
         case .tint: return localizedText("Tint", "Color")
         case .rainbow: return localizedText("Rainbow", "Arcoíris")
+        case .solidGlow: return localizedText("Solid", "Completo")
+        case .solidRainbow: return localizedText("Rainbow", "Arcoíris")
         case .photo: return localizedText("Photo", "Foto")
         case .photoRainbow: return localizedText("Starlight", "Luz estelar")
         case .photoInferno: return localizedText("Inferno", "Inferno")
@@ -43,8 +47,18 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
             )
         case .eagle:
             return localizedText(
-                "An exclusive Eagle neon light travels around the filled Island in black and white.",
-                "Una luz neón exclusiva de Eagle recorre el contorno de la Isla rellena en blanco y negro."
+                "A fine black thread travels around a white Island with a black shadow.",
+                "Un hilo negro fino recorre una Isla blanca con sombra negra."
+            )
+        case .solidGlow:
+            return localizedText(
+                "Fills the whole Dock with your chosen color and a matching outer light.",
+                "Rellena todo el Dock con el color que elijas y una luz exterior del mismo color."
+            )
+        case .solidRainbow:
+            return localizedText(
+                "A changing rainbow fills the whole Dock, its edge, and its outer light.",
+                "Un arcoíris cambiante rellena todo el Dock, su borde y su luz exterior."
             )
         case .pulse:
             return localizedText(
@@ -71,7 +85,19 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
     }
 
     var usesFixedPalette: Bool {
-        self == .rainbow || self == .eagle || isPhotoTexture
+        isRainbowPalette || self == .eagle || isPhotoTexture
+    }
+
+    var isRainbowPalette: Bool {
+        self == .rainbow || self == .solidRainbow
+    }
+
+    var modeForCustomColor: Self {
+        self == .solidRainbow ? .solidGlow : .glow
+    }
+
+    var fillsDockBackground: Bool {
+        self == .solidGlow || self == .solidRainbow
     }
 
     var isPhotoTexture: Bool {

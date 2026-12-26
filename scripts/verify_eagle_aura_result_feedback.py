@@ -14,8 +14,8 @@ VIEW = app_source_path("views/new/AuraStudioView.swift")
 ACCESS = app_source_path("EagleAdapters/Access/EagleAuraStudioAccess.swift")
 ACCESS_BASELINE = "755cd93f3b091c86e40ccfc5bcbceecc5c8760cf"
 PREVIEW_BASELINE = "76e6417a883bdc69d86cb80ad68f04fd5c56f7b2"
-REVIEWED_GALLERY_PREVIEW_SHA256 = "feae63f88d1a885c6539b6111dc9b79f45572787e4c3e7e6dec4e9d1c1da40ef"
-REVIEWED_APPEARANCE_SHA256 = "9110067645581f4fd05e2c7693f09608a6112526bcb6e0eef8b7374fbfacd53c"
+REVIEWED_GALLERY_PREVIEW_SHA256 = "0481851e8f2a3f4cd223d84925d1feb746ad3b1b79b4381f304680eb84bc84ba"
+REVIEWED_APPEARANCE_SHA256 = "99d0715c80f46bed5c7ce6d38d3be76760f7b19844f0e62d0a8b4ce2aa9fe994"
 LAYOUT_BASELINE = "e3189ae0"
 VISUALS = app_source_path("views/new/EagleAuraStudioVisuals.swift")
 REVIEWED_CUTOUTS_SHA256 = "aada13a0bb513e0cd1bfc7e0208278c9b9985a763aa404321b22a04bf4176b51"
@@ -141,7 +141,7 @@ def project_gallery_matched_preview(source, previous):
     marker = "private var previewCard: some View"
     current = declaration(source, marker)
     assert sha256(current.encode()).hexdigest() == REVIEWED_GALLERY_PREVIEW_SHA256, \
-        "Aura preview changed beyond the reviewed Gallery sizing, direct-color Eagle vector drawing and filled-Glow preview adjustment"
+        "Aura preview changed beyond the reviewed shared Eagle image frames and filled Dock styles"
     return replace_once(source, current, declaration(previous, marker))
 
 # Read-only text that times the preview's bounce; it writes no state.
@@ -239,7 +239,7 @@ def read_aura_view(repo):
     # Reviewed diagnostics identity only: the renderer/control-flow comparison
     # still uses its frozen public label below.
     source = replace_once(source,
-        '    private let auraEngineBuild = "2026.12.26-eagle-vector-stage-trace"',
+        '    private let auraEngineBuild = "2026.12.26-eagle-white-orbit-dock-fill"',
         '    private let auraEngineBuild = "2026.08.31-r57-trimmed-styles"')
     source = project_single_screen_layout(repo, source)
     # Reviewed preview lifecycle state only. No operation/access wiring is

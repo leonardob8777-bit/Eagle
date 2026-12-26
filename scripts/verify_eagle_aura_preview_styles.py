@@ -13,7 +13,7 @@ CORE = app_source_path("EagleAdapters/AuraStudio/EagleAuraStudioPreviewStyles.sw
 MARKERS = ["private func previewRingStyle(for target:","private func islandPreviewFillStyle(for mode:","private func islandRingStyle(for mode:","private func islandFillStyle(for mode:"]
 BRIDGES = ["private func previewRingStyle(for target: AuraStudioTarget) -> AnyShapeStyle {\n        previewStyles.previewRingStyle(for: target)\n    }","private func islandPreviewFillStyle(for mode: AuraStudioMode) -> AnyShapeStyle {\n        previewStyles.islandPreviewFillStyle(for: mode)\n    }","private func islandRingStyle(for mode: AuraStudioMode, angle: Double) -> AnyShapeStyle {\n        previewStyles.islandRingStyle(for: mode, angle: angle)\n    }","private func islandFillStyle(for mode: AuraStudioMode, angle: Double) -> AnyShapeStyle {\n        previewStyles.islandFillStyle(for: mode, angle: angle)\n    }"]
 CONTROLLER = "private var previewStyles: EagleAuraStudioPreviewStyles {\n        EagleAuraStudioPreviewStyles(\n            mode: { mode(for: $0) },\n            color: { color(for: $0) },\n            tintFillColor: { previewTintFillColor }\n        )\n    }"
-PREFIX = "import SwiftUI\n\n/// Existing SwiftUI shape styles; draft mode/color reads remain supplied by the screen.\n@MainActor\nstruct EagleAuraStudioPreviewStyles {\n    let mode: (EagleAuraStudioTarget) -> EagleAuraStudioMode\n    let color: (EagleAuraStudioTarget) -> Color\n    let tintFillColor: () -> Color\n\n    "
+PREFIX = "import SwiftUI\nimport UIKit\n\n/// Existing SwiftUI shape styles; draft mode/color reads remain supplied by the screen.\n@MainActor\nstruct EagleAuraStudioPreviewStyles {\n    let mode: (EagleAuraStudioTarget) -> EagleAuraStudioMode\n    let color: (EagleAuraStudioTarget) -> Color\n    let tintFillColor: () -> Color\n\n    "
 
 def originals():
     source = public_file()
@@ -23,10 +23,12 @@ def originals():
 def signature_originals():
     """Explicit expected style changes; Rainbow remains byte-identical."""
     ring, fill, island, animated = originals()
-    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle {\n            return AnyShapeStyle(LinearGradient(\n                colors: [.black, .white, .black],\n                startPoint: .leading,\n                endPoint: .trailing\n            ))\n        }\n        if mode == .rainbow {')
-    fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: 0)))\n        case .tint:')
-    fill = replace_once(fill, "case .glow, .pulse,", "case .pulse,")
+    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .eagle {\n            return AnyShapeStyle(Color.white)\n        }\n        if mode == .rainbow {')
+    ring = replace_once(ring, "        if mode == .rainbow {", '        if mode == .solidRainbow {\n            return AnyShapeStyle(dockPaletteColor(phase: 0))\n        }\n        if mode == .rainbow {')
+    fill = replace_once(fill, "        case .tint:", '        case .glow:\n            return AnyShapeStyle(color(for: .island))\n        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .tint:')
+    fill = replace_once(fill, "case .glow, .pulse,", "case .pulse, .solidGlow, .solidRainbow,")
     island = replace_once(island, "        case .rainbow:", "        case .eagle:\n            return AnyShapeStyle(Color.white)\n        case .rainbow:")
+    island = replace_once(island, "        case .glow, .pulse, .tint:", '        case .solidGlow, .solidRainbow:\n            return AnyShapeStyle(Color.black)\n        case .glow, .pulse, .tint:')
     return [ring, fill, island, animated]
 
 
@@ -51,19 +53,50 @@ def expected_core():
     ]:
         assert source.count(before) == count, before
         source = source.replace(before, after)
-    return PREFIX + source + "\n}\n"
+    return PREFIX + DOCK_HELPERS + "\n\n    " + source + "\n}\n"
 
 
-# Reviewed 23 December 2026: the strokes are fitted to the whole edge, so none is cut where it closes.
-REVIEWED_VECTOR_SHA256 = "a4401b24fd2777eea24936720ba8cdb823102ca866b88c337a424b096d16d577"
+DOCK_HELPERS = '''func dockPaletteColor(phase: Double) -> Color {
+        // Dock uses these named colors in SpringBoard. Resolve them for the
+        // preview's traits rather than freezing another RGB palette here.
+        let palette: [UIColor] = [
+            .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemCyan,
+            .systemBlue, .systemPurple, .systemRed, .systemRed,
+        ]
+        return Color(uiColor: UIColor { traits in
+            let rgb = EagleAuraStudioPreview.dockRainbowColor(phase: phase) { index in
+                let resolved = palette[index].resolvedColor(with: traits)
+                var red: CGFloat = 0
+                var green: CGFloat = 0
+                var blue: CGFloat = 0
+                var alpha: CGFloat = 0
+                _ = resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                return (Double(red), Double(green), Double(blue))
+            }
+            return UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+        })
+    }
+
+    func dockFillStyle(for mode: EagleAuraStudioMode, phase: Double = 0) -> AnyShapeStyle {
+        switch mode {
+        case .solidGlow:
+            return AnyShapeStyle(color(.dock))
+        case .solidRainbow:
+            return AnyShapeStyle(dockPaletteColor(phase: phase))
+        default:
+            return AnyShapeStyle(Color.clear)
+        }
+    }'''
+
+# Reviewed 26 December 2026: shared native white/black orbital frame and black shadow.
+REVIEWED_VECTOR_SHA256 = "e04e7f9815c07c0b206f99613c885e2e9a6c5fabc051cd9fd86e0baaad177e03"
 
 def project_vector_renderer(core):
     method = declaration(core, "func signatureCapsule(")
     assert sha256(method.encode()).hexdigest() == REVIEWED_VECTOR_SHA256, "Unreviewed vector drawing change"
-    assert "Image(" not in method and "UIImage" not in method
-    assert all(value in method for value in ("Capsule()", "StrokeStyle(", "signatureBodyWhite(phase:",
-        "signatureStrokeWhite(phase:", "signatureDashPhase(phase:", "signatureDashPattern", "signatureStrokeWidth",
-        "signatureDashPeriod", "* fit"))
+    assert all(value in method for value in ("EagleAuraSignatureFrameAtPhase(phase)",
+        "Image(uiImage: frame)", ".shadow(color: .black.opacity(0.85), radius: 14 * scale)"))
+    assert all(value not in method for value in ("dash", "StrokeStyle(", "Path(", "CAShapeLayer", "Capsule()"))
     return replace_once(core, method, "")
 
 def verify_texts(view, core):
@@ -112,15 +145,18 @@ def main():
     sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
     subprocess.run(["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-strict-concurrency=complete",
                     "-warnings-as-errors", "-target", "arm64-apple-ios16.0-simulator", "-sdk", sdk,
+                    "-import-objc-header", str(repo / app_source_path("EagleAdapters/AuraStudio/EagleAuraSignatureFrames.h")),
                     *[str(repo / app_source_path(f"EagleCore/AuraStudio/EagleAuraStudio{name}.swift"))
                       for name in ("Mode", "Target", "Preview")], str(repo / CORE)], check=True, timeout=60)
     fixture = (repo / "scripts/verify_eagle_aura_preview_styles.swift").read_text()
     for name, members in [("PublicHost", signature_originals()), ("OwnedHost", BRIDGES + [CONTROLLER])]:
         body = "\n".join(members).replace("private func ", "func ").replace("private var ", "var ")
+        if name == "PublicHost":
+            body = DOCK_HELPERS.replace("color(.dock)", "color(for: .dock)") + "\n" + body
         fixture += "\n@MainActor struct " + name + ": Host {\nlet context: Context\n" + body + "\n}\n"
     # Only framework import is replaced. All owned/public style bodies compile
     # unchanged against recording Color/Gradient types for structural comparison.
-    fixture += "\n" + replace_once(project_vector_renderer(core), "import SwiftUI\n", "") + "\n"
+    fixture += "\n" + replace_once(project_vector_renderer(core), "import SwiftUI\nimport UIKit\n", "") + "\n"
     with tempfile.TemporaryDirectory(prefix="eagle-aura-preview-styles-") as temporary:
         source = Path(temporary) / "Fixture.swift"
         source.write_text(fixture)

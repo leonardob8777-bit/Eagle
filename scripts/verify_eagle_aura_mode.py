@@ -44,15 +44,30 @@ def expected_core(public):
 
 def signature_metadata_delta(source):
     """Approved metadata-only changes; every legacy ID/asset remains pinned."""
-    source = replace_once(source, "    case photoTraffic = 14", "    case photoTraffic = 14\n    case eagle = 37")
+    source = replace_once(source, "    case photoTraffic = 14", "    case photoTraffic = 14\n    case eagle = 37\n    case solidGlow = 38\n    case solidRainbow = 39")
     source = replace_once(source, '        case .pulse: return localizedText("Pulse", "Pulso")',
                           '        case .pulse: return localizedText("Pulse", "Pulso")\n        case .eagle: return localizedText("Eagle", "Eagle")')
+    source = replace_once(source, '        case .rainbow: return localizedText("Rainbow", "Arcoíris")',
+                          '        case .rainbow: return localizedText("Rainbow", "Arcoíris")\n        case .solidGlow: return localizedText("Solid", "Completo")\n        case .solidRainbow: return localizedText("Rainbow", "Arcoíris")')
     source = replace_once(source, '"Keeps the system-black center and adds a thick, bright outer light."',
                           '"A steady aura in the color you choose."')
     source = replace_once(source, '"Mantiene el centro negro del sistema y añade una luz exterior gruesa e intensa."',
                           '"Un aura constante en el color que elijas."')
-    source = replace_once(source, '        case .pulse:\n', '        case .eagle:\n            return localizedText(\n                "An exclusive Eagle neon light travels around the filled Island in black and white.",\n                "Una luz neón exclusiva de Eagle recorre el contorno de la Isla rellena en blanco y negro."\n            )\n        case .pulse:\n')
-    source = replace_once(source, "self == .rainbow || isPhotoTexture", "self == .rainbow || self == .eagle || isPhotoTexture")
+    source = replace_once(source, '        case .pulse:\n', '        case .eagle:\n            return localizedText(\n                "A fine black thread travels around a white Island with a black shadow.",\n                "Un hilo negro fino recorre una Isla blanca con sombra negra."\n            )\n        case .solidGlow:\n            return localizedText(\n                "Fills the whole Dock with your chosen color and a matching outer light.",\n                "Rellena todo el Dock con el color que elijas y una luz exterior del mismo color."\n            )\n        case .solidRainbow:\n            return localizedText(\n                "A changing rainbow fills the whole Dock, its edge, and its outer light.",\n                "Un arcoíris cambiante rellena todo el Dock, su borde y su luz exterior."\n            )\n        case .pulse:\n')
+    source = replace_once(source, "self == .rainbow || isPhotoTexture", "isRainbowPalette || self == .eagle || isPhotoTexture")
+    source = replace_once(source, "    var isPhotoTexture: Bool {", '''    var isRainbowPalette: Bool {
+        self == .rainbow || self == .solidRainbow
+    }
+
+    var modeForCustomColor: Self {
+        self == .solidRainbow ? .solidGlow : .glow
+    }
+
+    var fillsDockBackground: Bool {
+        self == .solidGlow || self == .solidRainbow
+    }
+
+    var isPhotoTexture: Bool {''')
     return replace_once(source, "self == .tint || self == .rainbow", "self == .glow || self == .tint || self == .rainbow || self == .eagle")
 
 
@@ -77,7 +92,7 @@ def verify_sources(repo):
         (1, "var id: Int { rawValue }", "var id: Int { 0 }"),
         (1, 'localizedText("Glow", "Brillo")', 'localizedText("Glow", "Glow")'),
         (1, '"PhotoAuraGalaxy"', '"PhotoAuraOther"'),
-        (1, "self == .rainbow || self == .eagle || isPhotoTexture", "self == .rainbow"),
+        (1, "isRainbowPalette || self == .eagle || isPhotoTexture", "self == .rainbow"),
         (1, "self == .glow || self == .tint || self == .rainbow || self == .eagle", "self == .tint || self == .rainbow"),
         (1, "default: return nil", 'default: return "PhotoAuraGalaxy"'),
         (1, "import Foundation", "import Foundation\nimport UIKit"),
@@ -114,14 +129,14 @@ func check() -> Int {
     let ids = [1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14]
     let assets = ["PhotoAuraGalaxy", "PhotoAuraRainbow", "PhotoAuraInferno", "PhotoAuraSky",
                   "PhotoAuraVortex", "PhotoAuraBubblegum", "PhotoAuraTraffic"]
-    precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == ids + [37])
+    precondition(EagleAuraStudioMode.allCases.map(\.rawValue) == ids + [37,38,39])
     precondition(PublicMode.allCases.map(\.rawValue) == ids)
     var count = 0
     for raw in [Int.min, Int.max] + Array(-100...1000) {
         let old = PublicMode(rawValue: raw)
         let new = EagleAuraStudioMode(rawValue: raw)
-        if raw == 37 {
-            precondition(old == nil && new == .eagle)
+        if [37,38,39].contains(raw) {
+            precondition(old == nil && new?.rawValue == raw)
             count += 1
             continue
         }

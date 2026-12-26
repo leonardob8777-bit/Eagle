@@ -3,12 +3,12 @@ import Foundation
 /// Preview-only color and motion calculations; rendering, clock and color reads are supplied by the view.
 nonisolated enum EagleAuraStudioPreview {
     static let signatureCycleDuration = 2.4
-    static let signatureDashPattern: [CGFloat] = [60, 92]
-    static let signatureDashPeriod: CGFloat = 152
-    static let signatureStrokeWidth: CGFloat = 3
+    static let signatureFrameCount = 48
+    static let signatureFramesPerSecond = 20.0
+    static let dockRainbowCycleDuration = 4.8
+    static let dockRainbowKeyframeCount = 9
 
-    /// Matches the continuous native color and dash animations. Eagle does not
-    /// use the Rainbow hue clock or a sequence of raster frames.
+    /// The native and preview renderers select the same cached orbital frame.
     static func signaturePhase(at date: Date) -> Double {
         let seconds = date.timeIntervalSinceReferenceDate
         guard seconds.isFinite else { return 0 }
@@ -17,28 +17,38 @@ nonisolated enum EagleAuraStudioPreview {
         return min(1.0.nextDown, max(0, phase))
     }
 
-    static func signatureBodyWhite(phase: Double) -> Double {
-        1.0 / 3.0 + signatureTriangle(phase: phase) / 6.0
+    static func signatureFrameIndex(phase: Double) -> Int {
+        min(signatureFrameCount - 1, Int(normalizedPhase(phase) * Double(signatureFrameCount)))
     }
 
-    static func signatureStrokeWhite(phase: Double) -> Double {
-        1.0 - signatureTriangle(phase: phase) / 3.0
-    }
-
-    static func signatureDashPhase(phase: Double) -> CGFloat {
-        -signatureDashPeriod * CGFloat(signatureNormalizedPhase(phase))
-    }
-
-    private static func signatureNormalizedPhase(_ phase: Double) -> Double {
+    private static func normalizedPhase(_ phase: Double) -> Double {
         guard phase.isFinite else { return 0 }
         let remainder = phase.truncatingRemainder(dividingBy: 1)
         let normalized = remainder < 0 ? remainder + 1 : remainder
         return min(1.0.nextDown, max(0, normalized))
     }
 
-    private static func signatureTriangle(phase: Double) -> Double {
-        let position = signatureNormalizedPhase(phase)
-        return position <= 0.5 ? position * 2 : (1 - position) * 2
+    static func dockRainbowPhase(at date: Date) -> Double {
+        let seconds = date.timeIntervalSinceReferenceDate
+        guard seconds.isFinite else { return 0 }
+        return normalizedPhase(seconds.truncatingRemainder(dividingBy: dockRainbowCycleDuration) /
+                               dockRainbowCycleDuration)
+    }
+
+    static func dockRainbowColor(
+        phase: Double,
+        readKeyframe: (Int) -> (red: Double, green: Double, blue: Double)
+    ) -> (red: Double, green: Double, blue: Double) {
+        let position = normalizedPhase(phase) * Double(dockRainbowKeyframeCount - 1)
+        let index = min(Int(position), dockRainbowKeyframeCount - 2)
+        let fraction = position - Double(index)
+        let first = readKeyframe(index)
+        let next = readKeyframe(index + 1)
+        func channel(_ first: Double, _ next: Double) -> Double {
+            first + (next - first) * fraction
+        }
+        return (channel(first.red, next.red), channel(first.green, next.green),
+                channel(first.blue, next.blue))
     }
 
     static func compactIslandSize(
@@ -80,10 +90,12 @@ nonisolated enum EagleAuraStudioPreview {
         switch mode {
         case .rainbow:
             return spectrumPhase(at: now())
+        case .solidRainbow:
+            return dockRainbowPhase(at: now())
         case .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:
             return 0.73
-        case .glow, .pulse, .tint, .eagle:
+        case .glow, .pulse, .tint, .eagle, .solidGlow:
             return 0
         }
     }

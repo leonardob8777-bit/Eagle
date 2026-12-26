@@ -1,7 +1,12 @@
 #ifndef EAGLE_AURA_NATIVE_VECTOR_H
 #define EAGLE_AURA_NATIVE_VECTOR_H
 
-// Included by the Island renderer after its existing Foundation/CA helpers.
+// HISTORICAL: the vector implementation evaluated in builds 112–119.
+// The active Island renderer no longer includes this header. Its current
+// implementation uses locally generated frames and the existing contents
+// pipeline; see EagleAuraSignatureFrames and verify_eagle_aura_signature_contents.py.
+// Kept for the recorded 118/119 investigation, not as an active effect path.
+// Originally included after the Island renderer's Foundation/CA helpers.
 // This effect owns one CAShapeLayer under Eagle's staging view. It never
 // changes Apple's view geometry and does not load image or video resources.
 static const char *kEagleSignatureStrokeName = "eagle.aura.signature.stroke";

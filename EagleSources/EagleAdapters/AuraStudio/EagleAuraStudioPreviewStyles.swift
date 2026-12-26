@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Existing SwiftUI shape styles; draft mode/color reads remain supplied by the screen.
 @MainActor
@@ -7,46 +8,57 @@ struct EagleAuraStudioPreviewStyles {
     let color: (EagleAuraStudioTarget) -> Color
     let tintFillColor: () -> Color
 
-    /// Vector counterpart of Eagle's native CAShapeLayer animation. All
-    /// dimensions scale from the approved 134x44 capsule without resizing it.
+    /// Uses the same cached white-capsule and black-thread image as the native
+    /// contents animation, scaled from its approved 134x44 geometry.
     func signatureCapsule(size: CGSize, phase: Double) -> some View {
         let scale = size.height / 44
-        let width = EagleAuraStudioPreview.signatureStrokeWidth * scale
-        // This capsule is a little longer than the native one. The strokes are fitted to its whole edge, a round
-        // number of times, so that they meet where it closes instead of being cut there.
-        let edge = 2 * (size.width - size.height) + .pi * (size.height - width)
-        let period = EagleAuraStudioPreview.signatureDashPeriod * scale
-        let fit = scale * edge / (max(1, (edge / period).rounded()) * period)
-        let dash = EagleAuraStudioPreview.signatureDashPattern.map { $0 * fit }
-        let dashPhase = EagleAuraStudioPreview.signatureDashPhase(phase: phase) * fit
-        let body = Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: phase))
-        let light = Color(white: EagleAuraStudioPreview.signatureStrokeWhite(phase: phase))
-        return ZStack {
-            Capsule()
-                .fill(body)
-            Capsule()
-                .strokeBorder(.black, lineWidth: width)
-            Capsule()
-                .strokeBorder(light, style: StrokeStyle(
-                    lineWidth: width,
-                    lineCap: .round,
-                    lineJoin: .round,
-                    dash: dash,
-                    dashPhase: dashPhase
-                ))
-                .shadow(color: .white.opacity(0.75), radius: 3 * scale)
+        let frame = EagleAuraSignatureFrameAtPhase(phase)
+        return Image(uiImage: frame)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size.width, height: size.height)
+            .shadow(color: .black.opacity(0.85), radius: 14 * scale)
+    }
+
+    func dockPaletteColor(phase: Double) -> Color {
+        // Dock uses these named colors in SpringBoard. Resolve them for the
+        // preview's traits rather than freezing another RGB palette here.
+        let palette: [UIColor] = [
+            .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemCyan,
+            .systemBlue, .systemPurple, .systemRed, .systemRed,
+        ]
+        return Color(uiColor: UIColor { traits in
+            let rgb = EagleAuraStudioPreview.dockRainbowColor(phase: phase) { index in
+                let resolved = palette[index].resolvedColor(with: traits)
+                var red: CGFloat = 0
+                var green: CGFloat = 0
+                var blue: CGFloat = 0
+                var alpha: CGFloat = 0
+                _ = resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                return (Double(red), Double(green), Double(blue))
+            }
+            return UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+        })
+    }
+
+    func dockFillStyle(for mode: EagleAuraStudioMode, phase: Double = 0) -> AnyShapeStyle {
+        switch mode {
+        case .solidGlow:
+            return AnyShapeStyle(color(.dock))
+        case .solidRainbow:
+            return AnyShapeStyle(dockPaletteColor(phase: phase))
+        default:
+            return AnyShapeStyle(Color.clear)
         }
-        .frame(width: size.width, height: size.height)
     }
 
     func previewRingStyle(for target: EagleAuraStudioTarget) -> AnyShapeStyle {
         let mode = mode(target)
         if mode == .eagle {
-            return AnyShapeStyle(LinearGradient(
-                colors: [.black, .white, .black],
-                startPoint: .leading,
-                endPoint: .trailing
-            ))
+            return AnyShapeStyle(Color.white)
+        }
+        if mode == .solidRainbow {
+            return AnyShapeStyle(dockPaletteColor(phase: 0))
         }
         if mode == .rainbow {
             return AnyShapeStyle(LinearGradient(
@@ -63,7 +75,7 @@ struct EagleAuraStudioPreviewStyles {
         case .glow:
             return AnyShapeStyle(color(.island))
         case .eagle:
-            return AnyShapeStyle(Color(white: EagleAuraStudioPreview.signatureBodyWhite(phase: 0)))
+            return AnyShapeStyle(Color.white)
         case .tint:
             return AnyShapeStyle(tintFillColor())
         case .rainbow:
@@ -77,7 +89,7 @@ struct EagleAuraStudioPreviewStyles {
                 startPoint: .leading,
                 endPoint: .trailing
             ))
-        case .pulse,
+        case .pulse, .solidGlow, .solidRainbow,
              .photo, .photoRainbow, .photoInferno, .photoSky, .photoVortex,
              .photoBubblegum, .photoTraffic:
             return AnyShapeStyle(Color.black)
@@ -99,6 +111,8 @@ struct EagleAuraStudioPreviewStyles {
             // The real preview is the bundled transparent PNG. This fallback
             // style is used only by shared shape helpers.
             return AnyShapeStyle(Color.purple)
+        case .solidGlow, .solidRainbow:
+            return AnyShapeStyle(Color.black)
         case .glow, .pulse, .tint:
             return AnyShapeStyle(color(.island))
         }

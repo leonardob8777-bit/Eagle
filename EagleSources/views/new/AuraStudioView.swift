@@ -138,7 +138,7 @@ struct AuraStudioView: View {
     @State private var operationIsRemoval = false
 
 
-    private let auraEngineBuild = "2026.12.26-eagle-vector-stage-trace"
+    private let auraEngineBuild = "2026.12.26-eagle-white-orbit-dock-fill"
 
     private var islandCompatibility: EagleDynamicIslandCompatibility {
         .current
@@ -476,20 +476,27 @@ struct AuraStudioView: View {
             ZStack {
                 // White light as strong as a colour reads as grey fog: Eagle keeps its stage near black.
                 let light = previewLightColor.opacity(selectedMode == .eagle ? 0.4 : 1)
-                EagleAuraAmbient(colors: selectedMode == .rainbow ? [.pink, .cyan] : [light, light])
+                EagleAuraAmbient(colors: selectedMode.isRainbowPalette ? [.pink, .cyan] : [light, light])
 
                 GeometryReader { geometry in
                     let islandPreviewSize = EagleIslandArtworkGeometry.auraCapsuleSize(availableWidth: geometry.size.width)
                     let islandArtworkSize = EagleIslandArtworkGeometry.auraArtworkStageSize(availableWidth: geometry.size.width)
+                    // Representative Dock proportions; Apply measures the live
+                    // system material, including its actual corner curvature.
+                    let dockPreviewWidth = min(286.0, max(1, geometry.size.width - 32))
+                    let dockPreviewScale = dockPreviewWidth /
+                        max(1, AuraStudioDisplayGeometry.current.logicalSize.width - 30)
+                    let dockPreviewHeight = 102.333333 * dockPreviewScale
+                    let dockPreviewRadius = 40 * dockPreviewScale
                     if selectedTarget == .island, mode(for: .island) == .eagle {
-                        // Direct vector colors and dash motion mirror the
-                        // native layers, without images or raster frame steps.
+                        // Use the same white capsule and travelling black thread
+                        // frames that the native effect installs.
                         Group {
                             if reduceMotion {
                                 previewStyles.signatureCapsule(size: islandPreviewSize, phase: 0)
                             } else {
                                 TimelineView(.animation(
-                                    minimumInterval: 1.0 / 60.0,
+                                    minimumInterval: 1.0 / 20.0,
                                     paused: scenePhase != .active || !eaglePreviewVisible
                                 )) { context in
                                     let phase = EagleAuraStudioPreview.signaturePhase(at: context.date)
@@ -498,7 +505,6 @@ struct AuraStudioView: View {
                             }
                         }
                             .frame(width: islandPreviewSize.width, height: islandPreviewSize.height)
-                            .shadow(color: .white.opacity(0.45), radius: 18)
                             .offset(x: GalleryPosition.component(islandPositionX),
                                     y: GalleryPosition.component(islandPositionY))
                             .overlay { EagleIslandCutouts(capsule: islandPreviewSize) }
@@ -510,7 +516,7 @@ struct AuraStudioView: View {
                         TimelineView(.animation(
                             minimumInterval: 1.0 / 60.0,
                             paused: reduceMotion ||
-                                ![.pulse, .rainbow]
+                                ![.pulse, .rainbow, .solidRainbow]
                                     .contains(selectedMode)
                         )) { context in
                             let now = context.date
@@ -565,22 +571,32 @@ struct AuraStudioView: View {
                             } else {
                                 let dockMode = mode(for: .dock)
                                 let hue = dockMode == .rainbow ? auraSpectrumPhase(at: now) : 0
+                                let dockPhase = reduceMotion ? 0 : EagleAuraStudioPreview.dockRainbowPhase(at: now)
+                                let dockLight = dockMode == .solidRainbow
+                                    ? previewStyles.dockPaletteColor(phase: dockPhase)
+                                    : previewLightColor
                                 let level = dockMode == .pulse ? auraPulseLevel(at: now) : 1
 
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                        .fill(Color.white.opacity(0.075))
+                                    RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
+                                        .fill(dockMode.fillsDockBackground
+                                            ? previewStyles.dockFillStyle(for: dockMode, phase: dockPhase)
+                                            : AnyShapeStyle(Color.white.opacity(0.075)))
                                         .overlay {
-                                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                                .fill(previewLightColor.opacity(0.09))
+                                            RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
+                                                .fill(dockMode.fillsDockBackground
+                                                    ? Color.clear
+                                                    : previewLightColor.opacity(0.09))
                                         }
                                 }
-                                .frame(width: 286, height: 78)
+                                .frame(width: dockPreviewWidth, height: dockPreviewHeight)
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                        .stroke(previewRingStyle(for: .dock), lineWidth: 3)
+                                    RoundedRectangle(cornerRadius: dockPreviewRadius, style: .continuous)
+                                        .stroke(dockMode == .solidRainbow
+                                            ? AnyShapeStyle(dockLight)
+                                            : previewRingStyle(for: .dock), lineWidth: 3)
                                 }
-                                .shadow(color: previewLightColor.opacity(0.85), radius: 13)
+                                .shadow(color: dockLight.opacity(0.85), radius: 13)
                                 .hueRotation(.degrees(hue * 360))
                                 .opacity(level)
                                 .overlay {
@@ -629,7 +645,7 @@ struct AuraStudioView: View {
                 ForEach(presets, id: \.name) { preset in
                     Button {
                         if selectedMode.usesFixedPalette {
-                            selectedMode = .glow
+                            selectedMode = selectedMode.modeForCustomColor
                         }
                         setSelectedRGB(
                             red: preset.red,
@@ -651,9 +667,10 @@ struct AuraStudioView: View {
                     )
                 }
 
-                if policyAllows(.rainbow, for: selectedTarget) {
+                let rainbowMode: AuraStudioMode = selectedTarget == .dock ? .solidRainbow : .rainbow
+                if policyAllows(rainbowMode, for: selectedTarget) {
                     Button {
-                        selectedMode = .rainbow
+                        selectedMode = rainbowMode
                     } label: {
                         EagleColorSwatch(
                             fill: AngularGradient(
@@ -663,7 +680,7 @@ struct AuraStudioView: View {
                                 ],
                                 center: .center
                             ),
-                            selected: selectedMode == .rainbow
+                            selected: selectedMode == rainbowMode
                         )
                     }
                     .buttonStyle(EaglePressableStyle(kind: .swatch))
@@ -671,7 +688,7 @@ struct AuraStudioView: View {
                         EagleLocalization.text(en: "Animated rainbow", es: "Arcoíris animado")
                     )
                     .accessibilityValue(
-                        selectedMode == .rainbow
+                        selectedMode == rainbowMode
                             ? EagleLocalization.text(en: "Selected", es: "Seleccionado")
                             : ""
                     )

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Run the production vector helper with local worker/UI separation.
+"""HISTORICAL worker-context experiment for the builds 118/119 vector path.
 
-Only local UIKit objects are used. No Eagle access engine or physical-device
-operation is linked. The optional per-scalar autorelease drain is a synthetic
-stress boundary; it is not a claim about the production call implementation.
+The vector/archive effect is no longer active. This records its local worker
+and autorelease-lifetime investigation and does not verify the current effect.
+Use verify_eagle_aura_signature_contents.py for the active image/contents path.
 """
 
 import argparse

@@ -98,14 +98,15 @@ extension Host {
                                 b.wrappedValue = Color(context: owned.context, channels: input, succeeds: succeeds)
                                 precondition(old.context.snapshot == owned.context.snapshot)
                                 precondition(old.context.events == owned.context.events)
-                                let fixed = mode.rawValue >= 4
+                                let fixed = [4,8,9,10,11,12,13,14,37,39].contains(mode.rawValue)
+                                let colorMode: EagleAuraStudioMode = mode == .solidRainbow ? .solidGlow : .glow
                                 var expected = ["mode.\(selected)"]
-                                if fixed { expected.append("writeMode.\(selected).1") }
+                                if fixed { expected.append("writeMode.\(selected).\(colorMode.rawValue)") }
                                 expected += ["resolve", "convert.\(succeeds)"]
                                 let destination = fixed && switches ? 1 - selected : selected
                                 if succeeds { expected.append("writeRGB.\(destination)") }
                                 precondition(owned.context.events == expected)
-                                precondition(owned.context.modes[selected] == (fixed ? .glow : mode))
+                                precondition(owned.context.modes[selected] == (fixed ? colorMode : mode))
                                 if succeeds {
                                     precondition(owned.context.rgb[destination].map(\.bitPattern) == Array(input.prefix(3)).map(\.bitPattern))
                                 }

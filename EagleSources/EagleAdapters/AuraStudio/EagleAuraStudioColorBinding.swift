@@ -13,8 +13,9 @@ struct EagleAuraStudioColorBinding {
         Binding(
             get: { readColor() },
             set: { color in
-                if readMode().usesFixedPalette {
-                    writeMode(.glow)
+                let mode = readMode()
+                if mode.usesFixedPalette {
+                    writeMode(mode.modeForCustomColor)
                 }
                 let resolved = UIColor(color)
                 var nextRed: CGFloat = 0

@@ -24,24 +24,26 @@ typealias AuraStudioMode = EagleAuraStudioMode
                 for raw in [Int.min, Int.max] + Array(-100...1000) {
                     a.reads = []; b.reads = []
                     let old = a.test(raw, target), new = b.test(raw, target)
-                    if raw != 37 && !(raw == 2 && target == .island) {
+                    if ![37,38,39].contains(raw) && !(raw == 2 && target == .island) {
                         precondition(old == new && a.reads == b.reads)
                     }
                     let allowed = raw == 1 || (raw == 2 && target == .dock && ["beta", "experimental"].contains(channel)) ||
-                        ((raw == 4 || raw == 37) && target == .island)
+                        ((raw == 4 || raw == 37) && target == .island) ||
+                        ([38,39].contains(raw) && target == .dock)
                     precondition(new == (raw == 2 && target == .island ? 37 : (allowed ? raw : 1)))
-                    let reads = (raw == 2 && target == .dock) || (raw == 4 && target == .island) ? [channel] : []
+                    let reads = (raw == 2 && target == .dock) || (raw == 4 && target == .island) || (raw == 39 && target == .dock) ? [channel] : []
                     precondition(b.reads == reads)
                     count += 1
                 }
                 for mode in AuraStudioMode.allCases {
                     a.reads = []; b.reads = []
                     let old = a.eligible(mode, target), new = b.eligible(mode, target)
-                    if mode != .eagle && !(mode == .pulse && target == .island) {
+                    if ![.eagle,.solidGlow,.solidRainbow].contains(mode) && !(mode == .pulse && target == .island) {
                         precondition(old == new && a.reads == b.reads)
                     }
                     let expected = mode == .glow || (mode == .pulse && target == .dock && ["beta", "experimental"].contains(channel)) ||
-                        (mode == .rainbow && target == .island) || (mode == .eagle && target == .island)
+                        (mode == .rainbow && target == .island) || (mode == .eagle && target == .island) ||
+                        ([.solidGlow,.solidRainbow].contains(mode) && target == .dock)
                     precondition(new == expected)
                     decisions += 1
                 }
@@ -59,9 +61,12 @@ typealias AuraStudioMode = EagleAuraStudioMode
                             pulseAllowed: { events.append("pulse"); return pulse },
                             rainbowAllowed: { events.append("rainbow"); return rainbow })
                         let expected = mode == .glow || (mode == .pulse && !island && pulse) ||
-                            (mode == .rainbow && island && rainbow) || (mode == .eagle && island)
+                            (mode == .rainbow && island && rainbow) || (mode == .eagle && island) ||
+                            (mode == .solidGlow && !island) || (mode == .solidRainbow && !island && rainbow)
                         precondition(result == expected)
-                        precondition(events == (mode == .pulse ? (island ? ["target"] : ["target", "pulse"]) : mode == .eagle ? ["target"] : mode == .rainbow ?
+                        precondition(events == (mode == .pulse ? (island ? ["target"] : ["target", "pulse"]) :
+                            [.eagle,.solidGlow].contains(mode) ? ["target"] : mode == .solidRainbow ?
+                            (island ? ["target"] : ["target", "rainbow"]) : mode == .rainbow ?
                             (island ? ["target", "rainbow"] : ["target"]) : []))
                         injected += 1
                     }

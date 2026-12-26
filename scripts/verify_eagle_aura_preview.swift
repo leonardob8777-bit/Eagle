@@ -105,8 +105,9 @@ extension PreviewHost {
                 let newHue = new.previewSpectrumHue(for: mode)
                 same(oldHue, newHue)
                 precondition(oldContext.events == newContext.events)
-                precondition(newContext.events == (mode == .rainbow ? ["clock"] : []))
+                precondition(newContext.events == (mode.isRainbowPalette ? ["clock"] : []))
                 if mode == .rainbow { same(newHue, phase) }
+                else if mode == .solidRainbow { same(newHue, EagleAuraStudioPreview.dockRainbowPhase(at: date)) }
                 else if mode.photoAssetName != nil { same(newHue, 0.73) }
                 else { same(newHue, 0) }
                 clockEvents += newContext.events.count
